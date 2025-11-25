@@ -34,5 +34,9 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'bodacc' => [
+        'key' => env('BODACC_API_KEY'),
+    ],
+
 
 ];
