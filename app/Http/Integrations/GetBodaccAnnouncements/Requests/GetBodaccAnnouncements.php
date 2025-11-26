@@ -26,6 +26,7 @@ class GetBodaccAnnouncements extends Request
         return array_filter([
             'dataset' => $this->dataset,
             'q' => $this->search,
+            'rows' => 50,
         ]);
     }
 }

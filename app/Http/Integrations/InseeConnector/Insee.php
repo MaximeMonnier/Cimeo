@@ -2,36 +2,23 @@
 
 namespace App\Http\Integrations\InseeConnector;
 
-use Saloon\Helpers\OAuth2\OAuthConfig;
 use Saloon\Http\Connector;
-use Saloon\Traits\OAuth2\AuthorizationCodeGrant;
 use Saloon\Traits\Plugins\AcceptsJson;
 
 class Insee extends Connector
 {
-    use AuthorizationCodeGrant;
     use AcceptsJson;
 
-    /**
-     * The Base URL of the API.
-     */
     public function resolveBaseUrl(): string
     {
-        return '';
+        return 'https://api.insee.fr/api-sirene/3.11';
     }
 
-    /**
-     * The OAuth2 configuration
-     */
-    protected function defaultOauthConfig(): OAuthConfig
+    protected function defaultHeaders(): array
     {
-        return OAuthConfig::make()
-            ->setClientId('')
-            ->setClientSecret('')
-            ->setRedirectUri('')
-            ->setDefaultScopes([])
-            ->setAuthorizeEndpoint('authorize')
-            ->setTokenEndpoint('token')
-            ->setUserEndpoint('user');
+        return [
+            'X-INSEE-Api-Key-Integration' => env('INSEE_API_KEY'),
+            'Accept' => 'application/json',
+        ];
     }
 }

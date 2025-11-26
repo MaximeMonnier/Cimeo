@@ -17,3 +17,4 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 require __DIR__ . '/bodacc.php';
+require __DIR__ . '/insee.php';
