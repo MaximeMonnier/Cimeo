@@ -14,12 +14,12 @@ class BodaccController extends Controller
     {
         $connector = new Bodacc();
 
-        $response = $connector->send(
-            new GetBodaccAnnouncements(
-                siren: '519123456',
-                limit: 10
-            )
+        $request = new GetBodaccAnnouncements(
+            dataset: 'bodacc-commercial',
+            search: 'siren:519123456'
         );
+
+        $response = $connector->send($request);
 
         dd($response->json());
     }

@@ -8,31 +8,24 @@ use App\Http\Integrations\BodaccConnector\Bodacc;
 
 class GetBodaccAnnouncements extends Request
 {
-
     protected Method $method = Method::GET;
 
-
-    public function resolveConnector(): Bodacc
-    {
-        return new Bodacc;
-    }
-
     public function __construct(
-        private ?string $siren = null,
-        private int $limit = 20
+        protected string $dataset,
+        protected ?string $search = null
     ) {
     }
 
     public function resolveEndpoint(): string
     {
-        return '/annonces';
+        return '/records/1.0/search/';
     }
 
     protected function defaultQuery(): array
     {
-        return [
-            'siren' => $this->siren,
-            'limit' => $this->limit,
-        ];
+        return array_filter([
+            'dataset' => $this->dataset,
+            'q' => $this->search,
+        ]);
     }
 }
