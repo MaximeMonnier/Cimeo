@@ -1,10 +1,9 @@
 <?php
 
-namespace App\Http\Integrations\GetBodaccAnnouncements\Requests;
+namespace App\Http\Integrations\Bodacc;
 
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
-use App\Http\Integrations\BodaccConnector\Bodacc;
 
 class GetBodaccAnnouncements extends Request
 {

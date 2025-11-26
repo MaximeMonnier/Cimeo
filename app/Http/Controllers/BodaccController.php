@@ -3,14 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Http\Integrations\GetBodaccAnnouncements\Requests\GetBodaccAnnouncements;
-use App\Http\Integrations\BodaccConnector\Bodacc;
+use App\Http\Integrations\Bodacc\GetBodaccAnnouncements;
+use App\Http\Integrations\Bodacc\BodaccConnector;
 
 class BodaccController extends Controller
 {
     public function getBodaccData()
     {
-        $connector = new Bodacc();
+        $connector = new BodaccConnector();
 
         $request = new GetBodaccAnnouncements(
             dataset: 'annonces-commerciales',

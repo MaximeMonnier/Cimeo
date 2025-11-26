@@ -16,5 +16,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     })->name('dashboard');
 });
 
-require __DIR__ . '/bodacc.php';
 require __DIR__ . '/insee.php';
+require __DIR__ . '/bodacc.php';
+require __DIR__ . '/inpi.php';

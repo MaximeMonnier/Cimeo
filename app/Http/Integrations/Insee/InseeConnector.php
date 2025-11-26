@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Http\Integrations\InseeConnector;
+namespace App\Http\Integrations\Insee;
 
 use Saloon\Http\Connector;
 use Saloon\Traits\Plugins\AcceptsJson;
 
-class Insee extends Connector
+class InseeConnector extends Connector
 {
     use AcceptsJson;
 

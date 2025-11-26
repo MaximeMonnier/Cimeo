@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Integrations\GetInseeSirene\Requests;
+namespace App\Http\Integrations\Insee;
 
 use Saloon\Enums\Method;
 use Saloon\Http\Request;

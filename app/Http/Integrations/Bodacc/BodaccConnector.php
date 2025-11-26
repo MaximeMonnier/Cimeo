@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Http\Integrations\BodaccConnector;
+namespace App\Http\Integrations\Bodacc;
 
 use Saloon\Http\Connector;
 use Saloon\Traits\Plugins\AcceptsJson;
 
-class Bodacc extends Connector
+class BodaccConnector extends Connector
 {
     use AcceptsJson;
 

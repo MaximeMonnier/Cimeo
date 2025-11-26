@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Http\Integrations\GetInseeSirene\Requests\GetInseeSirene;
-use App\Http\Integrations\InseeConnector\Insee;
+use App\Http\Integrations\Insee\GetInseeSirene;
+use App\Http\Integrations\Insee\InseeConnector;
 
 
 class InseeController extends Controller
 {
     public function getSirenData()
     {
-        $connector = new Insee();
+        $connector = new InseeConnector();
 
         $request = new GetInseeSirene(
             siren: '418096392'
