@@ -14,7 +14,7 @@ class Bodacc extends Connector
      */
     public function resolveBaseUrl(): string
     {
-        return 'https://public.opendatasoft.com/api';
+        return 'https://bodacc-datadila.opendatasoft.com/api/';
     }
 
     /**

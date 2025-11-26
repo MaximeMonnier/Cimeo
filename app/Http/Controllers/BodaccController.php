@@ -6,17 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Integrations\GetBodaccAnnouncements\Requests\GetBodaccAnnouncements;
 use App\Http\Integrations\BodaccConnector\Bodacc;
 
-
 class BodaccController extends Controller
 {
-
     public function getBodaccData()
     {
         $connector = new Bodacc();
 
         $request = new GetBodaccAnnouncements(
-            dataset: 'bodacc-commercial',
-            search: 'siren:519123456'
+            dataset: 'annonces-commerciales',
+            search: 'registre:404867251'
         );
 
         $response = $connector->send($request);
@@ -24,4 +22,3 @@ class BodaccController extends Controller
         dd($response->json());
     }
 }
-
