@@ -14,6 +14,9 @@ class CompanyDto
         public ?string $category,
         public int $effectifs,
         public ?string $creationDate,
+        public ?string $address,
+        public ?string $status,
+        public ?string $apeLabel,
         public array $annonces = [],
     ) {
     }
@@ -27,6 +30,9 @@ class CompanyDto
             category: $insee->categorie,
             effectifs: $insee->effectifs ?? 0,
             creationDate: $insee->creationDate,
+            address: $insee->address,
+            status: $insee->status,
+            apeLabel: $insee->apeLabel,
             annonces: $bodacc->announcements
         );
     }

@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
 use App\Services\Company\CompanyAggregator;
+use App\Services\Company\CompanySynchronizer;
 use App\Jobs\SyncCompanyJob;
+use Illuminate\Http\Request;
 
 class CompanyController extends Controller
 {
@@ -19,5 +21,48 @@ class CompanyController extends Controller
     {
         dispatch(new SyncCompanyJob($siren));
         return response()->json(['message' => 'Synchronisation lancée']);
+    }
+
+    public function search(Request $request)
+    {
+        $siren = $request->input('siren');
+
+        if (!$siren) {
+            return response()->json([
+                'error' => 'Le SIREN est requis'
+            ], 400);
+        }
+
+        // Validation du format SIREN (9 chiffres)
+        if (!preg_match('/^\d{9}$/', $siren)) {
+            return response()->json([
+                'error' => 'Le SIREN doit contenir exactement 9 chiffres'
+            ], 400);
+        }
+
+        try {
+            // Synchronisation via le CompanySynchronizer
+            $synchronizer = app(CompanySynchronizer::class);
+            $company = $synchronizer->sync($siren);
+
+            // Charger les annonces liées
+            $company->load('annonces');
+
+            return response()->json([
+                'success' => true,
+                'data' => $company
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('Erreur lors de la recherche d\'entreprise', [
+                'siren' => $siren,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'error' => 'Entreprise non trouvée ou erreur lors de la récupération des données',
+                'message' => $e->getMessage()
+            ], 404);
+        }
     }
 }

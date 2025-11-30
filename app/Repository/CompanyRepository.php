@@ -1,10 +1,9 @@
 <?php
 
-namespace App\Repositories;
+namespace App\Repository;
 
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
-use App\Models\BodaccAnnouncement;
 
 class CompanyRepository
 {
@@ -16,7 +15,7 @@ class CompanyRepository
             [
                 'name' => $dto->name,
                 'activity' => $dto->activity,
-                'categorie' => $dto->category,
+                'category' => $dto->category,
                 'effectifs' => $dto->effectifs,
                 'creation_date' => $dto->creationDate,
                 'address' => $dto->address,
@@ -26,13 +25,16 @@ class CompanyRepository
         );
 
         // 2. Sauvegarde des annonces BODACC
-        foreach ($dto->annonces as $a) {
+        foreach ($dto->annonces as $annonce) {
+            // Génération d'un external_id unique basé sur les données de l'annonce
+            $externalId = md5($annonce->type . $annonce->date . $annonce->content);
+
             $company->annonces()->updateOrCreate(
-                ['external_id' => $a['id'] ?? null],
+                ['external_id' => $externalId],
                 [
-                    'title' => $a['title'] ?? null,
-                    'content' => $a['content'] ?? null,
-                    'date' => $a['date'] ?? null,
+                    'title' => $annonce->type,
+                    'content' => $annonce->content,
+                    'date' => $annonce->date,
                 ]
             );
         }

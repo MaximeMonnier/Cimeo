@@ -2,7 +2,7 @@
 
 namespace App\Services\Company;
 
-use App\Repositories\CompanyRepository;
+use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Models\Company;
 
