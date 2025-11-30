@@ -1,0 +1,5 @@
+<?php
+
+use App\Http\Controllers\Company\CompanyController;
+
+Route::get('/entreprise/{siren}', [CompanyController::class, 'show']);

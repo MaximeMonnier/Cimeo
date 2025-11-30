@@ -19,3 +19,4 @@ Route::middleware(['auth', 'verified'])->group(function () {
 require __DIR__ . '/insee.php';
 require __DIR__ . '/bodacc.php';
 // require __DIR__ . '/inpi.php';
+require __DIR__ . '/company.php';

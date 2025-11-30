@@ -1,11 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\InseeController;
+use App\Http\Controllers\Insee\InseeController;
 
 
+Route::get('/insee/{siren}', [InseeController::class, 'getSirenData']);
 
-Route::prefix('insee')->name('insee.')->group(function () {
-    Route::get('/', [InseeController::class, 'getSirenData'])->name('siren-data');
-});
 
