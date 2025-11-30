@@ -1,7 +1,13 @@
-import { Search, Loader2 } from 'lucide-react';
+import { Search, Loader2, Calendar, FileText, Building2 } from 'lucide-react';
 import { useState } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Input } from '@/components/ui/input';
+import {
+    Accordion,
+    AccordionContent,
+    AccordionItem,
+    AccordionTrigger,
+} from '@/components/ui/accordion';
 
 interface Company {
     id: number;
@@ -196,24 +202,66 @@ function Dashboard() {
                         {/* Annonces BODACC */}
                         {company.annonces && company.annonces.length > 0 && (
                             <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <h4 className="mb-4 text-xl font-semibold">Annonces BODACC ({company.annonces.length})</h4>
-                                <div className="space-y-4">
-                                    {company.annonces.map((annonce) => (
-                                        <div key={annonce.id} className="rounded-lg border p-4">
-                                            {annonce.title && (
-                                                <h5 className="mb-2 font-medium">{annonce.title}</h5>
-                                            )}
-                                            {annonce.content && (
-                                                <p className="mb-2 text-sm text-muted-foreground">{annonce.content}</p>
-                                            )}
-                                            {annonce.date && (
-                                                <p className="text-xs text-muted-foreground">
-                                                    Date: {new Date(annonce.date).toLocaleDateString('fr-FR')}
-                                                </p>
-                                            )}
-                                        </div>
-                                    ))}
+                                <div className="mb-4 flex items-center gap-2">
+                                    <FileText className="h-5 w-5 text-primary" />
+                                    <h4 className="text-xl font-semibold">Annonces BODACC</h4>
+                                    <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                                        {company.annonces.length}
+                                    </span>
                                 </div>
+                                <Accordion type="single" collapsible className="w-full">
+                                    {company.annonces.map((annonce, index) => (
+                                        <AccordionItem key={annonce.id} value={`item-${index}`}>
+                                            <AccordionTrigger className="hover:no-underline">
+                                                <div className="flex w-full items-center justify-between pr-4 text-left">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
+                                                            <span className="text-xs font-semibold text-primary">
+                                                                {index + 1}
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <h5 className="font-medium">{annonce.title || 'Annonce BODACC'}</h5>
+                                                            {annonce.date && (
+                                                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                                                    <Calendar className="h-3 w-3" />
+                                                                    {new Date(annonce.date).toLocaleDateString('fr-FR', {
+                                                                        day: 'numeric',
+                                                                        month: 'long',
+                                                                        year: 'numeric'
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </AccordionTrigger>
+                                            <AccordionContent>
+                                                <div className="space-y-3 pt-2 pl-11">
+                                                    {annonce.content && (
+                                                        <div className="rounded-md bg-muted/50 p-4">
+                                                            <p className="text-sm leading-relaxed whitespace-pre-line">
+                                                                {annonce.content}
+                                                            </p>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex flex-wrap gap-2 pt-2">
+                                                        <div className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1 text-xs">
+                                                            <Building2 className="h-3 w-3" />
+                                                            <span>Type: {annonce.title}</span>
+                                                        </div>
+                                                        {annonce.date && (
+                                                            <div className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1 text-xs">
+                                                                <Calendar className="h-3 w-3" />
+                                                                <span>Parution: {new Date(annonce.date).toLocaleDateString('fr-FR')}</span>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </AccordionContent>
+                                        </AccordionItem>
+                                    ))}
+                                </Accordion>
                             </div>
                         )}
                     </div>
