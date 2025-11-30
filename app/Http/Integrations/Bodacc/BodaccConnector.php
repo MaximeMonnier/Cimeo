@@ -4,10 +4,26 @@ namespace App\Http\Integrations\Bodacc;
 
 use Saloon\Http\Connector;
 use Saloon\Traits\Plugins\AcceptsJson;
+use Saloon\CachePlugin\Traits\HasCaching;
+use Saloon\CachePlugin\Contracts\Cacheable;
+use Saloon\CachePlugin\Contracts\Driver;
+use Saloon\CachePlugin\Drivers\LaravelCacheDriver;
 
-class BodaccConnector extends Connector
+class BodaccConnector extends Connector implements Cacheable
 {
     use AcceptsJson;
+    use HasCaching;
+
+    public function resolveCacheDriver(): Driver
+    {
+        $store = app('cache')->store();
+        return new LaravelCacheDriver($store);
+    }
+
+    public function cacheExpiryInSeconds(): int
+    {
+        return 86400;
+    }
 
     /**
      * The Base URL of the API

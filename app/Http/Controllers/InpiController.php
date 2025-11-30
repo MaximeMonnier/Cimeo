@@ -11,14 +11,14 @@ class InpiController extends Controller
 {
     public function getinpiData()
     {
-        $connector = new Insee();
+        // $connector = new Insee();
 
-        $request = new GetInseeSirene(
-            siren: '418096392'
-        );
+        // $request = new GetInseeSirene(
+        //     siren: '418096392'
+        // );
 
-        $response = $connector->send($request);
+        // $response = $connector->send($request);
 
-        dd($response->json());
+        // dd($response->json());
     }
 }

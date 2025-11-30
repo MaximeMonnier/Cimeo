@@ -19,6 +19,10 @@ class BodaccController extends Controller
 
         $response = $connector->send($request);
 
-        dd($response->json());
+        dd([
+            'status' => $response->status(),
+            'body' => $response->body(),
+            'error' => $response->json(),
+        ]);
     }
 }

@@ -11,14 +11,17 @@ class InseeController extends Controller
 {
     public function getSirenData()
     {
+
         $connector = new InseeConnector();
 
-        $request = new GetInseeSirene(
-            siren: '418096392'
-        );
+        $request = new GetInseeSirene('418096392');
 
         $response = $connector->send($request);
 
-        dd($response->json());
+        dd([
+            'status' => $response->status(),
+            'body' => $response->body(),
+            'error' => $response->json(),
+        ]);
     }
 }
