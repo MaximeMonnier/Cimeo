@@ -11,13 +11,19 @@ class InseeDto
         public ?int $effectifs,
         public ?string $categorie,
         public ?string $creationDate,
+        public ?string $address,
+        public ?string $status,
+        public ?string $apeLabel,
     ) {
     }
 
     public static function fromApi(array $data): self
     {
         $u = $data['uniteLegale'] ?? [];
-        $periode = $u['periodesUniteLegale'][0] ?? []; // période la plus récente
+        $periode = $u['periodesUniteLegale'][0] ?? [];
+        $address = $periode['adresseEtablissement'] ?? null;
+        $status = $u['statutDiffusionUniteLegale'] ?? null;
+        $apeLabel = $periode['labelActivitePrincipaleUniteLegale'] ?? null;
 
         return new self(
             siren: $u['siren'] ?? '',
@@ -26,6 +32,9 @@ class InseeDto
             effectifs: isset($u['trancheEffectifsUniteLegale']) ? (int) $u['trancheEffectifsUniteLegale'] : null,
             categorie: $u['categorieEntreprise'] ?? null,
             creationDate: $u['dateCreationUniteLegale'] ?? null,
+            address: $address,
+            status: $status,
+            apeLabel: $apeLabel,
         );
     }
 }
