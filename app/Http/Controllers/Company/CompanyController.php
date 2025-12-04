@@ -26,6 +26,17 @@ class CompanyController extends Controller
     }
     public function show(string $siren)
     {
+        $company = \App\Models\Company::where('siren', $siren)
+            ->with('annonces')
+            ->firstOrFail();
+
+        return Inertia::render('EntrepriseDetails', [
+            'company' => $company
+        ]);
+    }
+
+    public function showApi(string $siren)
+    {
         $company = app(CompanyAggregator::class)->fetch($siren);
 
         return response()->json($company);

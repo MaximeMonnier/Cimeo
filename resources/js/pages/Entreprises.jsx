@@ -59,6 +59,10 @@ function Entreprises() {
         return new Date(dateString).toLocaleDateString('fr-FR');
     };
 
+    const handleRowClick = (siren) => {
+        window.location.href = `/entreprise/${siren}`;
+    };
+
     return (
         <AppSidebarLayout>
             <div className="space-y-6">
@@ -132,7 +136,13 @@ function Entreprises() {
                                         </TableRow>
                                     ) : (
                                         companies.map((company) => (
-                                            <TableRow key={company.id}>
+                                            <TableRow
+                                                key={company.id}
+                                                onClick={() =>
+                                                    handleRowClick(company.siren)
+                                                }
+                                                className="cursor-pointer transition-colors hover:bg-muted/50"
+                                            >
                                                 <TableCell className="font-mono text-sm">
                                                     {company.siren}
                                                 </TableCell>
