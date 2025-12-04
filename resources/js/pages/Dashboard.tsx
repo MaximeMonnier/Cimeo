@@ -1,13 +1,13 @@
-import { Search, Loader2, Calendar, FileText, Building2 } from 'lucide-react';
-import { useState } from 'react';
-import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Input } from '@/components/ui/input';
 import {
     Accordion,
     AccordionContent,
     AccordionItem,
     AccordionTrigger,
 } from '@/components/ui/accordion';
+import { Input } from '@/components/ui/input';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { Building2, Calendar, FileText, Loader2, Search } from 'lucide-react';
+import { useState } from 'react';
 
 interface Company {
     id: number;
@@ -56,10 +56,15 @@ function Dashboard() {
         setError(null);
         setCompany(null);
 
-        console.log('Démarrage de la recherche pour le SIREN:', searchQuery.trim());
+        console.log(
+            'Démarrage de la recherche pour le SIREN:',
+            searchQuery.trim(),
+        );
 
         try {
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            const csrfToken = document
+                .querySelector('meta[name="csrf-token"]')
+                ?.getAttribute('content');
             console.log('CSRF Token trouvé:', csrfToken ? 'Oui' : 'Non');
 
             const response = await fetch('/companies/search', {
@@ -70,20 +75,26 @@ function Dashboard() {
                     'X-CSRF-TOKEN': csrfToken || '',
                 },
                 body: JSON.stringify({
-                    siren: searchQuery.trim()
-                })
+                    siren: searchQuery.trim(),
+                }),
             });
 
             console.log('Réponse reçue, status:', response.status);
 
-            const data = await response.json() as SearchResponse | ErrorResponse;
+            const data = (await response.json()) as
+                | SearchResponse
+                | ErrorResponse;
             console.log('Données reçues:', data);
 
             if (!response.ok) {
                 const errorData = data as ErrorResponse;
-                const errorMessage = errorData.error || 'Une erreur est survenue';
+                const errorMessage =
+                    errorData.error || 'Une erreur est survenue';
                 console.error('Erreur API:', errorMessage, errorData.message);
-                setError(errorMessage + (errorData.message ? ': ' + errorData.message : ''));
+                setError(
+                    errorMessage +
+                        (errorData.message ? ': ' + errorData.message : ''),
+                );
                 return;
             }
 
@@ -104,16 +115,22 @@ function Dashboard() {
         <AppSidebarLayout>
             <div className="space-y-6">
                 <div>
-                    <h2 className="text-2xl font-bold">Bienvenue sur votre Dashboard</h2>
+                    <h2 className="text-2xl font-bold">
+                        Bienvenue sur votre Dashboard
+                    </h2>
                     <p className="text-muted-foreground">
-                        Recherchez des entreprises par SIREN, nom ou secteur d'activité
+                        Recherchez des entreprises par SIREN, nom ou secteur
+                        d'activité
                     </p>
                 </div>
 
                 {/* Barre de recherche */}
-                <form onSubmit={handleSearch} className="flex w-full max-w-2xl gap-2">
+                <form
+                    onSubmit={handleSearch}
+                    className="flex w-full max-w-2xl gap-2"
+                >
                     <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             type="text"
                             placeholder="Entrez un SIREN (9 chiffres)"
@@ -150,50 +167,86 @@ function Dashboard() {
                 {company && (
                     <div className="space-y-4">
                         <div className="rounded-lg border bg-card p-6 shadow-sm">
-                            <h3 className="mb-4 text-2xl font-bold">{company.name}</h3>
+                            <h3 className="mb-4 text-2xl font-bold">
+                                {company.name}
+                            </h3>
                             <div className="grid gap-4 md:grid-cols-2">
                                 <div>
-                                    <p className="text-sm text-muted-foreground">SIREN</p>
-                                    <p className="font-medium">{company.siren}</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        SIREN
+                                    </p>
+                                    <p className="font-medium">
+                                        {company.siren}
+                                    </p>
                                 </div>
                                 {company.activity && (
                                     <div>
-                                        <p className="text-sm text-muted-foreground">Activité</p>
-                                        <p className="font-medium">{company.activity}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            Activité
+                                        </p>
+                                        <p className="font-medium">
+                                            {company.activity}
+                                        </p>
                                     </div>
                                 )}
                                 {company.category && (
                                     <div>
-                                        <p className="text-sm text-muted-foreground">Catégorie</p>
-                                        <p className="font-medium">{company.category}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            Catégorie
+                                        </p>
+                                        <p className="font-medium">
+                                            {company.category}
+                                        </p>
                                     </div>
                                 )}
                                 <div>
-                                    <p className="text-sm text-muted-foreground">Effectifs</p>
-                                    <p className="font-medium">{company.effectifs}</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Effectifs
+                                    </p>
+                                    <p className="font-medium">
+                                        {company.effectifs}
+                                    </p>
                                 </div>
                                 {company.creation_date && (
                                     <div>
-                                        <p className="text-sm text-muted-foreground">Date de création</p>
-                                        <p className="font-medium">{new Date(company.creation_date).toLocaleDateString('fr-FR')}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            Date de création
+                                        </p>
+                                        <p className="font-medium">
+                                            {new Date(
+                                                company.creation_date,
+                                            ).toLocaleDateString('fr-FR')}
+                                        </p>
                                     </div>
                                 )}
                                 {company.address && (
                                     <div>
-                                        <p className="text-sm text-muted-foreground">Adresse</p>
-                                        <p className="font-medium">{company.address}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            Adresse
+                                        </p>
+                                        <p className="font-medium">
+                                            {company.address}
+                                        </p>
                                     </div>
                                 )}
                                 {company.status && (
                                     <div>
-                                        <p className="text-sm text-muted-foreground">Statut</p>
-                                        <p className="font-medium">{company.status}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            Statut
+                                        </p>
+                                        <p className="font-medium">
+                                            {company.status}
+                                        </p>
                                     </div>
                                 )}
                                 {company.ape_label && (
                                     <div className="md:col-span-2">
-                                        <p className="text-sm text-muted-foreground">Label APE</p>
-                                        <p className="font-medium">{company.ape_label}</p>
+                                        <p className="text-sm text-muted-foreground">
+                                            Label APE
+                                        </p>
+                                        <p className="font-medium">
+                                            {company.ape_label}
+                                        </p>
                                     </div>
                                 )}
                             </div>
@@ -204,14 +257,23 @@ function Dashboard() {
                             <div className="rounded-lg border bg-card p-6 shadow-sm">
                                 <div className="mb-4 flex items-center gap-2">
                                     <FileText className="h-5 w-5 text-primary" />
-                                    <h4 className="text-xl font-semibold">Annonces BODACC</h4>
+                                    <h4 className="text-xl font-semibold">
+                                        Annonces BODACC
+                                    </h4>
                                     <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
                                         {company.annonces.length}
                                     </span>
                                 </div>
-                                <Accordion type="single" collapsible className="w-full">
+                                <Accordion
+                                    type="single"
+                                    collapsible
+                                    className="w-full"
+                                >
                                     {company.annonces.map((annonce, index) => (
-                                        <AccordionItem key={annonce.id} value={`item-${index}`}>
+                                        <AccordionItem
+                                            key={annonce.id}
+                                            value={`item-${index}`}
+                                        >
                                             <AccordionTrigger className="hover:no-underline">
                                                 <div className="flex w-full items-center justify-between pr-4 text-left">
                                                     <div className="flex items-center gap-3">
@@ -221,15 +283,23 @@ function Dashboard() {
                                                             </span>
                                                         </div>
                                                         <div>
-                                                            <h5 className="font-medium">{annonce.title || 'Annonce BODACC'}</h5>
+                                                            <h5 className="font-medium">
+                                                                {annonce.title ||
+                                                                    'Annonce BODACC'}
+                                                            </h5>
                                                             {annonce.date && (
                                                                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                                                     <Calendar className="h-3 w-3" />
-                                                                    {new Date(annonce.date).toLocaleDateString('fr-FR', {
-                                                                        day: 'numeric',
-                                                                        month: 'long',
-                                                                        year: 'numeric'
-                                                                    })}
+                                                                    {new Date(
+                                                                        annonce.date,
+                                                                    ).toLocaleDateString(
+                                                                        'fr-FR',
+                                                                        {
+                                                                            day: 'numeric',
+                                                                            month: 'long',
+                                                                            year: 'numeric',
+                                                                        },
+                                                                    )}
                                                                 </div>
                                                             )}
                                                         </div>
@@ -241,19 +311,31 @@ function Dashboard() {
                                                     {annonce.content && (
                                                         <div className="rounded-md bg-muted/50 p-4">
                                                             <p className="text-sm leading-relaxed whitespace-pre-line">
-                                                                {annonce.content}
+                                                                {
+                                                                    annonce.content
+                                                                }
                                                             </p>
                                                         </div>
                                                     )}
                                                     <div className="flex flex-wrap gap-2 pt-2">
                                                         <div className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1 text-xs">
                                                             <Building2 className="h-3 w-3" />
-                                                            <span>Type: {annonce.title}</span>
+                                                            <span>
+                                                                Type:{' '}
+                                                                {annonce.title}
+                                                            </span>
                                                         </div>
                                                         {annonce.date && (
                                                             <div className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1 text-xs">
                                                                 <Calendar className="h-3 w-3" />
-                                                                <span>Parution: {new Date(annonce.date).toLocaleDateString('fr-FR')}</span>
+                                                                <span>
+                                                                    Parution:{' '}
+                                                                    {new Date(
+                                                                        annonce.date,
+                                                                    ).toLocaleDateString(
+                                                                        'fr-FR',
+                                                                    )}
+                                                                </span>
                                                             </div>
                                                         )}
                                                     </div>
@@ -270,15 +352,21 @@ function Dashboard() {
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
                         <h3 className="text-lg font-semibold">Entreprises</h3>
-                        <p className="text-muted-foreground">Gérez vos entreprises</p>
+                        <p className="text-muted-foreground">
+                            Gérez vos entreprises
+                        </p>
                     </div>
                     <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
                         <h3 className="text-lg font-semibold">Annonces</h3>
-                        <p className="text-muted-foreground">Consultez les annonces BODACC</p>
+                        <p className="text-muted-foreground">
+                            Consultez les annonces BODACC
+                        </p>
                     </div>
                     <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
                         <h3 className="text-lg font-semibold">Statistiques</h3>
-                        <p className="text-muted-foreground">Visualisez vos données</p>
+                        <p className="text-muted-foreground">
+                            Visualisez vos données
+                        </p>
                     </div>
                 </div>
             </div>

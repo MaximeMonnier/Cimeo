@@ -18,6 +18,20 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: root
 
+  node:
+    image: node:20
+    container_name: laravel-inertia-node
+    working_dir: /var/www
+    command: sh -c "npm install && npm run dev -- --host"
+    volumes:
+      - ./:/var/www
+    ports:
+      - '5173:5173'
+    networks:
+      - laravelnet
+    depends_on:
+      - app
+
   db:
     image: mysql:5.7
     container_name: laravel-inertia-db

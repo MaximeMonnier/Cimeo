@@ -7,9 +7,15 @@ use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
 use App\Jobs\SyncCompanyJob;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 class CompanyController extends Controller
 {
+
+    public function showEntreprises()
+    {
+        return Inertia::render('pages/Entreprises');
+    }
     public function show(string $siren)
     {
         $company = app(CompanyAggregator::class)->fetch($siren);
