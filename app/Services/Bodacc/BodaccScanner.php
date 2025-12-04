@@ -46,7 +46,7 @@ class BodaccScanner
     }
 
     /**
-     * Rechercher par mot-clé dans BODACC
+     * Rechercher par mot-clé dans BODACC avec pagination complète
      *
      * @param string $keyword Mot-clé de recherche
      * @param string|null $startDate Date de début (format Y-m-d)
@@ -61,29 +61,72 @@ class BodaccScanner
             $searchQuery = "({$keyword}) AND dateparution >= {$startDate}";
         }
 
-        $request = new GetBodaccAnnouncements(
-            dataset: 'annonces-commerciales',
-            search: $searchQuery,
-            rows: 100 // Limite à 100 résultats par recherche
-        );
+        $allResults = collect();
+        $start = 0;
+        $rows = 100; // Nombre de résultats par page
+        $hasMoreResults = true;
 
         try {
-            $response = $this->connector->send($request);
-            $data = $response->json();
+            // Paginer à travers tous les résultats
+            while ($hasMoreResults) {
+                $request = new GetBodaccAnnouncements(
+                    dataset: 'annonces-commerciales',
+                    search: $searchQuery,
+                    rows: $rows,
+                    start: $start
+                );
 
-            $records = $data['records'] ?? [];
+                $response = $this->connector->send($request);
+                $data = $response->json();
 
-            return collect($records)->map(function ($record) {
-                $fields = $record['fields'] ?? [];
-                return $this->extractSiren($fields);
-            })->filter(); // Retirer les nulls
+                $records = $data['records'] ?? [];
+                $nhits = $data['nhits'] ?? 0; // Nombre total de résultats
+
+                // Extraire les SIREN de cette page
+                $pageResults = collect($records)->map(function ($record) {
+                    $fields = $record['fields'] ?? [];
+                    return $this->extractSiren($fields);
+                })->filter(); // Retirer les nulls
+
+                $allResults = $allResults->merge($pageResults);
+
+                // Log de progression
+                \Log::info("BODACC pagination", [
+                    'keyword' => $keyword,
+                    'start' => $start,
+                    'fetched' => count($records),
+                    'total' => $nhits,
+                    'sirens_found' => $allResults->count()
+                ]);
+
+                // Vérifier s'il reste des résultats
+                $start += $rows;
+                $hasMoreResults = count($records) === $rows && $start < $nhits;
+
+                // Sécurité : limite maximale pour éviter les boucles infinies
+                if ($start > 10000) {
+                    \Log::warning("BODACC pagination limit reached", [
+                        'keyword' => $keyword,
+                        'start' => $start
+                    ]);
+                    break;
+                }
+
+                // Petit délai pour ne pas surcharger l'API
+                if ($hasMoreResults) {
+                    usleep(200000); // 200ms entre chaque requête
+                }
+            }
+
+            return $allResults;
 
         } catch (\Exception $e) {
             \Log::error('Erreur lors du scan BODACC', [
                 'keyword' => $keyword,
+                'start' => $start,
                 'error' => $e->getMessage()
             ]);
-            return collect();
+            return $allResults; // Retourner ce qu'on a pu récupérer
         }
     }
 

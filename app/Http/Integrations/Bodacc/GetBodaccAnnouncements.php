@@ -12,7 +12,8 @@ class GetBodaccAnnouncements extends Request
     public function __construct(
         protected string $dataset,
         protected ?string $search = null,
-        protected int $rows = 50
+        protected int $rows = 50,
+        protected int $start = 0
     ) {
     }
 
@@ -27,6 +28,7 @@ class GetBodaccAnnouncements extends Request
             'dataset' => $this->dataset,
             'q' => $this->search,
             'rows' => $this->rows,
-        ]);
+            'start' => $this->start,
+        ], fn($value) => $value !== null);
     }
 }
