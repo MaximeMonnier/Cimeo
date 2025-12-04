@@ -14,11 +14,19 @@ function initializeTheme() {
 
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
-    resolve: (name) =>
-        resolvePageComponent(
-            `./pages/${name}.tsx`,
-            import.meta.glob('./pages/**/*.tsx'),
-        ),
+    resolve: async (name) => {
+        const pages = import.meta.glob('./pages/**/*.{tsx,jsx}');
+
+        // Try with .tsx first, then .jsx
+        for (const ext of ['.tsx', '.jsx']) {
+            const path = `./pages/${name}${ext}`;
+            if (pages[path]) {
+                return (await pages[path]()) as any;
+            }
+        }
+
+        throw new Error(`Page not found: ${name}`);
+    },
     setup({ el, App, props }) {
         const root = createRoot(el);
 

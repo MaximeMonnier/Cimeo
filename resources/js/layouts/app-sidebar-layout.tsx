@@ -28,7 +28,7 @@ const menuItems = [
     },
     {
         title: 'Entreprises',
-        url: route('show.entreprises'),
+        url: route('show.entreprise'),
         icon: Building2,
     },
     {

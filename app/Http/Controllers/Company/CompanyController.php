@@ -14,7 +14,7 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        return Inertia::render('pages/Entreprises');
+        return Inertia::render('Entreprises');
     }
     public function show(string $siren)
     {
