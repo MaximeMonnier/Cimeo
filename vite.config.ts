@@ -18,9 +18,11 @@ export default defineConfig({
             },
         }),
         tailwindcss(),
-        wayfinder({
-            formVariants: true,
-        }),
+        // Wayfinder plugin désactivé temporairement pour Docker
+        // Pour générer les types, exécutez: docker exec laravel-inertia-app php artisan wayfinder:generate --with-form
+        // wayfinder({
+        //     formVariants: true,
+        // }),
     ],
     resolve: {
         alias: {
@@ -31,11 +33,17 @@ export default defineConfig({
         jsx: 'automatic',
     },
     server: {
-        host: true,
+        host: '0.0.0.0',
         port: 5173,
         strictPort: true,
+        watch: {
+            usePolling: true,
+            interval: 1000,
+        },
         hmr: {
             host: 'localhost',
+            protocol: 'ws',
+            port: 5173,
         },
     },
 });
