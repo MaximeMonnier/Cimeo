@@ -16,7 +16,19 @@ class Company extends Model
         'creation_date',
         'address',
         'status',
-        'ape_label'
+        'ape_label',
+        'health_status',
+        'procedure_date',
+        'procedure_type',
+        'is_target',
+        'last_synced_at'
+    ];
+
+    protected $casts = [
+        'creation_date' => 'date',
+        'procedure_date' => 'date',
+        'is_target' => 'boolean',
+        'last_synced_at' => 'datetime',
     ];
 
     public function annonces()

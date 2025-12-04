@@ -4,9 +4,15 @@ namespace App\Repository;
 
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
+use App\Services\Company\CompanyQualifier;
 
 class CompanyRepository
 {
+    public function __construct(
+        protected CompanyQualifier $qualifier
+    ) {
+    }
+
     public function upsertFromDto(CompanyDto $dto): Company
     {
         // 1. Sauvegarde de l'entreprise
@@ -24,10 +30,18 @@ class CompanyRepository
             ]
         );
 
-        // 2. Sauvegarde des annonces BODACC
+        // 2. Sauvegarde des annonces BODACC avec qualification
         foreach ($dto->annonces as $annonce) {
             // Génération d'un external_id unique basé sur les données de l'annonce
             $externalId = md5($annonce->type . $annonce->date . $annonce->content);
+
+            // Qualifier l'annonce
+            $announcementQualification = $this->qualifier->qualifyAnnouncement(
+                $annonce->type,
+                $annonce->content,
+                $annonce->typeLib,
+                $annonce->familleLib
+            );
 
             $company->annonces()->updateOrCreate(
                 ['external_id' => $externalId],
@@ -35,10 +49,18 @@ class CompanyRepository
                     'title' => $annonce->type,
                     'content' => $annonce->content,
                     'date' => $annonce->date,
+                    'announcement_type' => $annonce->type,
+                    'journal' => $annonce->journal,
+                    'is_collective_procedure' => $announcementQualification['is_collective_procedure'],
+                    'category' => $announcementQualification['category'],
                 ]
             );
         }
 
-        return $company;
+        // 3. Qualifier l'entreprise globalement
+        $qualification = $this->qualifier->qualifyFromBodacc($dto->bodaccData);
+        $this->qualifier->updateCompanyStatus($company, $qualification);
+
+        return $company->fresh(['annonces']);
     }
 }

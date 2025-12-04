@@ -6,8 +6,18 @@ import {
 } from '@/components/ui/accordion';
 import { Input } from '@/components/ui/input';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Building2, Calendar, FileText, Loader2, Search } from 'lucide-react';
-import { useState } from 'react';
+import {
+    Building2,
+    Calendar,
+    FileText,
+    Loader2,
+    Search,
+    TrendingDown,
+    AlertTriangle,
+    Target,
+    Clock
+} from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 interface Company {
     id: number;
@@ -38,11 +48,47 @@ interface ErrorResponse {
     message?: string;
 }
 
+interface Stats {
+    total: number;
+    targets: number;
+    by_status: {
+        healthy: number;
+        liquidation: number;
+        judicial_recovery: number;
+        collective_procedure: number;
+        in_difficulty: number;
+        unknown: number;
+    };
+    recent_scans: Company[];
+    announcements: {
+        total: number;
+        collective_procedures: number;
+    };
+}
+
 function Dashboard() {
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(false);
     const [company, setCompany] = useState<Company | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [stats, setStats] = useState<Stats | null>(null);
+    const [statsLoading, setStatsLoading] = useState(true);
+
+    useEffect(() => {
+        const fetchStats = async () => {
+            try {
+                const response = await fetch('/api/companies/stats');
+                const data = await response.json();
+                setStats(data);
+            } catch (err) {
+                console.error('Erreur lors de la récupération des statistiques:', err);
+            } finally {
+                setStatsLoading(false);
+            }
+        };
+
+        fetchStats();
+    }, []);
 
     const handleSearch = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -349,26 +395,114 @@ function Dashboard() {
                     </div>
                 )}
 
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
-                        <h3 className="text-lg font-semibold">Entreprises</h3>
-                        <p className="text-muted-foreground">
-                            Gérez vos entreprises
-                        </p>
+                {/* KPI Cards */}
+                {statsLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
                     </div>
-                    <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
-                        <h3 className="text-lg font-semibold">Annonces</h3>
-                        <p className="text-muted-foreground">
-                            Consultez les annonces BODACC
-                        </p>
-                    </div>
-                    <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
-                        <h3 className="text-lg font-semibold">Statistiques</h3>
-                        <p className="text-muted-foreground">
-                            Visualisez vos données
-                        </p>
-                    </div>
-                </div>
+                ) : stats ? (
+                    <>
+                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                            <div className="rounded-lg border bg-card p-6 shadow-sm">
+                                <div className="flex items-center gap-3">
+                                    <div className="rounded-full bg-primary/10 p-3">
+                                        <Building2 className="h-6 w-6 text-primary" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-medium text-muted-foreground">
+                                            Total Entreprises
+                                        </p>
+                                        <p className="text-3xl font-bold">{stats.total}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-lg border bg-destructive/10 p-6 shadow-sm">
+                                <div className="flex items-center gap-3">
+                                    <div className="rounded-full bg-destructive/20 p-3">
+                                        <TrendingDown className="h-6 w-6 text-destructive" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-medium text-muted-foreground">
+                                            Liquidations
+                                        </p>
+                                        <p className="text-3xl font-bold text-destructive">
+                                            {stats.by_status.liquidation}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-lg border bg-orange-500/10 p-6 shadow-sm">
+                                <div className="flex items-center gap-3">
+                                    <div className="rounded-full bg-orange-500/20 p-3">
+                                        <AlertTriangle className="h-6 w-6 text-orange-500" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-medium text-muted-foreground">
+                                            Redressements
+                                        </p>
+                                        <p className="text-3xl font-bold text-orange-500">
+                                            {stats.by_status.judicial_recovery}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-lg border bg-blue-500/10 p-6 shadow-sm">
+                                <div className="flex items-center gap-3">
+                                    <div className="rounded-full bg-blue-500/20 p-3">
+                                        <Target className="h-6 w-6 text-blue-500" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-medium text-muted-foreground">
+                                            Cibles Identifiées
+                                        </p>
+                                        <p className="text-3xl font-bold text-blue-500">
+                                            {stats.targets}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Recent Scans */}
+                        {stats.recent_scans.length > 0 && (
+                            <div className="rounded-lg border bg-card p-6 shadow-sm">
+                                <div className="mb-4 flex items-center gap-2">
+                                    <Clock className="h-5 w-5 text-primary" />
+                                    <h3 className="text-lg font-semibold">
+                                        Dernières entreprises synchronisées
+                                    </h3>
+                                </div>
+                                <div className="space-y-3">
+                                    {stats.recent_scans.map((scan) => (
+                                        <a
+                                            key={scan.id}
+                                            href={`/entreprise/${scan.siren}`}
+                                            className="flex items-center justify-between rounded-lg border p-4 transition-colors hover:bg-muted/50"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <Building2 className="h-5 w-5 text-primary" />
+                                                <div>
+                                                    <p className="font-medium">{scan.name}</p>
+                                                    <p className="text-sm text-muted-foreground">
+                                                        SIREN: {scan.siren}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <div className="text-right">
+                                                <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
+                                                    {scan.annonces?.length || 0} annonces
+                                                </span>
+                                            </div>
+                                        </a>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </>
+                ) : null}
             </div>
         </AppSidebarLayout>
     );

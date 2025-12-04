@@ -90,4 +90,41 @@ class CompanyController extends Controller
             ], 404);
         }
     }
+
+    public function stats()
+    {
+        $total = \App\Models\Company::count();
+        $targets = \App\Models\Company::where('is_target', true)->count();
+
+        $byStatus = \App\Models\Company::selectRaw('health_status, COUNT(*) as count')
+            ->groupBy('health_status')
+            ->pluck('count', 'health_status');
+
+        $recentlyScanned = \App\Models\Company::whereNotNull('last_synced_at')
+            ->orderBy('last_synced_at', 'desc')
+            ->take(5)
+            ->with('annonces')
+            ->get();
+
+        $totalAnnouncements = \App\Models\BodaccAnnouncement::count();
+        $collectiveProcedures = \App\Models\BodaccAnnouncement::where('is_collective_procedure', true)->count();
+
+        return response()->json([
+            'total' => $total,
+            'targets' => $targets,
+            'by_status' => [
+                'healthy' => $byStatus['healthy'] ?? 0,
+                'liquidation' => $byStatus['liquidation'] ?? 0,
+                'judicial_recovery' => $byStatus['judicial_recovery'] ?? 0,
+                'collective_procedure' => $byStatus['collective_procedure'] ?? 0,
+                'in_difficulty' => $byStatus['in_difficulty'] ?? 0,
+                'unknown' => $byStatus['unknown'] ?? 0,
+            ],
+            'recent_scans' => $recentlyScanned,
+            'announcements' => [
+                'total' => $totalAnnouncements,
+                'collective_procedures' => $collectiveProcedures,
+            ],
+        ]);
+    }
 }

@@ -8,8 +8,53 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Building2, Calendar, Loader2, Users } from 'lucide-react';
+import { Building2, Calendar, Loader2, Users, AlertTriangle, TrendingDown, Shield, HelpCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+
+const getStatusBadge = (healthStatus, isTarget) => {
+    const configs = {
+        liquidation: {
+            label: 'Liquidation',
+            className: 'bg-destructive/10 text-destructive border-destructive/20',
+            icon: TrendingDown,
+        },
+        judicial_recovery: {
+            label: 'Redressement',
+            className: 'bg-orange-500/10 text-orange-500 border-orange-500/20',
+            icon: AlertTriangle,
+        },
+        collective_procedure: {
+            label: 'Procédure collective',
+            className: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
+            icon: AlertTriangle,
+        },
+        in_difficulty: {
+            label: 'En difficulté',
+            className: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
+            icon: AlertTriangle,
+        },
+        healthy: {
+            label: 'Saine',
+            className: 'bg-green-500/10 text-green-500 border-green-500/20',
+            icon: Shield,
+        },
+        unknown: {
+            label: 'Inconnu',
+            className: 'bg-gray-500/10 text-gray-500 border-gray-500/20',
+            icon: HelpCircle,
+        },
+    };
+
+    const config = configs[healthStatus] || configs.unknown;
+    const Icon = config.icon;
+
+    return (
+        <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${config.className}`}>
+            <Icon className="h-3 w-3" />
+            {config.label}
+        </span>
+    );
+};
 
 function Entreprises() {
     const [companies, setCompanies] = useState([]);
@@ -114,6 +159,7 @@ function Entreprises() {
                                     <TableRow>
                                         <TableHead>SIREN</TableHead>
                                         <TableHead>Nom</TableHead>
+                                        <TableHead>Statut</TableHead>
                                         <TableHead>Activité</TableHead>
                                         <TableHead className="text-right">
                                             Effectifs
@@ -128,7 +174,7 @@ function Entreprises() {
                                     {companies.length === 0 ? (
                                         <TableRow>
                                             <TableCell
-                                                colSpan={6}
+                                                colSpan={7}
                                                 className="text-center text-muted-foreground"
                                             >
                                                 Aucune entreprise trouvée
@@ -148,6 +194,9 @@ function Entreprises() {
                                                 </TableCell>
                                                 <TableCell className="font-medium">
                                                     {company.name}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {getStatusBadge(company.health_status, company.is_target)}
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="max-w-xs truncate">

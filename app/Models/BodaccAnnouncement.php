@@ -11,6 +11,15 @@ class BodaccAnnouncement extends Model
         'external_id',
         'title',
         'content',
-        'date'
+        'date',
+        'announcement_type',
+        'journal',
+        'is_collective_procedure',
+        'category'
+    ];
+
+    protected $casts = [
+        'date' => 'date',
+        'is_collective_procedure' => 'boolean',
     ];
 }
