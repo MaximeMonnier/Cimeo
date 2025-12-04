@@ -11,6 +11,14 @@ use Inertia\Inertia;
 
 class CompanyController extends Controller
 {
+    public function index()
+    {
+        $companies = \App\Models\Company::with('annonces')
+            ->orderBy('created_at', 'desc')
+            ->paginate(10);
+
+        return response()->json($companies);
+    }
 
     public function showEntreprises()
     {
