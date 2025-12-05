@@ -7,8 +7,18 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
+import {
+    Pagination,
+    PaginationContent,
+    PaginationEllipsis,
+    PaginationItem,
+    PaginationLink,
+    PaginationNext,
+    PaginationPrevious,
+} from '@/components/ui/pagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Building2, Calendar, Loader2, Users, AlertTriangle, TrendingDown, Shield, HelpCircle } from 'lucide-react';
+import { Building2, Calendar, Loader2, Users, AlertTriangle, TrendingDown, Shield, HelpCircle, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const getStatusBadge = (healthStatus, isTarget) => {
@@ -56,10 +66,57 @@ const getStatusBadge = (healthStatus, isTarget) => {
     );
 };
 
+// Fonction pour générer les numéros de page à afficher
+const generatePageNumbers = (currentPage, lastPage) => {
+    const pages = [];
+    const delta = 2; // Nombre de pages à afficher autour de la page courante
+
+    // Toujours afficher la première page
+    pages.push(1);
+
+    // Calculer les pages à afficher autour de la page courante
+    let start = Math.max(2, currentPage - delta);
+    let end = Math.min(lastPage - 1, currentPage + delta);
+
+    // Ajuster si on est près du début
+    if (currentPage <= delta + 2) {
+        end = Math.min(lastPage - 1, delta * 2 + 2);
+    }
+
+    // Ajuster si on est près de la fin
+    if (currentPage >= lastPage - delta - 1) {
+        start = Math.max(2, lastPage - delta * 2 - 1);
+    }
+
+    // Ajouter ellipse après la première page si nécessaire
+    if (start > 2) {
+        pages.push('ellipsis-start');
+    }
+
+    // Ajouter les pages du milieu
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    // Ajouter ellipse avant la dernière page si nécessaire
+    if (end < lastPage - 1) {
+        pages.push('ellipsis-end');
+    }
+
+    // Toujours afficher la dernière page si elle existe et est différente de la première
+    if (lastPage > 1) {
+        pages.push(lastPage);
+    }
+
+    return pages;
+};
+
 function Entreprises() {
     const [companies, setCompanies] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [pagination, setPagination] = useState({
         currentPage: 1,
         lastPage: 1,
@@ -67,12 +124,27 @@ function Entreprises() {
         perPage: 10,
     });
 
-    const fetchCompanies = async (page = 1) => {
+    // Debounce search query (attendre 500ms après la dernière frappe)
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchQuery);
+        }, 500);
+
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
+    const fetchCompanies = async (page = 1, search = '') => {
         setLoading(true);
         setError(null);
 
         try {
-            const response = await fetch(`/api/companies?page=${page}`);
+            const url = new URL('/api/companies', window.location.origin);
+            url.searchParams.append('page', page);
+            if (search) {
+                url.searchParams.append('search', search);
+            }
+
+            const response = await fetch(url);
 
             if (!response.ok) {
                 throw new Error('Erreur lors de la récupération des entreprises');
@@ -95,9 +167,15 @@ function Entreprises() {
         }
     };
 
+    // Fetch initial + quand la recherche change
     useEffect(() => {
-        fetchCompanies();
-    }, []);
+        fetchCompanies(1, debouncedSearch);
+    }, [debouncedSearch]);
+
+    const handleClearSearch = () => {
+        setSearchQuery('');
+        setDebouncedSearch('');
+    };
 
     const formatDate = (dateString) => {
         if (!dateString) return '-';
@@ -116,6 +194,33 @@ function Entreprises() {
                     <p className="text-muted-foreground">
                         Liste des entreprises enregistrées dans la base de données
                     </p>
+                </div>
+
+                {/* Barre de recherche */}
+                <div className="flex items-center gap-4">
+                    <div className="relative flex-1 max-w-md">
+                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="text"
+                            placeholder="Rechercher par nom, SIREN, activité..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="pl-10 pr-10"
+                        />
+                        {searchQuery && (
+                            <button
+                                onClick={handleClearSearch}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        )}
+                    </div>
+                    {searchQuery && (
+                        <p className="text-sm text-muted-foreground">
+                            {pagination.total} résultat{pagination.total > 1 ? 's' : ''} trouvé{pagination.total > 1 ? 's' : ''}
+                        </p>
+                    )}
                 </div>
 
                 {/* Statistiques */}
@@ -234,39 +339,82 @@ function Entreprises() {
 
                         {/* Pagination */}
                         {pagination.lastPage > 1 && (
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
                                 <p className="text-sm text-muted-foreground">
-                                    Page {pagination.currentPage} sur{' '}
+                                    Affichage de la page {pagination.currentPage} sur{' '}
                                     {pagination.lastPage} ({pagination.total}{' '}
-                                    entreprises au total)
+                                    {searchQuery ? 'résultat' : 'entreprise'}{pagination.total > 1 ? 's' : ''} au total)
                                 </p>
-                                <div className="flex gap-2">
-                                    <button
-                                        onClick={() =>
-                                            fetchCompanies(
-                                                pagination.currentPage - 1,
-                                            )
-                                        }
-                                        disabled={pagination.currentPage === 1}
-                                        className="rounded-md border bg-background px-4 py-2 text-sm font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
-                                    >
-                                        Précédent
-                                    </button>
-                                    <button
-                                        onClick={() =>
-                                            fetchCompanies(
-                                                pagination.currentPage + 1,
-                                            )
-                                        }
-                                        disabled={
-                                            pagination.currentPage ===
+
+                                <Pagination>
+                                    <PaginationContent>
+                                        <PaginationItem>
+                                            <PaginationPrevious
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    if (pagination.currentPage > 1) {
+                                                        fetchCompanies(
+                                                            pagination.currentPage - 1,
+                                                            debouncedSearch
+                                                        );
+                                                    }
+                                                }}
+                                                className={
+                                                    pagination.currentPage === 1
+                                                        ? 'pointer-events-none opacity-50'
+                                                        : 'cursor-pointer'
+                                                }
+                                            />
+                                        </PaginationItem>
+
+                                        {generatePageNumbers(
+                                            pagination.currentPage,
                                             pagination.lastPage
-                                        }
-                                        className="rounded-md border bg-background px-4 py-2 text-sm font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
-                                    >
-                                        Suivant
-                                    </button>
-                                </div>
+                                        ).map((page, index) => {
+                                            if (page === 'ellipsis-start' || page === 'ellipsis-end') {
+                                                return (
+                                                    <PaginationItem key={`ellipsis-${index}`}>
+                                                        <PaginationEllipsis />
+                                                    </PaginationItem>
+                                                );
+                                            }
+
+                                            return (
+                                                <PaginationItem key={page}>
+                                                    <PaginationLink
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            fetchCompanies(page, debouncedSearch);
+                                                        }}
+                                                        isActive={pagination.currentPage === page}
+                                                        className="cursor-pointer"
+                                                    >
+                                                        {page}
+                                                    </PaginationLink>
+                                                </PaginationItem>
+                                            );
+                                        })}
+
+                                        <PaginationItem>
+                                            <PaginationNext
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    if (pagination.currentPage < pagination.lastPage) {
+                                                        fetchCompanies(
+                                                            pagination.currentPage + 1,
+                                                            debouncedSearch
+                                                        );
+                                                    }
+                                                }}
+                                                className={
+                                                    pagination.currentPage === pagination.lastPage
+                                                        ? 'pointer-events-none opacity-50'
+                                                        : 'cursor-pointer'
+                                                }
+                                            />
+                                        </PaginationItem>
+                                    </PaginationContent>
+                                </Pagination>
                             </div>
                         )}
                     </>

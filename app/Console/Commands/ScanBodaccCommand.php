@@ -17,7 +17,8 @@ class ScanBodaccCommand extends Command
      */
     protected $signature = 'bodacc:scan
                             {--days=7 : Nombre de jours à scanner en arrière}
-                            {--deep : Scan profond (30 jours) pour l\'initialisation}';
+                            {--deep : Scan profond (30 jours) pour l\'initialisation}
+                            {--limit= : Limite le nombre d\'entreprises à synchroniser (utile pour tests)}';
 
     /**
      * The console command description.
@@ -69,8 +70,19 @@ class ScanBodaccCommand extends Command
                 return 0;
             }
 
+            // Appliquer la limite si spécifiée
+            $limit = $this->option('limit');
+            if ($limit) {
+                $originalCount = $sirens->count();
+                $sirens = $sirens->take((int) $limit);
+                $this->warn("⚠️ Limite appliquée: {$limit} entreprises sur {$originalCount} seront synchronisées");
+                $this->newLine();
+            }
+
             // 2. Synchroniser chaque entreprise avec barre de progression
             $this->info('🔄 Synchronisation des entreprises...');
+            $this->info("⏱️ Temps estimé: ~" . round($sirens->count() * 0.5 / 60, 1) . " minutes (avec délais API)");
+            $this->newLine();
             $progressBar = $this->output->createProgressBar($sirens->count());
             $progressBar->start();
 
@@ -78,7 +90,7 @@ class ScanBodaccCommand extends Command
             $errors = 0;
             $targets = 0;
 
-            foreach ($sirens as $siren) {
+            foreach ($sirens as $index => $siren) {
                 try {
                     $company = $synchronizer->sync($siren);
                     $synced++;
@@ -86,13 +98,48 @@ class ScanBodaccCommand extends Command
                     if ($company->is_target) {
                         $targets++;
                     }
+
+                    // Délai pour respecter le rate limit API SIRENE (500ms entre chaque)
+                    usleep(500000); // 500ms = 0.5 seconde
+
                 } catch (\Exception $e) {
                     $errors++;
-                    $this->newLine();
-                    $this->error("❌ Erreur pour SIREN {$siren}: {$e->getMessage()}");
+
+                    // Vérifier si c'est une erreur de rate limit
+                    if (str_contains($e->getMessage(), '429') || str_contains($e->getMessage(), 'Too Many Requests')) {
+                        $this->newLine();
+                        $this->warn("⏸️ Rate limit atteint, pause de 60 secondes...");
+                        sleep(60); // Pause de 1 minute
+
+                        // Retry une fois
+                        try {
+                            $company = $synchronizer->sync($siren);
+                            $synced++;
+                            $errors--; // Annuler l'erreur
+
+                            if ($company->is_target) {
+                                $targets++;
+                            }
+                        } catch (\Exception $retryError) {
+                            $this->newLine();
+                            $this->error("❌ Erreur pour SIREN {$siren}: {$retryError->getMessage()}");
+                        }
+                    } else {
+                        $this->newLine();
+                        $this->error("❌ Erreur pour SIREN {$siren}: {$e->getMessage()}");
+                    }
                 }
 
                 $progressBar->advance();
+
+                // Sauvegarder la progression tous les 100 entreprises
+                if (($index + 1) % 100 === 0) {
+                    $scanHistory->update([
+                        'companies_synced' => $synced,
+                        'targets_identified' => $targets,
+                        'errors' => $errors,
+                    ]);
+                }
             }
 
             $progressBar->finish();

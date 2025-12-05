@@ -1,0 +1,560 @@
+# 📋 Documentation d'Implémentation - Plateforme M&A
+
+**Date de dernière mise à jour** : 4 Décembre 2025
+**Version** : MVP v1.0
+**Statut** : Phase 1 - Détection et Qualification des Entreprises ✅
+
+---
+
+## 🎯 Vue d'ensemble
+
+Cette plateforme M&A est conçue pour identifier, qualifier et analyser automatiquement les entreprises françaises en difficulté financière (liquidations, redressements judiciaires) via les données publiques BODACC et SIRENE.
+
+### Objectif actuel (Phase 1)
+Construire une **base de données qualifiée** d'entreprises cibles pour M&A en :
+- Scannant automatiquement les annonces BODACC (procédures collectives)
+- Récupérant les informations légales via l'API SIRENE (INSEE)
+- Qualifiant automatiquement le statut de santé des entreprises
+- Offrant une interface de visualisation et recherche
+
+---
+
+## 🏗️ Architecture Technique
+
+### Stack Technologique
+- **Backend** : Laravel 12 (PHP)
+- **Frontend** : React + Inertia.js + TypeScript
+- **UI** : Shadcn UI + Tailwind CSS
+- **Base de données** : MySQL (via Docker)
+- **HTTP Client** : Saloon (pour API BODACC/SIRENE)
+- **Containerisation** : Docker + Docker Compose
+
+### Structure de l'application
+
+```
+M-A/
+├── app/
+│   ├── Console/Commands/
+│   │   └── ScanBodaccCommand.php          # Commande de scan manuel
+│   ├── DTO/
+│   │   ├── Bodacc/
+│   │   │   ├── BodaccDto.php              # DTO données BODACC
+│   │   │   └── BodaccAnnouncementDto.php  # DTO annonce BODACC
+│   │   └── Company/
+│   │       └── CompanyDto.php             # DTO entreprise
+│   ├── Http/
+│   │   ├── Controllers/Company/
+│   │   │   └── CompanyController.php      # Contrôleur entreprises
+│   │   └── Integrations/
+│   │       ├── Bodacc/
+│   │       │   ├── BodaccConnector.php    # Connecteur API BODACC
+│   │       │   └── GetBodaccAnnouncements.php
+│   │       └── Insee/
+│   │           ├── InseeConnector.php     # Connecteur API SIRENE
+│   │           └── GetCompanyInfo.php
+│   ├── Jobs/
+│   │   └── ScanBodaccProceduresJob.php    # Job async de scan (deprecated)
+│   ├── Models/
+│   │   ├── Company.php                    # Modèle entreprise
+│   │   ├── BodaccAnnouncement.php         # Modèle annonce BODACC
+│   │   └── ScanHistory.php                # Modèle historique scans
+│   ├── Repository/
+│   │   └── CompanyRepository.php          # Repository pattern
+│   └── Services/
+│       ├── Bodacc/
+│       │   └── BodaccScanner.php          # Scanner BODACC avec pagination
+│       └── Company/
+│           ├── CompanyQualifier.php       # Qualification santé entreprise
+│           ├── CompanySynchronizer.php    # Synchronisation données
+│           └── CompanyAggregator.php      # Agrégation données
+│
+├── resources/js/
+│   ├── pages/
+│   │   ├── Dashboard.tsx                  # Dashboard avec KPIs
+│   │   ├── Entreprises.jsx                # Liste entreprises
+│   │   └── EntrepriseDetails.jsx          # Détails entreprise
+│   └── layouts/
+│       └── app-sidebar-layout.tsx         # Layout principal
+│
+├── database/migrations/
+│   ├── *_create_companies_table.php
+│   ├── *_create_bodacc_announcements_table.php
+│   ├── *_add_status_fields_to_companies_table.php
+│   └── *_create_scan_histories_table.php
+│
+└── bootstrap/
+    └── app.php                            # Configuration scheduler
+```
+
+---
+
+## 📊 Schéma de Base de Données
+
+### Table `companies`
+Stocke les entreprises françaises avec leurs informations légales et statut de santé.
+
+```sql
+- id (PK)
+- siren (unique, 9 chiffres)
+- name (nom de l'entreprise)
+- activity (activité principale)
+- category (catégorie)
+- effectifs (nombre d'employés)
+- creation_date (date de création)
+- address (adresse)
+- status (statut légal)
+- ape_label (libellé code APE)
+
+-- Champs de qualification (ajoutés Phase 1)
+- health_status (enum: healthy, in_difficulty, collective_procedure, judicial_recovery, liquidation, unknown)
+- procedure_date (date de la procédure)
+- procedure_type (type de procédure)
+- is_target (boolean: cible M&A ou non)
+- last_synced_at (dernière synchronisation)
+```
+
+### Table `bodacc_announcements`
+Stocke les annonces BODACC liées aux entreprises.
+
+```sql
+- id (PK)
+- company_id (FK -> companies)
+- external_id (identifiant unique MD5)
+- title (type d'annonce)
+- content (contenu de l'annonce)
+- date (date de parution)
+- announcement_type (type)
+- journal (journal de publication)
+- is_collective_procedure (boolean)
+- category (enum: liquidation, judicial_recovery, safeguard, other)
+```
+
+### Table `scan_histories`
+Historique des scans BODACC automatiques.
+
+```sql
+- id (PK)
+- days_scanned (nombre de jours scannés)
+- sirens_detected (SIREN détectés)
+- companies_synced (entreprises synchronisées)
+- targets_identified (cibles identifiées)
+- errors (nombre d'erreurs)
+- duration (durée en secondes)
+- status (enum: success, partial, failed)
+- error_message (message d'erreur)
+- started_at (date début)
+- completed_at (date fin)
+```
+
+---
+
+## 🔄 Flux de Données
+
+### 1. Scan BODACC automatique (quotidien)
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  SCHEDULER Laravel (6h du matin)                            │
+└────────────────────┬────────────────────────────────────────┘
+                     │
+                     ▼
+┌─────────────────────────────────────────────────────────────┐
+│  ScanBodaccCommand (bodacc:scan)                            │
+│  - Crée un ScanHistory                                      │
+│  - Lance le scan sur X jours (défaut: 7)                    │
+└────────────────────┬────────────────────────────────────────┘
+                     │
+                     ▼
+┌─────────────────────────────────────────────────────────────┐
+│  BodaccScanner::scanRecentProcedures()                      │
+│  - Boucle sur mots-clés: liquidation, redressement, etc.   │
+│  - Pour chaque mot-clé:                                     │
+│    • Requête API BODACC avec pagination complète            │
+│    • Récupère TOUS les résultats (pas juste 50)            │
+│    • Extrait les SIREN uniques                              │
+│  - Retourne Collection de SIREN                             │
+└────────────────────┬────────────────────────────────────────┘
+                     │
+                     ▼
+┌─────────────────────────────────────────────────────────────┐
+│  Pour chaque SIREN détecté:                                 │
+│  CompanySynchronizer::sync(siren)                           │
+│    ├─> API SIRENE: récupère infos entreprise               │
+│    ├─> API BODACC: récupère annonces liées                 │
+│    ├─> CompanyAggregator: fusionne données                 │
+│    ├─> CompanyRepository::upsertFromDto()                  │
+│    │     ├─> Sauvegarde/MAJ entreprise                     │
+│    │     ├─> Sauvegarde annonces BODACC                    │
+│    │     ├─> CompanyQualifier::qualifyAnnouncement()       │
+│    │     │     └─> Détecte mots-clés (liquidation, etc.)  │
+│    │     └─> CompanyQualifier::qualifyFromBodacc()         │
+│    │           └─> Détermine health_status global          │
+│    └─> Retourne Company qualifiée                          │
+└────────────────────┬────────────────────────────────────────┘
+                     │
+                     ▼
+┌─────────────────────────────────────────────────────────────┐
+│  Mise à jour ScanHistory                                    │
+│  - companies_synced, targets_identified                     │
+│  - duration, status, completed_at                           │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 2. Qualification automatique
+
+Le système qualifie automatiquement chaque entreprise via `CompanyQualifier` :
+
+**Mots-clés détectés** :
+- **Liquidation** : "liquidation judiciaire", "liquidation", "clôture pour insuffisance d'actif"
+- **Redressement** : "redressement judiciaire", "redressement", "continuation"
+- **Sauvegarde** : "sauvegarde", "procédure de sauvegarde"
+
+**Logique de priorité** :
+1. Liquidation > Redressement > Sauvegarde
+2. Si liquidation détectée → `health_status = 'liquidation'`, `is_target = true`
+3. Si redressement détecté → `health_status = 'judicial_recovery'`, `is_target = true`
+4. Si sauvegarde uniquement → `health_status = 'collective_procedure'`, `is_target = true`
+5. Aucun mot-clé → `health_status = 'healthy'`, `is_target = false`
+
+---
+
+## 🚀 Utilisation
+
+### Commandes disponibles
+
+#### 1. Scan manuel quotidien (7 jours)
+```bash
+php artisan bodacc:scan
+```
+
+#### 2. Scan personnalisé (30 jours par exemple)
+```bash
+php artisan bodacc:scan --days=30
+```
+
+#### 3. Scan initial profond (30 jours)
+```bash
+php artisan bodacc:scan --deep
+```
+
+#### 4. Voir l'historique des scans
+```bash
+php artisan tinker
+>>> ScanHistory::orderBy('created_at', 'desc')->get();
+```
+
+### Scheduler automatique
+
+Le scan quotidien est configuré dans `bootstrap/app.php` :
+- **Fréquence** : Quotidienne à 6h du matin (Europe/Paris)
+- **Protection** : `withoutOverlapping()` (évite scans simultanés)
+- **Mode** : `runInBackground()` (non-bloquant)
+
+#### Docker (Recommandé) ⭐
+
+Le scheduler tourne dans un **container dédié** avec `php artisan schedule:work` :
+
+**Configuration** : `docker-compose.yml`
+```yaml
+scheduler:
+  image: laravel-inertia-app
+  container_name: laravel-inertia-scheduler
+  command: php artisan schedule:work
+  restart: unless-stopped
+  ...
+```
+
+**Lancer** :
+```bash
+docker-compose up -d scheduler
+```
+
+**Avantages** :
+- ✅ Pas besoin de cron système Linux
+- ✅ Auto-restart si crash
+- ✅ Logs faciles : `docker-compose logs -f scheduler`
+- ✅ Fonctionne sur tous les environnements
+
+#### Alternative : Cron système (si hors Docker)
+
+Si tu n'utilises pas Docker :
+```bash
+# Ajouter au crontab :
+* * * * * cd /home/master/business/M-A && php artisan schedule:run >> /dev/null 2>&1
+```
+
+### Interface Web
+
+#### Dashboard (`/`)
+- **4 KPI cards** :
+  - Total entreprises en base
+  - Liquidations (rouge)
+  - Redressements (orange)
+  - Cibles identifiées (bleu)
+- **Section "Dernières synchronisations"** : 5 dernières entreprises scannées
+- **Recherche par SIREN** : synchronise et affiche une entreprise
+
+#### Liste entreprises (`/entreprise`)
+- Table paginée de toutes les entreprises
+- **Badge statut** coloré pour chaque entreprise
+- Clic sur ligne → détails entreprise
+
+#### Détails entreprise (`/entreprise/{siren}`)
+- **Carte statut de santé** prominente (couleur selon statut)
+- Informations légales complètes
+- **Liste des annonces BODACC** en accordéon
+- Badges "Procédure collective" sur annonces critiques
+
+---
+
+## 🔧 Configuration
+
+### Variables d'environnement
+
+```env
+# API INSEE SIRENE
+INSEE_API_KEY=your_api_key_here
+INSEE_BASE_URL=https://api.insee.fr/entreprises/sirene/V3.11
+
+# API BODACC (OpenDataSoft)
+BODACC_BASE_URL=https://public.opendatasoft.com/api
+
+# Database
+DB_CONNECTION=mysql
+DB_HOST=db
+DB_PORT=3306
+DB_DATABASE=laravel
+DB_USERNAME=root
+DB_PASSWORD=root
+```
+
+### Docker
+
+```bash
+# Démarrer les services
+docker-compose up -d
+
+# Voir les logs
+docker-compose logs -f
+
+# Arrêter
+docker-compose down
+```
+
+---
+
+## 📈 Performances et Limitations
+
+### Pagination BODACC
+- ✅ **Récupère TOUS les résultats** (pas de limite à 50)
+- ✅ Pagination automatique jusqu'à épuisement
+- ⏱️ Délai de 200ms entre requêtes BODACC (respect API)
+- 🛡️ Limite de sécurité : 10 000 résultats max par mot-clé
+
+### Rate Limiting et Protections
+
+#### API SIRENE (INSEE)
+- **Délai imposé** : 500ms entre chaque requête
+- **Rate limit** : ~30-60 requêtes/minute (non documenté officiellement)
+- **Détection 429** : Pause automatique 60s + retry
+- **Impact** : 1 entreprise synchronisée toutes les 0.5-1 seconde
+
+#### Protections implémentées
+```php
+// Délai entre appels
+usleep(500000); // 500ms
+
+// Détection rate limit
+if (str_contains($e->getMessage(), '429')) {
+    sleep(60); // Pause 1 minute
+    retry(); // Retry automatique
+}
+
+// Sauvegarde progression
+if ($index % 100 === 0) {
+    $scanHistory->update([...]); // Tous les 100
+}
+```
+
+### Temps d'exécution réalistes
+
+#### Scan 7 jours
+- **SIREN détectés** : ~3000-5000
+- **Entreprises synchronisées** : ~2500-4500
+- **Durée totale** : **30-60 minutes**
+- **Cibles identifiées** : ~2000-3500
+
+#### Scan 30 jours (profond)
+- **SIREN détectés** : ~15000-20000
+- **Entreprises synchronisées** : ~12000-18000
+- **Durée totale** : **3-4 heures**
+- **Cibles identifiées** : ~10000-15000
+
+#### Calcul détaillé
+```
+1 entreprise = 0.5-1 seconde (avec délai rate limit)
+3000 entreprises = 25-50 minutes
+20000 entreprises = 2h50 - 5h30
+```
+
+### Stratégies recommandées
+
+#### Option 1 : Scan progressif (RECOMMANDÉ) ⭐
+```bash
+# Jour 1 : 7 jours (~30-60 min)
+php artisan bodacc:scan --days=7
+
+# Jour 2 : 14 jours (~30-60 min de nouvelles données)
+php artisan bodacc:scan --days=14
+
+# Jour 3 : 30 jours (~30-60 min de nouvelles données)
+php artisan bodacc:scan --days=30
+```
+
+#### Option 2 : Scan complet nocturne
+```bash
+# Lancer le soir avec timeout illimité
+php -d max_execution_time=0 artisan bodacc:scan --deep
+```
+
+#### Option 3 : Tests avec --limit
+```bash
+# Pour tester (100 entreprises = ~1-2 min)
+php artisan bodacc:scan --limit=100
+```
+
+**Note** : `--limit` ne sert QUE pour les tests. Pour traiter progressivement, utiliser `--days` progressif.
+
+### Limites API connues
+- **SIRENE (INSEE)** : ~30-60 req/min estimé (rate limit non documenté)
+- **BODACC (OpenDataSoft)** : Pas de limite stricte, ~100 req/min conseillé
+- **Timeout PHP** : Utiliser `-d max_execution_time=0` pour scans longs
+
+---
+
+## ✅ Fonctionnalités Implémentées (Phase 1)
+
+### Backend
+- [x] Connexion API SIRENE (INSEE)
+- [x] Connexion API BODACC (OpenDataSoft)
+- [x] Pagination complète BODACC (récupération exhaustive)
+- [x] Scanner automatique avec mots-clés
+- [x] Qualification automatique entreprises (health_status)
+- [x] Détection procédures collectives (liquidation, redressement, sauvegarde)
+- [x] Système de DTO pour mapping données
+- [x] Repository pattern
+- [x] Commande Artisan pour scans manuels
+- [x] Scheduler Laravel pour scans quotidiens
+- [x] Historique des scans en base de données
+- [x] API REST pour frontend (stats, liste, détails)
+
+### Frontend
+- [x] Dashboard avec KPIs en temps réel
+- [x] Liste paginée des entreprises
+- [x] Badges de statut colorés (liquidation, redressement, etc.)
+- [x] Page détails entreprise complète
+- [x] Affichage annonces BODACC en accordéon
+- [x] Recherche par SIREN avec synchronisation automatique
+- [x] Design responsive (Tailwind CSS + Shadcn UI)
+
+### DevOps
+- [x] Dockerisation complète (Laravel + MySQL + Node)
+- [x] Hot Module Replacement (HMR) Vite en dev
+- [x] Configuration Laravel 12
+
+---
+
+## 🔜 Prochaines Étapes (Roadmap)
+
+### Phase 2 : Enrichissement données
+- [ ] API INPI pour documents légaux (bilans, comptes)
+- [ ] Scraping sites corporate (si autorisé)
+- [ ] Import documents comptables (PDF)
+- [ ] Calcul ratios financiers automatiques
+- [ ] Scoring avancé (notation 0-100)
+
+### Phase 3 : Valorisation
+- [ ] Méthodes de valorisation multiples
+- [ ] Calcul automatique fourchette valorisation
+- [ ] Génération rapports PDF automatiques
+- [ ] Visualisations graphiques (ChartJS)
+
+### Phase 4 : Marketplace
+- [ ] Publication entreprises en mode anonymisé
+- [ ] Filtres avancés (secteur, localisation, prix)
+- [ ] Moteur de matching acheteur/vendeur
+- [ ] Système de NDA
+- [ ] Messagerie sécurisée interne
+- [ ] Data Room pour documents sensibles
+
+### Phase 5 : Monétisation
+- [ ] Système d'abonnement (gratuit/pro/premium)
+- [ ] Paiement Stripe
+- [ ] Dashboards analytics avancés
+- [ ] API publique pour partenaires
+
+---
+
+## 🐛 Problèmes Connus
+
+### Base de données Docker
+- Si `docker-compose up -d` échoue, vérifier que le port 3306 n'est pas déjà utilisé
+- Exécuter `docker-compose down -v` pour nettoyer les volumes
+
+### Scan BODACC
+- Certains SIREN peuvent échouer si l'API SIRENE ne les trouve pas (entreprises radiées)
+- Ces erreurs sont loguées dans `storage/logs/laravel.log`
+
+### HMR Vite
+- Le hot reload nécessite le serveur Vite sur le port 5173
+- Exécuter `npm run dev` dans le container ou en local
+
+---
+
+## 📚 Ressources et APIs
+
+### APIs utilisées
+- **SIRENE (INSEE)** : https://portail-api.insee.fr/
+- **BODACC (OpenDataSoft)** : https://public.opendatasoft.com/explore/dataset/bodacc-france/
+
+### Documentation externe
+- Laravel 12 : https://laravel.com/docs/12.x
+- Inertia.js : https://inertiajs.com/
+- Shadcn UI : https://ui.shadcn.com/
+- Saloon HTTP : https://docs.saloon.dev/
+
+---
+
+## 👥 Contacts et Support
+
+### Questions techniques
+- Voir les logs : `storage/logs/laravel.log`
+- Debug Tinker : `php artisan tinker`
+- Vérifier scheduler : `php artisan schedule:list`
+
+### Contribuer
+1. Créer une branche feature
+2. Commit avec messages clairs
+3. Tester avant de push
+4. Créer une PR
+
+---
+
+## 📝 Changelog
+
+### v1.0 - 4 Décembre 2025
+- ✅ Implémentation complète Phase 1
+- ✅ Pagination BODACC exhaustive
+- ✅ Scheduler automatique quotidien
+- ✅ Dashboard avec KPIs
+- ✅ Qualification automatique entreprises
+- ✅ Historique des scans
+
+### v0.1 - 30 Novembre 2025
+- ✅ Configuration initiale Laravel + React
+- ✅ Connexion APIs SIRENE et BODACC
+- ✅ Modèles de base
+
+---
+
+**Fin de la documentation d'implémentation**

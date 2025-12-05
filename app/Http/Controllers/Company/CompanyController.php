@@ -11,10 +11,25 @@ use Inertia\Inertia;
 
 class CompanyController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $companies = \App\Models\Company::with('annonces')
-            ->orderBy('created_at', 'desc')
+        $search = $request->query('search');
+
+        $query = \App\Models\Company::with('annonces');
+
+        // Appliquer la recherche si présente
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('siren', 'like', "%{$search}%")
+                  ->orWhere('activity', 'like', "%{$search}%")
+                  ->orWhere('ape_label', 'like', "%{$search}%")
+                  ->orWhere('address', 'like', "%{$search}%")
+                  ->orWhere('category', 'like', "%{$search}%");
+            });
+        }
+
+        $companies = $query->orderBy('created_at', 'desc')
             ->paginate(10);
 
         return response()->json($companies);
