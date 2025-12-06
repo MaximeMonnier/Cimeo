@@ -14,6 +14,9 @@ class CompanyController extends Controller
     public function index(Request $request)
     {
         $search = $request->query('search');
+        $healthStatus = $request->query('health_status');
+        $isTarget = $request->query('is_target');
+        $hasAnnouncements = $request->query('has_announcements');
 
         $query = \App\Models\Company::with('annonces');
 
@@ -27,6 +30,25 @@ class CompanyController extends Controller
                   ->orWhere('address', 'like', "%{$search}%")
                   ->orWhere('category', 'like', "%{$search}%");
             });
+        }
+
+        // Filtrer par statut de santé
+        if ($healthStatus && $healthStatus !== 'all') {
+            $query->where('health_status', $healthStatus);
+        }
+
+        // Filtrer par cible
+        if ($isTarget !== null && $isTarget !== '') {
+            $query->where('is_target', $isTarget === 'true' || $isTarget === '1');
+        }
+
+        // Filtrer par présence d'annonces
+        if ($hasAnnouncements !== null && $hasAnnouncements !== '') {
+            if ($hasAnnouncements === 'true' || $hasAnnouncements === '1') {
+                $query->has('annonces');
+            } else {
+                $query->doesntHave('annonces');
+            }
         }
 
         $companies = $query->orderBy('created_at', 'desc')

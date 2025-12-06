@@ -1,12 +1,4 @@
-import {
-    Table,
-    TableBody,
-    TableCaption,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
     Pagination,
@@ -17,15 +9,44 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from '@/components/ui/pagination';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCaption,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Building2, Calendar, Loader2, Users, AlertTriangle, TrendingDown, Shield, HelpCircle, Search, X } from 'lucide-react';
+import {
+    AlertTriangle,
+    Building2,
+    Calendar,
+    Filter,
+    HelpCircle,
+    Loader2,
+    Search,
+    Shield,
+    TrendingDown,
+    Users,
+    X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const getStatusBadge = (healthStatus, isTarget) => {
     const configs = {
         liquidation: {
             label: 'Liquidation',
-            className: 'bg-destructive/10 text-destructive border-destructive/20',
+            className:
+                'bg-destructive/10 text-destructive border-destructive/20',
             icon: TrendingDown,
         },
         judicial_recovery: {
@@ -59,7 +80,9 @@ const getStatusBadge = (healthStatus, isTarget) => {
     const Icon = config.icon;
 
     return (
-        <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${config.className}`}>
+        <span
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium ${config.className}`}
+        >
             <Icon className="h-3 w-3" />
             {config.label}
         </span>
@@ -117,6 +140,11 @@ function Entreprises() {
     const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [filters, setFilters] = useState({
+        healthStatus: 'all',
+        isTarget: 'all',
+        hasAnnouncements: 'all',
+    });
     const [pagination, setPagination] = useState({
         currentPage: 1,
         lastPage: 1,
@@ -133,21 +161,49 @@ function Entreprises() {
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
-    const fetchCompanies = async (page = 1, search = '') => {
+    const fetchCompanies = async (
+        page = 1,
+        search = '',
+        currentFilters = filters,
+    ) => {
         setLoading(true);
         setError(null);
 
         try {
             const url = new URL('/api/companies', window.location.origin);
             url.searchParams.append('page', page);
+
             if (search) {
                 url.searchParams.append('search', search);
+            }
+
+            // Ajouter les filtres à l'URL
+            if (
+                currentFilters.healthStatus &&
+                currentFilters.healthStatus !== 'all'
+            ) {
+                url.searchParams.append(
+                    'health_status',
+                    currentFilters.healthStatus,
+                );
+            }
+            if (currentFilters.isTarget !== 'all') {
+                url.searchParams.append('is_target', currentFilters.isTarget);
+            }
+
+            if (currentFilters.hasAnnouncements !== 'all') {
+                url.searchParams.append(
+                    'has_announcements',
+                    currentFilters.hasAnnouncements,
+                );
             }
 
             const response = await fetch(url);
 
             if (!response.ok) {
-                throw new Error('Erreur lors de la récupération des entreprises');
+                throw new Error(
+                    'Erreur lors de la récupération des entreprises',
+                );
             }
 
             const data = await response.json();
@@ -167,14 +223,37 @@ function Entreprises() {
         }
     };
 
-    // Fetch initial + quand la recherche change
+    // Fetch initial + quand la recherche ou les filtres changent
     useEffect(() => {
-        fetchCompanies(1, debouncedSearch);
-    }, [debouncedSearch]);
+        fetchCompanies(1, debouncedSearch, filters);
+    }, [debouncedSearch, filters]);
 
     const handleClearSearch = () => {
         setSearchQuery('');
         setDebouncedSearch('');
+    };
+
+    const handleFilterChange = (key, value) => {
+        setFilters((prev) => ({
+            ...prev,
+            [key]: value,
+        }));
+    };
+
+    const handleClearFilters = () => {
+        setFilters({
+            healthStatus: 'all',
+            isTarget: 'all',
+            hasAnnouncements: 'all',
+        });
+    };
+
+    const getActiveFiltersCount = () => {
+        let count = 0;
+        if (filters.healthStatus !== 'all') count++;
+        if (filters.isTarget !== '') count++;
+        if (filters.hasAnnouncements !== '') count++;
+        return count;
     };
 
     const formatDate = (dateString) => {
@@ -192,25 +271,26 @@ function Entreprises() {
                 <div>
                     <h2 className="text-2xl font-bold">Entreprises</h2>
                     <p className="text-muted-foreground">
-                        Liste des entreprises enregistrées dans la base de données
+                        Liste des entreprises enregistrées dans la base de
+                        données
                     </p>
                 </div>
 
                 {/* Barre de recherche */}
                 <div className="flex items-center gap-4">
-                    <div className="relative flex-1 max-w-md">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <div className="relative max-w-md flex-1">
+                        <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             type="text"
                             placeholder="Rechercher par nom, SIREN, activité..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="pl-10 pr-10"
+                            className="pr-10 pl-10"
                         />
                         {searchQuery && (
                             <button
                                 onClick={handleClearSearch}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                             >
                                 <X className="h-4 w-4" />
                             </button>
@@ -218,9 +298,149 @@ function Entreprises() {
                     </div>
                     {searchQuery && (
                         <p className="text-sm text-muted-foreground">
-                            {pagination.total} résultat{pagination.total > 1 ? 's' : ''} trouvé{pagination.total > 1 ? 's' : ''}
+                            {pagination.total} résultat
+                            {pagination.total > 1 ? 's' : ''} trouvé
+                            {pagination.total > 1 ? 's' : ''}
                         </p>
                     )}
+                </div>
+
+                {/* Filtres */}
+                <div className="rounded-lg border bg-card p-4 shadow-sm">
+                    <div className="mb-4 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Filter className="h-4 w-4 text-muted-foreground" />
+                            <h3 className="font-semibold">Filtres</h3>
+                            {getActiveFiltersCount() > 0 && (
+                                <Badge variant="secondary">
+                                    {getActiveFiltersCount()}
+                                </Badge>
+                            )}
+                        </div>
+                        {getActiveFiltersCount() > 0 && (
+                            <button
+                                onClick={handleClearFilters}
+                                className="text-sm text-muted-foreground hover:text-foreground"
+                            >
+                                Réinitialiser
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-3">
+                        {/* Filtre par statut de santé */}
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium">
+                                Statut de santé
+                            </label>
+                            <Select
+                                value={filters.healthStatus}
+                                onValueChange={(value) =>
+                                    handleFilterChange('healthStatus', value)
+                                }
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Tous les statuts" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">
+                                        Tous les statuts
+                                    </SelectItem>
+                                    <SelectItem value="liquidation">
+                                        <div className="flex items-center gap-2">
+                                            <TrendingDown className="h-3 w-3 text-destructive" />
+                                            Liquidation
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="judicial_recovery">
+                                        <div className="flex items-center gap-2">
+                                            <AlertTriangle className="h-3 w-3 text-orange-500" />
+                                            Redressement judiciaire
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="collective_procedure">
+                                        <div className="flex items-center gap-2">
+                                            <AlertTriangle className="h-3 w-3 text-yellow-500" />
+                                            Procédure collective
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="in_difficulty">
+                                        <div className="flex items-center gap-2">
+                                            <AlertTriangle className="h-3 w-3 text-yellow-500" />
+                                            En difficulté
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="healthy">
+                                        <div className="flex items-center gap-2">
+                                            <Shield className="h-3 w-3 text-green-500" />
+                                            Saine
+                                        </div>
+                                    </SelectItem>
+                                    <SelectItem value="unknown">
+                                        <div className="flex items-center gap-2">
+                                            <HelpCircle className="h-3 w-3 text-gray-500" />
+                                            Inconnu
+                                        </div>
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        {/* Filtre par cible */}
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium">
+                                Type d'entreprise
+                            </label>
+                            <Select
+                                value={filters.isTarget}
+                                onValueChange={(value) =>
+                                    handleFilterChange('isTarget', value)
+                                }
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Toutes" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Toutes</SelectItem>
+                                    <SelectItem value="true">
+                                        Cibles identifiées
+                                    </SelectItem>
+                                    <SelectItem value="false">
+                                        Non-cibles
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        {/* Filtre par annonces */}
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium">
+                                Annonces BODACC
+                            </label>
+                            <Select
+                                value={filters.hasAnnouncements}
+                                onValueChange={(value) =>
+                                    handleFilterChange(
+                                        'hasAnnouncements',
+                                        value,
+                                    )
+                                }
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Toutes" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">Toutes</SelectItem>
+                                    <SelectItem value="true">
+                                        Avec annonces
+                                    </SelectItem>
+                                    <SelectItem value="false">
+                                        Sans annonces
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Statistiques */}
@@ -290,7 +510,9 @@ function Entreprises() {
                                             <TableRow
                                                 key={company.id}
                                                 onClick={() =>
-                                                    handleRowClick(company.siren)
+                                                    handleRowClick(
+                                                        company.siren,
+                                                    )
                                                 }
                                                 className="cursor-pointer transition-colors hover:bg-muted/50"
                                             >
@@ -301,7 +523,10 @@ function Entreprises() {
                                                     {company.name}
                                                 </TableCell>
                                                 <TableCell>
-                                                    {getStatusBadge(company.health_status, company.is_target)}
+                                                    {getStatusBadge(
+                                                        company.health_status,
+                                                        company.is_target,
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     <div className="max-w-xs truncate">
@@ -326,8 +551,8 @@ function Entreprises() {
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                                                        {company.annonces?.length ||
-                                                            0}
+                                                        {company.annonces
+                                                            ?.length || 0}
                                                     </span>
                                                 </TableCell>
                                             </TableRow>
@@ -341,9 +566,11 @@ function Entreprises() {
                         {pagination.lastPage > 1 && (
                             <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
                                 <p className="text-sm text-muted-foreground">
-                                    Affichage de la page {pagination.currentPage} sur{' '}
+                                    Affichage de la page{' '}
+                                    {pagination.currentPage} sur{' '}
                                     {pagination.lastPage} ({pagination.total}{' '}
-                                    {searchQuery ? 'résultat' : 'entreprise'}{pagination.total > 1 ? 's' : ''} au total)
+                                    {searchQuery ? 'résultat' : 'entreprise'}
+                                    {pagination.total > 1 ? 's' : ''} au total)
                                 </p>
 
                                 <Pagination>
@@ -352,10 +579,15 @@ function Entreprises() {
                                             <PaginationPrevious
                                                 onClick={(e) => {
                                                     e.preventDefault();
-                                                    if (pagination.currentPage > 1) {
+                                                    if (
+                                                        pagination.currentPage >
+                                                        1
+                                                    ) {
                                                         fetchCompanies(
-                                                            pagination.currentPage - 1,
-                                                            debouncedSearch
+                                                            pagination.currentPage -
+                                                                1,
+                                                            debouncedSearch,
+                                                            filters,
                                                         );
                                                     }
                                                 }}
@@ -369,11 +601,16 @@ function Entreprises() {
 
                                         {generatePageNumbers(
                                             pagination.currentPage,
-                                            pagination.lastPage
+                                            pagination.lastPage,
                                         ).map((page, index) => {
-                                            if (page === 'ellipsis-start' || page === 'ellipsis-end') {
+                                            if (
+                                                page === 'ellipsis-start' ||
+                                                page === 'ellipsis-end'
+                                            ) {
                                                 return (
-                                                    <PaginationItem key={`ellipsis-${index}`}>
+                                                    <PaginationItem
+                                                        key={`ellipsis-${index}`}
+                                                    >
                                                         <PaginationEllipsis />
                                                     </PaginationItem>
                                                 );
@@ -384,9 +621,16 @@ function Entreprises() {
                                                     <PaginationLink
                                                         onClick={(e) => {
                                                             e.preventDefault();
-                                                            fetchCompanies(page, debouncedSearch);
+                                                            fetchCompanies(
+                                                                page,
+                                                                debouncedSearch,
+                                                                filters,
+                                                            );
                                                         }}
-                                                        isActive={pagination.currentPage === page}
+                                                        isActive={
+                                                            pagination.currentPage ===
+                                                            page
+                                                        }
                                                         className="cursor-pointer"
                                                     >
                                                         {page}
@@ -399,15 +643,21 @@ function Entreprises() {
                                             <PaginationNext
                                                 onClick={(e) => {
                                                     e.preventDefault();
-                                                    if (pagination.currentPage < pagination.lastPage) {
+                                                    if (
+                                                        pagination.currentPage <
+                                                        pagination.lastPage
+                                                    ) {
                                                         fetchCompanies(
-                                                            pagination.currentPage + 1,
-                                                            debouncedSearch
+                                                            pagination.currentPage +
+                                                                1,
+                                                            debouncedSearch,
+                                                            filters,
                                                         );
                                                     }
                                                 }}
                                                 className={
-                                                    pagination.currentPage === pagination.lastPage
+                                                    pagination.currentPage ===
+                                                    pagination.lastPage
                                                         ? 'pointer-events-none opacity-50'
                                                         : 'cursor-pointer'
                                                 }
