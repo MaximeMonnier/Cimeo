@@ -5,6 +5,7 @@ import {
     AccordionTrigger,
 } from '@/components/ui/accordion';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import BodaccAnnouncementDisplay from '@/components/BodaccAnnouncementDisplay';
 import {
     ArrowLeft,
     Building2,
@@ -301,44 +302,11 @@ function EntrepriseDetails({ company }) {
                                         </div>
                                     </AccordionTrigger>
                                     <AccordionContent>
-                                        <div className="space-y-4 pt-2 pl-[52px]">
-                                            {annonce.content && (
-                                                <div className="rounded-lg bg-muted/50 p-4">
-                                                    <p className="whitespace-pre-line text-sm leading-relaxed">
-                                                        {annonce.content}
-                                                    </p>
-                                                </div>
-                                            )}
-                                            <div className="flex flex-wrap gap-2">
-                                                {annonce.category && (
-                                                    <div className={`inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium ${
-                                                        annonce.category === 'liquidation' ? 'bg-destructive/10 text-destructive border-destructive/20' :
-                                                        annonce.category === 'judicial_recovery' ? 'bg-orange-500/10 text-orange-500 border-orange-500/20' :
-                                                        'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
-                                                    }`}>
-                                                        <AlertTriangle className="h-3 w-3" />
-                                                        Catégorie: {
-                                                            annonce.category === 'liquidation' ? 'Liquidation' :
-                                                            annonce.category === 'judicial_recovery' ? 'Redressement' :
-                                                            annonce.category === 'safeguard' ? 'Sauvegarde' :
-                                                            annonce.category
-                                                        }
-                                                    </div>
-                                                )}
-                                                {annonce.title && (
-                                                    <div className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1.5 text-xs font-medium">
-                                                        <FileText className="h-3 w-3" />
-                                                        Type: {annonce.title}
-                                                    </div>
-                                                )}
-                                                {annonce.date && (
-                                                    <div className="inline-flex items-center gap-1 rounded-md bg-secondary px-3 py-1.5 text-xs font-medium">
-                                                        <Calendar className="h-3 w-3" />
-                                                        Parution:{' '}
-                                                        {formatDate(annonce.date)}
-                                                    </div>
-                                                )}
-                                            </div>
+                                        <div className="pt-2 pl-[52px]">
+                                            <BodaccAnnouncementDisplay
+                                                annonce={annonce}
+                                                index={index}
+                                            />
                                         </div>
                                     </AccordionContent>
                                 </AccordionItem>

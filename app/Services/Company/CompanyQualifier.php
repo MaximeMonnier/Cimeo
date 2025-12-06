@@ -55,6 +55,10 @@ class CompanyQualifier
             // Texte complet pour l'analyse
             $fullText = implode(' ', [$type, $typeLib, $famille, $familleLib, $content]);
 
+            // Également analyser le contenu JSON si présent
+            $jsonAnalysis = $this->analyzeJsonContent($announcement->content);
+            $fullText .= ' ' . $jsonAnalysis;
+
             // Détection liquidation
             if ($this->containsKeywords($fullText, self::LIQUIDATION_KEYWORDS)) {
                 $qualification['health_status'] = 'liquidation';
@@ -88,6 +92,52 @@ class CompanyQualifier
     }
 
     /**
+     * Analyser le contenu JSON d'une annonce pour extraire les mots-clés importants
+     */
+    private function analyzeJsonContent(?string $content): string
+    {
+        if (!$content) {
+            return '';
+        }
+
+        $analysis = '';
+
+        try {
+            // Essayer de décoder le JSON
+            $json = json_decode($content, true);
+
+            if (is_array($json)) {
+                // Analyser le champ administration (liquidateurs, syndics, etc.)
+                if (isset($json['administration'])) {
+                    $admin = $json['administration'];
+                    if (is_string($admin)) {
+                        $analysis .= ' ' . strtolower($admin);
+                    } elseif (is_array($admin)) {
+                        $analysis .= ' ' . strtolower(json_encode($admin));
+                    }
+                }
+
+                // Analyser les champs de type
+                $typeFields = ['type', 'typeavis', 'typeavis_lib', 'famille', 'familleavis_lib'];
+                foreach ($typeFields as $field) {
+                    if (isset($json[$field])) {
+                        $analysis .= ' ' . strtolower($json[$field]);
+                    }
+                }
+
+                // Analyser les champs de jugement
+                if (isset($json['jugement'])) {
+                    $analysis .= ' ' . strtolower($json['jugement']);
+                }
+            }
+        } catch (\Exception $e) {
+            // Continuer si JSON invalide
+        }
+
+        return $analysis;
+    }
+
+    /**
      * Qualifier la catégorie d'une annonce BODACC
      */
     public function qualifyAnnouncement(string $type, ?string $content, ?string $typeLib = null, ?string $familleLib = null): array
@@ -98,6 +148,10 @@ class CompanyQualifier
         $familleLib = strtolower($familleLib ?? '');
 
         $fullText = implode(' ', [$type, $typeLib, $familleLib, $content]);
+
+        // Également analyser le contenu JSON si présent
+        $jsonAnalysis = $this->analyzeJsonContent($content);
+        $fullText .= ' ' . $jsonAnalysis;
 
         $result = [
             'is_collective_procedure' => false,
