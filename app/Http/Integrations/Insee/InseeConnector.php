@@ -38,4 +38,15 @@ class InseeConnector extends Connector implements Cacheable
             'Accept' => 'application/json',
         ];
     }
+
+    /**
+     * Default HTTP client options
+     */
+    protected function defaultConfig(): array
+    {
+        return [
+            'timeout' => 30,          // 30 secondes max par requête
+            'connect_timeout' => 10,  // 10 secondes pour se connecter
+        ];
+    }
 }

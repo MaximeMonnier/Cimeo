@@ -46,6 +46,9 @@ class BodaccConnector extends Connector implements Cacheable
      */
     protected function defaultConfig(): array
     {
-        return [];
+        return [
+            'timeout' => 30,          // 30 secondes max par requête
+            'connect_timeout' => 10,  // 10 secondes pour se connecter
+        ];
     }
 }

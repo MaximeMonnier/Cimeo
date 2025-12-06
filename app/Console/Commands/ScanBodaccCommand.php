@@ -7,6 +7,8 @@ use App\Services\Company\CompanySynchronizer;
 use App\Models\Company;
 use App\Models\ScanHistory;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ScanBodaccCommand extends Command
 {
@@ -32,6 +34,10 @@ class ScanBodaccCommand extends Command
      */
     public function handle(BodaccScanner $scanner, CompanySynchronizer $synchronizer)
     {
+        // Augmenter les limites PHP pour permettre un long scan
+        set_time_limit(0);              // Temps d'exécution illimité
+        ini_set('memory_limit', '512M'); // Augmenter la limite mémoire
+
         $days = $this->option('deep') ? 30 : (int) $this->option('days');
 
         $this->info("🔍 Démarrage du scan BODACC sur les {$days} derniers jours...");
@@ -102,6 +108,13 @@ class ScanBodaccCommand extends Command
                     // Délai pour respecter le rate limit API SIRENE (500ms entre chaque)
                     usleep(500000); // 500ms = 0.5 seconde
 
+                } catch (\GuzzleHttp\Exception\ConnectException $e) {
+                    // Timeout ou erreur de connexion HTTP
+                    $errors++;
+                    Log::warning("⏱️ Timeout/Connexion pour SIREN {$siren}: " . $e->getMessage());
+                    $this->newLine();
+                    $this->warn("⏱️ Timeout sur SIREN {$siren}, on continue...");
+
                 } catch (\Exception $e) {
                     $errors++;
 
@@ -123,22 +136,38 @@ class ScanBodaccCommand extends Command
                         } catch (\Exception $retryError) {
                             $this->newLine();
                             $this->error("❌ Erreur pour SIREN {$siren}: {$retryError->getMessage()}");
+                            Log::error("Erreur retry SIREN {$siren}: " . $retryError->getMessage());
                         }
                     } else {
                         $this->newLine();
                         $this->error("❌ Erreur pour SIREN {$siren}: {$e->getMessage()}");
+                        Log::error("Erreur SIREN {$siren}: " . $e->getMessage());
                     }
                 }
 
                 $progressBar->advance();
 
-                // Sauvegarder la progression tous les 100 entreprises
-                if (($index + 1) % 100 === 0) {
-                    $scanHistory->update([
-                        'companies_synced' => $synced,
-                        'targets_identified' => $targets,
-                        'errors' => $errors,
-                    ]);
+                // Rafraîchir la connexion BDD tous les 50 entreprises
+                if (($index + 1) % 50 === 0) {
+                    try {
+                        DB::reconnect();
+                    } catch (\Exception $e) {
+                        Log::warning("Impossible de reconnecter à la BDD: " . $e->getMessage());
+                    }
+                }
+
+                // Sauvegarder la progression plus souvent (tous les 10 au lieu de 100)
+                if (($index + 1) % 10 === 0) {
+                    try {
+                        $scanHistory->update([
+                            'companies_synced' => $synced,
+                            'targets_identified' => $targets,
+                            'errors' => $errors,
+                            'duration' => round(microtime(true) - $startTime, 2),
+                        ]);
+                    } catch (\Exception $e) {
+                        Log::error("Erreur sauvegarde progression: " . $e->getMessage());
+                    }
                 }
             }
 
