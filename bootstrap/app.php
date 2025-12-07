@@ -26,7 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule): void {
         // Scan BODACC quotidien à 6h du matin
         $schedule->command('bodacc:scan')
-            ->dailyAt('6:00')
+            ->dailyAt('11:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->onOneServer()
