@@ -20,9 +20,59 @@ import {
     Target,
     Clock
 } from 'lucide-react';
+import React from 'react';
 
-const getStatusConfig = (healthStatus) => {
-    const configs = {
+// Types
+type HealthStatus =
+    | 'liquidation'
+    | 'judicial_recovery'
+    | 'collective_procedure'
+    | 'in_difficulty'
+    | 'healthy'
+    | 'unknown';
+
+interface BodaccAnnouncement {
+    id: number;
+    title: string | null;
+    content: string | null;
+    date: string | null;
+    is_collective_procedure: boolean;
+    announcement_type?: string | null;
+    category?: string | null;
+}
+
+interface Company {
+    id: number;
+    siren: string;
+    name: string;
+    activity: string | null;
+    category: string | null;
+    effectifs: number;
+    creation_date: string | null;
+    address: string | null;
+    status: string | null;
+    ape_label: string | null;
+    health_status: HealthStatus;
+    is_target: boolean;
+    procedure_date: string | null;
+    procedure_type: string | null;
+    last_synced_at: string | null;
+    annonces?: BodaccAnnouncement[];
+}
+
+interface StatusConfig {
+    label: string;
+    className: string;
+    icon: React.ComponentType<{ className?: string }>;
+    cardClass: string;
+}
+
+interface EntrepriseDetailsProps {
+    company: Company;
+}
+
+const getStatusConfig = (healthStatus: HealthStatus): StatusConfig => {
+    const configs: Record<HealthStatus, StatusConfig> = {
         liquidation: {
             label: 'Liquidation Judiciaire',
             className: 'bg-destructive/10 text-destructive border-destructive/20',
@@ -64,8 +114,8 @@ const getStatusConfig = (healthStatus) => {
     return configs[healthStatus] || configs.unknown;
 };
 
-function EntrepriseDetails({ company }) {
-    const formatDate = (dateString) => {
+function EntrepriseDetails({ company }: EntrepriseDetailsProps) {
+    const formatDate = (dateString: string | null): string => {
         if (!dateString) return '-';
         return new Date(dateString).toLocaleDateString('fr-FR', {
             day: 'numeric',

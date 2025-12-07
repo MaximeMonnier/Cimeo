@@ -41,8 +41,65 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-const getStatusBadge = (healthStatus, isTarget) => {
-    const configs = {
+// Types
+type HealthStatus =
+    | 'liquidation'
+    | 'judicial_recovery'
+    | 'collective_procedure'
+    | 'in_difficulty'
+    | 'healthy'
+    | 'unknown';
+
+interface Company {
+    id: number;
+    siren: string;
+    name: string;
+    activity: string | null;
+    category: string | null;
+    effectifs: number;
+    creation_date: string | null;
+    address: string | null;
+    status: string | null;
+    ape_label: string | null;
+    health_status: HealthStatus;
+    is_target: boolean;
+    annonces?: Array<{
+        id: number;
+        title: string | null;
+        content: string | null;
+        date: string | null;
+    }>;
+}
+
+interface Filters {
+    healthStatus: string;
+    isTarget: string;
+    hasAnnouncements: string;
+}
+
+interface PaginationState {
+    currentPage: number;
+    lastPage: number;
+    total: number;
+    perPage: number;
+}
+
+interface CompaniesResponse {
+    data: Company[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
+}
+
+interface StatusConfig {
+    label: string;
+    className: string;
+    icon: React.ComponentType<{ className?: string }>;
+}
+
+const getStatusBadge = (healthStatus: HealthStatus, isTarget: boolean): JSX.Element => {
+    const configs: Record<HealthStatus, StatusConfig> = {
         liquidation: {
             label: 'Liquidation',
             className:
@@ -90,8 +147,8 @@ const getStatusBadge = (healthStatus, isTarget) => {
 };
 
 // Fonction pour générer les numéros de page à afficher
-const generatePageNumbers = (currentPage, lastPage) => {
-    const pages = [];
+const generatePageNumbers = (currentPage: number, lastPage: number): Array<number | string> => {
+    const pages: Array<number | string> = [];
     const delta = 2; // Nombre de pages à afficher autour de la page courante
 
     // Toujours afficher la première page
@@ -135,17 +192,17 @@ const generatePageNumbers = (currentPage, lastPage) => {
 };
 
 function Entreprises() {
-    const [companies, setCompanies] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [filters, setFilters] = useState({
+    const [companies, setCompanies] = useState<Company[]>([]);
+    const [loading, setLoading] = useState<boolean>(true);
+    const [error, setError] = useState<string | null>(null);
+    const [searchQuery, setSearchQuery] = useState<string>('');
+    const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+    const [filters, setFilters] = useState<Filters>({
         healthStatus: 'all',
         isTarget: 'all',
         hasAnnouncements: 'all',
     });
-    const [pagination, setPagination] = useState({
+    const [pagination, setPagination] = useState<PaginationState>({
         currentPage: 1,
         lastPage: 1,
         total: 0,
@@ -162,16 +219,16 @@ function Entreprises() {
     }, [searchQuery]);
 
     const fetchCompanies = async (
-        page = 1,
-        search = '',
-        currentFilters = filters,
-    ) => {
+        page: number = 1,
+        search: string = '',
+        currentFilters: Filters = filters,
+    ): Promise<void> => {
         setLoading(true);
         setError(null);
 
         try {
             const url = new URL('/api/companies', window.location.origin);
-            url.searchParams.append('page', page);
+            url.searchParams.append('page', page.toString());
 
             if (search) {
                 url.searchParams.append('search', search);
@@ -206,7 +263,7 @@ function Entreprises() {
                 );
             }
 
-            const data = await response.json();
+            const data: CompaniesResponse = await response.json();
 
             setCompanies(data.data || []);
             setPagination({
@@ -217,7 +274,7 @@ function Entreprises() {
             });
         } catch (err) {
             console.error('Erreur:', err);
-            setError(err.message);
+            setError(err instanceof Error ? err.message : 'Une erreur est survenue');
         } finally {
             setLoading(false);
         }
@@ -228,19 +285,19 @@ function Entreprises() {
         fetchCompanies(1, debouncedSearch, filters);
     }, [debouncedSearch, filters]);
 
-    const handleClearSearch = () => {
+    const handleClearSearch = (): void => {
         setSearchQuery('');
         setDebouncedSearch('');
     };
 
-    const handleFilterChange = (key, value) => {
+    const handleFilterChange = (key: keyof Filters, value: string): void => {
         setFilters((prev) => ({
             ...prev,
             [key]: value,
         }));
     };
 
-    const handleClearFilters = () => {
+    const handleClearFilters = (): void => {
         setFilters({
             healthStatus: 'all',
             isTarget: 'all',
@@ -248,20 +305,20 @@ function Entreprises() {
         });
     };
 
-    const getActiveFiltersCount = () => {
+    const getActiveFiltersCount = (): number => {
         let count = 0;
         if (filters.healthStatus !== 'all') count++;
-        if (filters.isTarget !== '') count++;
-        if (filters.hasAnnouncements !== '') count++;
+        if (filters.isTarget !== 'all') count++;
+        if (filters.hasAnnouncements !== 'all') count++;
         return count;
     };
 
-    const formatDate = (dateString) => {
+    const formatDate = (dateString: string | null): string => {
         if (!dateString) return '-';
         return new Date(dateString).toLocaleDateString('fr-FR');
     };
 
-    const handleRowClick = (siren) => {
+    const handleRowClick = (siren: string): void => {
         window.location.href = `/entreprise/${siren}`;
     };
 
@@ -622,7 +679,7 @@ function Entreprises() {
                                                         onClick={(e) => {
                                                             e.preventDefault();
                                                             fetchCompanies(
-                                                                page,
+                                                                page as number,
                                                                 debouncedSearch,
                                                                 filters,
                                                             );
