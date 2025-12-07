@@ -25,10 +25,10 @@ class Kernel extends ConsoleKernel
         // ========================
         // SCAN BODACC
         // ========================
-        // Scanne les derniers 7 jours de procédures collectives chaque jour à 3h du matin
+        // Scanne les derniers 7 jours de procédures collectives chaque jour à 11h du matin
         $schedule->command('bodacc:scan --days=7')
             ->daily()
-            ->at('03:00')
+            ->at('11:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->onFailure(function () {

@@ -13,10 +13,16 @@ class Company extends Model
         'activity',
         'category',
         'effectifs',
+        'employees_count',
         'creation_date',
         'address',
+        'postal_code',
+        'city',
         'status',
         'ape_label',
+        'naf_code',
+        'legal_form',
+        'capital',
         'health_status',
         'procedure_date',
         'procedure_type',
@@ -34,5 +40,61 @@ class Company extends Model
     public function annonces()
     {
         return $this->hasMany(BodaccAnnouncement::class);
+    }
+
+    /**
+     * Données financières
+     */
+    public function financialData()
+    {
+        return $this->hasMany(FinancialData::class);
+    }
+
+    /**
+     * Dirigeants et mandataires
+     */
+    public function officers()
+    {
+        return $this->hasMany(CompanyOfficer::class);
+    }
+
+    /**
+     * Raisons des difficultés
+     */
+    public function difficultyReasons()
+    {
+        return $this->hasMany(DifficultyReason::class);
+    }
+
+    /**
+     * Timeline des procédures
+     */
+    public function procedureTimeline()
+    {
+        return $this->hasMany(ProcedureTimeline::class);
+    }
+
+    /**
+     * Documents associés
+     */
+    public function documents()
+    {
+        return $this->hasMany(CompanyDocument::class);
+    }
+
+    /**
+     * Valorisations
+     */
+    public function valuationInputs()
+    {
+        return $this->hasMany(ValuationInput::class);
+    }
+
+    /**
+     * Logs d'enrichissement
+     */
+    public function enrichmentLogs()
+    {
+        return $this->hasMany(EnrichmentLog::class);
     }
 }
