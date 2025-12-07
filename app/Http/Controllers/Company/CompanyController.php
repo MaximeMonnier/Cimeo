@@ -137,10 +137,11 @@ class CompanyController extends Controller
             ->groupBy('health_status')
             ->pluck('count', 'health_status');
 
+        // Optimisation : utiliser withCount au lieu de with pour éviter de charger toutes les annonces
         $recentlyScanned = \App\Models\Company::whereNotNull('last_synced_at')
             ->orderBy('last_synced_at', 'desc')
             ->take(5)
-            ->with('annonces')
+            ->withCount('annonces') // Juste le nombre d'annonces, pas toutes les données
             ->get();
 
         $totalAnnouncements = \App\Models\BodaccAnnouncement::count();

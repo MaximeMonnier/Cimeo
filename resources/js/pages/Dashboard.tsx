@@ -36,6 +36,7 @@ interface Company {
         content: string | null;
         date: string | null;
     }>;
+    annonces_count?: number;
 }
 
 interface SearchResponse {
@@ -493,7 +494,7 @@ function Dashboard() {
                                             </div>
                                             <div className="text-right">
                                                 <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                                                    {scan.annonces?.length || 0} annonces
+                                                    {scan.annonces_count || scan.annonces?.length || 0} annonces
                                                 </span>
                                             </div>
                                         </a>
