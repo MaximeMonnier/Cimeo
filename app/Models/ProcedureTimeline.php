@@ -10,6 +10,8 @@ class ProcedureTimeline extends Model
 {
     use HasFactory;
 
+    protected $table = 'procedure_timeline';
+
     protected $fillable = [
         'company_id',
         'event_type',
