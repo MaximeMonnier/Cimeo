@@ -1,0 +1,72 @@
+// Types partagés pour l'application
+
+export type HealthStatus =
+    | 'liquidation'
+    | 'judicial_recovery'
+    | 'collective_procedure'
+    | 'in_difficulty'
+    | 'healthy'
+    | 'unknown';
+
+export interface BodaccAnnouncement {
+    id: number;
+    title: string | null;
+    content: string | null;
+    date: string | null;
+    is_collective_procedure?: boolean;
+    announcement_type?: string | null;
+    category?: string | null;
+}
+
+export interface Company {
+    id: number;
+    siren: string;
+    name: string;
+    activity: string | null;
+    category: string | null;
+    effectifs: number;
+    creation_date: string | null;
+    address: string | null;
+    status: string | null;
+    ape_label: string | null;
+    health_status: HealthStatus;
+    is_target: boolean;
+    procedure_date?: string | null;
+    procedure_type?: string | null;
+    last_synced_at?: string | null;
+    annonces?: BodaccAnnouncement[];
+    annonces_count?: number;
+}
+
+export interface PaginationData {
+    currentPage: number;
+    lastPage: number;
+    total: number;
+    perPage: number;
+}
+
+export interface CompaniesResponse {
+    data: Company[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
+}
+
+export interface Stats {
+    total: number;
+    targets: number;
+    by_status: {
+        healthy: number;
+        liquidation: number;
+        judicial_recovery: number;
+        collective_procedure: number;
+        in_difficulty: number;
+        unknown: number;
+    };
+    recent_scans: Company[];
+    announcements: {
+        total: number;
+        collective_procedures: number;
+    };
+}

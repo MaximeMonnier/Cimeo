@@ -6,38 +6,18 @@ import {
 } from '@/components/ui/accordion';
 import { Input } from '@/components/ui/input';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import { RecentScansList } from '@/components/dashboard/RecentScansList';
+import { StatsCardsGrid } from '@/components/dashboard/StatsCardsGrid';
 import {
     Building2,
     Calendar,
     FileText,
     Loader2,
     Search,
-    TrendingDown,
-    AlertTriangle,
-    Target,
-    Clock
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
-
-interface Company {
-    id: number;
-    siren: string;
-    name: string;
-    activity: string | null;
-    category: string | null;
-    effectifs: number;
-    creation_date: string | null;
-    address: string | null;
-    status: string | null;
-    ape_label: string | null;
-    annonces?: Array<{
-        id: number;
-        title: string | null;
-        content: string | null;
-        date: string | null;
-    }>;
-    annonces_count?: number;
-}
+import type { Company, Stats } from '@/types';
 
 interface SearchResponse {
     success: boolean;
@@ -47,24 +27,6 @@ interface SearchResponse {
 interface ErrorResponse {
     error: string;
     message?: string;
-}
-
-interface Stats {
-    total: number;
-    targets: number;
-    by_status: {
-        healthy: number;
-        liquidation: number;
-        judicial_recovery: number;
-        collective_procedure: number;
-        in_difficulty: number;
-        unknown: number;
-    };
-    recent_scans: Company[];
-    announcements: {
-        total: number;
-        collective_procedures: number;
-    };
 }
 
 function Dashboard() {
@@ -82,7 +44,10 @@ function Dashboard() {
                 const data = await response.json();
                 setStats(data);
             } catch (err) {
-                console.error('Erreur lors de la récupération des statistiques:', err);
+                console.error(
+                    'Erreur lors de la récupération des statistiques:',
+                    err
+                );
             } finally {
                 setStatsLoading(false);
             }
@@ -103,16 +68,10 @@ function Dashboard() {
         setError(null);
         setCompany(null);
 
-        console.log(
-            'Démarrage de la recherche pour le SIREN:',
-            searchQuery.trim(),
-        );
-
         try {
             const csrfToken = document
                 .querySelector('meta[name="csrf-token"]')
                 ?.getAttribute('content');
-            console.log('CSRF Token trouvé:', csrfToken ? 'Oui' : 'Non');
 
             const response = await fetch('/companies/search', {
                 method: 'POST',
@@ -126,28 +85,23 @@ function Dashboard() {
                 }),
             });
 
-            console.log('Réponse reçue, status:', response.status);
-
             const data = (await response.json()) as
                 | SearchResponse
                 | ErrorResponse;
-            console.log('Données reçues:', data);
 
             if (!response.ok) {
                 const errorData = data as ErrorResponse;
                 const errorMessage =
                     errorData.error || 'Une erreur est survenue';
-                console.error('Erreur API:', errorMessage, errorData.message);
                 setError(
                     errorMessage +
-                        (errorData.message ? ': ' + errorData.message : ''),
+                        (errorData.message ? ': ' + errorData.message : '')
                 );
                 return;
             }
 
             const successData = data as SearchResponse;
             if (successData.success) {
-                console.log('Entreprise trouvée:', successData.data);
                 setCompany(successData.data);
             }
         } catch (err) {
@@ -261,7 +215,7 @@ function Dashboard() {
                                         </p>
                                         <p className="font-medium">
                                             {new Date(
-                                                company.creation_date,
+                                                company.creation_date
                                             ).toLocaleDateString('fr-FR')}
                                         </p>
                                     </div>
@@ -338,14 +292,14 @@ function Dashboard() {
                                                                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                                                     <Calendar className="h-3 w-3" />
                                                                     {new Date(
-                                                                        annonce.date,
+                                                                        annonce.date
                                                                     ).toLocaleDateString(
                                                                         'fr-FR',
                                                                         {
                                                                             day: 'numeric',
                                                                             month: 'long',
                                                                             year: 'numeric',
-                                                                        },
+                                                                        }
                                                                     )}
                                                                 </div>
                                                             )}
@@ -357,10 +311,8 @@ function Dashboard() {
                                                 <div className="space-y-3 pt-2 pl-11">
                                                     {annonce.content && (
                                                         <div className="rounded-md bg-muted/50 p-4">
-                                                            <p className="text-sm leading-relaxed whitespace-pre-line">
-                                                                {
-                                                                    annonce.content
-                                                                }
+                                                            <p className="whitespace-pre-line text-sm leading-relaxed">
+                                                                {annonce.content}
                                                             </p>
                                                         </div>
                                                     )}
@@ -378,9 +330,9 @@ function Dashboard() {
                                                                 <span>
                                                                     Parution:{' '}
                                                                     {new Date(
-                                                                        annonce.date,
+                                                                        annonce.date
                                                                     ).toLocaleDateString(
-                                                                        'fr-FR',
+                                                                        'fr-FR'
                                                                     )}
                                                                 </span>
                                                             </div>
@@ -398,110 +350,11 @@ function Dashboard() {
 
                 {/* KPI Cards */}
                 {statsLoading ? (
-                    <div className="flex items-center justify-center py-8">
-                        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                    </div>
+                    <LoadingSpinner message="Chargement des statistiques..." />
                 ) : stats ? (
                     <>
-                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                            <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-primary/10 p-3">
-                                        <Building2 className="h-6 w-6 text-primary" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Total Entreprises
-                                        </p>
-                                        <p className="text-3xl font-bold">{stats.total}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="rounded-lg border bg-destructive/10 p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-destructive/20 p-3">
-                                        <TrendingDown className="h-6 w-6 text-destructive" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Liquidations
-                                        </p>
-                                        <p className="text-3xl font-bold text-destructive">
-                                            {stats.by_status.liquidation}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="rounded-lg border bg-orange-500/10 p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-orange-500/20 p-3">
-                                        <AlertTriangle className="h-6 w-6 text-orange-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Redressements
-                                        </p>
-                                        <p className="text-3xl font-bold text-orange-500">
-                                            {stats.by_status.judicial_recovery}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="rounded-lg border bg-blue-500/10 p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-blue-500/20 p-3">
-                                        <Target className="h-6 w-6 text-blue-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Cibles Identifiées
-                                        </p>
-                                        <p className="text-3xl font-bold text-blue-500">
-                                            {stats.targets}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Recent Scans */}
-                        {stats.recent_scans.length > 0 && (
-                            <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <div className="mb-4 flex items-center gap-2">
-                                    <Clock className="h-5 w-5 text-primary" />
-                                    <h3 className="text-lg font-semibold">
-                                        Dernières entreprises synchronisées
-                                    </h3>
-                                </div>
-                                <div className="space-y-3">
-                                    {stats.recent_scans.map((scan) => (
-                                        <a
-                                            key={scan.id}
-                                            href={`/entreprise/${scan.siren}`}
-                                            className="flex items-center justify-between rounded-lg border p-4 transition-colors hover:bg-muted/50"
-                                        >
-                                            <div className="flex items-center gap-3">
-                                                <Building2 className="h-5 w-5 text-primary" />
-                                                <div>
-                                                    <p className="font-medium">{scan.name}</p>
-                                                    <p className="text-sm text-muted-foreground">
-                                                        SIREN: {scan.siren}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="text-right">
-                                                <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                                                    {scan.annonces_count || scan.annonces?.length || 0} annonces
-                                                </span>
-                                            </div>
-                                        </a>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+                        <StatsCardsGrid stats={stats} />
+                        <RecentScansList scans={stats.recent_scans} />
                     </>
                 ) : null}
             </div>
