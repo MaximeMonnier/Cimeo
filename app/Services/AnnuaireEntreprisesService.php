@@ -26,54 +26,110 @@ class AnnuaireEntreprisesService
     /**
      * Enrichit une entreprise avec les données de l'Annuaire
      */
-    public function enrichCompany(Company $company): bool
+    public function enrichCompany(Company $company, int $maxRetries = 3): bool
     {
         $startTime = microtime(true);
+        $lastError = null;
 
-        try {
-            // Requête API
-            $request = new GetCompanyRequest($company->siren);
-            $response = $this->connector->send($request);
-
-            if (!$response->successful()) {
-                $this->logEnrichment($company, 'failed', 0, 0, 0, "API error: {$response->status()}", $startTime);
-                return false;
-            }
-
-            $data = $response->json();
-
-            // Vérifier qu'on a des résultats
-            if (empty($data['results']) || count($data['results']) === 0) {
-                $this->logEnrichment($company, 'failed', 0, 0, 0, "No results found for SIREN {$company->siren}", $startTime);
-                return false;
-            }
-
-            $entreprise = $data['results'][0];
-
-            // Extraction et mise à jour des données
-            $updated = $this->updateCompanyData($company, $entreprise);
-
-            // Log du succès
-            $this->logEnrichment(
-                $company,
-                'success',
-                $updated > 0 ? 0 : 0,
-                $updated,
-                0,
-                null,
-                $startTime
-            );
-
-            return true;
-        } catch (\Exception $e) {
-            Log::error("Annuaire Entreprises enrichment failed for {$company->siren}", [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            $this->logEnrichment($company, 'failed', 0, 0, 0, $e->getMessage(), $startTime);
+        // Validation du SIREN
+        if (empty($company->siren) || strlen($company->siren) !== 9) {
+            $this->logEnrichment($company, 'failed', 0, 0, 0, 'Invalid or missing SIREN', $startTime);
             return false;
         }
+
+        // Retry logic for network failures
+        for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
+            try {
+                // Requête API
+                $request = new GetCompanyRequest($company->siren);
+                $response = $this->connector->send($request);
+
+                if (!$response->successful()) {
+                    $errorMsg = "API error: {$response->status()}";
+
+                    // Retry on 5xx server errors or 429 rate limit
+                    if ($response->status() >= 500 || $response->status() === 429) {
+                        if ($attempt < $maxRetries) {
+                            $delay = $attempt * 500000; // 500ms, 1s, 1.5s
+                            usleep($delay);
+                            continue;
+                        }
+                    }
+
+                    $this->logEnrichment($company, 'failed', 0, 0, 0, $errorMsg, $startTime);
+                    return false;
+                }
+
+                $data = $response->json();
+
+                // Vérifier qu'on a des résultats
+                if (empty($data['results']) || count($data['results']) === 0) {
+                    $this->logEnrichment($company, 'failed', 0, 0, 0, "No results found for SIREN {$company->siren}", $startTime);
+                    return false;
+                }
+
+                $entreprise = $data['results'][0];
+
+                // Extraction et mise à jour des données
+                $updated = $this->updateCompanyData($company, $entreprise);
+
+                // Log du succès
+                $this->logEnrichment(
+                    $company,
+                    'success',
+                    $updated > 0 ? 0 : 0,
+                    $updated,
+                    0,
+                    null,
+                    $startTime
+                );
+
+                return true;
+            } catch (\Exception $e) {
+                $lastError = $e->getMessage();
+
+                // Retry on network/DNS errors
+                if ($this->isNetworkError($e) && $attempt < $maxRetries) {
+                    Log::warning("Annuaire API network error for {$company->siren}, retrying ({$attempt}/{$maxRetries})", [
+                        'error' => $e->getMessage(),
+                    ]);
+
+                    $delay = $attempt * 500000; // 500ms, 1s, 1.5s
+                    usleep($delay);
+                    continue;
+                }
+
+                // Final failure
+                Log::error("Annuaire Entreprises enrichment failed for {$company->siren}", [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                    'attempts' => $attempt,
+                ]);
+
+                $this->logEnrichment($company, 'failed', 0, 0, 0, $lastError, $startTime);
+                return false;
+            }
+        }
+
+        // Should not reach here, but just in case
+        $this->logEnrichment($company, 'failed', 0, 0, 0, $lastError ?? 'Max retries exceeded', $startTime);
+        return false;
+    }
+
+    /**
+     * Vérifie si l'erreur est liée au réseau (DNS, connexion, timeout)
+     */
+    protected function isNetworkError(\Exception $e): bool
+    {
+        $message = strtolower($e->getMessage());
+
+        return str_contains($message, 'could not resolve host') ||
+               str_contains($message, 'connection refused') ||
+               str_contains($message, 'connection timed out') ||
+               str_contains($message, 'network is unreachable') ||
+               str_contains($message, 'curl error 6') ||
+               str_contains($message, 'curl error 7') ||
+               str_contains($message, 'curl error 28');
     }
 
     /**

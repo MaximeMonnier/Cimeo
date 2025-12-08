@@ -19,7 +19,7 @@ use Carbon\Carbon;
 class BoampService
 {
     protected const BASE_URL = 'https://www.boamp.fr';
-    protected const RATE_LIMIT_MS = 1000; // 1 seconde entre requêtes
+    protected const RATE_LIMIT_MS = 0; // Pas de rate limit (données locales)
 
     /**
      * Enrichit la timeline des procédures d'une entreprise
@@ -41,9 +41,7 @@ class BoampService
                         'event_date' => $eventData['event_date'],
                     ],
                     [
-                        'description' => $eventData['description'],
-                        'court_name' => $eventData['court_name'] ?? null,
-                        'case_number' => $eventData['case_number'] ?? null,
+                        'details' => $eventData['description'],
                         'source' => 'bodacc',
                     ]
                 );
@@ -94,23 +92,31 @@ class BoampService
             $eventType = $this->detectEventType($category, $content, $announcementType);
 
             if ($eventType) {
+                $description = $this->buildEventDescription($eventType, $annonce);
+                $courtName = $this->extractCourtName($content);
+                $caseNumber = $this->extractCaseNumber($content);
+
+                // Enrichir la description avec les infos de tribunal et numéro RG
+                if ($courtName) {
+                    $description .= " - Tribunal: {$courtName}";
+                }
+                if ($caseNumber) {
+                    $description .= " - RG: {$caseNumber}";
+                }
+
                 $events[] = [
                     'event_type' => $eventType,
                     'event_date' => $dateAnnonce->format('Y-m-d'),
-                    'description' => $this->buildEventDescription($eventType, $annonce),
-                    'court_name' => $this->extractCourtName($content),
-                    'case_number' => $this->extractCaseNumber($content),
+                    'description' => $description,
                 ];
             }
 
             // Événements spécifiques additionnels
-            if (str_contains($content, 'ouverture')) {
+            if (str_contains($content, 'ouverture') && !$eventType) {
                 $events[] = [
                     'event_type' => 'procedure_opening',
                     'event_date' => $dateAnnonce->format('Y-m-d'),
                     'description' => 'Ouverture de la procédure collective',
-                    'court_name' => $this->extractCourtName($content),
-                    'case_number' => $this->extractCaseNumber($content),
                 ];
             }
 
@@ -119,8 +125,6 @@ class BoampService
                     'event_type' => 'procedure_closure',
                     'event_date' => $dateAnnonce->format('Y-m-d'),
                     'description' => 'Clôture de la procédure',
-                    'court_name' => $this->extractCourtName($content),
-                    'case_number' => $this->extractCaseNumber($content),
                 ];
             }
 
@@ -129,8 +133,6 @@ class BoampService
                     'event_type' => 'plan_adoption',
                     'event_date' => $dateAnnonce->format('Y-m-d'),
                     'description' => 'Adoption d\'un plan de redressement',
-                    'court_name' => $this->extractCourtName($content),
-                    'case_number' => $this->extractCaseNumber($content),
                 ];
             }
         }

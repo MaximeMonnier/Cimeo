@@ -33,7 +33,9 @@ class EnrichFromAnnuaireCommand extends Command
         $this->info('🚀 Démarrage de l\'enrichissement Annuaire Entreprises');
 
         // Déterminer quelles entreprises enrichir
-        $query = Company::query();
+        $query = Company::query()
+            ->whereNotNull('siren')
+            ->where('siren', '!=', '');
 
         if ($siren = $this->option('siren')) {
             // SIREN spécifique
@@ -49,16 +51,18 @@ class EnrichFromAnnuaireCommand extends Command
                 });
             }
 
-            if ($limit = $this->option('limit')) {
-                $query->limit((int) $limit);
-                $this->info("Limite : {$limit} entreprises");
-            }
-
             $this->info('Critères : ' . ($this->option('force') ? 'Toutes (force)' : 'Non enrichies uniquement'));
         }
 
-        $companies = $query->get();
-        $total = $companies->count();
+        // Compter le total sans charger en mémoire
+        $total = $query->count();
+
+        // Appliquer la limite APRÈS le count si nécessaire
+        if ($limit = $this->option('limit')) {
+            $total = min($total, (int) $limit);
+            $query->limit((int) $limit);
+            $this->info("Limite : {$limit} entreprises");
+        }
 
         if ($total === 0) {
             $this->info('✅ Aucune entreprise à enrichir');
@@ -80,20 +84,23 @@ class EnrichFromAnnuaireCommand extends Command
             'total' => $total,
         ];
 
-        foreach ($companies as $company) {
-            $bar->setMessage("SIREN {$company->siren}");
+        // Utiliser chunk() pour éviter les problèmes de mémoire
+        $query->chunk(100, function ($companies) use ($service, $bar, &$stats) {
+            foreach ($companies as $company) {
+                $bar->setMessage("SIREN {$company->siren}");
 
-            if ($service->enrichCompany($company)) {
-                $stats['success']++;
-            } else {
-                $stats['failed']++;
+                if ($service->enrichCompany($company)) {
+                    $stats['success']++;
+                } else {
+                    $stats['failed']++;
+                }
+
+                $bar->advance();
+
+                // Respect du rate limit (200 req/min = 300ms entre requêtes)
+                usleep(300000);
             }
-
-            $bar->advance();
-
-            // Respect du rate limit (200 req/min = 300ms entre requêtes)
-            usleep(300000);
-        }
+        });
 
         $bar->setMessage('Terminé');
         $bar->finish();

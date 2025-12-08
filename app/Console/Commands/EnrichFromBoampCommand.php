@@ -33,7 +33,10 @@ class EnrichFromBoampCommand extends Command
         $this->info('📅 Démarrage de l\'extraction de la timeline des procédures');
 
         // Déterminer quelles entreprises enrichir
-        $query = Company::query()->whereHas('annonces'); // Uniquement celles avec annonces
+        $query = Company::query()
+            ->whereHas('annonces') // Uniquement celles avec annonces
+            ->whereNotNull('siren')
+            ->where('siren', '!=', ''); // Ignorer les SIREN vides
 
         if ($siren = $this->option('siren')) {
             $query->where('siren', $siren);
@@ -47,16 +50,18 @@ class EnrichFromBoampCommand extends Command
                 });
             }
 
-            if ($limit = $this->option('limit')) {
-                $query->limit((int) $limit);
-                $this->info("Limite : {$limit} entreprises");
-            }
-
             $this->info('Critères : ' . ($this->option('force') ? 'Toutes (force)' : 'Non enrichies uniquement'));
         }
 
-        $companies = $query->get();
-        $total = $companies->count();
+        // Compter le total sans charger en mémoire
+        $total = $query->count();
+
+        // Appliquer la limite APRÈS le count si nécessaire
+        if ($limit = $this->option('limit')) {
+            $total = min($total, (int) $limit);
+            $query->limit((int) $limit);
+            $this->info("Limite : {$limit} entreprises");
+        }
 
         if ($total === 0) {
             $this->info('✅ Aucune entreprise à enrichir');
@@ -78,16 +83,32 @@ class EnrichFromBoampCommand extends Command
             'total' => $total,
         ];
 
-        foreach ($companies as $company) {
-            $bar->setMessage("SIREN {$company->siren}");
+        // Utiliser chunk() pour éviter les problèmes de mémoire
+        try {
+            $query->chunk(100, function ($companies) use ($service, $bar, &$stats) {
+                foreach ($companies as $company) {
+                    try {
+                        $bar->setMessage("SIREN {$company->siren}");
 
-            if ($service->enrichCompany($company)) {
-                $stats['success']++;
-            } else {
-                $stats['failed']++;
-            }
+                        if ($service->enrichCompany($company)) {
+                            $stats['success']++;
+                        } else {
+                            $stats['failed']++;
+                        }
 
-            $bar->advance();
+                        $bar->advance();
+
+                        // Pas de rate limit nécessaire (données locales)
+                    } catch (\Exception $e) {
+                        $this->error("Error processing SIREN {$company->siren}: " . $e->getMessage());
+                        $stats['failed']++;
+                        $bar->advance();
+                    }
+                }
+            });
+        } catch (\Exception $e) {
+            $this->error("Fatal error during chunk processing: " . $e->getMessage());
+            $this->error($e->getTraceAsString());
         }
 
         $bar->setMessage('Terminé');
@@ -105,21 +126,6 @@ class EnrichFromBoampCommand extends Command
                 ['Taux de succès', round(($stats['success'] / $stats['total']) * 100, 2) . '%'],
             ]
         );
-
-        // Statistiques des événements créés
-        $this->newLine();
-        $eventsCount = \App\Models\ProcedureTimeline::whereIn('company_id', $companies->pluck('id'))
-            ->selectRaw('event_type, COUNT(*) as count')
-            ->groupBy('event_type')
-            ->get();
-
-        if ($eventsCount->isNotEmpty()) {
-            $this->info('📋 Événements de timeline créés :');
-            $this->table(
-                ['Type d\'événement', 'Nombre'],
-                $eventsCount->map(fn($e) => [$e->event_type, $e->count])->toArray()
-            );
-        }
 
         $this->newLine();
         $this->info('✅ Enrichissement terminé');

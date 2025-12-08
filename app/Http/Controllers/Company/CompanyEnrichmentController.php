@@ -36,36 +36,36 @@ class CompanyEnrichmentController extends Controller
                     'id' => $event->id,
                     'event_type' => $event->event_type,
                     'event_date' => $event->event_date,
-                    'description' => $event->description,
-                    'court_name' => $event->court_name,
-                    'case_number' => $event->case_number,
+                    'description' => $event->details, // mappé depuis 'details'
+                    'court_name' => null, // TODO: ajouter depuis BODACC si disponible
+                    'case_number' => null, // TODO: ajouter depuis BODACC si disponible
                 ]),
 
             'financial_data' => $company->financialData()
-                ->orderBy('fiscal_year', 'desc')
+                ->orderBy('fiscal_year_end', 'desc')
                 ->limit(3)
                 ->get()
                 ->map(fn($data) => [
                     'id' => $data->id,
-                    'fiscal_year' => $data->fiscal_year,
+                    'fiscal_year' => $data->fiscal_year_end ? date('Y', strtotime($data->fiscal_year_end)) : null,
                     'revenue' => $data->revenue,
                     'profit' => $data->profit,
                     'ebitda' => $data->ebitda,
-                    'debt' => $data->debt,
-                    'debt_ratio' => (float) $data->debt_ratio,
-                    'liquidity_ratio' => (float) $data->liquidity_ratio,
-                    'profitability_margin' => (float) $data->profitability_margin,
-                    'revenue_trend' => (float) $data->revenue_trend,
-                    'profit_trend' => (float) $data->profit_trend,
+                    'debt' => $data->total_liabilities,
+                    'debt_ratio' => $data->debt_ratio,
+                    'liquidity_ratio' => $data->liquidity_ratio,
+                    'profitability_margin' => $data->profitability_ratio,
+                    'revenue_trend' => $data->revenue_trend,
+                    'profit_trend' => $data->profit_trend,
                 ]),
 
             'officers' => $company->officers()
-                ->where('is_active', true)
+                ->whereNull('removal_date')
                 ->orderBy('appointment_date', 'desc')
                 ->get()
                 ->map(fn($officer) => [
                     'id' => $officer->id,
-                    'full_name' => $officer->full_name,
+                    'full_name' => $officer->name,
                     'role' => $officer->role,
                     'role_type' => $officer->role_type,
                     'appointment_date' => $officer->appointment_date,

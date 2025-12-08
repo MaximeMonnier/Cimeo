@@ -7,6 +7,10 @@ Route::get('/', function () {
     return Inertia::render('Dashboard');
 })->name('home');
 
+Route::get('/documentation', function () {
+    return Inertia::render('Documentation');
+})->name('documentation');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', function () {
         return Inertia::render('Dashboard');

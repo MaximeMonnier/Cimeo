@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Log;
 class LegifranceService
 {
     protected const BASE_URL = 'https://www.legifrance.gouv.fr';
-    protected const RATE_LIMIT_MS = 1000; // 1 seconde entre requêtes
+    protected const RATE_LIMIT_MS = 0; // Pas de rate limit (données locales BODACC)
 
     /**
      * Recherche et enrichit les jugements d'une entreprise
@@ -74,6 +74,40 @@ class LegifranceService
     }
 
     /**
+     * Extrait un texte propre sans JSON pour l'excerpt
+     */
+    protected function extractCleanText(string $content, int $maxLength = 200): string
+    {
+        // Enlever le JSON s'il y en a (y compris les JSON imbriqués)
+        $textWithoutJson = $content;
+
+        // Enlever les JSON de manière récursive
+        while (preg_match('/\{(?:[^{}]|(?R))*\}/x', $textWithoutJson)) {
+            $textWithoutJson = preg_replace('/\{[^{}]*\}/', '', $textWithoutJson);
+        }
+
+        // Nettoyer les pipes multiples
+        $textWithoutJson = preg_replace('/\s*\|\s*/', ' | ', $textWithoutJson);
+        $textWithoutJson = preg_replace('/\|\s*\|/', '|', $textWithoutJson);
+
+        // Nettoyer les espaces multiples
+        $textWithoutJson = preg_replace('/\s+/', ' ', $textWithoutJson);
+        $textWithoutJson = trim($textWithoutJson);
+
+        // Couper à la longueur demandée sans couper un mot
+        if (strlen($textWithoutJson) > $maxLength) {
+            $textWithoutJson = substr($textWithoutJson, 0, $maxLength);
+            $lastSpace = strrpos($textWithoutJson, ' ');
+            if ($lastSpace !== false) {
+                $textWithoutJson = substr($textWithoutJson, 0, $lastSpace);
+            }
+            $textWithoutJson .= '...';
+        }
+
+        return $textWithoutJson;
+    }
+
+    /**
      * Extrait les raisons de difficultés depuis les annonces BODACC
      */
     protected function extractReasonsFromBodacc(Company $company): array
@@ -96,7 +130,7 @@ class LegifranceService
                 $reasons[] = [
                     'reason' => 'insolvency',
                     'confidence' => 0.95,
-                    'excerpt' => 'Liquidation judiciaire - ' . substr($content, 0, 150),
+                    'excerpt' => 'Liquidation judiciaire | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
@@ -105,7 +139,7 @@ class LegifranceService
                 $reasons[] = [
                     'reason' => 'liquidity_crisis',
                     'confidence' => 0.90,
-                    'excerpt' => 'Redressement judiciaire - ' . substr($content, 0, 150),
+                    'excerpt' => 'Redressement judiciaire | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
@@ -114,7 +148,7 @@ class LegifranceService
                 $reasons[] = [
                     'reason' => 'debt_burden',
                     'confidence' => 0.85,
-                    'excerpt' => 'Sauvegarde - ' . substr($content, 0, 150),
+                    'excerpt' => 'Sauvegarde | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
@@ -123,7 +157,7 @@ class LegifranceService
                 $reasons[] = [
                     'reason' => 'insolvency',
                     'confidence' => 0.80,
-                    'excerpt' => 'Cessation détectée - ' . substr($content, 0, 150),
+                    'excerpt' => 'Cessation détectée | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
@@ -134,7 +168,7 @@ class LegifranceService
                     $reasons[] = [
                         'reason' => 'debt_burden',
                         'confidence' => 0.75,
-                        'excerpt' => "Dette: {$matches[0]} - " . substr($content, 0, 120),
+                        'excerpt' => "Dette: {$matches[0]} | " . $this->extractCleanText($annonce->content),
                     ];
                 }
             }

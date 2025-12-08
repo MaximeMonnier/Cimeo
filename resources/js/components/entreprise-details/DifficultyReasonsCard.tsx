@@ -15,6 +15,55 @@ interface DifficultyReasonsCardProps {
     reasons: DifficultyReason[];
 }
 
+/**
+ * Formater le source_excerpt pour enlever le JSON et afficher du texte lisible
+ */
+function formatSourceExcerpt(excerpt: string): string {
+    if (!excerpt) return '';
+
+    try {
+        // Si c'est du JSON, essayer de l'extraire et de ne garder que les infos importantes
+        const jsonMatch = excerpt.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const jsonData = JSON.parse(jsonMatch[0]);
+            const textParts: string[] = [];
+
+            // Extraire le texte avant le JSON
+            const textBefore = excerpt.substring(0, excerpt.indexOf(jsonMatch[0])).trim();
+            if (textBefore) {
+                textParts.push(textBefore);
+            }
+
+            // Extraire les informations importantes du JSON
+            if (jsonData.jugement) {
+                const jugement = jsonData.jugement;
+                if (jugement.famille) textParts.push(`Type: ${jugement.famille}`);
+                if (jugement.nature) textParts.push(`Nature: ${jugement.nature}`);
+                if (jugement.date) textParts.push(`Date: ${jugement.date}`);
+            }
+
+            if (jsonData.famille) textParts.push(`Famille: ${jsonData.famille}`);
+            if (jsonData.nature) textParts.push(`Nature: ${jsonData.nature}`);
+            if (jsonData.date) textParts.push(`Date: ${jsonData.date}`);
+
+            // Extraire le texte après le JSON
+            const textAfter = excerpt.substring(excerpt.indexOf(jsonMatch[0]) + jsonMatch[0].length).trim();
+            if (textAfter) {
+                textParts.push(textAfter);
+            }
+
+            return textParts.length > 0 ? textParts.join(' | ') : excerpt;
+        }
+
+        // Pas de JSON, retourner le texte normalement
+        return excerpt;
+    } catch (error) {
+        // En cas d'erreur, enlever le JSON et retourner le texte restant
+        const textWithoutJson = excerpt.replace(/\{[\s\S]*\}/, '').trim();
+        return textWithoutJson || excerpt;
+    }
+}
+
 const REASON_LABELS: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
     insolvency: {
         label: "Insolvabilité",
@@ -101,9 +150,9 @@ export function DifficultyReasonsCard({ reasons }: DifficultyReasonsCardProps) {
                                     </div>
                                 </div>
                                 {reason.source_excerpt && (
-                                    <p className="text-sm text-muted-foreground italic">
-                                        "{reason.source_excerpt}"
-                                    </p>
+                                    <div className="text-sm text-muted-foreground italic">
+                                        "{formatSourceExcerpt(reason.source_excerpt)}"
+                                    </div>
                                 )}
                                 <p className="text-xs text-muted-foreground mt-1">
                                     Détecté le {new Date(reason.detected_date).toLocaleDateString('fr-FR')}

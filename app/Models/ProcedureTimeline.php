@@ -14,12 +14,13 @@ class ProcedureTimeline extends Model
 
     protected $fillable = [
         'company_id',
+        'procedure_type',
         'event_type',
         'event_date',
-        'description',
-        'court_name',
-        'case_number',
+        'details',
+        'related_officer_id',
         'source',
+        'source_url',
     ];
 
     protected $casts = [

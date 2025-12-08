@@ -146,10 +146,10 @@ function BodaccAnnouncementDisplay({ annonce, index }) {
                 (!parsedData.administration || parsedData.administration.length === 0) &&
                 annonce.content && (
                     <div className="rounded-lg bg-muted/50 p-4">
-                        <p className="text-xs text-muted-foreground mb-2">Contenu brut</p>
-                        <p className="whitespace-pre-line text-sm leading-relaxed font-mono text-xs">
-                            {annonce.content}
-                        </p>
+                        <p className="text-xs text-muted-foreground mb-2">Contenu</p>
+                        <div className="text-sm leading-relaxed">
+                            {formatContentDisplay(annonce.content)}
+                        </div>
                     </div>
                 )}
 
@@ -334,6 +334,62 @@ function formatCategory(category) {
     };
 
     return map[category] || category;
+}
+
+/**
+ * Formater le contenu pour l'affichage (enlever le JSON et afficher le texte lisible)
+ */
+function formatContentDisplay(content) {
+    if (!content) return null;
+
+    try {
+        // Si c'est du JSON, essayer de l'extraire et de ne garder que les infos importantes
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const jsonData = JSON.parse(jsonMatch[0]);
+            const textParts = [];
+
+            // Extraire le texte avant le JSON
+            const textBefore = content.substring(0, content.indexOf(jsonMatch[0])).trim();
+            if (textBefore) {
+                textParts.push(textBefore);
+            }
+
+            // Extraire les informations importantes du JSON de manière lisible
+            if (jsonData.jugement) {
+                const jugement = jsonData.jugement;
+                if (jugement.famille) textParts.push(`Type: ${jugement.famille}`);
+                if (jugement.nature) textParts.push(`Nature: ${jugement.nature}`);
+                if (jugement.date) textParts.push(`Date: ${jugement.date}`);
+                if (jugement.complementJugement) textParts.push(jugement.complementJugement);
+            }
+
+            if (jsonData.famille) textParts.push(`Famille: ${jsonData.famille}`);
+            if (jsonData.nature) textParts.push(`Nature: ${jsonData.nature}`);
+            if (jsonData.date) textParts.push(`Date: ${jsonData.date}`);
+
+            // Extraire le texte après le JSON
+            const textAfter = content.substring(content.indexOf(jsonMatch[0]) + jsonMatch[0].length).trim();
+            if (textAfter) {
+                textParts.push(textAfter);
+            }
+
+            return textParts.length > 0 ? (
+                <div className="space-y-2">
+                    {textParts.map((part, idx) => (
+                        <p key={idx} className="text-sm">{part}</p>
+                    ))}
+                </div>
+            ) : content;
+        }
+
+        // Pas de JSON, afficher le texte normalement
+        return <p className="whitespace-pre-line">{content}</p>;
+    } catch (error) {
+        // En cas d'erreur, afficher le texte brut sans le JSON
+        const textWithoutJson = content.replace(/\{[\s\S]*\}/, '').trim();
+        return <p className="whitespace-pre-line">{textWithoutJson || content}</p>;
+    }
 }
 
 export default BodaccAnnouncementDisplay;
