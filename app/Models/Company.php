@@ -97,4 +97,20 @@ class Company extends Model
     {
         return $this->hasMany(EnrichmentLog::class);
     }
+
+    /**
+     * Score d'opportunité M&A
+     */
+    public function opportunityScore()
+    {
+        return $this->hasOne(OpportunityScore::class);
+    }
+
+    /**
+     * Alias BODACC announcements
+     */
+    public function bodaccAnnouncements()
+    {
+        return $this->hasMany(BodaccAnnouncement::class);
+    }
 }

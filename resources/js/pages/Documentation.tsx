@@ -14,6 +14,9 @@ import {
     Zap,
     CheckCircle2,
     AlertCircle,
+    BarChart3,
+    TrendingUp,
+    Award,
 } from 'lucide-react';
 
 function Documentation() {
@@ -246,6 +249,381 @@ function Documentation() {
                                         <p className="text-sm text-blue-700">
                                             <strong>Total:</strong> 4546 raisons
                                             identifiées
+                                        </p>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+                    </Accordion>
+                </div>
+
+                {/* Système de Scoring et Analyse */}
+                <div className="rounded-lg border bg-card p-6 shadow-sm">
+                    <h2 className="mb-4 flex items-center gap-2 text-2xl font-semibold">
+                        <BarChart3 className="h-6 w-6 text-primary" />
+                        Système de Scoring d'Opportunités M&A
+                    </h2>
+                    <p className="mb-4 text-muted-foreground">
+                        Le système de scoring analyse automatiquement chaque
+                        entreprise en difficulté pour évaluer son potentiel en
+                        tant qu'opportunité M&A. Un score de 0 à 100 est
+                        attribué selon 5 critères pondérés.
+                    </p>
+
+                    <Accordion type="single" collapsible className="w-full">
+                        <AccordionItem value="criteres">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <TrendingUp className="h-5 w-5 text-blue-500" />
+                                    <span className="font-semibold">
+                                        Les 5 Critères de Scoring
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-4 pt-2">
+                                    <div className="rounded-md border-l-4 border-purple-500 bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            1. Secteur d'Activité (30 points max)
+                                        </h4>
+                                        <p className="mb-2 text-sm">
+                                            Évalue l'attractivité du secteur
+                                            selon le code NAF. Certains secteurs
+                                            sont plus recherchés en M&A.
+                                        </p>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>
+                                                <strong>Tech/Digital (62, 63):</strong> 28-30 points (très attractif)
+                                            </li>
+                                            <li>
+                                                <strong>Services B2B (70, 71, 73):</strong> 22-25 points (attractif)
+                                            </li>
+                                            <li>
+                                                <strong>Commerce (47):</strong> 18-20 points (moyen)
+                                            </li>
+                                            <li>
+                                                <strong>Restauration (56):</strong> 12 points (moins attractif)
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-blue-500 bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            2. Taille de l'Entreprise (20 points
+                                            max)
+                                        </h4>
+                                        <p className="mb-2 text-sm">
+                                            Évalue la taille selon les effectifs.
+                                            La zone idéale pour un repreneur
+                                            individuel est 10-20 employés.
+                                        </p>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>
+                                                <strong>10-20 employés:</strong> 20 points (taille idéale)
+                                            </li>
+                                            <li>
+                                                <strong>20-50 employés:</strong> 18 points
+                                            </li>
+                                            <li>
+                                                <strong>5-10 employés:</strong> 16 points
+                                            </li>
+                                            <li>
+                                                <strong>1-5 employés:</strong> 12 points (TPE)
+                                            </li>
+                                            <li>
+                                                <strong>250+ employés:</strong> 8 points (trop grande)
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-green-500 bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            3. État de Santé (25 points max)
+                                        </h4>
+                                        <p className="mb-2 text-sm">
+                                            Évalue la gravité de la situation.
+                                            Une entreprise en redressement a plus
+                                            de potentiel qu'une liquidation.
+                                        </p>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>
+                                                <strong>Redressement judiciaire:</strong> 25 points (savable)
+                                            </li>
+                                            <li>
+                                                <strong>Sauvegarde:</strong> 22 points
+                                            </li>
+                                            <li>
+                                                <strong>Procédure simplifiée:</strong> 18 points
+                                            </li>
+                                            <li>
+                                                <strong>Liquidation:</strong> 12 points (actifs uniquement)
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-yellow-500 bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            4. Fraîcheur de la Procédure (15
+                                            points max)
+                                        </h4>
+                                        <p className="mb-2 text-sm">
+                                            Plus la procédure est récente, plus
+                                            les chances de reprise sont élevées.
+                                        </p>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>
+                                                <strong>Moins de 3 mois:</strong> 15 points (très frais)
+                                            </li>
+                                            <li>
+                                                <strong>3-6 mois:</strong> 14 points
+                                            </li>
+                                            <li>
+                                                <strong>6-12 mois:</strong> 12 points
+                                            </li>
+                                            <li>
+                                                <strong>1-2 ans:</strong> 8 points
+                                            </li>
+                                            <li>
+                                                <strong>3+ ans:</strong> 4 points (procédure ancienne)
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-red-500 bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            5. Gravité des Difficultés (10 points
+                                            max)
+                                        </h4>
+                                        <p className="mb-2 text-sm">
+                                            Analyse le nombre et la nature des
+                                            raisons de difficultés identifiées.
+                                        </p>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>
+                                                <strong>0-1 raison:</strong> 9-10 points
+                                            </li>
+                                            <li>
+                                                <strong>2-3 raisons:</strong> 6-7 points
+                                            </li>
+                                            <li>
+                                                <strong>4+ raisons:</strong> 2-3 points (risque élevé)
+                                            </li>
+                                            <li>
+                                                <strong>Pénalités:</strong> -2 points par raison grave (insolvabilité, fraude)
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+
+                        <AccordionItem value="interpretation">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <Award className="h-5 w-5 text-green-500" />
+                                    <span className="font-semibold">
+                                        Interprétation des Scores
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <div className="rounded-md border-l-4 border-green-500 bg-green-500/10 p-4">
+                                        <h4 className="mb-1 font-semibold text-green-700">
+                                            Excellent (75-100 points)
+                                        </h4>
+                                        <p className="text-sm text-green-700">
+                                            Opportunité de premier choix. Secteur
+                                            attractif, taille idéale, procédure
+                                            récente, potentiel de retournement
+                                            élevé. À prioriser pour analyse
+                                            approfondie.
+                                        </p>
+                                        <p className="mt-2 text-xs text-green-700">
+                                            <strong>Statistiques:</strong> 447
+                                            entreprises (9.8% du total)
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-blue-500 bg-blue-500/10 p-4">
+                                        <h4 className="mb-1 font-semibold text-blue-700">
+                                            Bon (60-74 points)
+                                        </h4>
+                                        <p className="text-sm text-blue-700">
+                                            Opportunité intéressante qui mérite
+                                            approfondissement. Bon potentiel avec
+                                            quelques points d'attention à
+                                            vérifier.
+                                        </p>
+                                        <p className="mt-2 text-xs text-blue-700">
+                                            <strong>Statistiques:</strong> 1,526
+                                            entreprises (33.3% du total)
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-yellow-500 bg-yellow-500/10 p-4">
+                                        <h4 className="mb-1 font-semibold text-yellow-700">
+                                            Moyen (40-59 points)
+                                        </h4>
+                                        <p className="text-sm text-yellow-700">
+                                            Opportunité moyenne avec risques
+                                            identifiés. Peut convenir si
+                                            expertise dans le secteur ou volonté
+                                            de restructuration profonde.
+                                        </p>
+                                        <p className="mt-2 text-xs text-yellow-700">
+                                            <strong>Statistiques:</strong> 2,604
+                                            entreprises (56.9% du total)
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-md border-l-4 border-red-500 bg-red-500/10 p-4">
+                                        <h4 className="mb-1 font-semibold text-red-700">
+                                            Faible (0-39 points)
+                                        </h4>
+                                        <p className="text-sm text-red-700">
+                                            Opportunité faible avec risques
+                                            importants. Secteur peu attractif,
+                                            difficultés multiples, ou procédure
+                                            très avancée. À éviter sauf expertise
+                                            très spécifique.
+                                        </p>
+                                        <p className="mt-2 text-xs text-red-700">
+                                            <strong>Statistiques:</strong> 1
+                                            entreprise (0% du total)
+                                        </p>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+
+                        <AccordionItem value="dashboard">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <BarChart3 className="h-5 w-5 text-purple-500" />
+                                    <span className="font-semibold">
+                                        Utiliser le Dashboard Analytics
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-sm">
+                                        Le Dashboard Analytics (onglet "Analytics"
+                                        dans la sidebar) offre une vue complète
+                                        des opportunités identifiées.
+                                    </p>
+
+                                    <div className="rounded-md bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            Fonctionnalités disponibles:
+                                        </h4>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>
+                                                <strong>KPI Cards:</strong>{' '}
+                                                Statistiques globales (total
+                                                analysé, score moyen, nb
+                                                d'excellentes opportunités)
+                                            </li>
+                                            <li>
+                                                <strong>Distribution par
+                                                niveau:</strong> Graphiques de
+                                                répartition Excellent/Good/Medium/Low
+                                            </li>
+                                            <li>
+                                                <strong>Distribution par
+                                                tranches:</strong> Détail des
+                                                scores par tranche de 10 points
+                                                (90-100, 80-89, etc.)
+                                            </li>
+                                            <li>
+                                                <strong>Top 10
+                                                opportunités:</strong> Liste
+                                                cliquable des meilleures cibles
+                                                avec liens directs
+                                            </li>
+                                            <li>
+                                                <strong>Top secteurs:</strong>{' '}
+                                                Secteurs d'activité (NAF) avec le
+                                                plus d'opportunités qualifiées
+                                                (score 60+)
+                                            </li>
+                                            <li>
+                                                <strong>Top
+                                                départements:</strong>{' '}
+                                                Départements français avec le plus
+                                                d'opportunités géographiques
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <div className="rounded-md bg-blue-500/10 p-3">
+                                        <p className="text-sm text-blue-700">
+                                            <strong>Accès rapide:</strong> Cliquez
+                                            sur "Analytics" dans la sidebar ou
+                                            visitez <code>/analytics</code>
+                                        </p>
+                                        <p className="text-sm text-blue-700">
+                                            <strong>Mise à jour:</strong> Les
+                                            scores sont calculés automatiquement
+                                            via la commande{' '}
+                                            <code>scoring:calculate</code>
+                                        </p>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+
+                        <AccordionItem value="commande-scoring">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <Terminal className="h-5 w-5 text-orange-500" />
+                                    <span className="font-semibold">
+                                        Commande de Calcul des Scores
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-sm">
+                                        La commande{' '}
+                                        <code className="rounded bg-slate-900 px-1 text-slate-100">
+                                            scoring:calculate
+                                        </code>{' '}
+                                        permet de calculer ou recalculer les
+                                        scores d'opportunité pour toutes les
+                                        entreprises cibles.
+                                    </p>
+
+                                    <div className="rounded-lg border bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            Exemples d'utilisation:
+                                        </h4>
+                                        <pre className="overflow-x-auto rounded-md bg-slate-900 p-3 text-sm text-slate-100">
+{`# Calculer tous les scores (ignore les scores existants)
+docker exec laravel-inertia-app php artisan scoring:calculate
+
+# Limiter à 100 entreprises
+docker exec laravel-inertia-app php artisan scoring:calculate --limit=100
+
+# Recalculer TOUS les scores (même ceux existants)
+docker exec laravel-inertia-app php artisan scoring:calculate --force
+
+# Commencer à partir d'un ID spécifique
+docker exec laravel-inertia-app php artisan scoring:calculate --min-id=1000`}
+                                        </pre>
+                                    </div>
+
+                                    <div className="rounded-md bg-green-500/10 p-3">
+                                        <p className="text-sm text-green-700">
+                                            <strong>Performance:</strong> ~27
+                                            secondes pour 4,578 entreprises (170
+                                            entreprises/seconde)
+                                        </p>
+                                        <p className="text-sm text-green-700">
+                                            <strong>Résultat:</strong> Affichage
+                                            détaillé avec statistiques par niveau,
+                                            confiance, et Top 5 opportunités
                                         </p>
                                     </div>
                                 </div>

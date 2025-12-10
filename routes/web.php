@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Controllers\AnalyticsController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', function () {
     return Inertia::render('Dashboard');
 })->name('home');
+
+Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
 
 Route::get('/documentation', function () {
     return Inertia::render('Documentation');
