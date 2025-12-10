@@ -225,16 +225,27 @@ curl "https://public.opendatasoft.com/api/records/1.0/search/?dataset=annonces-c
 
 ## Documentation complète
 
-Voir `.claude/IMPLEMENTATION.md` pour :
-- Architecture détaillée
-- Schéma base de données
-- Flux de données complet
-- Roadmap Phase 2-5
+### Fichiers de documentation
 
-Voir `.claude/projet.txt` pour :
-- Cahier des charges initial
-- Fonctionnalités futures
-- User stories
+- **README.md** (ce fichier) : Guide de démarrage rapide
+- **IMPLEMENTATION.md** : Documentation technique complète
+  - Architecture détaillée
+  - Schéma base de données
+  - Flux de données complet
+  - Historique du projet
+  - Sessions de développement
+- **TROUBLESHOOTING.md** : Guide de dépannage
+  - 9 problèmes courants et solutions
+  - Commandes de diagnostic
+- **CHANGELOG.md** : Historique des versions
+  - Toutes les modifications du projet
+  - Format Keep a Changelog
+- **DATA_ENRICHMENT_PLAN.md** : Plan d'enrichissement
+  - 6 sources de données
+  - Statut d'implémentation (60% complété)
+- **projet.md** : Cahier des charges
+  - Fonctionnalités futures
+  - User stories
 
 ---
 

@@ -464,6 +464,189 @@ php artisan bodacc:scan --limit=100
 
 ---
 
+## 🎨 Améliorations BODACC - Parsing et Affichage
+
+### Vue d'ensemble
+
+Cette section décrit les améliorations apportées au traitement et à l'affichage des données BODACC dans l'application, permettant de transformer des données JSON brutes en informations structurées et lisibles.
+
+### Problèmes résolus
+
+#### 1. Données BODACC affichées en JSON brut
+
+**Avant :** Les annonces BODACC s'affichaient comme du texte brut ou du JSON non structuré
+```
+Avis initial | Modifications diverses |
+{"personne": {"typePersonne": "pm", "numeroImmatriculation": {"numeroIdentification": "913 274 049", ...}}}
+```
+
+**Après :** Les données sont parsées et affichées de manière lisible avec structure
+- Affichage structuré des personnes (morale/physique)
+- Adresses formatées
+- Numéros d'immatriculation lisibles
+- Rôles et fonctions identifiés
+- Administration (liquidateurs, syndics) en évidence
+
+#### 2. Statuts "Inconnus" non détectés
+
+**Avant :** Les entreprises avec annonces contenant du JSON n'étaient pas correctement classifiées
+- Mot-clé "Liquidateur" dans le JSON ne déclenchait pas la détection
+- Seule la recherche par texte brut était utilisée
+
+**Après :**
+- Analyse JSON améliorée du contenu (`analyzeJsonContent()`)
+- Extraction des champs `administration`, `typeavis`, `jugement`, etc.
+- Meilleure détection des procédures collectives
+
+### Services et composants créés
+
+#### BodaccDataParser Service
+**Fichier :** `app/Services/Bodacc/BodaccDataParser.php`
+
+**Fonctionnalités :**
+- Parse le contenu brut d'annonces BODACC
+- Détecte le type de contenu (JSON, texte, liquidation, redressement)
+- Extrait les personnes (physiques/morales) depuis JSON
+- Formate les adresses complètes
+- Parse l'administration (liquidateurs, syndics, etc.)
+- Génère des résumés lisibles
+
+**Méthodes principales :**
+```php
+parseAnnouncementContent(?string $content): array
+  ├─ parseAsJson(string $content): ?array
+  ├─ parseAsText(string $content): array
+  ├─ extractPersons(array $jsonData): array
+  ├─ extractAdministration(array $jsonData): ?array
+  ├─ formatPerson(array $person): array
+  ├─ formatAddress(array $person): ?string
+  └─ formatRegistration(array $person): ?string
+```
+
+#### BodaccAnnouncementDisplay Composant React
+**Fichier :** `resources/js/components/BodaccAnnouncementDisplay.jsx`
+
+**Fonctionnalités :**
+- Affichage propre et structuré des annonces BODACC
+- Affichage des personnes avec icônes
+- Affichage de l'administration en évidence
+- Fallback sur le contenu brut si parsing échoue
+- Design responsive avec Tailwind CSS
+
+**Sections :**
+1. **Entités** - Liste des personnes (PM/PP)
+   - Icône de type (bâtiment/personne)
+   - Nom/Dénomination
+   - Rôle/Fonction
+   - Adresse
+   - Immatriculation RCS
+   - Activité (pour PM)
+   - Forme juridique (pour PM)
+
+2. **Administration** - Liquidateurs, syndics, etc.
+   - Design visuel en alerte orange
+   - Rôle et nom de l'administrateur
+
+3. **Métadonnées** - Tags avec catégorie, type, date
+
+#### CompanyQualifier Améliorations
+**Fichier :** `app/Services/Company/CompanyQualifier.php`
+
+**Améliorations :**
+- Ajout de la méthode `analyzeJsonContent()`
+- Analyse des champs JSON importants :
+  - `administration` (liquidateurs, syndics)
+  - `typeavis`, `typeavis_lib` (type d'annonce)
+  - `famille`, `familleavis_lib` (famille d'annonce)
+  - `jugement` (infos juridiques)
+- Meilleure détection des procédures depuis JSON brut
+- Appliquée à `qualifyFromBodacc()` et `qualifyAnnouncement()`
+
+**Flux de qualification :**
+```
+Content (JSON) → analyzeJsonContent() → Extraction des mots-clés
+    ↓
+fullText = type + typeLib + content + jsonAnalysis
+    ↓
+Recherche mots-clés (liquidation, redressement, sauvegarde)
+    ↓
+Détermination du health_status
+```
+
+### Structure des données parsées
+
+```javascript
+{
+  type: 'json|liquidation|judicial_recovery|safeguard|mixed_text',
+  raw_content: 'contenu original...',
+  structured_data: { /* données JSON extraites */ },
+  persons: [
+    {
+      type: 'Personne morale|Personne physique',
+      denomination: 'Nom/Raison sociale',
+      address: 'Adresse complète',
+      registration: '913 274 049 (RCS - Compiègne)',
+      role: 'Liquidateur|Syndic|...',
+      activity: 'Activité (PM seulement)',
+      legal_form: 'SARL|SAS|... (PM seulement)'
+    }
+  ],
+  administration: [
+    {
+      role: 'Liquidateur|Syndic|...',
+      name: 'Nom Prénom'
+    }
+  ]
+}
+```
+
+### Architecture du flux BODACC
+
+```
+BODACC API
+    ↓
+BodaccConnector/BodaccService
+    ↓
+BodaccAnnouncementDto (raw content)
+    ↓
+CompanyRepository.upsertFromDto()
+    ├─ CompanyQualifier.qualifyAnnouncement()
+    │   └─ analyzeJsonContent()
+    └─ BodaccAnnouncement (stockage)
+        ↓
+EntrepriseDetails (page)
+    ↓
+BodaccAnnouncementDisplay (composant)
+    ├─ parseAnnouncementData()
+    ├─ Affichage des personnes
+    └─ Affichage de l'administration
+```
+
+### Tests
+
+**Tests unitaires créés :** `tests/Unit/Services/Bodacc/BodaccDataParserTest.php`
+
+8 tests unitaires couvrant :
+- Parsing de contenu JSON avec personnes
+- Parsing de contenu texte
+- Gestion de contenu vide
+- Détection de type liquidation
+- Détection de type redressement judiciaire
+- Détection de type sauvegarde
+- Parsing de plusieurs personnes
+- Génération de résumé
+
+**Résultats :** 8 passed (26 assertions) - 100% de succès
+
+### Performance
+
+- **Parser PHP** : Léger (JSON simple + regex)
+- **Parser React** : Côté client (pas de requête supplémentaire)
+- **Pas de changement de schéma BD** : Utilise les champs existants
+- **Backward compatible** : Fonctionne avec les anciennes données aussi
+
+---
+
 ## 🔜 Prochaines Étapes (Roadmap)
 
 ### Phase 2 : Enrichissement données
@@ -540,21 +723,148 @@ php artisan bodacc:scan --limit=100
 
 ---
 
-## 📝 Changelog
+## 📝 Historique du Projet
+
+### v1.2 - 7 Décembre 2025
+**Enrichissement des données et Frontend**
+- ✅ API Endpoint d'enrichissement (`/api/companies/{company}/enrichment`)
+- ✅ 4 composants React (DifficultyReasons, ProcedureTimeline, FinancialData, OfficersList)
+- ✅ Services d'enrichissement (Annuaire Entreprises, Legifrance, BOAMP)
+- ✅ 8 migrations pour tables d'enrichissement
+- ✅ Corrections mappings colonnes
+- ✅ Documentation API complète
+
+**Progression enrichissement :**
+- Annuaire Entreprises : 18% (1270/6884 entreprises)
+- Legifrance : En cours
+- BOAMP : En cours
+
+### v1.1 - 6 Décembre 2025
+**Améliorations BODACC - Parsing et Affichage**
+- ✅ BodaccDataParser service (parsing JSON/texte)
+- ✅ BodaccAnnouncementDisplay composant React
+- ✅ CompanyQualifier : méthode analyzeJsonContent()
+- ✅ 8 tests unitaires PHPUnit (100% passage)
+- ✅ Affichage structuré des personnes et administration
+- ✅ Réduction des statuts "Inconnus"
+
+**Impact :** Transformation des annonces JSON brutes en informations structurées et lisibles
 
 ### v1.0 - 4 Décembre 2025
-- ✅ Implémentation complète Phase 1
-- ✅ Pagination BODACC exhaustive
-- ✅ Scheduler automatique quotidien
-- ✅ Dashboard avec KPIs
-- ✅ Qualification automatique entreprises
-- ✅ Historique des scans
+**Scanner BODACC Complet et Automatisation**
+- ✅ Pagination BODACC exhaustive (récupération de TOUS les résultats)
+- ✅ ScanBodaccCommand avec options (--days, --deep, --limit)
+- ✅ Scheduler Laravel automatique (quotidien à 6h)
+- ✅ Service Docker scheduler dédié
+- ✅ Rate limiting et gestion 429 (pause 60s + retry)
+- ✅ Sauvegarde progression (tous les 100 entreprises)
+- ✅ ScanHistory : historique complet en base
+- ✅ Dashboard KPIs avec 4 cartes statistiques
+- ✅ Status badges colorés (liquidation, redressement, etc.)
+- ✅ Documentation complète (README, IMPLEMENTATION, TROUBLESHOOTING)
+
+**Performances réelles :**
+- Scan 7 jours : 30-60 min (~3000-5000 entreprises)
+- Scan 30 jours : 3-4h (~15000-20000 entreprises)
 
 ### v0.1 - 30 Novembre 2025
-- ✅ Configuration initiale Laravel + React
+**Architecture Initiale**
+- ✅ Stack technique : Laravel 12, React, Inertia.js, TypeScript, Docker
+- ✅ API Connectors : Saloon HTTP (SIRENE + BODACC)
+- ✅ Modèles : Company, BodaccAnnouncement
+- ✅ Services : BodaccScanner, CompanySynchronizer, CompanyQualifier, CompanyAggregator
+- ✅ Frontend : Dashboard, Liste entreprises, Détails entreprise
 - ✅ Connexion APIs SIRENE et BODACC
-- ✅ Modèles de base
+
+---
+
+## 🗓️ Sessions de Développement
+
+### Session du 7 Décembre 2025
+**Objectif :** Intégration frontend pour données d'enrichissement
+**Durée :** ~4 heures
+**Réalisations :**
+- Création 4 composants React pour affichage données enrichies
+- API endpoint d'enrichissement opérationnel
+- Corrections mappings colonnes (fiscal_year_end, total_liabilities, etc.)
+- Documentation API complète
+- Enrichissement en cours : 18%
+
+### Session du 6 Décembre 2025
+**Objectif :** Améliorer affichage et détection BODACC
+**Durée :** ~3 heures
+**Réalisations :**
+- Service BodaccDataParser avec parsing JSON/texte
+- Composant BodaccAnnouncementDisplay
+- Amélioration qualification avec analyzeJsonContent()
+- 8 tests unitaires créés
+- Réduction statuts "Inconnus"
+
+### Session du 4 Décembre 2025 (v2)
+**Objectif :** Résoudre problèmes de performance et rate limiting
+**Durée :** ~4 heures
+**Problèmes résolus :**
+- Rate limit API SIRENE (délai 500ms ajouté)
+- Gestion automatique erreurs 429
+- Sauvegarde progression régulière
+- Scheduler Docker (au lieu de cron système)
+**Documentation créée :**
+- TROUBLESHOOTING.md (9 problèmes courants)
+- Mise à jour README et IMPLEMENTATION
+
+### Session du 4 Décembre 2025 (v1)
+**Objectif :** Scanner BODACC complet et automatisation
+**Durée :** ~3 heures
+**Réalisations :**
+- Pagination complète BODACC (récupération exhaustive)
+- Commande Artisan avec barre de progression
+- Scheduler automatique quotidien
+- Historique des scans en base
+- Dashboard avec KPIs
+- Status badges colorés
+**Problème découvert :** Scan s'arrêtait à 10% (résolu en v2)
+
+### Session du 30 Novembre 2025
+**Objectif :** Architecture initiale et proof of concept
+**Durée :** ~6 heures
+**Réalisations :**
+- Configuration Laravel 12 + React + Inertia + Docker
+- Connexion API SIRENE et BODACC
+- Modèles Company et BodaccAnnouncement
+- Services de base (scanner, synchronizer, qualifier)
+- Frontend basique (dashboard, liste, détails)
+
+---
+
+## 📊 Statistiques du Projet
+
+### Évolution de la base de données
+- **30 novembre** : 0 entreprises
+- **4 décembre** : ~500-1000 entreprises (premier scan)
+- **6 décembre** : ~3000-5000 entreprises (scans quotidiens)
+- **7 décembre** : 6884 entreprises en base
+
+### Enrichissement des données
+- **Complétude initiale** : 30% (BODACC + SIRENE uniquement)
+- **Objectif** : 75%+ avec 6 sources de données
+- **Progression actuelle** : 18% des entreprises enrichies (1270/6884)
+
+### Code et tests
+- **Lignes de code backend** : ~5000+ lignes
+- **Lignes de code frontend** : ~2000+ lignes
+- **Tests unitaires** : 8 tests (26 assertions, 100% passage)
+- **Composants React** : 8 composants créés
+- **Services backend** : 12 services
+
+### Documentation
+- **Fichiers de documentation** : 7 fichiers actifs
+- **Lignes de documentation** : ~3000+ lignes
+- **Guides créés** : 4 guides (README, IMPLEMENTATION, TROUBLESHOOTING, CHANGELOG)
 
 ---
 
 **Fin de la documentation d'implémentation**
+
+**Dernière mise à jour** : 7 Décembre 2025
+**Version** : 1.2.0
+**Statut** : En développement actif (Phase 2 - Enrichissement)
