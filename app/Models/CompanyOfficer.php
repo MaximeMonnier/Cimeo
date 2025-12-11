@@ -12,18 +12,24 @@ class CompanyOfficer extends Model
 
     protected $fillable = [
         'company_id',
-        'full_name',
+        'name',
         'role',
         'role_type',
         'appointment_date',
         'removal_date',
+        'type',
+        'nationality',
+        'birth_date',
+        'address',
         'is_active',
         'source',
+        'source_url',
     ];
 
     protected $casts = [
         'appointment_date' => 'date',
         'removal_date' => 'date',
+        'birth_date' => 'date',
         'is_active' => 'boolean',
     ];
 

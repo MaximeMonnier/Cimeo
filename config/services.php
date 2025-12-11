@@ -38,5 +38,8 @@ return [
         'key' => env('BODACC_API_KEY'),
     ],
 
+    'pappers' => [
+        'api_key' => env('PAPPERS_API_KEY'),
+    ],
 
 ];
