@@ -3,13 +3,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import {
     Search,
     Download,
     Star,
@@ -18,6 +11,8 @@ import {
     ChevronRight,
     Filter,
     X,
+    ChevronsLeft,
+    ChevronsRight,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import type { OpportunityScore } from '@/types';
@@ -59,17 +54,14 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
         perPage: 20,
     });
 
-    // Filtres
+    // Filtres simplifiés
     const [filters, setFilters] = useState({
         search: '',
         score_min: '',
         score_max: '',
-        level: [] as string[],
-        sectors: [] as string[],
-        departments: [] as string[],
+        level: '',
         effectifs_min: '',
         effectifs_max: '',
-        health_status: [] as string[],
         favorites_only: false,
         sort_by: 'score',
         sort_order: 'desc',
@@ -83,15 +75,18 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
             const params = new URLSearchParams({
                 page: page.toString(),
                 per_page: pagination.perPage.toString(),
-                ...Object.entries(filters).reduce((acc, [key, value]) => {
-                    if (Array.isArray(value) && value.length > 0) {
-                        value.forEach((v) => acc.append(key + '[]', v));
-                    } else if (value !== '' && value !== false) {
-                        acc.append(key, value.toString());
-                    }
-                    return acc;
-                }, new URLSearchParams()),
             });
+
+            // Ajouter les filtres uniquement s'ils ont une valeur
+            if (filters.search) params.append('search', filters.search);
+            if (filters.score_min) params.append('score_min', filters.score_min);
+            if (filters.score_max) params.append('score_max', filters.score_max);
+            if (filters.level) params.append('level[]', filters.level);
+            if (filters.effectifs_min) params.append('effectifs_min', filters.effectifs_min);
+            if (filters.effectifs_max) params.append('effectifs_max', filters.effectifs_max);
+            if (filters.favorites_only) params.append('favorites_only', 'true');
+            if (filters.sort_by) params.append('sort_by', filters.sort_by);
+            if (filters.sort_order) params.append('sort_order', filters.sort_order);
 
             const response = await fetch(`/api/opportunites?${params}`);
             const data: PaginatedResponse = await response.json();
@@ -148,16 +143,12 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
     };
 
     const exportCsv = () => {
-        const params = new URLSearchParams({
-            ...Object.entries(filters).reduce((acc, [key, value]) => {
-                if (Array.isArray(value) && value.length > 0) {
-                    value.forEach((v) => acc.append(key + '[]', v));
-                } else if (value !== '' && value !== false) {
-                    acc.append(key, value.toString());
-                }
-                return acc;
-            }, new URLSearchParams()),
-        });
+        const params = new URLSearchParams();
+        if (filters.search) params.append('search', filters.search);
+        if (filters.score_min) params.append('score_min', filters.score_min);
+        if (filters.score_max) params.append('score_max', filters.score_max);
+        if (filters.level) params.append('level[]', filters.level);
+        if (filters.favorites_only) params.append('favorites_only', 'true');
 
         window.location.href = `/api/opportunites/export?${params}`;
     };
@@ -177,16 +168,20 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
             search: '',
             score_min: '',
             score_max: '',
-            level: [],
-            sectors: [],
-            departments: [],
+            level: '',
             effectifs_min: '',
             effectifs_max: '',
-            health_status: [],
             favorites_only: false,
             sort_by: 'score',
             sort_order: 'desc',
         });
+    };
+
+    const changePage = (newPage: number) => {
+        if (newPage >= 1 && newPage <= pagination.lastPage) {
+            fetchOpportunities(newPage);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     };
 
     return (
@@ -257,7 +252,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     </div>
                                 </div>
 
-                                {/* Score min/max */}
+                                {/* Score min */}
                                 <div>
                                     <label className="text-sm font-medium">
                                         Score minimum
@@ -278,6 +273,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     />
                                 </div>
 
+                                {/* Score max */}
                                 <div>
                                     <label className="text-sm font-medium">
                                         Score maximum
@@ -298,6 +294,69 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     />
                                 </div>
 
+                                {/* Niveau */}
+                                <div>
+                                    <label className="text-sm font-medium">
+                                        Niveau
+                                    </label>
+                                    <select
+                                        value={filters.level}
+                                        onChange={(e) =>
+                                            setFilters({
+                                                ...filters,
+                                                level: e.target.value,
+                                            })
+                                        }
+                                        className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        <option value="">Tous les niveaux</option>
+                                        <option value="excellent">Excellent (75-100)</option>
+                                        <option value="good">Good (60-74)</option>
+                                        <option value="medium">Medium (40-59)</option>
+                                        <option value="low">Low (0-39)</option>
+                                    </select>
+                                </div>
+
+                                {/* Effectifs min */}
+                                <div>
+                                    <label className="text-sm font-medium">
+                                        Effectifs min
+                                    </label>
+                                    <Input
+                                        type="number"
+                                        placeholder="0"
+                                        min="0"
+                                        value={filters.effectifs_min}
+                                        onChange={(e) =>
+                                            setFilters({
+                                                ...filters,
+                                                effectifs_min: e.target.value,
+                                            })
+                                        }
+                                        className="mt-1"
+                                    />
+                                </div>
+
+                                {/* Effectifs max */}
+                                <div>
+                                    <label className="text-sm font-medium">
+                                        Effectifs max
+                                    </label>
+                                    <Input
+                                        type="number"
+                                        placeholder="1000"
+                                        min="0"
+                                        value={filters.effectifs_max}
+                                        onChange={(e) =>
+                                            setFilters({
+                                                ...filters,
+                                                effectifs_max: e.target.value,
+                                            })
+                                        }
+                                        className="mt-1"
+                                    />
+                                </div>
+
                                 {/* Favoris uniquement */}
                                 <div className="flex items-end">
                                     <label className="flex items-center gap-2 cursor-pointer">
@@ -311,7 +370,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         e.target.checked,
                                                 })
                                             }
-                                            className="h-4 w-4"
+                                            className="h-4 w-4 rounded border-gray-300"
                                         />
                                         <span className="text-sm font-medium">
                                             Favoris uniquement
@@ -337,8 +396,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         ...filters,
                                                         sort_by: 'score',
                                                         sort_order:
-                                                            filters.sort_order ===
-                                                            'desc'
+                                                            filters.sort_by === 'score' && filters.sort_order === 'desc'
                                                                 ? 'asc'
                                                                 : 'desc',
                                                     })
@@ -356,8 +414,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         ...filters,
                                                         sort_by: 'name',
                                                         sort_order:
-                                                            filters.sort_order ===
-                                                            'desc'
+                                                            filters.sort_by === 'name' && filters.sort_order === 'desc'
                                                                 ? 'asc'
                                                                 : 'desc',
                                                     })
@@ -378,8 +435,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         ...filters,
                                                         sort_by: 'city',
                                                         sort_order:
-                                                            filters.sort_order ===
-                                                            'desc'
+                                                            filters.sort_by === 'city' && filters.sort_order === 'desc'
                                                                 ? 'asc'
                                                                 : 'desc',
                                                     })
@@ -397,8 +453,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         ...filters,
                                                         sort_by: 'effectifs',
                                                         sort_order:
-                                                            filters.sort_order ===
-                                                            'desc'
+                                                            filters.sort_by === 'effectifs' && filters.sort_order === 'desc'
                                                                 ? 'asc'
                                                                 : 'desc',
                                                     })
@@ -497,6 +552,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         {company.city}
                                                     </div>
                                                     <div className="text-xs text-muted-foreground">
+                                                        Dép.{' '}
                                                         {company.postal_code?.substring(
                                                             0,
                                                             2
@@ -529,46 +585,140 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                             </table>
                         </div>
 
-                        {/* Pagination */}
-                        {pagination.lastPage > 1 && (
-                            <div className="flex items-center justify-between border-t p-4">
-                                <div className="text-sm text-muted-foreground">
-                                    Page {pagination.currentPage} sur{' '}
-                                    {pagination.lastPage} ({pagination.total}{' '}
-                                    résultats)
-                                </div>
-                                <div className="flex gap-2">
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                            fetchOpportunities(
-                                                pagination.currentPage - 1
-                                            )
-                                        }
-                                        disabled={
-                                            pagination.currentPage === 1
-                                        }
-                                    >
-                                        <ChevronLeft className="h-4 w-4" />
-                                        Précédent
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                            fetchOpportunities(
-                                                pagination.currentPage + 1
-                                            )
-                                        }
-                                        disabled={
-                                            pagination.currentPage ===
-                                            pagination.lastPage
-                                        }
-                                    >
-                                        Suivant
-                                        <ChevronRight className="h-4 w-4" />
-                                    </Button>
+                        {/* Pagination améliorée */}
+                        {pagination.lastPage > 1 && !loading && (
+                            <div className="border-t bg-muted/20 p-4">
+                                <div className="flex items-center justify-between">
+                                    <div className="text-sm text-muted-foreground">
+                                        Page {pagination.currentPage} sur{' '}
+                                        {pagination.lastPage}
+                                        <span className="ml-2">
+                                            ({pagination.total.toLocaleString()}{' '}
+                                            résultats au total)
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        {/* Première page */}
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => changePage(1)}
+                                            disabled={
+                                                pagination.currentPage === 1
+                                            }
+                                        >
+                                            <ChevronsLeft className="h-4 w-4" />
+                                        </Button>
+
+                                        {/* Page précédente */}
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                changePage(
+                                                    pagination.currentPage - 1
+                                                )
+                                            }
+                                            disabled={
+                                                pagination.currentPage === 1
+                                            }
+                                        >
+                                            <ChevronLeft className="h-4 w-4" />
+                                            Précédent
+                                        </Button>
+
+                                        {/* Numéros de pages */}
+                                        <div className="flex gap-1">
+                                            {Array.from(
+                                                {
+                                                    length: Math.min(
+                                                        5,
+                                                        pagination.lastPage
+                                                    ),
+                                                },
+                                                (_, i) => {
+                                                    let pageNum;
+                                                    if (
+                                                        pagination.lastPage <= 5
+                                                    ) {
+                                                        pageNum = i + 1;
+                                                    } else if (
+                                                        pagination.currentPage <=
+                                                        3
+                                                    ) {
+                                                        pageNum = i + 1;
+                                                    } else if (
+                                                        pagination.currentPage >=
+                                                        pagination.lastPage - 2
+                                                    ) {
+                                                        pageNum =
+                                                            pagination.lastPage -
+                                                            4 +
+                                                            i;
+                                                    } else {
+                                                        pageNum =
+                                                            pagination.currentPage -
+                                                            2 +
+                                                            i;
+                                                    }
+                                                    return (
+                                                        <Button
+                                                            key={pageNum}
+                                                            variant={
+                                                                pageNum ===
+                                                                pagination.currentPage
+                                                                    ? 'default'
+                                                                    : 'outline'
+                                                            }
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                changePage(
+                                                                    pageNum
+                                                                )
+                                                            }
+                                                            className="w-10"
+                                                        >
+                                                            {pageNum}
+                                                        </Button>
+                                                    );
+                                                }
+                                            )}
+                                        </div>
+
+                                        {/* Page suivante */}
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                changePage(
+                                                    pagination.currentPage + 1
+                                                )
+                                            }
+                                            disabled={
+                                                pagination.currentPage ===
+                                                pagination.lastPage
+                                            }
+                                        >
+                                            Suivant
+                                            <ChevronRight className="h-4 w-4" />
+                                        </Button>
+
+                                        {/* Dernière page */}
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                changePage(pagination.lastPage)
+                                            }
+                                            disabled={
+                                                pagination.currentPage ===
+                                                pagination.lastPage
+                                            }
+                                        >
+                                            <ChevronsRight className="h-4 w-4" />
+                                        </Button>
+                                    </div>
                                 </div>
                             </div>
                         )}
