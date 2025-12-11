@@ -60,10 +60,10 @@ function Documentation() {
                         </div>
                         <div className="rounded-lg border bg-muted/50 p-4">
                             <h3 className="mb-2 font-semibold">
-                                3 Services d'enrichissement
+                                4 Services d'enrichissement
                             </h3>
                             <p className="text-sm text-muted-foreground">
-                                Annuaire, BOAMP, Legifrance
+                                Annuaire, BOAMP, Legifrance, Pappers
                             </p>
                         </div>
                         <div className="rounded-lg border bg-muted/50 p-4">
@@ -249,6 +249,57 @@ function Documentation() {
                                         <p className="text-sm text-blue-700">
                                             <strong>Total:</strong> 4546 raisons
                                             identifiées
+                                        </p>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+
+                        <AccordionItem value="pappers">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <CheckCircle2 className="h-5 w-5 text-green-500" />
+                                    <span className="font-semibold">
+                                        4. Pappers Enrichissement Premium
+                                    </span>
+                                    <span className="text-xs text-muted-foreground">
+                                        (API Pappers - Payant)
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-sm">
+                                        Enrichissement premium des meilleures opportunités avec données financières complètes,
+                                        dirigeants, et ratios calculés automatiquement.
+                                    </p>
+                                    <div className="rounded-md bg-muted/50 p-4">
+                                        <h4 className="mb-2 font-semibold">
+                                            Données collectées:
+                                        </h4>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li><strong>Informations générales:</strong> Forme juridique, capital social, effectifs précis, adresse complète</li>
+                                            <li><strong>Dirigeants:</strong> Nom, rôle, dates de mandat, nationalité, type (PP/PM)</li>
+                                            <li><strong>Finances (3 derniers exercices):</strong> CA, résultat, EBITDA, actif/passif, capitaux propres</li>
+                                            <li><strong>Ratios calculés:</strong> Endettement, solvabilité, profitabilité, liquidité</li>
+                                            <li><strong>Procédures collectives:</strong> Statut RCS, dates, types de procédures</li>
+                                        </ul>
+                                    </div>
+                                    <div className="rounded-md bg-purple-500/10 p-3">
+                                        <p className="text-sm text-purple-700">
+                                            <strong>Source:</strong> API Pappers (https://www.pappers.fr/api)
+                                        </p>
+                                        <p className="text-sm text-purple-700">
+                                            <strong>Stratégie:</strong> Enrichissement ciblé des top 500 opportunités (score >= 60)
+                                        </p>
+                                        <p className="text-sm text-purple-700">
+                                            <strong>Coût:</strong> ~0.10€ par entreprise (~50€ pour 500 entreprises)
+                                        </p>
+                                    </div>
+                                    <div className="rounded-md bg-yellow-500/10 p-3 mt-3">
+                                        <p className="text-sm text-yellow-800">
+                                            <strong>⚡ Optimisations:</strong> Le système détecte automatiquement les entreprises déjà enrichies
+                                            et les ignore pour économiser vos crédits API.
                                         </p>
                                     </div>
                                 </div>
@@ -800,9 +851,142 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                                     </code>{' '}
                                     - Détection raisons difficultés
                                 </li>
+                                <li>
+                                    <code className="rounded bg-slate-900 px-1 text-slate-100">
+                                        PappersService
+                                    </code>{' '}
+                                    - Enrichissement premium avec données financières
+                                </li>
                             </ul>
                         </div>
                     </div>
+                </div>
+
+                {/* Commandes Pappers */}
+                <div className="rounded-lg border bg-card p-6 shadow-sm">
+                    <h2 className="mb-4 flex items-center gap-2 text-2xl font-semibold">
+                        <Terminal className="h-6 w-6 text-primary" />
+                        Commandes Enrichissement Pappers
+                    </h2>
+                    <p className="mb-4 text-muted-foreground">
+                        Commandes pour enrichir et analyser les données financières des meilleures opportunités.
+                    </p>
+
+                    <Accordion type="single" collapsible className="w-full">
+                        <AccordionItem value="enrich">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <Code className="h-5 w-5 text-blue-500" />
+                                    <span className="font-semibold">
+                                        1. Enrichir les opportunités
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-sm">
+                                        Enrichit les meilleures opportunités avec les données Pappers (dirigeants, finances, ratios).
+                                    </p>
+                                    <div className="rounded-md bg-slate-900 p-4">
+                                        <code className="text-sm text-slate-100">
+                                            php artisan opportunities:enrich \\<br />
+                                            &nbsp;&nbsp;--limit=500 \\<br />
+                                            &nbsp;&nbsp;--min-score=60 \\<br />
+                                            &nbsp;&nbsp;--delay=500 \\<br />
+                                            &nbsp;&nbsp;--skip-closed
+                                        </code>
+                                    </div>
+                                    <div className="rounded-md bg-muted/50 p-3">
+                                        <h4 className="mb-2 font-semibold text-sm">Options:</h4>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li><code>--limit=500</code> : Nombre d'entreprises à enrichir</li>
+                                            <li><code>--min-score=60</code> : Score minimum (par défaut 60)</li>
+                                            <li><code>--delay=500</code> : Délai entre requêtes en ms</li>
+                                            <li><code>--skip-closed</code> : Ignorer les entreprises fermées</li>
+                                            <li><code>--force</code> : Ré-enrichir les entreprises déjà enrichies</li>
+                                            <li><code>--dry-run</code> : Simulation sans enrichir</li>
+                                        </ul>
+                                    </div>
+                                    <div className="rounded-md bg-green-500/10 p-3">
+                                        <p className="text-sm text-green-700">
+                                            <strong>💡 Optimisation:</strong> Le système ignore automatiquement les entreprises
+                                            déjà enrichies pour économiser vos crédits API.
+                                        </p>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+
+                        <AccordionItem value="recalculate">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <TrendingUp className="h-5 w-5 text-purple-500" />
+                                    <span className="font-semibold">
+                                        2. Recalculer les scores avec données financières
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-sm">
+                                        Recalcule les scores d'opportunité en intégrant les ratios financiers enrichis (profitabilité, croissance, solvabilité).
+                                    </p>
+                                    <div className="rounded-md bg-slate-900 p-4">
+                                        <code className="text-sm text-slate-100">
+                                            # Test (sans modifier)<br />
+                                            php artisan scores:recalculate-with-financials --dry-run<br />
+                                            <br />
+                                            # Appliquer les changements<br />
+                                            php artisan scores:recalculate-with-financials
+                                        </code>
+                                    </div>
+                                    <div className="rounded-md bg-muted/50 p-3">
+                                        <h4 className="mb-2 font-semibold text-sm">Bonus/Malus appliqués:</h4>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>✅ Profitabilité >5% : +5 points</li>
+                                            <li>✅ Croissance CA >10% : +5 points</li>
+                                            <li>✅ Solvabilité >30% : +3 points</li>
+                                            <li>✅ Liquidité >1.5 : +2 points</li>
+                                            <li>❌ Endettement >70% : -5 points</li>
+                                            <li>❌ Pertes récurrentes : -5 points</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+
+                        <AccordionItem value="analyze">
+                            <AccordionTrigger>
+                                <div className="flex items-center gap-2">
+                                    <BarChart3 className="h-5 w-5 text-orange-500" />
+                                    <span className="font-semibold">
+                                        3. Analyser les patterns financiers
+                                    </span>
+                                </div>
+                            </AccordionTrigger>
+                            <AccordionContent>
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-sm">
+                                        Analyse les patterns financiers des meilleures opportunités pour identifier les caractéristiques communes.
+                                    </p>
+                                    <div className="rounded-md bg-slate-900 p-4">
+                                        <code className="text-sm text-slate-100">
+                                            php artisan analyze:financial-patterns --min-score=75
+                                        </code>
+                                    </div>
+                                    <div className="rounded-md bg-muted/50 p-3">
+                                        <h4 className="mb-2 font-semibold text-sm">Insights fournis:</h4>
+                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                            <li>💰 Taux de profitabilité (bénéfices vs pertes)</li>
+                                            <li>📈 Ratios moyens (solvabilité, endettement)</li>
+                                            <li>🏆 Top 10 par chiffre d'affaires</li>
+                                            <li>🎯 Top 5 secteurs NAF représentés</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </AccordionContent>
+                        </AccordionItem>
+                    </Accordion>
                 </div>
 
                 {/* Informations importantes */}
@@ -847,13 +1031,12 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                         </div>
                         <div className="rounded-md bg-white p-3">
                             <h3 className="mb-1 font-semibold">
-                                API gratuites
+                                Sources de données
                             </h3>
                             <p className="text-muted-foreground">
-                                Toutes les sources de données utilisées sont
-                                gratuites : API Annuaire Entreprises (données
-                                publiques INSEE/INPI), BODACC (données
-                                publiques).
+                                <strong>Gratuites :</strong> API Annuaire Entreprises (données
+                                publiques INSEE/INPI), BODACC (données publiques), BOAMP, Legifrance.<br />
+                                <strong>Premium :</strong> Pappers API (~0.10€ par entreprise) pour données financières complètes.
                             </p>
                         </div>
                     </div>

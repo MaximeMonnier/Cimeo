@@ -21,18 +21,22 @@ interface FinancialDataCardProps {
 }
 
 const formatCurrency = (value: number | null): string => {
-    if (value === null) return "N/A";
+    if (value === null || value === undefined) return "N/A";
+    const numValue = typeof value === 'string' ? parseFloat(value) : value;
+    if (isNaN(numValue)) return "N/A";
     return new Intl.NumberFormat('fr-FR', {
         style: 'currency',
         currency: 'EUR',
         minimumFractionDigits: 0,
         maximumFractionDigits: 0,
-    }).format(value);
+    }).format(numValue);
 };
 
 const formatPercent = (value: number | null): string => {
-    if (value === null) return "N/A";
-    return `${value.toFixed(2)}%`;
+    if (value === null || value === undefined) return "N/A";
+    const numValue = typeof value === 'string' ? parseFloat(value) : value;
+    if (isNaN(numValue)) return "N/A";
+    return `${numValue.toFixed(2)}%`;
 };
 
 const TrendIcon = ({ value }: { value: number | null }) => {

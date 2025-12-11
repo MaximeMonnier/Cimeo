@@ -18,6 +18,8 @@ class EnrichTopOpportunities extends Command
                             {--limit=500 : Number of top companies to enrich}
                             {--min-score=60 : Minimum opportunity score}
                             {--delay=500 : Delay between API calls in milliseconds}
+                            {--force : Re-enrich companies already enriched by Pappers}
+                            {--skip-closed : Skip closed/inactive companies}
                             {--dry-run : Show companies that would be enriched without actually enriching}';
 
     /**
@@ -43,17 +45,36 @@ class EnrichTopOpportunities extends Command
         $limit = (int) $this->option('limit');
         $minScore = (int) $this->option('min-score');
         $delay = (int) $this->option('delay');
+        $force = $this->option('force');
+        $skipClosed = $this->option('skip-closed');
         $dryRun = $this->option('dry-run');
 
         $this->info("🎯 Enrichissement Pappers des Top {$limit} Opportunités (score >= {$minScore})");
         $this->newLine();
 
         // Récupérer les top entreprises par score
-        $companies = Company::query()
+        $query = Company::query()
             ->whereHas('opportunityScore', function($q) use ($minScore) {
                 $q->where('score', '>=', $minScore);
             })
-            ->with('opportunityScore')
+            ->with('opportunityScore');
+
+        // Filtrer les entreprises fermées si demandé
+        if ($skipClosed) {
+            $query->where(function($q) {
+                $q->where('status', 'active')
+                  ->orWhereNull('status');
+            });
+        }
+
+        // Filtrer les entreprises déjà enrichies par Pappers (sauf si --force)
+        if (!$force) {
+            $query->whereDoesntHave('officers', function($q) {
+                $q->where('source', 'pappers');
+            });
+        }
+
+        $companies = $query
             ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
             ->orderBy('opportunity_scores.score', 'desc')
             ->select('companies.*')
@@ -62,10 +83,43 @@ class EnrichTopOpportunities extends Command
 
         if ($companies->isEmpty()) {
             $this->error("❌ Aucune entreprise trouvée avec un score >= {$minScore}");
+            if (!$force) {
+                $this->warn("💡 Astuce: Utilisez --force pour ré-enrichir les entreprises déjà enrichies");
+            }
             return 1;
         }
 
+        // Compter combien ont déjà été enrichies
+        $alreadyEnriched = Company::query()
+            ->whereHas('opportunityScore', function($q) use ($minScore) {
+                $q->where('score', '>=', $minScore);
+            })
+            ->whereHas('officers', function($q) {
+                $q->where('source', 'pappers');
+            })
+            ->count();
+
         $this->info("✅ {$companies->count()} entreprises sélectionnées pour enrichissement");
+
+        // Afficher les statistiques
+        if ($alreadyEnriched > 0) {
+            $this->info("📊 {$alreadyEnriched} entreprises déjà enrichies (ignorées)");
+        }
+        if ($skipClosed) {
+            $this->info("🔒 Entreprises fermées ignorées");
+        }
+        if ($force) {
+            $this->warn("⚠️  Mode --force activé : ré-enrichissement des entreprises déjà enrichies");
+        }
+
+        // Estimation des crédits
+        $estimatedCredits = $companies->count();
+        $estimatedCost = $estimatedCredits * 0.10; // ~0.10€ par requête en moyenne
+        $this->newLine();
+        $this->info("💰 Estimation:");
+        $this->info("   Crédits Pappers: ~{$estimatedCredits}");
+        $this->info("   Coût estimé: ~" . number_format($estimatedCost, 2) . "€");
+        $this->info("   Durée estimée: ~" . round($companies->count() * ($delay / 1000 + 0.66)) . "s");
         $this->newLine();
 
         // Afficher un échantillon
