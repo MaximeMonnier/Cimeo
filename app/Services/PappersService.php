@@ -221,10 +221,15 @@ class PappersService
             $updates++;
         }
 
-        // Effectifs
-        if (isset($data['effectif'])) {
-            $company->effectifs = $data['effectif'];
-            $company->employees_count = $data['effectif'];
+        // Effectifs - utiliser la moyenne des min/max ou le min si disponible
+        if (isset($data['effectif_min']) && isset($data['effectif_max'])) {
+            $effectif = round(($data['effectif_min'] + $data['effectif_max']) / 2);
+            $company->effectifs = $effectif;
+            $company->employees_count = $effectif;
+            $updates++;
+        } elseif (isset($data['effectif_min'])) {
+            $company->effectifs = $data['effectif_min'];
+            $company->employees_count = $data['effectif_min'];
             $updates++;
         }
 

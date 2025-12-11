@@ -32,6 +32,9 @@ class GetCompanyRequest extends Request
         return [
             'siren' => $this->siren,
             // Inclure toutes les données disponibles
+            'representants' => 'true',
+            'beneficiaires' => 'true',
+            'finances' => 'true',
             'format_publications_bodacc' => 'objet',
             'format_conventions_collectives' => 'objet',
             'format_marques' => 'objet',
