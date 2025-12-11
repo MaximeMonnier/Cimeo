@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\OpportunitiesController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -9,6 +10,11 @@ Route::get('/', function () {
 })->name('home');
 
 Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
+
+Route::get('/opportunites', [OpportunitiesController::class, 'index'])->name('opportunites');
+Route::get('/api/opportunites', [OpportunitiesController::class, 'list'])->name('api.opportunites.list');
+Route::post('/api/opportunites/{companyId}/favorite', [OpportunitiesController::class, 'toggleFavorite'])->name('api.opportunites.favorite');
+Route::get('/api/opportunites/export', [OpportunitiesController::class, 'exportCsv'])->name('api.opportunites.export');
 
 Route::get('/documentation', function () {
     return Inertia::render('Documentation');

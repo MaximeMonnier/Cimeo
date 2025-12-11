@@ -18,6 +18,24 @@ export interface BodaccAnnouncement {
     category?: string | null;
 }
 
+export interface OpportunityScore {
+    id: number;
+    company_id: number;
+    score: number;
+    level: string;
+    confidence: string;
+    criteria_details: Record<
+        string,
+        {
+            score: number;
+            max: number;
+            details: string;
+        }
+    >;
+    recommendation: string;
+    calculated_at: string;
+}
+
 export interface Company {
     id: number;
     siren: string;
@@ -36,6 +54,7 @@ export interface Company {
     last_synced_at?: string | null;
     annonces?: BodaccAnnouncement[];
     annonces_count?: number;
+    opportunity_score?: OpportunityScore | null;
 }
 
 export interface PaginationData {

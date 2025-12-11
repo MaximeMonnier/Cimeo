@@ -113,4 +113,12 @@ class Company extends Model
     {
         return $this->hasMany(BodaccAnnouncement::class);
     }
+
+    /**
+     * Favoris
+     */
+    public function favorites()
+    {
+        return $this->hasMany(Favorite::class);
+    }
 }

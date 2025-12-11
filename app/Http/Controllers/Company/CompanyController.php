@@ -64,7 +64,7 @@ class CompanyController extends Controller
     public function show(string $siren)
     {
         $company = \App\Models\Company::where('siren', $siren)
-            ->with('annonces')
+            ->with(['annonces', 'opportunityScore'])
             ->firstOrFail();
 
         return Inertia::render('EntrepriseDetails', [
