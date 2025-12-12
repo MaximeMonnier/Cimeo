@@ -55,7 +55,7 @@ function Documentation() {
                                 6888 Entreprises
                             </h3>
                             <p className="text-sm text-muted-foreground">
-                                Base de données complète enrichie
+                                Dont 482 avec données financières complètes
                             </p>
                         </div>
                         <div className="rounded-lg border bg-muted/50 p-4">
@@ -294,6 +294,17 @@ function Documentation() {
                                         </p>
                                         <p className="text-sm text-purple-700">
                                             <strong>Coût:</strong> ~0.10€ par entreprise (~50€ pour 500 entreprises)
+                                        </p>
+                                    </div>
+                                    <div className="rounded-md bg-green-500/10 p-3 mt-3">
+                                        <p className="text-sm text-green-700">
+                                            <strong>✅ Statut actuel:</strong> 482 entreprises enrichies avec succès (96.4%)
+                                        </p>
+                                        <p className="text-sm text-green-700">
+                                            <strong>📊 Résultat:</strong> 56% d'entreprises bénéficiaires parmi les meilleures opportunités
+                                        </p>
+                                        <p className="text-sm text-green-700">
+                                            <strong>🏆 Top CA:</strong> CL DISTRIBUTION (46.7M€), PGD BATIMENT (41.2M€), I 2 C (38.7M€)
                                         </p>
                                     </div>
                                     <div className="rounded-md bg-yellow-500/10 p-3 mt-3">
