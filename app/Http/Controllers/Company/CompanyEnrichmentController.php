@@ -85,16 +85,14 @@ class CompanyEnrichmentController extends Controller
                     'source' => $doc->source,
                 ]),
 
-            'valuation' => $company->valuationInputs()
-                ->orderBy('fiscal_year', 'desc')
-                ->first(),
+            'valuation' => $company->valuation,
 
             'enrichment_stats' => [
                 'has_difficulty_reasons' => $company->difficultyReasons()->exists(),
                 'has_timeline' => $company->procedureTimeline()->exists(),
                 'has_financials' => $company->financialData()->exists(),
                 'has_officers' => $company->officers()->exists(),
-                'has_valuation' => $company->valuationInputs()->exists(),
+                'has_valuation' => $company->valuation()->exists(),
                 'last_enriched' => $company->enrichmentLogs()->latest()->first()?->created_at,
             ],
         ]);

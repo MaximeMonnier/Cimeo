@@ -22,6 +22,13 @@ interface OpportunitesProps {
     departments: string[];
 }
 
+interface Valuation {
+    valuation_min: number;
+    valuation_median: number;
+    valuation_max: number;
+    confidence: string;
+}
+
 interface Company {
     id: number;
     siren: string;
@@ -33,6 +40,7 @@ interface Company {
     effectifs: number;
     health_status: string;
     opportunity_score: OpportunityScore;
+    valuation?: Valuation;
     is_favorite: boolean;
 }
 
@@ -62,6 +70,9 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
         level: '',
         effectifs_min: '',
         effectifs_max: '',
+        valuation_min: '',
+        valuation_max: '',
+        has_valuation: false,
         favorites_only: false,
         sort_by: 'score',
         sort_order: 'desc',
@@ -357,6 +368,68 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     />
                                 </div>
 
+                                {/* Valorisation min */}
+                                <div>
+                                    <label className="text-sm font-medium">
+                                        Valorisation min (€)
+                                    </label>
+                                    <Input
+                                        type="number"
+                                        placeholder="100000"
+                                        min="0"
+                                        step="10000"
+                                        value={filters.valuation_min}
+                                        onChange={(e) =>
+                                            setFilters({
+                                                ...filters,
+                                                valuation_min: e.target.value,
+                                            })
+                                        }
+                                        className="mt-1"
+                                    />
+                                </div>
+
+                                {/* Valorisation max */}
+                                <div>
+                                    <label className="text-sm font-medium">
+                                        Valorisation max (€)
+                                    </label>
+                                    <Input
+                                        type="number"
+                                        placeholder="1000000"
+                                        min="0"
+                                        step="10000"
+                                        value={filters.valuation_max}
+                                        onChange={(e) =>
+                                            setFilters({
+                                                ...filters,
+                                                valuation_max: e.target.value,
+                                            })
+                                        }
+                                        className="mt-1"
+                                    />
+                                </div>
+
+                                {/* Valorisées uniquement */}
+                                <div className="flex items-end">
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={filters.has_valuation}
+                                            onChange={(e) =>
+                                                setFilters({
+                                                    ...filters,
+                                                    has_valuation: e.target.checked,
+                                                })
+                                            }
+                                            className="h-4 w-4 rounded border-gray-300"
+                                        />
+                                        <span className="text-sm font-medium">
+                                            Valorisées uniquement
+                                        </span>
+                                    </label>
+                                </div>
+
                                 {/* Favoris uniquement */}
                                 <div className="flex items-end">
                                     <label className="flex items-center gap-2 cursor-pointer">
@@ -465,6 +538,27 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                             </button>
                                         </th>
                                         <th className="p-3 text-left text-sm font-medium">
+                                            <button
+                                                onClick={() =>
+                                                    setFilters({
+                                                        ...filters,
+                                                        sort_by: 'valuation',
+                                                        sort_order:
+                                                            filters.sort_by ===
+                                                                'valuation' &&
+                                                            filters.sort_order ===
+                                                                'desc'
+                                                                ? 'asc'
+                                                                : 'desc',
+                                                    })
+                                                }
+                                                className="flex items-center gap-1 hover:text-primary"
+                                            >
+                                                Valorisation
+                                                <ArrowUpDown className="h-3 w-3" />
+                                            </button>
+                                        </th>
+                                        <th className="p-3 text-left text-sm font-medium">
                                             Actions
                                         </th>
                                     </tr>
@@ -473,7 +567,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     {loading ? (
                                         <tr>
                                             <td
-                                                colSpan={6}
+                                                colSpan={7}
                                                 className="p-8 text-center text-muted-foreground"
                                             >
                                                 Chargement...
@@ -482,7 +576,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     ) : companies.length === 0 ? (
                                         <tr>
                                             <td
-                                                colSpan={6}
+                                                colSpan={7}
                                                 className="p-8 text-center text-muted-foreground"
                                             >
                                                 Aucune opportunité trouvée
@@ -562,6 +656,33 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                 <td className="p-3 text-sm">
                                                     {company.effectifs}{' '}
                                                     employés
+                                                </td>
+                                                <td className="p-3">
+                                                    {company.valuation ? (
+                                                        <div>
+                                                            <div className="text-sm font-semibold">
+                                                                {new Intl.NumberFormat('fr-FR', {
+                                                                    style: 'currency',
+                                                                    currency: 'EUR',
+                                                                    minimumFractionDigits: 0,
+                                                                    maximumFractionDigits: 0,
+                                                                }).format(company.valuation.valuation_median)}
+                                                            </div>
+                                                            <div className="text-xs text-muted-foreground">
+                                                                {new Intl.NumberFormat('fr-FR', {
+                                                                    minimumFractionDigits: 0,
+                                                                    maximumFractionDigits: 0,
+                                                                }).format(company.valuation.valuation_min)} - {new Intl.NumberFormat('fr-FR', {
+                                                                    minimumFractionDigits: 0,
+                                                                    maximumFractionDigits: 0,
+                                                                }).format(company.valuation.valuation_max)} €
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="text-xs text-muted-foreground">
+                                                            Non valorisée
+                                                        </div>
+                                                    )}
                                                 </td>
                                                 <td className="p-3">
                                                     <Button

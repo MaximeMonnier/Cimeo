@@ -115,6 +115,14 @@ class Company extends Model
     }
 
     /**
+     * Valorisation calculée
+     */
+    public function valuation()
+    {
+        return $this->hasOne(CompanyValuation::class);
+    }
+
+    /**
      * Favoris
      */
     public function favorites()

@@ -55,7 +55,7 @@ class OpportunitiesController extends Controller
     {
         $query = Company::query()
             ->whereHas('opportunityScore')
-            ->with('opportunityScore');
+            ->with(['opportunityScore', 'valuation']);
 
         // Filtres
         if ($request->has('score_min')) {
@@ -108,6 +108,23 @@ class OpportunitiesController extends Controller
             $query->whereIn('health_status', $statuses);
         }
 
+        // Filtres de valorisation
+        if ($request->has('valuation_min')) {
+            $query->whereHas('valuation', function($q) use ($request) {
+                $q->where('valuation_median', '>=', $request->valuation_min);
+            });
+        }
+
+        if ($request->has('valuation_max')) {
+            $query->whereHas('valuation', function($q) use ($request) {
+                $q->where('valuation_median', '<=', $request->valuation_max);
+            });
+        }
+
+        if ($request->has('has_valuation') && $request->has_valuation === 'true') {
+            $query->whereHas('valuation');
+        }
+
         if ($request->has('favorites_only') && $request->favorites_only === 'true') {
             $sessionId = session()->getId();
             $query->whereHas('favorites', function($q) use ($sessionId) {
@@ -132,6 +149,10 @@ class OpportunitiesController extends Controller
         if ($sortBy === 'score') {
             $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                   ->orderBy('opportunity_scores.score', $sortOrder)
+                  ->select('companies.*');
+        } elseif ($sortBy === 'valuation') {
+            $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                  ->orderBy('company_valuations.valuation_median', $sortOrder)
                   ->select('companies.*');
         } elseif ($sortBy === 'name') {
             $query->orderBy('name', $sortOrder);
@@ -198,7 +219,7 @@ class OpportunitiesController extends Controller
     {
         $query = Company::query()
             ->whereHas('opportunityScore')
-            ->with('opportunityScore');
+            ->with(['opportunityScore', 'valuation']);
 
         // Appliquer les mêmes filtres que list()
         if ($request->has('score_min')) {
@@ -255,6 +276,10 @@ class OpportunitiesController extends Controller
                 'Confiance',
                 'Statut Santé',
                 'Date Création',
+                'Valorisation Min (€)',
+                'Valorisation Médiane (€)',
+                'Valorisation Max (€)',
+                'Confiance Valorisation',
             ], ';');
 
             // Données
@@ -272,6 +297,10 @@ class OpportunitiesController extends Controller
                     $company->opportunityScore->confidence_label ?? '',
                     $company->health_status,
                     $company->creation_date,
+                    $company->valuation->valuation_min ?? '',
+                    $company->valuation->valuation_median ?? '',
+                    $company->valuation->valuation_max ?? '',
+                    $company->valuation->confidence ?? '',
                 ], ';');
             }
 
