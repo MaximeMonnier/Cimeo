@@ -7,7 +7,7 @@ import { ProcedureTimelineCard } from '@/components/entreprise-details/Procedure
 import { FinancialDataCard } from '@/components/entreprise-details/FinancialDataCard';
 import { OfficersListCard } from '@/components/entreprise-details/OfficersListCard';
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
-import { ValuationCard } from '@/components/ValuationCard';
+import ValuationCard from '@/components/company/ValuationCard';
 import { ArrowLeft } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import type { Company } from '@/types';

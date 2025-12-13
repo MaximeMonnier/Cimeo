@@ -6,6 +6,8 @@ use App\Models\Company;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\ValuationResult;
 use App\Services\Valuation\Strategies\EmployeeMultipleMethod;
+use App\Services\Valuation\Strategies\RevenueMultipleMethod;
+use App\Services\Valuation\Strategies\PatrimonialMethod;
 
 /**
  * Calculateur de valorisation d'entreprises
@@ -22,11 +24,11 @@ class ValuationCalculator
     public function __construct()
     {
         // Enregistrer toutes les stratégies disponibles
+        // L'ordre détermine la priorité en cas de conflit
         $this->strategies = [
-            new EmployeeMultipleMethod(),
-            // À ajouter plus tard:
-            // new MultiplesMethod(),
-            // new PatrimonialMethod(),
+            new RevenueMultipleMethod(),    // Priorité 1: Multiple de CA (si données financières)
+            new PatrimonialMethod(),         // Priorité 2: Actif net (si bilan complet)
+            new EmployeeMultipleMethod(),    // Priorité 3: Effectifs (toujours applicable)
         ];
     }
 

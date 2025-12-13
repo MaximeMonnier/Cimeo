@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import type { OpportunityScore } from '@/types';
+import Select from 'react-select';
+import Slider from 'rc-slider';
+import 'rc-slider/assets/index.css';
 
 interface OpportunitesProps {
     sectors: Array<{ value: string; label: string }>;
@@ -65,9 +68,10 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
     // Filtres simplifiés
     const [filters, setFilters] = useState({
         search: '',
-        score_min: '',
-        score_max: '',
+        score_range: [0, 100] as [number, number],
         level: '',
+        sectors: [] as string[],
+        departments: [] as string[],
         effectifs_min: '',
         effectifs_max: '',
         valuation_min: '',
@@ -90,9 +94,15 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
 
             // Ajouter les filtres uniquement s'ils ont une valeur
             if (filters.search) params.append('search', filters.search);
-            if (filters.score_min) params.append('score_min', filters.score_min);
-            if (filters.score_max) params.append('score_max', filters.score_max);
+            if (filters.score_range[0] > 0) params.append('score_min', filters.score_range[0].toString());
+            if (filters.score_range[1] < 100) params.append('score_max', filters.score_range[1].toString());
             if (filters.level) params.append('level[]', filters.level);
+            if (filters.sectors.length > 0) {
+                filters.sectors.forEach(sector => params.append('sectors[]', sector));
+            }
+            if (filters.departments.length > 0) {
+                filters.departments.forEach(dept => params.append('departments[]', dept));
+            }
             if (filters.effectifs_min) params.append('effectifs_min', filters.effectifs_min);
             if (filters.effectifs_max) params.append('effectifs_max', filters.effectifs_max);
             if (filters.favorites_only) params.append('favorites_only', 'true');
@@ -156,8 +166,8 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
     const exportCsv = () => {
         const params = new URLSearchParams();
         if (filters.search) params.append('search', filters.search);
-        if (filters.score_min) params.append('score_min', filters.score_min);
-        if (filters.score_max) params.append('score_max', filters.score_max);
+        if (filters.score_range[0] > 0) params.append('score_min', filters.score_range[0].toString());
+        if (filters.score_range[1] < 100) params.append('score_max', filters.score_range[1].toString());
         if (filters.level) params.append('level[]', filters.level);
         if (filters.favorites_only) params.append('favorites_only', 'true');
 
@@ -177,11 +187,15 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
     const resetFilters = () => {
         setFilters({
             search: '',
-            score_min: '',
-            score_max: '',
+            score_range: [0, 100],
             level: '',
+            sectors: [],
+            departments: [],
             effectifs_min: '',
             effectifs_max: '',
+            valuation_min: '',
+            valuation_max: '',
+            has_valuation: false,
             favorites_only: false,
             sort_by: 'score',
             sort_order: 'desc',
@@ -263,46 +277,30 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                     </div>
                                 </div>
 
-                                {/* Score min */}
-                                <div>
+                                {/* Score range slider */}
+                                <div className="lg:col-span-2">
                                     <label className="text-sm font-medium">
-                                        Score minimum
+                                        Plage de score : {filters.score_range[0]} - {filters.score_range[1]}
                                     </label>
-                                    <Input
-                                        type="number"
-                                        placeholder="0"
-                                        min="0"
-                                        max="100"
-                                        value={filters.score_min}
-                                        onChange={(e) =>
-                                            setFilters({
-                                                ...filters,
-                                                score_min: e.target.value,
-                                            })
-                                        }
-                                        className="mt-1"
-                                    />
-                                </div>
-
-                                {/* Score max */}
-                                <div>
-                                    <label className="text-sm font-medium">
-                                        Score maximum
-                                    </label>
-                                    <Input
-                                        type="number"
-                                        placeholder="100"
-                                        min="0"
-                                        max="100"
-                                        value={filters.score_max}
-                                        onChange={(e) =>
-                                            setFilters({
-                                                ...filters,
-                                                score_max: e.target.value,
-                                            })
-                                        }
-                                        className="mt-1"
-                                    />
+                                    <div className="mt-3 px-2">
+                                        <Slider
+                                            range
+                                            min={0}
+                                            max={100}
+                                            value={filters.score_range}
+                                            onChange={(value) =>
+                                                setFilters({
+                                                    ...filters,
+                                                    score_range: value as [number, number],
+                                                })
+                                            }
+                                            trackStyle={[{ backgroundColor: 'hsl(var(--primary))' }]}
+                                            handleStyle={[
+                                                { borderColor: 'hsl(var(--primary))' },
+                                                { borderColor: 'hsl(var(--primary))' }
+                                            ]}
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Niveau */}
@@ -326,6 +324,76 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                         <option value="medium">Medium (40-59)</option>
                                         <option value="low">Low (0-39)</option>
                                     </select>
+                                </div>
+
+                                {/* Secteurs */}
+                                <div className="lg:col-span-2">
+                                    <label className="text-sm font-medium">
+                                        Secteurs d'activité (NAF)
+                                    </label>
+                                    <Select
+                                        isMulti
+                                        options={sectors}
+                                        value={sectors.filter(s => filters.sectors.includes(s.value))}
+                                        onChange={(selected) =>
+                                            setFilters({
+                                                ...filters,
+                                                sectors: selected.map(s => s.value)
+                                            })
+                                        }
+                                        placeholder="Sélectionner des secteurs..."
+                                        className="mt-1"
+                                        classNamePrefix="react-select"
+                                        styles={{
+                                            control: (base) => ({
+                                                ...base,
+                                                minHeight: '40px',
+                                                borderColor: 'hsl(var(--input))',
+                                                '&:hover': {
+                                                    borderColor: 'hsl(var(--input))'
+                                                }
+                                            }),
+                                            menu: (base) => ({
+                                                ...base,
+                                                zIndex: 100
+                                            })
+                                        }}
+                                    />
+                                </div>
+
+                                {/* Départements */}
+                                <div className="lg:col-span-1">
+                                    <label className="text-sm font-medium">
+                                        Départements
+                                    </label>
+                                    <Select
+                                        isMulti
+                                        options={departments.map(d => ({ value: d, label: d }))}
+                                        value={departments.filter(d => filters.departments.includes(d)).map(d => ({ value: d, label: d }))}
+                                        onChange={(selected) =>
+                                            setFilters({
+                                                ...filters,
+                                                departments: selected.map(s => s.value)
+                                            })
+                                        }
+                                        placeholder="Départements..."
+                                        className="mt-1"
+                                        classNamePrefix="react-select"
+                                        styles={{
+                                            control: (base) => ({
+                                                ...base,
+                                                minHeight: '40px',
+                                                borderColor: 'hsl(var(--input))',
+                                                '&:hover': {
+                                                    borderColor: 'hsl(var(--input))'
+                                                }
+                                            }),
+                                            menu: (base) => ({
+                                                ...base,
+                                                zIndex: 100
+                                            })
+                                        }}
+                                    />
                                 </div>
 
                                 {/* Effectifs min */}
