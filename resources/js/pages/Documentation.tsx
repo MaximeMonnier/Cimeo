@@ -954,11 +954,11 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                                     <div className="rounded-md bg-muted/50 p-3">
                                         <h4 className="mb-2 font-semibold text-sm">Bonus/Malus appliqués:</h4>
                                         <ul className="list-disc space-y-1 pl-5 text-sm">
-                                            <li>✅ Profitabilité >5% : +5 points</li>
-                                            <li>✅ Croissance CA >10% : +5 points</li>
-                                            <li>✅ Solvabilité >30% : +3 points</li>
-                                            <li>✅ Liquidité >1.5 : +2 points</li>
-                                            <li>❌ Endettement >70% : -5 points</li>
+                                            <li>✅ Profitabilité {'>'}5% : +5 points</li>
+                                            <li>✅ Croissance CA {'>'} 10% : +5 points</li>
+                                            <li>✅ Solvabilité {'>'} 30% : +3 points</li>
+                                            <li>✅ Liquidité {'>'} 1.5 : +2 points</li>
+                                            <li>❌ Endettement {'>'} 70% : -5 points</li>
                                             <li>❌ Pertes récurrentes : -5 points</li>
                                         </ul>
                                     </div>

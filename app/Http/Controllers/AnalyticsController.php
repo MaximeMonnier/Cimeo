@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\OpportunityScore;
+use App\Models\BodaccAnnouncement;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Carbon\Carbon;
 
 class AnalyticsController extends Controller
 {
@@ -95,6 +97,38 @@ class AnalyticsController extends Controller
             ->sortByDesc('count')
             ->take(10);
 
+        // Données géographiques détaillées pour la carte
+        $geographicData = Company::query()
+            ->whereHas('opportunityScore')
+            ->with('opportunityScore')
+            ->whereNotNull('postal_code')
+            ->get()
+            ->groupBy(fn($company) => substr($company->postal_code ?? '00000', 0, 2))
+            ->map(fn($companies) => [
+                'department' => substr($companies->first()->postal_code ?? '00', 0, 2),
+                'count' => $companies->count(),
+                'excellent' => $companies->filter(fn($c) => $c->opportunityScore->level === 'excellent')->count(),
+                'good' => $companies->filter(fn($c) => $c->opportunityScore->level === 'good')->count(),
+                'avg_score' => round($companies->avg(fn($c) => $c->opportunityScore->score), 1),
+            ])
+            ->values();
+
+        // Évolution temporelle des annonces BODACC (6 derniers mois)
+        $timelineData = BodaccAnnouncement::query()
+            ->where('date', '>=', Carbon::now()->subMonths(6))
+            ->whereNotNull('date')
+            ->select(
+                DB::raw('DATE_FORMAT(date, "%Y-%m") as month'),
+                DB::raw('count(*) as count')
+            )
+            ->groupBy('month')
+            ->orderBy('month')
+            ->get()
+            ->map(fn($item) => [
+                'month' => Carbon::createFromFormat('Y-m', $item->month)->format('M Y'),
+                'count' => $item->count,
+            ]);
+
         // Statistiques générales
         $stats = [
             'total_companies' => Company::where('is_target', true)->count(),
@@ -115,6 +149,8 @@ class AnalyticsController extends Controller
             'confidenceDistribution' => $confidenceDistribution,
             'topSectors' => $topSectors,
             'topRegions' => $topRegions,
+            'geographicData' => $geographicData,
+            'timelineData' => $timelineData,
         ]);
     }
 }

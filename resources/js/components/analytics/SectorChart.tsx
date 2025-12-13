@@ -1,0 +1,94 @@
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    ResponsiveContainer,
+    Legend,
+    Cell,
+} from 'recharts';
+import { Building2 } from 'lucide-react';
+
+interface SectorChartProps {
+    data: Record<string, { count: number; avg_score: number }>;
+}
+
+export default function SectorChart({ data }: SectorChartProps) {
+    const chartData = Object.entries(data).map(([naf, values]) => ({
+        sector: `NAF ${naf}`,
+        count: values.count,
+        avgScore: values.avg_score,
+    }));
+
+    const getBarColor = (avgScore: number) => {
+        if (avgScore >= 75) return 'hsl(142 76% 36%)'; // green
+        if (avgScore >= 60) return 'hsl(221 83% 53%)'; // blue
+        if (avgScore >= 40) return 'hsl(48 96% 53%)'; // yellow
+        return 'hsl(0 84% 60%)'; // red
+    };
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <Building2 className="h-5 w-5" />
+                    Distribution par Secteur d'Activité
+                </CardTitle>
+                <p className="text-sm text-muted-foreground mt-1">
+                    Top 10 secteurs (code NAF) avec le plus d'opportunités
+                    qualifiées (score 60+)
+                </p>
+            </CardHeader>
+            <CardContent>
+                <ResponsiveContainer width="100%" height={350}>
+                    <BarChart
+                        data={chartData}
+                        margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                    >
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis
+                            dataKey="sector"
+                            style={{ fontSize: '12px' }}
+                            angle={-45}
+                            textAnchor="end"
+                            height={80}
+                        />
+                        <YAxis style={{ fontSize: '12px' }} />
+                        <Tooltip
+                            contentStyle={{
+                                backgroundColor: 'hsl(var(--card))',
+                                border: '1px solid hsl(var(--border))',
+                                borderRadius: '6px',
+                            }}
+                            formatter={(value: any, name: string) => {
+                                if (name === 'count')
+                                    return [value, 'Opportunités'];
+                                if (name === 'avgScore')
+                                    return [value, 'Score moyen'];
+                                return [value, name];
+                            }}
+                        />
+                        <Legend
+                            formatter={(value) => {
+                                if (value === 'count') return 'Opportunités';
+                                if (value === 'avgScore') return 'Score moyen';
+                                return value;
+                            }}
+                        />
+                        <Bar dataKey="count" name="count" radius={[8, 8, 0, 0]}>
+                            {chartData.map((entry, index) => (
+                                <Cell
+                                    key={`cell-${index}`}
+                                    fill={getBarColor(entry.avgScore)}
+                                />
+                            ))}
+                        </Bar>
+                    </BarChart>
+                </ResponsiveContainer>
+            </CardContent>
+        </Card>
+    );
+}

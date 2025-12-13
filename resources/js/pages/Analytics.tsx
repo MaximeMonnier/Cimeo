@@ -7,6 +7,9 @@ import {
     ArrowRight,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import TimelineChart from '@/components/analytics/TimelineChart';
+import SectorChart from '@/components/analytics/SectorChart';
+import GeographicMap from '@/components/analytics/GeographicMap';
 
 interface AnalyticsProps {
     stats: {
@@ -41,6 +44,17 @@ interface AnalyticsProps {
         string,
         { count: number; avg_score: number; department: string }
     >;
+    geographicData: Array<{
+        department: string;
+        count: number;
+        excellent: number;
+        good: number;
+        avg_score: number;
+    }>;
+    timelineData: Array<{
+        month: string;
+        count: number;
+    }>;
 }
 
 // Mapping des départements français
@@ -89,6 +103,8 @@ function Analytics({
     confidenceDistribution,
     topSectors,
     topRegions,
+    geographicData,
+    timelineData,
 }: AnalyticsProps) {
     const getLevelColor = (level: string) => {
         switch (level) {
@@ -211,6 +227,12 @@ function Analytics({
                         </CardContent>
                     </Card>
                 </div>
+
+                {/* Graphique d'évolution temporelle */}
+                <TimelineChart data={timelineData} />
+
+                {/* Carte géographique */}
+                <GeographicMap data={geographicData} />
 
                 {/* Score Distribution */}
                 <Card>
@@ -432,54 +454,11 @@ function Analytics({
                     </CardContent>
                 </Card>
 
-                {/* Top Secteurs et Régions */}
-                <div className="grid gap-4 md:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Top Secteurs d'Activité</CardTitle>
-                            <p className="text-sm text-muted-foreground mt-1">
-                                Secteurs d'activité (code NAF) avec le plus
-                                d'opportunités de score 60+. Le code NAF
-                                identifie le secteur (ex: 62=Informatique,
-                                47=Commerce).
-                            </p>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-3">
-                                {Object.entries(topSectors).map(
-                                    ([naf, data]) => (
-                                        <div
-                                            key={naf}
-                                            className="flex items-center justify-between rounded-lg border p-3"
-                                        >
-                                            <div>
-                                                <div className="font-medium">
-                                                    Secteur NAF {naf}
-                                                </div>
-                                                <div className="text-sm text-muted-foreground">
-                                                    {data.count} opportunités
-                                                    qualifiées (score 60+)
-                                                </div>
-                                            </div>
-                                            <div className="text-right">
-                                                <div className="text-lg font-bold">
-                                                    {data.avg_score}
-                                                    <span className="text-xs text-muted-foreground">
-                                                        /100
-                                                    </span>
-                                                </div>
-                                                <div className="text-xs text-muted-foreground">
-                                                    score moyen
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )
-                                )}
-                            </div>
-                        </CardContent>
-                    </Card>
+                {/* Graphique par secteur */}
+                <SectorChart data={topSectors} />
 
-                    <Card>
+                {/* Top Départements */}
+                <Card>
                         <CardHeader>
                             <CardTitle>Top Départements</CardTitle>
                             <p className="text-sm text-muted-foreground mt-1">
@@ -525,7 +504,6 @@ function Analytics({
                             </div>
                         </CardContent>
                     </Card>
-                </div>
             </div>
         </AppSidebarLayout>
     );
