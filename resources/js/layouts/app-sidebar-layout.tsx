@@ -12,7 +12,7 @@ import {
     SidebarProvider,
     SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { Building2, Home, BookOpen, BarChart3, Target, Info } from 'lucide-react';
+import { Building2, Home, BookOpen, BarChart3 } from 'lucide-react';
 import { ReactNode } from 'react';
 import { route } from 'ziggy-js';
 
@@ -27,9 +27,9 @@ const menuItems = [
         icon: Home,
     },
     {
-        title: 'Présentation',
-        url: route('presentation'),
-        icon: Info,
+        title: 'Guide',
+        url: route('guide'),
+        icon: BookOpen,
     },
     {
         title: 'Entreprises',
@@ -37,19 +37,9 @@ const menuItems = [
         icon: Building2,
     },
     {
-        title: 'Opportunités',
-        url: route('opportunites'),
-        icon: Target,
-    },
-    {
         title: 'Analytics',
         url: route('analytics'),
         icon: BarChart3,
-    },
-    {
-        title: 'Documentation',
-        url: route('documentation'),
-        icon: BookOpen,
     },
 ];
 

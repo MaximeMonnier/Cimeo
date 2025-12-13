@@ -7,6 +7,7 @@ use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
 use App\Jobs\SyncCompanyJob;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CompanyController extends Controller
@@ -59,7 +60,35 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        return Inertia::render('Entreprises');
+        // Récupérer les secteurs distincts pour le filtre
+        $sectors = \App\Models\Company::query()
+            ->whereNotNull('naf_code')
+            ->select('naf_code', 'ape_label')
+            ->distinct()
+            ->orderBy('naf_code')
+            ->get()
+            ->map(fn($c) => [
+                'value' => substr($c->naf_code, 0, 2),
+                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label ? substr($c->ape_label, 0, 40) : 'Secteur inconnu'),
+            ])
+            ->unique('value')
+            ->values();
+
+        // Récupérer les départements distincts pour le filtre
+        $departments = \App\Models\Company::query()
+            ->whereNotNull('postal_code')
+            ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
+            ->distinct()
+            ->orderBy('dept')
+            ->get()
+            ->pluck('dept')
+            ->filter()
+            ->values();
+
+        return Inertia::render('Entreprises', [
+            'sectors' => $sectors,
+            'departments' => $departments,
+        ]);
     }
     public function show(string $siren)
     {

@@ -9,20 +9,28 @@ Route::get('/', function () {
     return Inertia::render('Dashboard');
 })->name('home');
 
+// Route Guide (fusion Présentation + Documentation)
+Route::get('/guide', function () {
+    return Inertia::render('Guide');
+})->name('guide');
+
+// Redirections pour compatibilité
 Route::get('/presentation', function () {
-    return Inertia::render('Presentation');
-})->name('presentation');
+    return redirect('/guide');
+});
+Route::get('/documentation', function () {
+    return redirect('/guide?tab=guide');
+});
 
 Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
 
-Route::get('/opportunites', [OpportunitiesController::class, 'index'])->name('opportunites');
+// Redirection de /opportunites vers /entreprise?view=opportunities
+Route::get('/opportunites', function () {
+    return redirect('/entreprise?view=opportunities');
+})->name('opportunites');
 Route::get('/api/opportunites', [OpportunitiesController::class, 'list'])->name('api.opportunites.list');
 Route::post('/api/opportunites/{companyId}/favorite', [OpportunitiesController::class, 'toggleFavorite'])->name('api.opportunites.favorite');
 Route::get('/api/opportunites/export', [OpportunitiesController::class, 'exportCsv'])->name('api.opportunites.export');
-
-Route::get('/documentation', function () {
-    return Inertia::render('Documentation');
-})->name('documentation');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', function () {
