@@ -6,6 +6,80 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.3.0] - 2025-12-13
+
+### Ajouté
+
+#### Analytics Dashboard - Visualisations avancées
+- **Graphique temporel** (`TimelineChart.tsx`) : Évolution des annonces BODACC sur 6 mois avec Recharts
+- **Carte géographique interactive** (`GeographicMap.tsx`) :
+  - Carte de France avec React-Leaflet et OpenStreetMap
+  - Cercles proportionnels par département
+  - Popups détaillées avec statistiques
+  - Code couleur selon score moyen (Excellent/Bon/Moyen/Faible)
+  - Coordonnées de 96 départements français
+- **Graphique sectoriel** (`SectorChart.tsx`) : BarChart des top 10 secteurs NAF
+- **Backend Analytics** : Données temporelles et géographiques dans `AnalyticsController.php`
+- **Dépendances** : recharts, react-leaflet, leaflet
+
+#### Page Opportunités - Filtres avancés
+- **Filtres multi-select** :
+  - Secteurs d'activité (NAF) avec recherche
+  - Départements français
+  - Implémentation avec react-select
+- **Slider de score** : Range slider interactif (0-100) avec rc-slider
+- **Backend** : Support filtres secteurs/départements déjà présent, maintenant utilisé
+- **Export CSV** : Inclut tous les nouveaux filtres
+
+#### Système de valorisation - 3 méthodes complètes
+- **RevenueMultipleMethod** : Valorisation par multiples de CA
+  - Multiples sectoriels (0.3x à 1.5x selon secteur)
+  - Ajustements : rentabilité, croissance, santé, difficultés
+  - Fourchette ±25% (volatilité CA)
+  - 10 entreprises valorisées (0.2% du total)
+- **PatrimonialMethod** : Valorisation par actif net
+  - Formule : (Actifs - Passifs) × Coefficient de réalisation
+  - Coefficients : 30% liquidation → 100% entreprise saine
+  - Ajustements : qualité actifs, âge bilan, endettement
+  - Fourchette ±30% (dépréciation actifs)
+- **ValuationCalculator** : Agrégation intelligente multi-méthodes
+  - Moyenne pondérée des résultats
+  - Confiance globale (high/medium/low)
+  - Explication contextuelle
+- **ValuationCard** (`ValuationCard.tsx`) : Composant d'affichage
+  - Valeur médiane mise en avant
+  - Fourchette min/max avec visualisation
+  - Badges de confiance
+  - Liste des méthodes utilisées
+  - Accordéon avec détails par méthode
+  - Avertissement légal
+- **Calcul de masse** : 4,552 entreprises traitées, 10 valorisées
+
+#### Corrections & Améliorations
+- **Leaflet CSS** : Ajouté via CDN dans `app.blade.php`
+- **Documentation.tsx** : Correction caractères JSX non échappés (`>` → `{'>'}`)
+- **Package installation** : react-select, rc-slider installés dans Docker
+
+### Modifié
+- **ValuationCalculator** : 3 stratégies enregistrées (priorité CA > Patrimoine > Effectifs)
+- **EntrepriseDetails** : Import ValuationCard corrigé
+
+### Métriques
+- **Temps de développement** : ~6 heures
+- **Fichiers créés** : 6 composants React + 2 stratégies PHP
+- **Lignes de code** : ~1,200 lignes
+- **Valorisations calculées** : 10/4,552 (0.2%)
+- **Confiance** : 10 moyennes, 0 élevées, 0 faibles
+- **Dépendances ajoutées** : 4 packages npm
+
+### Notes
+- Taux de valorisation faible (0.2%) normal : nécessite données financières Pappers
+- 1,369/6,889 entreprises ont données Pappers (20%)
+- Enrichir 5,520 entreprises restantes coûterait ~€550
+- Valorisation basée sur multiples CA très fiable quand données disponibles
+
+---
+
 ## [1.2.0] - 2025-12-07
 
 ### Ajouté

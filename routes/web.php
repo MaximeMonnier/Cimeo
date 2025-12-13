@@ -9,6 +9,10 @@ Route::get('/', function () {
     return Inertia::render('Dashboard');
 })->name('home');
 
+Route::get('/presentation', function () {
+    return Inertia::render('Presentation');
+})->name('presentation');
+
 Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
 
 Route::get('/opportunites', [OpportunitiesController::class, 'index'])->name('opportunites');

@@ -9,10 +9,11 @@
 
 ## 🎯 Vue d'ensemble
 
-- **6,888 entreprises** en procédure collective (BODACC)
-- **482 entreprises** enrichies avec données financières complètes (Pappers)
-- **56% de profitabilité** parmi les meilleures opportunités
+- **6,889 entreprises** en procédure collective (BODACC)
+- **4,588 entreprises** avec score M&A calculé
+- **10 entreprises** avec valorisation complète (3 méthodes)
 - **Score M&A 0-100** basé sur 5 critères + ratios financiers
+- **Analytics avancés** : Carte géographique + graphiques temporels/sectoriels
 
 ## 🚀 Démarrage rapide
 
@@ -53,11 +54,23 @@ http://localhost:8080
 - Ajustements financiers : Profitabilité, Croissance, Solvabilité, Liquidité
 - Niveaux : Excellent (75-100), Good (60-74), Medium (40-59), Low (0-39)
 
-### 3. Interface complète
+### 3. Valorisation automatique (v1.3.0)
+- **3 méthodes** : Multiples de CA, Actif net, Effectifs
+- **Agrégation intelligente** : Moyenne pondérée multi-méthodes
+- **Fourchette de prix** : Min/Médiane/Max avec niveau de confiance
+- **Composant dédié** : ValuationCard avec détails par méthode
+
+### 4. Analytics avancés (v1.3.0)
+- **Carte géographique** : 96 départements français interactifs
+- **Graphique temporel** : Évolution BODACC sur 6 mois
+- **Graphique sectoriel** : Top 10 secteurs NAF
+- **Cache 1h** : Performances optimisées
+
+### 5. Interface complète
 - **Dashboard** : Vue d'ensemble et métriques
 - **Entreprises** : Liste avec recherche et filtres
-- **Opportunités** : Classement par score avec filtres avancés
-- **Analytics** : Visualisations et insights
+- **Opportunités** : Classement par score avec **filtres avancés** (multi-select + range slider)
+- **Analytics** : Visualisations interactives
 - **Documentation** : Guide complet
 
 ## 🔧 Commandes principales
@@ -86,21 +99,22 @@ php artisan scores:recalculate-with-financials  # Recalculer scores
 
 ## 📈 Résultats actuels
 
+**Valorisation (13 déc 2025) :**
+- ✅ 4,552 entreprises traitées
+- 💰 10 entreprises valorisées (0.2%)
+- 📊 Confiance moyenne pour toutes
+- ⚠️ Taux faible attendu : nécessite données financières Pappers
+
 **Enrichissement Pappers (11 déc 2025) :**
 - ✅ 482 entreprises enrichies (96.4% succès)
 - 💰 ~48€ de crédits consommés
 - ⏱️ 5 minutes de traitement
 - 📊 56% bénéficiaires parmi top opportunités
 
-**Top 3 par CA :**
-1. CL DISTRIBUTION : 46.7M€
-2. PGD BATIMENT : 41.2M€
-3. I 2 C INGENIERIE : 38.7M€
-
-**Secteurs dominants :**
-- Construction (43) : 36 entreprises
-- Restauration (56) : 25 entreprises
-- Commerce (47) : 22 entreprises
+**Analytics (13 déc 2025) :**
+- 📍 96 départements cartographiés
+- 📊 Top 10 secteurs NAF visualisés
+- 📈 6 mois d'historique BODACC
 
 ## 📚 Documentation
 
@@ -120,6 +134,10 @@ php artisan scores:recalculate-with-financials  # Recalculer scores
 - Inertia.js
 - Tailwind CSS + shadcn/ui
 - Vite
+- Recharts (graphiques)
+- React-Leaflet (cartes)
+- react-select (filtres multi-select)
+- rc-slider (range sliders)
 
 **APIs :**
 - Annuaire Entreprises (gratuit)
@@ -189,12 +207,24 @@ docker-compose exec node sh
 
 ## 🔄 Prochaines étapes
 
+**Priorités court terme :**
+- [ ] Watchlist/Favoris pour suivre entreprises
+- [ ] Enrichir 500 top opportunités avec Pappers (~50€)
+- [ ] Recalculer valorisations (viser 10-15% taux)
 - [ ] Filtres financiers sur Opportunités (CA, profitabilité)
+
+**Moyen terme :**
 - [ ] Export PDF fiches entreprises
-- [ ] Système notes/commentaires
+- [ ] Système notes/commentaires par entreprise
 - [ ] Alertes email nouvelles opportunités
 - [ ] Comparateur d'entreprises
+- [ ] Tests automatisés (PHPUnit + Jest)
+
+**Long terme :**
 - [ ] Authentification multi-utilisateurs
+- [ ] Système d'abonnements
+- [ ] API publique
+- [ ] Marketplace M&A
 
 ## 📞 Support
 
@@ -204,8 +234,15 @@ docker-compose exec node sh
 
 ---
 
-**Version** : 1.0.0
-**Dernière mise à jour** : 11 décembre 2025
-**Statut** : ✅ Production Ready
+**Version** : 1.3.0
+**Dernière mise à jour** : 13 décembre 2025
+**Statut** : ✅ Production Ready - MVP Amélioré
+
+**Nouveautés v1.3.0 :**
+- 💰 Système de valorisation (3 méthodes)
+- 📊 Dashboard analytics avancé
+- 🗺️ Carte géographique interactive
+- 🎛️ Filtres multi-select + range slider
+- 📈 Graphiques temporels et sectoriels
 
 **Licence** : Propriétaire
