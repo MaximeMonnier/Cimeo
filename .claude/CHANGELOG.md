@@ -6,6 +6,59 @@ Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/)
 
 ---
 
+## [1.3.1] - 2025-12-13
+
+### Ajouté
+
+#### Guide complet - Documentation associés & développeurs
+- **Guide.tsx** : Refonte complète avec 2 onglets (1,393 lignes)
+  - **Onglet "Fonctionnement"** (pour associés) :
+    - Pipeline de données détaillé (5 étapes visuelles)
+    - Sources de données avec URLs, coûts, et détails techniques
+    - Processus d'identification des opportunités (critères précis)
+    - Système de scoring complet avec formules et points exacts
+    - Méthodes de valorisation (3 méthodes avec coefficients)
+  - **Onglet "Référence Technique"** (pour développeurs) :
+    - Architecture technique (stack complet)
+    - Commandes Artisan avec tous les paramètres
+    - Structure de la base de données (tables détaillées)
+    - Services & classes principales
+    - Configuration CRON pour automatisation
+- **Documentation sources** :
+  - BODACC : https://www.data.gouv.fr/fr/datasets/bodacc/
+  - Annuaire Entreprises : https://api.gouv.fr/les-api/api-entreprise
+  - Pappers : https://www.pappers.fr/api (coût 0.10€/appel, 137€ dépensés)
+  - INPI : Marques et brevets
+
+#### Dashboard - API stats enrichie
+- **CompanyController@stats** : Ajout de toutes les données manquantes
+  - `total_companies`, `total_targets`, `total_scored`, `total_valuations`
+  - `avg_score` : Score moyen des opportunités (60.4/100)
+  - `excellent_count` (430), `good_count` (1,546)
+  - `liquidations` : Nombre d'entreprises en liquidation (3,862)
+  - `recent_scans` : Historique des synchronisations BODACC groupées par date
+
+### Modifié
+
+#### Dashboard - Refonte orientée données
+- **Suppression** : Section marketing "Prêt à explorer les opportunités"
+- **Top 10 Opportunités** :
+  - Correction affichage score (accès à `company.opportunity_score?.score`)
+  - Interface TypeScript corrigée pour refléter la structure réelle de l'API
+  - Affiche `--` si score manquant au lieu de crasher
+- **Stats Breakdown** conservés et améliorés :
+  - Liquidations : 3,862 entreprises
+  - Taux de Qualification : 66.6% (4,588/6,889)
+  - Taux de Valorisation : 51.1% (2,347/4,588)
+- **Orientation** : Dashboard professionnel pour associés et développeurs
+
+### Corrigé
+- Dashboard : Crash "Cannot read properties of undefined" sur `toLocaleString()`
+- Dashboard : Affichage "--/100" au lieu du score réel
+- Dashboard : Conversion Number() pour `avg_score`, `excellent_count`, `good_count`
+
+---
+
 ## [1.3.0] - 2025-12-13
 
 ### Ajouté

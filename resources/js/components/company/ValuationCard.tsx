@@ -146,18 +146,20 @@ export default function ValuationCard({ valuation }: ValuationCardProps) {
                     </div>
 
                     {/* Méthodes utilisées */}
-                    <div>
-                        <div className="text-sm font-medium mb-2">
-                            Méthodes de valorisation appliquées
+                    {valuation.methods && valuation.methods.length > 0 && (
+                        <div>
+                            <div className="text-sm font-medium mb-2">
+                                Méthodes de valorisation appliquées
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {valuation.methods.map((method, index) => (
+                                    <Badge key={index} variant="secondary">
+                                        {method}
+                                    </Badge>
+                                ))}
+                            </div>
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                            {valuation.methods.map((method, index) => (
-                                <Badge key={index} variant="secondary">
-                                    {method}
-                                </Badge>
-                            ))}
-                        </div>
-                    </div>
+                    )}
 
                     {/* Explication */}
                     {valuation.explanation && (

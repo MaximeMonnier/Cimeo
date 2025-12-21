@@ -1,7 +1,7 @@
 # 📋 Documentation d'Implémentation - Plateforme M&A
 
 **Date de dernière mise à jour** : 13 Décembre 2025
-**Version** : v1.3.0
+**Version** : v1.3.1
 **Statut** : Phase 2 - Enrichissement et Valorisation ✅
 
 ---
@@ -1302,6 +1302,96 @@ L'export CSV inclut tous les filtres actifs et génère un fichier avec :
 
 ---
 
+## 📚 Guide & Documentation (v1.3.1)
+
+### Guide.tsx - Documentation complète
+
+**Fichier** : `resources/js/pages/Guide.tsx` (1,393 lignes)
+
+**Architecture** : 2 onglets distincts pour différents publics
+
+#### Onglet 1 : "Fonctionnement" (Pour Associés)
+
+**Vue d'ensemble**
+- Description de la plateforme et automatisation
+- Données actuelles : 6,889 entreprises, 4,588 scores, 2,347 valorisations
+- 96 départements couverts
+
+**Pipeline de Données (5 étapes visuelles)**
+1. **Scan BODACC** : Téléchargement XML quotidien depuis data.gouv.fr
+2. **Extraction SIREN** : Détection des entreprises en procédure collective
+3. **Enrichissement Multi-Sources** : 5 APIs (Annuaire, Pappers, INPI, BOAMP, Légifrance)
+4. **Calcul Score M&A** : Algorithme 0-100 basé sur 5 critères + bonus
+5. **Valorisation** : 3 méthodes complémentaires
+
+**Sources de Données (Accordéons détaillés)**
+- **BODACC** : URL data.gouv.fr, données extraites, fréquence quotidienne
+- **Annuaire Entreprises (INSEE)** : API gratuite, données complètes
+- **Pappers** : 0.10€/appel, 137€ dépensés, 552€ budget restant
+- **INPI** : Marques et brevets, impact sur scoring
+
+**Identification des Opportunités**
+- Critères précis pour devenir cible M&A
+- Taux de qualification : 66.6% (4,588/6,889)
+
+**Système de Scoring Détaillé**
+- **Attractivité secteur (30 pts)** : Tech 30, Services 25, Commerce 15, etc.
+- **Taille entreprise (25 pts)** : Sweet spot 20-200 employés
+- **Stade procédure (20 pts)** : Redressement > Liquidation > Sauvegarde
+- **Localisation (15 pts)** : IDF 15, métropoles 12, villes moyennes 8
+- **Âge entreprise (10 pts)** : Idéal 5-15 ans
+- **Bonus financiers** : CA >1M€ (+5), résultat+ (+5), liquidité (+5), brevets (+3)
+- **Classification** : Excellent 80-100, Good 60-79, Medium 40-59, Low 0-39
+
+**Méthodes de Valorisation (Accordéons)**
+1. **Multiples de CA** : CA × Multiple sectoriel (0.3x à 1.5x) × Coef santé (0.3 à 1.0)
+2. **Multiples d'Effectifs** : Effectifs × Valeur/employé (30k€ à 100k€) × Coef santé
+3. **Patrimoniale** : (Actifs - Passifs) × Coef réalisation (30% à 100%)
+
+#### Onglet 2 : "Référence Technique" (Pour Développeurs)
+
+**Architecture Technique**
+- Backend : Laravel 12, PHP 8.3, MySQL 8.0, Docker
+- Frontend : React 19, TypeScript, Inertia.js, Tailwind, shadcn/ui
+
+**Commandes Artisan Disponibles**
+- `bodacc:scan [--days=7] [--force]` : Scan BODACC avec options
+- `company:enrich [--service=annuaire] [--limit=100]` : Enrichissement
+- `scores:calculate [--siren=XXX]` : Calcul scores M&A
+- `valuation:calculate [--siren=XXX]` : Calcul valorisations
+
+**Structure Base de Données (Accordéons)**
+- **companies** : Toutes les entreprises BODACC (siren, name, naf_code, effectifs, etc.)
+- **opportunity_scores** : Scores M&A (score, level, sector_score, financial_bonus, etc.)
+- **valuations** : Valorisations (revenue_method, employee_method, patrimonial_method)
+- **financials** : Données financières Pappers (revenue, net_income, assets, etc.)
+
+**Services & Classes Principales**
+- `BodaccScanner` : Scan et parsing BODACC XML
+- `AnnuaireService` : Enrichissement INSEE
+- `PappersService` : Données financières
+- `OpportunityScoreCalculator` : Calcul scores M&A
+- `ValuationCalculator` : Calcul valorisations
+
+**Configuration CRON**
+```bash
+0 6 * * * php artisan bodacc:scan --days=1
+0 7 * * * php artisan company:enrich --service=annuaire --limit=100
+0 8 * * * php artisan scores:calculate
+0 9 * * * php artisan valuation:calculate
+```
+
+### Dashboard.tsx - Refonte v1.3.1
+
+**Modifications principales** :
+- Suppression section marketing "Prêt à explorer"
+- Top 10 opportunités avec scores corrigés
+- API stats enrichie (avg_score, excellent_count, liquidations, etc.)
+- Stats Breakdown : Liquidations, Taux Qualification, Taux Valorisation
+- Interface TypeScript corrigée (`company.opportunity_score?.score`)
+
+---
+
 ## 📊 Statistiques du Projet
 
 ### Évolution de la base de données
@@ -1332,5 +1422,5 @@ L'export CSV inclut tous les filtres actifs et génère un fichier avec :
 **Fin de la documentation d'implémentation**
 
 **Dernière mise à jour** : 13 Décembre 2025
-**Version** : 1.3.0
+**Version** : 1.3.1
 **Statut** : Phase 2 complétée - MVP Amélioré prêt pour démo

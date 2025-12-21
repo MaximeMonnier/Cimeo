@@ -1,0 +1,69 @@
+# Multi-stage build pour optimiser la taille de l'image
+FROM node:20 AS node-builder
+
+WORKDIR /app
+
+# Copier tous les fichiers nécessaires pour le build
+COPY package*.json ./
+COPY vite.config.ts ./
+COPY tsconfig.json ./
+COPY resources ./resources
+COPY public ./public
+
+# Installer les dépendances
+RUN npm ci --prefer-offline --no-audit
+
+# Build les assets
+RUN npm run build
+
+# Stage final avec PHP
+FROM php:8.4-fpm-alpine
+
+# Install system dependencies
+RUN apk add --no-cache \
+    git \
+    curl \
+    libpng \
+    libpng-dev \
+    libjpeg-turbo-dev \
+    libwebp-dev \
+    zlib-dev \
+    libxpm-dev \
+    gd-dev \
+    zip \
+    libzip-dev \
+    oniguruma-dev \
+    libxslt-dev \
+    icu-dev
+
+# Install PHP extensions
+RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
+
+# Get latest Composer
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+# Set working directory
+WORKDIR /var/www
+
+# Copy application files
+COPY . /var/www
+
+# Copy built assets from node-builder
+COPY --from=node-builder /app/public/build /var/www/public/build
+
+# Install composer dependencies (production only)
+RUN composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist
+
+# Set permissions
+RUN chown -R www-data:www-data /var/www \
+    && chmod -R 755 /var/www/storage \
+    && chmod -R 755 /var/www/bootstrap/cache
+
+# Clean up
+RUN rm -rf /var/www/node_modules \
+    && rm -rf /var/www/.git \
+    && rm -f /var/www/public/hot
+
+# Expose port 9000 and start php-fpm server
+EXPOSE 9000
+CMD ["php-fpm"]

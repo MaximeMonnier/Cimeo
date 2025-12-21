@@ -1,10 +1,10 @@
 FROM php:8.4-fpm-alpine
 
 # Install system dependencies
-RUN apk add --no-cache git curl libpng libpng-dev libjpeg-turbo-dev libwebp-dev zlib-dev libxpm-dev gd-dev zip libzip-dev
+RUN apk add --no-cache git curl libpng libpng-dev libjpeg-turbo-dev libwebp-dev zlib-dev libxpm-dev gd-dev zip libzip-dev oniguruma-dev libxslt-dev icu-dev
 
 # Install PHP extensions
-RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl
+RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
 
 # Get latest Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
