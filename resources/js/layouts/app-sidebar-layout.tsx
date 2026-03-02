@@ -12,7 +12,9 @@ import {
     SidebarProvider,
     SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { Building2, Home, BookOpen, BarChart3, FileText, Users, FolderLock, MessageSquare } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
+import { BarChart3, BookOpen, Building2, FileText, FolderLock, Home, MessageSquare, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -25,7 +27,7 @@ type Module = 'reprise' | 'cession';
 interface MenuItem {
     title: string;
     url: string;
-    icon: React.ComponentType;
+    icon: LucideIcon;
     soon?: boolean;
 }
 
@@ -42,6 +44,22 @@ const cessionItems: MenuItem[] = [
     { title: 'Data Room', url: '#', icon: FolderLock, soon: true },
     { title: 'Messagerie', url: '#', icon: MessageSquare, soon: true },
 ];
+
+function getUrlPath(url: string): string {
+    try {
+        return new URL(url).pathname;
+    } catch {
+        return url;
+    }
+}
+
+function isItemActive(item: MenuItem, currentUrl: string): boolean {
+    if (item.soon || item.url === '#') return false;
+    const itemPath = getUrlPath(item.url);
+    const currentPath = currentUrl.split('?')[0];
+    if (itemPath === '/') return currentPath === '/';
+    return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
+}
 
 function ModuleSwitcher({ active, onChange }: { active: Module; onChange: (m: Module) => void }) {
     return (
@@ -70,24 +88,15 @@ function ModuleSwitcher({ active, onChange }: { active: Module; onChange: (m: Mo
     );
 }
 
-function AppSidebar() {
-    const [activeModule, setActiveModule] = useState<Module>(() => {
-        try {
-            return (localStorage.getItem('active_module') as Module) || 'reprise';
-        } catch {
-            return 'reprise';
-        }
-    });
-
-    const handleModuleChange = (module: Module) => {
-        setActiveModule(module);
-        try {
-            localStorage.setItem('active_module', module);
-        } catch {
-            // localStorage peut être indisponible (mode privé, SSR)
-        }
-    };
-
+function AppSidebar({
+    activeModule,
+    currentUrl,
+    onModuleChange,
+}: {
+    activeModule: Module;
+    currentUrl: string;
+    onModuleChange: (m: Module) => void;
+}) {
     const items = activeModule === 'reprise' ? repriseItems : cessionItems;
 
     return (
@@ -97,7 +106,7 @@ function AppSidebar() {
                     <h2 className="text-lg font-semibold">M&A Platform</h2>
                 </div>
                 <div className="px-3 pb-2">
-                    <ModuleSwitcher active={activeModule} onChange={handleModuleChange} />
+                    <ModuleSwitcher active={activeModule} onChange={onModuleChange} />
                 </div>
             </SidebarHeader>
             <SidebarContent>
@@ -112,6 +121,7 @@ function AppSidebar() {
                                     <SidebarMenuButton
                                         asChild={!item.soon}
                                         disabled={item.soon}
+                                        isActive={isItemActive(item, currentUrl)}
                                         className={item.soon ? 'opacity-50 cursor-not-allowed' : ''}
                                     >
                                         {item.soon ? (
@@ -123,7 +133,7 @@ function AppSidebar() {
                                                 </span>
                                             </div>
                                         ) : (
-                                            <a href={(item as MenuItem).url}>
+                                            <a href={item.url}>
                                                 <item.icon />
                                                 <span>{item.title}</span>
                                             </a>
@@ -145,14 +155,45 @@ function AppSidebar() {
 }
 
 export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
+    const { url } = usePage();
+
+    const [activeModule, setActiveModule] = useState<Module>(() => {
+        // Auto-détecter le module depuis l'URL courante
+        if (repriseItems.some((item) => isItemActive(item, url))) {
+            return 'reprise';
+        }
+        try {
+            return (localStorage.getItem('active_module') as Module) || 'reprise';
+        } catch {
+            return 'reprise';
+        }
+    });
+
+    const handleModuleChange = (module: Module) => {
+        setActiveModule(module);
+        try {
+            localStorage.setItem('active_module', module);
+        } catch {
+            // localStorage peut être indisponible
+        }
+    };
+
+    const currentPageTitle =
+        [...repriseItems, ...cessionItems].find((item) => isItemActive(item, url))?.title ??
+        'M&A Platform';
+
     return (
         <SidebarProvider>
             <div className="flex min-h-screen w-full">
-                <AppSidebar />
+                <AppSidebar
+                    activeModule={activeModule}
+                    currentUrl={url}
+                    onModuleChange={handleModuleChange}
+                />
                 <main className="flex-1">
                     <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
                         <SidebarTrigger />
-                        <h1 className="text-lg font-semibold">Dashboard</h1>
+                        <h1 className="text-lg font-semibold">{currentPageTitle}</h1>
                     </header>
                     <div className="p-6">{children}</div>
                 </main>
