@@ -18,11 +18,14 @@ Ce script va automatiquement :
 1. ✅ Arrêter les conteneurs existants
 2. ✅ Builder l'image Docker avec les assets Vite compilés
 3. ✅ Démarrer tous les services (app, scheduler, nginx, db)
-4. ✅ Exécuter les migrations
-5. ✅ Optimiser l'application (cache config, routes, views)
-6. ✅ Vérifier que l'application fonctionne
+4. ✅ Attendre que MySQL soit prêt (import automatique de `DB/` au premier lancement)
+5. ✅ Exécuter les migrations
+6. ✅ Optimiser l'application (cache config, routes, views)
+7. ✅ Vérifier que l'application fonctionne
 
-**Temps estimé** : 3-5 minutes (selon votre machine)
+**Temps estimé** :
+- **Premier déploiement** : 10-20 minutes (import de la base de données inclus)
+- **Déploiements suivants** : 3-5 minutes (le volume `dbdata` existe déjà, pas de ré-import)
 
 ## 🔧 Déploiement manuel
 
@@ -56,6 +59,15 @@ Services démarrés :
 - `scheduler` : Scheduler Laravel pour les scans BODACC quotidiens
 - `db` : MySQL 8.0
 - `nginx` : Serveur web (port 8080)
+
+> **Premier déploiement** : MySQL importe automatiquement les fichiers SQL du dossier `DB/` avant d'accepter les connexions. Attendez que MySQL soit opérationnel avant de continuer :
+> ```bash
+> # Surveiller l'import en cours
+> docker-compose -f docker-compose.prod.yml logs -f db
+>
+> # Tester quand MySQL est prêt
+> docker exec laravel-inertia-db-prod mysql -uroot -proot -e "SELECT 1"
+> ```
 
 ### 4. Migrer la base de données
 
@@ -205,6 +217,18 @@ docker-compose -f docker-compose.prod.yml down -v
 
 ## 🐛 Dépannage
 
+### L'import de la base de données est lent (premier déploiement)
+
+C'est normal pour une base volumineuse. Suivre la progression :
+```bash
+docker-compose -f docker-compose.prod.yml logs -f db
+```
+MySQL affiche `[Note] mysqld: ready for connections` quand l'import est terminé.
+
+Si vous utilisez `deploy.sh`, il attend automatiquement jusqu'à 10 minutes. Au-delà, vérifiez les logs `db`.
+
+> **Note** : `docker-compose -f docker-compose.prod.yml down -v` supprime le volume `dbdata`. Au prochain `up`, MySQL ré-importera automatiquement depuis `DB/`.
+
 ### L'application ne démarre pas
 
 1. Vérifier les logs :
@@ -266,6 +290,7 @@ docker exec laravel-inertia-app-prod php artisan schedule:list
 
 ```
 .
+├── DB/                         # Dump SQL — importé automatiquement au 1er lancement
 ├── docker/
 │   ├── Dockerfile              # Dockerfile développement
 │   ├── Dockerfile.prod         # Dockerfile production (avec build Vite)
@@ -300,7 +325,7 @@ docker exec laravel-inertia-app-prod php artisan schedule:list
 - [ ] Les assets se chargent correctement (pas d'erreur 404 dans la console)
 - [ ] ngrok est configuré et fonctionne
 - [ ] APP_URL est mis à jour avec l'URL ngrok
-- [ ] La base de données contient des données (scanner BODACC)
+- [ ] La base de données est chargée (import `DB/` automatique au 1er lancement)
 - [ ] Le scan quotidien fonctionne (vérifier les logs du scheduler)
 - [ ] Les pages principales s'affichent correctement
 

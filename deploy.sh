@@ -59,9 +59,20 @@ log_info "Services démarrés"
 echo ""
 
 # 4. Attendre que la base de données soit prête
-echo "⏳ Attente de la base de données..."
-sleep 10
-log_info "Base de données prête"
+echo "⏳ Attente de la base de données (premier déploiement = import SQL en cours, peut prendre plusieurs minutes)..."
+MAX_WAIT=600
+WAITED=0
+until docker exec laravel-inertia-db-prod mysql -uroot -proot -e "SELECT 1" > /dev/null 2>&1; do
+    if [ $WAITED -ge $MAX_WAIT ]; then
+        log_error "Timeout : la base de données n'est pas prête après ${MAX_WAIT}s"
+        log_error "Vérifiez les logs : docker-compose -f docker-compose.prod.yml logs db"
+        exit 1
+    fi
+    sleep 5
+    WAITED=$((WAITED + 5))
+    echo "  ... attente MySQL (${WAITED}s / ${MAX_WAIT}s max)"
+done
+log_info "Base de données prête (${WAITED}s)"
 echo ""
 
 # 5. Exécuter les migrations
