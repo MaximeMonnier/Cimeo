@@ -1,17 +1,15 @@
-import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
-    Building2,
-    Target,
-    Euro,
-    TrendingUp,
-    BarChart3,
-    ArrowRight,
-    Star,
-    Calendar,
     AlertCircle,
+    ArrowRight,
+    Building2,
+    Calendar,
+    Euro,
+    Star,
+    Target,
+    TrendingUp,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -49,9 +47,9 @@ interface TopOpportunity {
 
 function Dashboard() {
     const [stats, setStats] = useState<DashboardStats | null>(null);
-    const [topOpportunities, setTopOpportunities] = useState<
-        TopOpportunity[]
-    >([]);
+    const [topOpportunities, setTopOpportunities] = useState<TopOpportunity[]>(
+        [],
+    );
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -64,15 +62,12 @@ function Dashboard() {
 
                 // Fetch top 10 opportunities
                 const oppResponse = await fetch(
-                    '/api/opportunites?per_page=10&sort_by=score&sort_order=desc'
+                    '/api/opportunites?per_page=10&sort_by=score&sort_order=desc',
                 );
                 const oppData = await oppResponse.json();
                 setTopOpportunities(oppData.data || []);
             } catch (error) {
-                console.error(
-                    'Erreur lors du chargement du dashboard:',
-                    error
-                );
+                console.error('Erreur lors du chargement du dashboard:', error);
             } finally {
                 setLoading(false);
             }
@@ -94,9 +89,9 @@ function Dashboard() {
     if (loading) {
         return (
             <AppSidebarLayout>
-                <div className="flex items-center justify-center h-96">
+                <div className="flex h-96 items-center justify-center">
                     <div className="text-center">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+                        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
                         <p className="text-muted-foreground">
                             Chargement du dashboard...
                         </p>
@@ -111,7 +106,7 @@ function Dashboard() {
             <div className="space-y-6">
                 {/* Hero Section */}
                 <div>
-                    <h1 className="text-3xl font-bold mb-2">
+                    <h1 className="mb-2 text-3xl font-bold">
                         Bienvenue sur votre Dashboard M&A
                     </h1>
                     <p className="text-muted-foreground">
@@ -133,7 +128,7 @@ function Dashboard() {
                             <div className="text-2xl font-bold">
                                 {(stats?.total_companies ?? 0).toLocaleString()}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 En procédure collective
                             </p>
                         </CardContent>
@@ -151,7 +146,7 @@ function Dashboard() {
                             <div className="text-2xl font-bold">
                                 {(stats?.total_scored ?? 0).toLocaleString()}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Avec score M&A calculé
                             </p>
                         </CardContent>
@@ -169,16 +164,17 @@ function Dashboard() {
                             <div className="text-2xl font-bold">
                                 {Number(stats?.avg_score ?? 0).toFixed(1)}/100
                             </div>
-                            <div className="flex gap-1 mt-1">
+                            <div className="mt-1 flex gap-1">
                                 <Badge
                                     variant="outline"
-                                    className="text-xs bg-green-50 text-green-700 border-green-200"
+                                    className="border-green-200 bg-green-50 text-xs text-green-700"
                                 >
-                                    {Number(stats?.excellent_count ?? 0)} Excellent
+                                    {Number(stats?.excellent_count ?? 0)}{' '}
+                                    Excellent
                                 </Badge>
                                 <Badge
                                     variant="outline"
-                                    className="text-xs bg-blue-50 text-blue-700 border-blue-200"
+                                    className="border-blue-200 bg-blue-50 text-xs text-blue-700"
                                 >
                                     {Number(stats?.good_count ?? 0)} Good
                                 </Badge>
@@ -198,7 +194,7 @@ function Dashboard() {
                             <div className="text-2xl font-bold">
                                 {stats?.total_valuations ?? 0}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Entreprises valorisées
                             </p>
                         </CardContent>
@@ -214,13 +210,13 @@ function Dashboard() {
                                     <Star className="h-5 w-5 text-primary" />
                                     Top 10 Opportunités M&A
                                 </CardTitle>
-                                <p className="text-sm text-muted-foreground mt-1">
+                                <p className="mt-1 text-sm text-muted-foreground">
                                     Meilleures cibles d'acquisition par score
                                 </p>
                             </div>
                             <a
                                 href="/entreprise?view=opportunities"
-                                className="text-sm text-primary hover:underline flex items-center gap-1"
+                                className="flex items-center gap-1 text-sm text-primary hover:underline"
                             >
                                 Voir tout
                                 <ArrowRight className="h-4 w-4" />
@@ -233,10 +229,10 @@ function Dashboard() {
                                 {topOpportunities.map((company, index) => (
                                     <div
                                         key={company.id}
-                                        className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
+                                        className="flex items-center justify-between rounded-lg border bg-card p-3 transition-colors hover:bg-muted/50"
                                     >
-                                        <div className="flex items-center gap-3 flex-1">
-                                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-sm">
+                                        <div className="flex flex-1 items-center gap-3">
+                                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
                                                 {index + 1}
                                             </div>
                                             <div className="flex-1">
@@ -246,14 +242,15 @@ function Dashboard() {
                                                 >
                                                     {company.name}
                                                 </a>
-                                                <div className="flex items-center gap-2 mt-1">
+                                                <div className="mt-1 flex items-center gap-2">
                                                     <span className="text-xs text-muted-foreground">
                                                         {company.naf_code} •{' '}
                                                         {company.city}
                                                     </span>
                                                     {company.effectifs > 0 && (
                                                         <span className="text-xs text-muted-foreground">
-                                                            • {company.effectifs}{' '}
+                                                            •{' '}
+                                                            {company.effectifs}{' '}
                                                             emp.
                                                         </span>
                                                     )}
@@ -264,11 +261,13 @@ function Dashboard() {
                                             <div
                                                 className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadge(company.opportunity_score?.level ?? 'medium')}`}
                                             >
-                                                {company.opportunity_score?.level ?? 'N/A'}
+                                                {company.opportunity_score
+                                                    ?.level ?? 'N/A'}
                                             </div>
                                             <div className="text-right">
                                                 <div className="text-2xl font-bold">
-                                                    {company.opportunity_score?.score ?? '--'}
+                                                    {company.opportunity_score
+                                                        ?.score ?? '--'}
                                                 </div>
                                                 <div className="text-xs text-muted-foreground">
                                                     /100
@@ -279,8 +278,8 @@ function Dashboard() {
                                 ))}
                             </div>
                         ) : (
-                            <div className="text-center py-8 text-muted-foreground">
-                                <AlertCircle className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                            <div className="py-8 text-center text-muted-foreground">
+                                <AlertCircle className="mx-auto mb-2 h-12 w-12 opacity-50" />
                                 <p>Aucune opportunité trouvée</p>
                             </div>
                         )}
@@ -301,37 +300,37 @@ function Dashboard() {
                                 {stats.recent_scans.slice(0, 5).map((scan) => (
                                     <div
                                         key={scan.id}
-                                        className="flex items-center justify-between p-3 rounded-lg border bg-card"
+                                        className="flex items-center justify-between rounded-lg border bg-card p-3"
                                     >
                                         <div className="flex items-center gap-3">
-                                            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
                                                 <Calendar className="h-5 w-5 text-primary" />
                                             </div>
                                             <div>
                                                 <p className="font-medium">
                                                     Scan du{' '}
                                                     {new Date(
-                                                        scan.created_at
+                                                        scan.created_at,
                                                     ).toLocaleDateString(
                                                         'fr-FR',
                                                         {
                                                             day: 'numeric',
                                                             month: 'long',
                                                             year: 'numeric',
-                                                        }
+                                                        },
                                                     )}
                                                 </p>
                                                 <p className="text-sm text-muted-foreground">
                                                     {scan.total_siren_detected}{' '}
                                                     SIREN détectés •{' '}
-                                                    {scan.companies_synchronized}{' '}
+                                                    {
+                                                        scan.companies_synchronized
+                                                    }{' '}
                                                     entreprises synchronisées
                                                 </p>
                                             </div>
                                         </div>
-                                        <Badge variant="outline">
-                                            Terminé
-                                        </Badge>
+                                        <Badge variant="outline">Terminé</Badge>
                                     </div>
                                 ))}
                             </div>
@@ -351,7 +350,7 @@ function Dashboard() {
                             <div className="text-2xl font-bold text-red-600">
                                 {stats?.liquidations ?? 0}
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Entreprises en liquidation judiciaire
                             </p>
                         </CardContent>
@@ -374,7 +373,7 @@ function Dashboard() {
                                     : 0}
                                 %
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Entreprises avec score calculé
                             </p>
                         </CardContent>
@@ -397,7 +396,7 @@ function Dashboard() {
                                     : 0}
                                 %
                             </div>
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="mt-1 text-xs text-muted-foreground">
                                 Opportunités avec valorisation
                             </p>
                         </CardContent>
