@@ -40,6 +40,27 @@ fi
 log_info "Docker et Docker Compose sont installés"
 echo ""
 
+# Charger .env.prod (URL ngrok)
+if [ -f .env.prod ]; then
+    set -a
+    source .env.prod
+    set +a
+    log_info "Configuration chargée depuis .env.prod"
+    if [ -z "$NGROK_URL" ] || [ "$NGROK_URL" = "http://localhost:8080" ]; then
+        log_warn "NGROK_URL non définie — l'app sera accessible uniquement en local (http://localhost:8080)"
+    else
+        log_info "URL ngrok : $NGROK_URL"
+    fi
+else
+    log_warn ".env.prod introuvable — création avec valeur par défaut (localhost)"
+    printf "# URL ngrok de l'application — à mettre à jour à chaque restart ngrok\n# Exemple : NGROK_URL=https://abc123.ngrok-free.app\nNGROK_URL=http://localhost:8080\n" > .env.prod
+    set -a
+    source .env.prod
+    set +a
+    log_warn "Mets à jour NGROK_URL dans .env.prod puis relance ./deploy.sh"
+fi
+echo ""
+
 # 1. Arrêter les conteneurs existants
 echo "📦 Arrêt des conteneurs existants..."
 docker-compose -f docker-compose.prod.yml down 2>/dev/null || true

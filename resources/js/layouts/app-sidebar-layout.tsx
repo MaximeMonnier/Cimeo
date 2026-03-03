@@ -12,57 +12,122 @@ import {
     SidebarProvider,
     SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { Building2, Home, BookOpen, BarChart3 } from 'lucide-react';
-import { ReactNode } from 'react';
+import { Building2, Home, BookOpen, BarChart3, FileText, Users, FolderLock, MessageSquare } from 'lucide-react';
+import { ReactNode, useState } from 'react';
 import { route } from 'ziggy-js';
 
 interface AppSidebarLayoutProps {
     children: ReactNode;
 }
 
-const menuItems = [
-    {
-        title: 'Dashboard',
-        url: route('home'),
-        icon: Home,
-    },
-    {
-        title: 'Guide',
-        url: route('guide'),
-        icon: BookOpen,
-    },
-    {
-        title: 'Entreprises',
-        url: route('show.entreprise'),
-        icon: Building2,
-    },
-    {
-        title: 'Analytics',
-        url: route('analytics'),
-        icon: BarChart3,
-    },
+type Module = 'reprise' | 'cession';
+
+interface MenuItem {
+    title: string;
+    url: string;
+    icon: React.ComponentType;
+    soon?: boolean;
+}
+
+const repriseItems: MenuItem[] = [
+    { title: 'Dashboard', url: route('home'), icon: Home },
+    { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
+    { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
+    { title: 'Guide', url: route('guide'), icon: BookOpen },
 ];
 
+const cessionItems: MenuItem[] = [
+    { title: 'Mes Annonces', url: '#', icon: FileText, soon: true },
+    { title: 'Acheteurs', url: '#', icon: Users, soon: true },
+    { title: 'Data Room', url: '#', icon: FolderLock, soon: true },
+    { title: 'Messagerie', url: '#', icon: MessageSquare, soon: true },
+];
+
+function ModuleSwitcher({ active, onChange }: { active: Module; onChange: (m: Module) => void }) {
+    return (
+        <div className="flex rounded-md border p-1 gap-1">
+            <button
+                onClick={() => onChange('reprise')}
+                className={`flex-1 rounded px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    active === 'reprise'
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                }`}
+            >
+                Reprise
+            </button>
+            <button
+                onClick={() => onChange('cession')}
+                className={`flex-1 rounded px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    active === 'cession'
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                }`}
+            >
+                Cession
+            </button>
+        </div>
+    );
+}
+
 function AppSidebar() {
+    const [activeModule, setActiveModule] = useState<Module>(() => {
+        try {
+            return (localStorage.getItem('active_module') as Module) || 'reprise';
+        } catch {
+            return 'reprise';
+        }
+    });
+
+    const handleModuleChange = (module: Module) => {
+        setActiveModule(module);
+        try {
+            localStorage.setItem('active_module', module);
+        } catch {
+            // localStorage peut être indisponible (mode privé, SSR)
+        }
+    };
+
+    const items = activeModule === 'reprise' ? repriseItems : cessionItems;
+
     return (
         <Sidebar>
             <SidebarHeader>
-                <div className="px-4 py-2">
+                <div className="px-4 pt-2 pb-1">
                     <h2 className="text-lg font-semibold">M&A Platform</h2>
+                </div>
+                <div className="px-3 pb-2">
+                    <ModuleSwitcher active={activeModule} onChange={handleModuleChange} />
                 </div>
             </SidebarHeader>
             <SidebarContent>
                 <SidebarGroup>
-                    <SidebarGroupLabel>Navigation</SidebarGroupLabel>
+                    <SidebarGroupLabel>
+                        {activeModule === 'reprise' ? 'Module Reprise' : 'Module Cession'}
+                    </SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
-                            {menuItems.map((item) => (
+                            {items.map((item) => (
                                 <SidebarMenuItem key={item.title}>
-                                    <SidebarMenuButton asChild>
-                                        <a href={item.url}>
-                                            <item.icon />
-                                            <span>{item.title}</span>
-                                        </a>
+                                    <SidebarMenuButton
+                                        asChild={!item.soon}
+                                        disabled={item.soon}
+                                        className={item.soon ? 'opacity-50 cursor-not-allowed' : ''}
+                                    >
+                                        {item.soon ? (
+                                            <div className="flex items-center gap-2 w-full">
+                                                <item.icon />
+                                                <span className="flex-1">{item.title}</span>
+                                                <span className="text-[10px] font-medium bg-muted text-muted-foreground rounded px-1 py-0.5">
+                                                    soon
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <a href={(item as MenuItem).url}>
+                                                <item.icon />
+                                                <span>{item.title}</span>
+                                            </a>
+                                        )}
                                     </SidebarMenuButton>
                                 </SidebarMenuItem>
                             ))}
