@@ -13,7 +13,7 @@ import {
     SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { usePage } from '@inertiajs/react';
-import { BarChart3, BookOpen, Building2, FileText, FolderLock, Home, MessageSquare, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Building2, FileSearch, FileText, FolderLock, Home, MessageSquare, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -39,6 +39,8 @@ const repriseItems: MenuItem[] = [
 ];
 
 const cessionItems: MenuItem[] = [
+    { title: 'Détection Cessions', url: route('module-cessions.dashboard'), icon: FileSearch },
+    { title: 'Guide Cessions', url: route('module-cessions.guide'), icon: BookOpen },
     { title: 'Mes Annonces', url: '#', icon: FileText, soon: true },
     { title: 'Acheteurs', url: '#', icon: Users, soon: true },
     { title: 'Data Room', url: '#', icon: FolderLock, soon: true },
@@ -158,7 +160,10 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     const { url } = usePage();
 
     const [activeModule, setActiveModule] = useState<Module>(() => {
-        // Auto-détecter le module depuis l'URL courante
+        // Auto-détecter le module depuis l'URL courante (priorité sur le localStorage)
+        if (cessionItems.some((item) => isItemActive(item, url))) {
+            return 'cession';
+        }
         if (repriseItems.some((item) => isItemActive(item, url))) {
             return 'reprise';
         }
