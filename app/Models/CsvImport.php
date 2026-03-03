@@ -14,15 +14,17 @@ class CsvImport extends Model
         'processed_rows',
         'skipped_rows',
         'error_rows',
+        'error_details',
         'imported_at',
     ];
 
     protected $casts = [
-        'imported_at' => 'datetime',
-        'total_rows' => 'integer',
-        'processed_rows' => 'integer',
-        'skipped_rows' => 'integer',
-        'error_rows' => 'integer',
+        'imported_at'   => 'datetime',
+        'total_rows'    => 'integer',
+        'processed_rows'=> 'integer',
+        'skipped_rows'  => 'integer',
+        'error_rows'    => 'integer',
+        'error_details' => 'array',
     ];
 
     public function rcsChanges()
