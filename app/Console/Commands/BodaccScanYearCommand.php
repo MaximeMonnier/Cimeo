@@ -25,7 +25,9 @@ class BodaccScanYearCommand extends Command
         {year                  : Année à scanner (ex: 2025)}
         {--type=all            : Type de scan : all | bodacc_a | bodacc_b_modif | bodacc_b_rad}
         {--resume              : Reprend depuis le dernier checkpoint (comportement par défaut)}
+        {--force               : Réinitialise les jobs "done" à "pending" pour forcer un nouveau scan}
         {--dry-run             : Lit les données mais n\'écrit rien en base}
+        {--debug               : Affiche l\'URL et la réponse brute de chaque requête API}
         {--batch-size=100      : Nombre d\'enregistrements par page API (max 100)}';
 
     protected $description = 'Scan BODACC A (cessions) et BODACC B (modifications, radiations) pour une année donnée';
@@ -38,6 +40,8 @@ class BodaccScanYearCommand extends Command
         $year      = (int) $this->argument('year');
         $type      = $this->option('type');
         $dryRun    = (bool) $this->option('dry-run');
+        $force     = (bool) $this->option('force');
+        $debug     = (bool) $this->option('debug');
         $batchSize = min(100, max(1, (int) $this->option('batch-size')));
 
         // Validation des paramètres
@@ -52,6 +56,18 @@ class BodaccScanYearCommand extends Command
             return self::FAILURE;
         }
 
+        // --force : réinitialise les jobs "done" pour permettre un nouveau scan
+        if ($force) {
+            $scanTypes = $type === 'all' ? array_keys(BodaccScanService::SCAN_TYPES) : [$type];
+            $reset = BodaccScanJob::where('scan_year', $year)
+                ->whereIn('type_annonce', $scanTypes)
+                ->where('status', 'done')
+                ->update(['status' => 'pending', 'last_page_processed' => 0, 'total_pages' => null, 'total_records_found' => 0]);
+            if ($reset > 0) {
+                $this->warn("--force : {$reset} job(s) réinitialisé(s) à 'pending'.");
+            }
+        }
+
         // Injecter la taille de page dans le service
         $service = app(BodaccScanService::class, ['rowsPerPage' => $batchSize]);
 
@@ -64,42 +80,55 @@ class BodaccScanYearCommand extends Command
             $this->showExistingCheckpoints($year, $type);
         }
 
-        // Barre de progression globale
-        $progressBar = $this->output->createProgressBar();
-        $progressBar->setFormat(
-            ' %current%/%max% pages [%bar%] %percent:3s%% | %elapsed:6s% écoulé | Type: %message%'
-        );
-        $progressBar->setMessage('démarrage...');
-
         $lotStats     = [];
         $totalRecords = 0;
         $totalErrors  = 0;
         $startLotTime = microtime(true);
+
+        $monthNames   = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
+        $currentMonth = 0;
 
         $onProgress = function (
             string $scanType,
             int    $page,
             int    $totalPages,
             int    $processed,
-            int    $errors
+            int    $errors,
+            int    $month = 0
         ) use (
-            $progressBar,
             &$lotStats,
             &$totalRecords,
             &$totalErrors,
             &$startLotTime,
+            &$currentMonth,
+            $monthNames,
             $dryRun,
+            $debug,
             $service,
             $year
         ): void {
-            // Initialiser la barre sur la première page d'un type
-            if ($page === 1 && $totalPages > 0) {
-                $progressBar->setMaxSteps($totalPages);
-                $progressBar->start();
+            $monthLabel = $month > 0 && $month <= 12 ? $monthNames[$month] : '';
+
+            // Séparateur visuel entre les mois
+            if ($month !== $currentMonth && $month > 0) {
+                if ($currentMonth > 0) {
+                    $this->line('  ─────────────────────────────────────────────');
+                }
+                $this->info("  ► {$scanType} — {$monthLabel} (mois {$month}/12)");
+                $currentMonth = $month;
             }
 
-            $progressBar->setMessage("{$scanType} p.{$page}/{$totalPages}");
-            $progressBar->advance();
+            if ($totalPages === 0 && $page === 1) {
+                $this->warn("    ⚠ {$monthLabel} : 0 résultats.");
+                return;
+            }
+
+            // Affichage de la progression : une ligne toutes les 10 pages ou en mode debug
+            if ($debug || $page === 1 || $page % 10 === 0 || $page === $totalPages) {
+                $pct    = $totalPages > 0 ? str_pad(round($page / $totalPages * 100) . '%', 4, ' ', STR_PAD_LEFT) : '  ?%';
+                $padded = str_pad("{$page}/{$totalPages}", 9);
+                $this->line("    p.{$padded} {$pct} | +{$processed} records | total session: " . number_format($totalRecords + $processed));
+            }
 
             $totalRecords += $processed;
             $totalErrors  += $errors;
@@ -139,7 +168,6 @@ class BodaccScanYearCommand extends Command
             return self::FAILURE;
         }
 
-        $progressBar->finish();
         $this->newLine(2);
 
         $duration = round(microtime(true) - $startTime, 2);
@@ -170,20 +198,32 @@ class BodaccScanYearCommand extends Command
     {
         $scanTypes = $type === 'all' ? array_keys(BodaccScanService::SCAN_TYPES) : [$type];
 
+        $monthNames = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
+
         $rows = BodaccScanJob::where('scan_year', $year)
             ->whereIn('type_annonce', $scanTypes)
-            ->get(['type_annonce', 'status', 'last_page_processed', 'total_pages', 'started_at'])
-            ->map(fn ($j) => [
-                $j->type_annonce,
-                $j->status,
-                "{$j->last_page_processed} / " . ($j->total_pages ?? '?'),
-                $j->started_at?->format('d/m H:i') ?? '—',
-            ])
+            ->get(['type_annonce', 'status', 'last_page_processed', 'total_pages', 'total_records_found', 'started_at'])
+            ->map(function ($j) use ($monthNames) {
+                $encoded  = (int) $j->last_page_processed;
+                $month    = intdiv($encoded, 1000);
+                $page     = $encoded % 1000;
+                $position = $encoded > 0
+                    ? ($month <= 12 ? ($monthNames[$month] ?? "M{$month}") . " p.{$page}" : 'Terminé')
+                    : 'Début';
+
+                return [
+                    $j->type_annonce,
+                    $j->status,
+                    $position,
+                    number_format((int) $j->total_records_found),
+                    $j->started_at?->format('d/m H:i') ?? '—',
+                ];
+            })
             ->toArray();
 
         if (!empty($rows)) {
             $this->info('Checkpoints existants :');
-            $this->table(['Type', 'Statut', 'Pages', 'Démarré le'], $rows);
+            $this->table(['Type', 'Statut', 'Position', 'Records trouvés', 'Démarré le'], $rows);
             $this->newLine();
         }
     }

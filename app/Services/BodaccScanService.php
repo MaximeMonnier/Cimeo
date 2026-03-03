@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Http\Integrations\Bodacc\BodaccConnector;
+use App\Http\Integrations\Bodacc\BodaccScanConnector;
 use App\Http\Integrations\Bodacc\GetBodaccScanPage;
 use App\Http\Integrations\Insee\GetInseeSirene;
 use App\Http\Integrations\Insee\InseeConnector;
@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Log;
  * Hors périmètre :
  *   Procédures collectives (redressement, liquidation, sauvegarde) → traités par BodaccScanner existant.
  *
- * Ce service COMPOSE BodaccConnector et InseeService — il ne les modifie pas.
+ * Ce service COMPOSE BodaccScanConnector (sans cache) et InseeService — il ne les modifie pas.
  */
 class BodaccScanService
 {
@@ -30,27 +30,37 @@ class BodaccScanService
     // Constantes de types de scan → familleavis API BODACC
     // -------------------------------------------------------------------------
 
-    /** Types de scan disponibles → valeur du champ familleavis dans l'API BODACC */
+    /**
+     * Types de scan disponibles → code exact du champ familleavis dans l'API BODACC.
+     *
+     * Valeurs réelles de l'API (codes courts minuscules, pas les labels affichés) :
+     *   vente        → Ventes et cessions de fonds (BODACC A)
+     *   modification → Créations et modifications diverses (BODACC B)
+     *   radiation    → Radiations (BODACC B)
+     *   creation     → Créations (hors périmètre)
+     *   collective   → Procédures collectives (géré par BodaccScanner)
+     *   dpc          → Dépôt des comptes (hors périmètre)
+     */
     public const SCAN_TYPES = [
-        'bodacc_a'       => 'Ventes et cessions',
-        'bodacc_b_modif' => 'Créations et modifications diverses',
-        'bodacc_b_rad'   => 'Radiations',
+        'bodacc_a'       => 'vente',
+        'bodacc_b_modif' => 'modification',
+        'bodacc_b_rad'   => 'radiation',
     ];
 
-    /** familleavis API → valeur enum type_annonce en base (bodacc_scan_2025) */
+    /** familleavis API (code) → valeur enum type_annonce en base (bodacc_scan_2025) */
     public const FAMILLE_TO_ENUM = [
-        'Ventes et cessions'                  => 'cession_fonds',
-        'Créations et modifications diverses' => 'modification',
-        'Radiations'                          => 'radiation',
+        'vente'        => 'cession_fonds',
+        'modification' => 'modification',
+        'radiation'    => 'radiation',
     ];
 
     private int $currentYear = 0;
 
     public function __construct(
-        protected BodaccConnector $bodaccConnector,
-        protected InseeService    $inseeService,
-        protected InseeConnector  $inseeConnector,
-        protected int             $rowsPerPage = 100
+        protected BodaccScanConnector $bodaccConnector,
+        protected InseeService        $inseeService,
+        protected InseeConnector      $inseeConnector,
+        protected int                 $rowsPerPage = 100
     ) {}
 
     // =========================================================================
@@ -58,13 +68,15 @@ class BodaccScanService
     // =========================================================================
 
     /**
-     * Point d'entrée : scan d'une année complète, par type.
-     * Lit le checkpoint et reprend si interrompu (--resume implicite via BodaccScanJob).
+     * Point d'entrée : scan d'une année complète, mois par mois.
      *
-     * @param  int           $year     Année à scanner (ex: 2025)
-     * @param  string        $type     'all' | 'bodacc_a' | 'bodacc_b_modif' | 'bodacc_b_rad'
-     * @param  bool          $dryRun   Si true, ne fait aucun upsert en base
-     * @param  callable|null $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors)
+     * L'API BODACC (ODS v1) limite à 10 000 résultats par requête (start + rows ≤ 10 000).
+     * En scannant mois par mois on reste sous ~100 pages/mois, bien en-dessous de la limite.
+     *
+     * Checkpoint encodé : month * 1000 + page_dans_le_mois
+     *   Exemples : 1001 = janvier p.1 | 2005 = février p.5 | 3000 = mars terminé (début avril)
+     *
+     * @param  callable|null $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors, int $month)
      * @return array{total_processed: int, total_errors: int, year: int, type: string}
      */
     public function scanYear(
@@ -75,10 +87,7 @@ class BodaccScanService
     ): array {
         $this->currentYear = $year;
 
-        $dateMin    = "{$year}-01-01";
-        $dateMax    = "{$year}-12-31";
-        $scanTypes  = $type === 'all' ? array_keys(self::SCAN_TYPES) : [$type];
-
+        $scanTypes      = $type === 'all' ? array_keys(self::SCAN_TYPES) : [$type];
         $totalProcessed = 0;
         $totalErrors    = 0;
 
@@ -89,74 +98,85 @@ class BodaccScanService
             if ($job->status === 'done') {
                 Log::info("BodaccScan: type {$scanType}/{$year} déjà complété, ignoré.");
                 if ($onProgress) {
-                    $onProgress($scanType, 0, 0, 0, 0);
+                    $onProgress($scanType, 0, 0, 0, 0, 0);
                 }
                 continue;
             }
 
-            $startPage = $this->resumeFrom($scanType);
+            ['month' => $startMonth, 'page' => $startPage] = $this->resumeFrom($scanType);
+
             $job->update([
                 'status'     => 'running',
                 'started_at' => $job->started_at ?? now(),
             ]);
 
             try {
-                $page       = $startPage;
-                $totalPages = null; // Inconnu jusqu'à la première requête
+                for ($month = $startMonth; $month <= 12; $month++) {
+                    $dateMin = sprintf('%d-%02d-01', $year, $month);
+                    $dateMax = date('Y-m-t', mktime(0, 0, 0, $month, 1, $year));
 
-                do {
-                    $result     = $this->fetchBodaccPage($scanType, $page, $dateMin, $dateMax);
-                    $records    = $result['records'];
-                    $totalPages = $result['total_pages'];
+                    $page       = ($month === $startMonth) ? $startPage : 1;
+                    $totalPages = null;
 
-                    // Mise à jour du job avec les totaux (une seule fois)
-                    if ($page === $startPage) {
-                        $job->update([
-                            'total_records_found' => $result['nhits'],
-                            'total_pages'         => $totalPages,
-                        ]);
-                    }
+                    do {
+                        $result     = $this->fetchBodaccPage($scanType, $page, $dateMin, $dateMax);
+                        $records    = $result['records'];
+                        $totalPages = $result['total_pages'];
 
-                    $pageProcessed = 0;
-                    $pageErrors    = 0;
-
-                    foreach ($records as $record) {
-                        try {
-                            $parsed = $this->parseAnnonce($record);
-                            if ($parsed === null) {
-                                continue;
-                            }
-
-                            if (!$dryRun) {
-                                $this->upsertAnnonce($parsed);
-                            }
-
-                            $pageProcessed++;
-                            $totalProcessed++;
-                        } catch (\Throwable $e) {
-                            $pageErrors++;
-                            $totalErrors++;
-                            Log::warning('BodaccScan: erreur parse record', [
-                                'record' => $record['recordid'] ?? 'unknown',
-                                'error'  => $e->getMessage(),
-                            ]);
+                        // Mise à jour cumulative des totaux du job (première page de chaque mois)
+                        if ($page === 1 || ($month === $startMonth && $page === $startPage)) {
+                            $job->increment('total_records_found', $result['nhits']);
+                            $job->increment('total_pages', $totalPages);
                         }
-                    }
 
-                    $this->saveCheckpoint($scanType, $page);
+                        $pageProcessed = 0;
+                        $pageErrors    = 0;
 
-                    if ($onProgress) {
-                        $onProgress($scanType, $page, $totalPages, $pageProcessed, $pageErrors);
-                    }
+                        foreach ($records as $record) {
+                            try {
+                                $parsed = $this->parseAnnonce($record);
+                                if ($parsed === null) {
+                                    continue;
+                                }
 
-                    $page++;
+                                if (!$dryRun) {
+                                    $this->upsertAnnonce($parsed);
+                                }
 
-                    // Rate limit : 500ms entre chaque requête BODACC
-                    if ($page <= $totalPages && !empty($records)) {
-                        usleep(500_000);
-                    }
+                                $pageProcessed++;
+                                $totalProcessed++;
+                            } catch (\Throwable $e) {
+                                $pageErrors++;
+                                $totalErrors++;
+                                Log::warning('BodaccScan: erreur parse record', [
+                                    'record' => $record['recordid'] ?? 'unknown',
+                                    'error'  => $e->getMessage(),
+                                ]);
+                            }
+                        }
 
-                } while ($page <= ($totalPages ?? 1) && !empty($records));
+                        $this->saveCheckpoint($scanType, $month, $page);
+
+                        if ($onProgress) {
+                            $onProgress($scanType, $page, $totalPages, $pageProcessed, $pageErrors, $month);
+                        }
+
+                        $page++;
+
+                        // Rate limit : 500ms entre chaque requête BODACC
+                        if ($page <= ($totalPages ?? 0) && !empty($records)) {
+                            usleep(500_000);
+                        }
+
+                    } while ($page <= ($totalPages ?? 0) && !empty($records));
+
+                    // Checkpoint : mois terminé → pointer vers mois suivant
+                    $this->saveCheckpoint($scanType, $month + 1, 0);
+
+                    Log::info("BodaccScan: mois {$month}/{$year} terminé pour {$scanType}", [
+                        'total_processed' => $totalProcessed,
+                    ]);
+                }
 
                 if (!$dryRun) {
                     $job->update(['status' => 'done', 'completed_at' => now()]);
@@ -215,6 +235,26 @@ class BodaccScanService
                 $nhits      = (int) ($data['nhits'] ?? 0);
                 $records    = $data['records'] ?? [];
                 $totalPages = $nhits > 0 ? (int) ceil($nhits / $this->rowsPerPage) : 0;
+
+                // Log systématique pour déboguer les réponses vides
+                Log::info("BodaccScan API", [
+                    'type'         => $type,
+                    'familleavis'  => $familleAvis,
+                    'page'         => $page,
+                    'start'        => $start,
+                    'nhits'        => $nhits,
+                    'total_pages'  => $totalPages,
+                    'records'      => count($records),
+                    'http_status'  => $response->status(),
+                ]);
+
+                // Quand nhits=0, logger les premiers champs de réponse pour diagnostic
+                if ($nhits === 0 && $page === 1) {
+                    Log::warning("BodaccScan: 0 résultats pour {$type}/{$dateMin}/{$dateMax}", [
+                        'response_keys' => array_keys($data),
+                        'raw_excerpt'   => substr(json_encode($data), 0, 500),
+                    ]);
+                }
 
                 return [
                     'records'     => $records,
@@ -363,31 +403,54 @@ class BodaccScanService
 
     /**
      * Persiste le checkpoint dans bodacc_scan_jobs.
-     * Permet la reprise sur interruption.
+     *
+     * Encodage : month * 1000 + page_dans_le_mois
+     *   saveCheckpoint(type, 2, 5) → stocke 2005  (en cours : février p.5)
+     *   saveCheckpoint(type, 3, 0) → stocke 3000  (mars à démarrer depuis p.1)
+     *
+     * @param int $month  Mois courant (1-12), ou mois suivant si page=0 (mois terminé)
+     * @param int $page   Page traitée dans ce mois (0 = démarrage du mois)
      */
-    public function saveCheckpoint(string $type, int $page): void
+    public function saveCheckpoint(string $type, int $month, int $page): void
     {
         BodaccScanJob::where('scan_year', $this->currentYear)
             ->where('type_annonce', $type)
-            ->update(['last_page_processed' => $page]);
+            ->update(['last_page_processed' => $month * 1000 + $page]);
     }
 
     /**
-     * Retourne la prochaine page à traiter (last_page_processed + 1).
-     * Retourne 1 s'il n'existe pas de checkpoint.
+     * Décode le checkpoint et retourne le mois + page de reprise.
+     *
+     * Encodage : month * 1000 + page
+     *   0    → départ : mois 1, page 1
+     *   1005 → reprendre mois 1 à la page suivante : mois 1, page 6
+     *   2000 → mois 2 à démarrer : mois 2, page 1
+     *   13000+ → tous les mois terminés (ne devrait pas se produire si job est 'done')
+     *
+     * @return array{month: int, page: int}
      */
-    public function resumeFrom(string $type): int
+    public function resumeFrom(string $type): array
     {
         $job = BodaccScanJob::where('scan_year', $this->currentYear)
             ->where('type_annonce', $type)
             ->whereNotIn('status', ['done'])
             ->first();
 
-        if (!$job || $job->last_page_processed === 0) {
-            return 1;
+        if (!$job || (int) $job->last_page_processed === 0) {
+            return ['month' => 1, 'page' => 1];
         }
 
-        return $job->last_page_processed + 1;
+        $encoded   = (int) $job->last_page_processed;
+        $month     = intdiv($encoded, 1000);
+        $lastPage  = $encoded % 1000;
+
+        if ($lastPage === 0) {
+            // Mois $month à démarrer depuis le début
+            return ['month' => $month, 'page' => 1];
+        }
+
+        // Reprendre à la page suivante dans le même mois
+        return ['month' => $month, 'page' => $lastPage + 1];
     }
 
     // =========================================================================
