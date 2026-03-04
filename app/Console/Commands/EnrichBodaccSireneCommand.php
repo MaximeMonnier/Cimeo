@@ -21,7 +21,7 @@ class EnrichBodaccSireneCommand extends Command
 {
     protected $signature = 'bodacc:enrich-sirene
                             {--limit=       : Nombre maximum de SIREN à enrichir}
-                            {--delay=500    : Délai entre chaque appel INSEE en millisecondes}
+                            {--delay=200    : Délai entre chaque appel INSEE en millisecondes}
                             {--siren=       : SIREN spécifique à enrichir}';
 
     protected $description = 'Enrichit les enregistrements BODACC 2025 non enrichis via l\'API INSEE (SIRENE)';
