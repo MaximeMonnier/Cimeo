@@ -37,6 +37,7 @@ Route::get('/module-cessions/analyse-sectorielle', function () {
 Route::prefix('api/module-cessions')->group(function () {
     Route::get('/stats',         [StatsController::class, 'index'])->name('module-cessions.stats');
     Route::get('/stats/monthly', [StatsController::class, 'monthly'])->name('module-cessions.stats.monthly');
+    Route::get('/stats/guide',   [StatsController::class, 'guide'])->name('module-cessions.stats.guide');
     Route::get('/scan-jobs',     [StatsController::class, 'scanJobs'])->name('module-cessions.scan-jobs');
 
     // Comparaison & Réconciliation Altares (multi-années)

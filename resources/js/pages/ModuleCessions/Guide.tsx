@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/accordion';
 import {
     AlertCircle,
+    AlertTriangle,
     ArrowRight,
     BookOpen,
     CheckCircle2,
@@ -17,6 +18,7 @@ import {
     FileSearch,
     FileText,
     GitBranch,
+    HelpCircle,
     Layers,
     RefreshCw,
     Search,
@@ -28,12 +30,28 @@ import {
     Users,
     Zap,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export default function ModuleCessionsGuide() {
     const [activeTab, setActiveTab] = useState<'fonctionnement' | 'technique'>(
         'fonctionnement'
     );
+
+    const [guideStats, setGuideStats] = useState<{
+        total_cessions: number;
+        enriched_sirene_pct: number;
+        derniere_synchro: string | null;
+        nb_cessions_2025: number;
+    } | null>(null);
+
+    useEffect(() => {
+        fetch('/api/module-cessions/stats/guide', {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        })
+            .then(r => r.json())
+            .then(setGuideStats)
+            .catch(() => {});
+    }, []);
 
     return (
         <AppSidebarLayout>
@@ -78,6 +96,151 @@ export default function ModuleCessionsGuide() {
                 {/* ============================================================ */}
                 {activeTab === 'fonctionnement' && (
                     <div className="space-y-6">
+
+                        {/* BLOC 1 — Hero section */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <FileSearch className="h-5 w-5 text-primary" />
+                                    Comment fonctionne la détection de cessions ?
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                                <p className="text-sm leading-relaxed">
+                                    Cette plateforme surveille automatiquement le{' '}
+                                    <strong>BODACC</strong> (Bulletin Officiel des Annonces Civiles
+                                    et Commerciales), la source officielle française où toutes les
+                                    cessions de fonds de commerce doivent légalement être publiées.
+                                </p>
+                                <p className="text-sm leading-relaxed text-muted-foreground">
+                                    Chaque jour, les nouvelles annonces sont scannées, analysées et
+                                    enrichies avec des données complémentaires (SIRENE, INPI) pour
+                                    construire une base de données des opportunités de cession en
+                                    France.
+                                </p>
+                            </CardContent>
+                        </Card>
+
+                        {/* BLOC 2 — D'où viennent les données ? */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Database className="h-5 w-5 text-primary" />
+                                    D&rsquo;où viennent les données ?
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="grid gap-4 md:grid-cols-3">
+
+                                    {/* BODACC */}
+                                    <div className="rounded-lg border p-4 space-y-3">
+                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-2">
+                                                <div className="rounded bg-blue-100 p-1.5">
+                                                    <FileSearch className="h-4 w-4 text-blue-600" />
+                                                </div>
+                                                <p className="font-semibold text-sm">BODACC</p>
+                                            </div>
+                                            <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 text-xs shrink-0">
+                                                Données officielles
+                                            </Badge>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Le Journal Officiel des entreprises. Toute cession de
+                                            fonds de commerce doit y être publiée légalement sous
+                                            15 jours.
+                                        </p>
+                                        <div className="text-xs space-y-1">
+                                            <p className="font-medium">Ce qu&rsquo;on extrait :</p>
+                                            <ul className="text-muted-foreground space-y-0.5">
+                                                <li>• Nom vendeur, activité, localisation</li>
+                                                <li>• Date, acheteur potentiel</li>
+                                            </ul>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 rounded bg-green-50 border border-green-200 px-2 py-1">
+                                            <CheckCircle2 className="h-3 w-3 text-green-600 shrink-0" />
+                                            <span className="text-xs text-green-800">100% — source légale obligatoire</span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground italic border-t pt-2">
+                                            ⚠ Couvre ~10-15% du marché total (les cessions
+                                            off-market ne sont pas publiées).
+                                        </p>
+                                    </div>
+
+                                    {/* SIRENE */}
+                                    <div className="rounded-lg border p-4 space-y-3">
+                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-2">
+                                                <div className="rounded bg-purple-100 p-1.5">
+                                                    <Database className="h-4 w-4 text-purple-600" />
+                                                </div>
+                                                <p className="font-semibold text-sm">SIRENE</p>
+                                            </div>
+                                            <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 text-xs shrink-0">
+                                                INSEE — Enrichissement
+                                            </Badge>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Le registre national des entreprises tenu par l&rsquo;INSEE.
+                                        </p>
+                                        <div className="text-xs space-y-1">
+                                            <p className="font-medium">Ce qu&rsquo;on extrait :</p>
+                                            <ul className="text-muted-foreground space-y-0.5">
+                                                <li>• Secteur d&rsquo;activité (NAF), effectif</li>
+                                                <li>• Date de création, forme juridique</li>
+                                            </ul>
+                                        </div>
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center gap-1.5 rounded bg-green-50 border border-green-200 px-2 py-1">
+                                                <CheckCircle2 className="h-3 w-3 text-green-600 shrink-0" />
+                                                <span className="text-xs text-green-800">99.8% sur la base totale (toutes annonces)</span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 rounded bg-yellow-50 border border-yellow-200 px-2 py-1">
+                                                <Zap className="h-3 w-3 text-yellow-600 shrink-0" />
+                                                <span className="text-xs text-yellow-800">~60% sur cessions de fonds uniquement</span>
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground italic border-t pt-2">
+                                            Les cessions sans SIREN (actes notariaux) ne peuvent pas être enrichies.
+                                        </p>
+                                    </div>
+
+                                    {/* INPI RNE */}
+                                    <div className="rounded-lg border p-4 space-y-3">
+                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-2">
+                                                <div className="rounded bg-gray-100 p-1.5">
+                                                    <ShieldCheck className="h-4 w-4 text-gray-600" />
+                                                </div>
+                                                <p className="font-semibold text-sm">INPI RNE</p>
+                                            </div>
+                                            <Badge className="bg-gray-100 text-gray-700 hover:bg-gray-100 text-xs shrink-0">
+                                                En cours d&rsquo;intégration
+                                            </Badge>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Le Registre National des Entreprises de l&rsquo;INPI.
+                                        </p>
+                                        <div className="text-xs space-y-1">
+                                            <p className="font-medium">Ce qu&rsquo;on extrait :</p>
+                                            <ul className="text-muted-foreground space-y-0.5">
+                                                <li>• Capital social, nom du dirigeant</li>
+                                                <li>• Forme juridique précise</li>
+                                            </ul>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 rounded bg-gray-50 border border-gray-200 px-2 py-1">
+                                            <RefreshCw className="h-3 w-3 text-gray-400 shrink-0" />
+                                            <span className="text-xs text-gray-600">En cours d&rsquo;intégration</span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground italic border-t pt-2">
+                                            Bilans financiers non accessibles avec notre niveau
+                                            d&rsquo;accès actuel.
+                                        </p>
+                                    </div>
+
+                                </div>
+                            </CardContent>
+                        </Card>
 
                         {/* Vue d'ensemble */}
                         <Card>
@@ -506,6 +669,193 @@ export default function ModuleCessionsGuide() {
                                 </Accordion>
                             </CardContent>
                         </Card>
+
+                        {/* BLOC 3 — Comment lire les données ? */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <HelpCircle className="h-5 w-5 text-primary" />
+                                    Comment lire les données ?
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <Accordion type="single" collapsible className="w-full">
+                                    <AccordionItem value="lire-q1">
+                                        <AccordionTrigger className="text-sm">
+                                            Que représente le nombre total de cessions affiché ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground">
+                                            C&rsquo;est le nombre d&rsquo;annonces de cession de fonds publiées
+                                            au BODACC (hors rectificatifs et annulations). Chaque annonce
+                                            correspond à une entreprise qui a officiellement vendu son fonds
+                                            de commerce.
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="lire-q2">
+                                        <AccordionTrigger className="text-sm">
+                                            Pourquoi beaucoup d&rsquo;entreprises apparaissent &ldquo;Non classé&rdquo; dans les secteurs ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>Le taux d&rsquo;enrichissement SIRENE dépend du périmètre mesuré :</p>
+                                            <ul className="list-disc pl-4 space-y-1">
+                                                <li><strong>99.8%</strong> sur la base totale (toutes les annonces BODACC indexées)</li>
+                                                <li><strong>~60%</strong> sur les cessions de fonds uniquement — car une part importante de ces annonces est publiée sans SIREN par les notaires (non obligatoire légalement)</li>
+                                            </ul>
+                                            <p>
+                                                Le &ldquo;Non classé&rdquo; dans les secteurs vient surtout de ces annonces sans SIREN,
+                                                pour lesquelles il est impossible de récupérer le code NAF via SIRENE.
+                                                Voir la question suivante pour les causes détaillées.
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="lire-q2b">
+                                        <AccordionTrigger className="text-sm">
+                                            Pourquoi 40% des cessions n&rsquo;ont pas de secteur identifié ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>Trois causes se combinent :</p>
+                                            <ol className="list-decimal pl-4 space-y-2">
+                                                <li>
+                                                    <strong>Le BODACC ne contient pas toujours le SIREN.</strong> Les notaires
+                                                    ne sont pas légalement obligés de le mentionner. Sans SIREN, impossible
+                                                    de croiser avec SIRENE pour obtenir le code NAF (secteur d&rsquo;activité).
+                                                </li>
+                                                <li>
+                                                    <strong>L&rsquo;entreprise est déjà radiée au moment de la publication.</strong> La
+                                                    cession a eu lieu, mais l&rsquo;entreprise n&rsquo;existe plus dans le registre
+                                                    actif — pas de NAF récupérable.
+                                                </li>
+                                                <li>
+                                                    <strong>Des codes NAF trop génériques.</strong> Certains codes (ex&nbsp;:
+                                                    9609Z &ldquo;Autres services&rdquo;, 7490Z &ldquo;Activités spécialisées
+                                                    diverses&rdquo;) ne correspondent à aucun secteur précis dans notre
+                                                    classification.
+                                                </li>
+                                            </ol>
+                                            <p className="text-xs border-t pt-2 text-muted-foreground/80 italic">
+                                                Ce n&rsquo;est pas un bug — c&rsquo;est une limite structurelle de la source BODACC.
+                                                Descendre sous 20% de non-classé est l&rsquo;objectif réaliste à terme,
+                                                notamment via la recherche par dénomination quand le SIREN est absent.
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="lire-q3">
+                                        <AccordionTrigger className="text-sm">
+                                            Pourquoi les données de novembre-décembre semblent plus faibles ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>
+                                                C&rsquo;est un <strong>artefact de publication</strong>, pas une réalité du marché.
+                                                Le BODACC publie les actes avec un délai légal de 2 à 4 semaines. Concrètement :
+                                            </p>
+                                            <ul className="list-disc pl-4 space-y-1">
+                                                <li>Les cessions signées en <strong>novembre</strong> apparaissent en décembre/janvier</li>
+                                                <li>Les cessions de <strong>décembre</strong> apparaîtront en janvier/février de l&rsquo;année suivante</li>
+                                            </ul>
+                                            <p>
+                                                Les données de décembre sont donc <strong>structurellement incomplètes</strong> —
+                                                elles ne reflètent que les actes signés très tôt dans le mois.
+                                                Une chute de -90% en décembre est normale et attendue, pas un problème technique.
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="lire-q4">
+                                        <AccordionTrigger className="text-sm">
+                                            Est-ce que cette plateforme couvre tout le marché des cessions ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground">
+                                            Non — et c&rsquo;est important de le savoir. Le BODACC ne couvre
+                                            que les cessions publiées officiellement, soit environ{' '}
+                                            <strong>10 à 15% du marché total</strong>. 70 à 80% des
+                                            transactions TPE/PME se font &ldquo;off-market&rdquo; via des
+                                            réseaux d&rsquo;intermédiaires (experts-comptables, notaires,
+                                            agents). La plateforme enrichit progressivement sa couverture
+                                            avec d&rsquo;autres signaux (RCS DataInfogreffe, etc.).
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="lire-q5">
+                                        <AccordionTrigger className="text-sm">
+                                            Que signifie le score M&amp;A ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground">
+                                            Un score de 0 à 100 calculé automatiquement combinant
+                                            plusieurs signaux : ancienneté de l&rsquo;entreprise, âge du
+                                            dirigeant, secteur d&rsquo;activité, santé financière estimée
+                                            et correspondance avec les critères acheteurs. Un score{' '}
+                                            <strong>≥ 75</strong> indique une opportunité prioritaire
+                                            à investiguer.
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                </Accordion>
+                            </CardContent>
+                        </Card>
+
+                        {/* BLOC 4 — Limites et transparence */}
+                        <Card className="border-yellow-200">
+                            <CardHeader className="bg-yellow-50/50 rounded-t-lg">
+                                <CardTitle className="flex items-center gap-2 text-yellow-900">
+                                    <AlertTriangle className="h-5 w-5 text-yellow-600" />
+                                    Ce que cette plateforme ne fait pas (encore)
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="bg-yellow-50/30 pt-4 space-y-2">
+                                {[
+                                    "Elle ne remplace pas une analyse de terrain. Les données sont des signaux, pas des certitudes. Chaque opportunité doit être vérifiée directement.",
+                                    "Elle ne couvre pas les cessions off-market (réseaux professionnels, mandats confidentiels).",
+                                    "Les données financières (CA, résultat) ne sont pas encore disponibles automatiquement pour toutes les entreprises.",
+                                    "Les données BODACC ont un délai de publication de 2 à 4 semaines.",
+                                ].map((item, i) => (
+                                    <div key={i} className="flex items-start gap-2 text-sm text-yellow-900">
+                                        <ArrowRight className="h-4 w-4 text-yellow-600 shrink-0 mt-0.5" />
+                                        <span>{item}</span>
+                                    </div>
+                                ))}
+                            </CardContent>
+                        </Card>
+
+                        {/* BLOC 5 — Stats dynamiques (footer) */}
+                        {guideStats && (
+                            <div className="rounded-lg border bg-muted/30 p-4">
+                                <div className="flex items-center gap-2 mb-3">
+                                    <RefreshCw className="h-4 w-4 text-muted-foreground" />
+                                    <span className="text-sm font-medium text-muted-foreground">
+                                        État de la base de données
+                                    </span>
+                                </div>
+                                <div className="grid gap-4 sm:grid-cols-3 text-sm">
+                                    <div>
+                                        <p className="text-xs text-muted-foreground mb-1">
+                                            Dernière synchronisation BODACC
+                                        </p>
+                                        <p className="font-medium">
+                                            {guideStats.derniere_synchro
+                                                ? new Date(guideStats.derniere_synchro + 'T00:00:00')
+                                                      .toLocaleDateString('fr-FR', {
+                                                          day: '2-digit',
+                                                          month: 'long',
+                                                          year: 'numeric',
+                                                      })
+                                                : '—'}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-muted-foreground mb-1">
+                                            Enrichissement SIRENE
+                                        </p>
+                                        <p className="font-medium">{guideStats.enriched_sirene_pct}%</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-muted-foreground mb-1">
+                                            Cessions 2025 détectées
+                                        </p>
+                                        <p className="font-medium">
+                                            {guideStats.nb_cessions_2025.toLocaleString('fr-FR')}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                     </div>
                 )}
 

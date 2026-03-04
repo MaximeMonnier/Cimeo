@@ -89,6 +89,26 @@ class StatsController extends Controller
     }
 
     /**
+     * Stats synthétiques pour la page Guide (footer dynamique).
+     *
+     * GET /api/module-cessions/stats/guide
+     */
+    public function guide(): JsonResponse
+    {
+        $total    = BodaccScan2025::count();
+        $cessions = BodaccScan2025::where('type_annonce', 'cession_fonds')->count();
+        $enriched = BodaccScan2025::whereNotNull('enriched_at')->count();
+        $lastDate = BodaccScan2025::max('date_publication');
+
+        return response()->json([
+            'total_cessions'      => $cessions,
+            'enriched_sirene_pct' => $total > 0 ? round($enriched / $total * 100, 1) : 0,
+            'derniere_synchro'    => $lastDate ? (string) $lastDate : null,
+            'nb_cessions_2025'    => $cessions,
+        ]);
+    }
+
+    /**
      * État des jobs de scan BODACC pour l'année 2025.
      * Utilisé pour la barre de progression + auto-refresh.
      *
