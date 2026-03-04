@@ -20,7 +20,6 @@ import {
     BookOpen,
     Building2,
     FileSearch,
-    GitCompareArrows,
     Home,
     Scale,
     Upload,
@@ -60,8 +59,8 @@ const cessionItems: MenuItem[] = [
         icon: Building2,
     },
     {
-        title: 'Réconciliation Altares',
-        url: route('module-cessions.reconciliation'),
+        title: 'Comparaison Altares',
+        url: route('module-cessions.comparaison'),
         icon: Scale,
     },
     {
@@ -73,11 +72,6 @@ const cessionItems: MenuItem[] = [
         title: 'Import CSV RCS',
         url: route('module-cessions.import'),
         icon: Upload,
-    },
-    {
-        title: 'Comparaison N-1',
-        url: route('module-cessions.comparaison-annuelle'),
-        icon: GitCompareArrows,
     },
     {
         title: 'Guide Cessions',

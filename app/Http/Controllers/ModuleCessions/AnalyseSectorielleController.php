@@ -69,7 +69,7 @@ class AnalyseSectorielleController extends Controller
             ->map(fn ($g) => $g->first()->dept);
 
         // ── Variation mensuelle (2 derniers mois avec données) ────────────
-        $lastMonths = DB::table('bodacc_scan_2025')
+        $lastMonths = DB::table('bodacc_scan')->where('scan_year', 2025)
             ->where('type_annonce', 'cession_fonds')
             ->whereNotNull('date_publication')
             ->selectRaw('YEAR(date_publication) AS annee, MONTH(date_publication) AS mois')
