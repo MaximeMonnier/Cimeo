@@ -20,7 +20,8 @@ use Illuminate\Console\Command;
 class EnrichBodaccSireneCommand extends Command
 {
     protected $signature = 'bodacc:enrich-sirene
-                            {--limit=       : Nombre maximum de SIREN à enrichir}
+                            {--offset=0     : Point de départ dans la liste des SIREN non enrichis}
+                            {--limit=       : Nombre maximum de SIREN à enrichir (défaut : tous)}
                             {--delay=200    : Délai entre chaque appel INSEE en millisecondes}
                             {--siren=       : SIREN spécifique à enrichir}';
 
@@ -28,8 +29,9 @@ class EnrichBodaccSireneCommand extends Command
 
     public function handle(BodaccScanService $service): int
     {
-        $delay = max(100, (int) $this->option('delay'));
-        $siren = $this->option('siren');
+        $delay  = max(100, (int) $this->option('delay'));
+        $offset = max(0, (int) $this->option('offset'));
+        $siren  = $this->option('siren');
 
         if ($siren) {
             $this->info("Enrichissement du SIREN : {$siren}");
@@ -44,19 +46,19 @@ class EnrichBodaccSireneCommand extends Command
             ->distinct()
             ->orderBy('siren');
 
-        $total = $query->count();
+        $available = $query->count();
 
-        if ($limit = $this->option('limit')) {
-            $total = min($total, (int) $limit);
-            $query->limit((int) $limit);
-        }
+        $limit = $this->option('limit') !== null ? (int) $this->option('limit') : $available;
+        $total = min($limit, max(0, $available - $offset));
+
+        $query->skip($offset)->take($limit);
 
         if ($total === 0) {
             $this->info('✅ Tous les enregistrements sont déjà enrichis.');
             return self::SUCCESS;
         }
 
-        $this->info("📊 {$total} SIREN à enrichir (délai : {$delay}ms entre chaque appel)");
+        $this->info("📊 {$total} SIREN à enrichir — offset {$offset}, délai {$delay}ms (total non enrichis : {$available})");
         $this->newLine();
 
         $bar = $this->output->createProgressBar($total);
