@@ -42,3 +42,4 @@ require __DIR__ . '/insee.php';
 require __DIR__ . '/bodacc.php';
 // require __DIR__ . '/inpi.php';
 require __DIR__ . '/company.php';
+require __DIR__ . '/module_cessions.php';

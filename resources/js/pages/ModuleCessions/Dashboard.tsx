@@ -1,0 +1,567 @@
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatsCard } from '@/components/common/StatsCard';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import {
+    AlertCircle,
+    ArrowUpRight,
+    CheckCircle2,
+    Clock,
+    Database,
+    FileSearch,
+    RefreshCw,
+    Server,
+    ShieldCheck,
+    TrendingDown,
+    Users,
+    Wifi,
+    WifiOff,
+    XCircle,
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+    Bar,
+    BarChart,
+    CartesianGrid,
+    Legend,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
+
+// =============================================================================
+// Types
+// =============================================================================
+
+interface ScanJob {
+    id: number;
+    scan_year: number;
+    type_annonce: 'bodacc_a' | 'bodacc_b_modif' | 'bodacc_b_rad';
+    status: 'pending' | 'running' | 'done' | 'failed';
+    last_page_processed: number;
+    total_pages: number | null;
+    total_records_found: number | null;
+    started_at: string | null;
+    completed_at: string | null;
+    error_message: string | null;
+    updated_at: string;
+}
+
+interface CessionsStats {
+    total_detected: number;
+    bodacc_total: number;
+    cessions_fonds: number;
+    modifications: number;
+    radiations: number;
+    rcs_changes: number;
+    enriched_sirene: number;
+    enriched_pct: number;
+}
+
+interface MonthlyData {
+    month: string;
+    cessions_fonds: number;
+    modifications: number;
+    radiations: number;
+}
+
+// =============================================================================
+// Composant 1 — Barre de progression du scan BODACC
+// =============================================================================
+
+const SCAN_TYPE_LABELS: Record<string, string> = {
+    bodacc_a:       'BODACC A — Cessions / Ventes de fonds',
+    bodacc_b_modif: 'BODACC B — Modifications de dirigeants',
+    bodacc_b_rad:   'BODACC B — Radiations / Dissolutions',
+};
+
+function ScanStatusBadge({ status }: { status: ScanJob['status'] }) {
+    const configs = {
+        pending: { label: 'En attente', className: 'bg-gray-100 text-gray-600 border-gray-200' },
+        running: { label: 'En cours',   className: 'bg-blue-100 text-blue-700 border-blue-200 animate-pulse' },
+        done:    { label: 'Terminé',    className: 'bg-green-100 text-green-700 border-green-200' },
+        failed:  { label: 'Échoué',     className: 'bg-red-100 text-red-700 border-red-200' },
+    };
+    const cfg = configs[status] ?? configs.pending;
+    return (
+        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${cfg.className}`}>
+            {cfg.label}
+        </span>
+    );
+}
+
+function ScanProgressCard({
+    jobs,
+    isRefreshing,
+    onRefresh,
+    lastRefreshed,
+}: {
+    jobs: ScanJob[];
+    isRefreshing: boolean;
+    onRefresh: () => void;
+    lastRefreshed: Date;
+}) {
+    const hasRunning = jobs.some(j => j.status === 'running');
+
+    const totalPages     = jobs.reduce((s, j) => s + (j.total_pages ?? 0), 0);
+    const processedPages = jobs.reduce((s, j) => s + j.last_page_processed, 0);
+    const overallPct     = totalPages > 0 ? Math.min(100, Math.round(processedPages / totalPages * 100)) : 0;
+    const totalRecords   = jobs.reduce((s, j) => s + (j.total_records_found ?? 0), 0);
+
+    const allDone    = jobs.length > 0 && jobs.every(j => j.status === 'done');
+    const hasFailed  = jobs.some(j => j.status === 'failed');
+
+    return (
+        <Card>
+            <CardHeader className="border-b pb-4">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                    <CardTitle className="flex items-center gap-2">
+                        <FileSearch className="h-5 w-5 text-primary" />
+                        Progression du scan BODACC 2025
+                    </CardTitle>
+                    <div className="flex items-center gap-3">
+                        {hasRunning && (
+                            <span className="flex items-center gap-1 text-xs text-blue-600">
+                                <Clock className="h-3 w-3" />
+                                Auto-refresh 30s
+                            </span>
+                        )}
+                        <span className="text-xs text-muted-foreground">
+                            Mis à jour {lastRefreshed.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </span>
+                        <button
+                            onClick={onRefresh}
+                            disabled={isRefreshing}
+                            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors"
+                        >
+                            <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
+                            Rafraîchir
+                        </button>
+                    </div>
+                </div>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-5">
+                {/* Progression globale */}
+                <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-sm font-medium">Progression globale</span>
+                        <span className="text-sm font-semibold tabular-nums">
+                            {overallPct}%
+                            {totalRecords > 0 && (
+                                <span className="ml-2 text-muted-foreground font-normal">
+                                    ({totalRecords.toLocaleString('fr-FR')} annonces)
+                                </span>
+                            )}
+                        </span>
+                    </div>
+                    <div className="h-3 rounded-full bg-muted overflow-hidden">
+                        <div
+                            className={`h-full rounded-full transition-all duration-700 ${
+                                allDone  ? 'bg-green-500' :
+                                hasFailed ? 'bg-red-400' :
+                                hasRunning ? 'bg-blue-500' : 'bg-primary'
+                            }`}
+                            style={{ width: `${overallPct}%` }}
+                        />
+                    </div>
+                </div>
+
+                {/* Séparation */}
+                <div className="border-t" />
+
+                {/* Par type */}
+                {jobs.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-6 text-center text-muted-foreground">
+                        <Database className="h-10 w-10 mb-2 opacity-30" />
+                        <p className="text-sm">Aucun scan lancé pour 2025.</p>
+                        <p className="text-xs mt-1">
+                            Exécutez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan bodacc:scan-year 2025</code>
+                        </p>
+                    </div>
+                ) : (
+                    <div className="space-y-4">
+                        {jobs.map(job => {
+                            const pct = job.total_pages && job.total_pages > 0
+                                ? Math.min(100, Math.round(job.last_page_processed / job.total_pages * 100))
+                                : (job.status === 'done' ? 100 : 0);
+
+                            return (
+                                <div key={job.id}>
+                                    <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm text-muted-foreground">
+                                                {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
+                                            </span>
+                                            <ScanStatusBadge status={job.status} />
+                                        </div>
+                                        <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                                            {job.total_pages != null && (
+                                                <span>
+                                                    p.{job.last_page_processed}/{job.total_pages}
+                                                </span>
+                                            )}
+                                            {job.total_records_found != null && (
+                                                <span>{job.total_records_found.toLocaleString('fr-FR')} annonces</span>
+                                            )}
+                                            <span>{pct}%</span>
+                                        </div>
+                                    </div>
+                                    <div className="h-2 rounded-full bg-muted overflow-hidden">
+                                        <div
+                                            className={`h-full rounded-full transition-all duration-500 ${
+                                                job.status === 'done'    ? 'bg-green-500' :
+                                                job.status === 'failed'  ? 'bg-red-400' :
+                                                job.status === 'running' ? 'bg-blue-500' : 'bg-muted-foreground/30'
+                                            }`}
+                                            style={{ width: `${pct}%` }}
+                                        />
+                                    </div>
+                                    {job.status === 'failed' && job.error_message && (
+                                        <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
+                                            <XCircle className="h-3 w-3 shrink-0" />
+                                            {job.error_message}
+                                        </p>
+                                    )}
+                                    {job.completed_at && (
+                                        <p className="mt-0.5 text-xs text-muted-foreground">
+                                            Terminé le {new Date(job.completed_at).toLocaleString('fr-FR')}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
+// =============================================================================
+// Composant 2 — Cartes couverture sources
+// =============================================================================
+
+function SourceCoverageCards({ stats }: { stats: CessionsStats }) {
+    return (
+        <div className="grid gap-4 md:grid-cols-3">
+            {/* BODACC */}
+            <Card>
+                <CardContent className="pt-5">
+                    <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <div className="rounded-full bg-green-100 p-2">
+                                <Wifi className="h-4 w-4 text-green-600" />
+                            </div>
+                            <div>
+                                <p className="font-semibold text-sm">BODACC</p>
+                                <p className="text-xs text-muted-foreground">API DILA (officielle)</p>
+                            </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Connecté
+                        </span>
+                    </div>
+                    <p className="text-2xl font-bold tabular-nums">
+                        {stats.bodacc_total.toLocaleString('fr-FR')}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">annonces indexées</p>
+                    <div className="mt-3 flex flex-wrap gap-1">
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Cessions</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Modifications</span>
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Radiations</span>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* DataInfogreffe / RCS */}
+            <Card>
+                <CardContent className="pt-5">
+                    <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <div className="rounded-full bg-orange-100 p-2">
+                                <Server className="h-4 w-4 text-orange-600" />
+                            </div>
+                            <div>
+                                <p className="font-semibold text-sm">DataInfogreffe</p>
+                                <p className="text-xs text-muted-foreground">Import CSV manuel</p>
+                            </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">
+                            <AlertCircle className="h-3 w-3" />
+                            Manuel
+                        </span>
+                    </div>
+                    <p className="text-2xl font-bold tabular-nums">
+                        {stats.rcs_changes.toLocaleString('fr-FR')}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">changements RCS importés</p>
+                    <div className="mt-3">
+                        <a
+                            href="/module-cessions/import"
+                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                        >
+                            Importer un nouveau fichier CSV
+                            <ArrowUpRight className="h-3 w-3" />
+                        </a>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* SIRENE / INSEE */}
+            <Card>
+                <CardContent className="pt-5">
+                    <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <div className="rounded-full bg-green-100 p-2">
+                                <ShieldCheck className="h-4 w-4 text-green-600" />
+                            </div>
+                            <div>
+                                <p className="font-semibold text-sm">SIRENE</p>
+                                <p className="text-xs text-muted-foreground">API INSEE</p>
+                            </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Connecté
+                        </span>
+                    </div>
+                    <p className="text-2xl font-bold tabular-nums">
+                        {stats.enriched_sirene.toLocaleString('fr-FR')}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                        annonces enrichies ({stats.enriched_pct}%)
+                    </p>
+                    <div className="mt-3">
+                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                            <div
+                                className="h-full bg-green-500 rounded-full transition-all duration-700"
+                                style={{ width: `${stats.enriched_pct}%` }}
+                            />
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+// =============================================================================
+// Composant 4 — Graphique mensuel 2025 (BarChart groupé recharts)
+// =============================================================================
+
+function MonthlyBarChart({ data }: { data: MonthlyData[] }) {
+    const tooltipStyle = {
+        backgroundColor: 'hsl(var(--card))',
+        border: '1px solid hsl(var(--border))',
+        borderRadius: '6px',
+        fontSize: '12px',
+    };
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <TrendingDown className="h-5 w-5" />
+                    Répartition mensuelle 2025
+                </CardTitle>
+                <p className="text-sm text-muted-foreground">
+                    Annonces BODACC par type sur les 12 mois de 2025
+                </p>
+            </CardHeader>
+            <CardContent>
+                <ResponsiveContainer width="100%" height={320}>
+                    <BarChart
+                        data={data}
+                        margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
+                        barCategoryGap="25%"
+                        barGap={2}
+                    >
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis
+                            dataKey="month"
+                            style={{ fontSize: '12px' }}
+                            tickLine={false}
+                            axisLine={false}
+                        />
+                        <YAxis
+                            style={{ fontSize: '12px' }}
+                            tickLine={false}
+                            axisLine={false}
+                            allowDecimals={false}
+                        />
+                        <Tooltip
+                            contentStyle={tooltipStyle}
+                            formatter={(value: number, name: string) => {
+                                const labels: Record<string, string> = {
+                                    cessions_fonds: 'Cessions',
+                                    modifications:  'Modifications',
+                                    radiations:     'Radiations',
+                                };
+                                return [value.toLocaleString('fr-FR'), labels[name] ?? name];
+                            }}
+                        />
+                        <Legend
+                            formatter={(value) => {
+                                const labels: Record<string, string> = {
+                                    cessions_fonds: 'Cessions de fonds',
+                                    modifications:  'Modifications',
+                                    radiations:     'Radiations',
+                                };
+                                return labels[value] ?? value;
+                            }}
+                        />
+                        <Bar dataKey="cessions_fonds" name="cessions_fonds" fill="hsl(221 83% 53%)"  radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="modifications"  name="modifications"  fill="hsl(48 96% 53%)"   radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="radiations"     name="radiations"     fill="hsl(0 84% 60%)"    radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                </ResponsiveContainer>
+            </CardContent>
+        </Card>
+    );
+}
+
+// =============================================================================
+// Page principale
+// =============================================================================
+
+export default function ModuleCessionsDashboard() {
+    const [scanJobs,     setScanJobs]     = useState<ScanJob[]>([]);
+    const [stats,        setStats]        = useState<CessionsStats | null>(null);
+    const [monthlyData,  setMonthlyData]  = useState<MonthlyData[]>([]);
+    const [loading,      setLoading]      = useState(true);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [lastRefreshed,setLastRefreshed]= useState(new Date());
+
+    const fetchAll = useCallback(async (silent = false) => {
+        if (!silent) setIsRefreshing(true);
+        try {
+            const [jobsRes, statsRes, monthlyRes] = await Promise.all([
+                fetch('/api/module-cessions/scan-jobs'),
+                fetch('/api/module-cessions/stats'),
+                fetch('/api/module-cessions/stats/monthly'),
+            ]);
+
+            if (jobsRes.ok)     setScanJobs(await jobsRes.json());
+            if (statsRes.ok)    setStats(await statsRes.json());
+            if (monthlyRes.ok)  setMonthlyData(await monthlyRes.json());
+
+            setLastRefreshed(new Date());
+        } catch (err) {
+            console.error('Erreur chargement module cessions:', err);
+        } finally {
+            setLoading(false);
+            setIsRefreshing(false);
+        }
+    }, []);
+
+    // Chargement initial
+    useEffect(() => {
+        fetchAll();
+    }, [fetchAll]);
+
+    // Auto-refresh 30s si un job est running
+    useEffect(() => {
+        const hasRunning = scanJobs.some(j => j.status === 'running');
+        if (!hasRunning) return;
+
+        const timer = setInterval(() => fetchAll(true), 30_000);
+        return () => clearInterval(timer);
+    }, [scanJobs, fetchAll]);
+
+    if (loading) {
+        return (
+            <AppSidebarLayout>
+                <div className="flex h-96 items-center justify-center">
+                    <div className="text-center">
+                        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
+                        <p className="text-muted-foreground">Chargement du module...</p>
+                    </div>
+                </div>
+            </AppSidebarLayout>
+        );
+    }
+
+    return (
+        <AppSidebarLayout>
+            <div className="space-y-6">
+                {/* En-tête */}
+                <div>
+                    <h1 className="text-3xl font-bold mb-1">Détection Cessions 2025</h1>
+                    <p className="text-muted-foreground">
+                        Scan BODACC A (cessions de fonds) et BODACC B (modifications, radiations) — import RCS DataInfogreffe
+                    </p>
+                </div>
+
+                {/* Composant 1 — Progression scan */}
+                <ScanProgressCard
+                    jobs={scanJobs}
+                    isRefreshing={isRefreshing}
+                    onRefresh={() => fetchAll()}
+                    lastRefreshed={lastRefreshed}
+                />
+
+                {/* Composant 2 — Couverture sources */}
+                {stats && <SourceCoverageCards stats={stats} />}
+
+                {/* Composant 3 — KPIs */}
+                {stats && (
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                        <StatsCard
+                            title="Total détectées"
+                            value={stats.total_detected.toLocaleString('fr-FR')}
+                            icon={Database}
+                            variant="default"
+                        />
+                        <StatsCard
+                            title="Cessions de fonds"
+                            value={stats.cessions_fonds.toLocaleString('fr-FR')}
+                            icon={TrendingDown}
+                            variant="info"
+                        />
+                        <StatsCard
+                            title="Modifications dirigeants"
+                            value={stats.modifications.toLocaleString('fr-FR')}
+                            icon={Users}
+                            variant="warning"
+                        />
+                        <StatsCard
+                            title="Radiations"
+                            value={stats.radiations.toLocaleString('fr-FR')}
+                            icon={XCircle}
+                            variant="destructive"
+                        />
+                        <StatsCard
+                            title="Changements RCS"
+                            value={stats.rcs_changes.toLocaleString('fr-FR')}
+                            icon={Server}
+                            variant="default"
+                        />
+                        <StatsCard
+                            title="Enrichis SIRENE"
+                            value={stats.enriched_sirene.toLocaleString('fr-FR')}
+                            icon={ShieldCheck}
+                            variant="success"
+                        />
+                        <StatsCard
+                            title="Taux enrichissement"
+                            value={`${stats.enriched_pct}%`}
+                            icon={CheckCircle2}
+                            variant="success"
+                        />
+                        <StatsCard
+                            title="Non enrichis"
+                            value={(stats.bodacc_total - stats.enriched_sirene).toLocaleString('fr-FR')}
+                            icon={AlertCircle}
+                            variant="warning"
+                        />
+                    </div>
+                )}
+
+                {/* Composant 4 — Graphique mensuel */}
+                <MonthlyBarChart data={monthlyData} />
+            </div>
+        </AppSidebarLayout>
+    );
+}

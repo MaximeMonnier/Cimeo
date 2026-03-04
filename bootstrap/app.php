@@ -58,6 +58,14 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping()
             ->onOneServer()
             ->runInBackground();
+
+        // Enrichissement SIRENE des scans BODACC 2025 - chaque nuit à 2h (500 SIREN/batch)
+        $schedule->command('bodacc:enrich-sirene --limit=500')
+            ->dailyAt('02:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onOneServer()
+            ->runInBackground();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
