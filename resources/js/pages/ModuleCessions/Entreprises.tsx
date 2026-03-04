@@ -1,0 +1,755 @@
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+    Pagination,
+    PaginationContent,
+    PaginationEllipsis,
+    PaginationItem,
+    PaginationLink,
+    PaginationNext,
+    PaginationPrevious,
+} from '@/components/ui/pagination';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import {
+    ArrowDownUp,
+    ArrowUpDown,
+    Building2,
+    ChevronDown,
+    ChevronUp,
+    Download,
+    Filter,
+    Loader2,
+    Search,
+    X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface EntrepriseRow {
+    siren: string;
+    raison_sociale: string | null;
+    type_signal: string;
+    sous_type: string | null;
+    date_signal: string | null;
+    code_naf: string | null;
+    tranche_effectif: string | null;
+    code_postal: string | null;
+    forme_juridique: string | null;
+    is_enriched: 0 | 1;
+    source: 'BODACC' | 'DataInfogreffe';
+}
+
+interface PaginationMeta {
+    total: number;
+    per_page: number;
+    current_page: number;
+    last_page: number;
+}
+
+interface Filters {
+    search: string;
+    type_annonce: string[];
+    sous_type: string[];
+    date_min: string;
+    date_max: string;
+    code_postal: string;
+    code_naf: string;
+    tranche_effectif: string;
+    enriched: 'all' | 'yes' | 'no';
+    sort_by: string;
+    sort_dir: 'asc' | 'desc';
+    per_page: number;
+}
+
+// ─── Constantes ───────────────────────────────────────────────────────────────
+
+const TYPE_OPTIONS = [
+    { value: 'cession_fonds', label: 'Cession de fonds' },
+    { value: 'modification',  label: 'Modification' },
+    { value: 'radiation',     label: 'Radiation' },
+    { value: 'rcs',           label: 'Changement RCS' },
+];
+
+const SOUS_TYPES_BY_TYPE: Record<string, { value: string; label: string }[]> = {
+    cession_fonds: [
+        { value: 'vente',            label: 'Vente' },
+        { value: 'apport',           label: 'Apport' },
+        { value: 'location_gerance', label: 'Location gérance' },
+    ],
+    modification: [
+        { value: 'dirigeant', label: 'Dirigeant' },
+        { value: 'capital',   label: 'Capital' },
+        { value: 'activite',  label: 'Activité' },
+        { value: 'siege',     label: 'Siège' },
+        { value: 'statuts',   label: 'Statuts' },
+    ],
+    radiation: [
+        { value: 'dissolution',       label: 'Dissolution' },
+        { value: 'radiation',         label: 'Radiation' },
+        { value: 'cessation_activite', label: 'Cessation activité' },
+    ],
+};
+
+const EFFECTIF_OPTIONS = [
+    { value: 'NN', label: '0 salarié' },
+    { value: '01', label: '1-2 salariés' },
+    { value: '02', label: '3-5 salariés' },
+    { value: '03', label: '6-9 salariés' },
+    { value: '11', label: '10-19 salariés' },
+    { value: '12', label: '20-49 salariés' },
+    { value: '21', label: '50-99 salariés' },
+    { value: '22', label: '100-199 salariés' },
+    { value: '31', label: '200-249 salariés' },
+    { value: '32', label: '250-499 salariés' },
+];
+
+const DEFAULT_FILTERS: Filters = {
+    search: '',
+    type_annonce: [],
+    sous_type: [],
+    date_min: '',
+    date_max: '',
+    code_postal: '',
+    code_naf: '',
+    tranche_effectif: '',
+    enriched: 'all',
+    sort_by: 'date_signal',
+    sort_dir: 'desc',
+    per_page: 25,
+};
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function parseInitialFilters(): Filters {
+    const params = new URLSearchParams(window.location.search);
+    return {
+        search:           params.get('search') ?? '',
+        type_annonce:     params.getAll('type_annonce[]'),
+        sous_type:        params.getAll('sous_type[]'),
+        date_min:         params.get('date_min') ?? '',
+        date_max:         params.get('date_max') ?? '',
+        code_postal:      params.get('code_postal') ?? '',
+        code_naf:         params.get('code_naf') ?? '',
+        tranche_effectif: params.get('tranche_effectif') ?? '',
+        enriched:         (params.get('enriched') as Filters['enriched']) ?? 'all',
+        sort_by:          params.get('sort_by') ?? 'date_signal',
+        sort_dir:         (params.get('sort_dir') as 'asc' | 'desc') ?? 'desc',
+        per_page:         parseInt(params.get('per_page') ?? '25', 10),
+    };
+}
+
+function filtersToParams(filters: Filters, page: number): URLSearchParams {
+    const params = new URLSearchParams();
+    if (filters.search)           params.set('search',           filters.search);
+    filters.type_annonce.forEach(t  => params.append('type_annonce[]', t));
+    filters.sous_type.forEach(s     => params.append('sous_type[]',    s));
+    if (filters.date_min)         params.set('date_min',         filters.date_min);
+    if (filters.date_max)         params.set('date_max',         filters.date_max);
+    if (filters.code_postal)      params.set('code_postal',      filters.code_postal);
+    if (filters.code_naf)         params.set('code_naf',         filters.code_naf);
+    if (filters.tranche_effectif) params.set('tranche_effectif', filters.tranche_effectif);
+    if (filters.enriched !== 'all') params.set('enriched',       filters.enriched);
+    params.set('sort_by',  filters.sort_by);
+    params.set('sort_dir', filters.sort_dir);
+    params.set('per_page', String(filters.per_page));
+    params.set('page',     String(page));
+    return params;
+}
+
+function formatDate(date: string | null): string {
+    if (!date) return '—';
+    const d = new Date(date);
+    if (isNaN(d.getTime())) return date;
+    return d.toLocaleDateString('fr-FR');
+}
+
+function TypeBadge({ type, source }: { type: string; source: string }) {
+    if (source === 'DataInfogreffe') {
+        return (
+            <Badge className="bg-blue-100 text-blue-800 border-blue-200 hover:bg-blue-100">
+                RCS
+            </Badge>
+        );
+    }
+    const map: Record<string, { cls: string; label: string }> = {
+        cession_fonds: { cls: 'bg-green-100 text-green-800 border-green-200 hover:bg-green-100',   label: 'Cession fonds' },
+        modification:  { cls: 'bg-orange-100 text-orange-800 border-orange-200 hover:bg-orange-100', label: 'Modification' },
+        radiation:     { cls: 'bg-red-100 text-red-800 border-red-200 hover:bg-red-100',             label: 'Radiation' },
+    };
+    const cfg = map[type] ?? { cls: 'bg-gray-100 text-gray-800 border-gray-200', label: type };
+    return <Badge className={cfg.cls}>{cfg.label}</Badge>;
+}
+
+function SourceBadge({ source }: { source: string }) {
+    return source === 'BODACC'
+        ? <span className="text-xs text-violet-600 font-medium">BODACC</span>
+        : <span className="text-xs text-sky-600 font-medium">DataInfogreffe</span>;
+}
+
+function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
+    if (sortBy !== col) return <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-muted-foreground/50" />;
+    return sortDir === 'asc'
+        ? <ArrowDownUp className="h-3.5 w-3.5 ml-1 text-primary" />
+        : <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-primary" />;
+}
+
+// ─── Composant principal ──────────────────────────────────────────────────────
+
+export default function EntreprisesDetectees() {
+    const [filters,    setFilters]    = useState<Filters>(parseInitialFilters);
+    const [page,       setPage]       = useState<number>(() => {
+        const p = parseInt(new URLSearchParams(window.location.search).get('page') ?? '1', 10);
+        return isNaN(p) ? 1 : p;
+    });
+    const [data,       setData]       = useState<EntrepriseRow[]>([]);
+    const [meta,       setMeta]       = useState<PaginationMeta | null>(null);
+    const [loading,    setLoading]    = useState(true);
+    const [filtersOpen, setFiltersOpen] = useState(true);
+    const [searchInput, setSearchInput] = useState(filters.search);
+
+    const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Charge les données
+    const fetchData = useCallback(async (f: Filters, p: number) => {
+        setLoading(true);
+        const params = filtersToParams(f, p);
+        window.history.pushState(null, '', '?' + params.toString());
+        try {
+            const res  = await fetch('/api/module-cessions/entreprises?' + params.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const json = await res.json();
+            setData(json.data ?? []);
+            setMeta({
+                total:        json.total,
+                per_page:     json.per_page,
+                current_page: json.current_page,
+                last_page:    json.last_page,
+            });
+        } catch {
+            setData([]);
+            setMeta(null);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchData(filters, page);
+    }, [filters, page]);
+
+    // Helpers de mise à jour des filtres
+    const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
+        setFilters(prev => ({ ...prev, [key]: value }));
+        setPage(1);
+    };
+
+    const toggleMulti = (key: 'type_annonce' | 'sous_type', value: string) => {
+        setFilters(prev => {
+            const arr = prev[key];
+            return {
+                ...prev,
+                [key]: arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value],
+            };
+        });
+        setPage(1);
+    };
+
+    const toggleSort = (col: string) => {
+        setFilters(prev => ({
+            ...prev,
+            sort_by:  col,
+            sort_dir: prev.sort_by === col && prev.sort_dir === 'desc' ? 'asc' : 'desc',
+        }));
+        setPage(1);
+    };
+
+    const resetFilters = () => {
+        setFilters(DEFAULT_FILTERS);
+        setSearchInput('');
+        setPage(1);
+    };
+
+    const hasActiveFilters = (
+        filters.search ||
+        filters.type_annonce.length > 0 ||
+        filters.sous_type.length > 0 ||
+        filters.date_min || filters.date_max ||
+        filters.code_postal || filters.code_naf ||
+        filters.tranche_effectif || filters.enriched !== 'all'
+    );
+
+    const handleSearchChange = (value: string) => {
+        setSearchInput(value);
+        if (searchTimer.current) clearTimeout(searchTimer.current);
+        searchTimer.current = setTimeout(() => {
+            setFilter('search', value);
+        }, 400);
+    };
+
+    const exportUrl = '/api/module-cessions/entreprises/export?' + filtersToParams(filters, 1).toString();
+
+    // Sous-types disponibles selon les types sélectionnés
+    const availableSousTypes = filters.type_annonce
+        .flatMap(t => SOUS_TYPES_BY_TYPE[t] ?? [])
+        .filter((v, i, arr) => arr.findIndex(x => x.value === v.value) === i);
+
+    // Pages à afficher dans la pagination
+    const renderPageLinks = () => {
+        if (!meta) return null;
+        const { current_page: cur, last_page: last } = meta;
+        const pages: (number | 'ellipsis')[] = [];
+        if (last <= 7) {
+            for (let i = 1; i <= last; i++) pages.push(i);
+        } else {
+            pages.push(1);
+            if (cur > 3) pages.push('ellipsis');
+            for (let i = Math.max(2, cur - 1); i <= Math.min(last - 1, cur + 1); i++) pages.push(i);
+            if (cur < last - 2) pages.push('ellipsis');
+            pages.push(last);
+        }
+        return pages.map((p, i) =>
+            p === 'ellipsis' ? (
+                <PaginationItem key={`e${i}`}><PaginationEllipsis /></PaginationItem>
+            ) : (
+                <PaginationItem key={p}>
+                    <PaginationLink isActive={p === cur} onClick={() => setPage(p)} className="cursor-pointer">
+                        {p}
+                    </PaginationLink>
+                </PaginationItem>
+            )
+        );
+    };
+
+    // ─── Render ───────────────────────────────────────────────────────────────
+    return (
+        <AppSidebarLayout>
+            <div className="flex flex-col gap-4 p-6">
+                {/* En-tête */}
+                <div className="flex items-start justify-between">
+                    <div>
+                        <p className="text-xs text-muted-foreground mb-1">
+                            Module Cessions &rsaquo; Entreprises détectées
+                        </p>
+                        <h1 className="text-2xl font-bold flex items-center gap-2">
+                            <Building2 className="h-6 w-6 text-primary" />
+                            Entreprises détectées
+                        </h1>
+                        {meta && (
+                            <p className="text-sm text-muted-foreground mt-1">
+                                {meta.total.toLocaleString('fr-FR')} entreprise{meta.total > 1 ? 's' : ''} trouvée{meta.total > 1 ? 's' : ''}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex gap-2">
+                        <Button variant="outline" size="sm" onClick={() => window.location.href = exportUrl}>
+                            <Download className="h-4 w-4 mr-1.5" />
+                            Exporter CSV
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setFiltersOpen(v => !v)}
+                        >
+                            <Filter className="h-4 w-4 mr-1.5" />
+                            Filtres
+                            {hasActiveFilters && (
+                                <span className="ml-1.5 bg-primary text-primary-foreground rounded-full w-4 h-4 text-[10px] flex items-center justify-center">
+                                    !
+                                </span>
+                            )}
+                            {filtersOpen ? <ChevronUp className="h-3.5 w-3.5 ml-1" /> : <ChevronDown className="h-3.5 w-3.5 ml-1" />}
+                        </Button>
+                    </div>
+                </div>
+
+                {/* Panneau filtres */}
+                {filtersOpen && (
+                    <Card>
+                        <CardContent className="pt-4 pb-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                                {/* Recherche */}
+                                <div className="col-span-full lg:col-span-2">
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Recherche (raison sociale, SIREN)
+                                    </label>
+                                    <div className="relative">
+                                        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                                        <input
+                                            type="text"
+                                            value={searchInput}
+                                            onChange={e => handleSearchChange(e.target.value)}
+                                            placeholder="Nom ou SIREN..."
+                                            className="w-full pl-8 pr-8 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                        />
+                                        {searchInput && (
+                                            <button
+                                                onClick={() => { setSearchInput(''); setFilter('search', ''); }}
+                                                className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <X className="h-4 w-4" />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Type de signal */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Type de signal
+                                    </label>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {TYPE_OPTIONS.map(opt => (
+                                            <button
+                                                key={opt.value}
+                                                onClick={() => toggleMulti('type_annonce', opt.value)}
+                                                className={`text-xs px-2 py-1 rounded-md border transition-colors ${
+                                                    filters.type_annonce.includes(opt.value)
+                                                        ? 'bg-primary text-primary-foreground border-primary'
+                                                        : 'bg-background hover:bg-muted border-border'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Sous-type (dynamique) */}
+                                {availableSousTypes.length > 0 && (
+                                    <div>
+                                        <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                            Sous-type
+                                        </label>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {availableSousTypes.map(opt => (
+                                                <button
+                                                    key={opt.value}
+                                                    onClick={() => toggleMulti('sous_type', opt.value)}
+                                                    className={`text-xs px-2 py-1 rounded-md border transition-colors ${
+                                                        filters.sous_type.includes(opt.value)
+                                                            ? 'bg-primary text-primary-foreground border-primary'
+                                                            : 'bg-background hover:bg-muted border-border'
+                                                    }`}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Période */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Période (de)
+                                    </label>
+                                    <input
+                                        type="month"
+                                        value={filters.date_min}
+                                        onChange={e => setFilter('date_min', e.target.value)}
+                                        className="w-full px-2.5 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Période (à)
+                                    </label>
+                                    <input
+                                        type="month"
+                                        value={filters.date_max}
+                                        onChange={e => setFilter('date_max', e.target.value)}
+                                        className="w-full px-2.5 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                    />
+                                </div>
+
+                                {/* Département */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Département (2 chiffres)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={filters.code_postal}
+                                        onChange={e => setFilter('code_postal', e.target.value.slice(0, 2))}
+                                        placeholder="ex: 75"
+                                        maxLength={2}
+                                        className="w-full px-2.5 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                    />
+                                </div>
+
+                                {/* Code NAF */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Code NAF
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={filters.code_naf}
+                                        onChange={e => setFilter('code_naf', e.target.value)}
+                                        placeholder="ex: 6201"
+                                        className="w-full px-2.5 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                    />
+                                </div>
+
+                                {/* Tranche effectif */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Tranche effectif
+                                    </label>
+                                    <Select
+                                        value={filters.tranche_effectif || '__all__'}
+                                        onValueChange={v => setFilter('tranche_effectif', v === '__all__' ? '' : v)}
+                                    >
+                                        <SelectTrigger className="text-sm">
+                                            <SelectValue placeholder="Tous" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="__all__">Tous</SelectItem>
+                                            {EFFECTIF_OPTIONS.map(o => (
+                                                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                {/* Enrichi SIRENE */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Enrichi SIRENE
+                                    </label>
+                                    <div className="flex gap-1.5">
+                                        {(['all', 'yes', 'no'] as const).map(v => (
+                                            <button
+                                                key={v}
+                                                onClick={() => setFilter('enriched', v)}
+                                                className={`flex-1 text-xs px-2 py-1.5 rounded-md border transition-colors ${
+                                                    filters.enriched === v
+                                                        ? 'bg-primary text-primary-foreground border-primary'
+                                                        : 'bg-background hover:bg-muted border-border'
+                                                }`}
+                                            >
+                                                {v === 'all' ? 'Tous' : v === 'yes' ? '✅ Oui' : '⏳ Non'}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Résultats par page */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Résultats / page
+                                    </label>
+                                    <Select
+                                        value={String(filters.per_page)}
+                                        onValueChange={v => { setFilter('per_page', parseInt(v, 10)); setPage(1); }}
+                                    >
+                                        <SelectTrigger className="text-sm">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="25">25</SelectItem>
+                                            <SelectItem value="50">50</SelectItem>
+                                            <SelectItem value="100">100</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+
+                            {hasActiveFilters && (
+                                <div className="mt-3 pt-3 border-t flex justify-end">
+                                    <Button variant="ghost" size="sm" onClick={resetFilters} className="text-xs text-muted-foreground">
+                                        <X className="h-3.5 w-3.5 mr-1" />
+                                        Réinitialiser les filtres
+                                    </Button>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                )}
+
+                {/* Tableau */}
+                <div className="rounded-lg border bg-card overflow-hidden">
+                    <Table>
+                        <TableHeader>
+                            <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                <TableHead className="w-[100px]">SIREN</TableHead>
+                                <TableHead>Raison sociale</TableHead>
+                                <TableHead>
+                                    <button
+                                        onClick={() => toggleSort('type_signal')}
+                                        className="flex items-center hover:text-foreground"
+                                    >
+                                        Type signal
+                                        <SortIcon col="type_signal" sortBy={filters.sort_by} sortDir={filters.sort_dir} />
+                                    </button>
+                                </TableHead>
+                                <TableHead>Sous-type</TableHead>
+                                <TableHead>
+                                    <button
+                                        onClick={() => toggleSort('date_signal')}
+                                        className="flex items-center hover:text-foreground"
+                                    >
+                                        Date
+                                        <SortIcon col="date_signal" sortBy={filters.sort_by} sortDir={filters.sort_dir} />
+                                    </button>
+                                </TableHead>
+                                <TableHead>NAF</TableHead>
+                                <TableHead>Effectif</TableHead>
+                                <TableHead>Dpt</TableHead>
+                                <TableHead>Source</TableHead>
+                                <TableHead className="text-center">SIRENE</TableHead>
+                            </TableRow>
+                        </TableHeader>
+
+                        <TableBody>
+                            {loading ? (
+                                <TableRow>
+                                    <TableCell colSpan={10} className="h-48 text-center">
+                                        <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                                            <Loader2 className="h-6 w-6 animate-spin" />
+                                            <span className="text-sm">Chargement...</span>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            ) : data.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={10} className="h-48 text-center">
+                                        <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                                            <Building2 className="h-8 w-8 opacity-30" />
+                                            <p className="text-sm font-medium">Aucune entreprise trouvée</p>
+                                            {hasActiveFilters && (
+                                                <button
+                                                    onClick={resetFilters}
+                                                    className="text-xs text-primary hover:underline"
+                                                >
+                                                    Réinitialiser les filtres
+                                                </button>
+                                            )}
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            ) : (
+                                data.map((row, idx) => (
+                                    <TableRow key={`${row.siren}-${row.type_signal}-${idx}`} className="hover:bg-muted/30">
+                                        {/* SIREN */}
+                                        <TableCell className="font-mono text-xs">
+                                            <a
+                                                href={`/entreprise?siren=${row.siren}`}
+                                                className="text-primary hover:underline"
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                {row.siren}
+                                            </a>
+                                        </TableCell>
+
+                                        {/* Raison sociale */}
+                                        <TableCell>
+                                            <div className="flex flex-col gap-0.5">
+                                                <span className="font-medium text-sm">
+                                                    {row.raison_sociale ?? '—'}
+                                                </span>
+                                                {row.forme_juridique && (
+                                                    <span className="text-[10px] text-muted-foreground">
+                                                        {row.forme_juridique}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </TableCell>
+
+                                        {/* Type signal */}
+                                        <TableCell>
+                                            <TypeBadge type={row.type_signal} source={row.source} />
+                                        </TableCell>
+
+                                        {/* Sous-type */}
+                                        <TableCell>
+                                            <span className="text-xs text-muted-foreground">
+                                                {row.sous_type ?? '—'}
+                                            </span>
+                                        </TableCell>
+
+                                        {/* Date */}
+                                        <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                                            {formatDate(row.date_signal)}
+                                        </TableCell>
+
+                                        {/* NAF */}
+                                        <TableCell className="font-mono text-xs text-muted-foreground">
+                                            {row.code_naf ?? '—'}
+                                        </TableCell>
+
+                                        {/* Effectif */}
+                                        <TableCell className="text-xs text-muted-foreground">
+                                            {row.tranche_effectif ?? '—'}
+                                        </TableCell>
+
+                                        {/* Département */}
+                                        <TableCell className="text-xs font-medium">
+                                            {row.code_postal ? row.code_postal.slice(0, 2) : '—'}
+                                        </TableCell>
+
+                                        {/* Source */}
+                                        <TableCell>
+                                            <SourceBadge source={row.source} />
+                                        </TableCell>
+
+                                        {/* SIRENE enrichi */}
+                                        <TableCell className="text-center text-sm">
+                                            {row.is_enriched ? '✅' : '⏳'}
+                                        </TableCell>
+                                    </TableRow>
+                                ))
+                            )}
+                        </TableBody>
+                    </Table>
+                </div>
+
+                {/* Pagination */}
+                {meta && meta.last_page > 1 && (
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs text-muted-foreground">
+                            Page {meta.current_page} / {meta.last_page}
+                            {' '}({meta.total.toLocaleString('fr-FR')} résultats)
+                        </span>
+                        <Pagination>
+                            <PaginationContent>
+                                <PaginationItem>
+                                    <PaginationPrevious
+                                        onClick={() => setPage(p => Math.max(1, p - 1))}
+                                        className={meta.current_page === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                    />
+                                </PaginationItem>
+                                {renderPageLinks()}
+                                <PaginationItem>
+                                    <PaginationNext
+                                        onClick={() => setPage(p => Math.min(meta.last_page, p + 1))}
+                                        className={meta.current_page === meta.last_page ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                    />
+                                </PaginationItem>
+                            </PaginationContent>
+                        </Pagination>
+                    </div>
+                )}
+            </div>
+        </AppSidebarLayout>
+    );
+}

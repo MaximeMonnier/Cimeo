@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ModuleCessions\CsvImportController;
+use App\Http\Controllers\ModuleCessions\EntreprisesController;
 use App\Http\Controllers\ModuleCessions\StatsController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -18,11 +19,19 @@ Route::get('/module-cessions/import', function () {
     return Inertia::render('ModuleCessions/CsvImport');
 })->name('module-cessions.import');
 
+Route::get('/module-cessions/entreprises', function () {
+    return Inertia::render('ModuleCessions/Entreprises');
+})->name('module-cessions.entreprises');
+
 // API endpoints
 Route::prefix('api/module-cessions')->group(function () {
     Route::get('/stats',         [StatsController::class, 'index'])->name('module-cessions.stats');
     Route::get('/stats/monthly', [StatsController::class, 'monthly'])->name('module-cessions.stats.monthly');
     Route::get('/scan-jobs',     [StatsController::class, 'scanJobs'])->name('module-cessions.scan-jobs');
+
+    // Entreprises détectées
+    Route::get('/entreprises',        [EntreprisesController::class, 'index'])->name('module-cessions.entreprises.list');
+    Route::get('/entreprises/export', [EntreprisesController::class, 'export'])->name('module-cessions.entreprises.export');
 
     // Import CSV
     Route::post('/csv/analyze',              [CsvImportController::class, 'analyze'])->name('module-cessions.csv.analyze');

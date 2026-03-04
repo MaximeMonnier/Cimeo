@@ -39,8 +39,9 @@ const repriseItems: MenuItem[] = [
 ];
 
 const cessionItems: MenuItem[] = [
-    { title: 'Détection Cessions', url: route('module-cessions.dashboard'), icon: FileSearch },
-    { title: 'Import CSV RCS',     url: route('module-cessions.import'),    icon: Upload },
+    { title: 'Détection Cessions',    url: route('module-cessions.dashboard'),   icon: FileSearch },
+    { title: 'Entreprises détectées', url: route('module-cessions.entreprises'), icon: Building2 },
+    { title: 'Import CSV RCS',        url: route('module-cessions.import'),      icon: Upload },
     { title: 'Guide Cessions',     url: route('module-cessions.guide'),     icon: BookOpen },
     { title: 'Mes Annonces', url: '#', icon: FileText, soon: true },
     { title: 'Acheteurs', url: '#', icon: Users, soon: true },
