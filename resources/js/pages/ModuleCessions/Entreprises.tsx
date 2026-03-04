@@ -238,10 +238,10 @@ export default function EntreprisesDetectees() {
             const json = await res.json();
             setData(json.data ?? []);
             setMeta({
-                total:        json.total,
-                per_page:     json.per_page,
-                current_page: json.current_page,
-                last_page:    json.last_page,
+                total:        json.total        ?? 0,
+                per_page:     json.per_page     ?? 25,
+                current_page: json.current_page ?? 1,
+                last_page:    json.last_page    ?? 1,
             });
         } catch {
             setData([]);

@@ -49,17 +49,17 @@ const repriseItems: MenuItem[] = [
 
 const cessionItems: MenuItem[] = [
     {
-        title: 'Détection Cessions',
+        title: 'Scan Cessions',
         url: route('module-cessions.dashboard'),
         icon: FileSearch,
     },
     {
-        title: 'Entreprises détectées',
+        title: 'Tableau Entreprises',
         url: route('module-cessions.entreprises'),
         icon: Building2,
     },
     {
-        title: 'Comparaison Altares',
+        title: 'Comparaison Annuels',
         url: route('module-cessions.comparaison'),
         icon: Scale,
     },

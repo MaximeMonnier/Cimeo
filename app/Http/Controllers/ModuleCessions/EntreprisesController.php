@@ -31,7 +31,7 @@ class EntreprisesController extends Controller
 
         $union = $bodaccQuery !== null
             ? ($rcsQuery !== null ? $bodaccQuery->unionAll($rcsQuery) : $bodaccQuery)
-            : ($rcsQuery ?? DB::table('bodacc_scan_2025')->whereRaw('0=1'));
+            : ($rcsQuery ?? DB::table('bodacc_scan')->whereRaw('0=1'));
 
         $sql      = $union->toSql();
         $bindings = $union->getBindings();
@@ -67,7 +67,7 @@ class EntreprisesController extends Controller
 
         $union = $bodaccQuery !== null
             ? ($rcsQuery !== null ? $bodaccQuery->unionAll($rcsQuery) : $bodaccQuery)
-            : ($rcsQuery ?? DB::table('bodacc_scan_2025')->whereRaw('0=1'));
+            : ($rcsQuery ?? DB::table('bodacc_scan')->whereRaw('0=1'));
 
         $sql      = $union->toSql();
         $bindings = $union->getBindings();
@@ -157,7 +157,8 @@ class EntreprisesController extends Controller
 
         // ─── BODACC query ─────────────────────────────────────────────────────
         if ($includeBodacc) {
-            $bodaccQuery = DB::table('bodacc_scan_2025')
+            $bodaccQuery = DB::table('bodacc_scan')
+                ->where('scan_year', 2025)
                 ->select([
                     'siren',
                     'raison_sociale',
