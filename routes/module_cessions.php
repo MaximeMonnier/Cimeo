@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ModuleCessions\CsvImportController;
 use App\Http\Controllers\ModuleCessions\EntreprisesController;
+use App\Http\Controllers\ModuleCessions\ReconciliationController;
 use App\Http\Controllers\ModuleCessions\StatsController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -23,11 +24,20 @@ Route::get('/module-cessions/entreprises', function () {
     return Inertia::render('ModuleCessions/Entreprises');
 })->name('module-cessions.entreprises');
 
+Route::get('/module-cessions/reconciliation', function () {
+    return Inertia::render('ModuleCessions/Reconciliation');
+})->name('module-cessions.reconciliation');
+
 // API endpoints
 Route::prefix('api/module-cessions')->group(function () {
     Route::get('/stats',         [StatsController::class, 'index'])->name('module-cessions.stats');
     Route::get('/stats/monthly', [StatsController::class, 'monthly'])->name('module-cessions.stats.monthly');
     Route::get('/scan-jobs',     [StatsController::class, 'scanJobs'])->name('module-cessions.scan-jobs');
+
+    // Réconciliation Altares
+    Route::get('/reconciliation/stats',       [ReconciliationController::class, 'stats'])->name('module-cessions.reconciliation.stats');
+    Route::get('/reconciliation/sous-types',  [ReconciliationController::class, 'sousTypes'])->name('module-cessions.reconciliation.sous-types');
+    Route::get('/reconciliation/export',      [ReconciliationController::class, 'export'])->name('module-cessions.reconciliation.export');
 
     // Entreprises détectées
     Route::get('/entreprises',        [EntreprisesController::class, 'index'])->name('module-cessions.entreprises.list');
