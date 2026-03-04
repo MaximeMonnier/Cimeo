@@ -28,7 +28,7 @@ class CsvImportController extends Controller
         'siren'             => ['siren', 'numero_siren'],
         'raison_sociale'    => ['denomination', 'raison_sociale', 'nom'],
         'type_changement'   => ['type', 'nature', 'type_acte'],
-        'date_changement'   => ['date', 'date_effet', 'date_changement'],
+        'date_changement'   => ['date', 'date_effet', 'date_changement', 'date_acte', 'date_depot', 'date_enregistrement', 'date_greffe', 'date_publication', 'date_radiation', 'date_immatriculation'],
         'ancien_dirigeant'  => ['ancien_gerant', 'ancien_dirigeant'],
         'nouveau_dirigeant' => ['nouveau_gerant', 'nouveau_dirigeant'],
         'greffe'            => ['greffe', 'tribunal'],
@@ -42,7 +42,7 @@ class CsvImportController extends Controller
     public function analyze(Request $request): JsonResponse
     {
         $request->validate([
-            'file' => 'required|file|mimes:csv,txt|max:51200', // max 50 MB
+            'file' => 'required|file|mimes:csv,txt|max:204800', // max 200 MB
         ]);
 
         $file   = $request->file('file');
@@ -69,12 +69,16 @@ class CsvImportController extends Controller
 
         if ($mapping['siren'] === null) {
             fclose($handle);
-            return response()->json(['error' => 'Colonne SIREN introuvable dans le CSV. Colonnes attendues : siren, SIREN, numero_siren.'], 422);
+            return response()->json([
+                'error' => 'Colonne SIREN introuvable. Colonnes trouvées dans le fichier : ' . implode(', ', $header) . '. Colonnes acceptées : siren, numero_siren.',
+            ], 422);
         }
 
         if ($mapping['date_changement'] === null) {
             fclose($handle);
-            return response()->json(['error' => 'Colonne date introuvable. Colonnes attendues : date, date_effet, date_changement.'], 422);
+            return response()->json([
+                'error' => 'Colonne date introuvable. Colonnes trouvées dans le fichier : ' . implode(', ', $header) . '. Colonnes acceptées : date, date_effet, date_changement, date_acte, date_depot.',
+            ], 422);
         }
 
         // Parcours streaming du CSV

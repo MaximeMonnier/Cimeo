@@ -283,28 +283,97 @@ export default function ModuleCessionsGuide() {
                                     Import CSV DataInfogreffe
                                 </CardTitle>
                             </CardHeader>
-                            <CardContent className="space-y-3">
+                            <CardContent className="space-y-4">
                                 <p className="text-sm text-muted-foreground">
                                     DataInfogreffe publie des exports CSV des actes RCS (Registre du Commerce et des Sociétés).
-                                    Ces fichiers contiennent les changements de dirigeants non disponibles en temps réel via BODACC.
+                                    Ces fichiers contiennent les changements de dirigeants, de capital et dissolutions non disponibles
+                                    en temps réel via BODACC. L'import se fait via un <strong>wizard en 3 étapes</strong> accessible
+                                    depuis <a href="/module-cessions/import" className="text-primary underline underline-offset-2">Import CSV RCS</a> dans la sidebar.
                                 </p>
+
+                                {/* 3 étapes */}
+                                <div className="space-y-2">
+                                    {[
+                                        {
+                                            n: '1',
+                                            title: 'Upload & Analyse',
+                                            desc: 'Le fichier CSV est lu en streaming (aucune écriture en base). Le séparateur est auto-détecté (;  ,  \\t). Les colonnes sont mappées automatiquement. L\'analyse retourne : total lignes, signaux détectés, lignes ignorées, doublons déjà en base + aperçu des 10 premières lignes filtrées.',
+                                            color: 'blue',
+                                        },
+                                        {
+                                            n: '2',
+                                            title: 'Prévisualisation & Confirmation',
+                                            desc: 'Affichage du résumé (4 compteurs), du mapping de colonnes modifiable par l\'utilisateur, et des 10 premières lignes détectées. Aucun enregistrement ne se produit avant validation explicite.',
+                                            color: 'purple',
+                                        },
+                                        {
+                                            n: '3',
+                                            title: 'Import background & Rapport',
+                                            desc: 'Un Job Laravel (ProcessCsvImportJob) traite le fichier en arrière-plan. Upsert par lots de 100 sur (siren, date_changement, type_changement). Barre de progression live (polling 2s). Rapport final : importées / ignorées / erreurs. Rollback disponible pour annuler l\'intégralité de l\'import.',
+                                            color: 'green',
+                                        },
+                                    ].map(({ n, title, desc, color }) => (
+                                        <div key={n} className="flex gap-3 items-start">
+                                            <div className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold
+                                                ${color === 'blue'   ? 'bg-blue-100 text-blue-700'     : ''}
+                                                ${color === 'purple' ? 'bg-purple-100 text-purple-700'  : ''}
+                                                ${color === 'green'  ? 'bg-green-100 text-green-700'    : ''}
+                                            `}>{n}</div>
+                                            <div>
+                                                <p className="text-sm font-medium">{title}</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* Types de signaux + Mapping */}
                                 <div className="grid gap-3 md:grid-cols-2">
                                     <div className="rounded-lg border bg-muted/50 p-3">
-                                        <p className="text-xs font-semibold mb-1">Colonnes attendues dans le CSV</p>
+                                        <p className="text-xs font-semibold mb-2">Types retenus comme signal</p>
                                         <ul className="text-xs text-muted-foreground space-y-0.5 font-mono">
-                                            <li>siren, raison_sociale</li>
-                                            <li>type_changement</li>
-                                            <li>ancien_dirigeant, nouveau_dirigeant</li>
-                                            <li>date_changement, date_depot_greffe</li>
-                                            <li>greffe</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> changement_gerant</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> nomination_dirigeant</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> changement_associe</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> modification_capital</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> dissolution</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> mise_en_liquidation</li>
                                         </ul>
+                                        <p className="text-xs text-muted-foreground mt-2 border-t pt-2">
+                                            Conditions supplémentaires : SIREN 9 chiffres valide + année 2025.
+                                        </p>
                                     </div>
                                     <div className="rounded-lg border bg-muted/50 p-3">
-                                        <p className="text-xs font-semibold mb-1">Traçabilité</p>
+                                        <p className="text-xs font-semibold mb-2">Mapping flexible des colonnes CSV</p>
+                                        <ul className="text-xs text-muted-foreground space-y-0.5 font-mono">
+                                            <li><span className="text-foreground">siren</span> ← siren, SIREN, numero_siren</li>
+                                            <li><span className="text-foreground">type_changement</span> ← type, nature, type_acte</li>
+                                            <li><span className="text-foreground">date_changement</span> ← date, date_effet</li>
+                                            <li><span className="text-foreground">raison_sociale</span> ← denomination, nom</li>
+                                            <li><span className="text-foreground">ancien_dirigeant</span> ← ancien_gerant</li>
+                                            <li><span className="text-foreground">greffe</span> ← tribunal</li>
+                                        </ul>
+                                        <p className="text-xs text-muted-foreground mt-2 border-t pt-2">
+                                            Modifiable manuellement avant confirmation (étape 2).
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <div className="rounded-lg border bg-muted/50 p-3">
+                                        <p className="text-xs font-semibold mb-1">Traçabilité complète</p>
                                         <p className="text-xs text-muted-foreground">
-                                            Chaque import crée un enregistrement dans <span className="font-mono">csv_imports</span> avec
-                                            statut, nb lignes traitées/ignorées/erreurs. Chaque ligne RCS est liée à son import via
-                                            <span className="font-mono"> import_batch_id</span>.
+                                            Chaque import crée une entrée <span className="font-mono">csv_imports</span> (statut, compteurs, <span className="font-mono">error_details</span> JSON).
+                                            Chaque ligne importée est liée via <span className="font-mono">import_batch_id</span>.
+                                            L'historique des imports est visible en bas de la page.
+                                        </p>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/50 p-3">
+                                        <p className="text-xs font-semibold mb-1">Rollback</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            Un import terminé peut être annulé en un clic.
+                                            Le rollback supprime toutes les lignes <span className="font-mono">rcs_changes_2025</span> ayant
+                                            ce <span className="font-mono">import_batch_id</span> et passe le statut à <span className="font-mono">rolled_back</span>.
                                         </p>
                                     </div>
                                 </div>
@@ -375,6 +444,63 @@ export default function ModuleCessionsGuide() {
                                             L'enrichissement SIRENE ajoute 500ms par SIREN unique. Pour 5 000 SIREN,
                                             comptez ~45 minutes supplémentaires. La commande peut être interrompue
                                             et relancée sans perte.
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q6">
+                                        <AccordionTrigger className="text-sm">
+                                            Comment fonctionne le wizard d'import CSV ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p><strong>Étape 1 — Analyse :</strong> Le fichier est uploadé et analysé en mémoire.
+                                            Le séparateur est auto-détecté. L'API retourne les stats (total / détectées / ignorées / doublons)
+                                            et un aperçu de 10 lignes. <em>Rien n'est écrit en base.</em></p>
+                                            <p><strong>Étape 2 — Confirmation :</strong> L'utilisateur vérifie le mapping de colonnes
+                                            (modifiable), consulte l'aperçu, puis clique "Confirmer". Sans clic, aucun import ne se produit.</p>
+                                            <p><strong>Étape 3 — Import background :</strong> Le fichier est renvoyé au serveur, stocké,
+                                            et un Job Laravel est dispatché en arrière-plan. La barre de progression se met à jour
+                                            toutes les 2 secondes. Le rapport final affiche importées / ignorées / erreurs,
+                                            avec un bouton pour télécharger les erreurs en CSV.</p>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q7">
+                                        <AccordionTrigger className="text-sm">
+                                            Pourquoi certaines lignes sont-elles ignorées lors de l'import ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground">
+                                            Une ligne est ignorée si l'une de ces conditions n'est pas remplie :
+                                            <ul className="mt-2 space-y-1 list-disc pl-4">
+                                                <li>Le <strong>SIREN</strong> n'est pas un nombre de 9 chiffres valide</li>
+                                                <li>La <strong>date_changement</strong> est absente ou ne peut pas être parsée</li>
+                                                <li>L'<strong>année</strong> du changement n'est pas 2025</li>
+                                                <li>Le <strong>type_changement</strong> ne correspond à aucun signal :
+                                                    changement_gerant, nomination_dirigeant, changement_associe,
+                                                    modification_capital, dissolution, mise_en_liquidation</li>
+                                            </ul>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q8">
+                                        <AccordionTrigger className="text-sm">
+                                            Comment annuler un import (rollback) ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground">
+                                            Après un import terminé (<span className="font-mono text-xs bg-muted rounded px-1">status = done</span>),
+                                            le bouton <strong>Rollback</strong> dans le rapport ou dans l'historique supprime toutes les lignes
+                                            de <span className="font-mono text-xs bg-muted rounded px-1">rcs_changes_2025</span> ayant
+                                            cet <span className="font-mono text-xs bg-muted rounded px-1">import_batch_id</span>.
+                                            Le statut de l'import passe à <span className="font-mono text-xs bg-muted rounded px-1">rolled_back</span>.
+                                            L'opération est atomique (transaction SQL) — soit tout est supprimé, soit rien ne l'est.
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q9">
+                                        <AccordionTrigger className="text-sm">
+                                            Un import crée-t-il des doublons si le même fichier est importé deux fois ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground">
+                                            Non. La clé unique <span className="font-mono text-xs bg-muted rounded px-1">(siren, date_changement, type_changement)</span> sur
+                                            <span className="font-mono text-xs bg-muted rounded px-1"> rcs_changes_2025</span> garantit l'idempotence.
+                                            Le job utilise <code>updateOrCreate</code> — réimporter le même fichier met à jour les lignes
+                                            existantes sans créer de doublons. L'étape d'analyse affiche le compteur de doublons
+                                            avant confirmation.
                                         </AccordionContent>
                                     </AccordionItem>
                                 </Accordion>
@@ -492,12 +618,16 @@ export default function ModuleCessionsGuide() {
                                     },
                                     {
                                         table: 'csv_imports',
-                                        desc: 'Traçabilité des imports CSV DataInfogreffe.',
+                                        desc: 'Traçabilité des imports CSV DataInfogreffe. Un enregistrement par fichier importé.',
                                         cols: [
                                             'filename, source',
-                                            'status — pending | processing | done | failed',
-                                            'total_rows, processed_rows, skipped_rows, error_rows',
-                                            'imported_at',
+                                            'status — pending | processing | done | failed | rolled_back',
+                                            'total_rows — lignes signal détectées',
+                                            'processed_rows — lignes importées avec succès',
+                                            'skipped_rows — lignes ignorées (hors périmètre)',
+                                            'error_rows — lignes en erreur',
+                                            'error_details (json) — détail des erreurs',
+                                            'imported_at — timestamp de fin d\'import',
                                         ],
                                     },
                                 ].map(({ table, desc, cols }) => (
@@ -552,6 +682,18 @@ export default function ModuleCessionsGuide() {
                                         role: 'Controller API',
                                         methods: ['index() → KPIs globaux', 'monthly() → 12 mois × 3 séries (1 requête DB)', 'scanJobs() → état des jobs 2025'],
                                         note: 'Une seule requête GROUP BY pour les données mensuelles. Pas de SQL brut, uniquement Eloquent.',
+                                    },
+                                    {
+                                        file: 'app/Http/Controllers/ModuleCessions/CsvImportController.php',
+                                        role: 'Controller Import CSV',
+                                        methods: ['analyze(Request) → analyse streaming, 0 écriture DB', 'import(Request) → stocke fichier + dispatch Job', 'status(id) → polling progression', 'rollback(id) → supprime lignes + status rolled_back', 'history() → liste des imports'],
+                                        note: 'Les méthodes buildMapping(), mapRow() et isSignalRow() sont static pour être réutilisées par le Job sans instancier le Controller.',
+                                    },
+                                    {
+                                        file: 'app/Jobs/ProcessCsvImportJob.php',
+                                        role: 'Job background',
+                                        methods: ['handle() → 2 passes : comptage puis import', 'countSignalRows() → passe 1 streaming', 'processRows() → passe 2 upsert par lots de 100', 'flushBatch() → updateOrCreate + gestion erreurs'],
+                                        note: 'timeout = 0 (pas de limite). Nettoyage automatique du fichier temporaire après traitement. Met à jour processed_rows toutes les 100 lignes.',
                                     },
                                 ].map(({ file, role, methods, note }) => (
                                     <div key={file} className="rounded-lg border p-4">
@@ -609,14 +751,53 @@ export default function ModuleCessionsGuide() {
                                     },
                                     {
                                         method: 'GET',
+                                        path: '/module-cessions/import',
+                                        desc: 'Page wizard d\'import CSV (Inertia) — upload, prévisualisation, rapport',
+                                        color: 'blue',
+                                    },
+                                    {
+                                        method: 'GET',
                                         path: '/module-cessions/guide',
                                         desc: 'Cette page de documentation',
                                         color: 'blue',
                                     },
+                                    {
+                                        method: 'POST',
+                                        path: '/api/module-cessions/csv/analyze',
+                                        desc: 'Analyse le CSV en mémoire (streaming). Retourne stats + mapping auto + preview 10 lignes. Aucune écriture en base.',
+                                        color: 'orange',
+                                    },
+                                    {
+                                        method: 'POST',
+                                        path: '/api/module-cessions/csv/import',
+                                        desc: 'Crée un enregistrement csv_imports (pending) et dispatche ProcessCsvImportJob en arrière-plan.',
+                                        color: 'orange',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/api/module-cessions/csv/import/{id}/status',
+                                        desc: 'Statut live du job : status, processed_rows, total_rows, pct_complete, error_details.',
+                                        color: 'green',
+                                    },
+                                    {
+                                        method: 'DELETE',
+                                        path: '/api/module-cessions/csv/import/{id}',
+                                        desc: 'Rollback atomique : supprime toutes les rcs_changes_2025 liées à cet import + status → rolled_back.',
+                                        color: 'red',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/api/module-cessions/csv/history',
+                                        desc: 'Liste de tous les imports CSV (ordre anti-chronologique) pour l\'historique en bas de page.',
+                                        color: 'green',
+                                    },
                                 ].map(({ method, path, desc, color }) => (
                                     <div key={path} className="flex items-start gap-3 rounded-lg border p-3">
                                         <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-bold font-mono
-                                            ${color === 'green' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}
+                                            ${color === 'green'  ? 'bg-green-100 text-green-700'   : ''}
+                                            ${color === 'blue'   ? 'bg-blue-100 text-blue-700'     : ''}
+                                            ${color === 'orange' ? 'bg-orange-100 text-orange-700' : ''}
+                                            ${color === 'red'    ? 'bg-red-100 text-red-700'       : ''}
                                         `}>
                                             {method}
                                         </span>
@@ -658,7 +839,7 @@ export default function ModuleCessionsGuide() {
                                         {
                                             model: 'CsvImport',
                                             table: 'csv_imports',
-                                            casts: ['imported_at → datetime', 'total_rows / processed_rows / skipped_rows / error_rows → integer', 'rcsChanges() → hasMany(RcsChange2025)'],
+                                            casts: ['imported_at → datetime', 'total_rows / processed_rows / skipped_rows / error_rows → integer', 'error_details → array', 'rcsChanges() → hasMany(RcsChange2025)'],
                                         },
                                     ].map(({ model, table, casts }) => (
                                         <div key={model} className="rounded-lg border p-3">
@@ -693,18 +874,29 @@ export default function ModuleCessionsGuide() {
                                     Relancer la commande reprend depuis <strong>la page suivante</strong> automatiquement.
                                 </p>
                                 <div className="rounded-lg bg-muted p-3 font-mono text-xs space-y-1">
-                                    <p className="text-muted-foreground">// Logique resumeFrom()</p>
-                                    <p>$job = BodaccScanJob::where('scan_year', 2025)</p>
-                                    <p className="pl-4">-{'>'}}where('type_annonce', $type)</p>
-                                    <p className="pl-4">-{'>'}}whereNotIn('status', ['done'])-{'>'}}first();</p>
-                                    <p className="mt-1">return $job ? $job-{'>'}}last_page_processed + 1 : 1;</p>
+                                    <p className="text-muted-foreground">// Encodage du checkpoint : month * 1000 + page</p>
+                                    <p>saveCheckpoint('bodacc_a', month: 2, page: 5)  // stocke 2005</p>
+                                    <p>saveCheckpoint('bodacc_a', month: 3, page: 0)  // stocke 3000 (mars à démarrer)</p>
+                                    <p className="mt-1 text-muted-foreground">// Décodage dans resumeFrom()</p>
+                                    <p>$month = intdiv($encoded, 1000); // 2005 → mois 2</p>
+                                    <p>$page  = $encoded % 1000;         // 2005 → page 5</p>
+                                    <p>return ['month' =&gt; $month, 'page' =&gt; $page + 1]; // reprend à page 6</p>
+                                </div>
+                                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 flex items-start gap-2">
+                                    <AlertCircle className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" />
+                                    <p className="text-xs text-blue-800">
+                                        Le scan est découpé <strong>mois par mois</strong> (jan → déc) pour contourner la limite de
+                                        l'API ODS v1 (max 10 000 résultats par requête). Chaque mois génère ~40 pages de 100,
+                                        soit ~400 pages/an — bien en-dessous de la limite de 100 pages par tranche de 10 000.
+                                    </p>
                                 </div>
                                 <div className="rounded-lg border border-green-200 bg-green-50 p-3 flex items-start gap-2">
                                     <CheckCircle2 className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
                                     <p className="text-xs text-green-800">
                                         Les jobs avec <code className="bg-green-100 rounded px-1 font-mono">status = 'done'</code> sont ignorés
-                                        au prochain lancement — le type est considéré comme complet. Pour forcer un re-scan complet,
-                                        supprimez le job en base ou passez son statut à <code className="bg-green-100 rounded px-1 font-mono">pending</code>.
+                                        au prochain lancement. Pour forcer un re-scan complet, utilisez le flag
+                                        <code className="bg-green-100 rounded px-1 font-mono"> --force</code> qui remet les jobs
+                                        <code className="bg-green-100 rounded px-1 font-mono"> done</code> à <code className="bg-green-100 rounded px-1 font-mono">pending</code>.
                                     </p>
                                 </div>
                             </CardContent>

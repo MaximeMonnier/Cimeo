@@ -19,6 +19,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // =============================================================================
+// Helpers
+// =============================================================================
+
+function getCsrfToken(): string {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+}
+
+// =============================================================================
 // Types
 // =============================================================================
 
@@ -197,8 +205,8 @@ function UploadStep({
             setError('Seuls les fichiers .csv sont acceptés.');
             return;
         }
-        if (f.size > 50 * 1024 * 1024) {
-            setError('Le fichier dépasse la limite de 50 MB.');
+        if (f.size > 200 * 1024 * 1024) {
+            setError('Le fichier dépasse la limite de 200 MB.');
             return;
         }
         setError(null);
@@ -223,7 +231,7 @@ function UploadStep({
             const res = await fetch('/api/module-cessions/csv/analyze', {
                 method: 'POST',
                 body:   formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
             });
 
             if (!res.ok) {
@@ -514,7 +522,7 @@ function ProgressStep({
         try {
             const res = await fetch(`/api/module-cessions/csv/import/${importId}`, {
                 method:  'DELETE',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
             });
             if (res.ok) {
                 await fetchStatus();
@@ -704,7 +712,7 @@ function HistoryTable({
         try {
             await fetch(`/api/module-cessions/csv/import/${id}`, {
                 method:  'DELETE',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
             });
             onRefresh();
         } finally {
@@ -831,7 +839,7 @@ export default function CsvImport() {
             const res = await fetch('/api/module-cessions/csv/import', {
                 method:  'POST',
                 body:    formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
             });
 
             if (!res.ok) {
