@@ -200,6 +200,31 @@ class ReconciliationController extends Controller
             });
         }
 
+        // ── Type d'acte (JSON_EXTRACT sur bodacc_raw.fields.acte) ────────────
+        // Filtre uniquement quand < 3 des 3 catégories (cession/location/apport) sont incluses.
+        // Les sous_types rectificatif/annulation passent toujours (gérés par le filtre sous_types[]).
+        $typeActes = (array) $request->input('type_acte', []);
+        if (!empty($typeActes) && count($typeActes) < 3) {
+            $acteExpr = "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.acte'))";
+            $query->where(function ($q) use ($typeActes, $acteExpr) {
+                $q->whereIn('sous_type', ['rectificatif', 'annulation']); // pass-through
+                foreach ($typeActes as $type) {
+                    match ($type) {
+                        'apport'   => $q->orWhereRaw(
+                            "sous_type NOT IN ('rectificatif', 'annulation') AND {$acteExpr} LIKE '%pport%'"
+                        ),
+                        'location' => $q->orWhereRaw(
+                            "sous_type NOT IN ('rectificatif', 'annulation') AND {$acteExpr} LIKE '%locataire%'"
+                        ),
+                        'cession'  => $q->orWhereRaw(
+                            "sous_type NOT IN ('rectificatif', 'annulation') AND ({$acteExpr} IS NULL OR ({$acteExpr} NOT LIKE '%pport%' AND {$acteExpr} NOT LIKE '%locataire%'))"
+                        ),
+                        default    => null,
+                    };
+                }
+            });
+        }
+
         // ── Tranche effectif ─────────────────────────────────────────────────
         $tranches = (array) $request->input('tranches_effectif', []);
         if (!empty($tranches)) {

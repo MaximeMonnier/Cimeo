@@ -2,13 +2,21 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * Modèle pour les enregistrements BODACC scan de l'année 2025.
+ * Applique automatiquement WHERE scan_year = 2025 via un global scope,
+ * ce qui garantit la rétrocompatibilité de tous les controllers existants
+ * après la migration vers la table unifiée bodacc_scan multi-années.
+ */
 class BodaccScan2025 extends Model
 {
-    protected $table = 'bodacc_scan_2025';
+    protected $table = 'bodacc_scan';
 
     protected $fillable = [
+        'scan_year',
         'siren',
         'raison_sociale',
         'type_annonce',
@@ -35,4 +43,15 @@ class BodaccScan2025 extends Model
         'sirene_raw' => 'array',
         'enriched_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('scan_year_2025', function (Builder $builder) {
+            $builder->where('scan_year', 2025);
+        });
+
+        static::creating(function (self $model) {
+            $model->scan_year ??= 2025;
+        });
+    }
 }

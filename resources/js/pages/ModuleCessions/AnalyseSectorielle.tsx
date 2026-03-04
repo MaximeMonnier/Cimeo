@@ -7,6 +7,14 @@ import SecteurLineChart, { MensuelData } from '@/components/module-cessions/Sect
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
 
 type Perimetre = 'altares' | 'large';
+type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
+
+const TYPE_ACTE_OPTIONS: { value: TypeActe; label: string; title?: string }[] = [
+    { value: '',               label: 'Tous types' },
+    { value: 'vente',         label: 'Vente / achat' },
+    { value: 'location_gerance', label: 'Location gérance', title: 'Achat par locataire-gérant' },
+    { value: 'apport',        label: 'Apport de fonds' },
+];
 
 function VariationBadge({ value }: { value: number | null }) {
     if (value === null) return <span className="text-muted-foreground text-xs">—</span>;
@@ -20,6 +28,7 @@ function VariationBadge({ value }: { value: number | null }) {
 
 export default function AnalyseSectorielle() {
     const [perimetre, setPerimetre] = useState<Perimetre>('altares');
+    const [typeActe, setTypeActe] = useState<TypeActe>('');
     const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
     const [selectedDept, setSelectedDept] = useState<string | null>(null);
     const [dateMin, setDateMin] = useState('');
@@ -33,49 +42,52 @@ export default function AnalyseSectorielle() {
     const [loadingMensuel, setLoadingMensuel] = useState(false);
     const [loadingCarte, setLoadingCarte] = useState(false);
 
-    // ── Fetch secteurs (dépend de perimetre + dates + dept) ────────────────
+    // ── Fetch secteurs (dépend de perimetre + dates + dept + typeActe) ────
     const fetchSecteurs = useCallback(() => {
         setLoadingSecteurs(true);
         const params = new URLSearchParams({ perimetre });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
         if (selectedDept) params.set('departement', selectedDept);
+        if (typeActe) params.set('type_acte', typeActe);
 
         fetch(`/api/module-cessions/analyse/secteurs?${params}`)
             .then(r => r.json())
             .then(setSecteursData)
             .catch(console.error)
             .finally(() => setLoadingSecteurs(false));
-    }, [perimetre, dateMin, dateMax, selectedDept]);
+    }, [perimetre, dateMin, dateMax, selectedDept, typeActe]);
 
-    // ── Fetch mensuel (dépend de perimetre + dates) ────────────────────────
+    // ── Fetch mensuel (dépend de perimetre + dates + typeActe) ────────────
     const fetchMensuel = useCallback(() => {
         setLoadingMensuel(true);
         const params = new URLSearchParams({ perimetre });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
+        if (typeActe) params.set('type_acte', typeActe);
 
         fetch(`/api/module-cessions/analyse/mensuel?${params}`)
             .then(r => r.json())
             .then(setMensuelData)
             .catch(console.error)
             .finally(() => setLoadingMensuel(false));
-    }, [perimetre, dateMin, dateMax]);
+    }, [perimetre, dateMin, dateMax, typeActe]);
 
-    // ── Fetch carte (dépend de perimetre + dates + famille sélectionnée) ──
+    // ── Fetch carte (dépend de perimetre + dates + famille + typeActe) ────
     const fetchCarte = useCallback(() => {
         setLoadingCarte(true);
         const params = new URLSearchParams({ perimetre });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
         if (selectedFamille) params.set('famille', selectedFamille);
+        if (typeActe) params.set('type_acte', typeActe);
 
         fetch(`/api/module-cessions/analyse/carte?${params}`)
             .then(r => r.json())
             .then(setCarteData)
             .catch(console.error)
             .finally(() => setLoadingCarte(false));
-    }, [perimetre, dateMin, dateMax, selectedFamille]);
+    }, [perimetre, dateMin, dateMax, selectedFamille, typeActe]);
 
     useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
     useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
@@ -127,6 +139,32 @@ export default function AnalyseSectorielle() {
                     >
                         Large
                     </button>
+                </div>
+
+                {/* Radios type d'acte */}
+                <div className="flex items-center gap-1 flex-wrap">
+                    <span className="text-xs text-muted-foreground mr-1">Type d'acte :</span>
+                    {TYPE_ACTE_OPTIONS.map(opt => (
+                        <label
+                            key={opt.value}
+                            title={opt.title}
+                            className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border cursor-pointer transition-colors select-none ${
+                                typeActe === opt.value
+                                    ? 'bg-primary text-primary-foreground border-primary'
+                                    : 'border-border text-muted-foreground hover:text-foreground hover:border-foreground/40'
+                            }`}
+                        >
+                            <input
+                                type="radio"
+                                name="type_acte"
+                                value={opt.value}
+                                checked={typeActe === opt.value}
+                                onChange={() => setTypeActe(opt.value)}
+                                className="sr-only"
+                            />
+                            {opt.label}
+                        </label>
+                    ))}
                 </div>
 
                 {/* Filtres date */}

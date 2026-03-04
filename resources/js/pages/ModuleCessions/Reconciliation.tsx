@@ -177,6 +177,16 @@ export default function Reconciliation() {
             for (const k of includedKeys) params.append('sous_types[]', k);
         }
 
+        // type_acte[] : sous-filtre pour location/apport/cession dans les enregistrements annonce
+        // (la DB ne distingue pas ces catégories dans sous_type — info dans bodacc_raw.fields.acte)
+        const actTypes: string[] = [];
+        if (categories.cession) actTypes.push('cession');
+        if (categories.location) actTypes.push('location');
+        if (categories.apport) actTypes.push('apport');
+        if (actTypes.length < 3) {
+            actTypes.forEach(t => params.append('type_acte[]', t));
+        }
+
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
         formes.forEach(f   => params.append('formes_juridiques[]', f));
@@ -188,7 +198,7 @@ export default function Reconciliation() {
             .then(r => r.json())
             .then(setStats)
             .finally(() => setStatsLoading(false));
-    }, [sousTypesLoading, allSousTypes, includedKeys, dateMin, dateMax, formes, tranches]);
+    }, [sousTypesLoading, allSousTypes, includedKeys, categories, dateMin, dateMax, formes, tranches]);
 
     useEffect(() => {
         if (debounceTimer.current) clearTimeout(debounceTimer.current);
@@ -249,7 +259,8 @@ export default function Reconciliation() {
         const keysInCat = allSousTypes
             .filter(d => getSousTypeCategory(d.sous_type) === cat)
             .map(d => toKey(d.sous_type));
-        if (keysInCat.length === 0) return 'all';
+        // Pour les catégories sans sous_types en DB (location, apport), on se base sur categories[]
+        if (keysInCat.length === 0) return categories[cat] ? 'all' : 'none';
         const included = keysInCat.filter(k => includedKeys.has(k));
         if (included.length === 0) return 'none';
         if (included.length === keysInCat.length) return 'all';

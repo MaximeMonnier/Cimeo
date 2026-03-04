@@ -13,8 +13,18 @@ import {
     SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { usePage } from '@inertiajs/react';
-import { BarChart2, BarChart3, BookOpen, Building2, FileSearch, FileText, FolderLock, Home, MessageSquare, Scale, Upload, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import {
+    BarChart2,
+    BarChart3,
+    BookOpen,
+    Building2,
+    FileSearch,
+    GitCompareArrows,
+    Home,
+    Scale,
+    Upload,
+} from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { route } from 'ziggy-js';
 
@@ -39,16 +49,41 @@ const repriseItems: MenuItem[] = [
 ];
 
 const cessionItems: MenuItem[] = [
-    { title: 'Détection Cessions',    url: route('module-cessions.dashboard'),   icon: FileSearch },
-    { title: 'Entreprises détectées', url: route('module-cessions.entreprises'), icon: Building2 },
-    { title: 'Réconciliation Altares', url: route('module-cessions.reconciliation'),      icon: Scale },
-    { title: 'Analyse sectorielle',   url: route('module-cessions.analyse-sectorielle'), icon: BarChart2 },
-    { title: 'Import CSV RCS',        url: route('module-cessions.import'),              icon: Upload },
-    { title: 'Guide Cessions',     url: route('module-cessions.guide'),     icon: BookOpen },
-    { title: 'Mes Annonces', url: '#', icon: FileText, soon: true },
-    { title: 'Acheteurs', url: '#', icon: Users, soon: true },
-    { title: 'Data Room', url: '#', icon: FolderLock, soon: true },
-    { title: 'Messagerie', url: '#', icon: MessageSquare, soon: true },
+    {
+        title: 'Détection Cessions',
+        url: route('module-cessions.dashboard'),
+        icon: FileSearch,
+    },
+    {
+        title: 'Entreprises détectées',
+        url: route('module-cessions.entreprises'),
+        icon: Building2,
+    },
+    {
+        title: 'Réconciliation Altares',
+        url: route('module-cessions.reconciliation'),
+        icon: Scale,
+    },
+    {
+        title: 'Analyse sectorielle',
+        url: route('module-cessions.analyse-sectorielle'),
+        icon: BarChart2,
+    },
+    {
+        title: 'Import CSV RCS',
+        url: route('module-cessions.import'),
+        icon: Upload,
+    },
+    {
+        title: 'Comparaison N-1',
+        url: route('module-cessions.comparaison-annuelle'),
+        icon: GitCompareArrows,
+    },
+    {
+        title: 'Guide Cessions',
+        url: route('module-cessions.guide'),
+        icon: BookOpen,
+    },
 ];
 
 function getUrlPath(url: string): string {
@@ -67,15 +102,21 @@ function isItemActive(item: MenuItem, currentUrl: string): boolean {
     return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
 }
 
-function ModuleSwitcher({ active, onChange }: { active: Module; onChange: (m: Module) => void }) {
+function ModuleSwitcher({
+    active,
+    onChange,
+}: {
+    active: Module;
+    onChange: (m: Module) => void;
+}) {
     return (
-        <div className="flex rounded-md border p-1 gap-1">
+        <div className="flex gap-1 rounded-md border p-1">
             <button
                 onClick={() => onChange('reprise')}
                 className={`flex-1 rounded px-2 py-1.5 text-xs font-semibold transition-colors ${
                     active === 'reprise'
                         ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
             >
                 Reprise
@@ -85,7 +126,7 @@ function ModuleSwitcher({ active, onChange }: { active: Module; onChange: (m: Mo
                 className={`flex-1 rounded px-2 py-1.5 text-xs font-semibold transition-colors ${
                     active === 'cession'
                         ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
             >
                 Cession
@@ -112,13 +153,18 @@ function AppSidebar({
                     <h2 className="text-lg font-semibold">M&A Platform</h2>
                 </div>
                 <div className="px-3 pb-2">
-                    <ModuleSwitcher active={activeModule} onChange={onModuleChange} />
+                    <ModuleSwitcher
+                        active={activeModule}
+                        onChange={onModuleChange}
+                    />
                 </div>
             </SidebarHeader>
             <SidebarContent>
                 <SidebarGroup>
                     <SidebarGroupLabel>
-                        {activeModule === 'reprise' ? 'Module Reprise' : 'Module Cession'}
+                        {activeModule === 'reprise'
+                            ? 'Module Reprise'
+                            : 'Module Cession'}
                     </SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
@@ -127,14 +173,23 @@ function AppSidebar({
                                     <SidebarMenuButton
                                         asChild={!item.soon}
                                         disabled={item.soon}
-                                        isActive={isItemActive(item, currentUrl)}
-                                        className={item.soon ? 'opacity-50 cursor-not-allowed' : ''}
+                                        isActive={isItemActive(
+                                            item,
+                                            currentUrl,
+                                        )}
+                                        className={
+                                            item.soon
+                                                ? 'cursor-not-allowed opacity-50'
+                                                : ''
+                                        }
                                     >
                                         {item.soon ? (
-                                            <div className="flex items-center gap-2 w-full">
+                                            <div className="flex w-full items-center gap-2">
                                                 <item.icon />
-                                                <span className="flex-1">{item.title}</span>
-                                                <span className="text-[10px] font-medium bg-muted text-muted-foreground rounded px-1 py-0.5">
+                                                <span className="flex-1">
+                                                    {item.title}
+                                                </span>
+                                                <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
                                                     soon
                                                 </span>
                                             </div>
@@ -172,7 +227,9 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
             return 'reprise';
         }
         try {
-            return (localStorage.getItem('active_module') as Module) || 'reprise';
+            return (
+                (localStorage.getItem('active_module') as Module) || 'reprise'
+            );
         } catch {
             return 'reprise';
         }
@@ -188,8 +245,9 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     };
 
     const currentPageTitle =
-        [...repriseItems, ...cessionItems].find((item) => isItemActive(item, url))?.title ??
-        'M&A Platform';
+        [...repriseItems, ...cessionItems].find((item) =>
+            isItemActive(item, url),
+        )?.title ?? 'M&A Platform';
 
     return (
         <SidebarProvider>
@@ -202,7 +260,9 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                 <main className="flex-1">
                     <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
                         <SidebarTrigger />
-                        <h1 className="text-lg font-semibold">{currentPageTitle}</h1>
+                        <h1 className="text-lg font-semibold">
+                            {currentPageTitle}
+                        </h1>
                     </header>
                     <div className="p-6">{children}</div>
                 </main>

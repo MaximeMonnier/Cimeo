@@ -224,6 +224,22 @@ class AnalyseSectorielleController extends Controller
             $query->where('date_publication', '<=', $dateMax . '-31');
         }
 
+        // Type d'acte — filtre sur bodacc_raw->fields->acte (JSON stocké comme string imbriquée)
+        // sous_type = 'annonce' pour tous les enregistrements normaux → inutilisable pour ce filtre
+        $typeActe = $request->get('type_acte');
+        $acteExpr = "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.acte'))";
+        if ($typeActe === 'apport') {
+            // categorieVente contient "apport" (ex: "Apport d'un établissement", "Autre achat, apport…")
+            $query->whereRaw("{$acteExpr} LIKE '%pport%'");
+        } elseif ($typeActe === 'location_gerance') {
+            // categorieVente contient "locataire" (ex: "Achat d'un fonds par le locataire-gérant")
+            $query->whereRaw("{$acteExpr} LIKE '%locataire%'");
+        } elseif ($typeActe === 'vente') {
+            // Achats standards : ni apport ni locataire-gérant
+            $query->whereRaw("{$acteExpr} NOT LIKE '%pport%'")
+                  ->whereRaw("{$acteExpr} NOT LIKE '%locataire%'");
+        }
+
         // Département (filtre optionnel)
         if ($withDept && ($dept = $request->get('departement'))) {
             $query->where('code_postal', 'LIKE', substr($dept, 0, 2) . '%');

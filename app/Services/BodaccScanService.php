@@ -7,6 +7,7 @@ use App\Http\Integrations\Bodacc\GetBodaccScanPage;
 use App\Http\Integrations\Insee\GetInseeSirene;
 use App\Http\Integrations\Insee\InseeConnector;
 use App\Models\BodaccScan2025;
+use App\Models\BodaccScan;
 use App\Models\BodaccScanJob;
 use App\Services\Insee\InseeService;
 use Illuminate\Support\Facades\Log;
@@ -331,21 +332,23 @@ class BodaccScanService
             'forme_juridique'          => $this->truncate($fields['categoriejuridique'] ?? null, 100),
             'date_creation_entreprise' => $fields['datecreationunitelegale'] ?? null,
             'bodacc_raw'               => $raw,
-            'source'                   => 'bodacc_2025',
+            'scan_year'                => $this->currentYear ?: 2025,
+            'source'                   => 'bodacc_' . ($this->currentYear ?: 2025),
         ];
     }
 
     /**
-     * Insère ou met à jour un enregistrement dans bodacc_scan_2025.
-     * Clé unique : (siren, type_annonce, date_publication).
+     * Insère ou met à jour un enregistrement dans bodacc_scan.
+     * Clé unique : (siren, type_annonce, date_publication, scan_year).
      */
     public function upsertAnnonce(array $parsed): void
     {
-        BodaccScan2025::updateOrCreate(
+        BodaccScan::updateOrCreate(
             [
                 'siren'            => $parsed['siren'],
                 'type_annonce'     => $parsed['type_annonce'],
                 'date_publication' => $parsed['date_publication'],
+                'scan_year'        => $parsed['scan_year'] ?? ($this->currentYear ?: 2025),
             ],
             $parsed
         );
@@ -360,8 +363,10 @@ class BodaccScanService
      */
     public function enrichWithSirene(string $siren): void
     {
-        // Pas d'appel si déjà enrichi pour ce SIREN
-        if (BodaccScan2025::where('siren', $siren)->whereNotNull('enriched_at')->exists()) {
+        $year = $this->currentYear ?: 2025;
+
+        // Pas d'appel si déjà enrichi pour ce SIREN+année
+        if (BodaccScan::where('siren', $siren)->where('scan_year', $year)->whereNotNull('enriched_at')->exists()) {
             return;
         }
 
@@ -376,7 +381,8 @@ class BodaccScanService
             $uniteLegale = $raw['uniteLegale'] ?? [];
             $periode     = $uniteLegale['periodesUniteLegale'][0] ?? [];
 
-            BodaccScan2025::where('siren', $siren)
+            BodaccScan::where('siren', $siren)
+                ->where('scan_year', $year)
                 ->whereNull('enriched_at')
                 ->update([
                     'code_naf'                 => $this->truncate(

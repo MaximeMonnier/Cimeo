@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\BodaccScan2025;
+use App\Models\BodaccScan;
 use App\Models\BodaccScanJob;
 use App\Services\BodaccScanService;
 use Illuminate\Console\Command;
@@ -231,7 +231,8 @@ class BodaccScanYearCommand extends Command
     private function enrichLastBatch(BodaccScanService $service, int $year, string $scanType): void
     {
         // Enrichit les SIREN non encore enrichis de la dernière page traitée
-        $unenriched = BodaccScan2025::whereNull('enriched_at')
+        $unenriched = BodaccScan::whereNull('enriched_at')
+            ->where('scan_year', $year)
             ->select('siren')
             ->distinct()
             ->limit(50)
@@ -274,10 +275,10 @@ class BodaccScanYearCommand extends Command
             $this->table(
                 ['Type annonce', 'Total en base'],
                 [
-                    ['cession_fonds', BodaccScan2025::where('type_annonce', 'cession_fonds')->count()],
-                    ['modification',  BodaccScan2025::where('type_annonce', 'modification')->count()],
-                    ['radiation',     BodaccScan2025::where('type_annonce', 'radiation')->count()],
-                    ['Enrichis INSEE', BodaccScan2025::whereNotNull('enriched_at')->count()],
+                    ['cession_fonds', BodaccScan::where('scan_year', $year)->where('type_annonce', 'cession_fonds')->count()],
+                    ['modification',  BodaccScan::where('scan_year', $year)->where('type_annonce', 'modification')->count()],
+                    ['radiation',     BodaccScan::where('scan_year', $year)->where('type_annonce', 'radiation')->count()],
+                    ['Enrichis INSEE', BodaccScan::where('scan_year', $year)->whereNotNull('enriched_at')->count()],
                 ]
             );
         }
