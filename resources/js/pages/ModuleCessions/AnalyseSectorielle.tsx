@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
+import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
+import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
+
+type Perimetre = 'altares' | 'large';
+
+function VariationBadge({ value }: { value: number | null }) {
+    if (value === null) return <span className="text-muted-foreground text-xs">—</span>;
+    const positive = value >= 0;
+    return (
+        <span className={`text-xs font-medium ${positive ? 'text-green-600' : 'text-red-600'}`}>
+            {positive ? '+' : ''}{value}%
+        </span>
+    );
+}
+
+export default function AnalyseSectorielle() {
+    const [perimetre, setPerimetre] = useState<Perimetre>('altares');
+    const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
+    const [selectedDept, setSelectedDept] = useState<string | null>(null);
+    const [dateMin, setDateMin] = useState('');
+    const [dateMax, setDateMax] = useState('');
+
+    const [secteursData, setSecteursData] = useState<SecteurData[]>([]);
+    const [mensuelData, setMensuelData] = useState<MensuelData[]>([]);
+    const [carteData, setCarteData] = useState<CarteData[]>([]);
+
+    const [loadingSecteurs, setLoadingSecteurs] = useState(false);
+    const [loadingMensuel, setLoadingMensuel] = useState(false);
+    const [loadingCarte, setLoadingCarte] = useState(false);
+
+    // ── Fetch secteurs (dépend de perimetre + dates + dept) ────────────────
+    const fetchSecteurs = useCallback(() => {
+        setLoadingSecteurs(true);
+        const params = new URLSearchParams({ perimetre });
+        if (dateMin) params.set('date_min', dateMin);
+        if (dateMax) params.set('date_max', dateMax);
+        if (selectedDept) params.set('departement', selectedDept);
+
+        fetch(`/api/module-cessions/analyse/secteurs?${params}`)
+            .then(r => r.json())
+            .then(setSecteursData)
+            .catch(console.error)
+            .finally(() => setLoadingSecteurs(false));
+    }, [perimetre, dateMin, dateMax, selectedDept]);
+
+    // ── Fetch mensuel (dépend de perimetre + dates) ────────────────────────
+    const fetchMensuel = useCallback(() => {
+        setLoadingMensuel(true);
+        const params = new URLSearchParams({ perimetre });
+        if (dateMin) params.set('date_min', dateMin);
+        if (dateMax) params.set('date_max', dateMax);
+
+        fetch(`/api/module-cessions/analyse/mensuel?${params}`)
+            .then(r => r.json())
+            .then(setMensuelData)
+            .catch(console.error)
+            .finally(() => setLoadingMensuel(false));
+    }, [perimetre, dateMin, dateMax]);
+
+    // ── Fetch carte (dépend de perimetre + dates + famille sélectionnée) ──
+    const fetchCarte = useCallback(() => {
+        setLoadingCarte(true);
+        const params = new URLSearchParams({ perimetre });
+        if (dateMin) params.set('date_min', dateMin);
+        if (dateMax) params.set('date_max', dateMax);
+        if (selectedFamille) params.set('famille', selectedFamille);
+
+        fetch(`/api/module-cessions/analyse/carte?${params}`)
+            .then(r => r.json())
+            .then(setCarteData)
+            .catch(console.error)
+            .finally(() => setLoadingCarte(false));
+    }, [perimetre, dateMin, dateMax, selectedFamille]);
+
+    useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
+    useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
+    useEffect(() => { fetchCarte(); }, [fetchCarte]);
+
+    // ── Handlers ──────────────────────────────────────────────────────────
+    const handleSelectFamille = (famille: string | null) => {
+        setSelectedFamille(famille);
+        // Réinitialise le dept si on change de secteur (cross-filter)
+        if (famille !== selectedFamille) setSelectedDept(null);
+    };
+
+    const handleSelectDept = (dept: string | null) => {
+        setSelectedDept(dept);
+    };
+
+    const total = secteursData.reduce((s, d) => s + d.count, 0);
+
+    return (
+        <AppSidebarLayout>
+            {/* ── Header ─────────────────────────────────────────────────── */}
+            <div className="flex flex-wrap items-center gap-4 mb-6">
+                <div>
+                    <h2 className="text-xl font-semibold">Analyse sectorielle</h2>
+                    <p className="text-sm text-muted-foreground mt-0.5">
+                        Répartition des cessions de fonds par secteur NAF
+                    </p>
+                </div>
+
+                {/* Toggle périmètre */}
+                <div className="flex rounded-md border p-1 gap-1 ml-auto">
+                    <button
+                        onClick={() => setPerimetre('altares')}
+                        className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            perimetre === 'altares'
+                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                        }`}
+                    >
+                        Altares
+                    </button>
+                    <button
+                        onClick={() => setPerimetre('large')}
+                        className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            perimetre === 'large'
+                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                        }`}
+                    >
+                        Large
+                    </button>
+                </div>
+
+                {/* Filtres date */}
+                <div className="flex items-center gap-2">
+                    <label className="text-xs text-muted-foreground">Période :</label>
+                    <input
+                        type="month"
+                        value={dateMin}
+                        onChange={e => setDateMin(e.target.value)}
+                        className="text-xs border rounded px-2 py-1 bg-background h-8"
+                        placeholder="Début"
+                    />
+                    <span className="text-muted-foreground text-xs">→</span>
+                    <input
+                        type="month"
+                        value={dateMax}
+                        onChange={e => setDateMax(e.target.value)}
+                        className="text-xs border rounded px-2 py-1 bg-background h-8"
+                        placeholder="Fin"
+                    />
+                    {(dateMin || dateMax) && (
+                        <button
+                            onClick={() => { setDateMin(''); setDateMax(''); }}
+                            className="text-xs text-muted-foreground hover:text-foreground underline"
+                        >
+                            Effacer
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            {/* Active filters */}
+            {(selectedFamille || selectedDept) && (
+                <div className="flex flex-wrap gap-2 mb-4">
+                    {selectedFamille && (
+                        <Badge
+                            variant="secondary"
+                            className="gap-1 cursor-pointer"
+                            onClick={() => setSelectedFamille(null)}
+                        >
+                            <span
+                                className="inline-block w-2 h-2 rounded-full"
+                                style={{ background: getFamilleColor(selectedFamille) }}
+                            />
+                            {selectedFamille}
+                            <span className="ml-1 opacity-60">×</span>
+                        </Badge>
+                    )}
+                    {selectedDept && (
+                        <Badge
+                            variant="secondary"
+                            className="gap-1 cursor-pointer"
+                            onClick={() => setSelectedDept(null)}
+                        >
+                            Dép. {selectedDept}
+                            <span className="ml-1 opacity-60">×</span>
+                        </Badge>
+                    )}
+                    <button
+                        onClick={() => { setSelectedFamille(null); setSelectedDept(null); }}
+                        className="text-xs text-muted-foreground hover:text-foreground underline"
+                    >
+                        Réinitialiser les filtres
+                    </button>
+                </div>
+            )}
+
+            {/* ── Row 1 : Bar chart + Carte ──────────────────────────────── */}
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-4">
+                <Card className="lg:col-span-2">
+                    <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-medium">
+                            Top secteurs
+                            {loadingSecteurs && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-0">
+                        {secteursData.length > 0 ? (
+                            <SecteurBarChart
+                                data={secteursData}
+                                selectedFamille={selectedFamille}
+                                onSelect={handleSelectFamille}
+                            />
+                        ) : (
+                            !loadingSecteurs && (
+                                <div className="h-80 flex items-center justify-center text-sm text-muted-foreground">
+                                    Aucune donnée
+                                </div>
+                            )
+                        )}
+                    </CardContent>
+                </Card>
+
+                <Card className="lg:col-span-3">
+                    <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-medium">
+                            Répartition géographique
+                            {selectedFamille && (
+                                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                    — filtré sur {selectedFamille}
+                                </span>
+                            )}
+                            {selectedDept && (
+                                <Badge variant="outline" className="ml-2 text-xs font-normal">
+                                    Dép. {selectedDept} sélectionné
+                                </Badge>
+                            )}
+                            {loadingCarte && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-0">
+                        <DepartementMapCessions
+                            data={carteData}
+                            selectedFamille={selectedFamille}
+                            selectedDept={selectedDept}
+                            onSelectDept={handleSelectDept}
+                        />
+                    </CardContent>
+                </Card>
+            </div>
+
+            {/* ── Row 2 : Évolution mensuelle ────────────────────────────── */}
+            <Card className="mb-4">
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium">
+                        Évolution mensuelle
+                        {selectedFamille && (
+                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                — {selectedFamille}
+                            </span>
+                        )}
+                        {loadingMensuel && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {mensuelData.length > 0 ? (
+                        <SecteurLineChart
+                            data={mensuelData}
+                            selectedFamille={selectedFamille}
+                        />
+                    ) : (
+                        !loadingMensuel && (
+                            <div className="h-64 flex items-center justify-center text-sm text-muted-foreground">
+                                Aucune donnée
+                            </div>
+                        )
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* ── Row 3 : Tableau détail ─────────────────────────────────── */}
+            <Card>
+                <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between">
+                        <CardTitle className="text-sm font-medium">
+                            Détail par secteur
+                        </CardTitle>
+                        {total > 0 && (
+                            <span className="text-xs text-muted-foreground">
+                                Total : {total.toLocaleString('fr-FR')} cessions
+                            </span>
+                        )}
+                    </div>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {secteursData.length === 0 && !loadingSecteurs ? (
+                        <div className="py-8 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-left">
+                                        <th className="pb-2 font-medium text-muted-foreground pr-4">Secteur</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">% total</th>
+                                        <th className="pb-2 font-medium text-muted-foreground pr-4">Top département</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right">Var. mensuelle</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {[...secteursData]
+                                        .sort((a, b) => b.count - a.count)
+                                        .map(row => {
+                                            const isSelected = selectedFamille === row.famille;
+                                            const isDimmed = selectedFamille && !isSelected;
+                                            return (
+                                                <tr
+                                                    key={row.famille}
+                                                    className={`border-b last:border-0 cursor-pointer transition-colors hover:bg-muted/40 ${
+                                                        isDimmed ? 'opacity-40' : ''
+                                                    } ${isSelected ? 'bg-muted/60' : ''}`}
+                                                    onClick={() => handleSelectFamille(isSelected ? null : row.famille)}
+                                                >
+                                                    <td className="py-2.5 pr-4">
+                                                        <div className="flex items-center gap-2">
+                                                            <span
+                                                                className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                                                style={{ background: getFamilleColor(row.famille) }}
+                                                            />
+                                                            <span className={isSelected ? 'font-medium' : ''}>
+                                                                {row.famille}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-2.5 text-right pr-4 tabular-nums">
+                                                        {row.count.toLocaleString('fr-FR')}
+                                                    </td>
+                                                    <td className="py-2.5 text-right pr-4 tabular-nums text-muted-foreground">
+                                                        {row.pct}%
+                                                    </td>
+                                                    <td className="py-2.5 pr-4">
+                                                        {row.top_departement ? (
+                                                            <button
+                                                                className="text-primary hover:underline text-xs"
+                                                                onClick={e => {
+                                                                    e.stopPropagation();
+                                                                    handleSelectDept(
+                                                                        selectedDept === row.top_departement
+                                                                            ? null
+                                                                            : row.top_departement
+                                                                    );
+                                                                }}
+                                                            >
+                                                                Dép. {row.top_departement}
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-muted-foreground">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2.5 text-right">
+                                                        <VariationBadge value={row.variation_mensuelle} />
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+        </AppSidebarLayout>
+    );
+}

@@ -13,7 +13,7 @@ import {
     SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { usePage } from '@inertiajs/react';
-import { BarChart3, BookOpen, Building2, FileSearch, FileText, FolderLock, Home, MessageSquare, Scale, Upload, Users } from 'lucide-react';
+import { BarChart2, BarChart3, BookOpen, Building2, FileSearch, FileText, FolderLock, Home, MessageSquare, Scale, Upload, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -41,8 +41,9 @@ const repriseItems: MenuItem[] = [
 const cessionItems: MenuItem[] = [
     { title: 'Détection Cessions',    url: route('module-cessions.dashboard'),   icon: FileSearch },
     { title: 'Entreprises détectées', url: route('module-cessions.entreprises'), icon: Building2 },
-    { title: 'Réconciliation Altares', url: route('module-cessions.reconciliation'), icon: Scale },
-    { title: 'Import CSV RCS',        url: route('module-cessions.import'),      icon: Upload },
+    { title: 'Réconciliation Altares', url: route('module-cessions.reconciliation'),      icon: Scale },
+    { title: 'Analyse sectorielle',   url: route('module-cessions.analyse-sectorielle'), icon: BarChart2 },
+    { title: 'Import CSV RCS',        url: route('module-cessions.import'),              icon: Upload },
     { title: 'Guide Cessions',     url: route('module-cessions.guide'),     icon: BookOpen },
     { title: 'Mes Annonces', url: '#', icon: FileText, soon: true },
     { title: 'Acheteurs', url: '#', icon: Users, soon: true },

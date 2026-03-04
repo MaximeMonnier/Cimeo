@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ModuleCessions\AnalyseSectorielleController;
 use App\Http\Controllers\ModuleCessions\CsvImportController;
 use App\Http\Controllers\ModuleCessions\EntreprisesController;
 use App\Http\Controllers\ModuleCessions\ReconciliationController;
@@ -28,6 +29,10 @@ Route::get('/module-cessions/reconciliation', function () {
     return Inertia::render('ModuleCessions/Reconciliation');
 })->name('module-cessions.reconciliation');
 
+Route::get('/module-cessions/analyse-sectorielle', function () {
+    return Inertia::render('ModuleCessions/AnalyseSectorielle');
+})->name('module-cessions.analyse-sectorielle');
+
 // API endpoints
 Route::prefix('api/module-cessions')->group(function () {
     Route::get('/stats',         [StatsController::class, 'index'])->name('module-cessions.stats');
@@ -42,6 +47,11 @@ Route::prefix('api/module-cessions')->group(function () {
     // Entreprises détectées
     Route::get('/entreprises',        [EntreprisesController::class, 'index'])->name('module-cessions.entreprises.list');
     Route::get('/entreprises/export', [EntreprisesController::class, 'export'])->name('module-cessions.entreprises.export');
+
+    // Analyse sectorielle
+    Route::get('/analyse/secteurs', [AnalyseSectorielleController::class, 'secteurs'])->name('module-cessions.analyse.secteurs');
+    Route::get('/analyse/mensuel',  [AnalyseSectorielleController::class, 'mensuel'])->name('module-cessions.analyse.mensuel');
+    Route::get('/analyse/carte',    [AnalyseSectorielleController::class, 'carte'])->name('module-cessions.analyse.carte');
 
     // Import CSV
     Route::post('/csv/analyze',              [CsvImportController::class, 'analyze'])->name('module-cessions.csv.analyze');
