@@ -11,8 +11,6 @@ import {
     Target,
     TrendingUp,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-
 interface DashboardStats {
     total_companies: number;
     total_targets: number;
@@ -45,36 +43,12 @@ interface TopOpportunity {
     };
 }
 
-function Dashboard() {
-    const [stats, setStats] = useState<DashboardStats | null>(null);
-    const [topOpportunities, setTopOpportunities] = useState<TopOpportunity[]>(
-        [],
-    );
-    const [loading, setLoading] = useState(true);
+interface DashboardProps {
+    stats: DashboardStats;
+    topOpportunities: TopOpportunity[];
+}
 
-    useEffect(() => {
-        const fetchDashboardData = async () => {
-            try {
-                // Fetch stats
-                const statsResponse = await fetch('/api/companies/stats');
-                const statsData = await statsResponse.json();
-                setStats(statsData);
-
-                // Fetch top 10 opportunities
-                const oppResponse = await fetch(
-                    '/api/opportunites?per_page=10&sort_by=score&sort_order=desc',
-                );
-                const oppData = await oppResponse.json();
-                setTopOpportunities(oppData.data || []);
-            } catch (error) {
-                console.error('Erreur lors du chargement du dashboard:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchDashboardData();
-    }, []);
+function Dashboard({ stats, topOpportunities }: DashboardProps) {
 
     const getLevelBadge = (level: string) => {
         const colors = {
@@ -85,21 +59,6 @@ function Dashboard() {
         };
         return colors[level as keyof typeof colors] || colors.medium;
     };
-
-    if (loading) {
-        return (
-            <AppSidebarLayout>
-                <div className="flex h-96 items-center justify-center">
-                    <div className="text-center">
-                        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
-                        <p className="text-muted-foreground">
-                            Chargement du dashboard...
-                        </p>
-                    </div>
-                </div>
-            </AppSidebarLayout>
-        );
-    }
 
     return (
         <AppSidebarLayout>

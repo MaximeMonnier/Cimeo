@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\Favorite;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -57,90 +58,7 @@ class OpportunitiesController extends Controller
             ->whereHas('opportunityScore')
             ->with(['opportunityScore', 'valuation']);
 
-        // Filtres
-        if ($request->has('score_min')) {
-            $query->whereHas('opportunityScore', function($q) use ($request) {
-                $q->where('score', '>=', $request->score_min);
-            });
-        }
-
-        if ($request->has('score_max')) {
-            $query->whereHas('opportunityScore', function($q) use ($request) {
-                $q->where('score', '<=', $request->score_max);
-            });
-        }
-
-        if ($request->has('level') && !empty($request->level)) {
-            $levels = is_array($request->level) ? $request->level : [$request->level];
-            $query->whereHas('opportunityScore', function($q) use ($levels) {
-                $q->whereIn('level', $levels);
-            });
-        }
-
-        if ($request->has('sectors') && !empty($request->sectors)) {
-            $sectors = is_array($request->sectors) ? $request->sectors : [$request->sectors];
-            $query->where(function($q) use ($sectors) {
-                foreach ($sectors as $sector) {
-                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
-                }
-            });
-        }
-
-        if ($request->has('departments') && !empty($request->departments)) {
-            $departments = is_array($request->departments) ? $request->departments : [$request->departments];
-            $query->where(function($q) use ($departments) {
-                foreach ($departments as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
-                }
-            });
-        }
-
-        if ($request->has('effectifs_min')) {
-            $query->where('effectifs', '>=', $request->effectifs_min);
-        }
-
-        if ($request->has('effectifs_max')) {
-            $query->where('effectifs', '<=', $request->effectifs_max);
-        }
-
-        if ($request->has('health_status') && !empty($request->health_status)) {
-            $statuses = is_array($request->health_status) ? $request->health_status : [$request->health_status];
-            $query->whereIn('health_status', $statuses);
-        }
-
-        // Filtres de valorisation
-        if ($request->has('valuation_min')) {
-            $query->whereHas('valuation', function($q) use ($request) {
-                $q->where('valuation_median', '>=', $request->valuation_min);
-            });
-        }
-
-        if ($request->has('valuation_max')) {
-            $query->whereHas('valuation', function($q) use ($request) {
-                $q->where('valuation_median', '<=', $request->valuation_max);
-            });
-        }
-
-        if ($request->has('has_valuation') && $request->has_valuation === 'true') {
-            $query->whereHas('valuation');
-        }
-
-        if ($request->has('favorites_only') && $request->favorites_only === 'true') {
-            $sessionId = session()->getId();
-            $query->whereHas('favorites', function($q) use ($sessionId) {
-                $q->where('session_id', $sessionId);
-            });
-        }
-
-        // Recherche texte
-        if ($request->has('search') && !empty($request->search)) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                  ->orWhere('siren', 'LIKE', "%{$search}%")
-                  ->orWhere('city', 'LIKE', "%{$search}%");
-            });
-        }
+        $query = $this->applyFilters($query, $request);
 
         // Tri
         $sortBy = $request->get('sort_by', 'score');
@@ -221,32 +139,7 @@ class OpportunitiesController extends Controller
             ->whereHas('opportunityScore')
             ->with(['opportunityScore', 'valuation']);
 
-        // Appliquer les mêmes filtres que list()
-        if ($request->has('score_min')) {
-            $query->whereHas('opportunityScore', function($q) use ($request) {
-                $q->where('score', '>=', $request->score_min);
-            });
-        }
-
-        if ($request->has('score_max')) {
-            $query->whereHas('opportunityScore', function($q) use ($request) {
-                $q->where('score', '<=', $request->score_max);
-            });
-        }
-
-        if ($request->has('level') && !empty($request->level)) {
-            $levels = is_array($request->level) ? $request->level : [$request->level];
-            $query->whereHas('opportunityScore', function($q) use ($levels) {
-                $q->whereIn('level', $levels);
-            });
-        }
-
-        if ($request->has('favorites_only') && $request->favorites_only === 'true') {
-            $sessionId = session()->getId();
-            $query->whereHas('favorites', function($q) use ($sessionId) {
-                $q->where('session_id', $sessionId);
-            });
-        }
+        $query = $this->applyFilters($query, $request);
 
         $companies = $query->get();
 
@@ -308,5 +201,95 @@ class OpportunitiesController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Applique les filtres communs à list() et exportCsv()
+     */
+    private function applyFilters(Builder $query, Request $request): Builder
+    {
+        if ($request->has('score_min')) {
+            $query->whereHas('opportunityScore', function($q) use ($request) {
+                $q->where('score', '>=', $request->score_min);
+            });
+        }
+
+        if ($request->has('score_max')) {
+            $query->whereHas('opportunityScore', function($q) use ($request) {
+                $q->where('score', '<=', $request->score_max);
+            });
+        }
+
+        if ($request->has('level') && !empty($request->level)) {
+            $levels = is_array($request->level) ? $request->level : [$request->level];
+            $query->whereHas('opportunityScore', function($q) use ($levels) {
+                $q->whereIn('level', $levels);
+            });
+        }
+
+        if ($request->has('sectors') && !empty($request->sectors)) {
+            $sectors = is_array($request->sectors) ? $request->sectors : [$request->sectors];
+            $query->where(function($q) use ($sectors) {
+                foreach ($sectors as $sector) {
+                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
+                }
+            });
+        }
+
+        if ($request->has('departments') && !empty($request->departments)) {
+            $departments = is_array($request->departments) ? $request->departments : [$request->departments];
+            $query->where(function($q) use ($departments) {
+                foreach ($departments as $dept) {
+                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
+                }
+            });
+        }
+
+        if ($request->has('effectifs_min')) {
+            $query->where('effectifs', '>=', $request->effectifs_min);
+        }
+
+        if ($request->has('effectifs_max')) {
+            $query->where('effectifs', '<=', $request->effectifs_max);
+        }
+
+        if ($request->has('health_status') && !empty($request->health_status)) {
+            $statuses = is_array($request->health_status) ? $request->health_status : [$request->health_status];
+            $query->whereIn('health_status', $statuses);
+        }
+
+        if ($request->has('valuation_min')) {
+            $query->whereHas('valuation', function($q) use ($request) {
+                $q->where('valuation_median', '>=', $request->valuation_min);
+            });
+        }
+
+        if ($request->has('valuation_max')) {
+            $query->whereHas('valuation', function($q) use ($request) {
+                $q->where('valuation_median', '<=', $request->valuation_max);
+            });
+        }
+
+        if ($request->has('has_valuation') && $request->has_valuation === 'true') {
+            $query->whereHas('valuation');
+        }
+
+        if ($request->has('favorites_only') && $request->favorites_only === 'true') {
+            $sessionId = session()->getId();
+            $query->whereHas('favorites', function($q) use ($sessionId) {
+                $q->where('session_id', $sessionId);
+            });
+        }
+
+        if ($request->has('search') && !empty($request->search)) {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('name', 'LIKE', "%{$search}%")
+                  ->orWhere('siren', 'LIKE', "%{$search}%")
+                  ->orWhere('city', 'LIKE', "%{$search}%");
+            });
+        }
+
+        return $query;
     }
 }

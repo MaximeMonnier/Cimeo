@@ -407,9 +407,9 @@ Contraintes :
 | T-01 | Terminé | 2026-03-06 | SQL GROUP BY natif + Cache::remember 1h |
 | T-02 | Terminé | 2026-03-06 | chunk(200) + gestion limite manuelle via return false |
 | T-03 | Terminé | 2026-03-06 | relationLoaded() au lieu de ->count() — 10 000 queries éliminées |
-| T-04 | En attente | — | — |
-| T-05 | En attente | — | — |
-| T-06 | En attente | — | — |
+| T-04 | Terminé | 2026-03-06 | DashboardController + props Inertia, suppression fetch/useState/useEffect |
+| T-05 | Terminé | 2026-03-06 | applyFilters() privée + export CSV bénéficie désormais de tous les filtres |
+| T-06 | Terminé | 2026-03-06 | Migration 2026_03_06_100003 — 5 index companies + 1 composite opportunity_scores |
 | T-07 | En attente | — | — |
 | T-08 | En attente | — | — |
 | T-09 | En attente | — | — |
