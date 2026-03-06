@@ -11,12 +11,10 @@ import {
 } from '@/components/ui/table';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
-    ArrowRight,
     Download,
     GitCompareArrows,
     Loader2,
     RotateCcw,
-    Scale,
     TrendingDown,
     TrendingUp,
 } from 'lucide-react';
@@ -333,22 +331,16 @@ export default function Comparaison() {
                 <div className="flex items-start justify-between flex-wrap gap-4">
                     <div>
                         <p className="text-xs text-muted-foreground mb-1">
-                            Module Cessions &rsaquo; Comparaison &amp; Réconciliation
+                            Module Cessions &rsaquo; Comparaison Annuelle
                         </p>
                         <h1 className="text-2xl font-bold flex items-center gap-2">
-                            {mode === 'compare'
-                                ? <GitCompareArrows className="h-6 w-6 text-primary" />
-                                : <Scale className="h-6 w-6 text-primary" />
-                            }
-                            {mode === 'compare'
-                                ? 'Comparaison 2024 vs 2025'
-                                : `Réconciliation Altares — ${mode}`
-                            }
+                            <GitCompareArrows className="h-6 w-6 text-primary" />
+                            Comparaison Annuelle
                         </h1>
                         <p className="text-sm text-muted-foreground mt-1">
                             {mode === 'compare'
                                 ? 'Évolution annuelle des cessions BODACC vs références Altares.'
-                                : `Comparez votre périmètre BODACC ${mode} avec la référence Altares (${fmtN(ALTARES_REF[+mode] ?? 0)} cessions).`
+                                : `Ajustez le périmètre BODACC ${mode} et comparez avec la référence Altares (${fmtN(ALTARES_REF[+mode] ?? 0)} cessions).`
                             }
                         </p>
                     </div>
@@ -395,8 +387,11 @@ export default function Comparaison() {
                                 <CardContent className="flex flex-col gap-5">
 
                                     <div>
-                                        <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
+                                        <p className="text-xs font-medium text-muted-foreground mb-0.5 uppercase tracking-wide">
                                             Type d'acte
+                                        </p>
+                                        <p className="text-[10px] text-muted-foreground mb-2 leading-tight">
+                                            Filtre par catégorie — sélectionne automatiquement tous les sous-types du groupe dans le tableau ci-dessous.
                                         </p>
                                         <div className="flex flex-col gap-2">
                                             {CATEGORIES.map(cat => {
@@ -491,104 +486,79 @@ export default function Comparaison() {
                         {/* Contenu principal réconciliation */}
                         <div className="flex-1 flex flex-col gap-6 min-w-0">
 
-                            {/* Comparaison côte à côte */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <Card>
-                                    <CardHeader className="pb-2">
-                                        <div className="flex items-center justify-between">
-                                            <CardTitle className="text-sm font-semibold">Données brutes BODACC</CardTitle>
-                                            <Badge variant="secondary" className="text-xs">Périmètre large</Badge>
-                                        </div>
-                                    </CardHeader>
-                                    <CardContent className="flex flex-col gap-3">
-                                        <div>
-                                            <p className="text-xs text-muted-foreground">Total cessions (type_annonce)</p>
-                                            <p className="text-4xl font-bold tabular-nums">
-                                                {stats ? fmtN(stats.brut_total) : '—'}
-                                            </p>
-                                        </div>
-                                        <div className="text-xs text-muted-foreground italic border-t pt-3">
-                                            Inclut toutes les ventes, locations-gérance, apports, rectificatifs.
-                                        </div>
-                                    </CardContent>
-                                </Card>
-
-                                <Card className={isAltaresScope ? 'border-green-400/50 bg-green-50/30' : 'border-primary/40 bg-primary/5'}>
-                                    <CardHeader className="pb-2">
-                                        <div className="flex items-center justify-between">
-                                            <CardTitle className="text-sm font-semibold">Périmètre ajusté</CardTitle>
+                            {/* Carte périmètre unique */}
+                            <Card className={isAltaresScope ? 'border-green-400/50 bg-green-50/30' : 'border-primary/40 bg-primary/5'}>
+                                <CardHeader className="pb-2">
+                                    <div className="flex items-center justify-between flex-wrap gap-2">
+                                        <div className="flex items-center gap-3">
+                                            <CardTitle className="text-sm font-semibold">Périmètre sélectionné</CardTitle>
                                             {isAltaresScope
                                                 ? <Badge className="bg-green-100 text-green-800 border-green-200 hover:bg-green-100 text-xs">Périmètre Altares</Badge>
                                                 : <Badge variant="outline" className="text-xs">Périmètre personnalisé</Badge>
                                             }
                                         </div>
-                                    </CardHeader>
-                                    <CardContent className="flex flex-col gap-3">
-                                        {statsLoading ? (
-                                            <div className="flex items-center gap-2 text-muted-foreground py-4">
-                                                <Loader2 className="h-5 w-5 animate-spin" />
-                                                <span className="text-sm">Calcul en cours…</span>
-                                            </div>
-                                        ) : stats ? (
-                                            <>
+                                        {stats && !statsLoading && (
+                                            <span className="text-xs text-muted-foreground">
+                                                Données brutes BODACC : <span className="font-semibold tabular-nums">{fmtN(stats.brut_total)}</span> annonces
+                                            </span>
+                                        )}
+                                    </div>
+                                </CardHeader>
+                                <CardContent className="flex flex-col gap-3">
+                                    {statsLoading ? (
+                                        <div className="flex items-center gap-2 text-muted-foreground py-4">
+                                            <Loader2 className="h-5 w-5 animate-spin" />
+                                            <span className="text-sm">Calcul en cours…</span>
+                                        </div>
+                                    ) : stats ? (
+                                        <>
+                                            <div className="flex items-end gap-4 flex-wrap">
                                                 <div>
                                                     <p className="text-xs text-muted-foreground">Total après filtres</p>
                                                     <p className={`text-4xl font-bold tabular-nums ${isAltaresScope ? 'text-green-700' : 'text-primary'}`}>
                                                         {fmtN(stats.ajuste_total)}
                                                     </p>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                                    {stats.brut_total > stats.ajuste_total
-                                                        ? <TrendingDown className="h-3.5 w-3.5 text-orange-500" />
-                                                        : <TrendingUp className="h-3.5 w-3.5 text-blue-500" />
-                                                    }
-                                                    <span>
-                                                        {stats.ecart_pct}% d'écart avec les données brutes
-                                                        {' '}({fmtN(stats.brut_total - stats.ajuste_total)} annonces exclues)
-                                                    </span>
-                                                </div>
-                                                {stats.altares_ref && stats.ecart_altares !== null && (
-                                                    <div className="border-t pt-3 flex flex-col gap-1.5">
-                                                        <div className="text-xs text-muted-foreground italic">
-                                                            Référence Altares {mode} : <strong>{fmtN(stats.altares_ref)}</strong> cessions
-                                                        </div>
-                                                        <div className="flex items-center gap-2">
-                                                            <EcartAltaresBadge ecart={stats.ecart_altares} ref={stats.altares_ref} />
-                                                            <span className="text-xs text-muted-foreground">
-                                                                ({Math.abs(stats.ecart_altares / stats.altares_ref * 100).toFixed(1)}%)
-                                                            </span>
-                                                        </div>
+                                                {stats.brut_total !== stats.ajuste_total && (
+                                                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
+                                                        {stats.brut_total > stats.ajuste_total
+                                                            ? <TrendingDown className="h-3.5 w-3.5 text-orange-500" />
+                                                            : <TrendingUp className="h-3.5 w-3.5 text-blue-500" />
+                                                        }
+                                                        <span>
+                                                            {fmtN(Math.abs(stats.brut_total - stats.ajuste_total))} annonces exclues ({stats.ecart_pct}% vs brut)
+                                                        </span>
                                                     </div>
                                                 )}
-                                            </>
-                                        ) : null}
-                                    </CardContent>
-                                </Card>
-                            </div>
-
-                            {/* Séparateur */}
-                            {stats && !statsLoading && (
-                                <div className="flex items-center justify-center gap-6 -my-2">
-                                    <div className="flex-1 border-t border-dashed" />
-                                    <div className="flex items-center gap-2 text-xs text-muted-foreground bg-background px-3 py-1 rounded-full border">
-                                        <ArrowRight className="h-3.5 w-3.5" />
-                                        <span>
-                                            {fmtN(stats.brut_total - stats.ajuste_total)} annonces exclues ({stats.ecart_pct}%)
-                                        </span>
-                                    </div>
-                                    <div className="flex-1 border-t border-dashed" />
-                                </div>
-                            )}
+                                            </div>
+                                            {stats.altares_ref && stats.ecart_altares !== null && (
+                                                <div className="border-t pt-3 flex items-center gap-3 flex-wrap">
+                                                    <span className="text-xs text-muted-foreground italic">
+                                                        Référence Altares {mode} : <strong>{fmtN(stats.altares_ref)}</strong> cessions
+                                                    </span>
+                                                    <EcartAltaresBadge ecart={stats.ecart_altares} ref={stats.altares_ref} />
+                                                    <span className="text-xs text-muted-foreground">
+                                                        ({Math.abs(stats.ecart_altares / stats.altares_ref * 100).toFixed(1)}%)
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </>
+                                    ) : null}
+                                </CardContent>
+                            </Card>
 
                             {/* Décomposition par sous-type */}
                             <Card>
                                 <CardHeader className="pb-3">
-                                    <CardTitle className="text-sm font-semibold">
-                                        Décomposition par sous-type
-                                        <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                            — cochez/décochez pour affiner le périmètre
-                                        </span>
-                                    </CardTitle>
+                                    <div>
+                                        <CardTitle className="text-sm font-semibold">
+                                            Décomposition par sous-type
+                                        </CardTitle>
+                                        <p className="text-xs text-muted-foreground mt-1">
+                                            Valeurs exactes du champ <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">sous_type</code> en base.
+                                            Contrairement aux catégories (filtre de gauche), vous pouvez ici inclure/exclure chaque valeur individuellement pour construire un périmètre sur-mesure.
+                                        </p>
+                                    </div>
                                 </CardHeader>
                                 <CardContent className="p-0">
                                     {sousTypesLoading ? (

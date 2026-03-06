@@ -64,6 +64,7 @@ interface PaginationMeta {
 }
 
 interface Filters {
+    scan_year: number;
     search: string;
     type_annonce: string[];
     sous_type: string[];
@@ -72,7 +73,6 @@ interface Filters {
     code_postal: string;
     code_naf: string;
     tranche_effectif: string;
-    enriched: 'all' | 'yes' | 'no';
     sort_by: string;
     sort_dir: 'asc' | 'desc';
     per_page: number;
@@ -121,6 +121,7 @@ const EFFECTIF_OPTIONS = [
 ];
 
 const DEFAULT_FILTERS: Filters = {
+    scan_year: 2025,
     search: '',
     type_annonce: [],
     sous_type: [],
@@ -129,7 +130,6 @@ const DEFAULT_FILTERS: Filters = {
     code_postal: '',
     code_naf: '',
     tranche_effectif: '',
-    enriched: 'all',
     sort_by: 'date_signal',
     sort_dir: 'desc',
     per_page: 25,
@@ -139,7 +139,9 @@ const DEFAULT_FILTERS: Filters = {
 
 function parseInitialFilters(): Filters {
     const params = new URLSearchParams(window.location.search);
+    const year = parseInt(params.get('scan_year') ?? '2025', 10);
     return {
+        scan_year:        [2024, 2025].includes(year) ? year : 2025,
         search:           params.get('search') ?? '',
         type_annonce:     params.getAll('type_annonce[]'),
         sous_type:        params.getAll('sous_type[]'),
@@ -148,7 +150,6 @@ function parseInitialFilters(): Filters {
         code_postal:      params.get('code_postal') ?? '',
         code_naf:         params.get('code_naf') ?? '',
         tranche_effectif: params.get('tranche_effectif') ?? '',
-        enriched:         (params.get('enriched') as Filters['enriched']) ?? 'all',
         sort_by:          params.get('sort_by') ?? 'date_signal',
         sort_dir:         (params.get('sort_dir') as 'asc' | 'desc') ?? 'desc',
         per_page:         parseInt(params.get('per_page') ?? '25', 10),
@@ -157,6 +158,7 @@ function parseInitialFilters(): Filters {
 
 function filtersToParams(filters: Filters, page: number): URLSearchParams {
     const params = new URLSearchParams();
+    params.set('scan_year', String(filters.scan_year));
     if (filters.search)           params.set('search',           filters.search);
     filters.type_annonce.forEach(t  => params.append('type_annonce[]', t));
     filters.sous_type.forEach(s     => params.append('sous_type[]',    s));
@@ -165,7 +167,6 @@ function filtersToParams(filters: Filters, page: number): URLSearchParams {
     if (filters.code_postal)      params.set('code_postal',      filters.code_postal);
     if (filters.code_naf)         params.set('code_naf',         filters.code_naf);
     if (filters.tranche_effectif) params.set('tranche_effectif', filters.tranche_effectif);
-    if (filters.enriched !== 'all') params.set('enriched',       filters.enriched);
     params.set('sort_by',  filters.sort_by);
     params.set('sort_dir', filters.sort_dir);
     params.set('per_page', String(filters.per_page));
@@ -288,12 +289,13 @@ export default function EntreprisesDetectees() {
     };
 
     const hasActiveFilters = (
+        filters.scan_year !== 2025 ||
         filters.search ||
         filters.type_annonce.length > 0 ||
         filters.sous_type.length > 0 ||
         filters.date_min || filters.date_max ||
         filters.code_postal || filters.code_naf ||
-        filters.tranche_effectif || filters.enriched !== 'all'
+        filters.tranche_effectif
     );
 
     const handleSearchChange = (value: string) => {
@@ -350,7 +352,7 @@ export default function EntreprisesDetectees() {
                         </p>
                         <h1 className="text-2xl font-bold flex items-center gap-2">
                             <Building2 className="h-6 w-6 text-primary" />
-                            Entreprises détectées
+                            Entreprises détectées — {filters.scan_year}
                         </h1>
                         {meta && (
                             <p className="text-sm text-muted-foreground mt-1">
@@ -385,6 +387,29 @@ export default function EntreprisesDetectees() {
                     <Card>
                         <CardContent className="pt-4 pb-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+
+                                {/* Année de scan */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Année de scan
+                                    </label>
+                                    <div className="flex items-center gap-1 rounded-lg border bg-muted p-1">
+                                        {[2025, 2024].map(y => (
+                                            <button
+                                                key={y}
+                                                onClick={() => setFilter('scan_year', y)}
+                                                className={`flex-1 rounded-md px-3 py-1 text-sm font-medium transition-colors ${
+                                                    filters.scan_year === y
+                                                        ? 'bg-background text-foreground shadow-sm'
+                                                        : 'text-muted-foreground hover:text-foreground'
+                                                }`}
+                                            >
+                                                {y}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
                                 {/* Recherche */}
                                 <div className="col-span-full lg:col-span-2">
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -416,19 +441,21 @@ export default function EntreprisesDetectees() {
                                         Type de signal
                                     </label>
                                     <div className="flex flex-wrap gap-1.5">
-                                        {TYPE_OPTIONS.map(opt => (
-                                            <button
-                                                key={opt.value}
-                                                onClick={() => toggleMulti('type_annonce', opt.value)}
-                                                className={`text-xs px-2 py-1 rounded-md border transition-colors ${
-                                                    filters.type_annonce.includes(opt.value)
-                                                        ? 'bg-primary text-primary-foreground border-primary'
-                                                        : 'bg-background hover:bg-muted border-border'
-                                                }`}
-                                            >
-                                                {opt.label}
-                                            </button>
-                                        ))}
+                                        {TYPE_OPTIONS
+                                            .filter(opt => opt.value !== 'rcs' || filters.scan_year === 2025)
+                                            .map(opt => (
+                                                <button
+                                                    key={opt.value}
+                                                    onClick={() => toggleMulti('type_annonce', opt.value)}
+                                                    className={`text-xs px-2 py-1 rounded-md border transition-colors ${
+                                                        filters.type_annonce.includes(opt.value)
+                                                            ? 'bg-primary text-primary-foreground border-primary'
+                                                            : 'bg-background hover:bg-muted border-border'
+                                                    }`}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            ))}
                                     </div>
                                 </div>
 
@@ -530,28 +557,6 @@ export default function EntreprisesDetectees() {
                                     </Select>
                                 </div>
 
-                                {/* Enrichi SIRENE */}
-                                <div>
-                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                                        Enrichi SIRENE
-                                    </label>
-                                    <div className="flex gap-1.5">
-                                        {(['all', 'yes', 'no'] as const).map(v => (
-                                            <button
-                                                key={v}
-                                                onClick={() => setFilter('enriched', v)}
-                                                className={`flex-1 text-xs px-2 py-1.5 rounded-md border transition-colors ${
-                                                    filters.enriched === v
-                                                        ? 'bg-primary text-primary-foreground border-primary'
-                                                        : 'bg-background hover:bg-muted border-border'
-                                                }`}
-                                            >
-                                                {v === 'all' ? 'Tous' : v === 'yes' ? '✅ Oui' : '⏳ Non'}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
                                 {/* Résultats par page */}
                                 <div>
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -615,14 +620,13 @@ export default function EntreprisesDetectees() {
                                 <TableHead>Effectif</TableHead>
                                 <TableHead>Dpt</TableHead>
                                 <TableHead>Source</TableHead>
-                                <TableHead className="text-center">SIRENE</TableHead>
                             </TableRow>
                         </TableHeader>
 
                         <TableBody>
                             {loading ? (
                                 <TableRow>
-                                    <TableCell colSpan={10} className="h-48 text-center">
+                                    <TableCell colSpan={9} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-6 w-6 animate-spin" />
                                             <span className="text-sm">Chargement...</span>
@@ -631,7 +635,7 @@ export default function EntreprisesDetectees() {
                                 </TableRow>
                             ) : data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={10} className="h-48 text-center">
+                                    <TableCell colSpan={9} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Building2 className="h-8 w-8 opacity-30" />
                                             <p className="text-sm font-medium">Aucune entreprise trouvée</p>
@@ -710,11 +714,6 @@ export default function EntreprisesDetectees() {
                                         {/* Source */}
                                         <TableCell>
                                             <SourceBadge source={row.source} />
-                                        </TableCell>
-
-                                        {/* SIRENE enrichi */}
-                                        <TableCell className="text-center text-sm">
-                                            {row.is_enriched ? '✅' : '⏳'}
                                         </TableCell>
                                     </TableRow>
                                 ))

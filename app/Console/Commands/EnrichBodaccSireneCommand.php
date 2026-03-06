@@ -38,7 +38,7 @@ class EnrichBodaccSireneCommand extends Command
 
         if ($siren) {
             $this->info("Enrichissement du SIREN : {$siren}");
-            $service->enrichWithSirene($siren);
+            $service->enrichWithSirene($siren, $year);
             $this->info('✅ Terminé');
             return self::SUCCESS;
         }
@@ -81,7 +81,7 @@ class EnrichBodaccSireneCommand extends Command
             $bar->setMessage("SIREN {$siren}");
 
             $beforeCount = BodaccScan::where('scan_year', $year)->where('siren', $siren)->whereNotNull('enriched_at')->count();
-            $service->enrichWithSirene($siren);
+            $service->enrichWithSirene($siren, $year);
             $afterCount  = BodaccScan::where('scan_year', $year)->where('siren', $siren)->whereNotNull('enriched_at')->count();
 
             if ($afterCount > $beforeCount) {
