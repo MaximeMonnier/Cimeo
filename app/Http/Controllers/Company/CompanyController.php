@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncCompanyJob;
+use App\Models\BodaccAnnouncement;
+use App\Models\Company;
+use App\Models\OpportunityScore;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
-use App\Jobs\SyncCompanyJob;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -19,7 +22,7 @@ class CompanyController extends Controller
         $isTarget = $request->query('is_target');
         $hasAnnouncements = $request->query('has_announcements');
 
-        $query = \App\Models\Company::with('annonces');
+        $query = Company::with('bodaccAnnouncements');
 
         // Appliquer la recherche si présente
         if ($search) {
@@ -46,9 +49,9 @@ class CompanyController extends Controller
         // Filtrer par présence d'annonces
         if ($hasAnnouncements !== null && $hasAnnouncements !== '') {
             if ($hasAnnouncements === 'true' || $hasAnnouncements === '1') {
-                $query->has('annonces');
+                $query->has('bodaccAnnouncements');
             } else {
-                $query->doesntHave('annonces');
+                $query->doesntHave('bodaccAnnouncements');
             }
         }
 
@@ -61,7 +64,7 @@ class CompanyController extends Controller
     public function showEntreprises()
     {
         // Récupérer les secteurs distincts pour le filtre
-        $sectors = \App\Models\Company::query()
+        $sectors = Company::query()
             ->whereNotNull('naf_code')
             ->select('naf_code', 'ape_label')
             ->distinct()
@@ -75,7 +78,7 @@ class CompanyController extends Controller
             ->values();
 
         // Récupérer les départements distincts pour le filtre
-        $departments = \App\Models\Company::query()
+        $departments = Company::query()
             ->whereNotNull('postal_code')
             ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
             ->distinct()
@@ -92,8 +95,8 @@ class CompanyController extends Controller
     }
     public function show(string $siren)
     {
-        $company = \App\Models\Company::where('siren', $siren)
-            ->with(['annonces', 'opportunityScore'])
+        $company = Company::where('siren', $siren)
+            ->with(['bodaccAnnouncements', 'opportunityScore'])
             ->firstOrFail();
 
         return Inertia::render('EntrepriseDetails', [
@@ -137,7 +140,7 @@ class CompanyController extends Controller
             $company = $synchronizer->sync($siren);
 
             // Charger les annonces liées
-            $company->load('annonces');
+            $company->load('bodaccAnnouncements');
 
             return response()->json([
                 'success' => true,
@@ -159,35 +162,35 @@ class CompanyController extends Controller
 
     public function stats()
     {
-        $total = \App\Models\Company::count();
-        $targets = \App\Models\Company::where('is_target', true)->count();
+        $total = Company::count();
+        $targets = Company::where('is_target', true)->count();
 
-        $byStatus = \App\Models\Company::selectRaw('health_status, COUNT(*) as count')
+        $byStatus = Company::selectRaw('health_status, COUNT(*) as count')
             ->groupBy('health_status')
             ->pluck('count', 'health_status');
 
         // Stats pour le nouveau Dashboard
-        $totalScored = \App\Models\Company::whereHas('opportunityScore')->count();
-        $totalValuations = \App\Models\Company::whereHas('valuation')->count();
+        $totalScored = Company::whereHas('opportunityScore')->count();
+        $totalValuations = Company::whereHas('valuation')->count();
 
         // Score moyen et comptage par niveau
-        $scoreStats = \App\Models\OpportunityScore::selectRaw('
+        $scoreStats = OpportunityScore::selectRaw('
             AVG(score) as avg_score,
             SUM(CASE WHEN level = "excellent" THEN 1 ELSE 0 END) as excellent_count,
             SUM(CASE WHEN level = "good" THEN 1 ELSE 0 END) as good_count
         ')->first();
 
         // Liquidations
-        $liquidations = \App\Models\Company::where('health_status', 'liquidation')->count();
+        $liquidations = Company::where('health_status', 'liquidation')->count();
 
         // Recent scans basés sur last_synced_at
-        $recentScans = \App\Models\Company::selectRaw('
+        $recentScans = Company::selectRaw('
             DATE(last_synced_at) as created_at,
             COUNT(*) as companies_synchronized,
             COUNT(*) as total_siren_detected
         ')
         ->whereNotNull('last_synced_at')
-        ->groupBy(\DB::raw('DATE(last_synced_at)'))
+        ->groupBy(DB::raw('DATE(last_synced_at)'))
         ->orderBy('created_at', 'desc')
         ->take(5)
         ->get()
@@ -201,14 +204,14 @@ class CompanyController extends Controller
         });
 
         // Optimisation : utiliser withCount au lieu de with pour éviter de charger toutes les annonces
-        $recentlyScanned = \App\Models\Company::whereNotNull('last_synced_at')
+        $recentlyScanned = Company::whereNotNull('last_synced_at')
             ->orderBy('last_synced_at', 'desc')
             ->take(5)
-            ->withCount('annonces') // Juste le nombre d'annonces, pas toutes les données
+            ->withCount('bodaccAnnouncements') // Juste le nombre d'annonces, pas toutes les données
             ->get();
 
-        $totalAnnouncements = \App\Models\BodaccAnnouncement::count();
-        $collectiveProcedures = \App\Models\BodaccAnnouncement::where('is_collective_procedure', true)->count();
+        $totalAnnouncements = BodaccAnnouncement::count();
+        $collectiveProcedures = BodaccAnnouncement::where('is_collective_procedure', true)->count();
 
         return response()->json([
             // Données Dashboard

@@ -322,6 +322,19 @@ Contraintes :
 - Documenter brièvement ce qui a été supprimé dans ce fichier TICKETS.md (section résultats)
 ```
 
+**Résultats (2026-03-06) :**
+
+Audit 1 — ValuationInput → **supprimé** (aucun usage hors définitions) :
+- Supprimé `valuationInputs()` de `Company.php`
+- Supprimé `app/Models/ValuationInput.php`
+- Migration créée : `2026_03_06_000001_drop_valuation_inputs_table`
+
+Audit 2 — employees_count → **colonne droppée** (colonne écrite mais jamais lue) :
+- Supprimé `employees_count` du `$fillable` de `Company.php`
+- Supprimé les 4 assignments `$company->employees_count = ...` dans `AnnuaireEntreprisesService` et `PappersService`
+- Migration créée : `2026_03_06_000002_drop_employees_count_from_companies_table`
+- La colonne `effectifs` reste la référence unique pour les effectifs.
+
 ---
 
 ## T-09 — CompanyController : remplacer les FQCN par des imports

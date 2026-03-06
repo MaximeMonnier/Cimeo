@@ -37,7 +37,7 @@ export function RecentScansList({ scans }: RecentScansListProps) {
                         </div>
                         <div className="text-right">
                             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                                {scan.annonces_count || scan.annonces?.length || 0}{' '}
+                                {scan.bodacc_announcements_count || scan.bodacc_announcements?.length || 0}{' '}
                                 annonces
                             </span>
                         </div>

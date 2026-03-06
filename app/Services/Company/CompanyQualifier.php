@@ -27,6 +27,13 @@ class CompanyQualifier
         'procédure de sauvegarde',
     ];
 
+    private const PRIORITY = [
+        'liquidation'          => 3,
+        'judicial_recovery'    => 2,
+        'collective_procedure' => 1,
+        'unknown'              => 0,
+    ];
+
     /**
      * Qualifier une entreprise à partir de ses annonces BODACC
      */
@@ -44,7 +51,6 @@ class CompanyQualifier
             return $qualification;
         }
 
-        // Analyser chaque annonce
         foreach ($bodaccDto->announcements as $announcement) {
             $type = strtolower($announcement->type);
             $typeLib = strtolower($announcement->typeLib ?? '');
@@ -52,39 +58,24 @@ class CompanyQualifier
             $familleLib = strtolower($announcement->familleLib ?? '');
             $content = strtolower($announcement->content ?? '');
 
-            // Texte complet pour l'analyse
             $fullText = implode(' ', [$type, $typeLib, $famille, $familleLib, $content]);
+            $fullText .= ' ' . $this->analyzeJsonContent($announcement->content);
 
-            // Également analyser le contenu JSON si présent
-            $jsonAnalysis = $this->analyzeJsonContent($announcement->content);
-            $fullText .= ' ' . $jsonAnalysis;
-
-            // Détection liquidation
             if ($this->containsKeywords($fullText, self::LIQUIDATION_KEYWORDS)) {
-                $qualification['health_status'] = 'liquidation';
-                $qualification['procedure_type'] = $announcement->typeLib ?? $announcement->type;
-                $qualification['procedure_date'] = $announcement->date;
-                $qualification['is_target'] = true;
-                break; // Liquidation = priorité max
-            }
-
-            // Détection redressement judiciaire
-            if ($this->containsKeywords($fullText, self::JUDICIAL_RECOVERY_KEYWORDS)) {
-                $qualification['health_status'] = 'judicial_recovery';
-                $qualification['procedure_type'] = $announcement->typeLib ?? $announcement->type;
-                $qualification['procedure_date'] = $announcement->date;
-                $qualification['is_target'] = true;
+                $detected = 'liquidation';
+            } elseif ($this->containsKeywords($fullText, self::JUDICIAL_RECOVERY_KEYWORDS)) {
+                $detected = 'judicial_recovery';
+            } elseif ($this->containsKeywords($fullText, self::SAFEGUARD_KEYWORDS)) {
+                $detected = 'collective_procedure';
+            } else {
                 continue;
             }
 
-            // Détection sauvegarde
-            if ($this->containsKeywords($fullText, self::SAFEGUARD_KEYWORDS)) {
-                if ($qualification['health_status'] === 'unknown') {
-                    $qualification['health_status'] = 'collective_procedure';
-                    $qualification['procedure_type'] = $announcement->typeLib ?? $announcement->type;
-                    $qualification['procedure_date'] = $announcement->date;
-                    $qualification['is_target'] = true;
-                }
+            if (self::PRIORITY[$detected] > self::PRIORITY[$qualification['health_status']]) {
+                $qualification['health_status'] = $detected;
+                $qualification['procedure_type'] = $announcement->typeLib ?? $announcement->type;
+                $qualification['procedure_date'] = $announcement->date;
+                $qualification['is_target'] = true;
             }
         }
 

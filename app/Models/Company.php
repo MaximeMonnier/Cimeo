@@ -13,7 +13,6 @@ class Company extends Model
         'activity',
         'category',
         'effectifs',
-        'employees_count',
         'creation_date',
         'address',
         'postal_code',
@@ -47,11 +46,6 @@ class Company extends Model
         'inpi_has_bilans_pdf' => 'boolean',
         'inpi_enriched_at'    => 'datetime',
     ];
-
-    public function annonces()
-    {
-        return $this->hasMany(BodaccAnnouncement::class);
-    }
 
     /**
      * Données financières
@@ -94,14 +88,6 @@ class Company extends Model
     }
 
     /**
-     * Valorisations
-     */
-    public function valuationInputs()
-    {
-        return $this->hasMany(ValuationInput::class);
-    }
-
-    /**
      * Logs d'enrichissement
      */
     public function enrichmentLogs()
@@ -117,9 +103,6 @@ class Company extends Model
         return $this->hasOne(OpportunityScore::class);
     }
 
-    /**
-     * Alias BODACC announcements
-     */
     public function bodaccAnnouncements()
     {
         return $this->hasMany(BodaccAnnouncement::class);

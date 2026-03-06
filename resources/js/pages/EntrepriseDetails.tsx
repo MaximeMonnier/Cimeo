@@ -110,7 +110,7 @@ function EntrepriseDetails({ company }: EntrepriseDetailsProps) {
                 )}
 
                 {/* Annonces BODACC */}
-                <AnnouncementsList annonces={company.annonces || []} />
+                <AnnouncementsList annonces={company.bodacc_announcements || []} />
             </div>
         </AppSidebarLayout>
     );

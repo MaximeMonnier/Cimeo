@@ -34,7 +34,7 @@ class EnrichFromBoampCommand extends Command
 
         // Déterminer quelles entreprises enrichir
         $query = Company::query()
-            ->whereHas('annonces') // Uniquement celles avec annonces
+            ->whereHas('bodaccAnnouncements') // Uniquement celles avec annonces
             ->whereNotNull('siren')
             ->where('siren', '!=', ''); // Ignorer les SIREN vides
 

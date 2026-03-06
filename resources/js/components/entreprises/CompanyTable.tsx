@@ -109,7 +109,7 @@ export function CompanyTable({ companies, onRowClick }: CompanyTableProps) {
                             </TableCell>
                             <TableCell className="text-right">
                                 <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                                    {company.annonces?.length || 0}
+                                    {company.bodacc_announcements?.length || 0}
                                 </span>
                             </TableCell>
                         </TableRow>

@@ -43,7 +43,7 @@ class CompanyRepository
                 $annonce->familleLib
             );
 
-            $company->annonces()->updateOrCreate(
+            $company->bodaccAnnouncements()->updateOrCreate(
                 ['external_id' => $externalId],
                 [
                     'title' => $annonce->type,
@@ -61,6 +61,6 @@ class CompanyRepository
         $qualification = $this->qualifier->qualifyFromBodacc($dto->bodaccData);
         $this->qualifier->updateCompanyStatus($company, $qualification);
 
-        return $company->fresh(['annonces']);
+        return $company->fresh(['bodaccAnnouncements']);
     }
 }

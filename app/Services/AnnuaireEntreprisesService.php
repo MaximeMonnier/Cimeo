@@ -194,7 +194,6 @@ class AnnuaireEntreprisesService
         if (isset($data['tranche_effectif_salarie'])) {
             $tranche = $data['tranche_effectif_salarie'];
             $company->effectifs = $this->mapEffectifTranche($tranche);
-            $company->employees_count = $company->effectifs;
             $updates++;
         }
 
@@ -202,7 +201,6 @@ class AnnuaireEntreprisesService
         if (isset($data['caractere_employeur'])) {
             if ($data['caractere_employeur'] === 'N' && !isset($data['tranche_effectif_salarie'])) {
                 $company->effectifs = 0;
-                $company->employees_count = 0;
                 $updates++;
             }
         }
