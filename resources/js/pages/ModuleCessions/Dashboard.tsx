@@ -91,135 +91,39 @@ function ScanStatusBadge({ status }: { status: ScanJob['status'] }) {
 }
 
 // =============================================================================
-// Composant — Section de progression pour une année
-// =============================================================================
-
-function YearProgressSection({ year, jobs }: { year: number; jobs: ScanJob[] }) {
-    const totalPages     = jobs.reduce((s, j) => s + (j.total_pages ?? 0), 0);
-    const processedPages = jobs.reduce((s, j) => s + j.last_page_processed, 0);
-    const overallPct     = totalPages > 0 ? Math.min(100, Math.round(processedPages / totalPages * 100)) : 0;
-    const totalRecords   = jobs.reduce((s, j) => s + (j.total_records_found ?? 0), 0);
-
-    const allDone   = jobs.length > 0 && jobs.every(j => j.status === 'done');
-    const hasFailed = jobs.some(j => j.status === 'failed');
-    const hasRunning = jobs.some(j => j.status === 'running');
-
-    const overallColor = allDone   ? 'bg-green-500' :
-                         hasFailed ? 'bg-red-400'   :
-                         hasRunning ? 'bg-blue-500'  : 'bg-primary';
-
-    if (jobs.length === 0) {
-        return (
-            <div>
-                <div className="flex items-center gap-2 mb-3">
-                    <span className="text-sm font-semibold text-muted-foreground">{year}</span>
-                    <div className="h-px flex-1 bg-border" />
-                </div>
-                <div className="flex flex-col items-center justify-center py-4 text-center text-muted-foreground">
-                    <Database className="h-8 w-8 mb-2 opacity-30" />
-                    <p className="text-sm">Aucun scan lancé pour {year}.</p>
-                    <p className="text-xs mt-1">
-                        Exécutez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan bodacc:scan-year {year}</code>
-                    </p>
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div>
-            {/* En-tête de l'année */}
-            <div className="flex items-center gap-3 mb-3">
-                <span className="text-sm font-semibold">{year}</span>
-                <div className="h-px flex-1 bg-border" />
-                {/* Barre globale de l'année */}
-                <div className="flex items-center gap-2 min-w-[180px]">
-                    <div className="h-2 flex-1 rounded-full bg-muted overflow-hidden">
-                        <div
-                            className={`h-full rounded-full transition-all duration-700 ${overallColor}`}
-                            style={{ width: `${overallPct}%` }}
-                        />
-                    </div>
-                    <span className="text-xs font-semibold tabular-nums w-8 text-right">{overallPct}%</span>
-                    {totalRecords > 0 && (
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                            {totalRecords.toLocaleString('fr-FR')} ann.
-                        </span>
-                    )}
-                </div>
-            </div>
-
-            {/* Détail par type */}
-            <div className="space-y-3 pl-2">
-                {jobs.map(job => {
-                    const pct = job.total_pages && job.total_pages > 0
-                        ? Math.min(100, Math.round(job.last_page_processed / job.total_pages * 100))
-                        : (job.status === 'done' ? 100 : 0);
-
-                    return (
-                        <div key={job.id}>
-                            <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs text-muted-foreground">
-                                        {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
-                                    </span>
-                                    <ScanStatusBadge status={job.status} />
-                                </div>
-                                <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
-                                    {job.total_pages != null && (
-                                        <span>p.{job.last_page_processed}/{job.total_pages}</span>
-                                    )}
-                                    {job.total_records_found != null && (
-                                        <span>{job.total_records_found.toLocaleString('fr-FR')} ann.</span>
-                                    )}
-                                    <span className="font-medium w-8 text-right">{pct}%</span>
-                                </div>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                                <div
-                                    className={`h-full rounded-full transition-all duration-500 ${
-                                        job.status === 'done'    ? 'bg-green-500' :
-                                        job.status === 'failed'  ? 'bg-red-400'   :
-                                        job.status === 'running' ? 'bg-blue-500'  : 'bg-muted-foreground/30'
-                                    }`}
-                                    style={{ width: `${pct}%` }}
-                                />
-                            </div>
-                            {job.status === 'failed' && job.error_message && (
-                                <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-                                    <XCircle className="h-3 w-3 shrink-0" />
-                                    {job.error_message}
-                                </p>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
-    );
-}
-
-// =============================================================================
-// Composant — Carte progression multi-années
+// Composant — Carte progression pour l'année sélectionnée
 // =============================================================================
 
 function ScanProgressCard({
     jobs,
+    year,
     isRefreshing,
     onRefresh,
     lastRefreshed,
 }: {
     jobs: ScanJob[];
+    year: number;
     isRefreshing: boolean;
     onRefresh: () => void;
     lastRefreshed: Date;
 }) {
-    const hasRunning = jobs.some(j => j.status === 'running');
+    const yearJobs   = jobs.filter(j => j.scan_year === year);
+    const hasRunning = yearJobs.some(j => j.status === 'running');
 
-    // Grouper les jobs par année, triés du plus récent au plus ancien
-    const years = [...new Set(jobs.map(j => j.scan_year))].sort((a, b) => b - a);
-    // Garantit que 2024 et 2025 apparaissent toujours
-    const displayYears = [...new Set([2025, 2024, ...years])].sort((a, b) => b - a);
+    // Calcule le % de chaque job de la même façon que l'affichage individuel
+    const jobPcts = yearJobs.map(j =>
+        j.total_pages && j.total_pages > 0
+            ? Math.min(100, Math.round(j.last_page_processed / j.total_pages * 100))
+            : (j.status === 'done' ? 100 : 0)
+    );
+    // Moyenne des % individuels — évite le bug quand total_pages est null sur un job "done"
+    const overallPct   = yearJobs.length > 0
+        ? Math.round(jobPcts.reduce((s, p) => s + p, 0) / yearJobs.length)
+        : 0;
+    const totalRecords = yearJobs.reduce((s, j) => s + (j.total_records_found ?? 0), 0);
+
+    const allDone   = yearJobs.length > 0 && yearJobs.every(j => j.status === 'done');
+    const hasFailed = yearJobs.some(j => j.status === 'failed');
 
     return (
         <Card>
@@ -227,7 +131,7 @@ function ScanProgressCard({
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <CardTitle className="flex items-center gap-2">
                         <FileSearch className="h-5 w-5 text-primary" />
-                        Progression des scans BODACC
+                        Progression du scan BODACC {year}
                     </CardTitle>
                     <div className="flex items-center gap-3">
                         {hasRunning && (
@@ -250,16 +154,97 @@ function ScanProgressCard({
                     </div>
                 </div>
             </CardHeader>
-            <CardContent className="pt-4 space-y-6">
-                {displayYears.map((year, idx) => (
-                    <div key={year}>
-                        <YearProgressSection
-                            year={year}
-                            jobs={jobs.filter(j => j.scan_year === year)}
-                        />
-                        {idx < displayYears.length - 1 && <div className="border-t mt-6" />}
+            <CardContent className="pt-4 space-y-5">
+                {yearJobs.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-6 text-center text-muted-foreground">
+                        <Database className="h-10 w-10 mb-2 opacity-30" />
+                        <p className="text-sm">Aucun scan lancé pour {year}.</p>
+                        <p className="text-xs mt-1">
+                            Exécutez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan bodacc:scan-year {year}</code>
+                        </p>
                     </div>
-                ))}
+                ) : (
+                    <>
+                        {/* Progression globale */}
+                        <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-sm font-medium">Progression globale</span>
+                                <span className="text-sm font-semibold tabular-nums">
+                                    {overallPct}%
+                                    {totalRecords > 0 && (
+                                        <span className="ml-2 text-muted-foreground font-normal">
+                                            ({totalRecords.toLocaleString('fr-FR')} annonces)
+                                        </span>
+                                    )}
+                                </span>
+                            </div>
+                            <div className="h-3 rounded-full bg-muted overflow-hidden">
+                                <div
+                                    className={`h-full rounded-full transition-all duration-700 ${
+                                        allDone    ? 'bg-green-500' :
+                                        hasFailed  ? 'bg-red-400'   :
+                                        hasRunning ? 'bg-blue-500'  : 'bg-primary'
+                                    }`}
+                                    style={{ width: `${overallPct}%` }}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="border-t" />
+
+                        {/* Par type */}
+                        <div className="space-y-4">
+                            {yearJobs.map(job => {
+                                const pct = job.total_pages && job.total_pages > 0
+                                    ? Math.min(100, Math.round(job.last_page_processed / job.total_pages * 100))
+                                    : (job.status === 'done' ? 100 : 0);
+
+                                return (
+                                    <div key={job.id}>
+                                        <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-sm text-muted-foreground">
+                                                    {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
+                                                </span>
+                                                <ScanStatusBadge status={job.status} />
+                                            </div>
+                                            <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                                                {job.total_pages != null && (
+                                                    <span>p.{job.last_page_processed}/{job.total_pages}</span>
+                                                )}
+                                                {job.total_records_found != null && (
+                                                    <span>{job.total_records_found.toLocaleString('fr-FR')} annonces</span>
+                                                )}
+                                                <span>{pct}%</span>
+                                            </div>
+                                        </div>
+                                        <div className="h-2 rounded-full bg-muted overflow-hidden">
+                                            <div
+                                                className={`h-full rounded-full transition-all duration-500 ${
+                                                    job.status === 'done'    ? 'bg-green-500' :
+                                                    job.status === 'failed'  ? 'bg-red-400'   :
+                                                    job.status === 'running' ? 'bg-blue-500'  : 'bg-muted-foreground/30'
+                                                }`}
+                                                style={{ width: `${pct}%` }}
+                                            />
+                                        </div>
+                                        {job.status === 'failed' && job.error_message && (
+                                            <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
+                                                <XCircle className="h-3 w-3 shrink-0" />
+                                                {job.error_message}
+                                            </p>
+                                        )}
+                                        {job.completed_at && (
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                Terminé le {new Date(job.completed_at).toLocaleString('fr-FR')}
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </>
+                )}
             </CardContent>
         </Card>
     );
@@ -588,9 +573,10 @@ export default function ModuleCessionsDashboard() {
                     />
                 </div>
 
-                {/* Composant 1 — Progression scan (toutes années) */}
+                {/* Composant 1 — Progression scan */}
                 <ScanProgressCard
                     jobs={scanJobs}
+                    year={selectedYear}
                     isRefreshing={isRefreshing}
                     onRefresh={() => fetchJobs()}
                     lastRefreshed={lastRefreshed}
