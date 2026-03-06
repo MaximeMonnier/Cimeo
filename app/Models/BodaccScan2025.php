@@ -34,6 +34,17 @@ class BodaccScan2025 extends Model
         'sirene_raw',
         'source',
         'enriched_at',
+        // Colonnes INPI
+        'capital_social',
+        'devise_capital',
+        'nom_dirigeant',
+        'fonction_dirigeant',
+        'forme_juridique_inpi',
+        'nb_etablissements',
+        'nb_representants',
+        'inpi_has_bilans_pdf',
+        'inpi_raw',
+        'inpi_enriched_at',
     ];
 
     protected $casts = [
@@ -42,6 +53,10 @@ class BodaccScan2025 extends Model
         'bodacc_raw' => 'array',
         'sirene_raw' => 'array',
         'enriched_at' => 'datetime',
+        // Casts INPI
+        'inpi_raw'           => 'array',
+        'inpi_has_bilans_pdf' => 'boolean',
+        'inpi_enriched_at'   => 'datetime',
     ];
 
     protected static function booted(): void
