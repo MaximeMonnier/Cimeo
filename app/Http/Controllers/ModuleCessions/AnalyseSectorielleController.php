@@ -3,17 +3,15 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
-use App\Models\BodaccScan2025;
+use App\Models\BodaccScan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Endpoints d'analyse sectorielle des cessions BODACC 2025.
- *
- * Périmètres :
- *   altares → sous_type NOT IN ('rectificatif', 'annulation')
- *   large   → tous les type_annonce = 'cession_fonds'
+ * Endpoints d'analyse sectorielle des cessions BODACC.
+ * Supporte les années 2024 et 2025 via le paramètre ?year=.
+ * Périmètre par défaut : sous_type NOT IN ('rectificatif', 'annulation').
  */
 class AnalyseSectorielleController extends Controller
 {
@@ -69,7 +67,8 @@ class AnalyseSectorielleController extends Controller
             ->map(fn ($g) => $g->first()->dept);
 
         // ── Variation mensuelle (2 derniers mois avec données) ────────────
-        $lastMonths = DB::table('bodacc_scan')->where('scan_year', 2025)
+        $year = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
+        $lastMonths = DB::table('bodacc_scan')->where('scan_year', $year)
             ->where('type_annonce', 'cession_fonds')
             ->whereNotNull('date_publication')
             ->selectRaw('YEAR(date_publication) AS annee, MONTH(date_publication) AS mois')
@@ -208,13 +207,11 @@ class AnalyseSectorielleController extends Controller
      */
     private function baseQuery(Request $request, bool $withDept = true)
     {
-        $query = BodaccScan2025::where('type_annonce', 'cession_fonds');
+        $year = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
 
-        // Périmètre
-        $perimetre = $request->get('perimetre', 'altares');
-        if ($perimetre === 'altares') {
-            $query->whereNotIn('sous_type', ['rectificatif', 'annulation']);
-        }
+        $query = BodaccScan::where('scan_year', $year)
+            ->where('type_annonce', 'cession_fonds')
+            ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
 
         // Période
         if ($dateMin = $request->get('date_min')) {

@@ -6,7 +6,6 @@ import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/modu
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
 
-type Perimetre = 'altares' | 'large';
 type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
 
 const TYPE_ACTE_OPTIONS: { value: TypeActe; label: string; title?: string }[] = [
@@ -27,7 +26,7 @@ function VariationBadge({ value }: { value: number | null }) {
 }
 
 export default function AnalyseSectorielle() {
-    const [perimetre, setPerimetre] = useState<Perimetre>('altares');
+    const [year, setYear] = useState<2024 | 2025>(2025);
     const [typeActe, setTypeActe] = useState<TypeActe>('');
     const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
     const [selectedDept, setSelectedDept] = useState<string | null>(null);
@@ -42,10 +41,10 @@ export default function AnalyseSectorielle() {
     const [loadingMensuel, setLoadingMensuel] = useState(false);
     const [loadingCarte, setLoadingCarte] = useState(false);
 
-    // ── Fetch secteurs (dépend de perimetre + dates + dept + typeActe) ────
+    // ── Fetch secteurs ────────────────────────────────────────────────────
     const fetchSecteurs = useCallback(() => {
         setLoadingSecteurs(true);
-        const params = new URLSearchParams({ perimetre });
+        const params = new URLSearchParams({ year: String(year) });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
         if (selectedDept) params.set('departement', selectedDept);
@@ -56,12 +55,12 @@ export default function AnalyseSectorielle() {
             .then(setSecteursData)
             .catch(console.error)
             .finally(() => setLoadingSecteurs(false));
-    }, [perimetre, dateMin, dateMax, selectedDept, typeActe]);
+    }, [year, dateMin, dateMax, selectedDept, typeActe]);
 
-    // ── Fetch mensuel (dépend de perimetre + dates + typeActe) ────────────
+    // ── Fetch mensuel ─────────────────────────────────────────────────────
     const fetchMensuel = useCallback(() => {
         setLoadingMensuel(true);
-        const params = new URLSearchParams({ perimetre });
+        const params = new URLSearchParams({ year: String(year) });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
         if (typeActe) params.set('type_acte', typeActe);
@@ -71,12 +70,12 @@ export default function AnalyseSectorielle() {
             .then(setMensuelData)
             .catch(console.error)
             .finally(() => setLoadingMensuel(false));
-    }, [perimetre, dateMin, dateMax, typeActe]);
+    }, [year, dateMin, dateMax, typeActe]);
 
-    // ── Fetch carte (dépend de perimetre + dates + famille + typeActe) ────
+    // ── Fetch carte ───────────────────────────────────────────────────────
     const fetchCarte = useCallback(() => {
         setLoadingCarte(true);
-        const params = new URLSearchParams({ perimetre });
+        const params = new URLSearchParams({ year: String(year) });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
         if (selectedFamille) params.set('famille', selectedFamille);
@@ -87,7 +86,16 @@ export default function AnalyseSectorielle() {
             .then(setCarteData)
             .catch(console.error)
             .finally(() => setLoadingCarte(false));
-    }, [perimetre, dateMin, dateMax, selectedFamille, typeActe]);
+    }, [year, dateMin, dateMax, selectedFamille, typeActe]);
+
+    // Reset sélections interactives lors du changement d'année
+    useEffect(() => {
+        setSelectedFamille(null);
+        setSelectedDept(null);
+        setDateMin('');
+        setDateMax('');
+        setTypeActe('');
+    }, [year]);
 
     useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
     useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
@@ -108,37 +116,34 @@ export default function AnalyseSectorielle() {
 
     return (
         <AppSidebarLayout>
+            <div className="flex flex-col gap-0 p-6">
             {/* ── Header ─────────────────────────────────────────────────── */}
             <div className="flex flex-wrap items-center gap-4 mb-6">
                 <div>
-                    <h2 className="text-xl font-semibold">Analyse sectorielle</h2>
+                    <p className="text-xs text-muted-foreground mb-1">
+                        Module Cessions &rsaquo; Analyse Sectorielle
+                    </p>
+                    <h1 className="text-2xl font-bold">Analyse Sectorielle — {year}</h1>
                     <p className="text-sm text-muted-foreground mt-0.5">
                         Répartition des cessions de fonds par secteur NAF
                     </p>
                 </div>
 
-                {/* Toggle périmètre */}
-                <div className="flex rounded-md border p-1 gap-1 ml-auto">
-                    <button
-                        onClick={() => setPerimetre('altares')}
-                        className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
-                            perimetre === 'altares'
-                                ? 'bg-primary text-primary-foreground shadow-sm'
-                                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-                        }`}
-                    >
-                        Altares
-                    </button>
-                    <button
-                        onClick={() => setPerimetre('large')}
-                        className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
-                            perimetre === 'large'
-                                ? 'bg-primary text-primary-foreground shadow-sm'
-                                : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-                        }`}
-                    >
-                        Large
-                    </button>
+                {/* Sélecteur d'année */}
+                <div className="flex rounded-lg border overflow-hidden ml-auto">
+                    {([2025, 2024] as const).map(y => (
+                        <button
+                            key={y}
+                            onClick={() => { setYear(y); setSelectedFamille(null); setSelectedDept(null); }}
+                            className={`px-3 py-1.5 text-sm font-medium transition-colors ${
+                                year === y
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'hover:bg-muted text-muted-foreground'
+                            }`}
+                        >
+                            {y}
+                        </button>
+                    ))}
                 </div>
 
                 {/* Radios type d'acte */}
@@ -406,6 +411,7 @@ export default function AnalyseSectorielle() {
                     )}
                 </CardContent>
             </Card>
+            </div>
         </AppSidebarLayout>
     );
 }
