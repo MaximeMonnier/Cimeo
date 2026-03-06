@@ -639,6 +639,37 @@ export default function ModuleCessionsGuide() {
                                             </p>
                                         </AccordionContent>
                                     </AccordionItem>
+                                    <AccordionItem value="q4c">
+                                        <AccordionTrigger className="text-sm">
+                                            À quoi sert{' '}
+                                            <code className="font-mono text-xs bg-muted rounded px-1">inpi_has_bilans_pdf</code>{' '}
+                                            ? Peut-on lire les bilans ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>
+                                                <strong>Non</strong> — ce flag indique uniquement que des bilans PDF ont été
+                                                déposés au greffe, pas leur contenu. Via l&apos;API INPI, on récupère seulement
+                                                des <strong>métadonnées</strong> (id, date de dépôt, type de bilan, confidentialité) —
+                                                pas les fichiers eux-mêmes.
+                                            </p>
+                                            <p>
+                                                <strong>Ce que ça apporte concrètement :</strong> un signal de sérieux et de
+                                                transparence. Une entreprise qui dépose régulièrement ses comptes est plus
+                                                fiable. Utile pour le scoring M&A — pas pour extraire un CA.
+                                            </p>
+                                            <p><strong>Pourquoi ne pas parser les PDFs :</strong></p>
+                                            <ul className="list-disc pl-4 space-y-1">
+                                                <li>40 000 PDFs = dizaines de Go de stockage</li>
+                                                <li>La mise en page varie selon le greffe, le logiciel et l&apos;année — parsing très complexe</li>
+                                                <li>La version JSON structurée (bilans saisis) est inaccessible avec notre niveau d&apos;accès INPI</li>
+                                            </ul>
+                                            <p className="text-xs italic border-t pt-2">
+                                                Sur le top 50-100 opportunités (score ≥ 85), un analyste peut télécharger
+                                                manuellement le PDF via l&apos;INPI et saisir le CA dans la plateforme.
+                                                <strong className="not-italic text-foreground"> inpi_has_bilans_pdf = signal de scoring, pas source de données financières.</strong>
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
                                     <AccordionItem value="q5">
                                         <AccordionTrigger className="text-sm">
                                             Combien de temps prend un scan complet de 2025 ?
