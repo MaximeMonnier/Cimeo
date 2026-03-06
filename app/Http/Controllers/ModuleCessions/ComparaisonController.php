@@ -88,6 +88,9 @@ class ComparaisonController extends Controller
                     : 0.0,
             ]);
 
+        $inpiEnriched = (clone $query)->whereNotNull('inpi_enriched_at')->count();
+        $inpiPct      = $ajusteTotal > 0 ? round($inpiEnriched / $ajusteTotal * 100, 1) : 0.0;
+
         $altaresRef   = self::ALTARES_REF[$year] ?? null;
         $ecartAltares = $altaresRef !== null ? $ajusteTotal - $altaresRef : null;
         $ecartPct     = $brutTotal > 0
@@ -102,6 +105,8 @@ class ComparaisonController extends Controller
             'ecart_altares' => $ecartAltares,
             'altares_ref'   => $altaresRef,
             'decomposition' => $decomposition,
+            'inpi_enriched' => $inpiEnriched,
+            'inpi_pct'      => $inpiPct,
         ]);
     }
 
@@ -147,6 +152,8 @@ class ComparaisonController extends Controller
             ->select([
                 'siren', 'raison_sociale', 'sous_type', 'date_publication',
                 'code_naf', 'tranche_effectif', 'code_postal', 'forme_juridique', 'tribunal',
+                'capital_social', 'nom_dirigeant', 'fonction_dirigeant',
+                DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
             ])
             ->orderBy('date_publication', 'desc')
             ->get();
@@ -159,12 +166,17 @@ class ComparaisonController extends Controller
             fputcsv($file, [
                 'SIREN', 'Raison sociale', 'Sous-type', 'Date publication',
                 'Code NAF', 'Tranche effectif', 'Code postal', 'Forme juridique', 'Tribunal',
+                'Capital social (€)', 'Dirigeant', 'Fonction dirigeant', 'INPI enrichi',
             ], ';');
             foreach ($rows as $row) {
                 fputcsv($file, [
                     $row->siren, $row->raison_sociale, $row->sous_type,
                     $row->date_publication, $row->code_naf, $row->tranche_effectif,
                     $row->code_postal, $row->forme_juridique, $row->tribunal,
+                    $row->capital_social ?? '',
+                    $row->nom_dirigeant ?? '',
+                    $row->fonction_dirigeant ?? '',
+                    ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
                 ], ';');
             }
             fclose($file);

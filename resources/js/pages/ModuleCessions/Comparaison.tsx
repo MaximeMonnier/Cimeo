@@ -12,6 +12,7 @@ import {
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     Download,
+    Fingerprint,
     GitCompareArrows,
     Loader2,
     RotateCcw,
@@ -51,6 +52,8 @@ interface StatsData {
     ecart_altares: number | null;
     altares_ref: number | null;
     decomposition: SousTypeItem[];
+    inpi_enriched: number;
+    inpi_pct: number;
 }
 
 interface YearKpi {
@@ -542,6 +545,21 @@ export default function Comparaison() {
                                                     </span>
                                                 </div>
                                             )}
+                                            <div className="border-t pt-3 flex items-center gap-2">
+                                                <Fingerprint className="h-3.5 w-3.5 text-purple-500 shrink-0" />
+                                                <span className="text-xs text-muted-foreground">
+                                                    Couverture INPI :
+                                                </span>
+                                                <span className="text-xs font-semibold text-purple-700 tabular-nums">
+                                                    {fmtN(stats.inpi_enriched ?? 0)} enrichis ({stats.inpi_pct ?? 0}%)
+                                                </span>
+                                                <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden ml-1">
+                                                    <div
+                                                        className="h-full bg-purple-500 rounded-full transition-all duration-700"
+                                                        style={{ width: `${stats.inpi_pct ?? 0}%` }}
+                                                    />
+                                                </div>
+                                            </div>
                                         </>
                                     ) : null}
                                 </CardContent>

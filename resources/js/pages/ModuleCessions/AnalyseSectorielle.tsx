@@ -346,6 +346,8 @@ export default function AnalyseSectorielle() {
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">% total</th>
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Top département</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Capital moy.</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">INPI %</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right">Var. mensuelle</th>
                                     </tr>
                                 </thead>
@@ -355,6 +357,13 @@ export default function AnalyseSectorielle() {
                                         .map(row => {
                                             const isSelected = selectedFamille === row.famille;
                                             const isDimmed = selectedFamille && !isSelected;
+                                            const capitalMoy = row.capital_moyen;
+                                            const capitalStr = capitalMoy == null ? '—'
+                                                : capitalMoy >= 1_000_000
+                                                    ? (capitalMoy / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€'
+                                                : capitalMoy >= 1_000
+                                                    ? Math.round(capitalMoy / 1_000).toLocaleString('fr-FR') + ' k€'
+                                                    : capitalMoy.toLocaleString('fr-FR') + ' €';
                                             return (
                                                 <tr
                                                     key={row.famille}
@@ -397,6 +406,26 @@ export default function AnalyseSectorielle() {
                                                             </button>
                                                         ) : (
                                                             <span className="text-muted-foreground">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2.5 text-right pr-4 tabular-nums text-muted-foreground text-xs">
+                                                        {capitalStr}
+                                                    </td>
+                                                    <td className="py-2.5 text-right pr-4">
+                                                        {row.inpi_pct != null ? (
+                                                            <div className="flex items-center justify-end gap-1.5">
+                                                                <div className="w-12 h-1.5 rounded-full bg-muted overflow-hidden">
+                                                                    <div
+                                                                        className="h-full bg-purple-400 rounded-full"
+                                                                        style={{ width: `${row.inpi_pct}%` }}
+                                                                    />
+                                                                </div>
+                                                                <span className="text-xs tabular-nums text-purple-700 font-medium">
+                                                                    {row.inpi_pct}%
+                                                                </span>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
                                                     <td className="py-2.5 text-right">

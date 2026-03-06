@@ -50,7 +50,9 @@ class AnalyseSectorielleController extends Controller
 
         // ── Agrégat principal ─────────────────────────────────────────────
         $rows = (clone $base)
-            ->selectRaw(self::FAMILLE_SQL . ' AS famille, COUNT(*) AS cnt')
+            ->selectRaw(self::FAMILLE_SQL . " AS famille, COUNT(*) AS cnt,
+                SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS inpi_cnt,
+                ROUND(AVG(CASE WHEN capital_social > 0 THEN capital_social END)) AS capital_moyen")
             ->groupBy('famille')
             ->orderByDesc('cnt')
             ->get();
@@ -105,6 +107,8 @@ class AnalyseSectorielleController extends Controller
             'pct'                  => round($r->cnt / $total * 100, 1),
             'top_departement'      => $deptByFamille[$r->famille] ?? null,
             'variation_mensuelle'  => $variationMap[$r->famille] ?? null,
+            'inpi_pct'             => $r->cnt > 0 ? round((int) $r->inpi_cnt / $r->cnt * 100, 1) : 0.0,
+            'capital_moyen'        => $r->capital_moyen !== null ? (int) $r->capital_moyen : null,
         ]);
 
         return response()->json($result);
