@@ -361,9 +361,9 @@ class BodaccScanService
      * Idempotent : aucun appel API si enriched_at est déjà renseigné pour ce SIREN.
      * Un seul appel API par SIREN même si plusieurs lignes existent (dates/types différents).
      */
-    public function enrichWithSirene(string $siren): void
+    public function enrichWithSirene(string $siren, int $year = 0): void
     {
-        $year = $this->currentYear ?: 2025;
+        $year = $year ?: ($this->currentYear ?: 2025);
 
         // Pas d'appel si déjà enrichi pour ce SIREN+année
         if (BodaccScan::where('siren', $siren)->where('scan_year', $year)->whereNotNull('enriched_at')->exists()) {
@@ -381,10 +381,20 @@ class BodaccScanService
             $uniteLegale = $raw['uniteLegale'] ?? [];
             $periode     = $uniteLegale['periodesUniteLegale'][0] ?? [];
 
+            $denomination = $this->truncate(
+                $periode['denominationUniteLegale']
+                    ?? $uniteLegale['denominationUniteLegale']
+                    ?? ($dto->name !== 'N/A' ? $dto->name : null),
+                255
+            );
+
             BodaccScan::where('siren', $siren)
                 ->where('scan_year', $year)
                 ->whereNull('enriched_at')
                 ->update([
+                    'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
+                        'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
+                    ),
                     'code_naf'                 => $this->truncate(
                         $periode['activitePrincipaleUniteLegale'] ?? $dto->activity,
                         6

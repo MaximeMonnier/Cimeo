@@ -2,46 +2,52 @@
 
 namespace App\Console\Commands;
 
-use App\Models\BodaccScan2025;
+use App\Models\BodaccScan;
 use App\Services\BodaccScanService;
 use Illuminate\Console\Command;
 
 /**
- * Enrichit les enregistrements bodacc_scan_2025 non enrichis via l'API INSEE (SIRENE).
+ * Enrichit les enregistrements bodacc_scan non enrichis via l'API INSEE (SIRENE).
  *
  * Idempotent : ignore les SIREN déjà enrichis (enriched_at non null).
  * Indépendant du scan : peut être lancé à tout moment après un scan.
  *
  * Usage :
- *   php artisan bodacc:enrich-sirene
- *   php artisan bodacc:enrich-sirene --limit=1000 --delay=500
+ *   php artisan bodacc:enrich-sirene              (2025 par défaut)
+ *   php artisan bodacc:enrich-sirene --year=2024
+ *   php artisan bodacc:enrich-sirene --year=2024 --limit=1000 --delay=500
  *   php artisan bodacc:enrich-sirene --siren=123456789
  */
 class EnrichBodaccSireneCommand extends Command
 {
     protected $signature = 'bodacc:enrich-sirene
+                            {--year=2025    : Année des enregistrements à enrichir}
                             {--offset=0     : Point de départ dans la liste des SIREN non enrichis}
                             {--limit=       : Nombre maximum de SIREN à enrichir (défaut : tous)}
                             {--delay=200    : Délai entre chaque appel INSEE en millisecondes}
                             {--siren=       : SIREN spécifique à enrichir}';
 
-    protected $description = 'Enrichit les enregistrements BODACC 2025 non enrichis via l\'API INSEE (SIRENE)';
+    protected $description = 'Enrichit les enregistrements BODACC non enrichis via l\'API INSEE (SIRENE)';
 
     public function handle(BodaccScanService $service): int
     {
+        $year   = (int) $this->option('year');
         $delay  = max(100, (int) $this->option('delay'));
         $offset = max(0, (int) $this->option('offset'));
         $siren  = $this->option('siren');
 
         if ($siren) {
             $this->info("Enrichissement du SIREN : {$siren}");
-            $service->enrichWithSirene($siren);
+            $service->enrichWithSirene($siren, $year);
             $this->info('✅ Terminé');
             return self::SUCCESS;
         }
 
-        // Récupère les SIREN distincts non enrichis
-        $query = BodaccScan2025::whereNull('enriched_at')
+        $this->info("📅 Année ciblée : {$year}");
+
+        // Récupère les SIREN distincts non enrichis pour l'année donnée
+        $query = BodaccScan::where('scan_year', $year)
+            ->whereNull('enriched_at')
             ->select('siren')
             ->distinct()
             ->orderBy('siren');
@@ -74,9 +80,9 @@ class EnrichBodaccSireneCommand extends Command
         foreach ($sirens as $siren) {
             $bar->setMessage("SIREN {$siren}");
 
-            $beforeCount = BodaccScan2025::where('siren', $siren)->whereNotNull('enriched_at')->count();
-            $service->enrichWithSirene($siren);
-            $afterCount  = BodaccScan2025::where('siren', $siren)->whereNotNull('enriched_at')->count();
+            $beforeCount = BodaccScan::where('scan_year', $year)->where('siren', $siren)->whereNotNull('enriched_at')->count();
+            $service->enrichWithSirene($siren, $year);
+            $afterCount  = BodaccScan::where('scan_year', $year)->where('siren', $siren)->whereNotNull('enriched_at')->count();
 
             if ($afterCount > $beforeCount) {
                 $success++;
@@ -96,10 +102,11 @@ class EnrichBodaccSireneCommand extends Command
         $this->table(
             ['Métrique', 'Valeur'],
             [
+                ['Année',          $year],
                 ['SIREN traités',  $total],
                 ['Enrichis',       "<fg=green>{$success}</>"],
                 ['Échecs/ignorés', $failed > 0 ? "<fg=red>{$failed}</>" : $failed],
-                ['Total enrichis en base', BodaccScan2025::whereNotNull('enriched_at')->count()],
+                ['Total enrichis en base', BodaccScan::where('scan_year', $year)->whereNotNull('enriched_at')->count()],
             ]
         );
 

@@ -17,6 +17,7 @@ import {
     Database,
     FileSearch,
     FileText,
+    Fingerprint,
     GitBranch,
     HelpCircle,
     Layers,
@@ -40,6 +41,8 @@ export default function ModuleCessionsGuide() {
     const [guideStats, setGuideStats] = useState<{
         total_cessions: number;
         enriched_sirene_pct: number;
+        enriched_inpi_pct: number;
+        enriched_inpi: number;
         derniere_synchro: string | null;
         nb_cessions_2025: number;
     } | null>(null);
@@ -206,35 +209,39 @@ export default function ModuleCessionsGuide() {
                                     </div>
 
                                     {/* INPI RNE */}
-                                    <div className="rounded-lg border p-4 space-y-3">
+                                    <div className="rounded-lg border border-purple-200 p-4 space-y-3">
                                         <div className="flex items-start justify-between gap-2 flex-wrap">
                                             <div className="flex items-center gap-2">
-                                                <div className="rounded bg-gray-100 p-1.5">
-                                                    <ShieldCheck className="h-4 w-4 text-gray-600" />
+                                                <div className="rounded bg-purple-100 p-1.5">
+                                                    <Fingerprint className="h-4 w-4 text-purple-600" />
                                                 </div>
                                                 <p className="font-semibold text-sm">INPI RNE</p>
                                             </div>
-                                            <Badge className="bg-gray-100 text-gray-700 hover:bg-gray-100 text-xs shrink-0">
-                                                En cours d&rsquo;intégration
+                                            <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100 text-xs shrink-0">
+                                                Enrichissement actif
                                             </Badge>
                                         </div>
                                         <p className="text-xs text-muted-foreground">
-                                            Le Registre National des Entreprises de l&rsquo;INPI.
+                                            Le Registre National des Entreprises de l&rsquo;INPI — données officielles du greffe.
                                         </p>
                                         <div className="text-xs space-y-1">
                                             <p className="font-medium">Ce qu&rsquo;on extrait :</p>
                                             <ul className="text-muted-foreground space-y-0.5">
-                                                <li>• Capital social, nom du dirigeant</li>
-                                                <li>• Forme juridique précise</li>
+                                                <li>• Capital social, nom &amp; fonction du dirigeant</li>
+                                                <li>• Forme juridique précise (INPI)</li>
+                                                <li>• Nombre d&rsquo;établissements, représentants</li>
+                                                <li>• Indicateur bilans PDF disponibles</li>
                                             </ul>
                                         </div>
-                                        <div className="flex items-center gap-1.5 rounded bg-gray-50 border border-gray-200 px-2 py-1">
-                                            <RefreshCw className="h-3 w-3 text-gray-400 shrink-0" />
-                                            <span className="text-xs text-gray-600">En cours d&rsquo;intégration</span>
+                                        <div className="flex items-center gap-1.5 rounded bg-purple-50 border border-purple-200 px-2 py-1">
+                                            <CheckCircle2 className="h-3 w-3 text-purple-600 shrink-0" />
+                                            <span className="text-xs text-purple-800">
+                                                {guideStats ? `${guideStats.enriched_inpi_pct}% des cessions enrichies (${guideStats.enriched_inpi.toLocaleString('fr-FR')} entrées)` : 'Chargement…'}
+                                            </span>
                                         </div>
                                         <p className="text-xs text-muted-foreground italic border-t pt-2">
-                                            Bilans financiers non accessibles avec notre niveau
-                                            d&rsquo;accès actuel.
+                                            Quota API INPI : 10 000 appels/jour. Idempotent via{' '}
+                                            <span className="font-mono">inpi_enriched_at</span>.
                                         </p>
                                     </div>
 
@@ -269,6 +276,7 @@ export default function ModuleCessionsGuide() {
                                             <li>• BODACC B — Modifications & Radiations</li>
                                             <li>• DataInfogreffe — Import CSV (RCS)</li>
                                             <li>• SIRENE INSEE — Enrichissement identité</li>
+                                            <li>• INPI RNE — Capital, dirigeant, bilans</li>
                                         </ul>
                                     </div>
                                     <div className="rounded-lg border bg-muted/50 p-4">
@@ -340,6 +348,13 @@ export default function ModuleCessionsGuide() {
                                             desc: "Les changements de dirigeants issus des exports DataInfogreffe sont importés manuellement dans rcs_changes_2025, liés à un csv_imports pour traçabilité complète.",
                                             badge: 'Manuel',
                                             color: 'gray',
+                                        },
+                                        {
+                                            step: '6',
+                                            title: 'Enrichissement INPI RNE',
+                                            desc: "Pour chaque cession_fonds avec SIREN, l'API INPI RNE est appelée pour enrichir capital social, dirigeant, forme juridique, nb établissements et disponibilité des bilans PDF. Idempotent via inpi_enriched_at. Quota : 10 000 appels/jour.",
+                                            badge: 'API INPI',
+                                            color: 'purple',
                                         },
                                     ].map(({ step, title, desc, badge, color }) => (
                                         <div key={step} className="flex gap-4 items-start">
@@ -597,6 +612,64 @@ export default function ModuleCessionsGuide() {
                                             Rate limit respecté : 500ms entre chaque appel.
                                         </AccordionContent>
                                     </AccordionItem>
+                                    <AccordionItem value="q4b">
+                                        <AccordionTrigger className="text-sm">
+                                            Comment fonctionne l&apos;enrichissement INPI ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>
+                                                La commande <span className="font-mono text-xs bg-muted rounded px-1">bodacc:enrich-inpi</span> appelle
+                                                l&apos;API INPI RNE pour chaque cession de fonds avec un SIREN valide.
+                                                Elle est <strong>idempotente</strong> : les entrées déjà enrichies
+                                                (<span className="font-mono text-xs bg-muted rounded px-1">inpi_enriched_at IS NOT NULL</span>) sont ignorées
+                                                sauf avec <span className="font-mono text-xs bg-muted rounded px-1">--force</span>.
+                                            </p>
+                                            <p><strong>Ce qui est extrait :</strong></p>
+                                            <ul className="list-disc pl-4 space-y-0.5">
+                                                <li>Capital social (en €)</li>
+                                                <li>Nom et fonction du dirigeant principal</li>
+                                                <li>Forme juridique précise (libellé INPI)</li>
+                                                <li>Nombre d&apos;établissements et de représentants</li>
+                                                <li>Indicateur de disponibilité des bilans PDF</li>
+                                            </ul>
+                                            <p>
+                                                <strong>Quota :</strong> 10 000 appels/jour. Utilisez <span className="font-mono text-xs bg-muted rounded px-1">--limit</span> et{' '}
+                                                <span className="font-mono text-xs bg-muted rounded px-1">--offset</span> pour fractionner sur plusieurs jours
+                                                ou paralléliser dans plusieurs terminaux.
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q4c">
+                                        <AccordionTrigger className="text-sm">
+                                            À quoi sert{' '}
+                                            <code className="font-mono text-xs bg-muted rounded px-1">inpi_has_bilans_pdf</code>{' '}
+                                            ? Peut-on lire les bilans ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>
+                                                <strong>Non</strong> — ce flag indique uniquement que des bilans PDF ont été
+                                                déposés au greffe, pas leur contenu. Via l&apos;API INPI, on récupère seulement
+                                                des <strong>métadonnées</strong> (id, date de dépôt, type de bilan, confidentialité) —
+                                                pas les fichiers eux-mêmes.
+                                            </p>
+                                            <p>
+                                                <strong>Ce que ça apporte concrètement :</strong> un signal de sérieux et de
+                                                transparence. Une entreprise qui dépose régulièrement ses comptes est plus
+                                                fiable. Utile pour le scoring M&A — pas pour extraire un CA.
+                                            </p>
+                                            <p><strong>Pourquoi ne pas parser les PDFs :</strong></p>
+                                            <ul className="list-disc pl-4 space-y-1">
+                                                <li>40 000 PDFs = dizaines de Go de stockage</li>
+                                                <li>La mise en page varie selon le greffe, le logiciel et l&apos;année — parsing très complexe</li>
+                                                <li>La version JSON structurée (bilans saisis) est inaccessible avec notre niveau d&apos;accès INPI</li>
+                                            </ul>
+                                            <p className="text-xs italic border-t pt-2">
+                                                Sur le top 50-100 opportunités (score ≥ 85), un analyste peut télécharger
+                                                manuellement le PDF via l&apos;INPI et saisir le CA dans la plateforme.
+                                                <strong className="not-italic text-foreground"> inpi_has_bilans_pdf = signal de scoring, pas source de données financières.</strong>
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
                                     <AccordionItem value="q5">
                                         <AccordionTrigger className="text-sm">
                                             Combien de temps prend un scan complet de 2025 ?
@@ -822,7 +895,7 @@ export default function ModuleCessionsGuide() {
                                         État de la base de données
                                     </span>
                                 </div>
-                                <div className="grid gap-4 sm:grid-cols-3 text-sm">
+                                <div className="grid gap-4 sm:grid-cols-4 text-sm">
                                     <div>
                                         <p className="text-xs text-muted-foreground mb-1">
                                             Dernière synchronisation BODACC
@@ -843,6 +916,17 @@ export default function ModuleCessionsGuide() {
                                             Enrichissement SIRENE
                                         </p>
                                         <p className="font-medium">{guideStats.enriched_sirene_pct}%</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-muted-foreground mb-1">
+                                            Enrichissement INPI
+                                        </p>
+                                        <p className="font-medium text-purple-700">
+                                            {guideStats.enriched_inpi_pct ?? 0}%
+                                            <span className="text-xs font-normal text-muted-foreground ml-1">
+                                                ({(guideStats.enriched_inpi ?? 0).toLocaleString('fr-FR')})
+                                            </span>
+                                        </p>
                                     </div>
                                     <div>
                                         <p className="text-xs text-muted-foreground mb-1">
@@ -899,6 +983,26 @@ export default function ModuleCessionsGuide() {
                                         cmd: 'php artisan bodacc:scan-year 2025 --batch-size=50',
                                         desc: 'Taille de page API personnalisée (défaut 100, max 100). Utile pour les connexions instables.',
                                     },
+                                    {
+                                        cmd: 'php artisan bodacc:enrich-inpi --year=2025',
+                                        desc: 'Enrichit les cessions de fonds (type_annonce = cession_fonds) avec les données INPI RNE : capital social, dirigeant, forme juridique, nb établissements, bilans PDF. Idempotent via inpi_enriched_at.',
+                                    },
+                                    {
+                                        cmd: 'php artisan bodacc:enrich-inpi --year=2025 --limit=500',
+                                        desc: 'Limite le nombre d\'entrées traitées par lancement (utile pour respecter le quota 10 000/jour).',
+                                    },
+                                    {
+                                        cmd: 'php artisan bodacc:enrich-inpi --year=2025 --offset=500 --limit=500',
+                                        desc: 'Reprise depuis l\'entrée 500 — permet de paralléliser ou de continuer après une interruption.',
+                                    },
+                                    {
+                                        cmd: 'php artisan bodacc:enrich-inpi --year=2025 --force',
+                                        desc: 'Force le ré-enrichissement même des entrées déjà traitées (ignore inpi_enriched_at).',
+                                    },
+                                    {
+                                        cmd: 'php artisan bodacc:enrich-inpi --year=2025 --dry-run',
+                                        desc: 'Test sans écriture — simule l\'enrichissement et affiche les stats sans modifier la base.',
+                                    },
                                 ].map(({ cmd, desc }) => (
                                     <div key={cmd} className="rounded-lg border bg-muted/40 p-3">
                                         <code className="text-xs font-mono block mb-1 text-primary">{cmd}</code>
@@ -939,6 +1043,13 @@ export default function ModuleCessionsGuide() {
                                             'bodacc_raw (json) — payload brut de l\'API',
                                             'sirene_raw (json) — réponse brute INSEE',
                                             'enriched_at — date d\'enrichissement SIRENE',
+                                            'capital_social — capital (INPI RNE)',
+                                            'nom_dirigeant / fonction_dirigeant (INPI)',
+                                            'forme_juridique_inpi — libellé précis INPI',
+                                            'nb_etablissements / nb_representants (INPI)',
+                                            'inpi_has_bilans_pdf — bilans PDF dispo (0/1)',
+                                            'inpi_raw (json) — réponse brute INPI',
+                                            'inpi_enriched_at — date enrichissement INPI',
                                         ],
                                     },
                                     {
@@ -1034,6 +1145,12 @@ export default function ModuleCessionsGuide() {
                                         note: 'Une seule requête GROUP BY pour les données mensuelles. Pas de SQL brut, uniquement Eloquent.',
                                     },
                                     {
+                                        file: 'app/Console/Commands/EnrichInpiCommand.php',
+                                        role: 'Commande Artisan',
+                                        methods: ['bodacc:enrich-inpi {--year=2025}', '--limit, --offset, --force, --dry-run'],
+                                        note: 'Appelle l\'API INPI RNE par SIREN. Idempotent via inpi_enriched_at. Respecte le quota 10 000/jour. JSON brut conservé dans inpi_raw.',
+                                    },
+                                    {
                                         file: 'app/Http/Controllers/ModuleCessions/CsvImportController.php',
                                         role: 'Controller Import CSV',
                                         methods: ['analyze(Request) → analyse streaming, 0 écriture DB', 'import(Request) → stocke fichier + dispatch Job', 'status(id) → polling progression', 'rollback(id) → supprime lignes + status rolled_back', 'history() → liste des imports'],
@@ -1084,7 +1201,7 @@ export default function ModuleCessionsGuide() {
                                     {
                                         method: 'GET',
                                         path: '/api/module-cessions/stats',
-                                        desc: 'KPIs globaux : total, cessions, modifs, radiations, RCS, enrichissement SIRENE',
+                                        desc: 'KPIs globaux : total, cessions, modifs, radiations, RCS, enrichissement SIRENE & INPI',
                                         color: 'green',
                                     },
                                     {
@@ -1174,7 +1291,7 @@ export default function ModuleCessionsGuide() {
                                         {
                                             model: 'BodaccScan2025',
                                             table: 'bodacc_scan_2025',
-                                            casts: ['date_publication → date', 'date_creation_entreprise → date', 'bodacc_raw → array', 'sirene_raw → array', 'enriched_at → datetime'],
+                                            casts: ['date_publication → date', 'date_creation_entreprise → date', 'bodacc_raw → array', 'sirene_raw → array', 'enriched_at → datetime', 'inpi_raw → array', 'inpi_enriched_at → datetime', 'inpi_has_bilans_pdf → boolean'],
                                         },
                                         {
                                             model: 'RcsChange2025',

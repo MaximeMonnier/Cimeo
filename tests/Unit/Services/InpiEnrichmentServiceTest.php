@@ -1,0 +1,293 @@
+<?php
+
+namespace Tests\Unit\Services;
+
+use App\Exceptions\InpiAuthException;
+use App\Services\InpiEnrichmentService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class InpiEnrichmentServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private InpiEnrichmentService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->service = new InpiEnrichmentService();
+    }
+
+    // =========================================================================
+    // getToken()
+    // =========================================================================
+
+    public function test_getToken_retourne_le_token_et_le_met_en_cache(): void
+    {
+        Http::fake([
+            '*/api/sso/login' => Http::response(['token' => 'jwt_test_token_123'], 200),
+        ]);
+
+        $token = $this->service->getToken();
+
+        $this->assertSame('jwt_test_token_123', $token);
+        $this->assertSame('jwt_test_token_123', Cache::get('inpi_jwt_token'));
+    }
+
+    public function test_getToken_leve_InpiAuthException_si_login_echoue(): void
+    {
+        Http::fake([
+            '*/api/sso/login' => Http::response(['error' => 'Unauthorized'], 401),
+        ]);
+
+        $this->expectException(InpiAuthException::class);
+        $this->service->getToken();
+    }
+
+    public function test_getToken_utilise_le_cache_et_ne_rappelle_pas_l_api(): void
+    {
+        Cache::put('inpi_jwt_token', 'cached_token_xyz', 82800);
+
+        Http::fake(); // Aucune requête ne doit partir
+
+        $token = $this->service->getToken();
+
+        $this->assertSame('cached_token_xyz', $token);
+        Http::assertNothingSent();
+    }
+
+    // =========================================================================
+    // parseCompanyData() — Personne Morale
+    // =========================================================================
+
+    public function test_parseCompanyData_extrait_les_donnees_personne_morale(): void
+    {
+        $raw = $this->buildPayloadPersonneMorale(
+            capital: 10000,
+            devise: 'EUR',
+            formeJuridique: '5499',
+            nbEtablissements: 2,
+            nbRepresentants: 1,
+            nomDirigeant: 'DUPONT',
+            prenoms: ['Jean'],
+            roleCode: '50'
+        );
+
+        $parsed = $this->service->parseCompanyData($raw);
+
+        $this->assertSame(10000, $parsed['capital_social']);
+        $this->assertSame('EUR', $parsed['devise_capital']);
+        $this->assertSame('5499', $parsed['forme_juridique_inpi']);
+        $this->assertSame(2, $parsed['nb_etablissements']);
+        $this->assertSame(1, $parsed['nb_representants']);
+        $this->assertSame('Jean DUPONT', $parsed['nom_dirigeant']);
+        $this->assertSame('Gérant', $parsed['fonction_dirigeant']);
+    }
+
+    public function test_parseCompanyData_extrait_les_donnees_personne_physique(): void
+    {
+        $raw = $this->buildPayloadPersonnePhysique(
+            nom: 'MARTIN',
+            prenoms: ['Marie', 'Claire']
+        );
+
+        $parsed = $this->service->parseCompanyData($raw);
+
+        $this->assertSame('Marie Claire MARTIN', $parsed['nom_dirigeant']);
+        $this->assertSame('Entrepreneur individuel', $parsed['fonction_dirigeant']);
+        $this->assertNull($parsed['capital_social']);
+    }
+
+    public function test_parseCompanyData_retourne_null_pour_capital_zero(): void
+    {
+        $raw = $this->buildPayloadPersonneMorale(capital: 0);
+
+        $parsed = $this->service->parseCompanyData($raw);
+
+        $this->assertNull($parsed['capital_social']);
+    }
+
+    public function test_parseCompanyData_gere_payload_vide(): void
+    {
+        $parsed = $this->service->parseCompanyData([]);
+
+        $this->assertNull($parsed['capital_social']);
+        $this->assertSame('EUR', $parsed['devise_capital']);
+        $this->assertNull($parsed['nom_dirigeant']);
+        $this->assertNull($parsed['fonction_dirigeant']);
+    }
+
+    // =========================================================================
+    // mapRoleCode()
+    // =========================================================================
+
+    public function test_mapRoleCode_retourne_les_libelles_corrects(): void
+    {
+        $this->assertSame('Président', $this->service->mapRoleCode('30'));
+        $this->assertSame('Directeur Général', $this->service->mapRoleCode('40'));
+        $this->assertSame('Gérant', $this->service->mapRoleCode('50'));
+        $this->assertSame('Administrateur', $this->service->mapRoleCode('60'));
+        $this->assertSame('Président du CA', $this->service->mapRoleCode('66'));
+        $this->assertSame('Gérant', $this->service->mapRoleCode('67'));
+        $this->assertSame('Dirigeant', $this->service->mapRoleCode('99'));
+    }
+
+    // =========================================================================
+    // getCompanyData()
+    // =========================================================================
+
+    public function test_getCompanyData_retourne_null_si_404(): void
+    {
+        Cache::put('inpi_jwt_token', 'fake_token', 82800);
+        Http::fake([
+            '*/api/companies/123456789' => Http::response([], 404),
+        ]);
+
+        $result = $this->service->getCompanyData('123456789');
+
+        $this->assertNull($result);
+    }
+
+    public function test_getCompanyData_retourne_le_payload_si_200(): void
+    {
+        Cache::put('inpi_jwt_token', 'fake_token', 82800);
+
+        $payload = ['siren' => '123456789', 'formality' => ['formeJuridique' => '5499']];
+        Http::fake([
+            '*/api/companies/123456789' => Http::response($payload, 200),
+        ]);
+
+        $result = $this->service->getCompanyData('123456789');
+
+        $this->assertSame($payload, $result);
+    }
+
+    // =========================================================================
+    // enrichSiren() — dry-run
+    // =========================================================================
+
+    public function test_enrichSiren_dryRun_ne_modifie_pas_la_base(): void
+    {
+        // Insérer un enregistrement en base
+        DB::table('bodacc_scan')->insert([
+            'scan_year'        => 2025,
+            'siren'            => '123456789',
+            'type_annonce'     => 'modification',
+            'date_publication' => '2025-01-15',
+            'created_at'       => now(),
+            'updated_at'       => now(),
+        ]);
+
+        Cache::put('inpi_jwt_token', 'fake_token', 82800);
+
+        $payload = $this->buildPayloadPersonneMorale(capital: 5000, nomDirigeant: 'DURAND', prenoms: ['Paul'], roleCode: '30');
+        Http::fake([
+            '*/api/companies/123456789'             => Http::response($payload, 200),
+            '*/api/companies/123456789/attachments' => Http::response(['bilans' => []], 200),
+        ]);
+
+        $result = $this->service->enrichSiren('123456789', false, true);
+
+        $this->assertTrue($result['capital']);
+        $this->assertTrue($result['dirigeant']);
+
+        // Rien ne doit avoir été écrit en base
+        $row = DB::table('bodacc_scan')->where('siren', '123456789')->first();
+        $this->assertNull($row->inpi_enriched_at);
+    }
+
+    public function test_enrichSiren_skippe_si_deja_enrichi(): void
+    {
+        DB::table('bodacc_scan')->insert([
+            'scan_year'        => 2025,
+            'siren'            => '987654321',
+            'type_annonce'     => 'radiation',
+            'date_publication' => '2025-02-01',
+            'inpi_enriched_at' => now(),
+            'created_at'       => now(),
+            'updated_at'       => now(),
+        ]);
+
+        Http::fake(); // Aucune requête ne doit partir
+
+        $result = $this->service->enrichSiren('987654321');
+
+        $this->assertTrue($result['skipped']);
+        Http::assertNothingSent();
+    }
+
+    // =========================================================================
+    // Helpers de fixtures
+    // =========================================================================
+
+    private function buildPayloadPersonneMorale(
+        int    $capital = 10000,
+        string $devise = 'EUR',
+        string $formeJuridique = '5499',
+        int    $nbEtablissements = 1,
+        int    $nbRepresentants = 1,
+        string $nomDirigeant = 'DUPONT',
+        array  $prenoms = ['Jean'],
+        string $roleCode = '50'
+    ): array {
+        return [
+            'siren'                    => '123456789',
+            'nombreEtablissementsOuverts' => $nbEtablissements,
+            'nombreRepresentantsActifs'   => $nbRepresentants,
+            'formality' => [
+                'formeJuridique' => $formeJuridique,
+                'content' => [
+                    'personneMorale' => [
+                        'identite' => [
+                            'description' => [
+                                'montantCapital' => $capital,
+                                'deviseCapital'  => $devise,
+                            ],
+                        ],
+                        'composition' => [
+                            'pouvoirs' => [
+                                [
+                                    'individu' => [
+                                        'descriptionPersonne' => [
+                                            'nom'     => $nomDirigeant,
+                                            'prenoms' => $prenoms,
+                                        ],
+                                    ],
+                                    'roleEntreprise' => $roleCode,
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    private function buildPayloadPersonnePhysique(string $nom, array $prenoms = []): array
+    {
+        return [
+            'siren'                    => '111222333',
+            'nombreEtablissementsOuverts' => 1,
+            'nombreRepresentantsActifs'   => 1,
+            'formality' => [
+                'formeJuridique' => '1000',
+                'content' => [
+                    'personnePhysique' => [
+                        'identite' => [
+                            'entrepreneur' => [
+                                'descriptionPersonne' => [
+                                    'nom'     => $nom,
+                                    'prenoms' => $prenoms,
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+    }
+}

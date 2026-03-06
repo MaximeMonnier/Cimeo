@@ -42,4 +42,9 @@ return [
         'api_key' => env('PAPPERS_API_KEY'),
     ],
 
+    'inpi' => [
+        'username' => env('INPI_USERNAME'),
+        'password' => env('INPI_PASSWORD'),
+    ],
+
 ];

@@ -15,6 +15,8 @@ export interface SecteurData {
     pct: number;
     top_departement: string | null;
     variation_mensuelle: number | null;
+    inpi_pct?: number;
+    capital_moyen?: number | null;
 }
 
 export const FAMILLE_COLORS: Record<string, string> = {

@@ -22,7 +22,7 @@ class EntreprisesController extends Controller
             ? (int) $request->get('per_page', 25)
             : 25;
         $page     = max(1, (int) $request->get('page', 1));
-        $sortBy   = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal'])
+        $sortBy   = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
             ? $request->get('sort_by')
             : 'date_signal';
         $sortDir  = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
@@ -91,6 +91,8 @@ class EntreprisesController extends Controller
                 'SIREN', 'Raison sociale', 'Type signal', 'Sous-type',
                 'Date', 'Code NAF', 'Tranche effectif', 'Code postal',
                 'Forme juridique', 'SIRENE enrichi', 'Source',
+                'Capital social (€)', 'Dirigeant', 'Fonction dirigeant',
+                'Nb établissements', 'Bilans PDF INPI', 'INPI enrichi',
             ], ';');
             foreach ($rows as $row) {
                 fputcsv($file, [
@@ -105,6 +107,12 @@ class EntreprisesController extends Controller
                     $row->forme_juridique,
                     $row->is_enriched ? 'Oui' : 'Non',
                     $row->source,
+                    $row->capital_social ?? '',
+                    $row->nom_dirigeant ?? '',
+                    $row->fonction_dirigeant ?? '',
+                    $row->nb_etablissements ?? '',
+                    ($row->inpi_has_bilans_pdf ?? 0) ? 'Oui' : 'Non',
+                    ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
                 ], ';');
             }
             fclose($file);
@@ -123,6 +131,9 @@ class EntreprisesController extends Controller
      */
     private function buildQueries(Request $request): array
     {
+        $year      = in_array((int) $request->get('scan_year', 2025), [2024, 2025])
+            ? (int) $request->get('scan_year', 2025)
+            : 2025;
         $types     = (array) $request->input('type_annonce', []);
         $sousTypes = (array) $request->input('sous_type', []);
         $search    = trim((string) $request->get('search', ''));
@@ -131,7 +142,7 @@ class EntreprisesController extends Controller
         $cp        = $request->get('code_postal');
         $naf       = $request->get('code_naf');
         $effectif  = $request->get('tranche_effectif');
-        $enriched  = $request->get('enriched', 'all'); // all | yes | no
+        $hasInpi   = filter_var($request->get('has_inpi', false), FILTER_VALIDATE_BOOLEAN);
 
         // Détermine quelles sources inclure
         $hasRcsType    = in_array('rcs', $types, true);
@@ -140,15 +151,11 @@ class EntreprisesController extends Controller
 
         // Inclure BODACC : si pas de filtre type, ou si types contient autre chose que 'rcs'
         $includeBodacc = !$typesFiltered || $hasBodacTypes;
-        // Inclure RCS : si pas de filtre type, ou si 'rcs' est dans le filtre
-        $includeRcs = !$typesFiltered || $hasRcsType;
+        // Inclure RCS : seulement en 2025 (table dédiée), et si filtre type le permet
+        $includeRcs = $year === 2025 && (!$typesFiltered || $hasRcsType);
 
-        // Si filtre enriched=yes → RCS jamais enrichi → exclure
-        if ($enriched === 'yes') {
-            $includeRcs = false;
-        }
-        // Si filtres BODACC-only actifs (cp, naf, effectif) → exclure RCS
-        if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes)) {
+        // Si filtres BODACC-only actifs (cp, naf, effectif, sous_type, has_inpi) → exclure RCS
+        if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes) || $hasInpi) {
             $includeRcs = false;
         }
 
@@ -158,19 +165,42 @@ class EntreprisesController extends Controller
         // ─── BODACC query ─────────────────────────────────────────────────────
         if ($includeBodacc) {
             $bodaccQuery = DB::table('bodacc_scan')
-                ->where('scan_year', 2025)
+                ->where('scan_year', $year)
                 ->select([
                     'siren',
-                    'raison_sociale',
+                    // Priorité : colonne DB → bodacc_raw → sirene_raw
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(raison_sociale), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination')),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.nomprenom')),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].denominationUniteLegale')),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].nomUniteLegale'))
+                    ) AS raison_sociale"),
                     DB::raw('type_annonce AS type_signal'),
-                    'sous_type',
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(sous_type), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.typeavis'))
+                    ) AS sous_type"),
                     DB::raw('date_publication AS date_signal'),
-                    'code_naf',
-                    'tranche_effectif',
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(code_naf), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.activiteprincipaleetablissement')),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].activitePrincipaleUniteLegale'))
+                    ) AS code_naf"),
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(tranche_effectif), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.trancheEffectifsUniteLegale'))
+                    ) AS tranche_effectif"),
                     'code_postal',
                     'forme_juridique',
                     DB::raw('CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_enriched'),
                     DB::raw("'BODACC' AS source"),
+                    'capital_social',
+                    'nom_dirigeant',
+                    'fonction_dirigeant',
+                    'nb_etablissements',
+                    DB::raw('COALESCE(inpi_has_bilans_pdf, 0) AS inpi_has_bilans_pdf'),
+                    DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
                 ]);
 
             // Filtre type (seulement les types non-'rcs')
@@ -203,14 +233,12 @@ class EntreprisesController extends Controller
             if ($effectif) {
                 $bodaccQuery->where('tranche_effectif', $effectif);
             }
-            if ($enriched === 'yes') {
-                $bodaccQuery->whereNotNull('enriched_at');
-            } elseif ($enriched === 'no') {
-                $bodaccQuery->whereNull('enriched_at');
+            if ($hasInpi) {
+                $bodaccQuery->whereNotNull('inpi_enriched_at');
             }
         }
 
-        // ─── RCS query ────────────────────────────────────────────────────────
+        // ─── RCS query (2025 uniquement) ──────────────────────────────────────
         if ($includeRcs) {
             $rcsQuery = DB::table('rcs_changes_2025')
                 ->select([
@@ -225,6 +253,12 @@ class EntreprisesController extends Controller
                     DB::raw('NULL AS forme_juridique'),
                     DB::raw('0 AS is_enriched'),
                     DB::raw("'DataInfogreffe' AS source"),
+                    DB::raw('NULL AS capital_social'),
+                    DB::raw('NULL AS nom_dirigeant'),
+                    DB::raw('NULL AS fonction_dirigeant'),
+                    DB::raw('NULL AS nb_etablissements'),
+                    DB::raw('0 AS inpi_has_bilans_pdf'),
+                    DB::raw('0 AS is_inpi_enriched'),
                 ]);
 
             if ($search !== '') {
