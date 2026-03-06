@@ -82,8 +82,8 @@ class OpportunityScorer
         // Compter les points de données disponibles
         if ($company->effectifs > 0) $dataPoints++;
         if (!empty($company->naf_code)) $dataPoints++;
-        if ($company->procedureTimeline()->count() > 0) $dataPoints++;
-        if ($company->difficultyReasons()->count() > 0) $dataPoints++;
+        if ($company->relationLoaded('procedureTimeline') && $company->procedureTimeline->isNotEmpty()) $dataPoints++;
+        if ($company->relationLoaded('difficultyReasons') && $company->difficultyReasons->isNotEmpty()) $dataPoints++;
         if (!empty($company->health_status) && $company->health_status !== 'unknown') $dataPoints++;
 
         return match(true) {

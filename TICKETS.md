@@ -404,9 +404,9 @@ Contraintes :
 
 | Ticket | Statut | Date | Notes |
 |--------|--------|------|-------|
-| T-01 | En attente | — | — |
-| T-02 | En attente | — | — |
-| T-03 | En attente | — | — |
+| T-01 | Terminé | 2026-03-06 | SQL GROUP BY natif + Cache::remember 1h |
+| T-02 | Terminé | 2026-03-06 | chunk(200) + gestion limite manuelle via return false |
+| T-03 | Terminé | 2026-03-06 | relationLoaded() au lieu de ->count() — 10 000 queries éliminées |
 | T-04 | En attente | — | — |
 | T-05 | En attente | — | — |
 | T-06 | En attente | — | — |
