@@ -15,7 +15,6 @@ import {
     TrendingDown,
     Users,
     Wifi,
-    WifiOff,
     XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -67,7 +66,7 @@ interface MonthlyData {
 }
 
 // =============================================================================
-// Composant 1 — Barre de progression du scan BODACC
+// Composant — Badge statut job
 // =============================================================================
 
 const SCAN_TYPE_LABELS: Record<string, string> = {
@@ -91,6 +90,119 @@ function ScanStatusBadge({ status }: { status: ScanJob['status'] }) {
     );
 }
 
+// =============================================================================
+// Composant — Section de progression pour une année
+// =============================================================================
+
+function YearProgressSection({ year, jobs }: { year: number; jobs: ScanJob[] }) {
+    const totalPages     = jobs.reduce((s, j) => s + (j.total_pages ?? 0), 0);
+    const processedPages = jobs.reduce((s, j) => s + j.last_page_processed, 0);
+    const overallPct     = totalPages > 0 ? Math.min(100, Math.round(processedPages / totalPages * 100)) : 0;
+    const totalRecords   = jobs.reduce((s, j) => s + (j.total_records_found ?? 0), 0);
+
+    const allDone   = jobs.length > 0 && jobs.every(j => j.status === 'done');
+    const hasFailed = jobs.some(j => j.status === 'failed');
+    const hasRunning = jobs.some(j => j.status === 'running');
+
+    const overallColor = allDone   ? 'bg-green-500' :
+                         hasFailed ? 'bg-red-400'   :
+                         hasRunning ? 'bg-blue-500'  : 'bg-primary';
+
+    if (jobs.length === 0) {
+        return (
+            <div>
+                <div className="flex items-center gap-2 mb-3">
+                    <span className="text-sm font-semibold text-muted-foreground">{year}</span>
+                    <div className="h-px flex-1 bg-border" />
+                </div>
+                <div className="flex flex-col items-center justify-center py-4 text-center text-muted-foreground">
+                    <Database className="h-8 w-8 mb-2 opacity-30" />
+                    <p className="text-sm">Aucun scan lancé pour {year}.</p>
+                    <p className="text-xs mt-1">
+                        Exécutez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan bodacc:scan-year {year}</code>
+                    </p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div>
+            {/* En-tête de l'année */}
+            <div className="flex items-center gap-3 mb-3">
+                <span className="text-sm font-semibold">{year}</span>
+                <div className="h-px flex-1 bg-border" />
+                {/* Barre globale de l'année */}
+                <div className="flex items-center gap-2 min-w-[180px]">
+                    <div className="h-2 flex-1 rounded-full bg-muted overflow-hidden">
+                        <div
+                            className={`h-full rounded-full transition-all duration-700 ${overallColor}`}
+                            style={{ width: `${overallPct}%` }}
+                        />
+                    </div>
+                    <span className="text-xs font-semibold tabular-nums w-8 text-right">{overallPct}%</span>
+                    {totalRecords > 0 && (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                            {totalRecords.toLocaleString('fr-FR')} ann.
+                        </span>
+                    )}
+                </div>
+            </div>
+
+            {/* Détail par type */}
+            <div className="space-y-3 pl-2">
+                {jobs.map(job => {
+                    const pct = job.total_pages && job.total_pages > 0
+                        ? Math.min(100, Math.round(job.last_page_processed / job.total_pages * 100))
+                        : (job.status === 'done' ? 100 : 0);
+
+                    return (
+                        <div key={job.id}>
+                            <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs text-muted-foreground">
+                                        {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
+                                    </span>
+                                    <ScanStatusBadge status={job.status} />
+                                </div>
+                                <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+                                    {job.total_pages != null && (
+                                        <span>p.{job.last_page_processed}/{job.total_pages}</span>
+                                    )}
+                                    {job.total_records_found != null && (
+                                        <span>{job.total_records_found.toLocaleString('fr-FR')} ann.</span>
+                                    )}
+                                    <span className="font-medium w-8 text-right">{pct}%</span>
+                                </div>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                                <div
+                                    className={`h-full rounded-full transition-all duration-500 ${
+                                        job.status === 'done'    ? 'bg-green-500' :
+                                        job.status === 'failed'  ? 'bg-red-400'   :
+                                        job.status === 'running' ? 'bg-blue-500'  : 'bg-muted-foreground/30'
+                                    }`}
+                                    style={{ width: `${pct}%` }}
+                                />
+                            </div>
+                            {job.status === 'failed' && job.error_message && (
+                                <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
+                                    <XCircle className="h-3 w-3 shrink-0" />
+                                    {job.error_message}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+// =============================================================================
+// Composant — Carte progression multi-années
+// =============================================================================
+
 function ScanProgressCard({
     jobs,
     isRefreshing,
@@ -104,13 +216,10 @@ function ScanProgressCard({
 }) {
     const hasRunning = jobs.some(j => j.status === 'running');
 
-    const totalPages     = jobs.reduce((s, j) => s + (j.total_pages ?? 0), 0);
-    const processedPages = jobs.reduce((s, j) => s + j.last_page_processed, 0);
-    const overallPct     = totalPages > 0 ? Math.min(100, Math.round(processedPages / totalPages * 100)) : 0;
-    const totalRecords   = jobs.reduce((s, j) => s + (j.total_records_found ?? 0), 0);
-
-    const allDone    = jobs.length > 0 && jobs.every(j => j.status === 'done');
-    const hasFailed  = jobs.some(j => j.status === 'failed');
+    // Grouper les jobs par année, triés du plus récent au plus ancien
+    const years = [...new Set(jobs.map(j => j.scan_year))].sort((a, b) => b - a);
+    // Garantit que 2024 et 2025 apparaissent toujours
+    const displayYears = [...new Set([2025, 2024, ...years])].sort((a, b) => b - a);
 
     return (
         <Card>
@@ -118,7 +227,7 @@ function ScanProgressCard({
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <CardTitle className="flex items-center gap-2">
                         <FileSearch className="h-5 w-5 text-primary" />
-                        Progression du scan BODACC 2025
+                        Progression des scans BODACC
                     </CardTitle>
                     <div className="flex items-center gap-3">
                         {hasRunning && (
@@ -141,108 +250,58 @@ function ScanProgressCard({
                     </div>
                 </div>
             </CardHeader>
-            <CardContent className="pt-4 space-y-5">
-                {/* Progression globale */}
-                <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-sm font-medium">Progression globale</span>
-                        <span className="text-sm font-semibold tabular-nums">
-                            {overallPct}%
-                            {totalRecords > 0 && (
-                                <span className="ml-2 text-muted-foreground font-normal">
-                                    ({totalRecords.toLocaleString('fr-FR')} annonces)
-                                </span>
-                            )}
-                        </span>
-                    </div>
-                    <div className="h-3 rounded-full bg-muted overflow-hidden">
-                        <div
-                            className={`h-full rounded-full transition-all duration-700 ${
-                                allDone  ? 'bg-green-500' :
-                                hasFailed ? 'bg-red-400' :
-                                hasRunning ? 'bg-blue-500' : 'bg-primary'
-                            }`}
-                            style={{ width: `${overallPct}%` }}
+            <CardContent className="pt-4 space-y-6">
+                {displayYears.map((year, idx) => (
+                    <div key={year}>
+                        <YearProgressSection
+                            year={year}
+                            jobs={jobs.filter(j => j.scan_year === year)}
                         />
+                        {idx < displayYears.length - 1 && <div className="border-t mt-6" />}
                     </div>
-                </div>
-
-                {/* Séparation */}
-                <div className="border-t" />
-
-                {/* Par type */}
-                {jobs.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-6 text-center text-muted-foreground">
-                        <Database className="h-10 w-10 mb-2 opacity-30" />
-                        <p className="text-sm">Aucun scan lancé pour 2025.</p>
-                        <p className="text-xs mt-1">
-                            Exécutez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan bodacc:scan-year 2025</code>
-                        </p>
-                    </div>
-                ) : (
-                    <div className="space-y-4">
-                        {jobs.map(job => {
-                            const pct = job.total_pages && job.total_pages > 0
-                                ? Math.min(100, Math.round(job.last_page_processed / job.total_pages * 100))
-                                : (job.status === 'done' ? 100 : 0);
-
-                            return (
-                                <div key={job.id}>
-                                    <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-sm text-muted-foreground">
-                                                {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
-                                            </span>
-                                            <ScanStatusBadge status={job.status} />
-                                        </div>
-                                        <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
-                                            {job.total_pages != null && (
-                                                <span>
-                                                    p.{job.last_page_processed}/{job.total_pages}
-                                                </span>
-                                            )}
-                                            {job.total_records_found != null && (
-                                                <span>{job.total_records_found.toLocaleString('fr-FR')} annonces</span>
-                                            )}
-                                            <span>{pct}%</span>
-                                        </div>
-                                    </div>
-                                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                                        <div
-                                            className={`h-full rounded-full transition-all duration-500 ${
-                                                job.status === 'done'    ? 'bg-green-500' :
-                                                job.status === 'failed'  ? 'bg-red-400' :
-                                                job.status === 'running' ? 'bg-blue-500' : 'bg-muted-foreground/30'
-                                            }`}
-                                            style={{ width: `${pct}%` }}
-                                        />
-                                    </div>
-                                    {job.status === 'failed' && job.error_message && (
-                                        <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-                                            <XCircle className="h-3 w-3 shrink-0" />
-                                            {job.error_message}
-                                        </p>
-                                    )}
-                                    {job.completed_at && (
-                                        <p className="mt-0.5 text-xs text-muted-foreground">
-                                            Terminé le {new Date(job.completed_at).toLocaleString('fr-FR')}
-                                        </p>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
+                ))}
             </CardContent>
         </Card>
     );
 }
 
 // =============================================================================
-// Composant 2 — Cartes couverture sources
+// Composant — Sélecteur d'année
 // =============================================================================
 
-function SourceCoverageCards({ stats }: { stats: CessionsStats }) {
+function YearSelector({
+    selected,
+    onChange,
+    availableYears,
+}: {
+    selected: number;
+    onChange: (year: number) => void;
+    availableYears: number[];
+}) {
+    return (
+        <div className="flex items-center gap-1 rounded-lg border bg-muted p-1">
+            {availableYears.map(y => (
+                <button
+                    key={y}
+                    onClick={() => onChange(y)}
+                    className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                        selected === y
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                    {y}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+// =============================================================================
+// Composant — Couverture sources
+// =============================================================================
+
+function SourceCoverageCards({ stats, year }: { stats: CessionsStats; year: number }) {
     return (
         <div className="grid gap-4 md:grid-cols-3">
             {/* BODACC */}
@@ -266,7 +325,7 @@ function SourceCoverageCards({ stats }: { stats: CessionsStats }) {
                     <p className="text-2xl font-bold tabular-nums">
                         {stats.bodacc_total.toLocaleString('fr-FR')}
                     </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">annonces indexées</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">annonces indexées en {year}</p>
                     <div className="mt-3 flex flex-wrap gap-1">
                         <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Cessions</span>
                         <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Modifications</span>
@@ -288,24 +347,32 @@ function SourceCoverageCards({ stats }: { stats: CessionsStats }) {
                                 <p className="text-xs text-muted-foreground">Import CSV manuel</p>
                             </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">
-                            <AlertCircle className="h-3 w-3" />
-                            Manuel
-                        </span>
+                        {year === 2025 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">
+                                <AlertCircle className="h-3 w-3" />
+                                Manuel
+                            </span>
+                        ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-500">
+                                N/A
+                            </span>
+                        )}
                     </div>
                     <p className="text-2xl font-bold tabular-nums">
                         {stats.rcs_changes.toLocaleString('fr-FR')}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">changements RCS importés</p>
-                    <div className="mt-3">
-                        <a
-                            href="/module-cessions/import"
-                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                        >
-                            Importer un nouveau fichier CSV
-                            <ArrowUpRight className="h-3 w-3" />
-                        </a>
-                    </div>
+                    {year === 2025 && (
+                        <div className="mt-3">
+                            <a
+                                href="/module-cessions/import"
+                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                            >
+                                Importer un nouveau fichier CSV
+                                <ArrowUpRight className="h-3 w-3" />
+                            </a>
+                        </div>
+                    )}
                 </CardContent>
             </Card>
 
@@ -348,10 +415,10 @@ function SourceCoverageCards({ stats }: { stats: CessionsStats }) {
 }
 
 // =============================================================================
-// Composant 4 — Graphique mensuel 2025 (BarChart groupé recharts)
+// Composant — Graphique mensuel (BarChart groupé recharts)
 // =============================================================================
 
-function MonthlyBarChart({ data }: { data: MonthlyData[] }) {
+function MonthlyBarChart({ data, year }: { data: MonthlyData[]; year: number }) {
     const tooltipStyle = {
         backgroundColor: 'hsl(var(--card))',
         border: '1px solid hsl(var(--border))',
@@ -364,10 +431,10 @@ function MonthlyBarChart({ data }: { data: MonthlyData[] }) {
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <TrendingDown className="h-5 w-5" />
-                    Répartition mensuelle 2025
+                    Répartition mensuelle {year}
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                    Annonces BODACC par type sur les 12 mois de 2025
+                    Annonces BODACC par type sur les 12 mois de {year}
                 </p>
             </CardHeader>
             <CardContent>
@@ -426,49 +493,69 @@ function MonthlyBarChart({ data }: { data: MonthlyData[] }) {
 // Page principale
 // =============================================================================
 
-export default function ModuleCessionsDashboard() {
-    const [scanJobs,     setScanJobs]     = useState<ScanJob[]>([]);
-    const [stats,        setStats]        = useState<CessionsStats | null>(null);
-    const [monthlyData,  setMonthlyData]  = useState<MonthlyData[]>([]);
-    const [loading,      setLoading]      = useState(true);
-    const [isRefreshing, setIsRefreshing] = useState(false);
-    const [lastRefreshed,setLastRefreshed]= useState(new Date());
+const AVAILABLE_YEARS = [2025, 2024];
 
-    const fetchAll = useCallback(async (silent = false) => {
+export default function ModuleCessionsDashboard() {
+    const [selectedYear,  setSelectedYear]  = useState<number>(2025);
+    const [scanJobs,      setScanJobs]      = useState<ScanJob[]>([]);
+    const [stats,         setStats]         = useState<CessionsStats | null>(null);
+    const [monthlyData,   setMonthlyData]   = useState<MonthlyData[]>([]);
+    const [loading,       setLoading]       = useState(true);
+    const [statsLoading,  setStatsLoading]  = useState(false);
+    const [isRefreshing,  setIsRefreshing]  = useState(false);
+    const [lastRefreshed, setLastRefreshed] = useState(new Date());
+
+    // Chargement des scan-jobs (toutes années, indépendant de l'année sélectionnée)
+    const fetchJobs = useCallback(async (silent = false) => {
         if (!silent) setIsRefreshing(true);
         try {
-            const [jobsRes, statsRes, monthlyRes] = await Promise.all([
-                fetch('/api/module-cessions/scan-jobs'),
-                fetch('/api/module-cessions/stats'),
-                fetch('/api/module-cessions/stats/monthly'),
-            ]);
-
-            if (jobsRes.ok)     setScanJobs(await jobsRes.json());
-            if (statsRes.ok)    setStats(await statsRes.json());
-            if (monthlyRes.ok)  setMonthlyData(await monthlyRes.json());
-
+            const res = await fetch('/api/module-cessions/scan-jobs');
+            if (res.ok) setScanJobs(await res.json());
             setLastRefreshed(new Date());
         } catch (err) {
-            console.error('Erreur chargement module cessions:', err);
+            console.error('Erreur chargement scan-jobs:', err);
         } finally {
-            setLoading(false);
             setIsRefreshing(false);
         }
     }, []);
 
-    // Chargement initial
+    // Chargement des stats + mensuel selon l'année
+    const fetchYearData = useCallback(async (year: number) => {
+        setStatsLoading(true);
+        try {
+            const [statsRes, monthlyRes] = await Promise.all([
+                fetch(`/api/module-cessions/stats?year=${year}`),
+                fetch(`/api/module-cessions/stats/monthly?year=${year}`),
+            ]);
+            if (statsRes.ok)   setStats(await statsRes.json());
+            if (monthlyRes.ok) setMonthlyData(await monthlyRes.json());
+        } catch (err) {
+            console.error('Erreur chargement stats cessions:', err);
+        } finally {
+            setStatsLoading(false);
+        }
+    }, []);
+
+    // Chargement initial : jobs + données année par défaut en parallèle
     useEffect(() => {
-        fetchAll();
-    }, [fetchAll]);
+        Promise.all([
+            fetchJobs(),
+            fetchYearData(selectedYear),
+        ]).finally(() => setLoading(false));
+    }, []);
+
+    // Rechargement des stats quand l'année change
+    useEffect(() => {
+        if (!loading) fetchYearData(selectedYear);
+    }, [selectedYear]);
 
     // Auto-refresh 30s si un job est running
     useEffect(() => {
         const hasRunning = scanJobs.some(j => j.status === 'running');
         if (!hasRunning) return;
-
-        const timer = setInterval(() => fetchAll(true), 30_000);
+        const timer = setInterval(() => fetchJobs(true), 30_000);
         return () => clearInterval(timer);
-    }, [scanJobs, fetchAll]);
+    }, [scanJobs, fetchJobs]);
 
     if (loading) {
         return (
@@ -486,30 +573,47 @@ export default function ModuleCessionsDashboard() {
     return (
         <AppSidebarLayout>
             <div className="space-y-6">
-                {/* En-tête */}
-                <div>
-                    <h1 className="text-3xl font-bold mb-1">Détection Cessions 2025</h1>
-                    <p className="text-muted-foreground">
-                        Scan BODACC A (cessions de fonds) et BODACC B (modifications, radiations) — import RCS DataInfogreffe
-                    </p>
+                {/* En-tête + sélecteur d'année */}
+                <div className="flex items-start justify-between flex-wrap gap-4">
+                    <div>
+                        <h1 className="text-3xl font-bold mb-1">Détection Cessions</h1>
+                        <p className="text-muted-foreground">
+                            Scan BODACC A (cessions de fonds) et BODACC B (modifications, radiations) — import RCS DataInfogreffe
+                        </p>
+                    </div>
+                    <YearSelector
+                        selected={selectedYear}
+                        onChange={setSelectedYear}
+                        availableYears={AVAILABLE_YEARS}
+                    />
                 </div>
 
-                {/* Composant 1 — Progression scan */}
+                {/* Composant 1 — Progression scan (toutes années) */}
                 <ScanProgressCard
                     jobs={scanJobs}
                     isRefreshing={isRefreshing}
-                    onRefresh={() => fetchAll()}
+                    onRefresh={() => fetchJobs()}
                     lastRefreshed={lastRefreshed}
                 />
 
+                {/* Indicateur de chargement des stats par année */}
+                {statsLoading && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-primary" />
+                        Chargement des données {selectedYear}...
+                    </div>
+                )}
+
                 {/* Composant 2 — Couverture sources */}
-                {stats && <SourceCoverageCards stats={stats} />}
+                {stats && !statsLoading && (
+                    <SourceCoverageCards stats={stats} year={selectedYear} />
+                )}
 
                 {/* Composant 3 — KPIs */}
-                {stats && (
+                {stats && !statsLoading && (
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                         <StatsCard
-                            title="Total détectées"
+                            title={`Total détectées ${selectedYear}`}
                             value={stats.total_detected.toLocaleString('fr-FR')}
                             icon={Database}
                             variant="default"
@@ -560,7 +664,9 @@ export default function ModuleCessionsDashboard() {
                 )}
 
                 {/* Composant 4 — Graphique mensuel */}
-                <MonthlyBarChart data={monthlyData} />
+                {!statsLoading && (
+                    <MonthlyBarChart data={monthlyData} year={selectedYear} />
+                )}
             </div>
         </AppSidebarLayout>
     );
