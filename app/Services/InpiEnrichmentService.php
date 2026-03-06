@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Exceptions\InpiAuthException;
+use App\Models\Company;
+use App\Models\CompanyOfficer;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -342,6 +344,113 @@ class InpiEnrichmentService
         } catch (\Throwable $e) {
             $result['error'] = $e->getMessage();
             Log::error("INPI: enrichSiren échoué pour {$siren}", [
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $result;
+    }
+
+    // =========================================================================
+    // Enrichissement table companies
+    // =========================================================================
+
+    /**
+     * Enrichit une Company depuis l'API INPI et met à jour la table companies.
+     *
+     * - Met à jour `capital` si null (en euros)
+     * - Met à jour `legal_form` si null
+     * - Crée/met à jour un CompanyOfficer avec source='inpi' (dirigeant principal)
+     * - Stocke les métadonnées INPI dans les nouvelles colonnes
+     *
+     * Idempotent : ignore si inpi_enriched_at IS NOT NULL (sauf $force = true).
+     *
+     * @return array{skipped: bool, not_found: bool, capital: bool, dirigeant: bool, bilans_pdf: bool, error: string|null}
+     */
+    public function enrichCompany(Company $company, bool $force = false, bool $dryRun = false): array
+    {
+        $result = [
+            'skipped'    => false,
+            'not_found'  => false,
+            'capital'    => false,
+            'dirigeant'  => false,
+            'bilans_pdf' => false,
+            'error'      => null,
+        ];
+
+        if (empty($company->siren) || strlen($company->siren) !== 9) {
+            $result['error'] = 'SIREN invalide';
+            return $result;
+        }
+
+        // Idempotence
+        if (!$force && $company->inpi_enriched_at !== null) {
+            $result['skipped'] = true;
+            return $result;
+        }
+
+        try {
+            $raw = $this->getCompanyData($company->siren);
+
+            if ($raw === null) {
+                $result['not_found'] = true;
+                if (!$dryRun) {
+                    $company->inpi_enriched_at = now();
+                    $company->save();
+                }
+                return $result;
+            }
+
+            $parsed = $this->parseCompanyData($raw);
+            $hasBilans = $this->checkBilansPdf($company->siren);
+
+            $result['capital']    = $parsed['capital_social'] !== null;
+            $result['dirigeant']  = $parsed['nom_dirigeant'] !== null;
+            $result['bilans_pdf'] = $hasBilans;
+
+            if ($dryRun) {
+                return $result;
+            }
+
+            // --- Mise à jour company ---
+            // Capital : ne remplace que si la colonne est vide (Pappers a priorité)
+            if ($parsed['capital_social'] !== null && empty($company->capital)) {
+                $company->capital = $parsed['capital_social'];
+            }
+
+            // Forme juridique : remplit la colonne INPI (code) + legal_form si vide
+            $company->forme_juridique_inpi = $parsed['forme_juridique_inpi'];
+            if (empty($company->legal_form) && !empty($parsed['forme_juridique_inpi'])) {
+                $company->legal_form = $parsed['forme_juridique_inpi'];
+            }
+
+            $company->nb_etablissements  = $parsed['nb_etablissements'];
+            $company->nb_representants   = $parsed['nb_representants'];
+            $company->inpi_has_bilans_pdf = $hasBilans;
+            $company->inpi_raw           = data_get($raw, 'formality');
+            $company->inpi_enriched_at   = now();
+            $company->save();
+
+            // --- Dirigeant INPI ---
+            if ($parsed['nom_dirigeant'] !== null) {
+                CompanyOfficer::updateOrCreate(
+                    [
+                        'company_id' => $company->id,
+                        'source'     => 'inpi',
+                    ],
+                    [
+                        'name'      => $parsed['nom_dirigeant'],
+                        'role'      => $parsed['fonction_dirigeant'] ?? 'Dirigeant',
+                        'role_type' => 'executive',
+                        'type'      => 'pp',
+                        'is_active' => true,
+                    ]
+                );
+            }
+
+        } catch (\Throwable $e) {
+            $result['error'] = $e->getMessage();
+            Log::error("INPI: enrichCompany échoué pour {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);
         }

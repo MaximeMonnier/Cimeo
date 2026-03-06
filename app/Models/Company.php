@@ -27,7 +27,14 @@ class Company extends Model
         'procedure_date',
         'procedure_type',
         'is_target',
-        'last_synced_at'
+        'last_synced_at',
+        // Colonnes INPI
+        'forme_juridique_inpi',
+        'nb_etablissements',
+        'nb_representants',
+        'inpi_has_bilans_pdf',
+        'inpi_raw',
+        'inpi_enriched_at',
     ];
 
     protected $casts = [
@@ -35,6 +42,10 @@ class Company extends Model
         'procedure_date' => 'date',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
+        // Casts INPI
+        'inpi_raw'            => 'array',
+        'inpi_has_bilans_pdf' => 'boolean',
+        'inpi_enriched_at'    => 'datetime',
     ];
 
     public function annonces()
