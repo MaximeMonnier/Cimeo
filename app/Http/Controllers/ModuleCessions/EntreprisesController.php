@@ -22,7 +22,7 @@ class EntreprisesController extends Controller
             ? (int) $request->get('per_page', 25)
             : 25;
         $page     = max(1, (int) $request->get('page', 1));
-        $sortBy   = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal'])
+        $sortBy   = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
             ? $request->get('sort_by')
             : 'date_signal';
         $sortDir  = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
@@ -91,6 +91,8 @@ class EntreprisesController extends Controller
                 'SIREN', 'Raison sociale', 'Type signal', 'Sous-type',
                 'Date', 'Code NAF', 'Tranche effectif', 'Code postal',
                 'Forme juridique', 'SIRENE enrichi', 'Source',
+                'Capital social (€)', 'Dirigeant', 'Fonction dirigeant',
+                'Nb établissements', 'Bilans PDF INPI', 'INPI enrichi',
             ], ';');
             foreach ($rows as $row) {
                 fputcsv($file, [
@@ -105,6 +107,12 @@ class EntreprisesController extends Controller
                     $row->forme_juridique,
                     $row->is_enriched ? 'Oui' : 'Non',
                     $row->source,
+                    $row->capital_social ?? '',
+                    $row->nom_dirigeant ?? '',
+                    $row->fonction_dirigeant ?? '',
+                    $row->nb_etablissements ?? '',
+                    ($row->inpi_has_bilans_pdf ?? 0) ? 'Oui' : 'Non',
+                    ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
                 ], ';');
             }
             fclose($file);
@@ -134,6 +142,7 @@ class EntreprisesController extends Controller
         $cp        = $request->get('code_postal');
         $naf       = $request->get('code_naf');
         $effectif  = $request->get('tranche_effectif');
+        $hasInpi   = filter_var($request->get('has_inpi', false), FILTER_VALIDATE_BOOLEAN);
 
         // Détermine quelles sources inclure
         $hasRcsType    = in_array('rcs', $types, true);
@@ -145,8 +154,8 @@ class EntreprisesController extends Controller
         // Inclure RCS : seulement en 2025 (table dédiée), et si filtre type le permet
         $includeRcs = $year === 2025 && (!$typesFiltered || $hasRcsType);
 
-        // Si filtres BODACC-only actifs (cp, naf, effectif, sous_type) → exclure RCS
-        if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes)) {
+        // Si filtres BODACC-only actifs (cp, naf, effectif, sous_type, has_inpi) → exclure RCS
+        if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes) || $hasInpi) {
             $includeRcs = false;
         }
 
@@ -186,6 +195,12 @@ class EntreprisesController extends Controller
                     'forme_juridique',
                     DB::raw('CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_enriched'),
                     DB::raw("'BODACC' AS source"),
+                    'capital_social',
+                    'nom_dirigeant',
+                    'fonction_dirigeant',
+                    'nb_etablissements',
+                    DB::raw('COALESCE(inpi_has_bilans_pdf, 0) AS inpi_has_bilans_pdf'),
+                    DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
                 ]);
 
             // Filtre type (seulement les types non-'rcs')
@@ -218,6 +233,9 @@ class EntreprisesController extends Controller
             if ($effectif) {
                 $bodaccQuery->where('tranche_effectif', $effectif);
             }
+            if ($hasInpi) {
+                $bodaccQuery->whereNotNull('inpi_enriched_at');
+            }
         }
 
         // ─── RCS query (2025 uniquement) ──────────────────────────────────────
@@ -235,6 +253,12 @@ class EntreprisesController extends Controller
                     DB::raw('NULL AS forme_juridique'),
                     DB::raw('0 AS is_enriched'),
                     DB::raw("'DataInfogreffe' AS source"),
+                    DB::raw('NULL AS capital_social'),
+                    DB::raw('NULL AS nom_dirigeant'),
+                    DB::raw('NULL AS fonction_dirigeant'),
+                    DB::raw('NULL AS nb_etablissements'),
+                    DB::raw('0 AS inpi_has_bilans_pdf'),
+                    DB::raw('0 AS is_inpi_enriched'),
                 ]);
 
             if ($search !== '') {

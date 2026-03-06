@@ -9,6 +9,7 @@ import {
     Clock,
     Database,
     FileSearch,
+    Fingerprint,
     RefreshCw,
     Server,
     ShieldCheck,
@@ -56,6 +57,8 @@ interface CessionsStats {
     rcs_changes: number;
     enriched_sirene: number;
     enriched_pct: number;
+    enriched_inpi: number;
+    enriched_inpi_pct: number;
 }
 
 interface MonthlyData {
@@ -288,7 +291,7 @@ function YearSelector({
 
 function SourceCoverageCards({ stats, year }: { stats: CessionsStats; year: number }) {
     return (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {/* BODACC */}
             <Card>
                 <CardContent className="pt-5">
@@ -390,6 +393,41 @@ function SourceCoverageCards({ stats, year }: { stats: CessionsStats; year: numb
                             <div
                                 className="h-full bg-green-500 rounded-full transition-all duration-700"
                                 style={{ width: `${stats.enriched_pct}%` }}
+                            />
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* INPI / RNE */}
+            <Card>
+                <CardContent className="pt-5">
+                    <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <div className="rounded-full bg-purple-100 p-2">
+                                <Fingerprint className="h-4 w-4 text-purple-600" />
+                            </div>
+                            <div>
+                                <p className="font-semibold text-sm">INPI / RNE</p>
+                                <p className="text-xs text-muted-foreground">Registre National Entreprises</p>
+                            </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Connecté
+                        </span>
+                    </div>
+                    <p className="text-2xl font-bold tabular-nums">
+                        {(stats.enriched_inpi ?? 0).toLocaleString('fr-FR')}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                        annonces enrichies ({stats.enriched_inpi_pct ?? 0}%)
+                    </p>
+                    <div className="mt-3">
+                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                            <div
+                                className="h-full bg-purple-500 rounded-full transition-all duration-700"
+                                style={{ width: `${stats.enriched_inpi_pct ?? 0}%` }}
                             />
                         </div>
                     </div>
@@ -645,6 +683,18 @@ export default function ModuleCessionsDashboard() {
                             value={(stats.bodacc_total - stats.enriched_sirene).toLocaleString('fr-FR')}
                             icon={AlertCircle}
                             variant="warning"
+                        />
+                        <StatsCard
+                            title="Enrichis INPI"
+                            value={(stats.enriched_inpi ?? 0).toLocaleString('fr-FR')}
+                            icon={Fingerprint}
+                            variant="info"
+                        />
+                        <StatsCard
+                            title="Couverture INPI"
+                            value={`${stats.enriched_inpi_pct ?? 0}%`}
+                            icon={CheckCircle2}
+                            variant="info"
                         />
                     </div>
                 )}

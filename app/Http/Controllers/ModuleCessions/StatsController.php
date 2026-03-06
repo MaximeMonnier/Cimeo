@@ -30,6 +30,7 @@ class StatsController extends Controller
             $row = BodaccScan::selectRaw("
                 COUNT(*) AS bodacc_total,
                 SUM(CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS enriched_sirene,
+                SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS enriched_inpi,
                 SUM(CASE WHEN type_annonce = 'cession_fonds' THEN 1 ELSE 0 END) AS cessions_fonds,
                 SUM(CASE WHEN type_annonce = 'modification'  THEN 1 ELSE 0 END) AS modifications,
                 SUM(CASE WHEN type_annonce = 'radiation'     THEN 1 ELSE 0 END) AS radiations
@@ -38,17 +39,22 @@ class StatsController extends Controller
             $rcsTotal    = $year === 2025 ? RcsChange2025::count() : 0;
             $bodaccTotal = (int) ($row->bodacc_total ?? 0);
             $enriched    = (int) ($row->enriched_sirene ?? 0);
+            $enrichedInpi = (int) ($row->enriched_inpi ?? 0);
 
             return [
-                'total_detected'  => $bodaccTotal + $rcsTotal,
-                'bodacc_total'    => $bodaccTotal,
-                'cessions_fonds'  => (int) ($row->cessions_fonds ?? 0),
-                'modifications'   => (int) ($row->modifications ?? 0),
-                'radiations'      => (int) ($row->radiations ?? 0),
-                'rcs_changes'     => $rcsTotal,
-                'enriched_sirene' => $enriched,
-                'enriched_pct'    => $bodaccTotal > 0
+                'total_detected'   => $bodaccTotal + $rcsTotal,
+                'bodacc_total'     => $bodaccTotal,
+                'cessions_fonds'   => (int) ($row->cessions_fonds ?? 0),
+                'modifications'    => (int) ($row->modifications ?? 0),
+                'radiations'       => (int) ($row->radiations ?? 0),
+                'rcs_changes'      => $rcsTotal,
+                'enriched_sirene'  => $enriched,
+                'enriched_pct'     => $bodaccTotal > 0
                     ? round($enriched / $bodaccTotal * 100, 1)
+                    : 0,
+                'enriched_inpi'    => $enrichedInpi,
+                'enriched_inpi_pct' => $bodaccTotal > 0
+                    ? round($enrichedInpi / $bodaccTotal * 100, 1)
                     : 0,
             ];
         });

@@ -33,7 +33,9 @@ import {
     ChevronDown,
     ChevronUp,
     Download,
+    FileText,
     Filter,
+    Fingerprint,
     Loader2,
     Search,
     X,
@@ -54,6 +56,13 @@ interface EntrepriseRow {
     forme_juridique: string | null;
     is_enriched: 0 | 1;
     source: 'BODACC' | 'DataInfogreffe';
+    // Données INPI
+    capital_social: number | null;
+    nom_dirigeant: string | null;
+    fonction_dirigeant: string | null;
+    nb_etablissements: number | null;
+    inpi_has_bilans_pdf: 0 | 1;
+    is_inpi_enriched: 0 | 1;
 }
 
 interface PaginationMeta {
@@ -73,6 +82,7 @@ interface Filters {
     code_postal: string;
     code_naf: string;
     tranche_effectif: string;
+    has_inpi: boolean;
     sort_by: string;
     sort_dir: 'asc' | 'desc';
     per_page: number;
@@ -130,6 +140,7 @@ const DEFAULT_FILTERS: Filters = {
     code_postal: '',
     code_naf: '',
     tranche_effectif: '',
+    has_inpi: false,
     sort_by: 'date_signal',
     sort_dir: 'desc',
     per_page: 25,
@@ -150,6 +161,7 @@ function parseInitialFilters(): Filters {
         code_postal:      params.get('code_postal') ?? '',
         code_naf:         params.get('code_naf') ?? '',
         tranche_effectif: params.get('tranche_effectif') ?? '',
+        has_inpi:         params.get('has_inpi') === 'true',
         sort_by:          params.get('sort_by') ?? 'date_signal',
         sort_dir:         (params.get('sort_dir') as 'asc' | 'desc') ?? 'desc',
         per_page:         parseInt(params.get('per_page') ?? '25', 10),
@@ -167,6 +179,7 @@ function filtersToParams(filters: Filters, page: number): URLSearchParams {
     if (filters.code_postal)      params.set('code_postal',      filters.code_postal);
     if (filters.code_naf)         params.set('code_naf',         filters.code_naf);
     if (filters.tranche_effectif) params.set('tranche_effectif', filters.tranche_effectif);
+    if (filters.has_inpi)         params.set('has_inpi', 'true');
     params.set('sort_by',  filters.sort_by);
     params.set('sort_dir', filters.sort_dir);
     params.set('per_page', String(filters.per_page));
@@ -179,6 +192,33 @@ function formatDate(date: string | null): string {
     const d = new Date(date);
     if (isNaN(d.getTime())) return date;
     return d.toLocaleDateString('fr-FR');
+}
+
+function formatCapital(capital: number | null): string {
+    if (capital == null) return '—';
+    if (capital >= 1_000_000) return (capital / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€';
+    if (capital >= 1_000)     return (capital / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
+    return capital.toLocaleString('fr-FR') + ' €';
+}
+
+function InpiBadge({ enriched, hasBilans }: { enriched: 0 | 1; hasBilans: 0 | 1 }) {
+    if (!enriched) {
+        return <span className="text-xs text-muted-foreground/50">—</span>;
+    }
+    return (
+        <div className="flex items-center gap-1">
+            <span className="inline-flex items-center gap-0.5 rounded-full border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700">
+                <Fingerprint className="h-2.5 w-2.5" />
+                RNE
+            </span>
+            {!!hasBilans && (
+                <span className="inline-flex items-center gap-0.5 rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
+                    <FileText className="h-2.5 w-2.5" />
+                    PDF
+                </span>
+            )}
+        </div>
+    );
 }
 
 function TypeBadge({ type, source }: { type: string; source: string }) {
@@ -295,7 +335,8 @@ export default function EntreprisesDetectees() {
         filters.sous_type.length > 0 ||
         filters.date_min || filters.date_max ||
         filters.code_postal || filters.code_naf ||
-        filters.tranche_effectif
+        filters.tranche_effectif ||
+        filters.has_inpi
     );
 
     const handleSearchChange = (value: string) => {
@@ -557,6 +598,24 @@ export default function EntreprisesDetectees() {
                                     </Select>
                                 </div>
 
+                                {/* Filtre INPI */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Enrichissement INPI
+                                    </label>
+                                    <button
+                                        onClick={() => setFilter('has_inpi', !filters.has_inpi)}
+                                        className={`flex items-center gap-2 w-full px-3 py-2 text-sm border rounded-md transition-colors ${
+                                            filters.has_inpi
+                                                ? 'bg-purple-50 border-purple-300 text-purple-700 font-medium'
+                                                : 'bg-background hover:bg-muted border-border text-muted-foreground'
+                                        }`}
+                                    >
+                                        <Fingerprint className="h-4 w-4" />
+                                        INPI enrichi seulement
+                                    </button>
+                                </div>
+
                                 {/* Résultats par page */}
                                 <div>
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -619,6 +678,17 @@ export default function EntreprisesDetectees() {
                                 <TableHead>NAF</TableHead>
                                 <TableHead>Effectif</TableHead>
                                 <TableHead>Dpt</TableHead>
+                                <TableHead>
+                                    <button
+                                        onClick={() => toggleSort('capital_social')}
+                                        className="flex items-center hover:text-foreground whitespace-nowrap"
+                                    >
+                                        Capital
+                                        <SortIcon col="capital_social" sortBy={filters.sort_by} sortDir={filters.sort_dir} />
+                                    </button>
+                                </TableHead>
+                                <TableHead>Dirigeant</TableHead>
+                                <TableHead>INPI</TableHead>
                                 <TableHead>Source</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -626,7 +696,7 @@ export default function EntreprisesDetectees() {
                         <TableBody>
                             {loading ? (
                                 <TableRow>
-                                    <TableCell colSpan={9} className="h-48 text-center">
+                                    <TableCell colSpan={12} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-6 w-6 animate-spin" />
                                             <span className="text-sm">Chargement...</span>
@@ -635,7 +705,7 @@ export default function EntreprisesDetectees() {
                                 </TableRow>
                             ) : data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={9} className="h-48 text-center">
+                                    <TableCell colSpan={12} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Building2 className="h-8 w-8 opacity-30" />
                                             <p className="text-sm font-medium">Aucune entreprise trouvée</p>
@@ -709,6 +779,30 @@ export default function EntreprisesDetectees() {
                                         {/* Département */}
                                         <TableCell className="text-xs font-medium">
                                             {row.code_postal ? row.code_postal.slice(0, 2) : '—'}
+                                        </TableCell>
+
+                                        {/* Capital social */}
+                                        <TableCell className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">
+                                            {formatCapital(row.capital_social)}
+                                        </TableCell>
+
+                                        {/* Dirigeant */}
+                                        <TableCell>
+                                            {row.nom_dirigeant ? (
+                                                <div className="flex flex-col gap-0">
+                                                    <span className="text-xs font-medium">{row.nom_dirigeant}</span>
+                                                    {row.fonction_dirigeant && (
+                                                        <span className="text-[10px] text-muted-foreground">{row.fonction_dirigeant}</span>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground/50">—</span>
+                                            )}
+                                        </TableCell>
+
+                                        {/* INPI */}
+                                        <TableCell>
+                                            <InpiBadge enriched={row.is_inpi_enriched} hasBilans={row.inpi_has_bilans_pdf} />
                                         </TableCell>
 
                                         {/* Source */}
