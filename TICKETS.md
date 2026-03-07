@@ -1,429 +1,884 @@
-# TICKETS — Plan d'amélioration de la codebase M&A
+# TICKETS — Audit Codebase M&A Platform
 
-> Généré après analyse complète du projet (mars 2026).
-> Chaque ticket contient un prompt prêt à l'emploi pour une IA (Claude Code, Cursor, etc.).
-> Ordre de priorité : 🔴 Critique → 🟠 Important → 🟡 Moyen → 🟢 Mineur
-
----
-
-## Sommaire
-
-| # | Ticket | Priorité | Fichier(s) |
-|---|--------|----------|------------|
-| T-01 | AnalyticsController : remplacer les groupBy PHP par du SQL + ajouter le cache 1h | 🔴 | `AnalyticsController.php` |
-| T-02 | CalculateOpportunityScoresCommand : remplacer `->get()` par `chunk()` | 🔴 | `CalculateOpportunityScoresCommand.php` |
-| T-03 | OpportunityScorer : éliminer les N+1 dans `calculateConfidence()` | 🔴 | `OpportunityScorer.php` |
-| T-04 | Dashboard.tsx : migrer les fetch() vers des props Inertia | 🟠 | `Dashboard.tsx`, `CompanyController.php` |
-| T-05 | OpportunitiesController : extraire `applyFilters()` pour éviter la duplication | 🟠 | `OpportunitiesController.php` |
-| T-06 | Ajouter les index BDD manquants sur les colonnes filtrées | 🟡 | migrations |
-| T-07 | Company model : fusionner `annonces()` et `bodaccAnnouncements()` | 🟡 | `Company.php`, tous les fichiers consommateurs |
-| T-08 | Auditer et supprimer les modèles/colonnes morts (`ValuationInput`, `employees_count`) | 🟡 | `Company.php`, migrations |
-| T-09 | CompanyController : remplacer les FQCN par des imports | 🟢 | `CompanyController.php` |
-| T-10 | CompanyQualifier : rendre la logique de priorité explicite et robuste | 🟢 | `CompanyQualifier.php` |
+> Tickets générés suite à l'audit complet du 07/03/2026.
+> Chaque ticket contient un prompt prêt à l'emploi pour un agent IA.
 
 ---
 
-## T-01 — AnalyticsController : SQL GROUP BY + cache 1h
-
-**Priorité :** 🔴 Critique
-**Fichiers :** `app/Http/Controllers/AnalyticsController.php`
-
-**Problème :**
-Les blocs `$topSectors`, `$topRegions` et `$geographicData` chargent TOUTES les entreprises en mémoire (4 500+ objets avec leur relation `opportunityScore`), puis font les groupements en PHP. Le cache annoncé dans CLAUDE.md n'est pas implémenté.
-
-**Impact :** La page `/analytics` est probablement la plus lente de l'application (~300-800ms de temps DB, fort usage RAM).
-
-**Prompt IA :**
-```
-Contexte : fichier `app/Http/Controllers/AnalyticsController.php` dans un projet Laravel 12.
-
-Problème 1 — Performance :
-Les variables `$topSectors` (ligne ~70), `$topRegions` (ligne ~85) et `$geographicData` (ligne ~101)
-chargent toutes les entreprises via `->get()` puis font le groupement en PHP avec `groupBy()`.
-Remplace chacune par une requête SQL native utilisant `DB::table()` avec `GROUP BY`, `COUNT(*)` et `AVG()`
-pour ne ramener que les données agrégées nécessaires, sans charger les objets Eloquent.
-
-Problème 2 — Cache manquant :
-Enveloppe tout le contenu de la méthode `index()` dans un `Cache::remember('analytics.index', 3600, function() { ... })`
-afin de mettre en cache le résultat 1 heure.
-Ajoute un import `use Illuminate\Support\Facades\Cache;` en haut du fichier.
-
-Contraintes :
-- Ne pas toucher au reste de la méthode (scoreRanges, scoreDistribution, timelineData, topOpportunities)
-- Conserver exactement les mêmes clés dans le tableau retourné à Inertia
-- Utiliser uniquement la facade DB pour les trois requêtes optimisées
-```
+## Légende
+- Criticité : CRITIQUE | MAJEUR | MOYEN | AMELIORATION
+- Statut : `[ ]` À faire | `[x]` Terminé
 
 ---
 
-## T-02 — CalculateOpportunityScoresCommand : chunk() au lieu de get()
+## CRITIQUE — T1 — Export CSV sans pagination (crash mémoire)
 
-**Priorité :** 🔴 Critique
-**Fichiers :** `app/Console/Commands/CalculateOpportunityScoresCommand.php`
+**Fichier :** `app/Http/Controllers/OpportunitiesController.php` ligne 143
+**Problème :** `$query->get()` charge potentiellement 5 000+ entreprises en RAM d'un coup lors de l'export CSV.
 
-**Problème :**
-La commande `scoring:calculate` charge toutes les entreprises cibles en mémoire d'un coup avec `->get()` (ligne ~61). Avec 5 000 entreprises et leurs relations (`difficultyReasons`, `procedureTimeline`, `financialData`), cela peut saturer la RAM du container PHP.
-
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : fichier `app/Console/Commands/CalculateOpportunityScoresCommand.php` dans un projet Laravel 12.
+Dans le fichier app/Http/Controllers/OpportunitiesController.php, la méthode exportCsv() appelle ->get() sur une requête
+qui peut retourner plusieurs milliers de résultats, ce qui peut provoquer un crash mémoire.
 
-Problème :
-La ligne `$companies = $query->get();` charge toutes les entreprises en mémoire.
-La boucle `foreach ($companies as $company)` qui suit traite chaque entreprise.
-
-Modifications à faire :
-1. Supprimer `$companies = $query->get();` et `$total = $companies->count();`
-2. Avant le chunk, faire un `$total = (clone $query)->count();` pour connaître le nombre total
-   à afficher dans la barre de progression.
-3. Remplacer la boucle foreach par `$query->chunk(200, function($companies) use ($scorer, &$stats, $bar) { foreach ($companies as $company) { ... } });`
-4. La variable `$stats` doit être passée par référence (&$stats) dans le closure du chunk.
-5. La barre de progression `$bar->advance()` doit rester dans la boucle interne.
-
-Contraintes :
-- Conserver exactement le même affichage (table de stats, top 5 à la fin)
-- Conserver les options --limit, --force, --min-id
-- Ne pas modifier la logique de scoring, seulement le mécanisme d'itération
+Modifie cette méthode pour utiliser ->chunk(500, ...) afin de streamer les données par blocs.
+Le fichier CSV doit toujours être retourné comme une réponse streamée (response()->stream(...)) avec les mêmes
+en-têtes et le même BOM UTF-8.
+Le callback de stream doit ouvrir le fichier php://output, écrire les en-têtes CSV, puis itérer par chunk de 500
+entreprises en appelant fputcsv() pour chaque ligne.
+Ne change pas les colonnes exportées ni les séparateurs.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-03 — OpportunityScorer : éliminer les N+1 dans calculateConfidence()
+## CRITIQUE — T2 — N+1 dans OpportunityScorer::generateRecommendation()
 
-**Priorité :** 🔴 Critique
-**Fichiers :** `app/Services/Scoring/OpportunityScorer.php`, `app/Console/Commands/CalculateOpportunityScoresCommand.php`
+**Fichier :** `app/Services/Scoring/OpportunityScorer.php` ligne 148
+**Problème :** `$company->financialData()->exists()` exécute une requête SQL pour chaque entreprise lors d'un batch de
+scoring. Sur 5 000 entreprises = 5 000 requêtes supplémentaires.
 
-**Problème :**
-Dans `calculateConfidence()`, les appels `$company->procedureTimeline()->count()` et `$company->difficultyReasons()->count()` lancent une requête SQL **par entreprise**. En scoring batch sur 5 000 entreprises = 10 000 requêtes supplémentaires.
-
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : fichier `app/Services/Scoring/OpportunityScorer.php` dans un projet Laravel 12.
+Dans app/Services/Scoring/OpportunityScorer.php, la méthode generateRecommendation() contient cette ligne :
+    $hasFinancial = $company->financialData()->exists();
 
-Problème :
-Dans la méthode `calculateConfidence()`, ces deux lignes font une query SQL par appel :
-  if ($company->procedureTimeline()->count() > 0) $dataPoints++;
-  if ($company->difficultyReasons()->count() > 0) $dataPoints++;
+Cette ligne exécute une requête SQL à chaque appel, ce qui est catastrophique en mode batch (scoreBatch).
+La relation financialData est déjà eager-loadée par la commande CalculateOpportunityScoresCommand avant d'appeler
+le scorer.
 
-Correction :
-Remplace ces deux lignes par des vérifications sur les relations déjà chargées en mémoire :
-  if ($company->relationLoaded('procedureTimeline') && $company->procedureTimeline->isNotEmpty()) $dataPoints++;
-  if ($company->relationLoaded('difficultyReasons') && $company->difficultyReasons->isNotEmpty()) $dataPoints++;
+Remplace cette ligne par :
+    $hasFinancial = $company->relationLoaded('financialData')
+        ? $company->financialData->isNotEmpty()
+        : $company->financialData()->exists();
 
-Ensuite, dans `app/Console/Commands/CalculateOpportunityScoresCommand.php`,
-vérifie que le `->with([...])` de la requête inclut bien 'procedureTimeline' et 'difficultyReasons'
-(ils sont déjà là normalement, juste confirmer qu'ils sont présents).
-
-Contraintes :
-- Ne modifier que ces deux lignes dans calculateConfidence()
-- Ne pas changer la logique de comptage des dataPoints
-- Ne pas changer les seuils de confiance (>= 4 → high, >= 3 → medium)
+Cela utilise la relation déjà chargée en mémoire si disponible, et ne fait une requête SQL que si la relation
+n'est pas chargée.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-04 — Dashboard.tsx : migrer les fetch() vers des props Inertia
+## CRITIQUE — T3 — Bug dateMax avec '-31' dans EntreprisesController
 
-**Priorité :** 🟠 Important
-**Fichiers :** `resources/js/pages/Dashboard.tsx`, `app/Http/Controllers/Company/CompanyController.php` (ou nouvelle route)
+**Fichier :** `app/Http/Controllers/ModuleCessions/EntreprisesController.php` lignes 224 et 274
+**Problème :** Le code ajoute `-31` au mois max pour filtrer les dates, mais tous les mois n'ont pas 31 jours
+(février = bug silencieux).
 
-**Problème :**
-`Dashboard.tsx` fait deux `fetch()` dans un `useEffect` au chargement de la page alors qu'Inertia est fait exactement pour éviter ça. Cela cause un double round-trip HTTP (page HTML + 2 requêtes AJAX) et un état `loading` inutile.
-
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : projet Laravel 12 + React 19 + Inertia.js. Fichiers concernés :
-- `resources/js/pages/Dashboard.tsx`
-- `app/Http/Controllers/Company/CompanyController.php`
-- `routes/web.php`
+Dans app/Http/Controllers/ModuleCessions/EntreprisesController.php, la méthode buildQueries() filtre les dates
+avec ce pattern :
+    $bodaccQuery->where('date_publication', '<=', $dateMax . '-31');
+    $rcsQuery->where('date_changement', '<=', $dateMax . '-31');
 
-Problème :
-Dashboard.tsx charge ses données via deux fetch() dans un useEffect :
-  fetch('/api/companies/stats') → statsData
-  fetch('/api/opportunites?per_page=10&sort_by=score') → topOpportunities
+Le problème : $dateMax est au format 'YYYY-MM' et ajouter '-31' est incorrect pour les mois courts
+(février n'a pas de 31ème jour).
 
-C'est contraire au pattern Inertia où les données arrivent en props au rendu initial.
+Remplace ces deux lignes par :
+    use Carbon\Carbon;
+    // Pour bodacc :
+    $bodaccQuery->where('date_publication', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
+    // Pour rcs :
+    $rcsQuery->where('date_changement', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
 
-Étapes :
-1. Dans `routes/web.php`, la route GET '/' pointe vers un closure qui fait `Inertia::render('Dashboard')`.
-   La remplacer par un Controller dédié. Créer `app/Http/Controllers/DashboardController.php`
-   avec une méthode `index()` qui :
-   - Récupère les stats (reprendre la logique de CompanyController::stats() — ou l'appeler)
-   - Récupère les top 10 opportunités (reprendre la logique du tri par score)
-   - Retourne Inertia::render('Dashboard', ['stats' => ..., 'topOpportunities' => ...])
-
-2. Dans `resources/js/pages/Dashboard.tsx` :
-   - Ajouter les props en paramètre de la fonction : `function Dashboard({ stats, topOpportunities }: DashboardProps)`
-   - Supprimer entièrement le useEffect et les fetch()
-   - Supprimer les useState pour stats, topOpportunities et loading
-   - Supprimer le bloc if (loading) { return ... }
-   - Adapter les interfaces TypeScript DashboardProps en conséquence
-
-3. Mettre à jour la route dans web.php pour pointer sur DashboardController@index
-
-Contraintes :
-- Conserver le même rendu visuel
-- Ne pas modifier les autres routes existantes
-- Conserver les interfaces TypeScript existantes (DashboardStats, TopOpportunity)
+Assure-toi que Carbon est importé en haut du fichier si ce n'est pas déjà le cas.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-05 — OpportunitiesController : extraire applyFilters()
+## CRITIQUE — T4 — N+1 dans CompanyEnrichmentController::show()
 
-**Priorité :** 🟠 Important
-**Fichiers :** `app/Http/Controllers/OpportunitiesController.php`
+**Fichier :** `app/Http/Controllers/Company/CompanyEnrichmentController.php` lignes 90-96
+**Problème :** Les `enrichment_stats` font 6 requêtes SQL séparées (`exists()` x5 + `latest()->first()`) pour chaque
+chargement de fiche entreprise.
 
-**Problème :**
-`exportCsv()` copie-colle exactement les mêmes filtres que `list()`. Si un nouveau filtre est ajouté dans `list()`, il faut penser à le dupliquer dans `exportCsv()` — oubli garanti à terme.
-
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : fichier `app/Http/Controllers/OpportunitiesController.php` dans un projet Laravel 12.
+Dans app/Http/Controllers/Company/CompanyEnrichmentController.php, la méthode show() calcule les enrichment_stats
+avec 6 appels SQL séparés :
+    'has_difficulty_reasons' => $company->difficultyReasons()->exists(),
+    'has_timeline' => $company->procedureTimeline()->exists(),
+    'has_financials' => $company->financialData()->exists(),
+    'has_officers' => $company->officers()->exists(),
+    'has_valuation' => $company->valuation()->exists(),
+    'last_enriched' => $company->enrichmentLogs()->latest()->first()?->created_at,
 
-Problème :
-Les méthodes `list()` et `exportCsv()` contiennent des blocs de filtres identiques
-(score_min, score_max, level, sectors, departments, effectifs_min, effectifs_max,
-health_status, valuation_min, valuation_max, has_valuation, favorites_only, search).
+Remplace ces appels par des vérifications sur les relations déjà chargées plus haut dans la même méthode.
+Stocke les résultats des requêtes existantes dans des variables locales, puis réutilise ces variables dans
+enrichment_stats :
 
-Refactoring :
-1. Créer une méthode privée `applyFilters(Builder $query, Request $request): Builder`
-   qui regroupe tous ces filtres et retourne le query builder modifié.
-   Ajouter l'import `use Illuminate\Database\Eloquent\Builder;` en haut du fichier.
+    $difficultyReasons = $company->difficultyReasons()->orderBy('confidence', 'desc')->get()->map(...);
+    $procedureTimeline = $company->procedureTimeline()->orderBy('event_date', 'desc')->get()->map(...);
+    $financialData = $company->financialData()->orderBy('fiscal_year_end', 'desc')->limit(3)->get()->map(...);
+    $officers = $company->officers()->whereNull('removal_date')->orderBy('appointment_date', 'desc')->get()->map(...);
 
-2. Dans `list()`, remplacer les blocs de filtres par un appel `$query = $this->applyFilters($query, $request);`
+Puis dans enrichment_stats :
+    'has_difficulty_reasons' => $difficultyReasons->isNotEmpty(),
+    'has_timeline' => $procedureTimeline->isNotEmpty(),
+    'has_financials' => $financialData->isNotEmpty(),
+    'has_officers' => $officers->isNotEmpty(),
+    'has_valuation' => $company->valuation !== null,
+    'last_enriched' => $company->enrichmentLogs()->latest()->value('created_at'),
 
-3. Dans `exportCsv()`, faire de même.
-
-4. Dans `list()`, conserver uniquement la logique de tri et de pagination après l'appel à applyFilters.
-   Dans `exportCsv()`, conserver uniquement le `->get()` et la génération CSV après applyFilters.
-
-Contraintes :
-- Ne pas changer le comportement des filtres
-- Ne pas changer les réponses HTTP retournées
-- Ne pas déplacer la logique de tri (sort_by, sort_order) dans applyFilters — elle reste dans list()
+Ne change pas la structure de la réponse JSON retournée.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-06 — Ajouter les index BDD sur les colonnes filtrées
+## MAJEUR — T5 — Supprimer le dead code CompanyController::stats()
 
-**Priorité :** 🟡 Moyen
-**Fichiers :** nouvelle migration
+**Fichiers :**
+- `app/Http/Controllers/Company/CompanyController.php` lignes 163-245
+- `routes/company.php` ligne 8
 
-**Problème :**
-Les colonnes `is_target`, `health_status`, `naf_code`, `postal_code` sont utilisées dans presque toutes les requêtes filtrées mais n'ont pas d'index. À 7k lignes c'est encore acceptable, à 50k+ ce sera lent.
+**Problème :** La méthode `stats()` et la route `/api/companies/stats` dupliquent exactement ce que fait
+`DashboardController::index()`. Le Dashboard est maintenant rendu via Inertia SSR, cette route API n'est
+plus appelée par le frontend.
 
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : projet Laravel 12, MySQL 5.7. La table principale s'appelle `companies`.
+Effectue les actions suivantes pour nettoyer le dead code de CompanyController :
 
-Créer une nouvelle migration avec la commande :
-  php artisan make:migration add_performance_indexes_to_companies_table
+1. Dans app/Http/Controllers/Company/CompanyController.php :
+   - Supprime entièrement la méthode stats() (lignes ~163 à 245).
+   - Supprime les imports inutilisés après suppression si besoin (BodaccAnnouncement, OpportunityScore).
 
-Dans cette migration, ajouter les index suivants sur la table `companies` :
-- Index simple sur `is_target` (booléen, très filtré)
-- Index simple sur `health_status` (enum-like string, très filtré)
-- Index composite sur `(is_target, health_status)` (combinaison la plus fréquente)
-- Index simple sur `naf_code` (filtres secteur)
-- Index simple sur `postal_code` (filtres géographiques)
+2. Dans routes/company.php :
+   - Supprime la ligne : Route::get('/api/companies/stats', [CompanyController::class, 'stats'])
+     ->name('companies.stats');
 
-Sur la table `opportunity_scores` :
-- Index simple sur `score` (tri par score)
-- Index simple sur `level` (filtre par niveau)
-- Index composite sur `(company_id, score)` (join + tri combinés)
+3. Vérifie qu'aucun fichier frontend (resources/js/**) n'appelle '/api/companies/stats' avec grep.
+   Si des appels existent, liste-les et ne supprime pas la route avant de les avoir migrés vers les
+   données Inertia du DashboardController.
 
-Utiliser la syntaxe Laravel Blueprint :
-  $table->index('colonne');
-  $table->index(['col1', 'col2']);
-
-Implémenter aussi la méthode `down()` qui drop ces index.
-
-Contraintes :
-- Ne pas toucher aux colonnes existantes
-- Ne pas créer d'index qui existent déjà (siren a déjà un unique index)
+Ne touche pas aux autres méthodes de CompanyController.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-07 — Company model : fusionner annonces() et bodaccAnnouncements()
+## MAJEUR — T6 — Centraliser la query "Top opportunités" dans CompanyRepository
 
-**Priorité :** 🟡 Moyen
-**Fichiers :** `app/Models/Company.php`, `app/Repository/CompanyRepository.php`, `app/Http/Controllers/Company/CompanyController.php`
+**Fichiers :**
+- `app/Http/Controllers/DashboardController.php` lignes 57-64
+- `app/Http/Controllers/AnalyticsController.php` lignes 41-62
+- `app/Console/Commands/CalculateOpportunityScoresCommand.php` lignes 156-163
 
-**Problème :**
-`Company` a deux relations identiques pointant vers `BodaccAnnouncement::class` : `annonces()` et `bodaccAnnouncements()`. C'est une source de confusion et les deux sont utilisées à des endroits différents.
+**Problème :** La même jointure SQL `JOIN opportunity_scores ORDER BY score DESC LIMIT N` est copiée dans
+3 endroits différents.
 
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : projet Laravel 12. Fichiers concernés :
-- `app/Models/Company.php`
-- `app/Repository/CompanyRepository.php`
-- `app/Http/Controllers/Company/CompanyController.php`
-- Tous les fichiers PHP qui référencent 'annonces' ou 'bodaccAnnouncements'
+La requête pour récupérer les top opportunités par score est dupliquée dans 3 fichiers :
+- DashboardController::index()
+- AnalyticsController::index() (dans le cache)
+- CalculateOpportunityScoresCommand::handle()
 
-Problème :
-Dans Company.php, deux méthodes font exactement la même chose :
-  public function annonces() { return $this->hasMany(BodaccAnnouncement::class); }
-  public function bodaccAnnouncements() { return $this->hasMany(BodaccAnnouncement::class); }
+Voici la requête commune :
+    Company::query()
+        ->whereHas('opportunityScore')
+        ->with('opportunityScore')
+        ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+        ->orderByDesc('opportunity_scores.score')
+        ->limit($n)
+        ->select('companies.*')
+        ->get();
 
-Étapes :
-1. Utiliser grep pour trouver tous les usages de 'annonces' et 'bodaccAnnouncements'
-   dans les fichiers PHP et TSX du projet.
+1. Dans app/Repository/CompanyRepository.php, ajoute une méthode publique :
+    public function getTopOpportunities(int $limit = 10): \Illuminate\Database\Eloquent\Collection
 
-2. Choisir `bodaccAnnouncements` comme nom canonique (plus explicite).
+   Cette méthode doit exécuter la requête ci-dessus et retourner la collection.
 
-3. Dans tous les fichiers PHP qui utilisent ->annonces, ->with('annonces'), ->has('annonces'),
-   ->load('annonces'), ->withCount('annonces') : remplacer par bodaccAnnouncements.
+2. Dans DashboardController, injecte CompanyRepository dans le constructeur et remplace la requête
+   dupliquée par $this->repository->getTopOpportunities(10).
 
-4. Dans Company.php : supprimer la méthode `annonces()`.
+3. Dans AnalyticsController, fais de même à l'intérieur du Cache::remember().
 
-5. Dans les fichiers TypeScript/JSX, si la relation est sérialisée en JSON sous la clé 'annonces',
-   la clé changera en 'bodacc_announcements' (snake_case automatique d'Eloquent).
-   Mettre à jour les interfaces TypeScript dans `resources/js/types/index.ts` et les composants
-   qui utilisent `company.annonces`.
+4. Dans CalculateOpportunityScoresCommand::handle(), résous CompanyRepository via
+   app(CompanyRepository::class)->getTopOpportunities(5).
 
-Contraintes :
-- Faire un grep exhaustif avant de modifier quoi que ce soit
-- Tester que la page EntrepriseDetails affiche toujours les annonces
+Ne change pas la structure des données retournées ni le rendu Inertia.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-08 — Auditer et supprimer les modèles/colonnes morts
+## MAJEUR — T7 — Centraliser les interfaces TypeScript dupliquées
 
-**Priorité :** 🟡 Moyen
-**Fichiers :** `app/Models/ValuationInput.php`, `app/Models/Company.php`, migrations
+**Fichiers :**
+- `resources/js/pages/Opportunites.tsx` lignes 28-56
+- `resources/js/pages/Entreprises.tsx` lignes 30-59
+- `resources/js/types/index.ts`
 
-**Problème :**
-- `ValuationInput` model et sa table semblent être des vestiges remplacés par `CompanyValuation`. La relation `valuationInputs()` sur Company semble inutilisée.
-- `employees_count` est dans `$fillable` de `Company` en plus de `effectifs` — l'un des deux est probablement un alias mort.
+**Problème :** Les interfaces `Company` (locale), `Valuation`, et `PaginatedResponse` sont copiées-collées
+à l'identique dans les deux pages.
 
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : projet Laravel 12. Tu dois auditer deux éléments suspects avant de les supprimer.
+Dans resources/js/types/index.ts, ajoute les interfaces manquantes suivantes (vérifie d'abord qu'elles
+n'existent pas déjà pour éviter les doublons) :
 
-Audit 1 — ValuationInput :
-1. Faire un grep de 'ValuationInput', 'valuation_inputs', 'valuationInputs' dans tout le projet (PHP + TSX).
-2. Si aucun résultat en dehors de la définition du modèle et de la migration :
-   - Supprimer la méthode `valuationInputs()` dans Company.php
-   - Supprimer le fichier `app/Models/ValuationInput.php`
-   - Créer une migration `drop_valuation_inputs_table` qui drop la table
-3. Si des usages existent, lister les fichiers et ne pas supprimer.
+interface Valuation {
+    valuation_min: number;
+    valuation_median: number;
+    valuation_max: number;
+    confidence: string;
+}
 
-Audit 2 — employees_count vs effectifs :
-1. Faire un grep de 'employees_count' dans tout le projet.
-2. Vérifier si une colonne `employees_count` existe réellement en BDD (chercher dans les migrations).
-3. Si la colonne n'existe pas en migration : supprimer 'employees_count' du $fillable de Company.php.
-4. Si la colonne existe mais n'est jamais lue : créer une migration pour la dropper.
+interface PaginatedResponse<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+}
 
-Contraintes :
-- Ne rien supprimer sans avoir fait le grep exhaustif d'abord
-- Documenter brièvement ce qui a été supprimé dans ce fichier TICKETS.md (section résultats)
+Enrichis également l'interface Company existante dans types/index.ts avec les champs manquants :
+    city: string;
+    postal_code: string;
+    naf_code: string;
+    is_favorite?: boolean;
+    valuation?: Valuation;
+
+Puis dans resources/js/pages/Opportunites.tsx :
+- Supprime les interfaces locales Company, Valuation, PaginatedResponse
+- Ajoute l'import : import type { Company, Valuation, PaginatedResponse } from '@/types';
+
+Puis dans resources/js/pages/Entreprises.tsx :
+- Supprime les interfaces locales Company, Valuation, PaginatedResponse
+- Ajoute l'import : import type { Company, Valuation, PaginatedResponse } from '@/types';
+
+Adapte les usages si le typing change légèrement (ex: is_favorite devient optionnel).
 ```
 
-**Résultats (2026-03-06) :**
-
-Audit 1 — ValuationInput → **supprimé** (aucun usage hors définitions) :
-- Supprimé `valuationInputs()` de `Company.php`
-- Supprimé `app/Models/ValuationInput.php`
-- Migration créée : `2026_03_06_000001_drop_valuation_inputs_table`
-
-Audit 2 — employees_count → **colonne droppée** (colonne écrite mais jamais lue) :
-- Supprimé `employees_count` du `$fillable` de `Company.php`
-- Supprimé les 4 assignments `$company->employees_count = ...` dans `AnnuaireEntreprisesService` et `PappersService`
-- Migration créée : `2026_03_06_000002_drop_employees_count_from_companies_table`
-- La colonne `effectifs` reste la référence unique pour les effectifs.
+**Statut :** [ ]
 
 ---
 
-## T-09 — CompanyController : remplacer les FQCN par des imports
+## MAJEUR — T8 — Supprimer le ValuationCard doublon
 
-**Priorité :** 🟢 Mineur
-**Fichiers :** `app/Http/Controllers/Company/CompanyController.php`
+**Fichiers :**
+- `resources/js/components/ValuationCard.tsx` (orphelin à la racine)
+- `resources/js/components/company/ValuationCard.tsx` (celui utilisé)
 
-**Problème :**
-Le controller utilise des FQCN partout (`\App\Models\Company::`, `\App\Models\OpportunityScore::`, `\App\Models\BodaccAnnouncement::`, `\DB::`) au lieu de `use` en haut du fichier. C'est illisible et non conventionnel.
+**Problème :** Deux fichiers ValuationCard coexistent. Seul `company/ValuationCard.tsx` est importé dans
+`EntrepriseDetails.tsx`.
 
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : fichier `app/Http/Controllers/Company/CompanyController.php` dans un projet Laravel 12.
+1. Lis les deux fichiers suivants et compare leur contenu :
+   - resources/js/components/ValuationCard.tsx
+   - resources/js/components/company/ValuationCard.tsx
 
-Le fichier utilise des FQCN (noms de classes complets avec namespace) directement dans le code,
-par exemple : \App\Models\Company::, \App\Models\OpportunityScore::, \DB::
+2. Vérifie avec grep dans tout resources/js/ lequel des deux est importé et où.
 
-Refactoring :
-1. En haut du fichier, après le namespace et les imports existants, ajouter les imports manquants :
-   use App\Models\Company;
-   use App\Models\OpportunityScore;
-   use App\Models\BodaccAnnouncement;
-   use Illuminate\Support\Facades\DB;
+3. Si resources/js/components/ValuationCard.tsx n'est importé nulle part (ou seulement dans des fichiers
+   eux-mêmes inutilisés), supprime-le.
 
-2. Dans tout le fichier, remplacer chaque FQCN par le nom court correspondant :
-   \App\Models\Company:: → Company::
-   \App\Models\OpportunityScore:: → OpportunityScore::
-   \App\Models\BodaccAnnouncement:: → BodaccAnnouncement::
-   \DB:: → DB::
+4. Si resources/js/components/ValuationCard.tsx contient du code utile absent de l'autre, fusionne le code
+   manquant dans resources/js/components/company/ValuationCard.tsx, puis supprime le fichier racine.
 
-3. Ne modifier aucune logique, seulement les références de classes.
-
-Contraintes :
-- Ne pas modifier les méthodes, leur logique ou leurs retours
-- Vérifier qu'il n'y a pas de conflit de noms avec les imports déjà existants en haut du fichier
+5. Vérifie qu'aucune erreur de compilation TypeScript ne subsiste après la suppression.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-10 — CompanyQualifier : rendre la logique de priorité explicite
+## MAJEUR — T9 — Extraire getLevelBadge en utilitaire partagé
 
-**Priorité :** 🟢 Mineur
-**Fichiers :** `app/Services/Company/CompanyQualifier.php`
+**Fichiers :**
+- `resources/js/pages/Dashboard.tsx` lignes 53-61
+- `resources/js/pages/Opportunites.tsx`
+- `resources/js/pages/Analytics.tsx`
 
-**Problème :**
-La logique de priorité (Liquidation > Redressement > Sauvegarde) fonctionne actuellement grâce à l'ordre des `if`/`break`/`continue`, mais est fragile : elle dépend de l'ordre des annonces dans la liste et le `continue` après judicial_recovery n'est pas intuitif. Si quelqu'un ajoute un type de procédure, la priorité pourrait être cassée silencieusement.
+**Problème :** La même map de couleurs pour les niveaux de score est redéfinie dans plusieurs composants.
 
-**Prompt IA :**
+**Prompt agent :**
 ```
-Contexte : fichier `app/Services/Company/CompanyQualifier.php` dans un projet Laravel 12.
-Méthode à refactorer : `qualifyFromBodacc()`.
+La fonction getLevelBadge et la map de couleurs associée aux niveaux de score M&A sont dupliquées dans
+plusieurs pages.
 
-Problème :
-La logique actuelle utilise break/continue pour gérer la priorité entre types de procédures.
-C'est fragile et difficile à lire. La règle métier est : Liquidation > Redressement > Sauvegarde.
-Une liquidation doit toujours "gagner" quelle que soit l'ordre des annonces.
+1. Dans resources/js/lib/utils.ts (ou crée resources/js/lib/score-utils.ts si le fichier utils.ts ne
+   convient pas), ajoute :
 
-Refactoring :
-1. Définir un tableau de priorité numérique :
-   private const PRIORITY = ['liquidation' => 3, 'judicial_recovery' => 2, 'collective_procedure' => 1, 'unknown' => 0];
+    export type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low';
 
-2. Parcourir TOUTES les annonces sans break ni continue.
-   Pour chaque annonce, déterminer le type détecté (liquidation / judicial_recovery / collective_procedure / null).
-   Si la priorité du type détecté est supérieure à la priorité du statut actuel, mettre à jour la qualification.
+    export const LEVEL_COLORS: Record<ScoreLevel, string> = {
+        excellent: 'bg-green-100 text-green-800 border-green-200',
+        good: 'bg-blue-100 text-blue-800 border-blue-200',
+        medium: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+        low: 'bg-red-100 text-red-800 border-red-200',
+    };
 
-3. Supprimer les break et continue dans la boucle foreach.
+    export function getLevelBadgeClass(level: string): string {
+        return LEVEL_COLORS[level as ScoreLevel] ?? LEVEL_COLORS.medium;
+    }
 
-4. La logique de `is_target = true` suit automatiquement si health_status != 'healthy' et != 'unknown'.
+2. Dans resources/js/pages/Dashboard.tsx :
+   - Supprime la fonction getLevelBadge locale
+   - Importe getLevelBadgeClass depuis le fichier utils
+   - Remplace les appels getLevelBadge(...) par getLevelBadgeClass(...)
 
-Contraintes :
-- Le résultat final doit être identique au comportement actuel pour tous les cas
-- Ne pas modifier les constantes LIQUIDATION_KEYWORDS, JUDICIAL_RECOVERY_KEYWORDS, SAFEGUARD_KEYWORDS
-- Ne pas modifier la méthode `qualifyAnnouncement()` (elle est séparée)
-- Ne pas modifier la méthode `updateCompanyStatus()`
+3. Fais de même dans resources/js/pages/Opportunites.tsx et Analytics.tsx.
+
+Ne change pas le rendu visuel.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## Résultats des tickets (à remplir au fur et à mesure)
+## MAJEUR — T10 — Centraliser la query secteurs/départements dans CompanyRepository
 
-| Ticket | Statut | Date | Notes |
-|--------|--------|------|-------|
-| T-01 | Terminé | 2026-03-06 | SQL GROUP BY natif + Cache::remember 1h |
-| T-02 | Terminé | 2026-03-06 | chunk(200) + gestion limite manuelle via return false |
-| T-03 | Terminé | 2026-03-06 | relationLoaded() au lieu de ->count() — 10 000 queries éliminées |
-| T-04 | Terminé | 2026-03-06 | DashboardController + props Inertia, suppression fetch/useState/useEffect |
-| T-05 | Terminé | 2026-03-06 | applyFilters() privée + export CSV bénéficie désormais de tous les filtres |
-| T-06 | Terminé | 2026-03-06 | Migration 2026_03_06_100003 — 5 index companies + 1 composite opportunity_scores |
-| T-07 | En attente | — | — |
-| T-08 | En attente | — | — |
-| T-09 | En attente | — | — |
-| T-10 | En attente | — | — |
+**Fichiers :**
+- `app/Http/Controllers/Company/CompanyController.php` lignes 66-94
+- `app/Http/Controllers/OpportunitiesController.php` lignes 20-49
+
+**Problème :** Les deux méthodes `showEntreprises()` et `index()` (OpportunitiesController) font exactement
+les mêmes requêtes pour récupérer les secteurs NAF distincts et les départements.
+
+**Prompt agent :**
+```
+Dans app/Repository/CompanyRepository.php, ajoute deux méthodes :
+
+1. public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
+   Contenu :
+    return Company::query()
+        ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
+        ->whereNotNull('naf_code')
+        ->select('naf_code', 'ape_label')
+        ->distinct()
+        ->orderBy('naf_code')
+        ->get()
+        ->map(fn($c) => [
+            'value' => substr($c->naf_code, 0, 2),
+            'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label
+                ? substr($c->ape_label, 0, 40)
+                : 'Secteur inconnu'),
+        ])
+        ->unique('value')
+        ->values();
+
+2. public function getDistinctDepartments(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
+   Contenu :
+    return Company::query()
+        ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
+        ->whereNotNull('postal_code')
+        ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
+        ->distinct()
+        ->orderBy('dept')
+        ->get()
+        ->pluck('dept')
+        ->filter()
+        ->values();
+
+Puis dans app/Http/Controllers/Company/CompanyController.php::showEntreprises() :
+- Injecte CompanyRepository dans le constructeur via le container Laravel
+- Remplace les deux blocs de requêtes par :
+    $sectors = $this->repository->getDistinctSectors(false);
+    $departments = $this->repository->getDistinctDepartments(false);
+
+Dans app/Http/Controllers/OpportunitiesController.php::index() :
+- Fais de même avec $onlyScoredCompanies = true.
+
+Assure-toi d'ajouter l'import DB dans le Repository si manquant.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T11 — Ajouter le cache sur DashboardController
+
+**Fichier :** `app/Http/Controllers/DashboardController.php`
+
+**Problème :** Le Dashboard exécute 6 requêtes SQL sans cache à chaque visite, alors que AnalyticsController
+cache ses données 1h.
+
+**Prompt agent :**
+```
+Dans app/Http/Controllers/DashboardController.php, enveloppe le calcul des stats et du topOpportunities
+dans un Cache::remember() de 30 minutes.
+
+1. Ajoute l'import : use Illuminate\Support\Facades\Cache;
+
+2. Enveloppe le bloc de calcul des stats dans :
+    $stats = Cache::remember('dashboard.stats', 1800, function () {
+        // ... tout le bloc de calcul existant des stats
+    });
+
+3. Enveloppe le topOpportunities dans :
+    $topOpportunities = Cache::remember('dashboard.top_opportunities', 1800, function () {
+        // ... la requête actuelle
+    });
+
+4. Dans app/Console/Commands/CalculateOpportunityScoresCommand.php, après la sauvegarde des scores en base,
+   ajoute :
+    Cache::forget('dashboard.stats');
+    Cache::forget('dashboard.top_opportunities');
+    Cache::forget('analytics.index');
+
+5. Ajoute les mêmes Cache::forget() dans app/Console/Commands/CalculateValuationsCommand.php après les
+   sauvegardes.
+
+Importe Cache dans les deux commandes si manquant.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T12 — Optimiser scoreRanges en une seule requête SQL
+
+**Fichier :** `app/Http/Controllers/AnalyticsController.php` lignes 31-38
+
+**Problème :** 7 requêtes `COUNT + WHERE` séparées pour calculer la distribution des scores alors qu'une
+seule requête `CASE WHEN` suffit.
+
+**Prompt agent :**
+```
+Dans app/Http/Controllers/AnalyticsController.php, le bloc scoreRanges exécute 7 requêtes SQL séparées :
+    '90-100' => OpportunityScore::whereBetween('score', [90, 100])->count(),
+    '80-89'  => OpportunityScore::whereBetween('score', [80, 89])->count(),
+    ...
+
+Remplace ce bloc par une seule requête SQL avec CASE WHEN :
+
+    $rawRanges = \Illuminate\Support\Facades\DB::table('opportunity_scores')
+        ->selectRaw("
+            SUM(CASE WHEN score BETWEEN 90 AND 100 THEN 1 ELSE 0 END) as `90-100`,
+            SUM(CASE WHEN score BETWEEN 80 AND 89  THEN 1 ELSE 0 END) as `80-89`,
+            SUM(CASE WHEN score BETWEEN 70 AND 79  THEN 1 ELSE 0 END) as `70-79`,
+            SUM(CASE WHEN score BETWEEN 60 AND 69  THEN 1 ELSE 0 END) as `60-69`,
+            SUM(CASE WHEN score BETWEEN 50 AND 59  THEN 1 ELSE 0 END) as `50-59`,
+            SUM(CASE WHEN score BETWEEN 40 AND 49  THEN 1 ELSE 0 END) as `40-49`,
+            SUM(CASE WHEN score < 40              THEN 1 ELSE 0 END) as `0-39`
+        ")
+        ->first();
+
+    $scoreRanges = [
+        '90-100' => (int) $rawRanges->{'90-100'},
+        '80-89'  => (int) $rawRanges->{'80-89'},
+        '70-79'  => (int) $rawRanges->{'70-79'},
+        '60-69'  => (int) $rawRanges->{'60-69'},
+        '50-59'  => (int) $rawRanges->{'50-59'},
+        '40-49'  => (int) $rawRanges->{'40-49'},
+        '0-39'   => (int) $rawRanges->{'0-39'},
+    ];
+
+Assure-toi que DB est importé. Ne change pas la structure de $scoreRanges retournée au frontend.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T13 — Remplacer les `<a href>` par `<Link>` Inertia
+
+**Fichiers :**
+- `resources/js/pages/Dashboard.tsx` lignes 177, 199
+- `resources/js/pages/EntrepriseDetails.tsx` lignes 58-63
+
+**Problème :** Les liens `<a href="...">` provoquent un rechargement complet de la page, annulant le bénéfice
+de l'architecture SPA Inertia.
+
+**Prompt agent :**
+```
+Dans les fichiers suivants, remplace les liens <a href="..."> de navigation interne par le composant
+<Link> d'Inertia :
+
+1. Ajoute l'import en haut de chaque fichier concerné :
+   import { Link } from '@inertiajs/react';
+
+2. Dans resources/js/pages/Dashboard.tsx :
+   - Le lien "Voir tout" vers /entreprise?view=opportunities :
+     <a href="/entreprise?view=opportunities" ...> => <Link href="/entreprise?view=opportunities" ...>
+   - Les liens vers les fiches entreprises dans la liste :
+     <a href={`/entreprise/${company.siren}`} ...> => <Link href={`/entreprise/${company.siren}`} ...>
+
+3. Dans resources/js/pages/EntrepriseDetails.tsx :
+   - Le bouton retour <a href="/entreprise" ...> => <Link href="/entreprise" ...>
+
+4. Vérifie dans Entreprises.tsx et Opportunites.tsx qu'il n'y a pas d'autres <a href="..."> de
+   navigation interne à remplacer.
+
+Les liens vers des URLs externes (hors application) doivent rester des <a> normaux.
+Ne change pas le style ni les classes CSS des éléments.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T14 — Typer correctement EnrichmentData dans EntrepriseDetails.tsx
+
+**Fichier :** `resources/js/pages/EntrepriseDetails.tsx` lignes 20-33
+
+**Problème :** Les tableaux d'enrichissement sont typés `any[]`, perdant toute sécurité de type sur des
+données affichées directement.
+
+**Prompt agent :**
+```
+Dans resources/js/pages/EntrepriseDetails.tsx, l'interface EnrichmentData utilise any[] pour toutes
+les relations enrichies.
+
+1. Définis des interfaces précises (dans types/index.ts ou directement dans le fichier) :
+
+interface DifficultyReason {
+    id: number;
+    reason: string;
+    confidence: number;
+    source_type: string | null;
+    source_excerpt: string | null;
+    detected_date: string | null;
+}
+
+interface ProcedureEvent {
+    id: number;
+    event_type: string;
+    event_date: string | null;
+    description: string | null;
+    court_name: string | null;
+    case_number: string | null;
+}
+
+interface FinancialEntry {
+    id: number;
+    fiscal_year: string | null;
+    revenue: number | null;
+    profit: number | null;
+    ebitda: number | null;
+    debt: number | null;
+    debt_ratio: number | null;
+    liquidity_ratio: number | null;
+    profitability_margin: number | null;
+    revenue_trend: string | null;
+    profit_trend: string | null;
+}
+
+interface Officer {
+    id: number;
+    full_name: string;
+    role: string | null;
+    role_type: string | null;
+    appointment_date: string | null;
+}
+
+2. Remplace dans l'interface EnrichmentData :
+    difficulty_reasons: DifficultyReason[];
+    procedure_timeline: ProcedureEvent[];
+    financial_data: FinancialEntry[];
+    officers: Officer[];
+
+3. Adapte les props des composants enfants (DifficultyReasonsCard, ProcedureTimelineCard,
+   FinancialDataCard, OfficersListCard) pour accepter ces types précis si ce n'est pas déjà le cas.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T15 — Ajouter debounce sur les champs de recherche
+
+**Fichiers :**
+- `resources/js/pages/Entreprises.tsx`
+- `resources/js/pages/Opportunites.tsx`
+
+**Problème :** Chaque frappe dans le champ de recherche déclenche immédiatement un appel API, surchargeant
+le serveur inutilement.
+
+**Prompt agent :**
+```
+Dans resources/js/pages/Entreprises.tsx et resources/js/pages/Opportunites.tsx, la recherche déclenche
+un fetch API à chaque changement du champ texte sans délai.
+
+1. Crée un hook custom dans resources/js/hooks/use-debounce.ts :
+
+import { useState, useEffect } from 'react';
+
+export function useDebounce<T>(value: T, delay: number): T {
+    const [debouncedValue, setDebouncedValue] = useState<T>(value);
+
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedValue(value), delay);
+        return () => clearTimeout(timer);
+    }, [value, delay]);
+
+    return debouncedValue;
+}
+
+2. Dans Entreprises.tsx :
+   - Importe useDebounce
+   - Crée un état séparé pour la valeur brute du champ : const [searchInput, setSearchInput] = useState('');
+   - Applique le debounce : const search = useDebounce(searchInput, 300);
+   - Le champ <Input> est lié à searchInput (valeur immédiate pour l'affichage)
+   - Le useEffect qui déclenche le fetch dépend de search (valeur debouncée)
+   - Assure-toi que le changement de search remet currentPage à 1
+
+3. Fais de même dans Opportunites.tsx.
+
+Ne change pas le comportement des autres filtres (secteur, département, slider de score) qui peuvent
+rester sans debounce car ils ne génèrent pas de frappe continue.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T16 — Valider les inputs des filtres dans OpportunitiesController
+
+**Fichier :** `app/Http/Controllers/OpportunitiesController.php`
+
+**Problème :** Les paramètres de filtre (`score_min`, `score_max`, `effectifs_min`, etc.) sont utilisés
+sans validation, permettant des valeurs arbitraires en entrée.
+
+**Prompt agent :**
+```
+Dans app/Http/Controllers/OpportunitiesController.php, les méthodes list() et exportCsv() utilisent
+directement $request->score_min, $request->departments, etc. sans validation.
+
+1. Crée le fichier app/Http/Requests/OpportunityFilterRequest.php :
+
+namespace App\Http\Requests;
+use Illuminate\Foundation\Http\FormRequest;
+
+class OpportunityFilterRequest extends FormRequest
+{
+    public function authorize(): bool { return true; }
+
+    public function rules(): array
+    {
+        return [
+            'score_min'       => 'sometimes|integer|min:0|max:100',
+            'score_max'       => 'sometimes|integer|min:0|max:100',
+            'level'           => 'sometimes|array',
+            'level.*'         => 'in:excellent,good,medium,low',
+            'sectors'         => 'sometimes|array',
+            'sectors.*'       => 'string|max:5',
+            'departments'     => 'sometimes|array',
+            'departments.*'   => 'string|max:3',
+            'effectifs_min'   => 'sometimes|integer|min:0',
+            'effectifs_max'   => 'sometimes|integer|min:0',
+            'health_status'   => 'sometimes|array',
+            'health_status.*' => 'in:liquidation,judicial_recovery,collective_procedure,in_difficulty,healthy,unknown',
+            'valuation_min'   => 'sometimes|integer|min:0',
+            'valuation_max'   => 'sometimes|integer|min:0',
+            'has_valuation'   => 'sometimes|in:true,false',
+            'favorites_only'  => 'sometimes|in:true,false',
+            'search'          => 'sometimes|string|max:100',
+            'sort_by'         => 'sometimes|in:score,valuation,name,effectifs,city',
+            'sort_order'      => 'sometimes|in:asc,desc',
+            'per_page'        => 'sometimes|integer|in:10,20,50,100',
+            'page'            => 'sometimes|integer|min:1',
+        ];
+    }
+}
+
+2. Dans OpportunitiesController, remplace le type-hint Request par OpportunityFilterRequest dans
+   les méthodes list() et exportCsv().
+
+3. Dans la méthode applyFilters(), remplace les $request->has() par $request->filled() pour les
+   champs scalaires (filled() retourne false pour les chaînes vides, has() ne le fait pas).
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T17 — Clarifier la route /opportunites et la page Opportunites.tsx
+
+**Fichiers :**
+- `routes/web.php` lignes 27-29
+- `resources/js/pages/Opportunites.tsx`
+- `resources/js/pages/Entreprises.tsx`
+
+**Problème :** La route `/opportunites` redirige vers `/entreprise?view=opportunities`. La page
+`Entreprises.tsx` gère déjà les deux modes via `ViewMode`. La page `Opportunites.tsx` est un doublon
+potentiellement mort.
+
+**Prompt agent :**
+```
+Analyse la situation suivante et effectue le nettoyage approprié :
+
+1. Lis resources/js/pages/Opportunites.tsx et resources/js/pages/Entreprises.tsx.
+2. Compare leur contenu et fonctionnalités (filtres, tableau, pagination).
+3. Vérifie dans routes/web.php et routes/company.php si Inertia::render('Opportunites') est encore
+   appelé quelque part (pas seulement une redirection).
+4. Vérifie dans app-sidebar-layout.tsx si un lien pointe vers une URL qui rendrait Opportunites.tsx
+   directement.
+
+Si Opportunites.tsx n'est plus rendu nulle part via Inertia :
+- Supprime le fichier resources/js/pages/Opportunites.tsx
+- Mets à jour le commentaire dans routes/web.php pour clarifier que /opportunites redirige
+  vers /entreprise?view=opportunities
+
+Si Opportunites.tsx est encore utilisé quelque part :
+- Liste les différences fonctionnelles avec Entreprises.tsx
+- Migre les fonctionnalités manquantes dans Entreprises.tsx
+- Puis supprime Opportunites.tsx et redirige la route vers /entreprise?view=opportunities
+
+Ne supprime aucun fichier sans avoir confirmé son absence d'usage.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T18 — Unifier les deux routes Dashboard
+
+**Fichier :** `routes/web.php` lignes 9 et 34-36
+
+**Problème :** `GET /` et `GET /dashboard` pointent vers le même controller mais avec des middlewares
+différents. C'est confus et redondant.
+
+**Prompt agent :**
+```
+Dans routes/web.php, deux routes pointent vers le même DashboardController::index() :
+    Route::get('/', [DashboardController::class, 'index'])->name('home');
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard'); // sous auth
+
+Choisie l'Option A et implémente-la :
+
+Option A (application sans auth obligatoire sur le dashboard) :
+1. Supprime la route GET /dashboard du groupe middleware auth
+2. Garde uniquement Route::get('/', ...) ->name('home')
+3. Dans app-sidebar-layout.tsx, vérifie que route('home') est utilisé pour le lien Dashboard
+   et que route('dashboard') n'est plus référencé nulle part
+
+Vérifie avec grep dans tout resources/js/ que le nom 'dashboard' n'est plus utilisé dans des
+appels route('dashboard') avant de supprimer la route.
+Si des appels à route('dashboard') existent, remplace-les par route('home') avant de supprimer.
+```
+
+**Statut :** [ ]
+
+---
+
+## AMELIORATION — T19 — Migrer BodaccAnnouncementDisplay.jsx vers TypeScript
+
+**Fichier :** `resources/js/components/BodaccAnnouncementDisplay.jsx`
+
+**Problème :** Seul fichier `.jsx` restant dans le projet. Sans types, non maintenu, probablement inutilisé.
+
+**Prompt agent :**
+```
+1. Vérifie avec grep dans tout resources/js/ si BodaccAnnouncementDisplay est importé quelque part.
+
+2. Si le fichier n'est importé nulle part :
+   - Supprime resources/js/components/BodaccAnnouncementDisplay.jsx
+   - Fin du ticket.
+
+3. Si le fichier est utilisé :
+   - Lis son contenu complet
+   - Crée un nouveau fichier resources/js/components/BodaccAnnouncementDisplay.tsx avec les mêmes
+     fonctionnalités mais typées
+   - Les props doivent utiliser l'interface BodaccAnnouncement déjà définie dans
+     resources/js/types/index.ts
+   - Supprime l'ancien fichier .jsx
+   - Mets à jour l'import dans le fichier consommateur (.jsx -> .tsx)
+   - Vérifie qu'il n'y a pas d'erreur TypeScript sur le fichier créé
+```
+
+**Statut :** [ ]
+
+---
+
+## AMELIORATION — T20 — Extraire un hook usePaginatedFetch
+
+**Fichiers :**
+- `resources/js/pages/Entreprises.tsx`
+- `resources/js/pages/Opportunites.tsx`
+
+**Problème :** Les deux pages ont le même pattern de ~80 lignes : états de pagination + useEffect + fetch
+API + gestion du loading. Duplication de logique.
+
+**Prompt agent :**
+```
+Les pages Entreprises.tsx et Opportunites.tsx partagent la même logique de fetch paginé :
+- useState pour companies, loading, pagination
+- useEffect qui construit une URL avec des query params et fetch()
+- Gestion des erreurs et du loading state
+
+1. Crée resources/js/hooks/use-paginated-fetch.ts :
+
+import { useState, useEffect, useCallback, useRef } from 'react';
+
+interface PaginationState {
+    currentPage: number;
+    lastPage: number;
+    total: number;
+    perPage: number;
+}
+
+interface UsePaginatedFetchOptions {
+    perPage?: number;
+}
+
+interface UsePaginatedFetchResult<T> {
+    data: T[];
+    loading: boolean;
+    pagination: PaginationState;
+    setPage: (page: number) => void;
+    refetch: () => void;
+}
+
+export function usePaginatedFetch<T>(
+    url: string,
+    params: Record<string, string | number | boolean | string[] | null | undefined>,
+    options: UsePaginatedFetchOptions = {}
+): UsePaginatedFetchResult<T>
+
+Le hook doit :
+- Gérer un state currentPage interne
+- Construire automatiquement les URLSearchParams en filtrant les valeurs undefined/null/vides
+- Remettre currentPage à 1 quand les params changent (hors changement de page explicite via setPage)
+- Retourner data, loading, pagination, setPage, refetch
+- Utiliser useRef pour éviter les race conditions (ignorer les réponses obsolètes)
+
+2. Ensuite, refactorise resources/js/pages/Entreprises.tsx pour utiliser ce hook.
+   - Identifie tous les useState et useEffect liés au fetch
+   - Remplace-les par l'appel au hook
+   - Vérifie que le comportement reste identique (filtres, tri, pagination)
+
+3. Ne touche pas encore à Opportunites.tsx dans ce ticket.
+   Valide d'abord que le hook fonctionne correctement dans Entreprises.tsx.
+```
+
+**Statut :** [ ]
+
+---
+
+## Récapitulatif
+
+| Ticket | Criticité | Statut |
+|--------|-----------|--------|
+| T1 — Export CSV mémoire | CRITIQUE | [ ] |
+| T2 — N+1 scorer batch | CRITIQUE | [ ] |
+| T3 — Bug dateMax -31 | CRITIQUE | [ ] |
+| T4 — N+1 enrichment stats | CRITIQUE | [ ] |
+| T5 — Dead code CompanyController::stats() | MAJEUR | [ ] |
+| T6 — Centraliser query top opportunités | MAJEUR | [ ] |
+| T7 — Interfaces TypeScript dupliquées | MAJEUR | [ ] |
+| T8 — ValuationCard doublon | MAJEUR | [ ] |
+| T9 — getLevelBadge utilitaire partagé | MAJEUR | [ ] |
+| T10 — Centraliser query secteurs/départements | MAJEUR | [ ] |
+| T11 — Cache Dashboard | MOYEN | [ ] |
+| T12 — scoreRanges en une requête | MOYEN | [ ] |
+| T13 — liens Inertia Link | MOYEN | [ ] |
+| T14 — Typer EnrichmentData | MOYEN | [ ] |
+| T15 — Debounce recherche | MOYEN | [ ] |
+| T16 — Valider inputs filtres | MOYEN | [ ] |
+| T17 — Clarifier route /opportunites | MOYEN | [ ] |
+| T18 — Unifier routes Dashboard | MOYEN | [ ] |
+| T19 — Migrer BodaccAnnouncementDisplay.jsx | AMELIORATION | [ ] |
+| T20 — Hook usePaginatedFetch | AMELIORATION | [ ] |

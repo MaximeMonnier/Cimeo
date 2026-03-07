@@ -25,7 +25,7 @@ class StatsController extends Controller
         $year     = (int) $request->get('year', 2025);
         $cacheKey = "module_cessions_stats_{$year}";
 
-        $data = Cache::remember($cacheKey, 300, function () use ($year) {
+        $data = Cache::remember($cacheKey, 3600, function () use ($year) {
             // Une seule requête agrégée au lieu de 5 COUNTs séparés
             $row = BodaccScan::selectRaw("
                 COUNT(*) AS bodacc_total,
@@ -73,12 +73,11 @@ class StatsController extends Controller
         $year     = (int) $request->get('year', 2025);
         $cacheKey = "module_cessions_monthly_{$year}";
 
-        $result = Cache::remember($cacheKey, 300, function () use ($year) {
+        $result = Cache::remember($cacheKey, 3600, function () use ($year) {
             $rows = BodaccScan::selectRaw(
                 'MONTH(date_publication) AS mois, type_annonce, COUNT(*) AS cnt'
             )
                 ->where('scan_year', $year)
-                ->whereYear('date_publication', $year)
                 ->groupBy(DB::raw('MONTH(date_publication)'), 'type_annonce')
                 ->get();
 

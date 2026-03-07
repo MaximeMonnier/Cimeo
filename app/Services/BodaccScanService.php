@@ -365,8 +365,8 @@ class BodaccScanService
     {
         $year = $year ?: ($this->currentYear ?: 2025);
 
-        // Pas d'appel si déjà enrichi pour ce SIREN+année
-        if (BodaccScan::where('siren', $siren)->where('scan_year', $year)->whereNotNull('enriched_at')->exists()) {
+        // Pas d'appel si toutes les lignes de ce SIREN+année sont déjà enrichies
+        if (!BodaccScan::where('siren', $siren)->where('scan_year', $year)->whereNull('enriched_at')->exists()) {
             return;
         }
 
