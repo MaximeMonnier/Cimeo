@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\Favorite;
+use App\Repository\CompanyRepository;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,36 +13,18 @@ use Inertia\Response;
 
 class OpportunitiesController extends Controller
 {
+    public function __construct(
+        protected CompanyRepository $repository
+    ) {
+    }
+
     /**
      * Affiche la page Opportunités
      */
     public function index(): Response
     {
-        // Récupérer les options de filtres pour les selects
-        $sectors = Company::query()
-            ->whereHas('opportunityScore')
-            ->whereNotNull('naf_code')
-            ->select('naf_code', 'ape_label')
-            ->distinct()
-            ->orderBy('naf_code')
-            ->get()
-            ->map(fn($c) => [
-                'value' => substr($c->naf_code, 0, 2),
-                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label ? substr($c->ape_label, 0, 40) : 'Secteur inconnu'),
-            ])
-            ->unique('value')
-            ->values();
-
-        $departments = Company::query()
-            ->whereHas('opportunityScore')
-            ->whereNotNull('postal_code')
-            ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
-            ->distinct()
-            ->orderBy('dept')
-            ->get()
-            ->pluck('dept')
-            ->filter()
-            ->values();
+        $sectors = $this->repository->getDistinctSectors(true);
+        $departments = $this->repository->getDistinctDepartments(true);
 
         return Inertia::render('Opportunites', [
             'sectors' => $sectors,

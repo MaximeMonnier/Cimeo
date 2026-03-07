@@ -15,7 +15,8 @@ import {
     ChevronsRight,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
-import type { OpportunityScore } from '@/types';
+import type { OpportunityScore, Company, Valuation, PaginatedResponse } from '@/types';
+import { getLevelBadgeClass } from '@/lib/utils';
 import Select from 'react-select';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
@@ -23,36 +24,6 @@ import 'rc-slider/assets/index.css';
 interface OpportunitesProps {
     sectors: Array<{ value: string; label: string }>;
     departments: string[];
-}
-
-interface Valuation {
-    valuation_min: number;
-    valuation_median: number;
-    valuation_max: number;
-    confidence: string;
-}
-
-interface Company {
-    id: number;
-    siren: string;
-    name: string;
-    city: string;
-    postal_code: string;
-    naf_code: string;
-    ape_label: string;
-    effectifs: number;
-    health_status: string;
-    opportunity_score: OpportunityScore;
-    valuation?: Valuation;
-    is_favorite: boolean;
-}
-
-interface PaginatedResponse {
-    data: Company[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
 }
 
 function Opportunites({ sectors, departments }: OpportunitesProps) {
@@ -110,7 +81,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
             if (filters.sort_order) params.append('sort_order', filters.sort_order);
 
             const response = await fetch(`/api/opportunites?${params}`);
-            const data: PaginatedResponse = await response.json();
+            const data: PaginatedResponse<Company> = await response.json();
 
             setCompanies(data.data);
             setPagination({
@@ -172,16 +143,6 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
         if (filters.favorites_only) params.append('favorites_only', 'true');
 
         window.location.href = `/api/opportunites/export?${params}`;
-    };
-
-    const getLevelBadge = (level: string) => {
-        const colors = {
-            excellent: 'bg-green-100 text-green-800 border-green-200',
-            good: 'bg-blue-100 text-blue-800 border-blue-200',
-            medium: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-            low: 'bg-red-100 text-red-800 border-red-200',
-        };
-        return colors[level as keyof typeof colors] || colors.medium;
     };
 
     const resetFilters = () => {
@@ -667,7 +628,7 @@ function Opportunites({ sectors, departments }: OpportunitesProps) {
                                                         </div>
                                                         <div>
                                                             <div
-                                                                className={`rounded-full border px-2 py-0.5 text-xs font-medium ${getLevelBadge(company.opportunity_score.level)}`}
+                                                                className={`rounded-full border px-2 py-0.5 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score.level)}`}
                                                             >
                                                                 {
                                                                     company

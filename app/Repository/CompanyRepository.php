@@ -6,6 +6,7 @@ use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Services\Company\CompanyQualifier;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 class CompanyRepository
 {
@@ -24,6 +25,39 @@ class CompanyRepository
             ->limit($limit)
             ->select('companies.*')
             ->get();
+    }
+
+    public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
+    {
+        return Company::query()
+            ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
+            ->whereNotNull('naf_code')
+            ->select('naf_code', 'ape_label')
+            ->distinct()
+            ->orderBy('naf_code')
+            ->get()
+            ->map(fn($c) => [
+                'value' => substr($c->naf_code, 0, 2),
+                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label
+                    ? substr($c->ape_label, 0, 40)
+                    : 'Secteur inconnu'),
+            ])
+            ->unique('value')
+            ->values();
+    }
+
+    public function getDistinctDepartments(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
+    {
+        return Company::query()
+            ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
+            ->whereNotNull('postal_code')
+            ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
+            ->distinct()
+            ->orderBy('dept')
+            ->get()
+            ->pluck('dept')
+            ->filter()
+            ->values();
     }
 
     public function upsertFromDto(CompanyDto $dto): Company

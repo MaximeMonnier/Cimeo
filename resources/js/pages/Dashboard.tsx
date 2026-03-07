@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { getLevelBadgeClass } from '@/lib/utils';
 import {
     AlertCircle,
     ArrowRight,
@@ -49,16 +50,6 @@ interface DashboardProps {
 }
 
 function Dashboard({ stats, topOpportunities }: DashboardProps) {
-
-    const getLevelBadge = (level: string) => {
-        const colors = {
-            excellent: 'bg-green-100 text-green-800 border-green-200',
-            good: 'bg-blue-100 text-blue-800 border-blue-200',
-            medium: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-            low: 'bg-red-100 text-red-800 border-red-200',
-        };
-        return colors[level as keyof typeof colors] || colors.medium;
-    };
 
     return (
         <AppSidebarLayout>
@@ -218,7 +209,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <div
-                                                className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadge(company.opportunity_score?.level ?? 'medium')}`}
+                                                className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score?.level ?? 'medium')}`}
                                             >
                                                 {company.opportunity_score
                                                     ?.level ?? 'N/A'}

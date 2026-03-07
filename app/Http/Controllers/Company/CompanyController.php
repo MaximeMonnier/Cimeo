@@ -5,14 +5,19 @@ namespace App\Http\Controllers\Company;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncCompanyJob;
 use App\Models\Company;
+use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CompanyController extends Controller
 {
+    public function __construct(
+        protected CompanyRepository $repository
+    ) {
+    }
+
     public function index(Request $request)
     {
         $search = $request->query('search');
@@ -61,30 +66,8 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        // Récupérer les secteurs distincts pour le filtre
-        $sectors = Company::query()
-            ->whereNotNull('naf_code')
-            ->select('naf_code', 'ape_label')
-            ->distinct()
-            ->orderBy('naf_code')
-            ->get()
-            ->map(fn($c) => [
-                'value' => substr($c->naf_code, 0, 2),
-                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label ? substr($c->ape_label, 0, 40) : 'Secteur inconnu'),
-            ])
-            ->unique('value')
-            ->values();
-
-        // Récupérer les départements distincts pour le filtre
-        $departments = Company::query()
-            ->whereNotNull('postal_code')
-            ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
-            ->distinct()
-            ->orderBy('dept')
-            ->get()
-            ->pluck('dept')
-            ->filter()
-            ->values();
+        $sectors = $this->repository->getDistinctSectors(false);
+        $departments = $this->repository->getDistinctDepartments(false);
 
         return Inertia::render('Entreprises', [
             'sectors' => $sectors,
