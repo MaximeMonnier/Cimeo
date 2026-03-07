@@ -5,8 +5,8 @@ import { Calendar, Gavel, FileText } from "lucide-react";
 interface TimelineEvent {
     id: number;
     event_type: string;
-    event_date: string;
-    description: string;
+    event_date: string | null;
+    description: string | null;
     court_name: string | null;
     case_number: string | null;
 }
@@ -61,7 +61,7 @@ export function ProcedureTimelineCard({ events }: ProcedureTimelineCardProps) {
                                             {config.label}
                                         </Badge>
                                         <span className="text-sm text-muted-foreground">
-                                            {new Date(event.event_date).toLocaleDateString('fr-FR')}
+                                            {event.event_date ? new Date(event.event_date).toLocaleDateString('fr-FR') : '—'}
                                         </span>
                                     </div>
 

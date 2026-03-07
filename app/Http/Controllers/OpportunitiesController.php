@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Favorite;
 use App\Repository\CompanyRepository;
 use Illuminate\Database\Eloquent\Builder;
+use App\Http\Requests\OpportunityFilterRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -35,7 +36,7 @@ class OpportunitiesController extends Controller
     /**
      * API pour récupérer les opportunités avec filtres
      */
-    public function list(Request $request)
+    public function list(OpportunityFilterRequest $request)
     {
         $query = Company::query()
             ->whereHas('opportunityScore')
@@ -116,7 +117,7 @@ class OpportunitiesController extends Controller
     /**
      * Export CSV des opportunités
      */
-    public function exportCsv(Request $request)
+    public function exportCsv(OpportunityFilterRequest $request)
     {
         $query = Company::query()
             ->whereHas('opportunityScore')
@@ -189,15 +190,15 @@ class OpportunitiesController extends Controller
     /**
      * Applique les filtres communs à list() et exportCsv()
      */
-    private function applyFilters(Builder $query, Request $request): Builder
+    private function applyFilters(Builder $query, OpportunityFilterRequest $request): Builder
     {
-        if ($request->has('score_min')) {
+        if ($request->filled('score_min')) {
             $query->whereHas('opportunityScore', function($q) use ($request) {
                 $q->where('score', '>=', $request->score_min);
             });
         }
 
-        if ($request->has('score_max')) {
+        if ($request->filled('score_max')) {
             $query->whereHas('opportunityScore', function($q) use ($request) {
                 $q->where('score', '<=', $request->score_max);
             });
@@ -228,11 +229,11 @@ class OpportunitiesController extends Controller
             });
         }
 
-        if ($request->has('effectifs_min')) {
+        if ($request->filled('effectifs_min')) {
             $query->where('effectifs', '>=', $request->effectifs_min);
         }
 
-        if ($request->has('effectifs_max')) {
+        if ($request->filled('effectifs_max')) {
             $query->where('effectifs', '<=', $request->effectifs_max);
         }
 
@@ -241,30 +242,30 @@ class OpportunitiesController extends Controller
             $query->whereIn('health_status', $statuses);
         }
 
-        if ($request->has('valuation_min')) {
+        if ($request->filled('valuation_min')) {
             $query->whereHas('valuation', function($q) use ($request) {
                 $q->where('valuation_median', '>=', $request->valuation_min);
             });
         }
 
-        if ($request->has('valuation_max')) {
+        if ($request->filled('valuation_max')) {
             $query->whereHas('valuation', function($q) use ($request) {
                 $q->where('valuation_median', '<=', $request->valuation_max);
             });
         }
 
-        if ($request->has('has_valuation') && $request->has_valuation === 'true') {
+        if ($request->filled('has_valuation') && $request->has_valuation === 'true') {
             $query->whereHas('valuation');
         }
 
-        if ($request->has('favorites_only') && $request->favorites_only === 'true') {
+        if ($request->filled('favorites_only') && $request->favorites_only === 'true') {
             $sessionId = session()->getId();
             $query->whereHas('favorites', function($q) use ($sessionId) {
                 $q->where('session_id', $sessionId);
             });
         }
 
-        if ($request->has('search') && !empty($request->search)) {
+        if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function($q) use ($search) {
                 $q->where('name', 'LIKE', "%{$search}%")

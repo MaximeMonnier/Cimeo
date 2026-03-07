@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
@@ -164,13 +165,13 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                     Meilleures cibles d'acquisition par score
                                 </p>
                             </div>
-                            <a
+                            <Link
                                 href="/entreprise?view=opportunities"
                                 className="flex items-center gap-1 text-sm text-primary hover:underline"
                             >
                                 Voir tout
                                 <ArrowRight className="h-4 w-4" />
-                            </a>
+                            </Link>
                         </div>
                     </CardHeader>
                     <CardContent>
@@ -186,12 +187,12 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                                 {index + 1}
                                             </div>
                                             <div className="flex-1">
-                                                <a
+                                                <Link
                                                     href={`/entreprise/${company.siren}`}
                                                     className="font-semibold hover:text-primary hover:underline"
                                                 >
                                                     {company.name}
-                                                </a>
+                                                </Link>
                                                 <div className="mt-1 flex items-center gap-2">
                                                     <span className="text-xs text-muted-foreground">
                                                         {company.naf_code} •{' '}

@@ -17,6 +17,7 @@ import {
     Target,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { useDebounce } from '@/hooks/use-debounce';
 import type { OpportunityScore, Company, Valuation, PaginatedResponse } from '@/types';
 import { getLevelBadgeClass } from '@/lib/utils';
 import Select from 'react-select';
@@ -48,7 +49,6 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
 
     // Filtres
     const [filters, setFilters] = useState({
-        search: '',
         score_range: [0, 100] as [number, number],
         level: '',
         sectors: [] as string[],
@@ -65,6 +65,9 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     });
 
     const [showFilters, setShowFilters] = useState(true);
+
+    const [searchInput, setSearchInput] = useState('');
+    const search = useDebounce(searchInput, 300);
 
     // Changer de mode
     const switchViewMode = (mode: ViewMode) => {
@@ -95,7 +98,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                 : '/api/companies';
 
             // Ajouter les filtres de base
-            if (filters.search) params.append('search', filters.search);
+            if (search) params.append('search', search);
             if (filters.sort_by) params.append('sort_by', filters.sort_by);
             if (filters.sort_order) params.append('sort_order', filters.sort_order);
 
@@ -140,7 +143,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
 
     useEffect(() => {
         fetchCompanies(1);
-    }, [filters, viewMode]);
+    }, [filters, viewMode, search]);
 
     const toggleFavorite = async (companyId: number) => {
         try {
@@ -177,7 +180,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
 
     const exportCsv = () => {
         const params = new URLSearchParams();
-        if (filters.search) params.append('search', filters.search);
+        if (search) params.append('search', search);
         if (viewMode === 'opportunities') {
             if (filters.score_range[0] > 0) params.append('score_min', filters.score_range[0].toString());
             if (filters.score_range[1] < 100) params.append('score_max', filters.score_range[1].toString());
@@ -205,8 +208,8 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     };
 
     const resetFilters = () => {
+        setSearchInput('');
         setFilters({
-            search: '',
             score_range: [0, 100],
             level: '',
             sectors: [],
@@ -312,12 +315,9 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                                         <Input
                                             placeholder="Nom, SIREN, ville..."
-                                            value={filters.search}
+                                            value={searchInput}
                                             onChange={(e) =>
-                                                setFilters({
-                                                    ...filters,
-                                                    search: e.target.value,
-                                                })
+                                                setSearchInput(e.target.value)
                                             }
                                             className="pl-10"
                                         />

@@ -5,9 +5,9 @@ import { Users, User } from "lucide-react";
 interface Officer {
     id: number;
     full_name: string;
-    role: string;
-    role_type: string;
-    appointment_date: string;
+    role: string | null;
+    role_type: string | null;
+    appointment_date: string | null;
 }
 
 interface OfficersListCardProps {
@@ -54,10 +54,12 @@ export function OfficersListCard({ officers }: OfficersListCardProps) {
                                     <div className="space-y-1">
                                         <p className="font-semibold">{officer.full_name}</p>
                                         <p className="text-sm text-muted-foreground">{officer.role}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            En fonction depuis{' '}
-                                            {new Date(officer.appointment_date).toLocaleDateString('fr-FR')}
-                                        </p>
+                                        {officer.appointment_date && (
+                                            <p className="text-xs text-muted-foreground">
+                                                En fonction depuis{' '}
+                                                {new Date(officer.appointment_date).toLocaleDateString('fr-FR')}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                                 <Badge variant={roleConfig.color as any}>

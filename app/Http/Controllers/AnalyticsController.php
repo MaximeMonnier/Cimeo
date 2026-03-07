@@ -32,14 +32,26 @@ class AnalyticsController extends Controller
                 ->mapWithKeys(fn($item) => [$item->level => $item->count]);
 
             // Distribution des scores par tranche
+            $rawRanges = DB::table('opportunity_scores')
+                ->selectRaw("
+                    SUM(CASE WHEN score BETWEEN 90 AND 100 THEN 1 ELSE 0 END) as `90-100`,
+                    SUM(CASE WHEN score BETWEEN 80 AND 89  THEN 1 ELSE 0 END) as `80-89`,
+                    SUM(CASE WHEN score BETWEEN 70 AND 79  THEN 1 ELSE 0 END) as `70-79`,
+                    SUM(CASE WHEN score BETWEEN 60 AND 69  THEN 1 ELSE 0 END) as `60-69`,
+                    SUM(CASE WHEN score BETWEEN 50 AND 59  THEN 1 ELSE 0 END) as `50-59`,
+                    SUM(CASE WHEN score BETWEEN 40 AND 49  THEN 1 ELSE 0 END) as `40-49`,
+                    SUM(CASE WHEN score < 40              THEN 1 ELSE 0 END) as `0-39`
+                ")
+                ->first();
+
             $scoreRanges = [
-                '90-100' => OpportunityScore::whereBetween('score', [90, 100])->count(),
-                '80-89' => OpportunityScore::whereBetween('score', [80, 89])->count(),
-                '70-79' => OpportunityScore::whereBetween('score', [70, 79])->count(),
-                '60-69' => OpportunityScore::whereBetween('score', [60, 69])->count(),
-                '50-59' => OpportunityScore::whereBetween('score', [50, 59])->count(),
-                '40-49' => OpportunityScore::whereBetween('score', [40, 49])->count(),
-                '0-39' => OpportunityScore::where('score', '<', 40)->count(),
+                '90-100' => (int) $rawRanges->{'90-100'},
+                '80-89'  => (int) $rawRanges->{'80-89'},
+                '70-79'  => (int) $rawRanges->{'70-79'},
+                '60-69'  => (int) $rawRanges->{'60-69'},
+                '50-59'  => (int) $rawRanges->{'50-59'},
+                '40-49'  => (int) $rawRanges->{'40-49'},
+                '0-39'   => (int) $rawRanges->{'0-39'},
             ];
 
             // Top 10 opportunités

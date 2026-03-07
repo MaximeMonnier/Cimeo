@@ -4,7 +4,7 @@ import { TrendingUp, TrendingDown, DollarSign, Minus } from "lucide-react";
 
 interface FinancialData {
     id: number;
-    fiscal_year: number;
+    fiscal_year: string | null;
     revenue: number | null;
     profit: number | null;
     ebitda: number | null;
@@ -12,8 +12,8 @@ interface FinancialData {
     debt_ratio: number | null;
     liquidity_ratio: number | null;
     profitability_margin: number | null;
-    revenue_trend: number | null;
-    profit_trend: number | null;
+    revenue_trend: string | null;
+    profit_trend: string | null;
 }
 
 interface FinancialDataCardProps {
@@ -32,17 +32,18 @@ const formatCurrency = (value: number | null): string => {
     }).format(numValue);
 };
 
-const formatPercent = (value: number | null): string => {
+const formatPercent = (value: string | number | null): string => {
     if (value === null || value === undefined) return "N/A";
     const numValue = typeof value === 'string' ? parseFloat(value) : value;
     if (isNaN(numValue)) return "N/A";
     return `${numValue.toFixed(2)}%`;
 };
 
-const TrendIcon = ({ value }: { value: number | null }) => {
+const TrendIcon = ({ value }: { value: string | null }) => {
     if (value === null) return <Minus className="h-4 w-4 text-muted-foreground" />;
-    if (value > 0) return <TrendingUp className="h-4 w-4 text-green-500" />;
-    if (value < 0) return <TrendingDown className="h-4 w-4 text-destructive" />;
+    const num = parseFloat(value);
+    if (num > 0) return <TrendingUp className="h-4 w-4 text-green-500" />;
+    if (num < 0) return <TrendingDown className="h-4 w-4 text-destructive" />;
     return <Minus className="h-4 w-4 text-muted-foreground" />;
 };
 
@@ -72,7 +73,7 @@ export function FinancialDataCard({ data }: FinancialDataCardProps) {
                         <div className="flex items-center justify-between">
                             <p className="text-lg font-bold">{formatCurrency(latest.revenue)}</p>
                             {latest.revenue_trend !== null && (
-                                <Badge variant={latest.revenue_trend > 0 ? "default" : "destructive"}>
+                                <Badge variant={parseFloat(latest.revenue_trend) > 0 ? "default" : "destructive"}>
                                     <TrendIcon value={latest.revenue_trend} />
                                     {formatPercent(latest.revenue_trend)}
                                 </Badge>
@@ -86,7 +87,7 @@ export function FinancialDataCard({ data }: FinancialDataCardProps) {
                         <div className="flex items-center justify-between">
                             <p className="text-lg font-bold">{formatCurrency(latest.profit)}</p>
                             {latest.profit_trend !== null && (
-                                <Badge variant={latest.profit_trend > 0 ? "default" : "destructive"}>
+                                <Badge variant={parseFloat(latest.profit_trend) > 0 ? "default" : "destructive"}>
                                     <TrendIcon value={latest.profit_trend} />
                                     {formatPercent(latest.profit_trend)}
                                 </Badge>
