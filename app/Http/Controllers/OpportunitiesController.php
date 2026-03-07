@@ -141,15 +141,13 @@ class OpportunitiesController extends Controller
 
         $query = $this->applyFilters($query, $request);
 
-        $companies = $query->get();
-
         $filename = 'opportunites_' . date('Y-m-d_His') . '.csv';
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ];
 
-        $callback = function() use ($companies) {
+        $callback = function() use ($query) {
             $file = fopen('php://output', 'w');
 
             // BOM UTF-8 pour Excel
@@ -175,27 +173,29 @@ class OpportunitiesController extends Controller
                 'Confiance Valorisation',
             ], ';');
 
-            // Données
-            foreach ($companies as $company) {
-                fputcsv($file, [
-                    $company->siren,
-                    $company->name,
-                    $company->city,
-                    $company->postal_code,
-                    $company->naf_code,
-                    $company->ape_label,
-                    $company->effectifs,
-                    $company->opportunityScore->score ?? '',
-                    $company->opportunityScore->level_label ?? '',
-                    $company->opportunityScore->confidence_label ?? '',
-                    $company->health_status,
-                    $company->creation_date,
-                    $company->valuation->valuation_min ?? '',
-                    $company->valuation->valuation_median ?? '',
-                    $company->valuation->valuation_max ?? '',
-                    $company->valuation->confidence ?? '',
-                ], ';');
-            }
+            // Données par blocs de 500 pour éviter les pics mémoire
+            $query->chunk(500, function($companies) use ($file) {
+                foreach ($companies as $company) {
+                    fputcsv($file, [
+                        $company->siren,
+                        $company->name,
+                        $company->city,
+                        $company->postal_code,
+                        $company->naf_code,
+                        $company->ape_label,
+                        $company->effectifs,
+                        $company->opportunityScore->score ?? '',
+                        $company->opportunityScore->level_label ?? '',
+                        $company->opportunityScore->confidence_label ?? '',
+                        $company->health_status,
+                        $company->creation_date,
+                        $company->valuation->valuation_min ?? '',
+                        $company->valuation->valuation_median ?? '',
+                        $company->valuation->valuation_max ?? '',
+                        $company->valuation->confidence ?? '',
+                    ], ';');
+                }
+            });
 
             fclose($file);
         };

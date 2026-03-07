@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\OpportunityScore;
 use App\Models\BodaccAnnouncement;
+use App\Repository\CompanyRepository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -13,6 +14,10 @@ use Carbon\Carbon;
 
 class AnalyticsController extends Controller
 {
+    public function __construct(
+        protected CompanyRepository $repository
+    ) {}
+
     /**
      * Affiche le dashboard analytics avec les statistiques de scoring
      */
@@ -38,14 +43,7 @@ class AnalyticsController extends Controller
             ];
 
             // Top 10 opportunités
-            $topOpportunities = Company::query()
-                ->whereHas('opportunityScore')
-                ->with('opportunityScore')
-                ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                ->orderByDesc('opportunity_scores.score')
-                ->limit(10)
-                ->select('companies.*')
-                ->get()
+            $topOpportunities = $this->repository->getTopOpportunities(10)
                 ->map(fn($company) => [
                     'id' => $company->id,
                     'siren' => $company->siren,

@@ -153,14 +153,7 @@ class CalculateOpportunityScoresCommand extends Command
         $this->info('🏆 Top 5 opportunités :');
         $this->newLine();
 
-        $topOpportunities = Company::query()
-            ->whereHas('opportunityScore')
-            ->with('opportunityScore')
-            ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-            ->orderByDesc('opportunity_scores.score')
-            ->limit(5)
-            ->select('companies.*')
-            ->get();
+        $topOpportunities = app(\App\Repository\CompanyRepository::class)->getTopOpportunities(5);
 
         $this->table(
             ['Entreprise', 'Score', 'Niveau', 'Confiance'],

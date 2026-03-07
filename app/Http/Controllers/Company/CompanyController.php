@@ -4,9 +4,7 @@ namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncCompanyJob;
-use App\Models\BodaccAnnouncement;
 use App\Models\Company;
-use App\Models\OpportunityScore;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
 use Illuminate\Http\Request;
@@ -160,87 +158,4 @@ class CompanyController extends Controller
         }
     }
 
-    public function stats()
-    {
-        $total = Company::count();
-        $targets = Company::where('is_target', true)->count();
-
-        $byStatus = Company::selectRaw('health_status, COUNT(*) as count')
-            ->groupBy('health_status')
-            ->pluck('count', 'health_status');
-
-        // Stats pour le nouveau Dashboard
-        $totalScored = Company::whereHas('opportunityScore')->count();
-        $totalValuations = Company::whereHas('valuation')->count();
-
-        // Score moyen et comptage par niveau
-        $scoreStats = OpportunityScore::selectRaw('
-            AVG(score) as avg_score,
-            SUM(CASE WHEN level = "excellent" THEN 1 ELSE 0 END) as excellent_count,
-            SUM(CASE WHEN level = "good" THEN 1 ELSE 0 END) as good_count
-        ')->first();
-
-        // Liquidations
-        $liquidations = Company::where('health_status', 'liquidation')->count();
-
-        // Recent scans basés sur last_synced_at
-        $recentScans = Company::selectRaw('
-            DATE(last_synced_at) as created_at,
-            COUNT(*) as companies_synchronized,
-            COUNT(*) as total_siren_detected
-        ')
-        ->whereNotNull('last_synced_at')
-        ->groupBy(DB::raw('DATE(last_synced_at)'))
-        ->orderBy('created_at', 'desc')
-        ->take(5)
-        ->get()
-        ->map(function($scan, $index) {
-            return [
-                'id' => $index + 1,
-                'created_at' => $scan->created_at,
-                'total_siren_detected' => $scan->total_siren_detected,
-                'companies_synchronized' => $scan->companies_synchronized,
-            ];
-        });
-
-        // Optimisation : utiliser withCount au lieu de with pour éviter de charger toutes les annonces
-        $recentlyScanned = Company::whereNotNull('last_synced_at')
-            ->orderBy('last_synced_at', 'desc')
-            ->take(5)
-            ->withCount('bodaccAnnouncements') // Juste le nombre d'annonces, pas toutes les données
-            ->get();
-
-        $totalAnnouncements = BodaccAnnouncement::count();
-        $collectiveProcedures = BodaccAnnouncement::where('is_collective_procedure', true)->count();
-
-        return response()->json([
-            // Données Dashboard
-            'total_companies' => $total,
-            'total_targets' => $targets,
-            'total_scored' => $totalScored,
-            'total_valuations' => $totalValuations,
-            'avg_score' => $scoreStats->avg_score ?? 0,
-            'excellent_count' => $scoreStats->excellent_count ?? 0,
-            'good_count' => $scoreStats->good_count ?? 0,
-            'liquidations' => $liquidations,
-            'recent_scans' => $recentScans,
-
-            // Anciennes données (pour compatibilité)
-            'total' => $total,
-            'targets' => $targets,
-            'by_status' => [
-                'healthy' => $byStatus['healthy'] ?? 0,
-                'liquidation' => $byStatus['liquidation'] ?? 0,
-                'judicial_recovery' => $byStatus['judicial_recovery'] ?? 0,
-                'collective_procedure' => $byStatus['collective_procedure'] ?? 0,
-                'in_difficulty' => $byStatus['in_difficulty'] ?? 0,
-                'unknown' => $byStatus['unknown'] ?? 0,
-            ],
-            'recent_scans_legacy' => $recentlyScanned,
-            'announcements' => [
-                'total' => $totalAnnouncements,
-                'collective_procedures' => $collectiveProcedures,
-            ],
-        ]);
-    }
 }

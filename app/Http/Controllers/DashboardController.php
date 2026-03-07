@@ -4,12 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\OpportunityScore;
+use App\Repository\CompanyRepository;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        protected CompanyRepository $repository
+    ) {}
+
     public function index(): Response
     {
         // Stats globales
@@ -54,14 +59,7 @@ class DashboardController extends Controller
         ];
 
         // Top 10 opportunités par score
-        $topOpportunities = Company::query()
-            ->whereHas('opportunityScore')
-            ->with('opportunityScore')
-            ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-            ->orderByDesc('opportunity_scores.score')
-            ->limit(10)
-            ->select('companies.*')
-            ->get();
+        $topOpportunities = $this->repository->getTopOpportunities(10);
 
         return Inertia::render('Dashboard', [
             'stats' => $stats,

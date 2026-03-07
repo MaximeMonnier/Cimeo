@@ -6,215 +6,14 @@
 ---
 
 ## Légende
+
 - Criticité : CRITIQUE | MAJEUR | MOYEN | AMELIORATION
 - Statut : `[ ]` À faire | `[x]` Terminé
-
----
-
-## CRITIQUE — T1 — Export CSV sans pagination (crash mémoire)
-
-**Fichier :** `app/Http/Controllers/OpportunitiesController.php` ligne 143
-**Problème :** `$query->get()` charge potentiellement 5 000+ entreprises en RAM d'un coup lors de l'export CSV.
-
-**Prompt agent :**
-```
-Dans le fichier app/Http/Controllers/OpportunitiesController.php, la méthode exportCsv() appelle ->get() sur une requête
-qui peut retourner plusieurs milliers de résultats, ce qui peut provoquer un crash mémoire.
-
-Modifie cette méthode pour utiliser ->chunk(500, ...) afin de streamer les données par blocs.
-Le fichier CSV doit toujours être retourné comme une réponse streamée (response()->stream(...)) avec les mêmes
-en-têtes et le même BOM UTF-8.
-Le callback de stream doit ouvrir le fichier php://output, écrire les en-têtes CSV, puis itérer par chunk de 500
-entreprises en appelant fputcsv() pour chaque ligne.
-Ne change pas les colonnes exportées ni les séparateurs.
-```
-
-**Statut :** [ ]
-
----
-
-## CRITIQUE — T2 — N+1 dans OpportunityScorer::generateRecommendation()
-
-**Fichier :** `app/Services/Scoring/OpportunityScorer.php` ligne 148
-**Problème :** `$company->financialData()->exists()` exécute une requête SQL pour chaque entreprise lors d'un batch de
-scoring. Sur 5 000 entreprises = 5 000 requêtes supplémentaires.
-
-**Prompt agent :**
-```
-Dans app/Services/Scoring/OpportunityScorer.php, la méthode generateRecommendation() contient cette ligne :
-    $hasFinancial = $company->financialData()->exists();
-
-Cette ligne exécute une requête SQL à chaque appel, ce qui est catastrophique en mode batch (scoreBatch).
-La relation financialData est déjà eager-loadée par la commande CalculateOpportunityScoresCommand avant d'appeler
-le scorer.
-
-Remplace cette ligne par :
-    $hasFinancial = $company->relationLoaded('financialData')
-        ? $company->financialData->isNotEmpty()
-        : $company->financialData()->exists();
-
-Cela utilise la relation déjà chargée en mémoire si disponible, et ne fait une requête SQL que si la relation
-n'est pas chargée.
-```
-
-**Statut :** [ ]
-
----
-
-## CRITIQUE — T3 — Bug dateMax avec '-31' dans EntreprisesController
-
-**Fichier :** `app/Http/Controllers/ModuleCessions/EntreprisesController.php` lignes 224 et 274
-**Problème :** Le code ajoute `-31` au mois max pour filtrer les dates, mais tous les mois n'ont pas 31 jours
-(février = bug silencieux).
-
-**Prompt agent :**
-```
-Dans app/Http/Controllers/ModuleCessions/EntreprisesController.php, la méthode buildQueries() filtre les dates
-avec ce pattern :
-    $bodaccQuery->where('date_publication', '<=', $dateMax . '-31');
-    $rcsQuery->where('date_changement', '<=', $dateMax . '-31');
-
-Le problème : $dateMax est au format 'YYYY-MM' et ajouter '-31' est incorrect pour les mois courts
-(février n'a pas de 31ème jour).
-
-Remplace ces deux lignes par :
-    use Carbon\Carbon;
-    // Pour bodacc :
-    $bodaccQuery->where('date_publication', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
-    // Pour rcs :
-    $rcsQuery->where('date_changement', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
-
-Assure-toi que Carbon est importé en haut du fichier si ce n'est pas déjà le cas.
-```
-
-**Statut :** [ ]
-
----
-
-## CRITIQUE — T4 — N+1 dans CompanyEnrichmentController::show()
-
-**Fichier :** `app/Http/Controllers/Company/CompanyEnrichmentController.php` lignes 90-96
-**Problème :** Les `enrichment_stats` font 6 requêtes SQL séparées (`exists()` x5 + `latest()->first()`) pour chaque
-chargement de fiche entreprise.
-
-**Prompt agent :**
-```
-Dans app/Http/Controllers/Company/CompanyEnrichmentController.php, la méthode show() calcule les enrichment_stats
-avec 6 appels SQL séparés :
-    'has_difficulty_reasons' => $company->difficultyReasons()->exists(),
-    'has_timeline' => $company->procedureTimeline()->exists(),
-    'has_financials' => $company->financialData()->exists(),
-    'has_officers' => $company->officers()->exists(),
-    'has_valuation' => $company->valuation()->exists(),
-    'last_enriched' => $company->enrichmentLogs()->latest()->first()?->created_at,
-
-Remplace ces appels par des vérifications sur les relations déjà chargées plus haut dans la même méthode.
-Stocke les résultats des requêtes existantes dans des variables locales, puis réutilise ces variables dans
-enrichment_stats :
-
-    $difficultyReasons = $company->difficultyReasons()->orderBy('confidence', 'desc')->get()->map(...);
-    $procedureTimeline = $company->procedureTimeline()->orderBy('event_date', 'desc')->get()->map(...);
-    $financialData = $company->financialData()->orderBy('fiscal_year_end', 'desc')->limit(3)->get()->map(...);
-    $officers = $company->officers()->whereNull('removal_date')->orderBy('appointment_date', 'desc')->get()->map(...);
-
-Puis dans enrichment_stats :
-    'has_difficulty_reasons' => $difficultyReasons->isNotEmpty(),
-    'has_timeline' => $procedureTimeline->isNotEmpty(),
-    'has_financials' => $financialData->isNotEmpty(),
-    'has_officers' => $officers->isNotEmpty(),
-    'has_valuation' => $company->valuation !== null,
-    'last_enriched' => $company->enrichmentLogs()->latest()->value('created_at'),
-
-Ne change pas la structure de la réponse JSON retournée.
-```
-
-**Statut :** [ ]
-
----
-
-## MAJEUR — T5 — Supprimer le dead code CompanyController::stats()
-
-**Fichiers :**
-- `app/Http/Controllers/Company/CompanyController.php` lignes 163-245
-- `routes/company.php` ligne 8
-
-**Problème :** La méthode `stats()` et la route `/api/companies/stats` dupliquent exactement ce que fait
-`DashboardController::index()`. Le Dashboard est maintenant rendu via Inertia SSR, cette route API n'est
-plus appelée par le frontend.
-
-**Prompt agent :**
-```
-Effectue les actions suivantes pour nettoyer le dead code de CompanyController :
-
-1. Dans app/Http/Controllers/Company/CompanyController.php :
-   - Supprime entièrement la méthode stats() (lignes ~163 à 245).
-   - Supprime les imports inutilisés après suppression si besoin (BodaccAnnouncement, OpportunityScore).
-
-2. Dans routes/company.php :
-   - Supprime la ligne : Route::get('/api/companies/stats', [CompanyController::class, 'stats'])
-     ->name('companies.stats');
-
-3. Vérifie qu'aucun fichier frontend (resources/js/**) n'appelle '/api/companies/stats' avec grep.
-   Si des appels existent, liste-les et ne supprime pas la route avant de les avoir migrés vers les
-   données Inertia du DashboardController.
-
-Ne touche pas aux autres méthodes de CompanyController.
-```
-
-**Statut :** [ ]
-
----
-
-## MAJEUR — T6 — Centraliser la query "Top opportunités" dans CompanyRepository
-
-**Fichiers :**
-- `app/Http/Controllers/DashboardController.php` lignes 57-64
-- `app/Http/Controllers/AnalyticsController.php` lignes 41-62
-- `app/Console/Commands/CalculateOpportunityScoresCommand.php` lignes 156-163
-
-**Problème :** La même jointure SQL `JOIN opportunity_scores ORDER BY score DESC LIMIT N` est copiée dans
-3 endroits différents.
-
-**Prompt agent :**
-```
-La requête pour récupérer les top opportunités par score est dupliquée dans 3 fichiers :
-- DashboardController::index()
-- AnalyticsController::index() (dans le cache)
-- CalculateOpportunityScoresCommand::handle()
-
-Voici la requête commune :
-    Company::query()
-        ->whereHas('opportunityScore')
-        ->with('opportunityScore')
-        ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-        ->orderByDesc('opportunity_scores.score')
-        ->limit($n)
-        ->select('companies.*')
-        ->get();
-
-1. Dans app/Repository/CompanyRepository.php, ajoute une méthode publique :
-    public function getTopOpportunities(int $limit = 10): \Illuminate\Database\Eloquent\Collection
-
-   Cette méthode doit exécuter la requête ci-dessus et retourner la collection.
-
-2. Dans DashboardController, injecte CompanyRepository dans le constructeur et remplace la requête
-   dupliquée par $this->repository->getTopOpportunities(10).
-
-3. Dans AnalyticsController, fais de même à l'intérieur du Cache::remember().
-
-4. Dans CalculateOpportunityScoresCommand::handle(), résous CompanyRepository via
-   app(CompanyRepository::class)->getTopOpportunities(5).
-
-Ne change pas la structure des données retournées ni le rendu Inertia.
-```
-
-**Statut :** [ ]
-
----
 
 ## MAJEUR — T7 — Centraliser les interfaces TypeScript dupliquées
 
 **Fichiers :**
+
 - `resources/js/pages/Opportunites.tsx` lignes 28-56
 - `resources/js/pages/Entreprises.tsx` lignes 30-59
 - `resources/js/types/index.ts`
@@ -223,6 +22,7 @@ Ne change pas la structure des données retournées ni le rendu Inertia.
 à l'identique dans les deux pages.
 
 **Prompt agent :**
+
 ```
 Dans resources/js/types/index.ts, ajoute les interfaces manquantes suivantes (vérifie d'abord qu'elles
 n'existent pas déjà pour éviter les doublons) :
@@ -267,6 +67,7 @@ Adapte les usages si le typing change légèrement (ex: is_favorite devient opti
 ## MAJEUR — T8 — Supprimer le ValuationCard doublon
 
 **Fichiers :**
+
 - `resources/js/components/ValuationCard.tsx` (orphelin à la racine)
 - `resources/js/components/company/ValuationCard.tsx` (celui utilisé)
 
@@ -274,6 +75,7 @@ Adapte les usages si le typing change légèrement (ex: is_favorite devient opti
 `EntrepriseDetails.tsx`.
 
 **Prompt agent :**
+
 ```
 1. Lis les deux fichiers suivants et compare leur contenu :
    - resources/js/components/ValuationCard.tsx
@@ -297,6 +99,7 @@ Adapte les usages si le typing change légèrement (ex: is_favorite devient opti
 ## MAJEUR — T9 — Extraire getLevelBadge en utilitaire partagé
 
 **Fichiers :**
+
 - `resources/js/pages/Dashboard.tsx` lignes 53-61
 - `resources/js/pages/Opportunites.tsx`
 - `resources/js/pages/Analytics.tsx`
@@ -304,6 +107,7 @@ Adapte les usages si le typing change légèrement (ex: is_favorite devient opti
 **Problème :** La même map de couleurs pour les niveaux de score est redéfinie dans plusieurs composants.
 
 **Prompt agent :**
+
 ```
 La fonction getLevelBadge et la map de couleurs associée aux niveaux de score M&A sont dupliquées dans
 plusieurs pages.
@@ -341,6 +145,7 @@ Ne change pas le rendu visuel.
 ## MAJEUR — T10 — Centraliser la query secteurs/départements dans CompanyRepository
 
 **Fichiers :**
+
 - `app/Http/Controllers/Company/CompanyController.php` lignes 66-94
 - `app/Http/Controllers/OpportunitiesController.php` lignes 20-49
 
@@ -348,6 +153,7 @@ Ne change pas le rendu visuel.
 les mêmes requêtes pour récupérer les secteurs NAF distincts et les départements.
 
 **Prompt agent :**
+
 ```
 Dans app/Repository/CompanyRepository.php, ajoute deux méthodes :
 
@@ -406,6 +212,7 @@ Assure-toi d'ajouter l'import DB dans le Repository si manquant.
 cache ses données 1h.
 
 **Prompt agent :**
+
 ```
 Dans app/Http/Controllers/DashboardController.php, enveloppe le calcul des stats et du topOpportunities
 dans un Cache::remember() de 30 minutes.
@@ -446,6 +253,7 @@ Importe Cache dans les deux commandes si manquant.
 seule requête `CASE WHEN` suffit.
 
 **Prompt agent :**
+
 ```
 Dans app/Http/Controllers/AnalyticsController.php, le bloc scoreRanges exécute 7 requêtes SQL séparées :
     '90-100' => OpportunityScore::whereBetween('score', [90, 100])->count(),
@@ -486,6 +294,7 @@ Assure-toi que DB est importé. Ne change pas la structure de $scoreRanges retou
 ## MOYEN — T13 — Remplacer les `<a href>` par `<Link>` Inertia
 
 **Fichiers :**
+
 - `resources/js/pages/Dashboard.tsx` lignes 177, 199
 - `resources/js/pages/EntrepriseDetails.tsx` lignes 58-63
 
@@ -493,6 +302,7 @@ Assure-toi que DB est importé. Ne change pas la structure de $scoreRanges retou
 de l'architecture SPA Inertia.
 
 **Prompt agent :**
+
 ```
 Dans les fichiers suivants, remplace les liens <a href="..."> de navigation interne par le composant
 <Link> d'Inertia :
@@ -528,6 +338,7 @@ Ne change pas le style ni les classes CSS des éléments.
 données affichées directement.
 
 **Prompt agent :**
+
 ```
 Dans resources/js/pages/EntrepriseDetails.tsx, l'interface EnrichmentData utilise any[] pour toutes
 les relations enrichies.
@@ -591,6 +402,7 @@ interface Officer {
 ## MOYEN — T15 — Ajouter debounce sur les champs de recherche
 
 **Fichiers :**
+
 - `resources/js/pages/Entreprises.tsx`
 - `resources/js/pages/Opportunites.tsx`
 
@@ -598,6 +410,7 @@ interface Officer {
 le serveur inutilement.
 
 **Prompt agent :**
+
 ```
 Dans resources/js/pages/Entreprises.tsx et resources/js/pages/Opportunites.tsx, la recherche déclenche
 un fetch API à chaque changement du champ texte sans délai.
@@ -643,6 +456,7 @@ rester sans debounce car ils ne génèrent pas de frappe continue.
 sans validation, permettant des valeurs arbitraires en entrée.
 
 **Prompt agent :**
+
 ```
 Dans app/Http/Controllers/OpportunitiesController.php, les méthodes list() et exportCsv() utilisent
 directement $request->score_min, $request->departments, etc. sans validation.
@@ -698,6 +512,7 @@ class OpportunityFilterRequest extends FormRequest
 ## MOYEN — T17 — Clarifier la route /opportunites et la page Opportunites.tsx
 
 **Fichiers :**
+
 - `routes/web.php` lignes 27-29
 - `resources/js/pages/Opportunites.tsx`
 - `resources/js/pages/Entreprises.tsx`
@@ -707,6 +522,7 @@ class OpportunityFilterRequest extends FormRequest
 potentiellement mort.
 
 **Prompt agent :**
+
 ```
 Analyse la situation suivante et effectue le nettoyage approprié :
 
@@ -742,6 +558,7 @@ Ne supprime aucun fichier sans avoir confirmé son absence d'usage.
 différents. C'est confus et redondant.
 
 **Prompt agent :**
+
 ```
 Dans routes/web.php, deux routes pointent vers le même DashboardController::index() :
     Route::get('/', [DashboardController::class, 'index'])->name('home');
@@ -771,6 +588,7 @@ Si des appels à route('dashboard') existent, remplace-les par route('home') ava
 **Problème :** Seul fichier `.jsx` restant dans le projet. Sans types, non maintenu, probablement inutilisé.
 
 **Prompt agent :**
+
 ```
 1. Vérifie avec grep dans tout resources/js/ si BodaccAnnouncementDisplay est importé quelque part.
 
@@ -796,6 +614,7 @@ Si des appels à route('dashboard') existent, remplace-les par route('home') ava
 ## AMELIORATION — T20 — Extraire un hook usePaginatedFetch
 
 **Fichiers :**
+
 - `resources/js/pages/Entreprises.tsx`
 - `resources/js/pages/Opportunites.tsx`
 
@@ -803,6 +622,7 @@ Si des appels à route('dashboard') existent, remplace-les par route('home') ava
 API + gestion du loading. Duplication de logique.
 
 **Prompt agent :**
+
 ```
 Les pages Entreprises.tsx et Opportunites.tsx partagent la même logique de fetch paginé :
 - useState pour companies, loading, pagination
@@ -858,27 +678,279 @@ Le hook doit :
 
 ---
 
+## MAJEUR — T21 — Supprimer la table `data_coverage_stats` (zombie)
+
+**Fichier :** `database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php`
+**Problème :** La table `data_coverage_stats` a été créée en décembre mais n'est jamais alimentée ni lue.
+Aucun controller, aucun service, aucune commande ne fait référence au modèle `DataCoverageStat` en dehors
+de sa propre définition. C'est du dead weight en BDD.
+
+**Prompt agent :**
+
+```
+La table `data_coverage_stats` et son modèle associé sont des zombies : créés mais jamais utilisés.
+
+1. Vérifie avec grep dans tout app/ et resources/ qu'aucun fichier (controller, service, vue, commande)
+   n'importe ou n'utilise DataCoverageStat ou 'data_coverage_stats'.
+   Si des usages sont trouvés, liste-les et ne supprime rien avant d'avoir analysé l'impact.
+
+2. Si aucun usage n'est trouvé :
+   a. Crée le fichier database/migrations/YYYY_MM_DD_HHMMSS_drop_data_coverage_stats_table.php
+      (remplace YYYY_MM_DD_HHMMSS par la date et heure actuelles) avec :
+      - up() : Schema::dropIfExists('data_coverage_stats');
+      - down() : recrée la table avec les colonnes d'origine (copie depuis la migration de création)
+
+   b. Supprime le fichier app/Models/DataCoverageStat.php
+
+3. Exécute php artisan migrate pour appliquer la suppression.
+4. Vérifie qu'aucune erreur ne subsiste.
+```
+
+**Statut :** [ ]
+
+---
+
+## MAJEUR — T22 — Supprimer la table `company_documents` (non implémentée)
+
+**Fichier :** `database/migrations/2025_12_07_120004_create_company_documents_table.php`
+**Problème :** La table `company_documents` est créée et la relation `Company::documents()` existe, mais
+aucun `CompanyDocument::create()` n'existe dans le code. `LegifranceService` et `BoampService` importent
+le modèle sans jamais l'utiliser. La table est vide en production. Elle était prévue pour stocker des URLs
+de jugements mais n'a jamais été implémentée.
+
+**Prompt agent :**
+
+```
+La table `company_documents` est définie mais jamais alimentée.
+
+1. Vérifie avec grep dans tout app/ qu'aucun CompanyDocument::create(), ->documents()->create(), ou
+   insert dans 'company_documents' n'existe.
+   Vérifie également que CompanyEnrichmentController::show() retourne toujours un tableau vide pour
+   la clé 'documents'.
+
+2. Si aucune insertion n'est trouvée :
+   a. Dans app/Models/Company.php, supprime la méthode documents() et l'import use App\Models\CompanyDocument;
+
+   b. Dans app/Services/LegifranceService.php, supprime l'import use App\Models\CompanyDocument;
+      (et tout code qui le référence, s'il y en a).
+
+   c. Dans app/Services/BoampService.php, idem.
+
+   d. Dans app/Http/Controllers/Company/CompanyEnrichmentController.php, supprime la ligne qui
+      construit 'documents' => $company->documents()->...
+
+   e. Supprime app/Models/CompanyDocument.php
+
+   f. Crée une migration drop_company_documents_table avec :
+      - up() : Schema::dropIfExists('company_documents');
+      - down() : recrée la table (copie les colonnes depuis la migration d'origine)
+
+3. Exécute php artisan migrate.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T23 — Vérifier et purger `companies.activity` et `companies.status`
+
+**Fichier :** `database/migrations/2025_11_30_164001_companies.php` (migration originale)
+**Problème :** Les colonnes `activity` (string) et `status` (string nullable) de la table `companies`
+datent de la migration initiale. `health_status` (enum précis) a remplacé `status` pour la logique M&A,
+et `ape_label` + `naf_code` couvrent déjà `activity`. Ces colonnes pourraient être des orphelines.
+
+**Prompt agent :**
+
+```
+Deux colonnes de la table `companies` sont potentiellement inutiles : `activity` et `status`.
+
+1. Analyse l'usage de `activity` :
+   - grep -r "->activity" app/ resources/ --include="*.php" --include="*.tsx" --include="*.jsx"
+   - grep -r "'activity'" app/ resources/ --include="*.php" --include="*.tsx" --include="*.jsx"
+   - Vérifie si elle est dans le $fillable de Company.php
+   - Vérifie si elle est alimentée dans CompanyRepository, AnnuaireEntreprisesService, BodaccScanService
+
+2. Analyse l'usage de `status` :
+   - Même commandes grep pour 'status' (attention aux faux positifs : 'health_status', 'status_code' etc.)
+   - Distingue les usages de companies.status des autres statuts (HTTP, imports...)
+
+3. Pour chaque colonne :
+   - Si elle n'est jamais lue ni écrite dans le code applicatif :
+     a. Crée une migration pour la supprimer avec dropColumn()
+     b. Retire-la du $fillable de app/Models/Company.php
+   - Si elle est encore utilisée quelque part :
+     a. Documente l'usage trouvé dans ce ticket
+     b. Ne supprime pas la colonne
+
+4. Exécute php artisan migrate après chaque suppression validée.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T24 — Supprimer les index `company_id` redondants
+
+**Fichiers :**
+
+- `database/migrations/2025_12_07_120000_create_financial_data_table.php`
+- `database/migrations/2025_12_12_175308_create_company_valuations_table.php`
+
+**Problème :** Les deux migrations créent un `index('company_id')` manuel **en plus** d'une contrainte
+qui rend déjà cet index superflu :
+
+- `financial_data` : `unique(['company_id', 'fiscal_year_end'])` inclut déjà `company_id` comme préfixe
+- `company_valuations` : `constrained()` sur la FK crée automatiquement un index sur `company_id`
+
+Ces doublons consomment de l'espace disque et ralentissent les écritures inutilement.
+
+**Prompt agent :**
+
+```
+Deux tables ont des index redondants sur company_id à supprimer.
+
+1. Vérifie l'état réel des index en base :
+   SHOW INDEX FROM financial_data WHERE Column_name = 'company_id';
+   SHOW INDEX FROM company_valuations WHERE Column_name = 'company_id';
+   (via php artisan tinker ou phpMyAdmin)
+
+2. Si plusieurs index existent bien sur company_id dans ces tables, crée une migration :
+   database/migrations/YYYY_MM_DD_drop_redundant_company_id_indexes.php
+
+   public function up(): void
+   {
+       // financial_data : l'index solo est redondant avec l'unique (company_id, fiscal_year_end)
+       Schema::table('financial_data', function (Blueprint $table) {
+           $table->dropIndex(['company_id']); // supprime financial_data_company_id_index
+       });
+
+       // company_valuations : l'index solo est redondant avec la FK (constrained crée un index)
+       Schema::table('company_valuations', function (Blueprint $table) {
+           $table->dropIndex(['company_id']); // supprime company_valuations_company_id_index
+       });
+   }
+
+   public function down(): void
+   {
+       Schema::table('financial_data', function (Blueprint $table) {
+           $table->index('company_id');
+       });
+       Schema::table('company_valuations', function (Blueprint $table) {
+           $table->index('company_id');
+       });
+   }
+
+3. Exécute php artisan migrate.
+4. Vérifie avec SHOW INDEX que les index FK et unique sont toujours présents.
+```
+
+**Statut :** [ ]
+
+---
+
+## MOYEN — T25 — Corriger `BodaccScan` : colonnes INPI absentes du `$fillable`
+
+**Fichier :** `app/Models/BodaccScan.php`
+**Problème :** Le modèle `BodaccScan` (multi-années, sans global scope) n'a pas les colonnes INPI dans
+son `$fillable` ni dans ses `$casts`, contrairement à `BodaccScan2025`. Toute écriture INPI via ce modèle
+serait silencieusement ignorée par Eloquent (mass assignment protection).
+
+**Prompt agent :**
+
+```
+Dans app/Models/BodaccScan.php, les colonnes INPI ajoutées par la migration
+2026_03_06_100001_add_inpi_columns_to_bodacc_scan.php sont absentes du $fillable et des $casts.
+
+Compare le $fillable et les $casts de BodaccScan avec ceux de BodaccScan2025 (qui est à jour).
+
+1. Ajoute dans $fillable de BodaccScan les colonnes manquantes :
+   'capital_social',
+   'devise_capital',
+   'nom_dirigeant',
+   'fonction_dirigeant',
+   'forme_juridique_inpi',
+   'nb_etablissements',
+   'nb_representants',
+   'inpi_has_bilans_pdf',
+   'inpi_raw',
+   'inpi_enriched_at',
+
+2. Ajoute dans $casts de BodaccScan :
+   'inpi_raw'            => 'array',
+   'inpi_has_bilans_pdf' => 'boolean',
+   'inpi_enriched_at'    => 'datetime',
+
+3. Vérifie que BodaccScan2025 et BodaccScan ont désormais des $fillable et $casts identiques
+   (à l'exception du global scope et du hook creating qui sont propres à BodaccScan2025).
+```
+
+**Statut :** [ ]
+
+---
+
+## AMELIORATION — T26 — Renommer `rcs_changes_2025` pour support multi-années
+
+**Fichier :** `database/migrations/2026_03_03_100003_create_rcs_changes_2025_table.php`
+**Problème :** La table `rcs_changes_2025` a l'année hardcodée dans son nom. Comme `bodacc_scan_2025`
+a déjà été renommée en `bodacc_scan` + colonne `scan_year` pour gérer plusieurs années, la même logique
+devrait s'appliquer ici pour maintenir la cohérence et éviter de créer `rcs_changes_2026` l'an prochain.
+
+**Prompt agent :**
+
+```
+La table rcs_changes_2025 a l'année hardcodée dans son nom, ce qui est incohérent avec la table
+bodacc_scan qui utilise une colonne scan_year pour le multi-années.
+
+1. Crée une migration YYYY_MM_DD_rename_rcs_changes_2025_add_year.php qui :
+   a. Renomme la table : Schema::rename('rcs_changes_2025', 'rcs_changes');
+   b. Ajoute une colonne : $table->smallInteger('scan_year')->unsigned()->default(2025)->after('id')->index();
+   c. Remplit les enregistrements existants : DB::table('rcs_changes')->update(['scan_year' => 2025]);
+   d. Met à jour la contrainte unique pour intégrer scan_year :
+      DROP INDEX rcs_changes_2025_siren_date_changement_type_changement_unique
+      ADD UNIQUE KEY rcs_changes_siren_date_scan_year_unique (siren, date_changement, type_changement, scan_year)
+
+2. Dans app/Models/RcsChange2025.php :
+   - Renomme la classe en RcsChange (ou crée un alias de rétrocompatibilité)
+   - Change protected $table = 'rcs_changes';
+   - Ajoute un global scope WHERE scan_year = 2025 (comme BodaccScan2025) pour la rétrocompatibilité
+
+3. Dans tous les fichiers qui utilisent RcsChange2025 :
+   - Mets à jour les imports et les références
+
+4. Exécute php artisan migrate et vérifie que les requêtes du module Cessions fonctionnent toujours.
+```
+
+**Statut :** [ ]
+
+---
+
 ## Récapitulatif
 
-| Ticket | Criticité | Statut |
-|--------|-----------|--------|
-| T1 — Export CSV mémoire | CRITIQUE | [ ] |
-| T2 — N+1 scorer batch | CRITIQUE | [ ] |
-| T3 — Bug dateMax -31 | CRITIQUE | [ ] |
-| T4 — N+1 enrichment stats | CRITIQUE | [ ] |
-| T5 — Dead code CompanyController::stats() | MAJEUR | [ ] |
-| T6 — Centraliser query top opportunités | MAJEUR | [ ] |
-| T7 — Interfaces TypeScript dupliquées | MAJEUR | [ ] |
-| T8 — ValuationCard doublon | MAJEUR | [ ] |
-| T9 — getLevelBadge utilitaire partagé | MAJEUR | [ ] |
-| T10 — Centraliser query secteurs/départements | MAJEUR | [ ] |
-| T11 — Cache Dashboard | MOYEN | [ ] |
-| T12 — scoreRanges en une requête | MOYEN | [ ] |
-| T13 — liens Inertia Link | MOYEN | [ ] |
-| T14 — Typer EnrichmentData | MOYEN | [ ] |
-| T15 — Debounce recherche | MOYEN | [ ] |
-| T16 — Valider inputs filtres | MOYEN | [ ] |
-| T17 — Clarifier route /opportunites | MOYEN | [ ] |
-| T18 — Unifier routes Dashboard | MOYEN | [ ] |
-| T19 — Migrer BodaccAnnouncementDisplay.jsx | AMELIORATION | [ ] |
-| T20 — Hook usePaginatedFetch | AMELIORATION | [ ] |
+| Ticket                                              | Criticité    | Statut |
+| --------------------------------------------------- | ------------ | ------ |
+| T1 — Export CSV mémoire                             | CRITIQUE     | [x]    |
+| T2 — N+1 scorer batch                               | CRITIQUE     | [x]    |
+| T3 — Bug dateMax -31                                | CRITIQUE     | [x]    |
+| T4 — N+1 enrichment stats                           | CRITIQUE     | [x]    |
+| T5 — Dead code CompanyController::stats()           | MAJEUR       | [x]    |
+| T6 — Centraliser query top opportunités             | MAJEUR       | [x]    |
+| T7 — Interfaces TypeScript dupliquées               | MAJEUR       | [ ]    |
+| T8 — ValuationCard doublon                          | MAJEUR       | [ ]    |
+| T9 — getLevelBadge utilitaire partagé               | MAJEUR       | [ ]    |
+| T10 — Centraliser query secteurs/départements       | MAJEUR       | [ ]    |
+| T11 — Cache Dashboard                               | MOYEN        | [ ]    |
+| T12 — scoreRanges en une requête                    | MOYEN        | [ ]    |
+| T13 — liens Inertia Link                            | MOYEN        | [ ]    |
+| T14 — Typer EnrichmentData                          | MOYEN        | [ ]    |
+| T15 — Debounce recherche                            | MOYEN        | [ ]    |
+| T16 — Valider inputs filtres                        | MOYEN        | [ ]    |
+| T17 — Clarifier route /opportunites                 | MOYEN        | [ ]    |
+| T18 — Unifier routes Dashboard                      | MOYEN        | [ ]    |
+| T19 — Migrer BodaccAnnouncementDisplay.jsx          | AMELIORATION | [ ]    |
+| T20 — Hook usePaginatedFetch                        | AMELIORATION | [ ]    |
+| T21 — Supprimer data_coverage_stats (zombie)        | MAJEUR       | [ ]    |
+| T22 — Supprimer company_documents (non implémentée) | MAJEUR       | [ ]    |
+| T23 — Purger companies.activity et .status          | MOYEN        | [ ]    |
+| T24 — Supprimer index company_id redondants         | MOYEN        | [ ]    |
+| T25 — BodaccScan colonnes INPI absentes du fillable | MOYEN        | [ ]    |
+| T26 — Renommer rcs_changes_2025 multi-années        | AMELIORATION | [ ]    |

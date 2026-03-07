@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -222,7 +223,7 @@ class EntreprisesController extends Controller
                 $bodaccQuery->where('date_publication', '>=', $dateMin . '-01');
             }
             if ($dateMax) {
-                $bodaccQuery->where('date_publication', '<=', $dateMax . '-31');
+                $bodaccQuery->where('date_publication', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
             }
             if ($cp) {
                 $bodaccQuery->where('code_postal', 'LIKE', substr($cp, 0, 2) . '%');
@@ -271,7 +272,7 @@ class EntreprisesController extends Controller
                 $rcsQuery->where('date_changement', '>=', $dateMin . '-01');
             }
             if ($dateMax) {
-                $rcsQuery->where('date_changement', '<=', $dateMax . '-31');
+                $rcsQuery->where('date_changement', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
             }
         }
 

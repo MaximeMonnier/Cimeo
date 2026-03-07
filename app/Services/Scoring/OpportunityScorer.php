@@ -145,7 +145,9 @@ class OpportunityScorer
         }
 
         // Recommandation données
-        $hasFinancial = $company->financialData()->exists();
+        $hasFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->isNotEmpty()
+            : $company->financialData()->exists();
         if (!$hasFinancial && $score >= 60) {
             $recommendations[] = "💡 Analyse financière recommandée pour confirmer viabilité.";
         }

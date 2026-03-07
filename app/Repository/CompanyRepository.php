@@ -5,12 +5,25 @@ namespace App\Repository;
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Services\Company\CompanyQualifier;
+use Illuminate\Database\Eloquent\Collection;
 
 class CompanyRepository
 {
     public function __construct(
         protected CompanyQualifier $qualifier
     ) {
+    }
+
+    public function getTopOpportunities(int $limit = 10): Collection
+    {
+        return Company::query()
+            ->whereHas('opportunityScore')
+            ->with('opportunityScore')
+            ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->orderByDesc('opportunity_scores.score')
+            ->limit($limit)
+            ->select('companies.*')
+            ->get();
     }
 
     public function upsertFromDto(CompanyDto $dto): Company
