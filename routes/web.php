@@ -31,10 +31,6 @@ Route::get('/api/opportunites', [OpportunitiesController::class, 'list'])->name(
 Route::post('/api/opportunites/{companyId}/favorite', [OpportunitiesController::class, 'toggleFavorite'])->name('api.opportunites.favorite');
 Route::get('/api/opportunites/export', [OpportunitiesController::class, 'exportCsv'])->name('api.opportunites.export');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
-});
-
 require __DIR__ . '/insee.php';
 require __DIR__ . '/bodacc.php';
 // require __DIR__ . '/inpi.php';

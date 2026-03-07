@@ -16,9 +16,10 @@ import {
     Building2,
     Target,
 } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDebounce } from '@/hooks/use-debounce';
-import type { OpportunityScore, Company, Valuation, PaginatedResponse } from '@/types';
+import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
+import type { OpportunityScore, Company, Valuation } from '@/types';
 import { getLevelBadgeClass } from '@/lib/utils';
 import Select from 'react-select';
 import Slider from 'rc-slider';
@@ -36,15 +37,6 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     const [viewMode, setViewMode] = useState<ViewMode>(() => {
         const urlParams = new URLSearchParams(window.location.search);
         return (urlParams.get('view') as ViewMode) || 'all';
-    });
-
-    const [companies, setCompanies] = useState<Company[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [pagination, setPagination] = useState({
-        currentPage: 1,
-        lastPage: 1,
-        total: 0,
-        perPage: 20,
     });
 
     // Filtres
@@ -69,6 +61,46 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     const [searchInput, setSearchInput] = useState('');
     const search = useDebounce(searchInput, 300);
 
+    // Endpoint et params de fetch
+    const endpoint = viewMode === 'opportunities' ? '/api/opportunites' : '/api/companies';
+
+    const fetchParams = useMemo(() => {
+        const p: Record<string, string | number | boolean | string[] | null | undefined> = {
+            sort_by: filters.sort_by,
+            sort_order: filters.sort_order,
+            search: search || undefined,
+            'sectors[]': filters.sectors.length > 0 ? filters.sectors : undefined,
+            'departments[]': filters.departments.length > 0 ? filters.departments : undefined,
+            effectifs_min: filters.effectifs_min || undefined,
+            effectifs_max: filters.effectifs_max || undefined,
+            health_status: filters.health_status || undefined,
+        };
+
+        if (viewMode === 'opportunities') {
+            if (filters.score_range[0] > 0) p.score_min = filters.score_range[0];
+            if (filters.score_range[1] < 100) p.score_max = filters.score_range[1];
+            if (filters.level) p['level[]'] = filters.level;
+            if (filters.valuation_min) p.valuation_min = filters.valuation_min;
+            if (filters.valuation_max) p.valuation_max = filters.valuation_max;
+            if (filters.has_valuation) p.has_valuation = true;
+            if (filters.favorites_only) p.favorites_only = true;
+        }
+
+        return p;
+    }, [viewMode, filters, search]);
+
+    const { data: pagedData, loading, pagination, setPage } = usePaginatedFetch<Company>(
+        endpoint,
+        fetchParams,
+        { perPage: 20 }
+    );
+
+    // State local pour permettre les mises à jour optimistes (ex: toggleFavorite)
+    const [companies, setCompanies] = useState<Company[]>([]);
+    useEffect(() => {
+        setCompanies(pagedData);
+    }, [pagedData]);
+
     // Changer de mode
     const switchViewMode = (mode: ViewMode) => {
         setViewMode(mode);
@@ -83,67 +115,6 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
             sort_order: mode === 'opportunities' ? 'desc' : 'asc',
         });
     };
-
-    const fetchCompanies = async (page = 1) => {
-        setLoading(true);
-        try {
-            const params = new URLSearchParams({
-                page: page.toString(),
-                per_page: pagination.perPage.toString(),
-            });
-
-            // Endpoint différent selon le mode
-            const endpoint = viewMode === 'opportunities'
-                ? '/api/opportunites'
-                : '/api/companies';
-
-            // Ajouter les filtres de base
-            if (search) params.append('search', search);
-            if (filters.sort_by) params.append('sort_by', filters.sort_by);
-            if (filters.sort_order) params.append('sort_order', filters.sort_order);
-
-            // Filtres communs
-            if (filters.sectors.length > 0) {
-                filters.sectors.forEach(sector => params.append('sectors[]', sector));
-            }
-            if (filters.departments.length > 0) {
-                filters.departments.forEach(dept => params.append('departments[]', dept));
-            }
-            if (filters.effectifs_min) params.append('effectifs_min', filters.effectifs_min);
-            if (filters.effectifs_max) params.append('effectifs_max', filters.effectifs_max);
-            if (filters.health_status) params.append('health_status', filters.health_status);
-
-            // Filtres spécifiques aux opportunités
-            if (viewMode === 'opportunities') {
-                if (filters.score_range[0] > 0) params.append('score_min', filters.score_range[0].toString());
-                if (filters.score_range[1] < 100) params.append('score_max', filters.score_range[1].toString());
-                if (filters.level) params.append('level[]', filters.level);
-                if (filters.valuation_min) params.append('valuation_min', filters.valuation_min);
-                if (filters.valuation_max) params.append('valuation_max', filters.valuation_max);
-                if (filters.has_valuation) params.append('has_valuation', 'true');
-                if (filters.favorites_only) params.append('favorites_only', 'true');
-            }
-
-            const response = await fetch(`${endpoint}?${params}`);
-            const data: PaginatedResponse<Company> = await response.json();
-
-            setCompanies(data.data);
-            setPagination({
-                currentPage: data.current_page,
-                lastPage: data.last_page,
-                total: data.total,
-                perPage: data.per_page,
-            });
-        } catch (error) {
-            console.error('Erreur lors du chargement:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchCompanies(1);
-    }, [filters, viewMode, search]);
 
     const toggleFavorite = async (companyId: number) => {
         try {
@@ -228,7 +199,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
 
     const changePage = (newPage: number) => {
         if (newPage >= 1 && newPage <= pagination.lastPage) {
-            fetchCompanies(newPage);
+            setPage(newPage);
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     };
