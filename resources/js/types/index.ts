@@ -1,5 +1,7 @@
 // Types partagés pour l'application
 
+export type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low';
+
 export type HealthStatus =
     | 'liquidation'
     | 'judicial_recovery'
@@ -75,21 +77,6 @@ export interface Company {
     bodacc_announcements_count?: number;
     opportunity_score?: OpportunityScore | null;
     valuation?: Valuation;
-}
-
-export interface PaginationData {
-    currentPage: number;
-    lastPage: number;
-    total: number;
-    perPage: number;
-}
-
-export interface CompaniesResponse {
-    data: Company[];
-    current_page: number;
-    last_page: number;
-    total: number;
-    per_page: number;
 }
 
 export interface Stats {

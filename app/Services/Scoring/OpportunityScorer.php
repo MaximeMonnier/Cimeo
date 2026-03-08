@@ -31,6 +31,13 @@ class OpportunityScorer
      */
     public function score(Company $company): OpportunityScore
     {
+        if (!$company->is_target) {
+            throw new \InvalidArgumentException(
+                "Le scoring ne peut être calculé que pour les entreprises cibles (is_target=true). "
+                . "SIREN: {$company->siren}"
+            );
+        }
+
         $totalScore = 0;
         $maxScore = 0;
         $criteriaDetails = [];

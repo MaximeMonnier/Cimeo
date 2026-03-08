@@ -2,7 +2,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MapPin } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
-import L from 'leaflet';
 
 interface GeographicMapProps {
     data: Array<{
@@ -127,10 +126,6 @@ export default function GeographicMap({ data }: GeographicMapProps) {
         if (avgScore >= 60) return '#2563eb'; // blue
         if (avgScore >= 40) return '#eab308'; // yellow
         return '#dc2626'; // red
-    };
-
-    const getCircleRadius = (count: number) => {
-        return Math.min(Math.max(count * 500, 5000), 30000);
     };
 
     if (!mounted) {

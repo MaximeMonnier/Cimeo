@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { PaginatedResponse } from '@/types';
 
-interface PaginationState {
+export interface PaginationState {
     currentPage: number;
     lastPage: number;
     total: number;
@@ -15,6 +15,7 @@ interface UsePaginatedFetchOptions {
 interface UsePaginatedFetchResult<T> {
     data: T[];
     loading: boolean;
+    error: string | null;
     pagination: PaginationState;
     setPage: (page: number) => void;
     refetch: () => void;
@@ -65,6 +66,7 @@ export function usePaginatedFetch<T>(
 
     const [data, setData] = useState<T[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [paginationState, setPaginationState] = useState<PaginationState>({
         currentPage: 1,
         lastPage: 1,
@@ -87,6 +89,7 @@ export function usePaginatedFetch<T>(
     useEffect(() => {
         const currentId = ++requestIdRef.current;
         setLoading(true);
+        setError(null);
 
         const parsedParams = JSON.parse(internalState.paramsKey) as Record<string, ParamValue>;
         const searchParams = buildSearchParams(parsedParams, internalState.page, perPage);
@@ -106,6 +109,7 @@ export function usePaginatedFetch<T>(
             .catch(err => {
                 if (currentId !== requestIdRef.current) return;
                 console.error('usePaginatedFetch error:', err);
+                setError('Erreur lors du chargement des données.');
             })
             .finally(() => {
                 if (currentId !== requestIdRef.current) return;
@@ -121,5 +125,5 @@ export function usePaginatedFetch<T>(
         setRefetchTrigger(n => n + 1);
     }, []);
 
-    return { data, loading, pagination: paginationState, setPage, refetch };
+    return { data, loading, error, pagination: paginationState, setPage, refetch };
 }

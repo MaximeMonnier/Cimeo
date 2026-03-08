@@ -5,6 +5,7 @@ namespace App\Services\Bodacc;
 use App\Http\Integrations\Bodacc\BodaccConnector;
 use App\Http\Integrations\Bodacc\GetBodaccAnnouncements;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 class BodaccScanner
 {
@@ -91,7 +92,7 @@ class BodaccScanner
                 $allResults = $allResults->merge($pageResults);
 
                 // Log de progression
-                \Log::info("BODACC pagination", [
+                Log::info("BODACC pagination", [
                     'keyword' => $keyword,
                     'start' => $start,
                     'fetched' => count($records),
@@ -105,7 +106,7 @@ class BodaccScanner
 
                 // Sécurité : limite maximale pour éviter les boucles infinies
                 if ($start > 10000) {
-                    \Log::warning("BODACC pagination limit reached", [
+                    Log::warning("BODACC pagination limit reached", [
                         'keyword' => $keyword,
                         'start' => $start
                     ]);
@@ -121,7 +122,7 @@ class BodaccScanner
             return $allResults;
 
         } catch (\Exception $e) {
-            \Log::error('Erreur lors du scan BODACC', [
+            Log::error('Erreur lors du scan BODACC', [
                 'keyword' => $keyword,
                 'start' => $start,
                 'error' => $e->getMessage()

@@ -1,11 +1,10 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import type { ScoreLevel } from '@/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
-
-export type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low';
 
 export const LEVEL_COLORS: Record<ScoreLevel, string> = {
     excellent: 'bg-green-100 text-green-800 border-green-200',

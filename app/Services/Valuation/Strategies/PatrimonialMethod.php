@@ -5,6 +5,8 @@ namespace App\Services\Valuation\Strategies;
 use App\Models\Company;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\MethodResult;
+use App\Services\Valuation\HealthCoefficients;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Méthode de valorisation patrimoniale (actif net comptable)
@@ -19,19 +21,6 @@ class PatrimonialMethod implements ValuationStrategy
      */
     protected const MAX_ASSETS = 1000000000;      // Actif max: 1Md€
     protected const MAX_VALUATION = 500000000;    // Plafond valorisation: 500M€
-
-    /**
-     * Coefficients de réalisation selon le statut
-     * Représente la % de l'actif net récupérable en cas de cession
-     */
-    protected const REALIZATION_COEFFICIENTS = [
-        'liquidation' => 0.30,              // 30% (vente forcée, actifs bradés)
-        'judicial_recovery' => 0.65,        // 65% (temps de négocier)
-        'collective_procedure' => 0.75,     // 75%
-        'in_difficulty' => 0.85,            // 85%
-        'healthy' => 1.0,                   // 100%
-        'unknown' => 0.60,                  // 60% par défaut (prudent)
-    ];
 
     /**
      * Ajustements selon le type d'actifs (basé sur le secteur)
@@ -72,29 +61,35 @@ class PatrimonialMethod implements ValuationStrategy
         return 'Méthode patrimoniale (actif net)';
     }
 
+    private function getLatestFinancial(Company $company): ?\App\Models\FinancialData
+    {
+        if ($company->relationLoaded('financialData')) {
+            return $company->financialData->sortByDesc('fiscal_year_end')->first();
+        }
+        return $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
+    }
+
     public function isApplicable(Company $company): bool
     {
         // Vérifier qu'il y a des données financières
-        $latestFinancial = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->first();
+        $latestFinancial = $this->getLatestFinancial($company);
 
         if (!$latestFinancial) {
             return false;
         }
 
         // Vérifier que les actifs et dettes sont renseignés
-        if (!isset($latestFinancial->assets) || !isset($latestFinancial->liabilities)) {
+        if (empty($latestFinancial->total_assets) || $latestFinancial->total_liabilities === null) {
             return false;
         }
 
         // Vérifier que les actifs sont positifs et raisonnables
-        if ($latestFinancial->assets <= 0 || $latestFinancial->assets > self::MAX_ASSETS) {
+        if ($latestFinancial->total_assets <= 0 || $latestFinancial->total_assets > self::MAX_ASSETS) {
             return false;
         }
 
         // Calculer l'actif net
-        $netAssets = $latestFinancial->assets - $latestFinancial->liabilities;
+        $netAssets = $latestFinancial->total_assets - $latestFinancial->total_liabilities;
 
         // La méthode n'est applicable que si actif net > 0
         if ($netAssets <= 0) {
@@ -107,13 +102,11 @@ class PatrimonialMethod implements ValuationStrategy
     public function calculate(Company $company): MethodResult
     {
         // 1. Récupérer les données financières les plus récentes
-        $latestFinancial = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->first();
+        $latestFinancial = $this->getLatestFinancial($company);
 
         // 2. Calculer l'actif net comptable
-        $assets = $latestFinancial->assets;
-        $liabilities = $latestFinancial->liabilities;
+        $assets = $latestFinancial->total_assets;
+        $liabilities = $latestFinancial->total_liabilities;
         $netAssets = $assets - $liabilities;
 
         // 3. Appliquer le coefficient de réalisation
@@ -134,7 +127,7 @@ class PatrimonialMethod implements ValuationStrategy
 
         // 8. Plafonner la valorisation
         if ($finalValue > self::MAX_VALUATION) {
-            \Log::info("Valorisation patrimoniale plafonnée", [
+            Log::info("Valorisation patrimoniale plafonnée", [
                 'company_id' => $company->id,
                 'company_name' => $company->name,
                 'valuation_calculated' => $finalValue,
@@ -180,8 +173,7 @@ class PatrimonialMethod implements ValuationStrategy
      */
     protected function getRealizationCoefficient(Company $company): float
     {
-        return self::REALIZATION_COEFFICIENTS[$company->health_status]
-            ?? self::REALIZATION_COEFFICIENTS['unknown'];
+        return HealthCoefficients::forPatrimonialMethod($company->health_status ?? 'unknown');
     }
 
     /**
@@ -259,7 +251,7 @@ class PatrimonialMethod implements ValuationStrategy
         }
 
         // +1 si actifs et passifs bien renseignés
-        if ($financialData->assets > 0 && $financialData->liabilities >= 0) {
+        if ($financialData->total_assets > 0 && $financialData->total_liabilities >= 0) {
             $score++;
         }
 

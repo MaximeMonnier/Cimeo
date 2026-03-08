@@ -19,7 +19,7 @@ class CompanyRepository
     {
         return Company::query()
             ->whereHas('opportunityScore')
-            ->with('opportunityScore')
+            ->with(['opportunityScore', 'valuation'])
             ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
             ->orderByDesc('opportunity_scores.score')
             ->limit($limit)
@@ -74,6 +74,9 @@ class CompanyRepository
                 'address' => $dto->address,
                 'status' => $dto->status,
                 'ape_label' => $dto->apeLabel,
+                'postal_code' => $dto->postalCode,
+                'city' => $dto->city,
+                'naf_code' => $dto->nafCode,
             ]
         );
 

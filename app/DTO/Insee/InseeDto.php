@@ -14,6 +14,9 @@ class InseeDto
         public ?string $address,
         public ?string $status,
         public ?string $apeLabel,
+        public ?string $postalCode = null,
+        public ?string $city = null,
+        public ?string $nafCode = null,
     ) {
     }
 
@@ -21,7 +24,7 @@ class InseeDto
     {
         $u = $data['uniteLegale'] ?? [];
         $periode = $u['periodesUniteLegale'][0] ?? [];
-        $address = $periode['adresseEtablissement'] ?? null;
+        $addressData = $periode['adresseEtablissement'] ?? [];
         $status = $u['statutDiffusionUniteLegale'] ?? null;
         $apeLabel = $periode['labelActivitePrincipaleUniteLegale'] ?? null;
 
@@ -32,9 +35,12 @@ class InseeDto
             effectifs: isset($u['trancheEffectifsUniteLegale']) ? (int) $u['trancheEffectifsUniteLegale'] : null,
             categorie: $u['categorieEntreprise'] ?? null,
             creationDate: $u['dateCreationUniteLegale'] ?? null,
-            address: $address,
+            address: $addressData,
             status: $status,
             apeLabel: $apeLabel,
+            postalCode: $addressData['codePostalEtablissement'] ?? null,
+            city: $addressData['libelleCommuneEtablissement'] ?? null,
+            nafCode: $periode['activitePrincipaleUniteLegale'] ?? null,
         );
     }
 }

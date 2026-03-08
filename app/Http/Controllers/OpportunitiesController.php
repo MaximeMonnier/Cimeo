@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use App\Http\Requests\OpportunityFilterRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -65,7 +66,7 @@ class OpportunitiesController extends Controller
         }
 
         // Vérifier si les entreprises sont en favoris
-        $sessionId = session()->getId();
+        $sessionId = $this->getVisitorId();
         $companies = $query->paginate($request->get('per_page', 20));
 
         // Ajouter le flag is_favorite
@@ -86,7 +87,7 @@ class OpportunitiesController extends Controller
      */
     public function toggleFavorite(Request $request, $companyId)
     {
-        $sessionId = session()->getId();
+        $sessionId = $this->getVisitorId();
 
         $favorite = Favorite::where('company_id', $companyId)
             ->where('session_id', $sessionId)
@@ -188,6 +189,23 @@ class OpportunitiesController extends Controller
     }
 
     /**
+     * Retourne un identifiant visiteur persistant via cookie (1 an).
+     * Remplace session()->getId() pour survivre aux fermetures de navigateur.
+     */
+    private function getVisitorId(): string
+    {
+        $cookieName = 'ma_visitor_id';
+
+        if ($visitorId = request()->cookie($cookieName)) {
+            return $visitorId;
+        }
+
+        $visitorId = Str::uuid()->toString();
+        cookie()->queue($cookieName, $visitorId, 60 * 24 * 365); // 1 an
+        return $visitorId;
+    }
+
+    /**
      * Applique les filtres communs à list() et exportCsv()
      */
     private function applyFilters(Builder $query, OpportunityFilterRequest $request): Builder
@@ -259,7 +277,7 @@ class OpportunitiesController extends Controller
         }
 
         if ($request->filled('favorites_only') && $request->favorites_only === 'true') {
-            $sessionId = session()->getId();
+            $sessionId = $this->getVisitorId();
             $query->whereHas('favorites', function($q) use ($sessionId) {
                 $q->where('session_id', $sessionId);
             });

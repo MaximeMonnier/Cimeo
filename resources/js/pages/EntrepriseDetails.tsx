@@ -77,18 +77,28 @@ interface EnrichmentData {
 function EntrepriseDetails({ company }: EntrepriseDetailsProps) {
     const [enrichmentData, setEnrichmentData] = useState<EnrichmentData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        fetch(`/api/companies/${company.id}/enrichment`)
-            .then(res => res.json())
+        const controller = new AbortController();
+
+        fetch(`/api/companies/${company.id}/enrichment`, { signal: controller.signal })
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
             .then(data => {
                 setEnrichmentData(data);
                 setIsLoading(false);
             })
             .catch(err => {
+                if (err.name === 'AbortError') return; // Navigation, ignorer
                 console.error('Failed to load enrichment data:', err);
                 setIsLoading(false);
+                setError('Impossible de charger les données d\'enrichissement.');
             });
+
+        return () => controller.abort();
     }, [company.id]);
 
     return (
@@ -110,6 +120,13 @@ function EntrepriseDetails({ company }: EntrepriseDetailsProps) {
                         </p>
                     </div>
                 </div>
+
+                {/* Erreur de chargement enrichissement */}
+                {error && (
+                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        {error}
+                    </div>
+                )}
 
                 {/* Carte statut santé */}
                 <HealthStatusCard company={company} />
