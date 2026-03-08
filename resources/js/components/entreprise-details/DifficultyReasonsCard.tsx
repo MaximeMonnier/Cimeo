@@ -6,9 +6,9 @@ interface DifficultyReason {
     id: number;
     reason: string;
     confidence: number;
-    source_type: string;
+    source_type: string | null;
     source_excerpt: string | null;
-    detected_date: string;
+    detected_date: string | null;
 }
 
 interface DifficultyReasonsCardProps {
@@ -154,9 +154,11 @@ export function DifficultyReasonsCard({ reasons }: DifficultyReasonsCardProps) {
                                         "{formatSourceExcerpt(reason.source_excerpt)}"
                                     </div>
                                 )}
-                                <p className="text-xs text-muted-foreground mt-1">
-                                    Détecté le {new Date(reason.detected_date).toLocaleDateString('fr-FR')}
-                                </p>
+                                {reason.detected_date && (
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                        Détecté le {new Date(reason.detected_date).toLocaleDateString('fr-FR')}
+                                    </p>
+                                )}
                             </div>
                         );
                     })}

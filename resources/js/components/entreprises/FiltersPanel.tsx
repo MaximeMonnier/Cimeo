@@ -1,163 +1,287 @@
-import { Badge } from '@/components/ui/badge';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import {
-    AlertTriangle,
-    Filter,
-    HelpCircle,
-    Shield,
-    TrendingDown,
-} from 'lucide-react';
-import React from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Filter, Search, X } from 'lucide-react';
+import Select from 'react-select';
+import Slider from 'rc-slider';
+import 'rc-slider/assets/index.css';
 
-interface Filters {
-    healthStatus: string;
-    isTarget: string;
-    hasAnnouncements: string;
+export interface Filters {
+    score_range: [number, number];
+    level: string;
+    sectors: string[];
+    departments: string[];
+    effectifs_min: string;
+    effectifs_max: string;
+    valuation_min: string;
+    valuation_max: string;
+    has_valuation: boolean;
+    favorites_only: boolean;
+    health_status: string;
+    sort_by: string;
+    sort_order: string;
 }
 
 interface FiltersPanelProps {
+    viewMode: 'all' | 'opportunities';
     filters: Filters;
-    onFilterChange: (key: keyof Filters, value: string) => void;
-    onClearFilters: () => void;
-    activeFiltersCount: number;
+    setFilters: (f: Filters) => void;
+    searchInput: string;
+    setSearchInput: (v: string) => void;
+    onReset: () => void;
+    sectors: Array<{ value: string; label: string }>;
+    departments: string[];
 }
 
 export function FiltersPanel({
+    viewMode,
     filters,
-    onFilterChange,
-    onClearFilters,
-    activeFiltersCount,
+    setFilters,
+    searchInput,
+    setSearchInput,
+    onReset,
+    sectors,
+    departments,
 }: FiltersPanelProps) {
+    const set = (partial: Partial<Filters>) => setFilters({ ...filters, ...partial });
+
+    const reactSelectStyles = {
+        control: (base: object) => ({
+            ...base,
+            minHeight: '40px',
+            borderColor: 'hsl(var(--input))',
+            '&:hover': { borderColor: 'hsl(var(--input))' },
+        }),
+        menu: (base: object) => ({ ...base, zIndex: 100 }),
+    };
+
+    const selectClassName =
+        'mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
     return (
-        <div className="rounded-lg border bg-card p-4 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4 text-muted-foreground" />
-                    <h3 className="font-semibold">Filtres</h3>
-                    {activeFiltersCount > 0 && (
-                        <Badge variant="secondary">{activeFiltersCount}</Badge>
+        <Card>
+            <CardHeader>
+                <div className="flex items-center justify-between">
+                    <CardTitle className="flex items-center gap-2">
+                        <Filter className="h-4 w-4" />
+                        Filtres
+                    </CardTitle>
+                    <Button variant="ghost" size="sm" onClick={onReset}>
+                        <X className="mr-2 h-4 w-4" />
+                        Réinitialiser
+                    </Button>
+                </div>
+            </CardHeader>
+            <CardContent>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {/* Recherche */}
+                    <div className="lg:col-span-3">
+                        <label className="text-sm font-medium">Recherche</label>
+                        <div className="relative mt-1">
+                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                placeholder="Nom, SIREN, ville..."
+                                value={searchInput}
+                                onChange={(e) => setSearchInput(e.target.value)}
+                                className="pl-10"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Score range — opportunités seulement */}
+                    {viewMode === 'opportunities' && (
+                        <div className="lg:col-span-2">
+                            <label className="text-sm font-medium">
+                                Plage de score : {filters.score_range[0]} -{' '}
+                                {filters.score_range[1]}
+                            </label>
+                            <div className="mt-3 px-2">
+                                <Slider
+                                    range
+                                    min={0}
+                                    max={100}
+                                    value={filters.score_range}
+                                    onChange={(value) =>
+                                        set({ score_range: value as [number, number] })
+                                    }
+                                    trackStyle={[{ backgroundColor: 'hsl(var(--primary))' }]}
+                                    handleStyle={[
+                                        { borderColor: 'hsl(var(--primary))' },
+                                        { borderColor: 'hsl(var(--primary))' },
+                                    ]}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Niveau — opportunités seulement */}
+                    {viewMode === 'opportunities' && (
+                        <div>
+                            <label className="text-sm font-medium">Niveau</label>
+                            <select
+                                value={filters.level}
+                                onChange={(e) => set({ level: e.target.value })}
+                                className={selectClassName}
+                            >
+                                <option value="">Tous les niveaux</option>
+                                <option value="excellent">Excellent (75-100)</option>
+                                <option value="good">Good (60-74)</option>
+                                <option value="medium">Medium (40-59)</option>
+                                <option value="low">Low (0-39)</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {/* Statut santé — toutes seulement */}
+                    {viewMode === 'all' && (
+                        <div>
+                            <label className="text-sm font-medium">Statut de santé</label>
+                            <select
+                                value={filters.health_status}
+                                onChange={(e) => set({ health_status: e.target.value })}
+                                className={selectClassName}
+                            >
+                                <option value="">Tous les statuts</option>
+                                <option value="liquidation">Liquidation</option>
+                                <option value="judicial_recovery">Redressement judiciaire</option>
+                                <option value="collective_procedure">Procédure collective</option>
+                                <option value="in_difficulty">En difficulté</option>
+                                <option value="healthy">Saine</option>
+                            </select>
+                        </div>
+                    )}
+
+                    {/* Secteurs */}
+                    {sectors.length > 0 && (
+                        <div className="lg:col-span-2">
+                            <label className="text-sm font-medium">
+                                Secteurs d'activité (NAF)
+                            </label>
+                            <Select
+                                isMulti
+                                options={sectors}
+                                value={sectors.filter((s) => filters.sectors.includes(s.value))}
+                                onChange={(selected) =>
+                                    set({ sectors: selected.map((s) => s.value) })
+                                }
+                                placeholder="Sélectionner des secteurs..."
+                                className="mt-1"
+                                classNamePrefix="react-select"
+                                styles={reactSelectStyles}
+                            />
+                        </div>
+                    )}
+
+                    {/* Départements */}
+                    {departments.length > 0 && (
+                        <div>
+                            <label className="text-sm font-medium">Départements</label>
+                            <Select
+                                isMulti
+                                options={departments.map((d) => ({ value: d, label: d }))}
+                                value={departments
+                                    .filter((d) => filters.departments.includes(d))
+                                    .map((d) => ({ value: d, label: d }))}
+                                onChange={(selected) =>
+                                    set({ departments: selected.map((s) => s.value) })
+                                }
+                                placeholder="Départements..."
+                                className="mt-1"
+                                classNamePrefix="react-select"
+                                styles={reactSelectStyles}
+                            />
+                        </div>
+                    )}
+
+                    {/* Effectifs */}
+                    <div>
+                        <label className="text-sm font-medium">Effectifs min</label>
+                        <Input
+                            type="number"
+                            placeholder="0"
+                            min="0"
+                            value={filters.effectifs_min}
+                            onChange={(e) => set({ effectifs_min: e.target.value })}
+                            className="mt-1"
+                        />
+                    </div>
+                    <div>
+                        <label className="text-sm font-medium">Effectifs max</label>
+                        <Input
+                            type="number"
+                            placeholder="1000"
+                            min="0"
+                            value={filters.effectifs_max}
+                            onChange={(e) => set({ effectifs_max: e.target.value })}
+                            className="mt-1"
+                        />
+                    </div>
+
+                    {/* Valorisation — opportunités seulement */}
+                    {viewMode === 'opportunities' && (
+                        <>
+                            <div>
+                                <label className="text-sm font-medium">
+                                    Valorisation min (€)
+                                </label>
+                                <Input
+                                    type="number"
+                                    placeholder="100000"
+                                    min="0"
+                                    step="10000"
+                                    value={filters.valuation_min}
+                                    onChange={(e) => set({ valuation_min: e.target.value })}
+                                    className="mt-1"
+                                />
+                            </div>
+                            <div>
+                                <label className="text-sm font-medium">
+                                    Valorisation max (€)
+                                </label>
+                                <Input
+                                    type="number"
+                                    placeholder="1000000"
+                                    min="0"
+                                    step="10000"
+                                    value={filters.valuation_max}
+                                    onChange={(e) => set({ valuation_max: e.target.value })}
+                                    className="mt-1"
+                                />
+                            </div>
+                            <div className="flex items-end">
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.has_valuation}
+                                        onChange={(e) =>
+                                            set({ has_valuation: e.target.checked })
+                                        }
+                                        className="h-4 w-4 rounded border-gray-300"
+                                    />
+                                    <span className="text-sm font-medium">
+                                        Valorisées uniquement
+                                    </span>
+                                </label>
+                            </div>
+                            <div className="flex items-end">
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.favorites_only}
+                                        onChange={(e) =>
+                                            set({ favorites_only: e.target.checked })
+                                        }
+                                        className="h-4 w-4 rounded border-gray-300"
+                                    />
+                                    <span className="text-sm font-medium">
+                                        Favoris uniquement
+                                    </span>
+                                </label>
+                            </div>
+                        </>
                     )}
                 </div>
-                {activeFiltersCount > 0 && (
-                    <button
-                        onClick={onClearFilters}
-                        className="text-sm text-muted-foreground hover:text-foreground"
-                        type="button"
-                    >
-                        Réinitialiser
-                    </button>
-                )}
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-3">
-                {/* Filtre par statut de santé */}
-                <div className="space-y-2">
-                    <label className="text-sm font-medium">
-                        Statut de santé
-                    </label>
-                    <Select
-                        value={filters.healthStatus}
-                        onValueChange={(value) =>
-                            onFilterChange('healthStatus', value)
-                        }
-                    >
-                        <SelectTrigger>
-                            <SelectValue placeholder="Tous les statuts" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Tous les statuts</SelectItem>
-                            <SelectItem value="liquidation">
-                                <div className="flex items-center gap-2">
-                                    <TrendingDown className="h-3 w-3 text-destructive" />
-                                    Liquidation
-                                </div>
-                            </SelectItem>
-                            <SelectItem value="judicial_recovery">
-                                <div className="flex items-center gap-2">
-                                    <AlertTriangle className="h-3 w-3 text-orange-500" />
-                                    Redressement judiciaire
-                                </div>
-                            </SelectItem>
-                            <SelectItem value="collective_procedure">
-                                <div className="flex items-center gap-2">
-                                    <AlertTriangle className="h-3 w-3 text-yellow-500" />
-                                    Procédure collective
-                                </div>
-                            </SelectItem>
-                            <SelectItem value="in_difficulty">
-                                <div className="flex items-center gap-2">
-                                    <AlertTriangle className="h-3 w-3 text-yellow-500" />
-                                    En difficulté
-                                </div>
-                            </SelectItem>
-                            <SelectItem value="healthy">
-                                <div className="flex items-center gap-2">
-                                    <Shield className="h-3 w-3 text-green-500" />
-                                    Saine
-                                </div>
-                            </SelectItem>
-                            <SelectItem value="unknown">
-                                <div className="flex items-center gap-2">
-                                    <HelpCircle className="h-3 w-3 text-gray-500" />
-                                    Inconnu
-                                </div>
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-
-                {/* Filtre par cible */}
-                <div className="space-y-2">
-                    <label className="text-sm font-medium">
-                        Type d'entreprise
-                    </label>
-                    <Select
-                        value={filters.isTarget}
-                        onValueChange={(value) =>
-                            onFilterChange('isTarget', value)
-                        }
-                    >
-                        <SelectTrigger>
-                            <SelectValue placeholder="Toutes" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Toutes</SelectItem>
-                            <SelectItem value="true">
-                                Cibles identifiées
-                            </SelectItem>
-                            <SelectItem value="false">Non-cibles</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-
-                {/* Filtre par annonces */}
-                <div className="space-y-2">
-                    <label className="text-sm font-medium">
-                        Annonces BODACC
-                    </label>
-                    <Select
-                        value={filters.hasAnnouncements}
-                        onValueChange={(value) =>
-                            onFilterChange('hasAnnouncements', value)
-                        }
-                    >
-                        <SelectTrigger>
-                            <SelectValue placeholder="Toutes" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Toutes</SelectItem>
-                            <SelectItem value="true">Avec annonces</SelectItem>
-                            <SelectItem value="false">Sans annonces</SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-            </div>
-        </div>
+            </CardContent>
+        </Card>
     );
 }

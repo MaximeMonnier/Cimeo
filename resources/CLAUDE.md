@@ -1,0 +1,417 @@
+# CLAUDE.md — Dossier `resources/` : Guide Frontend
+
+> Ce fichier documente l'architecture du frontend de la plateforme M&A.
+> Stack : React 19 + TypeScript + Inertia.js + Tailwind CSS v4 + Shadcn/UI
+
+---
+
+## 1. Structure du Dossier
+
+```
+resources/
+├── css/
+│   └── app.css                          # Tailwind v4 + thème OKLch + dark mode
+├── views/
+│   └── app.blade.php                    # Seul template Blade — point d'entrée Inertia
+└── js/
+    ├── app.tsx                          # Bootstrap Inertia (résolution dynamique des pages)
+    ├── types/
+    │   └── index.ts                     # Toutes les interfaces partagées (source de vérité)
+    ├── lib/
+    │   └── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS
+    ├── hooks/
+    │   ├── use-debounce.ts              # Debounce générique
+    │   ├── use-paginated-fetch.ts       # Fetch paginé avec gestion race conditions
+    │   └── use-mobile.ts               # Détection viewport < 768px
+    ├── layouts/
+    │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
+    ├── components/
+    │   ├── ui/                          # 14 composants Shadcn/UI
+    │   ├── common/                      # Composants transverses
+    │   ├── analytics/                   # Graphiques Analytics
+    │   ├── company/                     # Cards Score + Valorisation
+    │   ├── dashboard/                   # Cards Dashboard
+    │   ├── entreprise-details/          # 7 cards de la fiche entreprise
+    │   ├── entreprises/                 # Filtres + Table + Pagination
+    │   └── module-cessions/             # Composants module Cession
+    └── pages/
+        ├── Dashboard.tsx
+        ├── Entreprises.tsx
+        ├── EntrepriseDetails.tsx
+        ├── Analytics.tsx
+        ├── Guide.tsx
+        ├── Presentation.tsx
+        ├── Documentation.tsx
+        └── ModuleCessions/              # 6 pages du module Cession
+```
+
+---
+
+## 2. Comment Inertia.js Fonctionne Ici
+
+**Principe :** Laravel envoie les données directement en props — pas d'API REST séparée.
+
+```
+Controller Laravel
+    ↓  Inertia::render('Dashboard', ['stats' => $stats])
+app.tsx (résolution dynamique)
+    ↓  import(`./pages/Dashboard.tsx`)
+Dashboard.tsx
+    ↓  function Dashboard({ stats }: Props) { ... }
+Rendu React
+```
+
+**Résolution des pages** dans `app.tsx` :
+```typescript
+resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
+// Cherche d'abord .tsx, puis .jsx (legacy)
+```
+
+**Exception importante :** `EntrepriseDetails` charge les données d'enrichissement via un fetch client-side (`useEffect` → `/api/companies/{id}/enrichment`), car ces données sont volumineuses et optionnelles.
+
+---
+
+## 3. Pages — Référence Rapide
+
+### Module Reprise (pages principales)
+
+| Page | Fichier | Props Inertia | Description |
+|------|---------|--------------|-------------|
+| Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 |
+| Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Liste filtrée + pagination |
+| Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
+| Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
+| Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
+| Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
+
+### Module Cessions (`pages/ModuleCessions/`)
+
+| Page | Description |
+|------|-------------|
+| `Dashboard.tsx` | Monitoring scans + KPIs + graphique mensuel (auto-refresh 30s si jobs en cours) |
+| `Entreprises.tsx` | Table entreprises cessions avec filtres |
+| `Comparaison.tsx` | Comparaison annuelle |
+| `AnalyseSectorielle.tsx` | Analyse par secteur NAF |
+| `CsvImport.tsx` | Import CSV RCS |
+| `Guide.tsx` | Documentation module Cessions |
+
+---
+
+## 4. Types Partagés (`types/index.ts`)
+
+**Source de vérité unique** — toujours importer depuis là.
+
+```typescript
+// Types fondamentaux
+type HealthStatus = 'liquidation' | 'judicial_recovery' | 'collective_procedure'
+                  | 'in_difficulty' | 'healthy' | 'unknown'
+type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low'
+
+// Interface principale
+interface Company {
+  id: number
+  siren: string
+  name: string
+  health_status: HealthStatus
+  is_target: boolean
+  effectifs?: number
+  naf_code?: string
+  procedure_date?: string
+  opportunity_score?: OpportunityScore   // relation HasOne, peut être null
+  valuation?: Valuation                  // relation HasOne, peut être null
+  bodacc_announcements?: BodaccAnnouncement[]
+  // ...
+}
+
+interface OpportunityScore {
+  score: number                          // 0-100
+  level: ScoreLevel
+  confidence: string
+  criteria_details: Record<string, { score: number, max: number, label: string }>
+  recommendation: string
+  calculated_at: string
+}
+
+interface Valuation {
+  valuation_min: number
+  valuation_median: number
+  valuation_max: number
+  confidence: string
+}
+
+interface PaginatedResponse<T> {
+  data: T[]
+  current_page: number
+  last_page: number
+  per_page: number
+  total: number
+}
+```
+
+---
+
+## 5. Composants — Responsabilités
+
+### UI (Shadcn — `components/ui/`)
+
+Composants de base, ne pas modifier. Utiliser tel quel :
+`button`, `card`, `input`, `select`, `badge`, `accordion`, `table`, `pagination`, `checkbox`, `sheet`, `sidebar`, `tooltip`, `separator`, `skeleton`
+
+### Common (`components/common/`)
+
+| Composant | Props clés | Usage |
+|-----------|-----------|-------|
+| `StatsCard` | `icon`, `title`, `value`, `variant` | KPI dans toutes les pages |
+| `StatusBadge` | `status: HealthStatus` | Badge coloré selon le statut |
+| `SearchBar` | `value`, `onChange`, `placeholder` | Barre de recherche |
+| `LoadingSpinner` | — | État de chargement |
+
+### Company (`components/company/`)
+
+| Composant | Description |
+|-----------|-------------|
+| `OpportunityScoreCard` | Score 0-100 + niveau + critères détaillés avec barres de progression |
+| `ValuationCard` | Fourchette de prix + méthodes utilisées + disclaimer |
+
+### Entreprise Details (`components/entreprise-details/`)
+
+7 cards pour la fiche entreprise :
+
+| Composant | Données affichées |
+|-----------|------------------|
+| `HealthStatusCard` | Statut procédure + date + badge "Cible identifiée" |
+| `CompanyInfoCard` | SIREN, activité, effectifs, adresse, date création |
+| `OfficersListCard` | Tableau des dirigeants (Pappers) |
+| `FinancialDataCard` | CA, résultat, EBITDA, ratios (Pappers) |
+| `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
+| `ProcedureTimelineCard` | Timeline événements procédure (BOAMP) |
+| `AnnouncementsList` | Annonces BODACC chronologiques |
+
+### Analytics (`components/analytics/`)
+
+| Composant | Bibliothèque | Rendu |
+|-----------|-------------|-------|
+| `TimelineChart` | recharts `LineChart` | Évolution 6 derniers mois |
+| `SectorChart` | recharts `BarChart` | Opportunités par code NAF |
+| `GeographicMap` | react-leaflet | Carte France avec CircleMarkers par département |
+
+**GeographicMap — Attention SSR :** Le composant ne monte qu'après hydratation client. Toujours vérifier `typeof window !== 'undefined'` ou utiliser un state `mounted`.
+
+---
+
+## 6. Hooks Personnalisés
+
+### `useDebounce<T>(value, delay)`
+```typescript
+const debouncedSearch = useDebounce(searchQuery, 300)
+// Retarde la mise à jour de 300ms — utiliser pour les inputs de recherche
+```
+
+### `usePaginatedFetch<T>(url, params, options)`
+```typescript
+const { data, loading, pagination, setPage, refetch } = usePaginatedFetch<Company>(
+  '/api/companies',
+  { search: debouncedSearch, score_min: filters.scoreMin, sectors: selectedSectors },
+  { perPage: 20 }
+)
+// Gère : URLSearchParams, tableaux, race conditions, reset page auto si params changent
+```
+
+**Comportements importants :**
+- Remet automatiquement à la page 1 quand les params changent
+- Gère les arrays (ex: `sectors=[62,63]`) correctement
+- Annule les réponses obsolètes via un `requestId`
+
+### `useIsMobile()`
+```typescript
+const isMobile = useIsMobile() // true si viewport < 768px
+```
+
+---
+
+## 7. Layout Principal (`layouts/app-sidebar-layout.tsx`)
+
+Deux modules dans la même sidebar :
+- **Module Reprise** : Dashboard, Entreprises, Analytics, Guide
+- **Module Cession** : Scan Cessions, Tableau, Comparaison, Analyse Sectorielle, Import CSV, Guide
+
+Sélection du module active stockée dans `localStorage`. Détection automatique par correspondance d'URL.
+
+```typescript
+// Utilisation dans une page
+import AppLayout from '@/layouts/app-sidebar-layout'
+
+export default function MaPage() {
+  return (
+    <AppLayout title="Titre de la page">
+      {/* contenu */}
+    </AppLayout>
+  )
+}
+```
+
+---
+
+## 8. Styling — Conventions
+
+### Couleurs par Niveau de Score
+
+```typescript
+// Mappings dans lib/utils.ts (LEVEL_COLORS)
+excellent (≥75) : text-green-600  / bg-green-50  / border-green-200
+good      (60-74): text-blue-600   / bg-blue-50   / border-blue-200
+medium    (40-59): text-yellow-600 / bg-yellow-50 / border-yellow-200
+low       (<40) : text-red-600    / bg-red-50    / border-red-200
+```
+
+Toujours utiliser `getLevelBadgeClass(level)` de `lib/utils.ts` — ne pas hardcoder ces classes.
+
+### Couleurs par `health_status`
+
+```typescript
+liquidation          → rouge   (red-*)
+judicial_recovery    → orange  (orange-*)
+collective_procedure → jaune   (yellow-*)
+in_difficulty        → ambre   (amber-*)
+healthy              → vert    (green-*)
+unknown              → gris    (gray-*)
+```
+
+### Icônes
+
+Uniquement **lucide-react** : `import { Building2, TrendingUp, AlertCircle } from 'lucide-react'`
+Taille standard : `className="h-4 w-4"` (inline) ou `"h-5 w-5"` (cards)
+
+### Utilitaire de classes
+
+```typescript
+import { cn } from '@/lib/utils'
+// Combine clsx + tailwind-merge (gestion des conflits Tailwind)
+className={cn('base-class', isActive && 'active-class', props.className)}
+```
+
+---
+
+## 9. Patterns de Données
+
+### Pattern 1 : Page Standard (données via props Inertia)
+
+```typescript
+// Laravel Controller
+return Inertia::render('Dashboard', ['stats' => $stats]);
+
+// Page React
+interface Props { stats: DashboardStats }
+export default function Dashboard({ stats }: Props) {
+  return <StatsCard value={stats.total_companies} />
+}
+```
+
+### Pattern 2 : Liste Filtrée + Paginée
+
+```typescript
+// Entreprises.tsx — pattern complet
+const [filters, setFilters] = useState<Filters>(defaultFilters)
+const [searchQuery, setSearchQuery] = useState('')
+const debouncedSearch = useDebounce(searchQuery, 300)
+
+const { data: companies, loading, pagination, setPage } = usePaginatedFetch<Company>(
+  '/api/companies',
+  { search: debouncedSearch, ...filters },
+  { perPage: 20 }
+)
+```
+
+### Pattern 3 : Données Enrichissement (fetch client-side)
+
+```typescript
+// EntrepriseDetails.tsx — uniquement pour cette page
+const [enrichmentData, setEnrichmentData] = useState(null)
+
+useEffect(() => {
+  fetch(`/api/companies/${company.id}/enrichment`)
+    .then(res => res.json())
+    .then(data => setEnrichmentData(data))
+}, [company.id])
+
+// Rendre conditionnellement
+{enrichmentData?.difficulty_reasons && <DifficultyReasonsCard ... />}
+```
+
+### Pattern 4 : Loading State
+
+```typescript
+// Toujours afficher un skeleton ou spinner pendant le chargement
+{loading ? (
+  <div className="flex items-center justify-center h-32">
+    <LoadingSpinner />
+  </div>
+) : (
+  <CompanyTable companies={companies} />
+)}
+```
+
+---
+
+## 10. Ajouter une Nouvelle Page
+
+1. Créer `resources/js/pages/MaPage.tsx`
+2. Typer les props dans `types/index.ts` si nouvelles interfaces
+3. Ajouter le contrôleur Laravel + route
+4. Ajouter le lien dans `layouts/app-sidebar-layout.tsx` (menu correspondant)
+
+```typescript
+// Template minimal d'une nouvelle page
+import AppLayout from '@/layouts/app-sidebar-layout'
+import { type Company } from '@/types'
+
+interface Props {
+  companies: Company[]
+}
+
+export default function MaPage({ companies }: Props) {
+  return (
+    <AppLayout title="Ma Page">
+      {/* contenu */}
+    </AppLayout>
+  )
+}
+```
+
+---
+
+## 11. Ajouter un Nouveau Composant
+
+- **Composant UI générique** → `components/ui/` (style Shadcn)
+- **Composant transverse** → `components/common/`
+- **Composant spécifique à une page** → `components/{nom-page}/`
+
+Convention fichier : `PascalCase.tsx`, export default nommé.
+
+---
+
+## 12. Erreurs Communes à Éviter
+
+| Erreur | Correction |
+|--------|-----------|
+| `company.opportunity_score.score` sans vérification | `company.opportunity_score?.score ?? 0` |
+| Hardcoder les couleurs de niveau | Utiliser `getLevelBadgeClass(level)` |
+| `fetch()` dans une page standard | Données via props Inertia (sauf enrichissement) |
+| Importer des types localement | Toujours importer depuis `@/types` |
+| Oublier `mounted` state pour Leaflet | La carte doit attendre l'hydratation client |
+| Classes Tailwind en conflit | Toujours utiliser `cn()` de `lib/utils` |
+| État form sans debounce sur la recherche | Toujours `useDebounce(query, 300)` |
+| Passer un array sans le gérer dans `usePaginatedFetch` | Le hook gère les arrays automatiquement |
+
+---
+
+## 13. Bibliothèques Externes — Référence
+
+| Bibliothèque | Import | Usage |
+|-------------|--------|-------|
+| recharts | `import { LineChart, BarChart, ... } from 'recharts'` | Graphiques Analytics + ModuleCessions |
+| react-leaflet | `import { MapContainer, TileLayer, CircleMarker } from 'react-leaflet'` | Carte géographique |
+| react-select | `import Select from 'react-select'` | Multi-select filtres secteurs/départements |
+| rc-slider | `import Slider from 'rc-slider'` | Slider plage de score (0-100) |
+| lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
+| clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |

@@ -19,6 +19,9 @@ class CompanyDto
         public ?string $apeLabel,
         public array $annonces = [],
         public ?BodaccDto $bodaccData = null,
+        public ?string $postalCode = null,
+        public ?string $city = null,
+        public ?string $nafCode = null,
     ) {
     }
 
@@ -35,7 +38,10 @@ class CompanyDto
             status: $insee->status,
             apeLabel: $insee->apeLabel,
             annonces: $bodacc->announcements,
-            bodaccData: $bodacc
+            bodaccData: $bodacc,
+            postalCode: $insee->postalCode,
+            city: $insee->city,
+            nafCode: $insee->nafCode,
         );
     }
 }

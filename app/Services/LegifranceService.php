@@ -113,7 +113,7 @@ class LegifranceService
     protected function extractReasonsFromBodacc(Company $company): array
     {
         $reasons = [];
-        $annonces = $company->annonces;
+        $annonces = $company->bodaccAnnouncements;
 
         if ($annonces->isEmpty()) {
             return $reasons;

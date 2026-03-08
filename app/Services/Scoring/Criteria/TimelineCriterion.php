@@ -35,8 +35,12 @@ class TimelineCriterion implements CriterionInterface
         return $this->scoreByDate($latestEvent->event_date);
     }
 
-    protected function scoreByDate($date): array
+    protected function scoreByDate(string|null $date): array
     {
+        if (empty($date)) {
+            return ['score' => 5, 'max' => 15, 'details' => 'Date de procédure non renseignée'];
+        }
+
         $eventDate = Carbon::parse($date);
         $monthsSince = $eventDate->diffInMonths(now());
 

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Company;
 use App\Services\Scoring\OpportunityScorer;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class CalculateOpportunityScoresCommand extends Command
@@ -53,13 +54,13 @@ class CalculateOpportunityScoresCommand extends Command
             $query->doesntHave('opportunityScore');
         }
 
-        // Limiter le nombre si spécifié
-        if ($limit = $this->option('limit')) {
-            $query->limit((int) $limit);
-        }
+        // Stocker la limite séparément — chunk() est incompatible avec ->limit()
+        $limit = $this->option('limit') ? (int) $this->option('limit') : null;
 
-        $companies = $query->get();
-        $total = $companies->count();
+        $total = (clone $query)->count();
+        if ($limit !== null) {
+            $total = min($total, $limit);
+        }
 
         if ($total === 0) {
             $this->warn('Aucune entreprise à traiter.');
@@ -86,39 +87,50 @@ class CalculateOpportunityScoresCommand extends Command
         $bar = $this->output->createProgressBar($total);
         $bar->setFormat('very_verbose');
 
-        foreach ($companies as $company) {
-            try {
-                // Calculer le score
-                $opportunityScore = $scorer->score($company);
+        $query->chunk(200, function ($companies) use ($scorer, &$stats, $bar, $limit) {
+            foreach ($companies as $company) {
+                // Arrêter si la limite est atteinte
+                if ($limit !== null && ($stats['processed'] + $stats['errors']) >= $limit) {
+                    return false;
+                }
 
-                // Sauvegarder en base
-                $company->opportunityScore()->updateOrCreate(
-                    ['company_id' => $company->id],
-                    [
-                        'score' => $opportunityScore->score,
-                        'level' => $opportunityScore->level,
-                        'confidence' => $opportunityScore->confidence,
-                        'criteria_details' => $opportunityScore->criteria,
-                        'recommendation' => $opportunityScore->recommendation,
-                        'calculated_at' => now(),
-                    ]
-                );
+                try {
+                    // Calculer le score
+                    $opportunityScore = $scorer->score($company);
 
-                // Statistiques par niveau
-                $stats['processed']++;
-                $stats[$opportunityScore->level]++;
-                $stats["{$opportunityScore->confidence}_confidence"]++;
+                    // Sauvegarder en base
+                    $company->opportunityScore()->updateOrCreate(
+                        ['company_id' => $company->id],
+                        [
+                            'score' => $opportunityScore->score,
+                            'level' => $opportunityScore->level,
+                            'confidence' => $opportunityScore->confidence,
+                            'criteria_details' => $opportunityScore->criteria,
+                            'recommendation' => $opportunityScore->recommendation,
+                            'calculated_at' => now(),
+                        ]
+                    );
 
-            } catch (\Exception $e) {
-                $stats['errors']++;
-                $this->error("\nErreur pour {$company->name} (ID: {$company->id}): {$e->getMessage()}");
+                    // Statistiques par niveau
+                    $stats['processed']++;
+                    $stats[$opportunityScore->level]++;
+                    $stats["{$opportunityScore->confidence}_confidence"]++;
+
+                } catch (\Exception $e) {
+                    $stats['errors']++;
+                    $this->error("\nErreur pour {$company->name} (ID: {$company->id}): {$e->getMessage()}");
+                }
+
+                $bar->advance();
             }
-
-            $bar->advance();
-        }
+        });
 
         $bar->finish();
         $this->newLine(2);
+
+        Cache::forget('dashboard.stats');
+        Cache::forget('dashboard.top_opportunities');
+        Cache::forget('analytics.index');
 
         // Affichage des statistiques
         $this->info('✅ Calcul terminé !');
@@ -146,14 +158,7 @@ class CalculateOpportunityScoresCommand extends Command
         $this->info('🏆 Top 5 opportunités :');
         $this->newLine();
 
-        $topOpportunities = Company::query()
-            ->whereHas('opportunityScore')
-            ->with('opportunityScore')
-            ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-            ->orderByDesc('opportunity_scores.score')
-            ->limit(5)
-            ->select('companies.*')
-            ->get();
+        $topOpportunities = app(\App\Repository\CompanyRepository::class)->getTopOpportunities(5);
 
         $this->table(
             ['Entreprise', 'Score', 'Niveau', 'Confiance'],

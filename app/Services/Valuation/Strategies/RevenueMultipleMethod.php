@@ -5,6 +5,8 @@ namespace App\Services\Valuation\Strategies;
 use App\Models\Company;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\MethodResult;
+use App\Services\Valuation\HealthCoefficients;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Méthode de valorisation basée sur les multiples de chiffre d'affaires
@@ -69,18 +71,6 @@ class RevenueMultipleMethod implements ValuationStrategy
         'default' => 0.6,
     ];
 
-    /**
-     * Coefficients de santé selon le statut de l'entreprise
-     */
-    protected const HEALTH_COEFFICIENTS = [
-        'liquidation' => 0.15,              // 15% de la valeur (actifs seuls)
-        'judicial_recovery' => 0.40,        // 40% (restructuration possible)
-        'collective_procedure' => 0.60,     // 60% (procédure engagée)
-        'in_difficulty' => 0.75,            // 75% (difficultés non judiciaires)
-        'healthy' => 1.0,                   // 100% (entreprise saine)
-        'unknown' => 0.50,                  // 50% par défaut si statut inconnu
-    ];
-
     public function getName(): string
     {
         return 'Multiples de chiffre d\'affaires';
@@ -89,9 +79,9 @@ class RevenueMultipleMethod implements ValuationStrategy
     public function isApplicable(Company $company): bool
     {
         // Vérifier qu'il y a des données financières
-        $latestFinancial = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->first();
+        $latestFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+            : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
 
         if (!$latestFinancial) {
             return false;
@@ -119,9 +109,9 @@ class RevenueMultipleMethod implements ValuationStrategy
     public function calculate(Company $company): MethodResult
     {
         // 1. Récupérer le chiffre d'affaires le plus récent
-        $latestFinancial = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->first();
+        $latestFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+            : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
 
         $revenue = $latestFinancial->revenue;
 
@@ -207,8 +197,7 @@ class RevenueMultipleMethod implements ValuationStrategy
      */
     protected function getHealthCoefficient(Company $company): float
     {
-        return self::HEALTH_COEFFICIENTS[$company->health_status]
-            ?? self::HEALTH_COEFFICIENTS['unknown'];
+        return HealthCoefficients::forRevenueMethod($company->health_status ?? 'unknown');
     }
 
     /**
@@ -246,10 +235,9 @@ class RevenueMultipleMethod implements ValuationStrategy
     protected function getGrowthAdjustment(Company $company): float
     {
         // Récupérer les 2 derniers exercices
-        $financials = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->limit(2)
-            ->get();
+        $financials = $company->relationLoaded('financialData')
+            ? $company->financialData->sortByDesc('fiscal_year_end')->take(2)
+            : $company->financialData()->orderBy('fiscal_year_end', 'desc')->limit(2)->get();
 
         if ($financials->count() < 2) {
             return 1.0; // Pas de données de croissance
@@ -285,7 +273,9 @@ class RevenueMultipleMethod implements ValuationStrategy
      */
     protected function getDifficultyAdjustment(Company $company): float
     {
-        $reasonsCount = $company->difficultyReasons()->count();
+        $reasonsCount = $company->relationLoaded('difficultyReasons')
+            ? $company->difficultyReasons->count()
+            : $company->difficultyReasons()->count();
 
         if ($reasonsCount === 0) {
             return 1.0;
@@ -305,9 +295,9 @@ class RevenueMultipleMethod implements ValuationStrategy
         $score = 0;
 
         // +2 si données financières récentes (< 2 ans)
-        $latestFinancial = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->first();
+        $latestFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+            : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
 
         if ($latestFinancial) {
             $yearsDiff = now()->year - date('Y', strtotime($latestFinancial->fiscal_year_end));
@@ -329,7 +319,10 @@ class RevenueMultipleMethod implements ValuationStrategy
         }
 
         // +1 si données de croissance disponibles
-        if ($company->financialData()->count() >= 2) {
+        $financialCount = $company->relationLoaded('financialData')
+            ? $company->financialData->count()
+            : $company->financialData()->count();
+        if ($financialCount >= 2) {
             $score++;
         }
 

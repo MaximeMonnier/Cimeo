@@ -7,22 +7,63 @@ import {
     User,
     Shield,
 } from 'lucide-react';
+import type { BodaccAnnouncement } from '@/types';
 
-/**
- * Composant pour afficher une annonce BODACC de manière structurée et lisible
- */
-function BodaccAnnouncementDisplay({ annonce, index }) {
-    // Parser les données si elles sont en JSON
+interface ParsedPerson {
+    type: string;
+    denomination: string;
+    role: string | null;
+    address?: string;
+    registration?: string;
+    activity?: string | null;
+    legal_form?: string | null;
+}
+
+interface AdminEntry {
+    role: string;
+    name: string;
+}
+
+interface ParsedData {
+    persons: ParsedPerson[];
+    administration: AdminEntry[];
+    type: string;
+}
+
+interface RawAddress {
+    numeroVoie?: string;
+    typeVoie?: string;
+    nomVoie?: string;
+    codePostal?: string;
+    ville?: string;
+}
+
+interface RawImmat {
+    numeroIdentification?: string;
+    codeRCS?: string;
+    nomGreffeImmat?: string;
+}
+
+interface RawPerson {
+    typePersonne?: string;
+    denomination?: string;
+    nomPrenomPP?: string;
+    qualite?: string;
+    fonction?: string;
+    adresseSiegeSocial?: RawAddress | string;
+    adresse?: RawAddress | string;
+    numeroImmatriculation?: RawImmat | string;
+    activite?: string;
+    formeJuridique?: string;
+}
+
+interface Props {
+    annonce: BodaccAnnouncement;
+    index: number;
+}
+
+function BodaccAnnouncementDisplay({ annonce }: Props) {
     const parsedData = parseAnnouncementData(annonce.content);
-
-    const formatDate = (dateString) => {
-        if (!dateString) return '-';
-        return new Date(dateString).toLocaleDateString('fr-FR', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-        });
-    };
 
     return (
         <div className="space-y-4">
@@ -182,11 +223,8 @@ function BodaccAnnouncementDisplay({ annonce, index }) {
     );
 }
 
-/**
- * Parser les données de contenu d'une annonce BODACC
- */
-function parseAnnouncementData(content) {
-    const result = {
+function parseAnnouncementData(content: string | null): ParsedData {
+    const result: ParsedData = {
         persons: [],
         administration: [],
         type: 'unknown',
@@ -197,67 +235,57 @@ function parseAnnouncementData(content) {
     }
 
     try {
-        // Essayer de parser comme JSON
         const jsonMatch = content.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
             const jsonData = JSON.parse(jsonMatch[0]);
 
-            // Extraire les personnes
             if (jsonData.personne) {
-                const persons = Array.isArray(jsonData.personne)
+                const persons: RawPerson[] = Array.isArray(jsonData.personne)
                     ? jsonData.personne
                     : [jsonData.personne];
-
-                result.persons = persons.map((person) => formatPerson(person));
+                result.persons = persons.map(formatPerson).filter((p): p is ParsedPerson => p !== null);
             } else if (jsonData.personnes) {
-                const persons = Array.isArray(jsonData.personnes)
+                const persons: RawPerson[] = Array.isArray(jsonData.personnes)
                     ? jsonData.personnes
                     : [jsonData.personnes];
-
-                result.persons = persons.map((person) => formatPerson(person));
+                result.persons = persons.map(formatPerson).filter((p): p is ParsedPerson => p !== null);
             } else if (jsonData.listepersonnes) {
-                const persons = Array.isArray(jsonData.listepersonnes)
+                const persons: RawPerson[] = Array.isArray(jsonData.listepersonnes)
                     ? jsonData.listepersonnes
                     : [jsonData.listepersonnes];
-
-                result.persons = persons.map((person) => formatPerson(person));
+                result.persons = persons.map(formatPerson).filter((p): p is ParsedPerson => p !== null);
             }
 
-            // Extraire l'administration
             if (jsonData.administration) {
                 const adminText = jsonData.administration;
                 if (typeof adminText === 'string') {
                     result.administration = parseAdministrationText(adminText);
                 } else if (Array.isArray(adminText)) {
-                    result.administration = adminText;
+                    result.administration = adminText as AdminEntry[];
                 }
             }
 
             result.type = 'json';
         }
-    } catch (error) {
+    } catch {
         // Continuer avec le texte brut si JSON invalide
     }
 
     return result;
 }
 
-/**
- * Formater une personne
- */
-function formatPerson(person) {
+function formatPerson(person: RawPerson): ParsedPerson | null {
     if (!person) return null;
 
     const type = (person.typePersonne || '').toLowerCase();
     const isPM = type === 'pm' || type === 'personne morale';
 
-    const formatted = {
+    const formatted: ParsedPerson = {
         type: isPM ? 'Personne morale' : 'Personne physique',
         denomination: person.denomination || person.nomPrenomPP || 'N/A',
         role: person.qualite || person.fonction || null,
     };
 
-    // Formater l'adresse
     const siege = person.adresseSiegeSocial || person.adresse;
     if (siege && typeof siege === 'object') {
         const parts = [
@@ -267,7 +295,6 @@ function formatPerson(person) {
             siege.codePostal,
             siege.ville,
         ].filter(Boolean);
-
         if (parts.length > 0) {
             formatted.address = parts.join(' ');
         }
@@ -275,7 +302,6 @@ function formatPerson(person) {
         formatted.address = siege;
     }
 
-    // Formater l'immatriculation
     const numImmat = person.numeroImmatriculation;
     if (numImmat && typeof numImmat === 'object') {
         const numero = numImmat.numeroIdentification || '';
@@ -294,11 +320,8 @@ function formatPerson(person) {
     return formatted;
 }
 
-/**
- * Parser le texte d'administration
- */
-function parseAdministrationText(text) {
-    const result = [];
+function parseAdministrationText(text: string): AdminEntry[] {
+    const result: AdminEntry[] = [];
     const lines = text.split('\n');
 
     for (const line of lines) {
@@ -322,40 +345,28 @@ function parseAdministrationText(text) {
     return result;
 }
 
-/**
- * Formater le nom de la catégorie
- */
-function formatCategory(category) {
-    const map = {
+function formatCategory(category: string): string {
+    const map: Record<string, string> = {
         liquidation: 'Liquidation',
         judicial_recovery: 'Redressement',
         safeguard: 'Sauvegarde',
         other: 'Autre',
     };
-
     return map[category] || category;
 }
 
-/**
- * Formater le contenu pour l'affichage (enlever le JSON et afficher le texte lisible)
- */
-function formatContentDisplay(content) {
+function formatContentDisplay(content: string): React.ReactNode {
     if (!content) return null;
 
     try {
-        // Si c'est du JSON, essayer de l'extraire et de ne garder que les infos importantes
         const jsonMatch = content.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
             const jsonData = JSON.parse(jsonMatch[0]);
-            const textParts = [];
+            const textParts: string[] = [];
 
-            // Extraire le texte avant le JSON
             const textBefore = content.substring(0, content.indexOf(jsonMatch[0])).trim();
-            if (textBefore) {
-                textParts.push(textBefore);
-            }
+            if (textBefore) textParts.push(textBefore);
 
-            // Extraire les informations importantes du JSON de manière lisible
             if (jsonData.jugement) {
                 const jugement = jsonData.jugement;
                 if (jugement.famille) textParts.push(`Type: ${jugement.famille}`);
@@ -368,11 +379,8 @@ function formatContentDisplay(content) {
             if (jsonData.nature) textParts.push(`Nature: ${jsonData.nature}`);
             if (jsonData.date) textParts.push(`Date: ${jsonData.date}`);
 
-            // Extraire le texte après le JSON
             const textAfter = content.substring(content.indexOf(jsonMatch[0]) + jsonMatch[0].length).trim();
-            if (textAfter) {
-                textParts.push(textAfter);
-            }
+            if (textAfter) textParts.push(textAfter);
 
             return textParts.length > 0 ? (
                 <div className="space-y-2">
@@ -383,10 +391,8 @@ function formatContentDisplay(content) {
             ) : content;
         }
 
-        // Pas de JSON, afficher le texte normalement
         return <p className="whitespace-pre-line">{content}</p>;
-    } catch (error) {
-        // En cas d'erreur, afficher le texte brut sans le JSON
+    } catch {
         const textWithoutJson = content.replace(/\{[\s\S]*\}/, '').trim();
         return <p className="whitespace-pre-line">{textWithoutJson || content}</p>;
     }

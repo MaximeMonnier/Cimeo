@@ -1,0 +1,319 @@
+# CLAUDE.md — Dossier `app/` : Guide Développeur
+
+> Ce fichier documente l'architecture du dossier `app/` de la plateforme M&A.
+> Il complète le `CLAUDE.md` racine en se concentrant sur les conventions et patterns internes.
+
+---
+
+## 1. Structure du Dossier
+
+```
+app/
+├── Console/Commands/           # Commandes Artisan CLI
+├── DTO/                        # Data Transfer Objects (transport entre services)
+├── Exceptions/                 # Exceptions métier personnalisées
+├── Http/
+│   ├── Controllers/            # Entrée HTTP — délègue aux Services
+│   ├── Integrations/           # Connecteurs Saloon (un par API externe)
+│   ├── Middleware/             # Inertia + apparence
+│   └── Requests/               # Validation des formulaires/filtres
+├── Jobs/                       # Jobs asynchrones (Queue)
+├── Models/                     # Modèles Eloquent (19 modèles)
+├── Providers/                  # Service Providers Laravel
+├── Repository/                 # Requêtes BDD complexes (CompanyRepository)
+├── Services/                   # Logique métier pure
+│   ├── Bodacc/                 # Scan BODACC + extraction SIREN
+│   ├── Company/                # Synchronisation, qualification, agrégation
+│   ├── Enrichment/             # Enrichissement depuis APIs externes
+│   ├── Scoring/                # Moteur de score M&A (5 critères)
+│   └── Valuation/              # Moteur de valorisation (3 méthodes)
+└── Actions/                    # Actions Fortify (auth)
+```
+
+---
+
+## 2. Flux de Données (Pipeline Complet)
+
+```
+CLI / Cron
+    ↓
+Console\Command          ← Point d'entrée, orchestre, affiche progression
+    ↓
+Service (métier)         ← Logique pure, sans dépendance HTTP
+    ↓
+Connector (Saloon)       ← Appel API externe avec rate limit
+    ↓
+DTO                      ← Normalisation de la réponse (typage fort)
+    ↓
+Repository               ← Persistance (updateOrCreate sur siren)
+    ↓
+Model (Eloquent)         ← Accès BDD
+```
+
+**Règle absolue :** La logique métier ne touche jamais les Controllers. Les Controllers ne font que recevoir, déléguer à un Service/Repository, et retourner une réponse Inertia.
+
+---
+
+## 3. Modèles — Relations & Conventions
+
+### Hub Central : `Company`
+
+```php
+// Toutes les relations partent de Company
+opportunityScore()    → HasOne OpportunityScore     // score 0-100 (relation, PAS colonne!)
+valuation()           → HasOne CompanyValuation      // fourchette prix
+financialData()       → HasMany FinancialData        // données Pappers
+officers()            → HasMany CompanyOfficer       // dirigeants
+bodaccAnnouncements() → HasMany BodaccAnnouncement   // annonces brutes
+difficultyReasons()   → HasMany DifficultyReason     // raisons difficulté (Legifrance)
+procedureTimeline()   → HasMany ProcedureTimeline    // timeline BOAMP
+documents()           → HasMany CompanyDocument
+enrichmentLogs()      → HasMany EnrichmentLog
+favorites()           → HasMany Favorite
+```
+
+**Pièges fréquents :**
+- `opportunity_score` est une **relation HasOne**, jamais une colonne. Toujours : `$company->opportunityScore->score`
+- Utiliser `with(['opportunityScore', 'valuation'])` pour éviter les N+1
+- `updateOrCreate(['siren' => $siren], [...])` — le SIREN est la clé d'unicité
+
+### Champs Clés de `Company`
+
+| Champ | Type | Description |
+|-------|------|-------------|
+| `siren` | string(9) | Clé unique — identifiant légal |
+| `health_status` | enum | `liquidation / judicial_recovery / collective_procedure / in_difficulty / healthy / unknown` |
+| `is_target` | boolean | `true` si procédure collective détectée → eligible au scoring |
+| `procedure_date` | date | Date de la procédure (fraîcheur pour score) |
+| `effectifs` | integer | Nombre d'employés (source : Annuaire Entreprises) |
+| `naf_code` | string | Code NAF (secteur activité) |
+
+---
+
+## 4. Services — Responsabilités & Interfaces
+
+### 4.1 Pipeline BODACC → Company
+
+```
+BodaccScanner          Parcourt BODACC par pagination (200ms/appel), extrait SIRENs
+    ↓
+CompanyAggregator      Appelle INSEE + BODACC, fusionne dans CompanyDto
+    ↓
+CompanySynchronizer    Orchestre : fetch → aggregate → upsert
+    ↓
+CompanyRepository      upsertFromDto() → persistance + qualification
+    ↓
+CompanyQualifier       Analyse annonces → attribue health_status + is_target
+```
+
+### 4.2 Moteur de Score (`Services/Scoring/`)
+
+`OpportunityScorer` agrège 5 critères (tous implémentent `CriterionInterface::evaluate()`):
+
+| Critère | Fichier | Points | Logique principale |
+|---------|---------|--------|--------------------|
+| Secteur NAF | `SectorCriterion.php` | 30 | Tech (62-63) = 28-30pts, Commerce = 18-20pts |
+| Santé | `HealthCriterion.php` | 25 | Redressement = 25, Liquidation = 12 |
+| Taille effectifs | `SizeCriterion.php` | 20 | Sweet spot 10-20 employés = 20pts |
+| Fraîcheur | `TimelineCriterion.php` | 15 | < 3 mois = 15pts, > 3 ans = 4pts |
+| Difficultés | `DifficultyCriterion.php` | 10 | 0 raison = 10pts, pénalité insolvabilité/fraude |
+
+**Pour ajouter un critère :** implémenter `CriterionInterface`, l'injecter dans `OpportunityScorer`.
+
+### 4.3 Moteur de Valorisation (`Services/Valuation/`)
+
+`ValuationCalculator` applique jusqu'à 3 méthodes (toutes implémentent `ValuationStrategy`):
+
+| Méthode | Fichier | Condition | Coefficient santé |
+|---------|---------|-----------|------------------|
+| Multiples effectifs | `EmployeeMultipleMethod.php` | Toujours (si effectifs > 0) | Liquidation: 0.20 / Redressement: 0.50 |
+| Multiples CA | `RevenueMultipleMethod.php` | Si `FinancialData` dispo (Pappers) | idem |
+| Patrimoniale | `PatrimonialMethod.php` | Si bilan complet (Pappers) | Liquidation: 0.30 / Saine: 1.0 |
+
+Résultat = moyenne pondérée → `ValuationResult` (min/médiane/max + confiance).
+
+Guards de sécurité : `MAX_VALUATION = 500M€`, `MAX_EMPLOYEES = 10 000`.
+
+### 4.4 Services d'Enrichissement (`Services/Enrichment/`)
+
+| Service | Source API | Coût | Données |
+|---------|-----------|------|---------|
+| `AnnuaireEntreprisesService` | Annuaire Entreprises | Gratuit | Adresse, effectifs, NAF |
+| `LegifranceService` | Legifrance | Gratuit | Raisons difficulté (texte) |
+| `BoampService` | BOAMP | Gratuit | Timeline procédure (dates) |
+| `PappersService` | Pappers | 0.10€/appel | Financiers + dirigeants |
+| `InpiEnrichmentService` | INPI | Gratuit | Brevets, marques |
+
+---
+
+## 5. DTOs — Convention de Nommage & Usage
+
+```php
+CompanyDto               // Agrège InseeDto + BodaccDto
+InseeDto                 // Réponse normalisée INSEE/SIRENE
+BodaccDto                // Réponse normalisée BODACC (collection d'annonces)
+BodaccAnnouncementDto    // Une seule annonce BODACC
+OpportunityScoreDto      // Résultat scoring (score, level, confidence, criteria)
+ValuationResult          // Résultat valorisation (min, median, max, methods)
+MethodResult             // Résultat d'une seule méthode de valorisation
+```
+
+**Règle :** Ne jamais passer de tableaux bruts (`array`) entre Services. Toujours utiliser un DTO.
+
+---
+
+## 6. Connecteurs Saloon (`Http/Integrations/`)
+
+Un connecteur par source externe. Chaque connecteur contient :
+- `{Source}Connector.php` — URL de base, headers, auth
+- `Requests/{Verb}{Resource}.php` — Un fichier par endpoint
+
+| Connecteur | Requests | Rate Limit |
+|-----------|----------|-----------|
+| `InseeConnector` | `GetInseeSirene` | 500ms + pause 60s si 429 |
+| `BodaccConnector` | `GetBodaccAnnouncements`, `GetBodaccScanPage` | 200ms |
+| `AnnuaireEntreprisesConnector` | `GetCompanyRequest` | 300ms |
+| `PappersConnector` | `GetCompanyRequest` | 1s |
+
+Les rate limits sont gérés dans les Services (pas dans les Connectors).
+
+---
+
+## 7. Controllers — Conventions
+
+```php
+// CORRECT : Controller délègue
+public function index(CompanyRepository $repo, Request $request): Response
+{
+    $data = $repo->getTopOpportunities(10);
+    return Inertia::render('Opportunites', ['companies' => $data]);
+}
+
+// INCORRECT : logique dans le Controller
+public function index(Request $request): Response
+{
+    $data = Company::where('is_target', true)->where('health_status', 'liquidation')...
+    // ← déplacer dans le Repository
+}
+```
+
+**Route → Controller → Service/Repository → View (Inertia)**
+
+Les données pour les pages Inertia arrivent **uniquement via les props** (pas d'API fetch côté client, sauf `/api/companies/{id}/enrichment`).
+
+---
+
+## 8. Commands Artisan — Pattern Standard
+
+```php
+// Structure standard d'une Command
+public function handle(Service $service): int
+{
+    $this->info('Démarrage...');
+    $bar = $this->output->createProgressBar($total);
+
+    foreach ($items->chunk(200) as $chunk) {
+        // reconnect BDD si longue durée
+        DB::reconnect();
+
+        foreach ($chunk as $item) {
+            try {
+                $service->process($item);
+                $bar->advance();
+            } catch (Exception $e) {
+                $this->error("Erreur sur {$item->siren}: {$e->getMessage()}");
+            }
+        }
+    }
+
+    $bar->finish();
+    $this->info('Terminé.');
+    return Command::SUCCESS;
+}
+```
+
+Toutes les commandes batch utilisent `chunk(200)` + reconnexion BDD + gestion d'erreur par item.
+
+---
+
+## 9. Repository — CompanyRepository
+
+Méthodes principales :
+
+```php
+upsertFromDto(CompanyDto $dto): Company              // Créer/MàJ + qualifier
+getTopOpportunities(int $limit = 10): Collection     // Top N par score (eager loaded)
+getDistinctSectors(bool $onlyScoredCompanies): array // Codes NAF uniques
+getDistinctDepartments(bool $scored): array          // Préfixes codes postaux
+```
+
+Toute requête complexe (multi-join, sous-requête, tri par relation) doit être dans le Repository, pas dans les Controllers.
+
+---
+
+## 10. Cache
+
+```php
+// Durée : 1h (3600s) pour analytics et dashboard
+Cache::remember('dashboard.stats', 3600, fn() => [...]);
+Cache::remember('analytics.index', 3600, fn() => [...]);
+
+// Invalider manuellement après scoring/valorisation
+Cache::forget('dashboard.stats');
+Cache::forget('analytics.index');
+```
+
+Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`.
+
+---
+
+## 11. Jobs Asynchrones
+
+| Job | Déclencheur | Usage |
+|-----|-------------|-------|
+| `SyncCompanyJob` | CompanyController | Sync SIRENE d'une entreprise |
+| `ScanBodaccProceduresJob` | Cron | Scan BODACC async |
+| `ProcessCsvImportJob` | CsvImportController | Import CSV bulk |
+
+Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
+
+---
+
+## 12. Ajouter une Nouvelle Feature — Checklist
+
+### Nouveau service d'enrichissement
+1. Créer `app/Http/Integrations/{Source}Connector.php` + Requests
+2. Créer `app/Services/Enrichment/{Source}Service.php`
+3. Créer `app/Console/Commands/Enrich{Source}Command.php`
+4. Ajouter la relation sur `Company` si nouveau modèle
+5. Logguer dans `EnrichmentLog` après chaque enrichissement
+
+### Nouveau critère de scoring
+1. Créer `app/Services/Scoring/Criteria/{Name}Criterion.php` implements `CriterionInterface`
+2. Implémenter `evaluate(Company $company): CriterionResult`
+3. Injecter dans `OpportunityScorer` + ajuster la pondération (total = 100)
+
+### Nouvelle méthode de valorisation
+1. Créer `app/Services/Valuation/Methods/{Name}Method.php` implements `ValuationStrategy`
+2. Implémenter `calculate(Company $company): ?MethodResult`
+3. Injecter dans `ValuationCalculator`
+
+### Nouveau contrôleur / page
+1. Créer Controller dans `app/Http/Controllers/`
+2. Route dans `routes/web.php` ou fichier dédié sous `routes/`
+3. Page React dans `resources/js/pages/`
+4. Props passées via `Inertia::render('PageName', ['data' => $data])`
+
+---
+
+## 13. Erreurs Communes à Éviter
+
+| Erreur | Correction |
+|--------|-----------|
+| `$company->opportunity_score` (colonne) | `$company->opportunityScore->score` (relation) |
+| Logique dans Controller | Déplacer dans Service ou Repository |
+| `array` brut entre services | Créer un DTO |
+| Appel API sans rate limit | Gérer dans le Service (`usleep(500000)`) |
+| Requête sans eager loading | `Company::with(['opportunityScore', 'valuation'])` |
+| `Company::all()` | Toujours paginer ou limiter |
+| SELECT sans filtre `is_target` sur Opportunités | `->where('is_target', true)` |

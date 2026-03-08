@@ -3,15 +3,21 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncCompanyJob;
+use App\Models\Company;
+use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
-use App\Jobs\SyncCompanyJob;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class CompanyController extends Controller
 {
+    public function __construct(
+        protected CompanyRepository $repository
+    ) {
+    }
+
     public function index(Request $request)
     {
         $search = $request->query('search');
@@ -19,7 +25,7 @@ class CompanyController extends Controller
         $isTarget = $request->query('is_target');
         $hasAnnouncements = $request->query('has_announcements');
 
-        $query = \App\Models\Company::with('annonces');
+        $query = Company::with('bodaccAnnouncements');
 
         // Appliquer la recherche si présente
         if ($search) {
@@ -46,9 +52,9 @@ class CompanyController extends Controller
         // Filtrer par présence d'annonces
         if ($hasAnnouncements !== null && $hasAnnouncements !== '') {
             if ($hasAnnouncements === 'true' || $hasAnnouncements === '1') {
-                $query->has('annonces');
+                $query->has('bodaccAnnouncements');
             } else {
-                $query->doesntHave('annonces');
+                $query->doesntHave('bodaccAnnouncements');
             }
         }
 
@@ -60,30 +66,8 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        // Récupérer les secteurs distincts pour le filtre
-        $sectors = \App\Models\Company::query()
-            ->whereNotNull('naf_code')
-            ->select('naf_code', 'ape_label')
-            ->distinct()
-            ->orderBy('naf_code')
-            ->get()
-            ->map(fn($c) => [
-                'value' => substr($c->naf_code, 0, 2),
-                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label ? substr($c->ape_label, 0, 40) : 'Secteur inconnu'),
-            ])
-            ->unique('value')
-            ->values();
-
-        // Récupérer les départements distincts pour le filtre
-        $departments = \App\Models\Company::query()
-            ->whereNotNull('postal_code')
-            ->select(DB::raw('SUBSTRING(postal_code, 1, 2) as dept'))
-            ->distinct()
-            ->orderBy('dept')
-            ->get()
-            ->pluck('dept')
-            ->filter()
-            ->values();
+        $sectors = $this->repository->getDistinctSectors(false);
+        $departments = $this->repository->getDistinctDepartments(false);
 
         return Inertia::render('Entreprises', [
             'sectors' => $sectors,
@@ -92,8 +76,8 @@ class CompanyController extends Controller
     }
     public function show(string $siren)
     {
-        $company = \App\Models\Company::where('siren', $siren)
-            ->with(['annonces', 'opportunityScore'])
+        $company = Company::where('siren', $siren)
+            ->with(['bodaccAnnouncements', 'opportunityScore'])
             ->firstOrFail();
 
         return Inertia::render('EntrepriseDetails', [
@@ -137,7 +121,7 @@ class CompanyController extends Controller
             $company = $synchronizer->sync($siren);
 
             // Charger les annonces liées
-            $company->load('annonces');
+            $company->load('bodaccAnnouncements');
 
             return response()->json([
                 'success' => true,
@@ -157,87 +141,4 @@ class CompanyController extends Controller
         }
     }
 
-    public function stats()
-    {
-        $total = \App\Models\Company::count();
-        $targets = \App\Models\Company::where('is_target', true)->count();
-
-        $byStatus = \App\Models\Company::selectRaw('health_status, COUNT(*) as count')
-            ->groupBy('health_status')
-            ->pluck('count', 'health_status');
-
-        // Stats pour le nouveau Dashboard
-        $totalScored = \App\Models\Company::whereHas('opportunityScore')->count();
-        $totalValuations = \App\Models\Company::whereHas('valuation')->count();
-
-        // Score moyen et comptage par niveau
-        $scoreStats = \App\Models\OpportunityScore::selectRaw('
-            AVG(score) as avg_score,
-            SUM(CASE WHEN level = "excellent" THEN 1 ELSE 0 END) as excellent_count,
-            SUM(CASE WHEN level = "good" THEN 1 ELSE 0 END) as good_count
-        ')->first();
-
-        // Liquidations
-        $liquidations = \App\Models\Company::where('health_status', 'liquidation')->count();
-
-        // Recent scans basés sur last_synced_at
-        $recentScans = \App\Models\Company::selectRaw('
-            DATE(last_synced_at) as created_at,
-            COUNT(*) as companies_synchronized,
-            COUNT(*) as total_siren_detected
-        ')
-        ->whereNotNull('last_synced_at')
-        ->groupBy(\DB::raw('DATE(last_synced_at)'))
-        ->orderBy('created_at', 'desc')
-        ->take(5)
-        ->get()
-        ->map(function($scan, $index) {
-            return [
-                'id' => $index + 1,
-                'created_at' => $scan->created_at,
-                'total_siren_detected' => $scan->total_siren_detected,
-                'companies_synchronized' => $scan->companies_synchronized,
-            ];
-        });
-
-        // Optimisation : utiliser withCount au lieu de with pour éviter de charger toutes les annonces
-        $recentlyScanned = \App\Models\Company::whereNotNull('last_synced_at')
-            ->orderBy('last_synced_at', 'desc')
-            ->take(5)
-            ->withCount('annonces') // Juste le nombre d'annonces, pas toutes les données
-            ->get();
-
-        $totalAnnouncements = \App\Models\BodaccAnnouncement::count();
-        $collectiveProcedures = \App\Models\BodaccAnnouncement::where('is_collective_procedure', true)->count();
-
-        return response()->json([
-            // Données Dashboard
-            'total_companies' => $total,
-            'total_targets' => $targets,
-            'total_scored' => $totalScored,
-            'total_valuations' => $totalValuations,
-            'avg_score' => $scoreStats->avg_score ?? 0,
-            'excellent_count' => $scoreStats->excellent_count ?? 0,
-            'good_count' => $scoreStats->good_count ?? 0,
-            'liquidations' => $liquidations,
-            'recent_scans' => $recentScans,
-
-            // Anciennes données (pour compatibilité)
-            'total' => $total,
-            'targets' => $targets,
-            'by_status' => [
-                'healthy' => $byStatus['healthy'] ?? 0,
-                'liquidation' => $byStatus['liquidation'] ?? 0,
-                'judicial_recovery' => $byStatus['judicial_recovery'] ?? 0,
-                'collective_procedure' => $byStatus['collective_procedure'] ?? 0,
-                'in_difficulty' => $byStatus['in_difficulty'] ?? 0,
-                'unknown' => $byStatus['unknown'] ?? 0,
-            ],
-            'recent_scans_legacy' => $recentlyScanned,
-            'announcements' => [
-                'total' => $totalAnnouncements,
-                'collective_procedures' => $collectiveProcedures,
-            ],
-        ]);
-    }
 }

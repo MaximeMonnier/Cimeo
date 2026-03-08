@@ -5,6 +5,8 @@ namespace App\Services\Valuation\Strategies;
 use App\Models\Company;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\MethodResult;
+use App\Services\Valuation\HealthCoefficients;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Méthode de valorisation basée sur les effectifs
@@ -69,18 +71,6 @@ class EmployeeMultipleMethod implements ValuationStrategy
         'default' => 60000,
     ];
 
-    /**
-     * Coefficients de santé selon le statut de l'entreprise
-     */
-    protected const HEALTH_COEFFICIENTS = [
-        'liquidation' => 0.20,              // 20% de la valeur (actifs seuls)
-        'judicial_recovery' => 0.50,        // 50% (restructuration possible)
-        'collective_procedure' => 0.65,     // 65% (procédure engagée)
-        'in_difficulty' => 0.75,            // 75% (difficultés non judiciaires)
-        'healthy' => 1.0,                   // 100% (entreprise saine)
-        'unknown' => 0.50,                  // 50% par défaut si statut inconnu
-    ];
-
     public function getName(): string
     {
         return 'Multiples d\'effectifs';
@@ -95,7 +85,7 @@ class EmployeeMultipleMethod implements ValuationStrategy
 
         // Rejeter les effectifs aberrants (probablement erreurs de données)
         if ($company->effectifs > self::MAX_EMPLOYEES) {
-            \Log::warning("Effectifs aberrants détectés", [
+            Log::warning("Effectifs aberrants détectés", [
                 'company_id' => $company->id,
                 'company_name' => $company->name,
                 'effectifs' => $company->effectifs,
@@ -130,7 +120,7 @@ class EmployeeMultipleMethod implements ValuationStrategy
 
         // 6b. Plafonner la valorisation pour sécurité
         if ($finalValue > self::MAX_VALUATION) {
-            \Log::info("Valorisation plafonnée", [
+            Log::info("Valorisation plafonnée", [
                 'company_id' => $company->id,
                 'company_name' => $company->name,
                 'valuation_calculated' => $finalValue,
@@ -186,8 +176,7 @@ class EmployeeMultipleMethod implements ValuationStrategy
      */
     protected function getHealthCoefficient(Company $company): float
     {
-        return self::HEALTH_COEFFICIENTS[$company->health_status]
-            ?? self::HEALTH_COEFFICIENTS['unknown'];
+        return HealthCoefficients::forEmployeeMethod($company->health_status ?? 'unknown');
     }
 
     /**
@@ -195,7 +184,9 @@ class EmployeeMultipleMethod implements ValuationStrategy
      */
     protected function getDifficultyAdjustment(Company $company): float
     {
-        $reasonsCount = $company->difficultyReasons()->count();
+        $reasonsCount = $company->relationLoaded('difficultyReasons')
+            ? $company->difficultyReasons->count()
+            : $company->difficultyReasons()->count();
 
         if ($reasonsCount === 0) {
             return 1.0;
@@ -212,9 +203,9 @@ class EmployeeMultipleMethod implements ValuationStrategy
      */
     protected function getFinancialAdjustment(Company $company): float
     {
-        $latestFinancial = $company->financialData()
-            ->orderBy('fiscal_year_end', 'desc')
-            ->first();
+        $latestFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+            : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
 
         if (!$latestFinancial) {
             return 1.0; // Pas de données financières, pas d'ajustement
@@ -272,12 +263,18 @@ class EmployeeMultipleMethod implements ValuationStrategy
         }
 
         // +1 si données financières disponibles
-        if ($company->financialData()->exists()) {
+        $hasFinancialData = $company->relationLoaded('financialData')
+            ? $company->financialData->isNotEmpty()
+            : $company->financialData()->exists();
+        if ($hasFinancialData) {
             $score++;
         }
 
         // +1 si raisons de difficulté identifiées
-        if ($company->difficultyReasons()->exists()) {
+        $hasDifficultyReasons = $company->relationLoaded('difficultyReasons')
+            ? $company->difficultyReasons->isNotEmpty()
+            : $company->difficultyReasons()->exists();
+        if ($hasDifficultyReasons) {
             $score++;
         }
 

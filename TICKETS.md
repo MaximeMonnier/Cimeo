@@ -1,416 +1,255 @@
-# TICKETS — Plan d'amélioration de la codebase M&A
+# TICKETS — Audit Codebase M&A Platform
 
-> Généré après analyse complète du projet (mars 2026).
-> Chaque ticket contient un prompt prêt à l'emploi pour une IA (Claude Code, Cursor, etc.).
-> Ordre de priorité : 🔴 Critique → 🟠 Important → 🟡 Moyen → 🟢 Mineur
-
----
-
-## Sommaire
-
-| # | Ticket | Priorité | Fichier(s) |
-|---|--------|----------|------------|
-| T-01 | AnalyticsController : remplacer les groupBy PHP par du SQL + ajouter le cache 1h | 🔴 | `AnalyticsController.php` |
-| T-02 | CalculateOpportunityScoresCommand : remplacer `->get()` par `chunk()` | 🔴 | `CalculateOpportunityScoresCommand.php` |
-| T-03 | OpportunityScorer : éliminer les N+1 dans `calculateConfidence()` | 🔴 | `OpportunityScorer.php` |
-| T-04 | Dashboard.tsx : migrer les fetch() vers des props Inertia | 🟠 | `Dashboard.tsx`, `CompanyController.php` |
-| T-05 | OpportunitiesController : extraire `applyFilters()` pour éviter la duplication | 🟠 | `OpportunitiesController.php` |
-| T-06 | Ajouter les index BDD manquants sur les colonnes filtrées | 🟡 | migrations |
-| T-07 | Company model : fusionner `annonces()` et `bodaccAnnouncements()` | 🟡 | `Company.php`, tous les fichiers consommateurs |
-| T-08 | Auditer et supprimer les modèles/colonnes morts (`ValuationInput`, `employees_count`) | 🟡 | `Company.php`, migrations |
-| T-09 | CompanyController : remplacer les FQCN par des imports | 🟢 | `CompanyController.php` |
-| T-10 | CompanyQualifier : rendre la logique de priorité explicite et robuste | 🟢 | `CompanyQualifier.php` |
+> Tickets générés suite à l'audit complet du 07/03/2026.
+> Chaque ticket contient un prompt prêt à l'emploi pour un agent IA.
 
 ---
 
-## T-01 — AnalyticsController : SQL GROUP BY + cache 1h
+## Légende
 
-**Priorité :** 🔴 Critique
-**Fichiers :** `app/Http/Controllers/AnalyticsController.php`
+- Criticité : CRITIQUE | MAJEUR | MOYEN | AMELIORATION
+- Statut : `[ ]` À faire | `[x]` Terminé
 
-**Problème :**
-Les blocs `$topSectors`, `$topRegions` et `$geographicData` chargent TOUTES les entreprises en mémoire (4 500+ objets avec leur relation `opportunityScore`), puis font les groupements en PHP. Le cache annoncé dans CLAUDE.md n'est pas implémenté.
+## MAJEUR — T21 — Supprimer la table `data_coverage_stats` (zombie)
 
-**Impact :** La page `/analytics` est probablement la plus lente de l'application (~300-800ms de temps DB, fort usage RAM).
+**Fichier :** `database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php`
+**Problème :** La table `data_coverage_stats` a été créée en décembre mais n'est jamais alimentée ni lue.
+Aucun controller, aucun service, aucune commande ne fait référence au modèle `DataCoverageStat` en dehors
+de sa propre définition. C'est du dead weight en BDD.
 
-**Prompt IA :**
+**Prompt agent :**
+
 ```
-Contexte : fichier `app/Http/Controllers/AnalyticsController.php` dans un projet Laravel 12.
+La table `data_coverage_stats` et son modèle associé sont des zombies : créés mais jamais utilisés.
 
-Problème 1 — Performance :
-Les variables `$topSectors` (ligne ~70), `$topRegions` (ligne ~85) et `$geographicData` (ligne ~101)
-chargent toutes les entreprises via `->get()` puis font le groupement en PHP avec `groupBy()`.
-Remplace chacune par une requête SQL native utilisant `DB::table()` avec `GROUP BY`, `COUNT(*)` et `AVG()`
-pour ne ramener que les données agrégées nécessaires, sans charger les objets Eloquent.
+1. Vérifie avec grep dans tout app/ et resources/ qu'aucun fichier (controller, service, vue, commande)
+   n'importe ou n'utilise DataCoverageStat ou 'data_coverage_stats'.
+   Si des usages sont trouvés, liste-les et ne supprime rien avant d'avoir analysé l'impact.
 
-Problème 2 — Cache manquant :
-Enveloppe tout le contenu de la méthode `index()` dans un `Cache::remember('analytics.index', 3600, function() { ... })`
-afin de mettre en cache le résultat 1 heure.
-Ajoute un import `use Illuminate\Support\Facades\Cache;` en haut du fichier.
+2. Si aucun usage n'est trouvé :
+   a. Crée le fichier database/migrations/YYYY_MM_DD_HHMMSS_drop_data_coverage_stats_table.php
+      (remplace YYYY_MM_DD_HHMMSS par la date et heure actuelles) avec :
+      - up() : Schema::dropIfExists('data_coverage_stats');
+      - down() : recrée la table avec les colonnes d'origine (copie depuis la migration de création)
 
-Contraintes :
-- Ne pas toucher au reste de la méthode (scoreRanges, scoreDistribution, timelineData, topOpportunities)
-- Conserver exactement les mêmes clés dans le tableau retourné à Inertia
-- Utiliser uniquement la facade DB pour les trois requêtes optimisées
+   b. Supprime le fichier app/Models/DataCoverageStat.php
+
+3. Exécute php artisan migrate pour appliquer la suppression.
+4. Vérifie qu'aucune erreur ne subsiste.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-02 — CalculateOpportunityScoresCommand : chunk() au lieu de get()
+## MAJEUR — T22 — Supprimer la table `company_documents` (non implémentée)
 
-**Priorité :** 🔴 Critique
-**Fichiers :** `app/Console/Commands/CalculateOpportunityScoresCommand.php`
+**Fichier :** `database/migrations/2025_12_07_120004_create_company_documents_table.php`
+**Problème :** La table `company_documents` est créée et la relation `Company::documents()` existe, mais
+aucun `CompanyDocument::create()` n'existe dans le code. `LegifranceService` et `BoampService` importent
+le modèle sans jamais l'utiliser. La table est vide en production. Elle était prévue pour stocker des URLs
+de jugements mais n'a jamais été implémentée.
 
-**Problème :**
-La commande `scoring:calculate` charge toutes les entreprises cibles en mémoire d'un coup avec `->get()` (ligne ~61). Avec 5 000 entreprises et leurs relations (`difficultyReasons`, `procedureTimeline`, `financialData`), cela peut saturer la RAM du container PHP.
+**Prompt agent :**
 
-**Prompt IA :**
 ```
-Contexte : fichier `app/Console/Commands/CalculateOpportunityScoresCommand.php` dans un projet Laravel 12.
+La table `company_documents` est définie mais jamais alimentée.
 
-Problème :
-La ligne `$companies = $query->get();` charge toutes les entreprises en mémoire.
-La boucle `foreach ($companies as $company)` qui suit traite chaque entreprise.
+1. Vérifie avec grep dans tout app/ qu'aucun CompanyDocument::create(), ->documents()->create(), ou
+   insert dans 'company_documents' n'existe.
+   Vérifie également que CompanyEnrichmentController::show() retourne toujours un tableau vide pour
+   la clé 'documents'.
 
-Modifications à faire :
-1. Supprimer `$companies = $query->get();` et `$total = $companies->count();`
-2. Avant le chunk, faire un `$total = (clone $query)->count();` pour connaître le nombre total
-   à afficher dans la barre de progression.
-3. Remplacer la boucle foreach par `$query->chunk(200, function($companies) use ($scorer, &$stats, $bar) { foreach ($companies as $company) { ... } });`
-4. La variable `$stats` doit être passée par référence (&$stats) dans le closure du chunk.
-5. La barre de progression `$bar->advance()` doit rester dans la boucle interne.
+2. Si aucune insertion n'est trouvée :
+   a. Dans app/Models/Company.php, supprime la méthode documents() et l'import use App\Models\CompanyDocument;
 
-Contraintes :
-- Conserver exactement le même affichage (table de stats, top 5 à la fin)
-- Conserver les options --limit, --force, --min-id
-- Ne pas modifier la logique de scoring, seulement le mécanisme d'itération
+   b. Dans app/Services/LegifranceService.php, supprime l'import use App\Models\CompanyDocument;
+      (et tout code qui le référence, s'il y en a).
+
+   c. Dans app/Services/BoampService.php, idem.
+
+   d. Dans app/Http/Controllers/Company/CompanyEnrichmentController.php, supprime la ligne qui
+      construit 'documents' => $company->documents()->...
+
+   e. Supprime app/Models/CompanyDocument.php
+
+   f. Crée une migration drop_company_documents_table avec :
+      - up() : Schema::dropIfExists('company_documents');
+      - down() : recrée la table (copie les colonnes depuis la migration d'origine)
+
+3. Exécute php artisan migrate.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-03 — OpportunityScorer : éliminer les N+1 dans calculateConfidence()
+## MOYEN — T23 — Vérifier et purger `companies.activity` et `companies.status`
 
-**Priorité :** 🔴 Critique
-**Fichiers :** `app/Services/Scoring/OpportunityScorer.php`, `app/Console/Commands/CalculateOpportunityScoresCommand.php`
+**Fichier :** `database/migrations/2025_11_30_164001_companies.php` (migration originale)
+**Problème :** Les colonnes `activity` (string) et `status` (string nullable) de la table `companies`
+datent de la migration initiale. `health_status` (enum précis) a remplacé `status` pour la logique M&A,
+et `ape_label` + `naf_code` couvrent déjà `activity`. Ces colonnes pourraient être des orphelines.
 
-**Problème :**
-Dans `calculateConfidence()`, les appels `$company->procedureTimeline()->count()` et `$company->difficultyReasons()->count()` lancent une requête SQL **par entreprise**. En scoring batch sur 5 000 entreprises = 10 000 requêtes supplémentaires.
+**Prompt agent :**
 
-**Prompt IA :**
 ```
-Contexte : fichier `app/Services/Scoring/OpportunityScorer.php` dans un projet Laravel 12.
+Deux colonnes de la table `companies` sont potentiellement inutiles : `activity` et `status`.
 
-Problème :
-Dans la méthode `calculateConfidence()`, ces deux lignes font une query SQL par appel :
-  if ($company->procedureTimeline()->count() > 0) $dataPoints++;
-  if ($company->difficultyReasons()->count() > 0) $dataPoints++;
+1. Analyse l'usage de `activity` :
+   - grep -r "->activity" app/ resources/ --include="*.php" --include="*.tsx" --include="*.jsx"
+   - grep -r "'activity'" app/ resources/ --include="*.php" --include="*.tsx" --include="*.jsx"
+   - Vérifie si elle est dans le $fillable de Company.php
+   - Vérifie si elle est alimentée dans CompanyRepository, AnnuaireEntreprisesService, BodaccScanService
 
-Correction :
-Remplace ces deux lignes par des vérifications sur les relations déjà chargées en mémoire :
-  if ($company->relationLoaded('procedureTimeline') && $company->procedureTimeline->isNotEmpty()) $dataPoints++;
-  if ($company->relationLoaded('difficultyReasons') && $company->difficultyReasons->isNotEmpty()) $dataPoints++;
+2. Analyse l'usage de `status` :
+   - Même commandes grep pour 'status' (attention aux faux positifs : 'health_status', 'status_code' etc.)
+   - Distingue les usages de companies.status des autres statuts (HTTP, imports...)
 
-Ensuite, dans `app/Console/Commands/CalculateOpportunityScoresCommand.php`,
-vérifie que le `->with([...])` de la requête inclut bien 'procedureTimeline' et 'difficultyReasons'
-(ils sont déjà là normalement, juste confirmer qu'ils sont présents).
+3. Pour chaque colonne :
+   - Si elle n'est jamais lue ni écrite dans le code applicatif :
+     a. Crée une migration pour la supprimer avec dropColumn()
+     b. Retire-la du $fillable de app/Models/Company.php
+   - Si elle est encore utilisée quelque part :
+     a. Documente l'usage trouvé dans ce ticket
+     b. Ne supprime pas la colonne
 
-Contraintes :
-- Ne modifier que ces deux lignes dans calculateConfidence()
-- Ne pas changer la logique de comptage des dataPoints
-- Ne pas changer les seuils de confiance (>= 4 → high, >= 3 → medium)
+4. Exécute php artisan migrate après chaque suppression validée.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-04 — Dashboard.tsx : migrer les fetch() vers des props Inertia
+## MOYEN — T24 — Supprimer les index `company_id` redondants
 
-**Priorité :** 🟠 Important
-**Fichiers :** `resources/js/pages/Dashboard.tsx`, `app/Http/Controllers/Company/CompanyController.php` (ou nouvelle route)
+**Fichiers :**
 
-**Problème :**
-`Dashboard.tsx` fait deux `fetch()` dans un `useEffect` au chargement de la page alors qu'Inertia est fait exactement pour éviter ça. Cela cause un double round-trip HTTP (page HTML + 2 requêtes AJAX) et un état `loading` inutile.
+- `database/migrations/2025_12_07_120000_create_financial_data_table.php`
+- `database/migrations/2025_12_12_175308_create_company_valuations_table.php`
 
-**Prompt IA :**
+**Problème :** Les deux migrations créent un `index('company_id')` manuel **en plus** d'une contrainte
+qui rend déjà cet index superflu :
+
+- `financial_data` : `unique(['company_id', 'fiscal_year_end'])` inclut déjà `company_id` comme préfixe
+- `company_valuations` : `constrained()` sur la FK crée automatiquement un index sur `company_id`
+
+Ces doublons consomment de l'espace disque et ralentissent les écritures inutilement.
+
+**Prompt agent :**
+
 ```
-Contexte : projet Laravel 12 + React 19 + Inertia.js. Fichiers concernés :
-- `resources/js/pages/Dashboard.tsx`
-- `app/Http/Controllers/Company/CompanyController.php`
-- `routes/web.php`
+Deux tables ont des index redondants sur company_id à supprimer.
 
-Problème :
-Dashboard.tsx charge ses données via deux fetch() dans un useEffect :
-  fetch('/api/companies/stats') → statsData
-  fetch('/api/opportunites?per_page=10&sort_by=score') → topOpportunities
+1. Vérifie l'état réel des index en base :
+   SHOW INDEX FROM financial_data WHERE Column_name = 'company_id';
+   SHOW INDEX FROM company_valuations WHERE Column_name = 'company_id';
+   (via php artisan tinker ou phpMyAdmin)
 
-C'est contraire au pattern Inertia où les données arrivent en props au rendu initial.
+2. Si plusieurs index existent bien sur company_id dans ces tables, crée une migration :
+   database/migrations/YYYY_MM_DD_drop_redundant_company_id_indexes.php
 
-Étapes :
-1. Dans `routes/web.php`, la route GET '/' pointe vers un closure qui fait `Inertia::render('Dashboard')`.
-   La remplacer par un Controller dédié. Créer `app/Http/Controllers/DashboardController.php`
-   avec une méthode `index()` qui :
-   - Récupère les stats (reprendre la logique de CompanyController::stats() — ou l'appeler)
-   - Récupère les top 10 opportunités (reprendre la logique du tri par score)
-   - Retourne Inertia::render('Dashboard', ['stats' => ..., 'topOpportunities' => ...])
+   public function up(): void
+   {
+       // financial_data : l'index solo est redondant avec l'unique (company_id, fiscal_year_end)
+       Schema::table('financial_data', function (Blueprint $table) {
+           $table->dropIndex(['company_id']); // supprime financial_data_company_id_index
+       });
 
-2. Dans `resources/js/pages/Dashboard.tsx` :
-   - Ajouter les props en paramètre de la fonction : `function Dashboard({ stats, topOpportunities }: DashboardProps)`
-   - Supprimer entièrement le useEffect et les fetch()
-   - Supprimer les useState pour stats, topOpportunities et loading
-   - Supprimer le bloc if (loading) { return ... }
-   - Adapter les interfaces TypeScript DashboardProps en conséquence
+       // company_valuations : l'index solo est redondant avec la FK (constrained crée un index)
+       Schema::table('company_valuations', function (Blueprint $table) {
+           $table->dropIndex(['company_id']); // supprime company_valuations_company_id_index
+       });
+   }
 
-3. Mettre à jour la route dans web.php pour pointer sur DashboardController@index
+   public function down(): void
+   {
+       Schema::table('financial_data', function (Blueprint $table) {
+           $table->index('company_id');
+       });
+       Schema::table('company_valuations', function (Blueprint $table) {
+           $table->index('company_id');
+       });
+   }
 
-Contraintes :
-- Conserver le même rendu visuel
-- Ne pas modifier les autres routes existantes
-- Conserver les interfaces TypeScript existantes (DashboardStats, TopOpportunity)
+3. Exécute php artisan migrate.
+4. Vérifie avec SHOW INDEX que les index FK et unique sont toujours présents.
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-05 — OpportunitiesController : extraire applyFilters()
+## MOYEN — T25 — Corriger `BodaccScan` : colonnes INPI absentes du `$fillable`
 
-**Priorité :** 🟠 Important
-**Fichiers :** `app/Http/Controllers/OpportunitiesController.php`
+**Fichier :** `app/Models/BodaccScan.php`
+**Problème :** Le modèle `BodaccScan` (multi-années, sans global scope) n'a pas les colonnes INPI dans
+son `$fillable` ni dans ses `$casts`, contrairement à `BodaccScan2025`. Toute écriture INPI via ce modèle
+serait silencieusement ignorée par Eloquent (mass assignment protection).
 
-**Problème :**
-`exportCsv()` copie-colle exactement les mêmes filtres que `list()`. Si un nouveau filtre est ajouté dans `list()`, il faut penser à le dupliquer dans `exportCsv()` — oubli garanti à terme.
+**Prompt agent :**
 
-**Prompt IA :**
 ```
-Contexte : fichier `app/Http/Controllers/OpportunitiesController.php` dans un projet Laravel 12.
+Dans app/Models/BodaccScan.php, les colonnes INPI ajoutées par la migration
+2026_03_06_100001_add_inpi_columns_to_bodacc_scan.php sont absentes du $fillable et des $casts.
 
-Problème :
-Les méthodes `list()` et `exportCsv()` contiennent des blocs de filtres identiques
-(score_min, score_max, level, sectors, departments, effectifs_min, effectifs_max,
-health_status, valuation_min, valuation_max, has_valuation, favorites_only, search).
+Compare le $fillable et les $casts de BodaccScan avec ceux de BodaccScan2025 (qui est à jour).
 
-Refactoring :
-1. Créer une méthode privée `applyFilters(Builder $query, Request $request): Builder`
-   qui regroupe tous ces filtres et retourne le query builder modifié.
-   Ajouter l'import `use Illuminate\Database\Eloquent\Builder;` en haut du fichier.
+1. Ajoute dans $fillable de BodaccScan les colonnes manquantes :
+   'capital_social',
+   'devise_capital',
+   'nom_dirigeant',
+   'fonction_dirigeant',
+   'forme_juridique_inpi',
+   'nb_etablissements',
+   'nb_representants',
+   'inpi_has_bilans_pdf',
+   'inpi_raw',
+   'inpi_enriched_at',
 
-2. Dans `list()`, remplacer les blocs de filtres par un appel `$query = $this->applyFilters($query, $request);`
+2. Ajoute dans $casts de BodaccScan :
+   'inpi_raw'            => 'array',
+   'inpi_has_bilans_pdf' => 'boolean',
+   'inpi_enriched_at'    => 'datetime',
 
-3. Dans `exportCsv()`, faire de même.
-
-4. Dans `list()`, conserver uniquement la logique de tri et de pagination après l'appel à applyFilters.
-   Dans `exportCsv()`, conserver uniquement le `->get()` et la génération CSV après applyFilters.
-
-Contraintes :
-- Ne pas changer le comportement des filtres
-- Ne pas changer les réponses HTTP retournées
-- Ne pas déplacer la logique de tri (sort_by, sort_order) dans applyFilters — elle reste dans list()
+3. Vérifie que BodaccScan2025 et BodaccScan ont désormais des $fillable et $casts identiques
+   (à l'exception du global scope et du hook creating qui sont propres à BodaccScan2025).
 ```
+
+**Statut :** [ ]
 
 ---
 
-## T-06 — Ajouter les index BDD sur les colonnes filtrées
+## AMELIORATION — T26 — Renommer `rcs_changes_2025` pour support multi-années
 
-**Priorité :** 🟡 Moyen
-**Fichiers :** nouvelle migration
+**Fichier :** `database/migrations/2026_03_03_100003_create_rcs_changes_2025_table.php`
+**Problème :** La table `rcs_changes_2025` a l'année hardcodée dans son nom. Comme `bodacc_scan_2025`
+a déjà été renommée en `bodacc_scan` + colonne `scan_year` pour gérer plusieurs années, la même logique
+devrait s'appliquer ici pour maintenir la cohérence et éviter de créer `rcs_changes_2026` l'an prochain.
 
-**Problème :**
-Les colonnes `is_target`, `health_status`, `naf_code`, `postal_code` sont utilisées dans presque toutes les requêtes filtrées mais n'ont pas d'index. À 7k lignes c'est encore acceptable, à 50k+ ce sera lent.
+**Prompt agent :**
 
-**Prompt IA :**
 ```
-Contexte : projet Laravel 12, MySQL 5.7. La table principale s'appelle `companies`.
+La table rcs_changes_2025 a l'année hardcodée dans son nom, ce qui est incohérent avec la table
+bodacc_scan qui utilise une colonne scan_year pour le multi-années.
 
-Créer une nouvelle migration avec la commande :
-  php artisan make:migration add_performance_indexes_to_companies_table
+1. Crée une migration YYYY_MM_DD_rename_rcs_changes_2025_add_year.php qui :
+   a. Renomme la table : Schema::rename('rcs_changes_2025', 'rcs_changes');
+   b. Ajoute une colonne : $table->smallInteger('scan_year')->unsigned()->default(2025)->after('id')->index();
+   c. Remplit les enregistrements existants : DB::table('rcs_changes')->update(['scan_year' => 2025]);
+   d. Met à jour la contrainte unique pour intégrer scan_year :
+      DROP INDEX rcs_changes_2025_siren_date_changement_type_changement_unique
+      ADD UNIQUE KEY rcs_changes_siren_date_scan_year_unique (siren, date_changement, type_changement, scan_year)
 
-Dans cette migration, ajouter les index suivants sur la table `companies` :
-- Index simple sur `is_target` (booléen, très filtré)
-- Index simple sur `health_status` (enum-like string, très filtré)
-- Index composite sur `(is_target, health_status)` (combinaison la plus fréquente)
-- Index simple sur `naf_code` (filtres secteur)
-- Index simple sur `postal_code` (filtres géographiques)
+2. Dans app/Models/RcsChange2025.php :
+   - Renomme la classe en RcsChange (ou crée un alias de rétrocompatibilité)
+   - Change protected $table = 'rcs_changes';
+   - Ajoute un global scope WHERE scan_year = 2025 (comme BodaccScan2025) pour la rétrocompatibilité
 
-Sur la table `opportunity_scores` :
-- Index simple sur `score` (tri par score)
-- Index simple sur `level` (filtre par niveau)
-- Index composite sur `(company_id, score)` (join + tri combinés)
+3. Dans tous les fichiers qui utilisent RcsChange2025 :
+   - Mets à jour les imports et les références
 
-Utiliser la syntaxe Laravel Blueprint :
-  $table->index('colonne');
-  $table->index(['col1', 'col2']);
-
-Implémenter aussi la méthode `down()` qui drop ces index.
-
-Contraintes :
-- Ne pas toucher aux colonnes existantes
-- Ne pas créer d'index qui existent déjà (siren a déjà un unique index)
+4. Exécute php artisan migrate et vérifie que les requêtes du module Cessions fonctionnent toujours.
 ```
 
----
-
-## T-07 — Company model : fusionner annonces() et bodaccAnnouncements()
-
-**Priorité :** 🟡 Moyen
-**Fichiers :** `app/Models/Company.php`, `app/Repository/CompanyRepository.php`, `app/Http/Controllers/Company/CompanyController.php`
-
-**Problème :**
-`Company` a deux relations identiques pointant vers `BodaccAnnouncement::class` : `annonces()` et `bodaccAnnouncements()`. C'est une source de confusion et les deux sont utilisées à des endroits différents.
-
-**Prompt IA :**
-```
-Contexte : projet Laravel 12. Fichiers concernés :
-- `app/Models/Company.php`
-- `app/Repository/CompanyRepository.php`
-- `app/Http/Controllers/Company/CompanyController.php`
-- Tous les fichiers PHP qui référencent 'annonces' ou 'bodaccAnnouncements'
-
-Problème :
-Dans Company.php, deux méthodes font exactement la même chose :
-  public function annonces() { return $this->hasMany(BodaccAnnouncement::class); }
-  public function bodaccAnnouncements() { return $this->hasMany(BodaccAnnouncement::class); }
-
-Étapes :
-1. Utiliser grep pour trouver tous les usages de 'annonces' et 'bodaccAnnouncements'
-   dans les fichiers PHP et TSX du projet.
-
-2. Choisir `bodaccAnnouncements` comme nom canonique (plus explicite).
-
-3. Dans tous les fichiers PHP qui utilisent ->annonces, ->with('annonces'), ->has('annonces'),
-   ->load('annonces'), ->withCount('annonces') : remplacer par bodaccAnnouncements.
-
-4. Dans Company.php : supprimer la méthode `annonces()`.
-
-5. Dans les fichiers TypeScript/JSX, si la relation est sérialisée en JSON sous la clé 'annonces',
-   la clé changera en 'bodacc_announcements' (snake_case automatique d'Eloquent).
-   Mettre à jour les interfaces TypeScript dans `resources/js/types/index.ts` et les composants
-   qui utilisent `company.annonces`.
-
-Contraintes :
-- Faire un grep exhaustif avant de modifier quoi que ce soit
-- Tester que la page EntrepriseDetails affiche toujours les annonces
-```
-
----
-
-## T-08 — Auditer et supprimer les modèles/colonnes morts
-
-**Priorité :** 🟡 Moyen
-**Fichiers :** `app/Models/ValuationInput.php`, `app/Models/Company.php`, migrations
-
-**Problème :**
-- `ValuationInput` model et sa table semblent être des vestiges remplacés par `CompanyValuation`. La relation `valuationInputs()` sur Company semble inutilisée.
-- `employees_count` est dans `$fillable` de `Company` en plus de `effectifs` — l'un des deux est probablement un alias mort.
-
-**Prompt IA :**
-```
-Contexte : projet Laravel 12. Tu dois auditer deux éléments suspects avant de les supprimer.
-
-Audit 1 — ValuationInput :
-1. Faire un grep de 'ValuationInput', 'valuation_inputs', 'valuationInputs' dans tout le projet (PHP + TSX).
-2. Si aucun résultat en dehors de la définition du modèle et de la migration :
-   - Supprimer la méthode `valuationInputs()` dans Company.php
-   - Supprimer le fichier `app/Models/ValuationInput.php`
-   - Créer une migration `drop_valuation_inputs_table` qui drop la table
-3. Si des usages existent, lister les fichiers et ne pas supprimer.
-
-Audit 2 — employees_count vs effectifs :
-1. Faire un grep de 'employees_count' dans tout le projet.
-2. Vérifier si une colonne `employees_count` existe réellement en BDD (chercher dans les migrations).
-3. Si la colonne n'existe pas en migration : supprimer 'employees_count' du $fillable de Company.php.
-4. Si la colonne existe mais n'est jamais lue : créer une migration pour la dropper.
-
-Contraintes :
-- Ne rien supprimer sans avoir fait le grep exhaustif d'abord
-- Documenter brièvement ce qui a été supprimé dans ce fichier TICKETS.md (section résultats)
-```
-
----
-
-## T-09 — CompanyController : remplacer les FQCN par des imports
-
-**Priorité :** 🟢 Mineur
-**Fichiers :** `app/Http/Controllers/Company/CompanyController.php`
-
-**Problème :**
-Le controller utilise des FQCN partout (`\App\Models\Company::`, `\App\Models\OpportunityScore::`, `\App\Models\BodaccAnnouncement::`, `\DB::`) au lieu de `use` en haut du fichier. C'est illisible et non conventionnel.
-
-**Prompt IA :**
-```
-Contexte : fichier `app/Http/Controllers/Company/CompanyController.php` dans un projet Laravel 12.
-
-Le fichier utilise des FQCN (noms de classes complets avec namespace) directement dans le code,
-par exemple : \App\Models\Company::, \App\Models\OpportunityScore::, \DB::
-
-Refactoring :
-1. En haut du fichier, après le namespace et les imports existants, ajouter les imports manquants :
-   use App\Models\Company;
-   use App\Models\OpportunityScore;
-   use App\Models\BodaccAnnouncement;
-   use Illuminate\Support\Facades\DB;
-
-2. Dans tout le fichier, remplacer chaque FQCN par le nom court correspondant :
-   \App\Models\Company:: → Company::
-   \App\Models\OpportunityScore:: → OpportunityScore::
-   \App\Models\BodaccAnnouncement:: → BodaccAnnouncement::
-   \DB:: → DB::
-
-3. Ne modifier aucune logique, seulement les références de classes.
-
-Contraintes :
-- Ne pas modifier les méthodes, leur logique ou leurs retours
-- Vérifier qu'il n'y a pas de conflit de noms avec les imports déjà existants en haut du fichier
-```
-
----
-
-## T-10 — CompanyQualifier : rendre la logique de priorité explicite
-
-**Priorité :** 🟢 Mineur
-**Fichiers :** `app/Services/Company/CompanyQualifier.php`
-
-**Problème :**
-La logique de priorité (Liquidation > Redressement > Sauvegarde) fonctionne actuellement grâce à l'ordre des `if`/`break`/`continue`, mais est fragile : elle dépend de l'ordre des annonces dans la liste et le `continue` après judicial_recovery n'est pas intuitif. Si quelqu'un ajoute un type de procédure, la priorité pourrait être cassée silencieusement.
-
-**Prompt IA :**
-```
-Contexte : fichier `app/Services/Company/CompanyQualifier.php` dans un projet Laravel 12.
-Méthode à refactorer : `qualifyFromBodacc()`.
-
-Problème :
-La logique actuelle utilise break/continue pour gérer la priorité entre types de procédures.
-C'est fragile et difficile à lire. La règle métier est : Liquidation > Redressement > Sauvegarde.
-Une liquidation doit toujours "gagner" quelle que soit l'ordre des annonces.
-
-Refactoring :
-1. Définir un tableau de priorité numérique :
-   private const PRIORITY = ['liquidation' => 3, 'judicial_recovery' => 2, 'collective_procedure' => 1, 'unknown' => 0];
-
-2. Parcourir TOUTES les annonces sans break ni continue.
-   Pour chaque annonce, déterminer le type détecté (liquidation / judicial_recovery / collective_procedure / null).
-   Si la priorité du type détecté est supérieure à la priorité du statut actuel, mettre à jour la qualification.
-
-3. Supprimer les break et continue dans la boucle foreach.
-
-4. La logique de `is_target = true` suit automatiquement si health_status != 'healthy' et != 'unknown'.
-
-Contraintes :
-- Le résultat final doit être identique au comportement actuel pour tous les cas
-- Ne pas modifier les constantes LIQUIDATION_KEYWORDS, JUDICIAL_RECOVERY_KEYWORDS, SAFEGUARD_KEYWORDS
-- Ne pas modifier la méthode `qualifyAnnouncement()` (elle est séparée)
-- Ne pas modifier la méthode `updateCompanyStatus()`
-```
-
----
-
-## Résultats des tickets (à remplir au fur et à mesure)
-
-| Ticket | Statut | Date | Notes |
-|--------|--------|------|-------|
-| T-01 | En attente | — | — |
-| T-02 | En attente | — | — |
-| T-03 | En attente | — | — |
-| T-04 | En attente | — | — |
-| T-05 | En attente | — | — |
-| T-06 | En attente | — | — |
-| T-07 | En attente | — | — |
-| T-08 | En attente | — | — |
-| T-09 | En attente | — | — |
-| T-10 | En attente | — | — |
+**Statut :** [ ]

@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
 import SectorChart from '@/components/analytics/SectorChart';
 import GeographicMap from '@/components/analytics/GeographicMap';
+import { getLevelBadgeClass } from '@/lib/utils';
 
 interface AnalyticsProps {
     stats: {
@@ -118,21 +119,6 @@ function Analytics({
                 return 'bg-red-500';
             default:
                 return 'bg-gray-500';
-        }
-    };
-
-    const getLevelBadgeColor = (level: string) => {
-        switch (level) {
-            case 'excellent':
-                return 'bg-green-100 text-green-800 border-green-200';
-            case 'good':
-                return 'bg-blue-100 text-blue-800 border-blue-200';
-            case 'medium':
-                return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-            case 'low':
-                return 'bg-red-100 text-red-800 border-red-200';
-            default:
-                return 'bg-gray-100 text-gray-800 border-gray-200';
         }
     };
 
@@ -441,7 +427,7 @@ function Analytics({
                                                 {company.score}
                                             </div>
                                             <span
-                                                className={`inline-block rounded-full border px-2 py-1 text-xs font-medium ${getLevelBadgeColor(company.level)}`}
+                                                className={`inline-block rounded-full border px-2 py-1 text-xs font-medium ${getLevelBadgeClass(company.level)}`}
                                             >
                                                 {company.level_label}
                                             </span>

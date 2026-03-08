@@ -1,6 +1,8 @@
+import { Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { getLevelBadgeClass } from '@/lib/utils';
 import {
     AlertCircle,
     ArrowRight,
@@ -11,8 +13,6 @@ import {
     Target,
     TrendingUp,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-
 interface DashboardStats {
     total_companies: number;
     total_targets: number;
@@ -45,61 +45,12 @@ interface TopOpportunity {
     };
 }
 
-function Dashboard() {
-    const [stats, setStats] = useState<DashboardStats | null>(null);
-    const [topOpportunities, setTopOpportunities] = useState<TopOpportunity[]>(
-        [],
-    );
-    const [loading, setLoading] = useState(true);
+interface DashboardProps {
+    stats: DashboardStats;
+    topOpportunities: TopOpportunity[];
+}
 
-    useEffect(() => {
-        const fetchDashboardData = async () => {
-            try {
-                // Fetch stats
-                const statsResponse = await fetch('/api/companies/stats');
-                const statsData = await statsResponse.json();
-                setStats(statsData);
-
-                // Fetch top 10 opportunities
-                const oppResponse = await fetch(
-                    '/api/opportunites?per_page=10&sort_by=score&sort_order=desc',
-                );
-                const oppData = await oppResponse.json();
-                setTopOpportunities(oppData.data || []);
-            } catch (error) {
-                console.error('Erreur lors du chargement du dashboard:', error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchDashboardData();
-    }, []);
-
-    const getLevelBadge = (level: string) => {
-        const colors = {
-            excellent: 'bg-green-100 text-green-800 border-green-200',
-            good: 'bg-blue-100 text-blue-800 border-blue-200',
-            medium: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-            low: 'bg-red-100 text-red-800 border-red-200',
-        };
-        return colors[level as keyof typeof colors] || colors.medium;
-    };
-
-    if (loading) {
-        return (
-            <AppSidebarLayout>
-                <div className="flex h-96 items-center justify-center">
-                    <div className="text-center">
-                        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary"></div>
-                        <p className="text-muted-foreground">
-                            Chargement du dashboard...
-                        </p>
-                    </div>
-                </div>
-            </AppSidebarLayout>
-        );
-    }
+function Dashboard({ stats, topOpportunities }: DashboardProps) {
 
     return (
         <AppSidebarLayout>
@@ -214,13 +165,13 @@ function Dashboard() {
                                     Meilleures cibles d'acquisition par score
                                 </p>
                             </div>
-                            <a
+                            <Link
                                 href="/entreprise?view=opportunities"
                                 className="flex items-center gap-1 text-sm text-primary hover:underline"
                             >
                                 Voir tout
                                 <ArrowRight className="h-4 w-4" />
-                            </a>
+                            </Link>
                         </div>
                     </CardHeader>
                     <CardContent>
@@ -236,12 +187,12 @@ function Dashboard() {
                                                 {index + 1}
                                             </div>
                                             <div className="flex-1">
-                                                <a
+                                                <Link
                                                     href={`/entreprise/${company.siren}`}
                                                     className="font-semibold hover:text-primary hover:underline"
                                                 >
                                                     {company.name}
-                                                </a>
+                                                </Link>
                                                 <div className="mt-1 flex items-center gap-2">
                                                     <span className="text-xs text-muted-foreground">
                                                         {company.naf_code} •{' '}
@@ -259,7 +210,7 @@ function Dashboard() {
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <div
-                                                className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadge(company.opportunity_score?.level ?? 'medium')}`}
+                                                className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score?.level ?? 'medium')}`}
                                             >
                                                 {company.opportunity_score
                                                     ?.level ?? 'N/A'}

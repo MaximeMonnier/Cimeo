@@ -31,6 +31,13 @@ class OpportunityScorer
      */
     public function score(Company $company): OpportunityScore
     {
+        if (!$company->is_target) {
+            throw new \InvalidArgumentException(
+                "Le scoring ne peut être calculé que pour les entreprises cibles (is_target=true). "
+                . "SIREN: {$company->siren}"
+            );
+        }
+
         $totalScore = 0;
         $maxScore = 0;
         $criteriaDetails = [];
@@ -82,8 +89,8 @@ class OpportunityScorer
         // Compter les points de données disponibles
         if ($company->effectifs > 0) $dataPoints++;
         if (!empty($company->naf_code)) $dataPoints++;
-        if ($company->procedureTimeline()->count() > 0) $dataPoints++;
-        if ($company->difficultyReasons()->count() > 0) $dataPoints++;
+        if ($company->relationLoaded('procedureTimeline') && $company->procedureTimeline->isNotEmpty()) $dataPoints++;
+        if ($company->relationLoaded('difficultyReasons') && $company->difficultyReasons->isNotEmpty()) $dataPoints++;
         if (!empty($company->health_status) && $company->health_status !== 'unknown') $dataPoints++;
 
         return match(true) {
@@ -145,7 +152,9 @@ class OpportunityScorer
         }
 
         // Recommandation données
-        $hasFinancial = $company->financialData()->exists();
+        $hasFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->isNotEmpty()
+            : $company->financialData()->exists();
         if (!$hasFinancial && $score >= 60) {
             $recommendations[] = "💡 Analyse financière recommandée pour confirmer viabilité.";
         }

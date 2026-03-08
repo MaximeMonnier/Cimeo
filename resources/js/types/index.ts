@@ -1,5 +1,7 @@
 // Types partagés pour l'application
 
+export type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low';
+
 export type HealthStatus =
     | 'liquidation'
     | 'judicial_recovery'
@@ -36,6 +38,21 @@ export interface OpportunityScore {
     calculated_at: string;
 }
 
+export interface Valuation {
+    valuation_min: number;
+    valuation_median: number;
+    valuation_max: number;
+    confidence: string;
+}
+
+export interface PaginatedResponse<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+}
+
 export interface Company {
     id: number;
     siren: string;
@@ -45,31 +62,21 @@ export interface Company {
     effectifs: number;
     creation_date: string | null;
     address: string | null;
+    city: string;
+    postal_code: string;
+    naf_code: string;
     status: string | null;
     ape_label: string | null;
     health_status: HealthStatus;
     is_target: boolean;
+    is_favorite?: boolean;
     procedure_date?: string | null;
     procedure_type?: string | null;
     last_synced_at?: string | null;
-    annonces?: BodaccAnnouncement[];
-    annonces_count?: number;
+    bodacc_announcements?: BodaccAnnouncement[];
+    bodacc_announcements_count?: number;
     opportunity_score?: OpportunityScore | null;
-}
-
-export interface PaginationData {
-    currentPage: number;
-    lastPage: number;
-    total: number;
-    perPage: number;
-}
-
-export interface CompaniesResponse {
-    data: Company[];
-    current_page: number;
-    last_page: number;
-    total: number;
-    per_page: number;
+    valuation?: Valuation;
 }
 
 export interface Stats {

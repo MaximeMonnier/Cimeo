@@ -12,7 +12,7 @@ import {
     SidebarProvider,
     SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     BarChart2,
@@ -188,10 +188,10 @@ function AppSidebar({
                                                 </span>
                                             </div>
                                         ) : (
-                                            <a href={item.url}>
+                                            <Link href={item.url}>
                                                 <item.icon />
                                                 <span>{item.title}</span>
-                                            </a>
+                                            </Link>
                                         )}
                                     </SidebarMenuButton>
                                 </SidebarMenuItem>
@@ -202,7 +202,7 @@ function AppSidebar({
             </SidebarContent>
             <SidebarFooter>
                 <div className="px-4 py-2 text-xs text-muted-foreground">
-                    &copy; 2025 M&A Platform
+                    &copy; {new Date().getFullYear()} M&A Platform
                 </div>
             </SidebarFooter>
         </Sidebar>

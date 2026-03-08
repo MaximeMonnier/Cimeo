@@ -76,7 +76,7 @@ class BoampService
     protected function extractTimelineFromBodacc(Company $company): array
     {
         $events = [];
-        $annonces = $company->annonces()->orderBy('date')->get();
+        $annonces = $company->bodaccAnnouncements()->orderBy('date')->get();
 
         if ($annonces->isEmpty()) {
             return $events;

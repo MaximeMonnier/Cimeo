@@ -1,13 +1,12 @@
 <?php
 
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OpportunitiesController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Dashboard');
-})->name('home');
+Route::get('/', [DashboardController::class, 'index'])->name('home');
 
 // Route Guide (fusion Présentation + Documentation)
 Route::get('/guide', function () {
@@ -31,12 +30,6 @@ Route::get('/opportunites', function () {
 Route::get('/api/opportunites', [OpportunitiesController::class, 'list'])->name('api.opportunites.list');
 Route::post('/api/opportunites/{companyId}/favorite', [OpportunitiesController::class, 'toggleFavorite'])->name('api.opportunites.favorite');
 Route::get('/api/opportunites/export', [OpportunitiesController::class, 'exportCsv'])->name('api.opportunites.export');
-
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', function () {
-        return Inertia::render('Dashboard');
-    })->name('dashboard');
-});
 
 require __DIR__ . '/insee.php';
 require __DIR__ . '/bodacc.php';

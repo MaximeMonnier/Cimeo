@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\CompanyValuation;
 use App\Services\Valuation\ValuationCalculator;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class CalculateValuationsCommand extends Command
@@ -66,6 +67,10 @@ class CalculateValuationsCommand extends Command
 
         // Process companies
         $stats = $this->processCompanies($query->get());
+
+        Cache::forget('dashboard.stats');
+        Cache::forget('dashboard.top_opportunities');
+        Cache::forget('analytics.index');
 
         // Display results
         $this->displayResults($stats);

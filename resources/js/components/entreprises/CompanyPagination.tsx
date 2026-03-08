@@ -8,10 +8,10 @@ import {
     PaginationPrevious,
 } from '@/components/ui/pagination';
 import React from 'react';
-import type { PaginationData } from '@/types';
+import type { PaginationState } from '@/hooks/use-paginated-fetch';
 
 interface CompanyPaginationProps {
-    pagination: PaginationData;
+    pagination: PaginationState;
     onPageChange: (page: number) => void;
     searchQuery?: string;
 }
