@@ -444,27 +444,37 @@ function AppSidebarPanel({
                 transition: 'width 200ms ease-in-out',
             }}
         >
+            {/* ── En-tête pleine largeur (aligné avec le header de la page h-14) ── */}
+            <div className="relative flex h-14 flex-shrink-0 items-center border-b px-3">
+                {/* SVG seul — visible quand fermé */}
+                <div
+                    className={cn(
+                        'absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out',
+                        open ? 'pointer-events-none opacity-0' : 'opacity-100',
+                    )}
+                >
+                    <svg width="30" height="30" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+                        <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
+                        <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
+                        <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
+                    </svg>
+                </div>
+                {/* CimeoLogo pleine largeur — visible quand ouvert */}
+                <div
+                    className={cn(
+                        'flex w-full items-center transition-opacity duration-200 ease-in-out',
+                        open ? 'opacity-100' : 'pointer-events-none opacity-0',
+                    )}
+                >
+                    <CimeoLogo size={0.9} showSubtitle={false} />
+                </div>
+            </div>
+
             {/* ── Zone principale : rail + panneau nav ── */}
             <div className="flex flex-1 overflow-hidden">
 
                 {/* Rail — toujours visible */}
-                <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-4">
-                    {/* Logo + séparateur — visibles uniquement quand le panneau est fermé */}
-                    <div
-                        className={cn(
-                            'flex w-full flex-col items-center overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
-                            open ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100',
-                        )}
-                    >
-                        <div className="mb-2">
-                            <svg width="26" height="26" viewBox="0 0 46 46" fill="none" aria-hidden="true">
-                                <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
-                                <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
-                                <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
-                            </svg>
-                        </div>
-                        <div className="mb-1 h-px w-8 bg-border" />
-                    </div>
+                <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-3">
 
                     {/* Bulles modules */}
                     {MODULES.map((m) => {
@@ -492,13 +502,9 @@ function AppSidebarPanel({
 
                 {/* Panneau nav — remplit l'espace restant (clipé par overflow-hidden du parent) */}
                 <div className="flex flex-1 flex-col overflow-hidden border-l">
-                    {/* En-tête */}
-                    <div className="flex-shrink-0 px-3 pt-4 pb-3">
-                        <CimeoLogo size={0.75} showSubtitle={false} />
-                    </div>
 
                     {/* Items de navigation */}
-                    <nav className="flex-1 overflow-y-auto px-2 pb-2">
+                    <nav className="flex-1 overflow-y-auto px-2 py-2">
                         <ul className="space-y-0.5">
                             {mod.items.map((item) => {
                                 const active = isItemActive(item, currentUrl);
