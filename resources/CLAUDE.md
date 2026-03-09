@@ -16,7 +16,8 @@ resources/
 └── js/
     ├── app.tsx                          # Bootstrap Inertia (résolution dynamique des pages)
     ├── types/
-    │   └── index.ts                     # Toutes les interfaces partagées (source de vérité)
+    │   ├── index.ts                     # Toutes les interfaces partagées (source de vérité)
+    │   └── vite-env.d.ts               # Types Vite
     ├── lib/
     │   └── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS
     ├── hooks/
@@ -25,15 +26,18 @@ resources/
     │   └── use-mobile.ts               # Détection viewport < 768px
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
+    ├── actions/                         # Types auto-générés depuis les Controllers Laravel (Wayfinder)
+    ├── routes/                          # Types de routes auto-générés (Wayfinder)
+    ├── wayfinder/                       # Utilitaire de navigation typée
     ├── components/
-    │   ├── ui/                          # 14 composants Shadcn/UI
-    │   ├── common/                      # Composants transverses
-    │   ├── analytics/                   # Graphiques Analytics
-    │   ├── company/                     # Cards Score + Valorisation
-    │   ├── dashboard/                   # Cards Dashboard
-    │   ├── entreprise-details/          # 7 cards de la fiche entreprise
-    │   ├── entreprises/                 # Filtres + Table + Pagination
-    │   └── module-cessions/             # Composants module Cession
+    │   ├── ui/                          # 14 composants Shadcn/UI (button, card, input, badge…)
+    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, BodaccAnnouncementDisplay
+    │   ├── analytics/                   # TimelineChart, SectorChart, GeographicMap
+    │   ├── company/                     # OpportunityScoreCard, ValuationCard
+    │   ├── dashboard/                   # StatsCardsGrid, RecentScansList
+    │   ├── entreprise-details/          # 7 cards : HealthStatusCard, CompanyInfoCard, OfficersListCard, FinancialDataCard, DifficultyReasonsCard, ProcedureTimelineCard, AnnouncementsList
+    │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
+    │   └── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions
     └── pages/
         ├── Dashboard.tsx
         ├── Entreprises.tsx
@@ -42,7 +46,7 @@ resources/
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
-        └── ModuleCessions/              # 6 pages du module Cession
+        └── ModuleCessions/              # 6 pages : Dashboard.tsx, Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
 ```
 
 ---
@@ -165,6 +169,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `StatusBadge` | `status: HealthStatus` | Badge coloré selon le statut |
 | `SearchBar` | `value`, `onChange`, `placeholder` | Barre de recherche |
 | `LoadingSpinner` | — | État de chargement |
+| `BodaccAnnouncementDisplay` | `announcement` | Affichage d'une annonce BODACC formatée |
 
 ### Company (`components/company/`)
 
@@ -172,6 +177,13 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 |-----------|-------------|
 | `OpportunityScoreCard` | Score 0-100 + niveau + critères détaillés avec barres de progression |
 | `ValuationCard` | Fourchette de prix + méthodes utilisées + disclaimer |
+
+### Dashboard (`components/dashboard/`)
+
+| Composant | Description |
+|-----------|-------------|
+| `StatsCardsGrid` | Grille de KPI pour le Dashboard |
+| `RecentScansList` | Liste des derniers scans BODACC |
 
 ### Entreprise Details (`components/entreprise-details/`)
 
@@ -186,6 +198,14 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
 | `ProcedureTimelineCard` | Timeline événements procédure (BOAMP) |
 | `AnnouncementsList` | Annonces BODACC chronologiques |
+
+### Module Cessions (`components/module-cessions/`)
+
+| Composant | Bibliothèque | Description |
+|-----------|-------------|-------------|
+| `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions) |
+| `SecteurBarChart` | recharts `BarChart` | Comparaison par secteur NAF |
+| `DepartementMapCessions` | react-leaflet | Carte France cessions par département |
 
 ### Analytics (`components/analytics/`)
 
