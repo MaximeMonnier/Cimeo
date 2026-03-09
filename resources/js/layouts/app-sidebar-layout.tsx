@@ -437,31 +437,34 @@ function AppSidebarPanel({
     const mod = MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
 
     return (
-        <div className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col border-r bg-sidebar">
+        <div
+            className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col border-r bg-sidebar overflow-hidden"
+            style={{
+                width: open ? '15rem' : '4rem',
+                transition: 'width 200ms ease-in-out',
+            }}
+        >
             {/* ── Zone principale : rail + panneau nav ── */}
             <div className="flex flex-1 overflow-hidden">
 
                 {/* Rail — toujours visible */}
                 <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-4">
-                    {/* Logo SVG — visible uniquement quand le panneau est fermé */}
+                    {/* Logo + séparateur — visibles uniquement quand le panneau est fermé */}
                     <div
                         className={cn(
-                            'mb-2 transition-[opacity] duration-200 ease-in-out',
-                            open ? 'pointer-events-none opacity-0' : 'opacity-100',
+                            'flex w-full flex-col items-center overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
+                            open ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100',
                         )}
                     >
-                        <svg width="26" height="26" viewBox="0 0 46 46" fill="none" aria-hidden="true">
-                            <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
-                            <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
-                            <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
-                        </svg>
+                        <div className="mb-2">
+                            <svg width="26" height="26" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+                                <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
+                                <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
+                                <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
+                            </svg>
+                        </div>
+                        <div className="mb-1 h-px w-8 bg-border" />
                     </div>
-                    <div
-                        className={cn(
-                            'mb-1 h-px w-8 bg-border transition-[opacity] duration-200 ease-in-out',
-                            open ? 'opacity-0' : 'opacity-100',
-                        )}
-                    />
 
                     {/* Bulles modules */}
                     {MODULES.map((m) => {
@@ -487,13 +490,8 @@ function AppSidebarPanel({
                     })}
                 </div>
 
-                {/* Panneau nav — collapsible, transition fluide */}
-                <div
-                    className={cn(
-                        'flex min-w-0 flex-col overflow-hidden border-l transition-[width] duration-200 ease-in-out',
-                        open ? 'w-44' : 'w-0',
-                    )}
-                >
+                {/* Panneau nav — remplit l'espace restant (clipé par overflow-hidden du parent) */}
+                <div className="flex flex-1 flex-col overflow-hidden border-l">
                     {/* En-tête */}
                     <div className="flex-shrink-0 px-3 pt-4 pb-3">
                         <CimeoLogo size={0.75} showSubtitle={false} />
