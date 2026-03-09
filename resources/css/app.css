@@ -132,6 +132,141 @@
     --sidebar-ring: oklch(0.439 0 0);
 }
 
+/* =============================================
+   THÈME : OCEAN (Bleu)
+   ============================================= */
+[data-theme="ocean"] {
+    --primary: oklch(0.52 0.22 255);
+    --primary-foreground: oklch(0.985 0 0);
+    --accent: oklch(0.90 0.06 255);
+    --accent-foreground: oklch(0.35 0.18 255);
+    --ring: oklch(0.65 0.16 255);
+    --sidebar-primary: oklch(0.52 0.22 255);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.90 0.06 255);
+    --sidebar-accent-foreground: oklch(0.35 0.18 255);
+    --sidebar-ring: oklch(0.65 0.16 255);
+}
+[data-theme="ocean"].dark {
+    --primary: oklch(0.70 0.18 255);
+    --primary-foreground: oklch(0.10 0 0);
+    --accent: oklch(0.22 0.06 255);
+    --accent-foreground: oklch(0.75 0.15 255);
+    --ring: oklch(0.55 0.16 255);
+    --sidebar-primary: oklch(0.70 0.18 255);
+    --sidebar-primary-foreground: oklch(0.10 0 0);
+    --sidebar-accent: oklch(0.22 0.06 255);
+    --sidebar-accent-foreground: oklch(0.75 0.15 255);
+}
+
+/* =============================================
+   THÈME : FOREST (Vert)
+   ============================================= */
+[data-theme="forest"] {
+    --primary: oklch(0.50 0.18 148);
+    --primary-foreground: oklch(0.985 0 0);
+    --accent: oklch(0.90 0.06 148);
+    --accent-foreground: oklch(0.32 0.15 148);
+    --ring: oklch(0.60 0.14 148);
+    --sidebar-primary: oklch(0.50 0.18 148);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.90 0.06 148);
+    --sidebar-accent-foreground: oklch(0.32 0.15 148);
+    --sidebar-ring: oklch(0.60 0.14 148);
+}
+[data-theme="forest"].dark {
+    --primary: oklch(0.68 0.15 148);
+    --primary-foreground: oklch(0.10 0 0);
+    --accent: oklch(0.20 0.05 148);
+    --accent-foreground: oklch(0.72 0.13 148);
+    --ring: oklch(0.52 0.14 148);
+    --sidebar-primary: oklch(0.68 0.15 148);
+    --sidebar-primary-foreground: oklch(0.10 0 0);
+    --sidebar-accent: oklch(0.20 0.05 148);
+    --sidebar-accent-foreground: oklch(0.72 0.13 148);
+}
+
+/* =============================================
+   THÈME : VIOLET (Violet)
+   ============================================= */
+[data-theme="violet"] {
+    --primary: oklch(0.55 0.22 285);
+    --primary-foreground: oklch(0.985 0 0);
+    --accent: oklch(0.90 0.06 285);
+    --accent-foreground: oklch(0.38 0.18 285);
+    --ring: oklch(0.65 0.16 285);
+    --sidebar-primary: oklch(0.55 0.22 285);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.90 0.06 285);
+    --sidebar-accent-foreground: oklch(0.38 0.18 285);
+    --sidebar-ring: oklch(0.65 0.16 285);
+}
+[data-theme="violet"].dark {
+    --primary: oklch(0.72 0.18 285);
+    --primary-foreground: oklch(0.10 0 0);
+    --accent: oklch(0.22 0.06 285);
+    --accent-foreground: oklch(0.76 0.15 285);
+    --ring: oklch(0.58 0.16 285);
+    --sidebar-primary: oklch(0.72 0.18 285);
+    --sidebar-primary-foreground: oklch(0.10 0 0);
+    --sidebar-accent: oklch(0.22 0.06 285);
+    --sidebar-accent-foreground: oklch(0.76 0.15 285);
+}
+
+/* =============================================
+   THÈME : SUNRISE (Orange)
+   ============================================= */
+[data-theme="sunrise"] {
+    --primary: oklch(0.62 0.22 42);
+    --primary-foreground: oklch(0.985 0 0);
+    --accent: oklch(0.92 0.07 65);
+    --accent-foreground: oklch(0.40 0.18 42);
+    --ring: oklch(0.70 0.16 50);
+    --sidebar-primary: oklch(0.62 0.22 42);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.92 0.07 65);
+    --sidebar-accent-foreground: oklch(0.40 0.18 42);
+    --sidebar-ring: oklch(0.70 0.16 50);
+}
+[data-theme="sunrise"].dark {
+    --primary: oklch(0.75 0.18 50);
+    --primary-foreground: oklch(0.10 0 0);
+    --accent: oklch(0.23 0.06 50);
+    --accent-foreground: oklch(0.78 0.15 55);
+    --ring: oklch(0.60 0.16 50);
+    --sidebar-primary: oklch(0.75 0.18 50);
+    --sidebar-primary-foreground: oklch(0.10 0 0);
+    --sidebar-accent: oklch(0.23 0.06 50);
+    --sidebar-accent-foreground: oklch(0.78 0.15 55);
+}
+
+/* =============================================
+   THÈME : ROSE (Rose)
+   ============================================= */
+[data-theme="rose"] {
+    --primary: oklch(0.56 0.24 355);
+    --primary-foreground: oklch(0.985 0 0);
+    --accent: oklch(0.92 0.06 355);
+    --accent-foreground: oklch(0.38 0.20 355);
+    --ring: oklch(0.65 0.18 355);
+    --sidebar-primary: oklch(0.56 0.24 355);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.92 0.06 355);
+    --sidebar-accent-foreground: oklch(0.38 0.20 355);
+    --sidebar-ring: oklch(0.65 0.18 355);
+}
+[data-theme="rose"].dark {
+    --primary: oklch(0.72 0.20 355);
+    --primary-foreground: oklch(0.10 0 0);
+    --accent: oklch(0.22 0.06 355);
+    --accent-foreground: oklch(0.76 0.17 355);
+    --ring: oklch(0.58 0.18 355);
+    --sidebar-primary: oklch(0.72 0.20 355);
+    --sidebar-primary-foreground: oklch(0.10 0 0);
+    --sidebar-accent: oklch(0.22 0.06 355);
+    --sidebar-accent-foreground: oklch(0.76 0.17 355);
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;

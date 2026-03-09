@@ -90,7 +90,7 @@ export function HealthStatusCard({ company }: HealthStatusCardProps) {
                     </div>
                 </div>
                 {company.is_target && (
-                    <span className="inline-flex items-center gap-1 rounded-full border bg-blue-500/10 px-3 py-1 text-sm font-medium text-blue-500">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
                         <Target className="h-4 w-4" />
                         Cible identifiée
                     </span>

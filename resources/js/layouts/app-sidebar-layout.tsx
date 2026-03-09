@@ -12,6 +12,7 @@ import {
     SidebarProvider,
     SidebarTrigger,
 } from '@/components/ui/sidebar';
+import { ThemeSelector } from '@/components/common/ThemeSelector';
 import { Link, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -201,7 +202,10 @@ function AppSidebar({
                 </SidebarGroup>
             </SidebarContent>
             <SidebarFooter>
-                <div className="px-4 py-2 text-xs text-muted-foreground">
+                <div className="px-3 py-2">
+                    <ThemeSelector />
+                </div>
+                <div className="px-4 py-1 pb-2 text-xs text-muted-foreground">
                     &copy; {new Date().getFullYear()} M&A Platform
                 </div>
             </SidebarFooter>
