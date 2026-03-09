@@ -443,15 +443,25 @@ function AppSidebarPanel({
 
                 {/* Rail — toujours visible */}
                 <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-4">
-                    {/* Logo SVG */}
-                    <div className="mb-2">
+                    {/* Logo SVG — visible uniquement quand le panneau est fermé */}
+                    <div
+                        className={cn(
+                            'mb-2 transition-[opacity] duration-200 ease-in-out',
+                            open ? 'pointer-events-none opacity-0' : 'opacity-100',
+                        )}
+                    >
                         <svg width="26" height="26" viewBox="0 0 46 46" fill="none" aria-hidden="true">
                             <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
                             <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
                             <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
                         </svg>
                     </div>
-                    <div className="mb-1 h-px w-8 bg-border" />
+                    <div
+                        className={cn(
+                            'mb-1 h-px w-8 bg-border transition-[opacity] duration-200 ease-in-out',
+                            open ? 'opacity-0' : 'opacity-100',
+                        )}
+                    />
 
                     {/* Bulles modules */}
                     {MODULES.map((m) => {
@@ -480,16 +490,13 @@ function AppSidebarPanel({
                 {/* Panneau nav — collapsible, transition fluide */}
                 <div
                     className={cn(
-                        'flex flex-col overflow-hidden border-l transition-[width] duration-200 ease-in-out',
+                        'flex min-w-0 flex-col overflow-hidden border-l transition-[width] duration-200 ease-in-out',
                         open ? 'w-44' : 'w-0',
                     )}
                 >
-                    {/* En-tête module */}
+                    {/* En-tête */}
                     <div className="flex-shrink-0 px-3 pt-4 pb-3">
                         <CimeoLogo size={0.75} showSubtitle={false} />
-                        <p className="mt-2 px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground whitespace-nowrap">
-                            {mod.groupLabel}
-                        </p>
                     </div>
 
                     {/* Items de navigation */}
@@ -605,9 +612,8 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         });
     };
 
-    const allItems = MODULES.flatMap((m) => m.items);
-    const currentPageTitle =
-        allItems.find((item) => isItemActive(item, url))?.title ?? 'M&A Platform';
+    const currentModuleLabel =
+        MODULES.find((m) => m.id === activeModule)?.label ?? 'M&A Platform';
 
     return (
         <div className="flex min-h-screen w-full">
@@ -627,7 +633,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                         <PanelLeft className="h-4 w-4" />
                     </button>
                     <h1 className="text-lg font-semibold">
-                        {currentPageTitle}
+                        {currentModuleLabel}
                     </h1>
 
                         <div className="ml-auto flex items-center gap-1">
