@@ -34,7 +34,7 @@ resources/
     │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, BodaccAnnouncementDisplay
     │   ├── analytics/                   # TimelineChart, SectorChart, GeographicMap
     │   ├── company/                     # OpportunityScoreCard, ValuationCard
-    │   ├── dashboard/                   # StatsCardsGrid, RecentScansList
+    │   ├── dashboard/                   # StatsCardsGrid, RecentScansList, CompanySearchWidget
     │   ├── entreprise-details/          # 7 cards : HealthStatusCard, CompanyInfoCard, OfficersListCard, FinancialDataCard, DifficultyReasonsCard, ProcedureTimelineCard, AnnouncementsList
     │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
     │   └── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions
@@ -43,6 +43,7 @@ resources/
         ├── Entreprises.tsx
         ├── EntrepriseDetails.tsx
         ├── Analytics.tsx
+        ├── MesDonnees.tsx               # Entreprises suivies + favoris + recherches récentes (3 onglets)
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
@@ -85,6 +86,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Liste filtrée + pagination |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
+| Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
 | Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
 
@@ -184,6 +186,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 |-----------|-------------|
 | `StatsCardsGrid` | Grille de KPI pour le Dashboard |
 | `RecentScansList` | Liste des derniers scans BODACC |
+| `CompanySearchWidget` | Moteur de recherche SIREN/SIRET/nom — validation stricte + AbortController + localStorage |
 
 ### Entreprise Details (`components/entreprise-details/`)
 
@@ -422,6 +425,35 @@ Convention fichier : `PascalCase.tsx`, export default nommé.
 | Classes Tailwind en conflit | Toujours utiliser `cn()` de `lib/utils` |
 | État form sans debounce sur la recherche | Toujours `useDebounce(query, 300)` |
 | Passer un array sans le gérer dans `usePaginatedFetch` | Le hook gère les arrays automatiquement |
+
+---
+
+## 14. APIs Frontend — Référence
+
+### Recherche entreprise (`CompanySearchWidget`)
+
+| Endpoint | Méthode | Description |
+|----------|---------|-------------|
+| `/api/lookup?q=` | GET | Recherche SIREN/SIRET/nom. Retourne `{ type, source, results[] }` |
+| `/api/lookup/add` | POST | Ajoute une entreprise au suivi (dispatch `SyncCompanyJob`). Body: `{ siren }` |
+
+**Validation client** : `SIREN_RE=/^\d{9}$/`, `SIRET_RE=/^\d{14}$/`, `NAME_RE=/^[a-zA-ZÀ-ÿ0-9\s\-'.&]{2,60}$/`
+**Historique** : sauvegardé dans `localStorage('ma_recent_searches')` — tableau `{ query, timestamp, type }[]`
+
+### Enrichissement à la demande (`MesDonnees`)
+
+| Endpoint | Méthode | Coût | Rate limit |
+|----------|---------|------|-----------|
+| `/api/companies/{siren}/enrich/annuaire` | POST | Gratuit | 20/min/IP |
+| `/api/companies/{siren}/enrich/pappers` | POST | ~0.10€ | 5/min/IP |
+| `/api/companies/{siren}/enrich/inpi` | POST | Gratuit | 10/min/IP |
+| `/api/companies/{siren}/untrack` | DELETE | — | — |
+
+### Colonne `source` sur `companies`
+
+`source = 'bodacc'` (défaut) | `'manual'` (ajout via recherche)
+La page Mes Données affiche uniquement `source = 'manual'`.
+Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → supprime.
 
 ---
 

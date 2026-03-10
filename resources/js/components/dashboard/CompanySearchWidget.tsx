@@ -155,6 +155,17 @@ export default function CompanySearchWidget() {
 
             const data: LookupResponse = await res.json();
             setResult(data);
+
+            // Sauvegarder dans l'historique localStorage
+            if (data.results.length > 0 || data.source !== 'not_found') {
+                try {
+                    const type = (mode === 'siren' || mode === 'siret') ? 'siren' : 'name';
+                    const existing = JSON.parse(localStorage.getItem('ma_recent_searches') ?? '[]');
+                    const filtered = existing.filter((s: { query: string }) => s.query !== q);
+                    const updated = [{ query: q, timestamp: Date.now(), type }, ...filtered].slice(0, 20);
+                    localStorage.setItem('ma_recent_searches', JSON.stringify(updated));
+                } catch { /* localStorage indisponible */ }
+            }
         } catch (err) {
             if ((err as Error).name !== 'AbortError') {
                 setApiError('Erreur de connexion. Réessayez.');
@@ -182,12 +193,22 @@ export default function CompanySearchWidget() {
                 return;
             }
 
+            if (!res.ok) {
+                const json = await res.json().catch(() => ({}));
+                setApiError(json.error ?? 'Erreur lors de l\'ajout.');
+                setAddingStates(s => ({ ...s, [siren]: 'idle' }));
+                return;
+            }
+
+            const data = await res.json();
             setAddingStates(s => ({ ...s, [siren]: 'done' }));
-            // Mettre à jour le résultat pour marquer l'entreprise comme ajoutée
-            setResult(prev => prev ? {
-                ...prev,
-                results: prev.results.map(c => c.siren === siren ? { ...c, in_db: true } : c),
-            } : prev);
+            // in_db=true seulement si le serveur confirme que l'enregistrement existe
+            if (data.in_db) {
+                setResult(prev => prev ? {
+                    ...prev,
+                    results: prev.results.map(c => c.siren === siren ? { ...c, in_db: true } : c),
+                } : prev);
+            }
         } catch {
             setAddingStates(s => ({ ...s, [siren]: 'idle' }));
             setApiError('Erreur lors de l\'ajout. Réessayez.');
@@ -393,10 +414,15 @@ function CompanyResultCard({
                             <ArrowRight className="h-3 w-3" />
                         </a>
                     ) : isAdded ? (
-                        <span className="flex items-center gap-1 text-xs text-green-600">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Ajouté
-                        </span>
+                        <div className="flex flex-col items-end gap-1">
+                            <span className="flex items-center gap-1 text-xs text-green-600">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Ajouté au suivi
+                            </span>
+                            <a href="/mes-donnees" className="text-[10px] text-muted-foreground hover:text-primary hover:underline">
+                                Voir dans Mes Données →
+                            </a>
+                        </div>
                     ) : (
                         <Button
                             size="sm"

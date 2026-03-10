@@ -90,19 +90,35 @@ class CompanyLookupController extends Controller
         // Vérifier si déjà en base
         $existing = Company::where('siren', $siren)->first();
         if ($existing) {
+            // Si déjà présente mais pas encore marquée manuelle, on la promouvoir
+            if ($existing->source !== 'manual') {
+                $existing->update(['source' => 'manual']);
+            }
             return response()->json([
                 'already_exists' => true,
                 'company'        => $this->formatCompany($existing),
             ]);
         }
 
-        // Synchronisation depuis SIRENE + BODACC (job asynchrone)
+        // Créer un enregistrement minimal immédiatement (évite le 404 sur /entreprise/{siren})
+        // Le job asynchrone enrichira les autres champs sans écraser source='manual'
+        $company = Company::create([
+            'siren'         => $siren,
+            'name'          => 'SIREN ' . $siren . ' (synchronisation en cours…)',
+            'source'        => 'manual',
+            'health_status' => 'unknown',
+            'is_target'     => false,
+        ]);
+
+        // Synchronisation complète depuis SIRENE + BODACC (job asynchrone)
         SyncCompanyJob::dispatch($siren);
 
         return response()->json([
             'queued'  => true,
+            'in_db'   => true,
             'message' => 'Entreprise ajoutée au suivi. Elle sera disponible dans quelques instants.',
             'siren'   => $siren,
+            'company' => $this->formatCompany($company),
         ]);
     }
 
@@ -160,38 +176,69 @@ class CompanyLookupController extends Controller
     private function fetchFromAnnuaire(string $siren): ?array
     {
         try {
-            $response = Http::timeout(5)
-                ->get("https://entreprise.data.gouv.fr/api/sirene/v3/unites_legales/{$siren}");
+            $response = Http::timeout(8)
+                ->withHeaders(['User-Agent' => 'M&A-Platform/1.0 (Laravel)'])
+                ->get('https://recherche-entreprises.api.gouv.fr/search', [
+                    'q'        => $siren,
+                    'per_page' => 1,
+                    'page'     => 1,
+                ]);
 
             if (! $response->successful()) {
                 return null;
             }
 
-            $data     = $response->json();
-            $unite    = $data['unite_legale'] ?? null;
-            if (! $unite) return null;
+            $data    = $response->json();
+            $results = $data['results'] ?? [];
 
-            $periodes  = $unite['periodesUniteLegale'] ?? [];
-            $lastPeriod = $periodes[0] ?? [];
+            if (empty($results)) {
+                return null;
+            }
+
+            $r    = $results[0];
+            $siege = $r['siege'] ?? [];
 
             return [
                 'siren'         => $siren,
-                'name'          => $unite['denominationUniteLegale']
-                    ?? ($unite['prenom1UniteLegale'] . ' ' . $unite['nomUniteLegale'])
-                    ?? 'Nom inconnu',
-                'naf_code'      => $lastPeriod['activitePrincipaleUniteLegale'] ?? null,
-                'city'          => null,
-                'health_status' => 'unknown',
+                'name'          => $r['nom_complet'] ?? $r['nom_raison_sociale'] ?? 'Nom inconnu',
+                'naf_code'      => $siege['activite_principale'] ?? $r['activite_principale'] ?? null,
+                'city'          => $siege['libelle_commune'] ?? null,
+                'health_status' => $r['etat_administratif'] === 'A' ? 'healthy' : 'unknown',
                 'is_target'     => false,
                 'source'        => 'annuaire',
                 'in_db'         => false,
-                'effectifs'     => null,
+                'effectifs'     => $this->trancheToEffectifs($r['tranche_effectif_salarie'] ?? null),
                 'opportunity_score' => null,
                 'valuation'     => null,
             ];
         } catch (\Exception) {
             return null;
         }
+    }
+
+    /**
+     * Convertit le code tranche effectif INSEE en valeur approximative.
+     */
+    private function trancheToEffectifs(?string $code): ?int
+    {
+        return match ($code) {
+            '00'    => 0,
+            '01'    => 1,
+            '02'    => 4,
+            '03'    => 7,
+            '11'    => 15,
+            '12'    => 35,
+            '21'    => 75,
+            '22'    => 150,
+            '31'    => 225,
+            '32'    => 375,
+            '41'    => 750,
+            '42'    => 1500,
+            '51'    => 3000,
+            '52'    => 7500,
+            '53'    => 10000,
+            default => null,
+        };
     }
 
     private function formatCompany(Company $company): array

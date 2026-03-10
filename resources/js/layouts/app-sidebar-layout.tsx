@@ -16,6 +16,7 @@ import {
     BookOpen,
     Briefcase,
     Building2,
+    Database,
     FileSearch,
     FileText,
     Heart,
@@ -67,6 +68,7 @@ const opportunitesItems: MenuItem[] = [
     { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
     { title: 'Opportunités M&A', url: route('opportunites'), icon: TrendingUp },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
+    { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
 ];
 
