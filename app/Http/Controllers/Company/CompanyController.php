@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Company;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncCompanyJob;
 use App\Models\Company;
+use App\Models\Favorite;
 use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
@@ -80,8 +81,14 @@ class CompanyController extends Controller
             ->with(['bodaccAnnouncements', 'opportunityScore'])
             ->firstOrFail();
 
+        $sessionId = request()->cookie('ma_visitor_id');
+        $isFavorite = $sessionId
+            ? Favorite::where('company_id', $company->id)->where('session_id', $sessionId)->exists()
+            : false;
+
         return Inertia::render('EntrepriseDetails', [
-            'company' => $company
+            'company'    => $company,
+            'isFavorite' => $isFavorite,
         ]);
     }
 

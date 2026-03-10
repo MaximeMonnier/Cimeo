@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Models\BodaccAnnouncement;
 use App\Repository\CompanyRepository;
@@ -26,6 +27,10 @@ class AnalyticsController extends Controller
     public function index(): Response
     {
         $data = Cache::remember('analytics.index', 3600, function () {
+            // ──────────────────────────────────────────────────────────────
+            // NOTE : topOpportunities est mis en cache séparément et enrichi
+            // avec is_favorite HORS du cache (donnée per-user).
+            // ──────────────────────────────────────────────────────────────
             $scoreDistribution = OpportunityScore::query()
                 ->select('level', DB::raw('count(*) as count'))
                 ->groupBy('level')
@@ -54,21 +59,7 @@ class AnalyticsController extends Controller
                 '0-39'   => (int) $rawRanges->{'0-39'},
             ];
 
-            $topOpportunities = $this->repository->getTopOpportunities(10)
-                ->map(fn($company) => [
-                    'id'               => $company->id,
-                    'siren'            => $company->siren,
-                    'name'             => $company->name,
-                    'city'             => $company->city,
-                    'score'            => $company->opportunityScore->score,
-                    'level'            => $company->opportunityScore->level,
-                    'level_label'      => $company->opportunityScore->level_label,
-                    'confidence'       => $company->opportunityScore->confidence,
-                    'confidence_label' => $company->opportunityScore->confidence_label,
-                    'naf_code'         => $company->naf_code,
-                    'ape_label'        => $company->ape_label,
-                    'effectifs'        => $company->effectifs,
-                ]);
+            $topOpportunities = [];  // injecté hors cache ci-dessous
 
             $confidenceDistribution = OpportunityScore::query()
                 ->select('confidence', DB::raw('count(*) as count'))
@@ -164,6 +155,45 @@ class AnalyticsController extends Controller
                 'timelineData'           => $timelineData,
             ];
         });
+
+        // Top 10 mis en cache séparément (sans is_favorite, donnée globale) — v2: plain array
+        $topOpportunities = Cache::remember('analytics.top_opportunities_v2', 3600, function () {
+            return $this->repository->getTopOpportunities(10)
+                ->map(fn($company) => [
+                    'id'               => $company->id,
+                    'siren'            => $company->siren,
+                    'name'             => $company->name,
+                    'city'             => $company->city,
+                    'score'            => $company->opportunityScore->score,
+                    'level'            => $company->opportunityScore->level,
+                    'level_label'      => $company->opportunityScore->level_label,
+                    'confidence'       => $company->opportunityScore->confidence,
+                    'confidence_label' => $company->opportunityScore->confidence_label,
+                    'naf_code'         => $company->naf_code,
+                    'ape_label'        => $company->ape_label,
+                    'effectifs'        => $company->effectifs,
+                ])
+                ->values()
+                ->all();
+        });
+
+        // Injecter is_favorite par visiteur (hors cache — donnée per-user)
+        $sessionId = request()->cookie('ma_visitor_id');
+        $favoriteIds = [];
+        if ($sessionId) {
+            $ids = array_column($topOpportunities, 'id');
+            $favoriteIds = Favorite::where('session_id', $sessionId)
+                ->whereIn('company_id', $ids)
+                ->pluck('company_id')
+                ->flip()
+                ->all();
+        }
+        $topOpportunities = array_map(
+            fn($co) => array_merge($co, ['is_favorite' => isset($favoriteIds[$co['id']])]),
+            $topOpportunities
+        );
+
+        $data['topOpportunities'] = $topOpportunities;
 
         return Inertia::render('Analytics', $data);
     }

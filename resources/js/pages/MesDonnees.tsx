@@ -413,7 +413,27 @@ function TabSuivies({
 // ─── Tab: Favoris ──────────────────────────────────────────────────────────
 
 function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
-    if (favoris.length === 0) {
+    const [localFavoris, setLocalFavoris] = useState(favoris);
+    const [removing, setRemoving] = useState<Record<number, boolean>>({});
+
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+
+    const removeFavorite = async (company: FavoriCompany) => {
+        setRemoving(p => ({ ...p, [company.id]: true }));
+        try {
+            const res = await fetch(`/api/opportunites/${company.id}/favorite`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf() },
+            });
+            if (res.ok) {
+                setLocalFavoris(prev => prev.filter(c => c.id !== company.id));
+            }
+        } finally {
+            setRemoving(p => ({ ...p, [company.id]: false }));
+        }
+    };
+
+    if (localFavoris.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center py-16 text-center">
                 <Heart className="h-12 w-12 text-muted-foreground/30 mb-3" />
@@ -435,9 +455,9 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
     return (
         <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-                {favoris.length} favori{favoris.length > 1 ? 's' : ''}
+                {localFavoris.length} favori{localFavoris.length > 1 ? 's' : ''}
             </p>
-            {favoris.map((company) => (
+            {localFavoris.map((company) => (
                 <div
                     key={company.siren}
                     className="rounded-lg border bg-card p-4 transition-colors hover:bg-muted/30"
@@ -504,13 +524,23 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                             </div>
                         </div>
 
-                        <Link
-                            href={`/entreprise/${company.siren}`}
-                            className="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium shrink-0 transition-colors hover:bg-accent"
-                        >
-                            <ExternalLink className="h-3 w-3" />
-                            Voir la fiche
-                        </Link>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <Link
+                                href={`/entreprise/${company.siren}`}
+                                className="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
+                            >
+                                <ExternalLink className="h-3 w-3" />
+                                Voir la fiche
+                            </Link>
+                            <button
+                                onClick={() => removeFavorite(company)}
+                                disabled={removing[company.id]}
+                                title="Retirer des favoris"
+                                className="flex items-center justify-center rounded-md border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-50"
+                            >
+                                <Trash2 className="h-3 w-3" />
+                            </button>
+                        </div>
                     </div>
                 </div>
             ))}

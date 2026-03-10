@@ -4,34 +4,46 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\DifficultyReason;
-use App\Models\CompanyDocument;
-use App\Models\EnrichmentLog;
-use Illuminate\Support\Facades\Http;
+use App\Services\Traits\EnrichesCompaniesBatch;
+use App\Services\Traits\LogsEnrichment;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service d'enrichissement via Legifrance (jugements de tribunaux)
+ * Extracteur de raisons de difficultés à partir des annonces BODACC.
  *
- * Source gratuite - scraping autorisé (données publiques)
- * Objectif: Extraire les raisons des difficultés depuis les jugements
+ * ⚠️  CE SERVICE N'APPELLE PAS L'API LEGIFRANCE.
+ * Il parse les annonces BODACC déjà présentes en base (bodacc_announcements)
+ * pour en déduire les raisons de difficulté de l'entreprise.
+ *
+ * Nommage historique conservé pour ne pas casser les commandes existantes
+ * (EnrichFromLegifranceCommand, route /api/companies/{siren}/enrich/legifrance).
+ *
+ * Pour une vraie intégration Legifrance (API DILA), voir TICKETS.md → T-02.
  */
 class LegifranceService
 {
-    protected const BASE_URL = 'https://www.legifrance.gouv.fr';
-    protected const RATE_LIMIT_MS = 0; // Pas de rate limit (données locales BODACC)
+    use LogsEnrichment;
+    use EnrichesCompaniesBatch;
+
+    protected function getEnrichmentSourceType(): string
+    {
+        return 'legifrance';
+    }
+
+    protected function getRateDelayMs(): int
+    {
+        // Données locales uniquement — pas d'appel réseau, pas de rate limit nécessaire
+        return 0;
+    }
 
     /**
-     * Recherche et enrichit les jugements d'une entreprise
+     * Extrait et persiste les raisons de difficultés depuis les annonces BODACC de l'entreprise
      */
     public function enrichCompany(Company $company): bool
     {
         $startTime = microtime(true);
 
         try {
-            // Pour l'instant, on simule l'extraction depuis BODACC
-            // car Legifrance nécessite un accès API complexe
-
-            // On va plutôt extraire depuis les annonces BODACC existantes
             $reasons = $this->extractReasonsFromBodacc($company);
 
             $added = 0;
@@ -39,32 +51,32 @@ class LegifranceService
                 DifficultyReason::updateOrCreate(
                     [
                         'company_id' => $company->id,
-                        'reason' => $reasonData['reason'],
+                        'reason'     => $reasonData['reason'],
                     ],
                     [
-                        'confidence' => $reasonData['confidence'],
-                        'source_type' => 'bodacc',
+                        'confidence'     => $reasonData['confidence'],
+                        'source_type'    => 'bodacc',
                         'source_excerpt' => $reasonData['excerpt'],
-                        'detected_date' => now()->format('Y-m-d'),
+                        'detected_date'  => now()->format('Y-m-d'),
                     ]
                 );
                 $added++;
             }
 
-            // Log du succès
             $this->logEnrichment(
                 $company,
                 $added > 0 ? 'success' : 'partial',
                 $added,
                 0,
                 0,
-                $added === 0 ? 'No difficulty reasons found' : null,
+                $added === 0 ? 'No difficulty reasons found in BODACC announcements' : null,
                 $startTime
             );
 
             return true;
+
         } catch (\Exception $e) {
-            Log::error("Legifrance enrichment failed for {$company->siren}", [
+            Log::error("BODACC difficulty extraction failed for {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);
 
@@ -74,45 +86,11 @@ class LegifranceService
     }
 
     /**
-     * Extrait un texte propre sans JSON pour l'excerpt
-     */
-    protected function extractCleanText(string $content, int $maxLength = 200): string
-    {
-        // Enlever le JSON s'il y en a (y compris les JSON imbriqués)
-        $textWithoutJson = $content;
-
-        // Enlever les JSON de manière récursive
-        while (preg_match('/\{(?:[^{}]|(?R))*\}/x', $textWithoutJson)) {
-            $textWithoutJson = preg_replace('/\{[^{}]*\}/', '', $textWithoutJson);
-        }
-
-        // Nettoyer les pipes multiples
-        $textWithoutJson = preg_replace('/\s*\|\s*/', ' | ', $textWithoutJson);
-        $textWithoutJson = preg_replace('/\|\s*\|/', '|', $textWithoutJson);
-
-        // Nettoyer les espaces multiples
-        $textWithoutJson = preg_replace('/\s+/', ' ', $textWithoutJson);
-        $textWithoutJson = trim($textWithoutJson);
-
-        // Couper à la longueur demandée sans couper un mot
-        if (strlen($textWithoutJson) > $maxLength) {
-            $textWithoutJson = substr($textWithoutJson, 0, $maxLength);
-            $lastSpace = strrpos($textWithoutJson, ' ');
-            if ($lastSpace !== false) {
-                $textWithoutJson = substr($textWithoutJson, 0, $lastSpace);
-            }
-            $textWithoutJson .= '...';
-        }
-
-        return $textWithoutJson;
-    }
-
-    /**
-     * Extrait les raisons de difficultés depuis les annonces BODACC
+     * Extrait les raisons de difficultés depuis les annonces BODACC déjà en base
      */
     protected function extractReasonsFromBodacc(Company $company): array
     {
-        $reasons = [];
+        $reasons  = [];
         $annonces = $company->bodaccAnnouncements;
 
         if ($annonces->isEmpty()) {
@@ -120,68 +98,66 @@ class LegifranceService
         }
 
         foreach ($annonces as $annonce) {
-            // Analyser la catégorie et le contenu
-            $category = $annonce->category ?? '';
-            $content = strtolower($annonce->content ?? '');
-            $announcementType = strtolower($annonce->announcement_type ?? '');
+            $category        = $annonce->category ?? '';
+            $content         = strtolower($annonce->content ?? '');
 
-            // Liquidation judiciaire (via category enum)
+            // Liquidation judiciaire (via category enum — fiabilité maximale)
             if ($category === 'liquidation') {
                 $reasons[] = [
-                    'reason' => 'insolvency',
+                    'reason'     => 'insolvency',
                     'confidence' => 0.95,
-                    'excerpt' => 'Liquidation judiciaire | ' . $this->extractCleanText($annonce->content),
+                    'excerpt'    => 'Liquidation judiciaire | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
-            // Redressement judiciaire (judicial_recovery)
+            // Redressement judiciaire
             if ($category === 'judicial_recovery') {
                 $reasons[] = [
-                    'reason' => 'liquidity_crisis',
+                    'reason'     => 'liquidity_crisis',
                     'confidence' => 0.90,
-                    'excerpt' => 'Redressement judiciaire | ' . $this->extractCleanText($annonce->content),
+                    'excerpt'    => 'Redressement judiciaire | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
             // Sauvegarde judiciaire
             if ($category === 'safeguard' || str_contains($content, 'sauvegarde')) {
                 $reasons[] = [
-                    'reason' => 'debt_burden',
+                    'reason'     => 'debt_burden',
                     'confidence' => 0.85,
-                    'excerpt' => 'Sauvegarde | ' . $this->extractCleanText($annonce->content),
+                    'excerpt'    => 'Sauvegarde | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
-            // Recherche de mots-clés dans le contenu
+            // Cessation détectée dans le texte (fallback si pas de raison encore)
             if (str_contains($content, 'cessation') && empty($reasons)) {
                 $reasons[] = [
-                    'reason' => 'insolvency',
+                    'reason'     => 'insolvency',
                     'confidence' => 0.80,
-                    'excerpt' => 'Cessation détectée | ' . $this->extractCleanText($annonce->content),
+                    'excerpt'    => 'Cessation détectée | ' . $this->extractCleanText($annonce->content),
                 ];
             }
 
-            // Analyse des montants de dettes dans le contenu
+            // Montant de dette détecté dans le texte (indicateur supplémentaire)
             if (preg_match('/(\d+[\s,.]?\d*)\s*(euros?|€)/i', $content, $matches)) {
                 $montant = (int) str_replace([' ', ',', '.'], '', $matches[1]);
                 if ($montant > 100000) {
                     $reasons[] = [
-                        'reason' => 'debt_burden',
+                        'reason'     => 'debt_burden',
                         'confidence' => 0.75,
-                        'excerpt' => "Dette: {$matches[0]} | " . $this->extractCleanText($annonce->content),
+                        'excerpt'    => "Dette: {$matches[0]} | " . $this->extractCleanText($annonce->content),
                     ];
                 }
             }
         }
 
-        // Dédupliquer les raisons
+        // Dédupliquer : garder la première occurrence de chaque reason (confidence la plus haute)
         $uniqueReasons = [];
-        $seen = [];
+        $seen          = [];
         foreach ($reasons as $reason) {
             $key = $reason['reason'];
             if (!isset($seen[$key])) {
                 $uniqueReasons[] = $reason;
-                $seen[$key] = true;
+                $seen[$key]      = true;
             }
         }
 
@@ -189,53 +165,31 @@ class LegifranceService
     }
 
     /**
-     * Enregistre le log d'enrichissement
+     * Nettoie le contenu d'une annonce BODACC pour l'excerpt
+     * (retire le JSON, normalise les espaces, tronque proprement)
      */
-    protected function logEnrichment(
-        Company $company,
-        string $status,
-        int $added,
-        int $updated,
-        int $deleted,
-        ?string $errorMessage,
-        float $startTime
-    ): void {
-        EnrichmentLog::create([
-            'company_id' => $company->id,
-            'source_type' => 'legifrance',
-            'status' => $status,
-            'records_added' => $added,
-            'records_updated' => $updated,
-            'records_deleted' => $deleted,
-            'error_message' => $errorMessage,
-            'duration_ms' => (int) ((microtime(true) - $startTime) * 1000),
-        ]);
-    }
-
-    /**
-     * Enrichit plusieurs entreprises (batch)
-     */
-    public function enrichCompanies(iterable $companies): array
+    protected function extractCleanText(string $content, int $maxLength = 200): string
     {
-        $stats = [
-            'total' => 0,
-            'success' => 0,
-            'failed' => 0,
-        ];
-
-        foreach ($companies as $company) {
-            $stats['total']++;
-
-            if ($this->enrichCompany($company)) {
-                $stats['success']++;
-            } else {
-                $stats['failed']++;
-            }
-
-            // Rate limiting
-            usleep(self::RATE_LIMIT_MS * 1000);
+        // Retirer les blocs JSON imbriqués
+        $text = $content;
+        while (preg_match('/\{(?:[^{}]|(?R))*\}/x', $text)) {
+            $text = preg_replace('/\{[^{}]*\}/', '', $text);
         }
 
-        return $stats;
+        // Normaliser les pipes et les espaces multiples
+        $text = preg_replace('/\s*\|\s*/', ' | ', $text);
+        $text = preg_replace('/\|\s*\|/', '|', $text);
+        $text = preg_replace('/\s+/', ' ', $text);
+        $text = trim($text);
+
+        // Tronquer sans couper un mot
+        if (strlen($text) > $maxLength) {
+            $text      = substr($text, 0, $maxLength);
+            $lastSpace = strrpos($text, ' ');
+            $text      = $lastSpace !== false ? substr($text, 0, $lastSpace) : $text;
+            $text     .= '...';
+        }
+
+        return $text;
     }
 }

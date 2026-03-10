@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Company;
 use App\Services\AnnuaireEntreprisesService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class EnrichFromAnnuaireCommand extends Command
 {
@@ -86,6 +87,7 @@ class EnrichFromAnnuaireCommand extends Command
 
         // Utiliser chunk() pour éviter les problèmes de mémoire
         $query->chunk(100, function ($companies) use ($service, $bar, &$stats) {
+            DB::reconnect(); // Évite les timeouts MySQL sur les batchs longs
             foreach ($companies as $company) {
                 $bar->setMessage("SIREN {$company->siren}");
 

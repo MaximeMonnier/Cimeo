@@ -1,255 +1,338 @@
-# TICKETS — Audit Codebase M&A Platform
+# TICKETS — Enrichissement & Nouvelles Sources de Données
 
-> Tickets générés suite à l'audit complet du 07/03/2026.
-> Chaque ticket contient un prompt prêt à l'emploi pour un agent IA.
-
----
-
-## Légende
-
-- Criticité : CRITIQUE | MAJEUR | MOYEN | AMELIORATION
-- Statut : `[ ]` À faire | `[x]` Terminé
-
-## MAJEUR — T21 — Supprimer la table `data_coverage_stats` (zombie)
-
-**Fichier :** `database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php`
-**Problème :** La table `data_coverage_stats` a été créée en décembre mais n'est jamais alimentée ni lue.
-Aucun controller, aucun service, aucune commande ne fait référence au modèle `DataCoverageStat` en dehors
-de sa propre définition. C'est du dead weight en BDD.
-
-**Prompt agent :**
-
-```
-La table `data_coverage_stats` et son modèle associé sont des zombies : créés mais jamais utilisés.
-
-1. Vérifie avec grep dans tout app/ et resources/ qu'aucun fichier (controller, service, vue, commande)
-   n'importe ou n'utilise DataCoverageStat ou 'data_coverage_stats'.
-   Si des usages sont trouvés, liste-les et ne supprime rien avant d'avoir analysé l'impact.
-
-2. Si aucun usage n'est trouvé :
-   a. Crée le fichier database/migrations/YYYY_MM_DD_HHMMSS_drop_data_coverage_stats_table.php
-      (remplace YYYY_MM_DD_HHMMSS par la date et heure actuelles) avec :
-      - up() : Schema::dropIfExists('data_coverage_stats');
-      - down() : recrée la table avec les colonnes d'origine (copie depuis la migration de création)
-
-   b. Supprime le fichier app/Models/DataCoverageStat.php
-
-3. Exécute php artisan migrate pour appliquer la suppression.
-4. Vérifie qu'aucune erreur ne subsiste.
-```
-
-**Statut :** [ ]
+> Ce fichier liste les tickets d'amélioration du module d'enrichissement de la plateforme M&A.
+> Chaque ticket contient un contexte, un objectif, et un **prompt prêt à copier-coller** pour le faire réaliser par une IA (Claude Code, etc.).
+> **Stack :** Laravel 12 / PHP 8.3 + Saloon HTTP client + MySQL 5.7 + React 19 / TypeScript / Inertia.js
 
 ---
 
-## MAJEUR — T22 — Supprimer la table `company_documents` (non implémentée)
+## Priorités
 
-**Fichier :** `database/migrations/2025_12_07_120004_create_company_documents_table.php`
-**Problème :** La table `company_documents` est créée et la relation `Company::documents()` existe, mais
-aucun `CompanyDocument::create()` n'existe dans le code. `LegifranceService` et `BoampService` importent
-le modèle sans jamais l'utiliser. La table est vide en production. Elle était prévue pour stocker des URLs
-de jugements mais n'a jamais été implémentée.
-
-**Prompt agent :**
-
-```
-La table `company_documents` est définie mais jamais alimentée.
-
-1. Vérifie avec grep dans tout app/ qu'aucun CompanyDocument::create(), ->documents()->create(), ou
-   insert dans 'company_documents' n'existe.
-   Vérifie également que CompanyEnrichmentController::show() retourne toujours un tableau vide pour
-   la clé 'documents'.
-
-2. Si aucune insertion n'est trouvée :
-   a. Dans app/Models/Company.php, supprime la méthode documents() et l'import use App\Models\CompanyDocument;
-
-   b. Dans app/Services/LegifranceService.php, supprime l'import use App\Models\CompanyDocument;
-      (et tout code qui le référence, s'il y en a).
-
-   c. Dans app/Services/BoampService.php, idem.
-
-   d. Dans app/Http/Controllers/Company/CompanyEnrichmentController.php, supprime la ligne qui
-      construit 'documents' => $company->documents()->...
-
-   e. Supprime app/Models/CompanyDocument.php
-
-   f. Crée une migration drop_company_documents_table avec :
-      - up() : Schema::dropIfExists('company_documents');
-      - down() : recrée la table (copie les colonnes depuis la migration d'origine)
-
-3. Exécute php artisan migrate.
-```
-
-**Statut :** [ ]
+| # | Ticket | Effort | Coût | Impact |
+|---|--------|--------|------|--------|
+| T-01 | Géocodage BAN (lat/lng) | S | Gratuit | Carte plus précise |
+| T-02 | Vraie API Legifrance DILA | M | Gratuit | Meilleurs difficulty_reasons |
+| T-03 | Infogreffe — bilans PDF publics | M | Gratuit | +30% couverture valorisation |
+| T-04 | BODACC historique 2022-2024 | S | Gratuit | +x2 base entreprises |
+| T-05 | Enrichissement Pappers top 500 | S | ~50€ | Valorisation 51% → 80% |
+| T-06 | Geocodage en masse + clustering carte | M | Gratuit | UX carte améliorée |
 
 ---
 
-## MOYEN — T23 — Vérifier et purger `companies.activity` et `companies.status`
+## T-01 — Géocodage BAN (Base Adresse Nationale)
 
-**Fichier :** `database/migrations/2025_11_30_164001_companies.php` (migration originale)
-**Problème :** Les colonnes `activity` (string) et `status` (string nullable) de la table `companies`
-datent de la migration initiale. `health_status` (enum précis) a remplacé `status` pour la logique M&A,
-et `ape_label` + `naf_code` couvrent déjà `activity`. Ces colonnes pourraient être des orphelines.
+**Priorité :** Haute | **Effort :** S (1-2h) | **Coût :** Gratuit
 
-**Prompt agent :**
+### Contexte
+Beaucoup d'entreprises en base ont une adresse textuelle (`address`, `postal_code`, `city`) mais pas de coordonnées GPS (`latitude`, `longitude`). La carte (`GeographicMap.tsx`) ne peut donc pas les positionner avec précision.
+
+L'API BAN (`https://api-adresse.data.gouv.fr/search/`) est gratuite, sans clé, très rapide et retourne lat/lng à partir d'une adresse texte.
+
+### Objectif
+- Créer un service `BanGeocoderService.php`
+- Créer une commande `enrich:geocode`
+- Migrer pour ajouter `latitude` et `longitude` sur la table `companies`
+- Enregistrer l'enrichissement dans `enrichment_logs`
+
+### Prompt IA
 
 ```
-Deux colonnes de la table `companies` sont potentiellement inutiles : `activity` et `status`.
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3.
 
-1. Analyse l'usage de `activity` :
-   - grep -r "->activity" app/ resources/ --include="*.php" --include="*.tsx" --include="*.jsx"
-   - grep -r "'activity'" app/ resources/ --include="*.php" --include="*.tsx" --include="*.jsx"
-   - Vérifie si elle est dans le $fillable de Company.php
-   - Vérifie si elle est alimentée dans CompanyRepository, AnnuaireEntreprisesService, BodaccScanService
+CONTEXTE :
+- La table `companies` a les colonnes : address (string), postal_code (string), city (string)
+- Il manque les colonnes latitude (decimal 10,7) et longitude (decimal 10,7)
+- L'API BAN est disponible sans authentification : GET https://api-adresse.data.gouv.fr/search/?q={adresse}&postcode={cp}&limit=1
+- Le projet utilise Saloon comme HTTP client (voir app/Http/Integrations/ pour des exemples)
+- Les services d'enrichissement sont dans app/Services/ (ex: AnnuaireEntreprisesService.php pour le pattern)
+- Les commandes Artisan sont dans app/Console/Commands/ (ex: EnrichFromAnnuaireCommand.php pour le pattern)
+- Chaque enrichissement doit logger dans la table enrichment_logs (voir EnrichmentLog model)
 
-2. Analyse l'usage de `status` :
-   - Même commandes grep pour 'status' (attention aux faux positifs : 'health_status', 'status_code' etc.)
-   - Distingue les usages de companies.status des autres statuts (HTTP, imports...)
+TRAVAIL DEMANDÉ :
+1. Créer la migration pour ajouter latitude (decimal 10,7, nullable) et longitude (decimal 10,7, nullable) à la table companies
+2. Créer app/Http/Integrations/BanConnector/ avec :
+   - BanConnector.php (base URL: https://api-adresse.data.gouv.fr)
+   - GetGeocodeRequest.php (GET /search/ avec params q, postcode, limit=1)
+3. Créer app/Services/BanGeocoderService.php avec :
+   - enrichCompany(Company $company): bool — appelle BAN, met à jour lat/lng, retourne true si succès
+   - enrichCompanies(int $limit = 500): array — batch avec 100ms entre requêtes, retourne stats
+   - Ignorer les entreprises sans adresse ou déjà géocodées
+   - Logger dans enrichment_logs (source='ban', status='success'|'failed', records_processed, duration_ms)
+4. Créer app/Console/Commands/EnrichGeocodeCommand.php :
+   - Signature : enrich:geocode {--limit=500} {--force}
+   - --force : re-géocode même si lat/lng déjà présents
+   - Affiche progression avec output()->progressBar()
+5. Ajouter latitude et longitude dans Company.php ($fillable + $casts en float)
+6. Enregistrer la commande dans app/Console/Kernel.php avec schedule daily
 
-3. Pour chaque colonne :
-   - Si elle n'est jamais lue ni écrite dans le code applicatif :
-     a. Crée une migration pour la supprimer avec dropColumn()
-     b. Retire-la du $fillable de app/Models/Company.php
-   - Si elle est encore utilisée quelque part :
-     a. Documente l'usage trouvé dans ce ticket
-     b. Ne supprime pas la colonne
-
-4. Exécute php artisan migrate après chaque suppression validée.
+Respecte les conventions du projet : use Saloon pour les connecteurs HTTP, log dans enrichment_logs, même pattern que EnrichFromAnnuaireCommand.php.
 ```
-
-**Statut :** [ ]
 
 ---
 
-## MOYEN — T24 — Supprimer les index `company_id` redondants
+## T-02 — Vraie API Legifrance DILA
 
-**Fichiers :**
+**Priorité :** Haute | **Effort :** M (3-4h) | **Coût :** Gratuit (clé sur developer.api.dila.fr)
 
-- `database/migrations/2025_12_07_120000_create_financial_data_table.php`
-- `database/migrations/2025_12_12_175308_create_company_valuations_table.php`
+### Contexte
+Le service `LegifranceService.php` actuel est un faux-semblant : il ne fait **pas** d'appel à l'API Legifrance. Il re-mappe simplement les catégories BODACC déjà en base en `difficulty_reasons`. Les raisons de difficulté sont donc très génériques (insolvency, liquidity_crisis) et peu informatives.
 
-**Problème :** Les deux migrations créent un `index('company_id')` manuel **en plus** d'une contrainte
-qui rend déjà cet index superflu :
+L'API officielle DILA (`https://api.piste.gouv.fr/dila/legifrance/lf-engine-app/`) donne accès aux textes de jugements et aux publications BODACC enrichies.
 
-- `financial_data` : `unique(['company_id', 'fiscal_year_end'])` inclut déjà `company_id` comme préfixe
-- `company_valuations` : `constrained()` sur la FK crée automatiquement un index sur `company_id`
+Variables d'environnement à ajouter : `DILA_CLIENT_ID`, `DILA_CLIENT_SECRET` (OAuth2 client credentials).
 
-Ces doublons consomment de l'espace disque et ralentissent les écritures inutilement.
+### Objectif
+- Remplacer l'implémentation actuelle de `LegifranceService.php` par un vrai appel API
+- Extraire les raisons de difficulté depuis les vrais textes de jugements
+- Enrichir les champs `source_excerpt` avec du texte judiciaire réel
 
-**Prompt agent :**
+### Prompt IA
 
 ```
-Deux tables ont des index redondants sur company_id à supprimer.
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3.
 
-1. Vérifie l'état réel des index en base :
-   SHOW INDEX FROM financial_data WHERE Column_name = 'company_id';
-   SHOW INDEX FROM company_valuations WHERE Column_name = 'company_id';
-   (via php artisan tinker ou phpMyAdmin)
+CONTEXTE :
+- Le fichier app/Services/LegifranceService.php existe mais n'appelle pas vraiment l'API Legifrance.
+  Il parse les bodacc_announcements déjà en base. C'est un hack temporaire à remplacer.
+- La table difficulty_reasons (HasMany sur Company) stocke : reason (enum), confidence (float), source_type, source_excerpt, detected_date
+- Les reasons possibles : insolvency, liquidity_crisis, debt_burden, operational_failure, market_loss, fraud, unknown
+- L'API DILA Legifrance utilise OAuth2 client credentials :
+  Token : POST https://sandbox-oauth.piste.gouv.fr/api/oauth/token (ou prod: oauth.piste.gouv.fr)
+  Recherche BODACC : POST https://api.piste.gouv.fr/dila/legifrance/lf-engine-app/search
+  Corps : {"recherche": {"champs": [{"typeChamp": "ALL", "valeur": "{siren}"}], "pageNumber": 1, "pageSize": 10, "sort": "PERTINENCE", "typePagination": "DEFAUT"}, "fond": "BODACC"}
+- Variables d'env : DILA_CLIENT_ID, DILA_CLIENT_SECRET (à ajouter dans .env.example)
+- Le projet utilise Saloon pour les connecteurs HTTP (voir app/Http/Integrations/ pour des exemples)
 
-2. Si plusieurs index existent bien sur company_id dans ces tables, crée une migration :
-   database/migrations/YYYY_MM_DD_drop_redundant_company_id_indexes.php
+TRAVAIL DEMANDÉ :
+1. Créer app/Http/Integrations/Dila/ avec :
+   - DilaConnector.php (base URL: https://api.piste.gouv.fr/dila/legifrance/lf-engine-app, OAuth2 avec token mis en cache Laravel 55min)
+   - SearchBodaccRequest.php (POST /search avec le corps JSON ci-dessus, paramètre siren)
+2. Réécrire app/Services/LegifranceService.php :
+   - enrichCompany(Company $company): bool
+     → Appelle l'API avec le SIREN
+     → Parse les résultats : extraire texte, détecter les raisons via mots-clés (insolvabilité, cessation de paiements, redressement, liquidation, fraude, etc.)
+     → Créer/mettre à jour les difficulty_reasons (updateOrCreate sur company_id + reason)
+     → Assigner confidence selon la correspondance (exacte=0.95, partielle=0.75)
+     → Logger dans enrichment_logs
+   - enrichCompanies(int $limit = 200): array — batch avec 500ms entre requêtes
+   - Fallback : si l'API échoue (429, 503), logger l'erreur et retourner false sans exception
+3. Ajouter DILA_CLIENT_ID= et DILA_CLIENT_SECRET= dans .env.example avec un commentaire explicatif
+4. La commande enrich:legifrance existe déjà (EnrichFromLegifranceCommand.php), ne pas la modifier
 
-   public function up(): void
-   {
-       // financial_data : l'index solo est redondant avec l'unique (company_id, fiscal_year_end)
-       Schema::table('financial_data', function (Blueprint $table) {
-           $table->dropIndex(['company_id']); // supprime financial_data_company_id_index
-       });
-
-       // company_valuations : l'index solo est redondant avec la FK (constrained crée un index)
-       Schema::table('company_valuations', function (Blueprint $table) {
-           $table->dropIndex(['company_id']); // supprime company_valuations_company_id_index
-       });
-   }
-
-   public function down(): void
-   {
-       Schema::table('financial_data', function (Blueprint $table) {
-           $table->index('company_id');
-       });
-       Schema::table('company_valuations', function (Blueprint $table) {
-           $table->index('company_id');
-       });
-   }
-
-3. Exécute php artisan migrate.
-4. Vérifie avec SHOW INDEX que les index FK et unique sont toujours présents.
+Respecte les conventions : Saloon pour HTTP, cache Laravel pour le token OAuth2, même structure que PappersService.php.
 ```
-
-**Statut :** [ ]
 
 ---
 
-## MOYEN — T25 — Corriger `BodaccScan` : colonnes INPI absentes du `$fillable`
+## T-03 — Infogreffe — Bilans PDF publics
 
-**Fichier :** `app/Models/BodaccScan.php`
-**Problème :** Le modèle `BodaccScan` (multi-années, sans global scope) n'a pas les colonnes INPI dans
-son `$fillable` ni dans ses `$casts`, contrairement à `BodaccScan2025`. Toute écriture INPI via ce modèle
-serait silencieusement ignorée par Eloquent (mass assignment protection).
+**Priorité :** Haute | **Effort :** M (4-6h) | **Coût :** Gratuit (clé API sur data.infogreffe.fr)
 
-**Prompt agent :**
+### Contexte
+La valorisation ne couvre que 51% des entreprises scorées, car les méthodes CA et patrimoniale nécessitent des données financières (actuellement seulement via Pappers à 0.10€/appel). Infogreffe met à disposition une API publique permettant de lister et télécharger les dépôts de comptes annuels (bilans PDF) pour les entreprises au RCS.
+
+L'objectif est de récupérer gratuitement les métadonnées financières (chiffre d'affaires, résultat) disponibles dans ces bilans pour enrichir `financial_data` sans passer par Pappers.
+
+### Objectif
+- Intégrer l'API Infogreffe pour lister les dépôts de comptes d'une entreprise
+- Extraire les données disponibles (exercice, dates) et les stocker
+- Augmenter la couverture de valorisation sans coût supplémentaire
+
+### Prompt IA
 
 ```
-Dans app/Models/BodaccScan.php, les colonnes INPI ajoutées par la migration
-2026_03_06_100001_add_inpi_columns_to_bodacc_scan.php sont absentes du $fillable et des $casts.
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3.
 
-Compare le $fillable et les $casts de BodaccScan avec ceux de BodaccScan2025 (qui est à jour).
+CONTEXTE :
+- La table financial_data (HasMany sur Company via company_id) stocke : fiscal_year (int), fiscal_year_end (date), revenue, gross_profit, profit, total_assets, equity, employees, source (string)
+- La valorisation échoue si financial_data est vide — seule la méthode "multiples effectifs" fonctionne alors
+- L'API Infogreffe Open Data : https://data.infogreffe.fr/api/
+  → Lister les dépôts d'une entreprise : GET https://data.infogreffe.fr/api/records/1.0/search/?dataset=comptes-annuels&q={siren}&rows=10
+  → Réponse JSON avec : annee_cloture, chiffre_affaires, resultat_net, total_bilan (quand disponibles)
+  → Certains champs peuvent être null si non publiés
+- Variable d'env à ajouter : INFOGREFFE_API_KEY (gratuit sur data.infogreffe.fr, en attente d'approbation possible)
+  → Sans clé : utiliser les endpoints open data sans auth (rate limit plus strict ~100/h)
+- Le projet utilise Saloon (voir app/Http/Integrations/ pour pattern)
+- Voir app/Services/PappersService.php pour le pattern de création de financial_data
 
-1. Ajoute dans $fillable de BodaccScan les colonnes manquantes :
-   'capital_social',
-   'devise_capital',
-   'nom_dirigeant',
-   'fonction_dirigeant',
-   'forme_juridique_inpi',
-   'nb_etablissements',
-   'nb_representants',
-   'inpi_has_bilans_pdf',
-   'inpi_raw',
-   'inpi_enriched_at',
+TRAVAIL DEMANDÉ :
+1. Créer app/Http/Integrations/Infogreffe/ avec :
+   - InfogreffeConnector.php (base URL: https://data.infogreffe.fr, API key optionnelle en header si INFOGREFFE_API_KEY défini)
+   - GetComptesAnnuelsRequest.php (GET /api/records/1.0/search/ avec params dataset, q={siren}, rows=10)
+2. Créer app/Services/InfogreffeService.php avec :
+   - enrichCompany(Company $company): bool
+     → Récupère les dépôts de comptes pour le SIREN
+     → Pour chaque exercice : crée/met à jour financial_data (updateOrCreate sur company_id + fiscal_year)
+     → Mapper : annee_cloture → fiscal_year, chiffre_affaires → revenue, resultat_net → profit, total_bilan → total_assets
+     → source = 'infogreffe'
+     → Ne pas écraser les données Pappers (si source='pappers' existe pour cet exercice, skip)
+     → Logger dans enrichment_logs
+   - enrichCompanies(int $limit = 500): array — batch avec 1s entre requêtes (rate limit conservatif)
+3. Créer app/Console/Commands/EnrichFromInfogreffeCommand.php :
+   - Signature : enrich:infogreffe {--limit=500} {--min-score=40} {--force}
+   - Cible les entreprises is_target=true sans financial_data ou avec seulement source='infogreffe' ancienne
+4. Ajouter INFOGREFFE_API_KEY= dans .env.example avec commentaire
+5. Ajouter la route API on-demand dans routes/web.php :
+   POST /api/companies/{siren}/enrich/infogreffe → MesDonneesController@enrichInfogreffe
+   (même pattern que les routes enrich/annuaire, enrich/pappers existantes)
 
-2. Ajoute dans $casts de BodaccScan :
-   'inpi_raw'            => 'array',
-   'inpi_has_bilans_pdf' => 'boolean',
-   'inpi_enriched_at'    => 'datetime',
-
-3. Vérifie que BodaccScan2025 et BodaccScan ont désormais des $fillable et $casts identiques
-   (à l'exception du global scope et du hook creating qui sont propres à BodaccScan2025).
+Respecte les conventions : Saloon, enrichment_logs, pattern PappersService.php pour financial_data.
 ```
-
-**Statut :** [ ]
 
 ---
 
-## AMELIORATION — T26 — Renommer `rcs_changes_2025` pour support multi-années
+## T-04 — BODACC Historique 2022-2024
 
-**Fichier :** `database/migrations/2026_03_03_100003_create_rcs_changes_2025_table.php`
-**Problème :** La table `rcs_changes_2025` a l'année hardcodée dans son nom. Comme `bodacc_scan_2025`
-a déjà été renommée en `bodacc_scan` + colonne `scan_year` pour gérer plusieurs années, la même logique
-devrait s'appliquer ici pour maintenir la cohérence et éviter de créer `rcs_changes_2026` l'an prochain.
+**Priorité :** Moyenne | **Effort :** S (2-3h) | **Coût :** Gratuit
 
-**Prompt agent :**
+### Contexte
+Le scan BODACC ne remonte qu'à 7-30 jours. La commande `bodacc:scan-year` existe déjà mais n'est pas planifiée et semble peu utilisée. Scanner les années 2022, 2023 et 2024 permettrait de multiplier par 3-4 la base d'entreprises et de récupérer des opportunités "fraîches" passées sous le radar.
+
+### Objectif
+- Utiliser et améliorer `BodaccScanYearCommand` pour scanner les années manquantes
+- S'assurer que les doublons SIREN sont bien gérés (updateOrCreate)
+- Ajouter un mécanisme de reprise en cas d'interruption (checkpoint par mois)
+
+### Prompt IA
 
 ```
-La table rcs_changes_2025 a l'année hardcodée dans son nom, ce qui est incohérent avec la table
-bodacc_scan qui utilise une colonne scan_year pour le multi-années.
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3.
 
-1. Crée une migration YYYY_MM_DD_rename_rcs_changes_2025_add_year.php qui :
-   a. Renomme la table : Schema::rename('rcs_changes_2025', 'rcs_changes');
-   b. Ajoute une colonne : $table->smallInteger('scan_year')->unsigned()->default(2025)->after('id')->index();
-   c. Remplit les enregistrements existants : DB::table('rcs_changes')->update(['scan_year' => 2025]);
-   d. Met à jour la contrainte unique pour intégrer scan_year :
-      DROP INDEX rcs_changes_2025_siren_date_changement_type_changement_unique
-      ADD UNIQUE KEY rcs_changes_siren_date_scan_year_unique (siren, date_changement, type_changement, scan_year)
+CONTEXTE :
+- La commande bodacc:scan-year existe dans app/Console/Commands/BodaccScanYearCommand.php
+- Le scanner est dans app/Services/Bodacc/BodaccScanner.php
+- Les insertions utilisent updateOrCreate sur le champ siren (pas de doublons)
+- La table scan_history enregistre les scans effectués (voir ScanHistory model)
+- Le BODACC API : GET https://data.bodacc.fr/api/explore/v2.1/catalog/datasets/annonces-commerciales/records?where=dateparution>={date}&limit=100
+- On veut scanner 3 années : 2022, 2023, 2024, mois par mois pour éviter les timeouts
 
-2. Dans app/Models/RcsChange2025.php :
-   - Renomme la classe en RcsChange (ou crée un alias de rétrocompatibilité)
-   - Change protected $table = 'rcs_changes';
-   - Ajoute un global scope WHERE scan_year = 2025 (comme BodaccScan2025) pour la rétrocompatibilité
+TRAVAIL DEMANDÉ :
+1. Lire BodaccScanYearCommand.php et BodaccScanner.php pour comprendre l'implémentation actuelle
+2. Améliorer BodaccScanYearCommand.php :
+   - Ajouter option --month=1..12 pour scanner un mois spécifique (reprise)
+   - Ajouter option --from-year=2022 --to-year=2024 pour scanner une plage d'années
+   - Ajouter vérification dans scan_history : si le couple (year, month) est déjà scanné avec status='completed', skip (sauf --force)
+   - Sauvegarder un checkpoint dans scan_history pour chaque mois traité
+   - Afficher progression : "Scanning 2023-03... 847 nouvelles entreprises, 23 mises à jour"
+3. S'assurer que BodaccScanner gère correctement les grandes plages de dates (pagination jusqu'à 10k résultats par mois)
+4. Créer une commande wrapper bodacc:backfill avec signature :
+   - bodacc:backfill {--from=2022} {--to=2024} {--skip-existing}
+   - Lance le scan year/month par year/month avec 2s de pause entre chaque mois
+   - Affiche un résumé final : total nouvelles entreprises, total mises à jour, durée totale
 
-3. Dans tous les fichiers qui utilisent RcsChange2025 :
-   - Mets à jour les imports et les références
-
-4. Exécute php artisan migrate et vérifie que les requêtes du module Cessions fonctionnent toujours.
+Ne modifie pas la logique de CompanyQualifier ni de CompanyAggregator — elle s'applique automatiquement.
+Respecte les conventions : logging dans scan_history, rate limiting 200ms entre requêtes BODACC.
 ```
 
-**Statut :** [ ]
+---
+
+## T-05 — Enrichissement Pappers Top 500
+
+**Priorité :** Moyenne | **Effort :** S (1h) | **Coût :** ~50€ (budget disponible ~552€)
+
+### Contexte
+Seulement 482 entreprises sont enrichies avec Pappers (financiers complets). La commande `opportunities:enrich` existe déjà et fonctionne. Il faut juste la lancer avec les bons paramètres et s'assurer que le recalcul des scores et valorisations suit.
+
+La couverture de valorisation passerait de 51% à 80%+ après cet enrichissement.
+
+### Objectif
+- Documenter et sécuriser le process d'enrichissement Pappers en batch
+- Ajouter un mode "dry-run" pour estimer le coût avant de lancer
+- Créer un script shell de bout en bout
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3.
+
+CONTEXTE :
+- La commande opportunities:enrich existe dans app/Console/Commands/EnrichTopOpportunities.php
+  Signature : opportunities:enrich {--limit=500} {--min-score=60} {--delay=500} {--force} {--skip-closed}
+- Chaque appel Pappers coûte ~0.10€. Budget disponible : ~552€ (donc ~5500 appels max)
+- Environ 4106 entreprises is_target=true non encore enrichies avec Pappers
+- Après enrichissement : lancer scoring:calculate puis valuation:calculate puis scores:recalculate-with-financials
+
+TRAVAIL DEMANDÉ :
+1. Ajouter l'option --dry-run à EnrichTopOpportunities.php :
+   - Ne fait aucun appel API
+   - Affiche : "X entreprises éligibles, coût estimé : Y€ (Z appels Pappers)"
+   - Sélectionne selon les mêmes filtres que le mode réel (is_target, score >= min-score, non enrichies)
+2. Ajouter l'option --budget=50 (en euros) :
+   - Calcule automatiquement le --limit correspondant (budget / 0.10)
+   - Affiche "Budget 50€ = 500 appels max" avant de démarrer
+3. Ajouter un rapport final après le batch :
+   - Entreprises enrichies avec succès / en erreur
+   - Coût réel estimé
+   - Recommandation : "Lancez maintenant : php artisan scoring:calculate && php artisan valuation:calculate"
+4. Ne pas modifier la logique d'enrichissement elle-même (PappersService.php)
+
+Respecte les conventions existantes du projet.
+```
+
+---
+
+## T-06 — Géocodage en masse + Clustering carte amélioré
+
+**Priorité :** Moyenne | **Effort :** M (3-4h) | **Coût :** Gratuit
+
+### Contexte
+Après implémentation de T-01 (BAN), la plupart des entreprises auront des coordonnées GPS. La carte (`GeographicMap.tsx`) peut alors être améliorée pour afficher des clusters dynamiques avec comptage, et zoomer sur les entreprises individuelles à partir d'un certain niveau de zoom.
+
+### Objectif
+- Lancer le géocodage en masse (dépend de T-01)
+- Améliorer `GeographicMap.tsx` avec clustering `react-leaflet-cluster`
+- Améliorer `AnalyticsController.php` pour retourner lat/lng dans `companiesMap()`
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3 + React 19 / TypeScript / Inertia.js.
+
+CONTEXTE :
+- La carte est dans resources/js/components/analytics/GeographicMap.tsx
+- Elle utilise react-leaflet (déjà installé)
+- Le contrôleur est app/Http/Controllers/AnalyticsController.php, méthode companiesMap()
+- Après T-01, la table companies a les colonnes latitude (decimal 10,7) et longitude (decimal 10,7)
+- La carte zoom ≥ 8 doit afficher les entreprises individuelles, zoom < 8 = clusters par département
+- Le scoring utilise la relation HasOne opportunity_score (PAS une colonne companies.opportunity_score)
+
+TRAVAIL DEMANDÉ :
+1. Modifier AnalyticsController.php → companiesMap() :
+   - Ajouter latitude et longitude dans le SELECT (seulement si NOT NULL)
+   - Exclure les entreprises sans coordonnées du résultat carte
+   - Retourner aussi : score (via join opportunity_scores), health_status, city
+   - Garder le cache Cache::remember('analytics.companies_map', 3600, ...)
+
+2. Installer react-leaflet-cluster si non présent :
+   npm install react-leaflet-cluster
+   (vérifier d'abord dans package.json)
+
+3. Modifier GeographicMap.tsx :
+   - Importer MarkerClusterGroup de react-leaflet-cluster
+   - Zoom < 8 : afficher clusters colorés selon le score moyen des entreprises dedans
+     (couleur : rouge=liquidation, orange=redressement, vert=healthy)
+   - Zoom ≥ 8 : afficher markers individuels avec popup contenant : nom, ville, score M&A, health_status, lien vers /entreprise/{siren}
+   - Adapter le TypeScript : CompanyMapData { siren, name, city, latitude, longitude, score, health_status }
+
+4. Ajouter dans la popup un badge coloré selon le score :
+   - ≥ 75 : badge vert "Excellent"
+   - 60-74 : badge bleu "Bon"
+   - 40-59 : badge jaune "Moyen"
+   - < 40 : badge rouge "Faible"
+
+Respecte les conventions TypeScript du projet. Les props Inertia ne sont pas modifiées — seul le endpoint /api/analytics/map est enrichi.
+Ne pas utiliser d'API fetch supplémentaire : les données arrivent via Inertia props ou l'endpoint existant.
+```
+
+---
+
+## Notes générales pour l'IA qui implémente ces tickets
+
+- **Pattern services :** Toujours s'inspirer de `AnnuaireEntreprisesService.php` pour les services gratuits et `PappersService.php` pour les services avec auth
+- **Pattern connecteurs :** Toujours s'inspirer de `AnnuaireEntreprisesConnector/` pour le pattern Saloon
+- **Pattern commandes :** Toujours s'inspirer de `EnrichFromAnnuaireCommand.php`
+- **Logs :** Toujours créer un `EnrichmentLog` en fin d'enrichissement
+- **Idempotence :** Utiliser des colonnes `*_enriched_at` ou vérifier l'existence en base avant d'appeler l'API
+- **Rate limiting :** Respecter les délais : BAN=100ms, Legifrance=500ms, Infogreffe=1000ms
+- **Pas de colonnes `opportunity_score`** : c'est une relation HasOne, accéder via `$company->opportunityScore->score`
+- **MySQL 5.7** : pas de colonnes JSON avec index, pas de fonctions MySQL 8 uniquement

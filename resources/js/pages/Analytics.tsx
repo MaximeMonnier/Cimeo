@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     BarChart3,
@@ -7,6 +8,7 @@ import {
     ArrowRight,
     Sparkles,
     CheckCircle2,
+    Star,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
@@ -40,6 +42,7 @@ interface AnalyticsProps {
         naf_code: string;
         ape_label: string;
         effectifs: number;
+        is_favorite: boolean;
     }>;
     confidenceDistribution: Record<string, number>;
     topSectors: Record<string, { count: number; avg_score: number }>;
@@ -109,6 +112,31 @@ function Analytics({
     geographicData,
     timelineData,
 }: AnalyticsProps) {
+    const [favorites, setFavorites] = useState<Record<number, boolean>>(
+        () => Object.fromEntries(topOpportunities.map(c => [c.id, c.is_favorite]))
+    );
+    const [favLoading, setFavLoading] = useState<Record<number, boolean>>({});
+
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+
+    const toggleFavorite = async (e: React.MouseEvent, id: number) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setFavLoading(p => ({ ...p, [id]: true }));
+        try {
+            const res = await fetch(`/api/opportunites/${id}/favorite`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf() },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setFavorites(p => ({ ...p, [id]: data.is_favorite }));
+            }
+        } finally {
+            setFavLoading(p => ({ ...p, [id]: false }));
+        }
+    };
+
     const getLevelColor = (level: string) => {
         switch (level) {
             case 'excellent':
@@ -499,7 +527,15 @@ function Analytics({
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            onClick={(e) => toggleFavorite(e, company.id)}
+                                            disabled={favLoading[company.id]}
+                                            title={favorites[company.id] ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                            className="rounded-md p-1.5 transition-colors hover:bg-muted disabled:opacity-50"
+                                        >
+                                            <Star className={`h-4 w-4 ${favorites[company.id] ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'}`} />
+                                        </button>
                                         <div className="text-right">
                                             <div className="text-2xl font-bold">
                                                 {company.score}

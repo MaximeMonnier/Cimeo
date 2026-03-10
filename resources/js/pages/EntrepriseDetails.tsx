@@ -9,12 +9,14 @@ import { OfficersListCard } from '@/components/entreprise-details/OfficersListCa
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
-import React, { useState, useEffect } from 'react';
+import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { Company } from '@/types';
 
 interface EntrepriseDetailsProps {
     company: Company;
+    isFavorite: boolean;
 }
 
 interface DifficultyReason {
@@ -74,15 +76,20 @@ interface EnrichmentData {
     };
 }
 
-function EntrepriseDetails({ company }: EntrepriseDetailsProps) {
+function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const [enrichmentData, setEnrichmentData] = useState<EnrichmentData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [fav, setFav] = useState(isFavorite);
+    const [favLoading, setFavLoading] = useState(false);
+    const [enriching, setEnriching] = useState<'annuaire' | 'pappers' | 'inpi' | null>(null);
+    const [enrichFeedback, setEnrichFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-    useEffect(() => {
-        const controller = new AbortController();
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
 
-        fetch(`/api/companies/${company.id}/enrichment`, { signal: controller.signal })
+    const loadEnrichment = useCallback(() => {
+        setIsLoading(true);
+        fetch(`/api/companies/${company.id}/enrichment`)
             .then(res => {
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 return res.json();
@@ -92,33 +99,154 @@ function EntrepriseDetails({ company }: EntrepriseDetailsProps) {
                 setIsLoading(false);
             })
             .catch(err => {
-                if (err.name === 'AbortError') return; // Navigation, ignorer
                 console.error('Failed to load enrichment data:', err);
                 setIsLoading(false);
                 setError('Impossible de charger les données d\'enrichissement.');
             });
-
-        return () => controller.abort();
     }, [company.id]);
+
+    useEffect(() => {
+        loadEnrichment();
+    }, [loadEnrichment]);
+
+    const enrich = async (type: 'annuaire' | 'pappers' | 'inpi') => {
+        setEnriching(type);
+        setEnrichFeedback(null);
+        try {
+            const res = await fetch(`/api/companies/${company.siren}/enrich/${type}`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf(), 'Content-Type': 'application/json' },
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setEnrichFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' });
+                loadEnrichment();
+            } else {
+                setEnrichFeedback({ ok: false, msg: data.error ?? 'Erreur lors de l\'enrichissement.' });
+            }
+        } catch {
+            setEnrichFeedback({ ok: false, msg: 'Erreur réseau.' });
+        } finally {
+            setEnriching(null);
+        }
+    };
+
+    const toggleFavorite = async () => {
+        setFavLoading(true);
+        try {
+            const res = await fetch(`/api/opportunites/${company.id}/favorite`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf() },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setFav(data.is_favorite);
+            }
+        } finally {
+            setFavLoading(false);
+        }
+    };
+
+    // Indicateurs "déjà enrichi"
+    const annuaireDone = !!(company.city || (company as any).address || (company as any).postal_code);
+    const pappersDone = !!(enrichmentData?.enrichment_stats.has_financials || enrichmentData?.enrichment_stats.has_officers);
 
     return (
         <AppSidebarLayout>
             <div className="space-y-6">
-                {/* Header avec bouton retour */}
-                <div className="flex items-center gap-4">
-                    <Link
-                        href="/entreprise"
-                        className="inline-flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-                    >
-                        <ArrowLeft className="h-4 w-4" />
-                        Retour
-                    </Link>
-                    <div>
-                        <h2 className="text-2xl font-bold">{company.name}</h2>
-                        <p className="text-sm text-muted-foreground">
-                            SIREN: {company.siren}
-                        </p>
+                {/* Header */}
+                <div className="space-y-3">
+                    <div className="flex items-center gap-4">
+                        <Link
+                            href="/entreprise"
+                            className="inline-flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                            Retour
+                        </Link>
+                        <div className="flex-1">
+                            <h2 className="text-2xl font-bold">{company.name}</h2>
+                            <p className="text-sm text-muted-foreground">SIREN: {company.siren}</p>
+                        </div>
                     </div>
+
+                    {/* Barre d'actions : enrichissement + favori */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
+
+                        {/* Annuaire Entreprises */}
+                        <button
+                            onClick={() => enrich('annuaire')}
+                            disabled={!!enriching}
+                            title="Adresse, effectifs, NAF (gratuit)"
+                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {enriching === 'annuaire' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : annuaireDone ? (
+                                <CheckCircle2 className="h-3 w-3 text-green-500" />
+                            ) : (
+                                <Database className="h-3 w-3" />
+                            )}
+                            Annuaire
+                        </button>
+
+                        {/* Pappers */}
+                        <button
+                            onClick={() => enrich('pappers')}
+                            disabled={!!enriching}
+                            title="Financiers + dirigeants (~0.10€)"
+                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-violet-50 hover:text-violet-700 hover:border-violet-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {enriching === 'pappers' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : pappersDone ? (
+                                <CheckCircle2 className="h-3 w-3 text-green-500" />
+                            ) : (
+                                <TrendingUp className="h-3 w-3" />
+                            )}
+                            Pappers
+                            <span className="text-[10px] text-muted-foreground">~0.10€</span>
+                        </button>
+
+                        {/* INPI */}
+                        <button
+                            onClick={() => enrich('inpi')}
+                            disabled={!!enriching}
+                            title="Brevets et marques (gratuit)"
+                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {enriching === 'inpi' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                                <BookMarked className="h-3 w-3" />
+                            )}
+                            INPI
+                        </button>
+
+                        {/* Séparateur */}
+                        <div className="w-px h-5 bg-border mx-1" />
+
+                        {/* Favori */}
+                        <Button
+                            variant={fav ? 'secondary' : 'outline'}
+                            size="sm"
+                            onClick={toggleFavorite}
+                            disabled={favLoading}
+                            title={fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                            className="flex items-center gap-2"
+                        >
+                            <Star className={`h-4 w-4 ${fav ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                            {fav ? 'Favori' : 'Ajouter aux favoris'}
+                        </Button>
+                    </div>
+
+                    {/* Feedback enrichissement */}
+                    {enrichFeedback && (
+                        <div className={`rounded-md px-3 py-2 text-sm ${enrichFeedback.ok ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                            {enrichFeedback.msg}
+                        </div>
+                    )}
                 </div>
 
                 {/* Erreur de chargement enrichissement */}
