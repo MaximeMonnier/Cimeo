@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Models\BodaccAnnouncement;
 use App\Repository\CompanyRepository;
+use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -24,14 +27,16 @@ class AnalyticsController extends Controller
     public function index(): Response
     {
         $data = Cache::remember('analytics.index', 3600, function () {
-            // Distribution des scores par niveau
+            // ──────────────────────────────────────────────────────────────
+            // NOTE : topOpportunities est mis en cache séparément et enrichi
+            // avec is_favorite HORS du cache (donnée per-user).
+            // ──────────────────────────────────────────────────────────────
             $scoreDistribution = OpportunityScore::query()
                 ->select('level', DB::raw('count(*) as count'))
                 ->groupBy('level')
                 ->get()
                 ->mapWithKeys(fn($item) => [$item->level => $item->count]);
 
-            // Distribution des scores par tranche
             $rawRanges = DB::table('opportunity_scores')
                 ->selectRaw("
                     SUM(CASE WHEN score BETWEEN 90 AND 100 THEN 1 ELSE 0 END) as `90-100`,
@@ -54,31 +59,14 @@ class AnalyticsController extends Controller
                 '0-39'   => (int) $rawRanges->{'0-39'},
             ];
 
-            // Top 10 opportunités
-            $topOpportunities = $this->repository->getTopOpportunities(10)
-                ->map(fn($company) => [
-                    'id' => $company->id,
-                    'siren' => $company->siren,
-                    'name' => $company->name,
-                    'city' => $company->city,
-                    'score' => $company->opportunityScore->score,
-                    'level' => $company->opportunityScore->level,
-                    'level_label' => $company->opportunityScore->level_label,
-                    'confidence' => $company->opportunityScore->confidence,
-                    'confidence_label' => $company->opportunityScore->confidence_label,
-                    'naf_code' => $company->naf_code,
-                    'ape_label' => $company->ape_label,
-                    'effectifs' => $company->effectifs,
-                ]);
+            $topOpportunities = [];  // injecté hors cache ci-dessous
 
-            // Distribution par confiance
             $confidenceDistribution = OpportunityScore::query()
                 ->select('confidence', DB::raw('count(*) as count'))
                 ->groupBy('confidence')
                 ->get()
                 ->mapWithKeys(fn($item) => [$item->confidence => $item->count]);
 
-            // Top secteurs (NAF code 2 premiers chiffres) — SQL natif, GROUP BY en base
             $topSectors = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                 ->where('opportunity_scores.score', '>=', 60)
@@ -89,11 +77,10 @@ class AnalyticsController extends Controller
                 ->limit(10)
                 ->get()
                 ->mapWithKeys(fn($item) => [$item->sector => [
-                    'count' => $item->count,
+                    'count'     => $item->count,
                     'avg_score' => $item->avg_score,
                 ]]);
 
-            // Top régions (par département via code postal) — SQL natif, GROUP BY en base
             $topRegions = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                 ->where('opportunity_scores.score', '>=', 60)
@@ -104,12 +91,11 @@ class AnalyticsController extends Controller
                 ->limit(10)
                 ->get()
                 ->mapWithKeys(fn($item) => [$item->department => [
-                    'count' => $item->count,
-                    'avg_score' => $item->avg_score,
+                    'count'      => $item->count,
+                    'avg_score'  => $item->avg_score,
                     'department' => $item->department,
                 ]]);
 
-            // Données géographiques détaillées pour la carte — SQL natif, GROUP BY en base
             $geographicData = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                 ->whereNotNull('companies.postal_code')
@@ -124,14 +110,13 @@ class AnalyticsController extends Controller
                 ->get()
                 ->map(fn($item) => [
                     'department' => $item->department,
-                    'count' => $item->count,
-                    'excellent' => $item->excellent,
-                    'good' => $item->good,
-                    'avg_score' => $item->avg_score,
+                    'count'      => $item->count,
+                    'excellent'  => $item->excellent,
+                    'good'       => $item->good,
+                    'avg_score'  => $item->avg_score,
                 ])
                 ->values();
 
-            // Évolution temporelle des annonces BODACC (6 derniers mois)
             $timelineData = BodaccAnnouncement::query()
                 ->where('date', '>=', Carbon::now()->subMonths(6))
                 ->whereNotNull('date')
@@ -147,31 +132,108 @@ class AnalyticsController extends Controller
                     'count' => $item->count,
                 ]);
 
-            // Statistiques générales
             $stats = [
-                'total_companies' => Company::where('is_target', true)->count(),
-                'total_scored' => OpportunityScore::count(),
-                'excellent_count' => $scoreDistribution['excellent'] ?? 0,
-                'good_count' => $scoreDistribution['good'] ?? 0,
-                'medium_count' => $scoreDistribution['medium'] ?? 0,
-                'low_count' => $scoreDistribution['low'] ?? 0,
-                'avg_score' => round(OpportunityScore::avg('score'), 1),
+                'total_companies'       => Company::where('is_target', true)->count(),
+                'total_scored'          => OpportunityScore::count(),
+                'excellent_count'       => $scoreDistribution['excellent'] ?? 0,
+                'good_count'            => $scoreDistribution['good'] ?? 0,
+                'medium_count'          => $scoreDistribution['medium'] ?? 0,
+                'low_count'             => $scoreDistribution['low'] ?? 0,
+                'avg_score'             => round(OpportunityScore::avg('score'), 1),
                 'high_confidence_count' => $confidenceDistribution['high'] ?? 0,
             ];
 
             return [
-                'stats' => $stats,
-                'scoreDistribution' => $scoreDistribution,
-                'scoreRanges' => $scoreRanges,
-                'topOpportunities' => $topOpportunities,
+                'stats'                  => $stats,
+                'scoreDistribution'      => $scoreDistribution,
+                'scoreRanges'            => $scoreRanges,
+                'topOpportunities'       => $topOpportunities,
                 'confidenceDistribution' => $confidenceDistribution,
-                'topSectors' => $topSectors,
-                'topRegions' => $topRegions,
-                'geographicData' => $geographicData,
-                'timelineData' => $timelineData,
+                'topSectors'             => $topSectors,
+                'topRegions'             => $topRegions,
+                'geographicData'         => $geographicData,
+                'timelineData'           => $timelineData,
             ];
         });
 
+        // Top 10 mis en cache séparément (sans is_favorite, donnée globale) — v2: plain array
+        $topOpportunities = Cache::remember('analytics.top_opportunities_v2', 3600, function () {
+            return $this->repository->getTopOpportunities(10)
+                ->map(fn($company) => [
+                    'id'               => $company->id,
+                    'siren'            => $company->siren,
+                    'name'             => $company->name,
+                    'city'             => $company->city,
+                    'score'            => $company->opportunityScore->score,
+                    'level'            => $company->opportunityScore->level,
+                    'level_label'      => $company->opportunityScore->level_label,
+                    'confidence'       => $company->opportunityScore->confidence,
+                    'confidence_label' => $company->opportunityScore->confidence_label,
+                    'naf_code'         => $company->naf_code,
+                    'ape_label'        => $company->ape_label,
+                    'effectifs'        => $company->effectifs,
+                ])
+                ->values()
+                ->all();
+        });
+
+        // Injecter is_favorite par visiteur (hors cache — donnée per-user)
+        $sessionId = request()->cookie('ma_visitor_id');
+        $favoriteIds = [];
+        if ($sessionId) {
+            $ids = array_column($topOpportunities, 'id');
+            $favoriteIds = Favorite::where('session_id', $sessionId)
+                ->whereIn('company_id', $ids)
+                ->pluck('company_id')
+                ->flip()
+                ->all();
+        }
+        $topOpportunities = array_map(
+            fn($co) => array_merge($co, ['is_favorite' => isset($favoriteIds[$co['id']])]),
+            $topOpportunities
+        );
+
+        $data['topOpportunities'] = $topOpportunities;
+
         return Inertia::render('Analytics', $data);
+    }
+
+    /**
+     * API : entreprises d'un ou plusieurs départements pour la carte interactive.
+     * GET /api/analytics/companies-map?departments[]=75&departments[]=92
+     */
+    public function companiesMap(Request $request): JsonResponse
+    {
+        $departments = array_slice($request->input('departments', []), 0, 10);
+
+        if (empty($departments)) {
+            return response()->json([]);
+        }
+
+        $companies = Company::query()
+            ->whereHas('opportunityScore')
+            ->with('opportunityScore:id,company_id,score,level')
+            ->whereNotNull('postal_code')
+            ->where(function ($q) use ($departments) {
+                foreach ($departments as $dept) {
+                    $q->orWhere('postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
+                }
+            })
+            ->select('id', 'siren', 'name', 'city', 'postal_code', 'health_status', 'effectifs')
+            ->limit(300)
+            ->get()
+            ->map(fn($c) => [
+                'siren'         => $c->siren,
+                'name'          => $c->name,
+                'city'          => $c->city,
+                'postal_code'   => $c->postal_code,
+                'health_status' => $c->health_status,
+                'effectifs'     => $c->effectifs,
+                'score'         => $c->opportunityScore?->score,
+                'level'         => $c->opportunityScore?->level,
+                'department'    => substr($c->postal_code, 0, 2),
+            ]);
+
+        return response()->json($companies);
     }
 }

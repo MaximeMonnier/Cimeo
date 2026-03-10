@@ -16,7 +16,8 @@ resources/
 └── js/
     ├── app.tsx                          # Bootstrap Inertia (résolution dynamique des pages)
     ├── types/
-    │   └── index.ts                     # Toutes les interfaces partagées (source de vérité)
+    │   ├── index.ts                     # Toutes les interfaces partagées (source de vérité)
+    │   └── vite-env.d.ts               # Types Vite
     ├── lib/
     │   └── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS
     ├── hooks/
@@ -25,24 +26,28 @@ resources/
     │   └── use-mobile.ts               # Détection viewport < 768px
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
+    ├── actions/                         # Types auto-générés depuis les Controllers Laravel (Wayfinder)
+    ├── routes/                          # Types de routes auto-générés (Wayfinder)
+    ├── wayfinder/                       # Utilitaire de navigation typée
     ├── components/
-    │   ├── ui/                          # 14 composants Shadcn/UI
-    │   ├── common/                      # Composants transverses
-    │   ├── analytics/                   # Graphiques Analytics
-    │   ├── company/                     # Cards Score + Valorisation
-    │   ├── dashboard/                   # Cards Dashboard
-    │   ├── entreprise-details/          # 7 cards de la fiche entreprise
-    │   ├── entreprises/                 # Filtres + Table + Pagination
-    │   └── module-cessions/             # Composants module Cession
+    │   ├── ui/                          # 14 composants Shadcn/UI (button, card, input, badge…)
+    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, BodaccAnnouncementDisplay
+    │   ├── analytics/                   # TimelineChart, SectorChart, GeographicMap
+    │   ├── company/                     # OpportunityScoreCard, ValuationCard
+    │   ├── dashboard/                   # StatsCardsGrid, RecentScansList, CompanySearchWidget
+    │   ├── entreprise-details/          # 7 cards : HealthStatusCard, CompanyInfoCard, OfficersListCard, FinancialDataCard, DifficultyReasonsCard, ProcedureTimelineCard, AnnouncementsList
+    │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
+    │   └── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions
     └── pages/
         ├── Dashboard.tsx
         ├── Entreprises.tsx
         ├── EntrepriseDetails.tsx
         ├── Analytics.tsx
+        ├── MesDonnees.tsx               # Entreprises suivies + favoris + recherches récentes (3 onglets)
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
-        └── ModuleCessions/              # 6 pages du module Cession
+        └── ModuleCessions/              # 6 pages : Dashboard.tsx, Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
 ```
 
 ---
@@ -81,6 +86,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Liste filtrée + pagination |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
+| Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
 | Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
 
@@ -165,6 +171,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `StatusBadge` | `status: HealthStatus` | Badge coloré selon le statut |
 | `SearchBar` | `value`, `onChange`, `placeholder` | Barre de recherche |
 | `LoadingSpinner` | — | État de chargement |
+| `BodaccAnnouncementDisplay` | `announcement` | Affichage d'une annonce BODACC formatée |
 
 ### Company (`components/company/`)
 
@@ -172,6 +179,14 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 |-----------|-------------|
 | `OpportunityScoreCard` | Score 0-100 + niveau + critères détaillés avec barres de progression |
 | `ValuationCard` | Fourchette de prix + méthodes utilisées + disclaimer |
+
+### Dashboard (`components/dashboard/`)
+
+| Composant | Description |
+|-----------|-------------|
+| `StatsCardsGrid` | Grille de KPI pour le Dashboard |
+| `RecentScansList` | Liste des derniers scans BODACC |
+| `CompanySearchWidget` | Moteur de recherche SIREN/SIRET/nom — validation stricte + AbortController + localStorage |
 
 ### Entreprise Details (`components/entreprise-details/`)
 
@@ -186,6 +201,14 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
 | `ProcedureTimelineCard` | Timeline événements procédure (BOAMP) |
 | `AnnouncementsList` | Annonces BODACC chronologiques |
+
+### Module Cessions (`components/module-cessions/`)
+
+| Composant | Bibliothèque | Description |
+|-----------|-------------|-------------|
+| `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions) |
+| `SecteurBarChart` | recharts `BarChart` | Comparaison par secteur NAF |
+| `DepartementMapCessions` | react-leaflet | Carte France cessions par département |
 
 ### Analytics (`components/analytics/`)
 
@@ -402,6 +425,35 @@ Convention fichier : `PascalCase.tsx`, export default nommé.
 | Classes Tailwind en conflit | Toujours utiliser `cn()` de `lib/utils` |
 | État form sans debounce sur la recherche | Toujours `useDebounce(query, 300)` |
 | Passer un array sans le gérer dans `usePaginatedFetch` | Le hook gère les arrays automatiquement |
+
+---
+
+## 14. APIs Frontend — Référence
+
+### Recherche entreprise (`CompanySearchWidget`)
+
+| Endpoint | Méthode | Description |
+|----------|---------|-------------|
+| `/api/lookup?q=` | GET | Recherche SIREN/SIRET/nom. Retourne `{ type, source, results[] }` |
+| `/api/lookup/add` | POST | Ajoute une entreprise au suivi (dispatch `SyncCompanyJob`). Body: `{ siren }` |
+
+**Validation client** : `SIREN_RE=/^\d{9}$/`, `SIRET_RE=/^\d{14}$/`, `NAME_RE=/^[a-zA-ZÀ-ÿ0-9\s\-'.&]{2,60}$/`
+**Historique** : sauvegardé dans `localStorage('ma_recent_searches')` — tableau `{ query, timestamp, type }[]`
+
+### Enrichissement à la demande (`MesDonnees`)
+
+| Endpoint | Méthode | Coût | Rate limit |
+|----------|---------|------|-----------|
+| `/api/companies/{siren}/enrich/annuaire` | POST | Gratuit | 20/min/IP |
+| `/api/companies/{siren}/enrich/pappers` | POST | ~0.10€ | 5/min/IP |
+| `/api/companies/{siren}/enrich/inpi` | POST | Gratuit | 10/min/IP |
+| `/api/companies/{siren}/untrack` | DELETE | — | — |
+
+### Colonne `source` sur `companies`
+
+`source = 'bodacc'` (défaut) | `'manual'` (ajout via recherche)
+La page Mes Données affiche uniquement `source = 'manual'`.
+Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → supprime.
 
 ---
 

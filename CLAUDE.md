@@ -74,7 +74,7 @@ scoring:calculate          ← Calcule OpportunityScore (0-100) pour chaque is_t
 valuation:calculate        ← Estime fourchette de prix (CompanyValuation)
     │
     ▼
-Interface utilisateur      ← Dashboard / Entreprises / Opportunités / Analytics
+Interface utilisateur      ← Dashboard / Entreprises / Analytics / Module Cessions
 ```
 
 ---
@@ -157,17 +157,27 @@ app/
 
 resources/js/pages/
 ├── Dashboard.tsx                      # KPIs globaux + top opportunités
-├── Entreprises.jsx                    # Liste recherchable
-├── EntrepriseDetails.jsx              # Fiche complète entreprise
+├── Entreprises.tsx                    # Liste recherchable (migré JSX→TSX)
+├── EntrepriseDetails.tsx              # Fiche complète entreprise (migré JSX→TSX)
 ├── Analytics.tsx                      # Carte France + charts
-├── Opportunites.jsx                   # Page M&A avec filtres avancés
-└── Guide.tsx                          # Documentation intégrée (2 onglets)
+├── Guide.tsx                          # Documentation intégrée (2 onglets)
+├── Presentation.tsx                   # Landing page marketing
+├── Documentation.tsx                  # Documentation technique
+└── ModuleCessions/                    # Module Cession (6 pages)
+    ├── Dashboard.tsx                  # Monitoring scans + auto-refresh 30s
+    ├── Entreprises.tsx                # Table entreprises cessions
+    ├── Comparaison.tsx                # Comparaison annuelle
+    ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF
+    ├── CsvImport.tsx                  # Import CSV RCS
+    └── Guide.tsx                      # Documentation module Cessions
 
 routes/
 ├── web.php                            # Routes principales
 ├── company.php                        # Routes /entreprise + /api/companies
 ├── bodacc.php                         # Route /bodacc/{siren}
-└── insee.php                          # Route /insee/{siren}
+├── insee.php                          # Route /insee/{siren}
+├── inpi.php                           # Route /inpi/{siren}
+└── module_cessions.php               # Routes Module Cessions
 ```
 
 ### Relations du modèle `Company`
@@ -180,9 +190,12 @@ officers()            → HasMany CompanyOfficer       // Dirigeants
 difficultyReasons()   → HasMany DifficultyReason     // Raisons difficulté
 procedureTimeline()   → HasMany ProcedureTimeline    // Timeline BOAMP
 bodaccAnnouncements() → HasMany BodaccAnnouncement   // Annonces brutes
+documents()           → HasMany CompanyDocument      // Documents liés
 favorites()           → HasMany Favorite             // Favoris utilisateur
 enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 ```
+
+**Autres modèles :** `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`
 
 ---
 
@@ -248,6 +261,14 @@ docker-compose logs -f                                   # Logs Docker
 
 ## 8. Ce Qui Reste à Faire (par priorité)
 
+### Réalisé depuis v1.3.1
+- [x] **Module Cessions** — 6 pages (Dashboard, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide)
+- [x] **Migration TypeScript** — toutes les pages en `.tsx`
+- [x] **Enrichissement INPI** — brevets et marques (service + commandes + routes)
+- [x] **Architecture composants** — refacto complète (analytics/, company/, dashboard/, etc.)
+- [x] **Hooks personnalisés** — useDebounce, usePaginatedFetch, useIsMobile
+- [x] **Sidebar dual-module** — Module Reprise + Module Cession
+
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
 - [ ] **Enrichissement Pappers** des top 500 opportunités (~50€, budget dispo)
@@ -259,7 +280,7 @@ docker-compose logs -f                                   # Logs Docker
 - [ ] **Tests automatisés** — PHPUnit pour ValuationCalculator + OpportunityScorer, Jest pour composants React
 
 ### Long terme (Phase 3 — Marketplace)
-- [ ] Authentification multi-utilisateurs (Laravel Breeze déjà installé)
+- [ ] Authentification multi-utilisateurs (Laravel Breeze déjà installé, Fortify configuré)
 - [ ] Système d'abonnements (freemium)
 - [ ] Messagerie + NDA entre vendeur et acheteur
 - [ ] Data room sécurisée
@@ -276,6 +297,7 @@ docker-compose logs -f                                   # Logs Docker
 | Annuaire Entreprises | Adresse, effectifs, NAF | Gratuit | ✅ Production |
 | Legifrance | Raisons de difficulté | Gratuit | ✅ Production |
 | BOAMP | Timeline événements procédure | Gratuit | ✅ Production |
+| INPI | Brevets, marques | Gratuit | ✅ Production |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
 
 **Rate limits à respecter :**
@@ -299,7 +321,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Composants** dans `resources/js/components/` — réutilisables
 - **Pas d'appels API séparés** : les données arrivent via les props Inertia au chargement de page
 - **Exception** : les données d'enrichissement se chargent en `useEffect` via `/api/companies/{company}/enrichment`
-- **TypeScript partiel** : `.tsx` pour les nouvelles pages, `.jsx` pour les anciennes
+- **TypeScript complet** : toutes les pages sont désormais en `.tsx` (migration JSX→TSX terminée)
 
 ### Base de Données
 - Toujours utiliser `updateOrCreate` pour éviter les doublons sur `siren`

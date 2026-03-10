@@ -21,6 +21,9 @@ import {
     GitBranch,
     FileCode,
     Layers,
+    FolderOpen,
+    Heart,
+    BookMarked,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -118,6 +121,74 @@ export default function Guide() {
                                             <li>• Mise à jour continue</li>
                                         </ul>
                                     </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* Nouvelles fonctionnalités */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Zap className="h-5 w-5 text-primary" />
+                                    Fonctionnalités Récentes
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid gap-4 md:grid-cols-3">
+                                    <div className="rounded-lg border bg-muted/50 p-4">
+                                        <h3 className="font-semibold mb-2 flex items-center gap-2">
+                                            <Search className="h-4 w-4 text-primary" />
+                                            Moteur de recherche
+                                        </h3>
+                                        <p className="text-sm text-muted-foreground mb-2">
+                                            Recherche SIREN, SIRET ou nom directement depuis le Dashboard.
+                                            Validation stricte côté client et serveur.
+                                        </p>
+                                        <ul className="text-xs space-y-1 text-muted-foreground">
+                                            <li>• SIREN (9 chiffres) → BDD locale + Annuaire public</li>
+                                            <li>• SIRET (14 chiffres) → extrait le SIREN automatiquement</li>
+                                            <li>• Nom → recherche dans la BDD locale</li>
+                                            <li>• Rate limit : 30 req/min par IP</li>
+                                        </ul>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/50 p-4">
+                                        <h3 className="font-semibold mb-2 flex items-center gap-2">
+                                            <FolderOpen className="h-4 w-4 text-primary" />
+                                            Page "Mes Données"
+                                        </h3>
+                                        <p className="text-sm text-muted-foreground mb-2">
+                                            Espace centralisé groupant les entreprises ajoutées manuellement, les favoris et l'historique de recherches.
+                                        </p>
+                                        <ul className="text-xs space-y-1 text-muted-foreground">
+                                            <li>• Entreprises suivies (source="manual")</li>
+                                            <li>• Favoris (cookie visiteur)</li>
+                                            <li>• Recherches récentes (localStorage)</li>
+                                        </ul>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/50 p-4">
+                                        <h3 className="font-semibold mb-2 flex items-center gap-2">
+                                            <BookMarked className="h-4 w-4 text-primary" />
+                                            Enrichissement à la demande
+                                        </h3>
+                                        <p className="text-sm text-muted-foreground mb-2">
+                                            Depuis "Mes Données", enrichissez chaque entreprise suivie via les 3 services disponibles.
+                                        </p>
+                                        <ul className="text-xs space-y-1 text-muted-foreground">
+                                            <li>• <strong>Annuaire</strong> — adresse, effectifs (gratuit)</li>
+                                            <li>• <strong>Pappers</strong> — financiers + dirigeants (~0.10€)</li>
+                                            <li>• <strong>INPI</strong> — brevets + marques (gratuit)</li>
+                                        </ul>
+                                    </div>
+                                </div>
+
+                                <div className="rounded-lg border bg-blue-50/50 border-blue-200 p-4">
+                                    <h4 className="font-semibold text-sm mb-2 flex items-center gap-2">
+                                        <Heart className="h-4 w-4 text-red-400" />
+                                        Carte Analytics interactive
+                                    </h4>
+                                    <p className="text-sm text-muted-foreground">
+                                        La carte sur la page Analytics est désormais zoomable : au zoom ≥ 8, elle charge les entreprises individuelles du département visible et affiche leurs scores. Un clic ouvre la fiche entreprise.
+                                    </p>
                                 </div>
                             </CardContent>
                         </Card>
@@ -1381,7 +1452,7 @@ export default function Guide() {
 
                 {/* Footer */}
                 <div className="text-center text-sm text-muted-foreground pb-8 pt-4">
-                    <p>Plateforme M&A • Version 1.3.0 • Décembre 2025</p>
+                    <p>Plateforme M&A • Version 1.4.0 • Mars 2026</p>
                     <p className="text-xs mt-1">
                         Laravel 12 • React 19 • TypeScript • Inertia.js
                     </p>

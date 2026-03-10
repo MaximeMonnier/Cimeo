@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     BarChart3,
@@ -5,6 +6,9 @@ import {
     Award,
     Target,
     ArrowRight,
+    Sparkles,
+    CheckCircle2,
+    Star,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
@@ -38,6 +42,7 @@ interface AnalyticsProps {
         naf_code: string;
         ape_label: string;
         effectifs: number;
+        is_favorite: boolean;
     }>;
     confidenceDistribution: Record<string, number>;
     topSectors: Record<string, { count: number; avg_score: number }>;
@@ -107,6 +112,31 @@ function Analytics({
     geographicData,
     timelineData,
 }: AnalyticsProps) {
+    const [favorites, setFavorites] = useState<Record<number, boolean>>(
+        () => Object.fromEntries(topOpportunities.map(c => [c.id, c.is_favorite]))
+    );
+    const [favLoading, setFavLoading] = useState<Record<number, boolean>>({});
+
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+
+    const toggleFavorite = async (e: React.MouseEvent, id: number) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setFavLoading(p => ({ ...p, [id]: true }));
+        try {
+            const res = await fetch(`/api/opportunites/${id}/favorite`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf() },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setFavorites(p => ({ ...p, [id]: data.is_favorite }));
+            }
+        } finally {
+            setFavLoading(p => ({ ...p, [id]: false }));
+        }
+    };
+
     const getLevelColor = (level: string) => {
         switch (level) {
             case 'excellent':
@@ -136,79 +166,104 @@ function Analytics({
 
                 {/* KPI Cards */}
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <Card>
+                    {/* Entreprises scorées */}
+                    <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-blue-50 to-blue-100/50 dark:from-blue-950/40 dark:to-blue-900/20">
+                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-blue-200/40 dark:bg-blue-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">
-                                Entreprises Analysées
+                            <CardTitle className="text-sm font-medium text-blue-800 dark:text-blue-300">
+                                Entreprises scorées
                             </CardTitle>
-                            <Target className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">
-                                {stats.total_scored.toLocaleString()}
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/15">
+                                <Target className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                sur {stats.total_companies.toLocaleString()}{' '}
-                                cibles
-                            </p>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">
-                                Score Moyen
-                            </CardTitle>
-                            <TrendingUp className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold">
-                                {stats.avg_score}
-                                <span className="text-sm text-muted-foreground">
-                                    /100
+                            <div className="text-3xl font-bold text-blue-900 dark:text-blue-100">
+                                {stats.total_scored.toLocaleString('fr-FR')}
+                            </div>
+                            <div className="mt-1 flex items-center gap-1.5">
+                                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blue-200 dark:bg-blue-800">
+                                    <div
+                                        className="h-full rounded-full bg-blue-500"
+                                        style={{ width: `${Math.round((stats.total_scored / stats.total_companies) * 100)}%` }}
+                                    />
+                                </div>
+                                <span className="text-xs text-blue-600/80 dark:text-blue-400">
+                                    {Math.round((stats.total_scored / stats.total_companies) * 100)}% des cibles
                                 </span>
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                Moyenne générale
-                            </p>
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    {/* Score moyen */}
+                    <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-violet-50 to-violet-100/50 dark:from-violet-950/40 dark:to-violet-900/20">
+                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-violet-200/40 dark:bg-violet-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">
+                            <CardTitle className="text-sm font-medium text-violet-800 dark:text-violet-300">
+                                Score Moyen M&A
+                            </CardTitle>
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/15">
+                                <TrendingUp className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                            </div>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="flex items-baseline gap-1">
+                                <span className="text-3xl font-bold text-violet-900 dark:text-violet-100">
+                                    {stats.avg_score}
+                                </span>
+                                <span className="text-sm font-medium text-violet-400">/100</span>
+                            </div>
+                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-violet-200 dark:bg-violet-800">
+                                <div
+                                    className="h-full rounded-full bg-violet-500"
+                                    style={{ width: `${stats.avg_score}%` }}
+                                />
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Opportunités excellentes */}
+                    <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-emerald-50 to-emerald-100/50 dark:from-emerald-950/40 dark:to-emerald-900/20">
+                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-emerald-200/40 dark:bg-emerald-700/20" />
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
                                 Opportunités Excellentes
                             </CardTitle>
-                            <Award className="h-4 w-4 text-muted-foreground" />
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15">
+                                <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                            </div>
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold">
-                                {stats.excellent_count.toLocaleString()}
+                            <div className="text-3xl font-bold text-emerald-900 dark:text-emerald-100">
+                                {stats.excellent_count.toLocaleString('fr-FR')}
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                Score 75+
+                            <p className="mt-1 text-xs text-emerald-700/70 dark:text-emerald-400">
+                                Score ≥ 75 •{' '}
+                                <span className="font-medium">
+                                    {Math.round((stats.excellent_count / stats.total_scored) * 100)}%
+                                </span>{' '}
+                                du total
                             </p>
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    {/* Haute confiance */}
+                    <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-amber-50 to-amber-100/50 dark:from-amber-950/40 dark:to-amber-900/20">
+                        <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-amber-200/40 dark:bg-amber-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">
+                            <CardTitle className="text-sm font-medium text-amber-800 dark:text-amber-300">
                                 Confiance Élevée
                             </CardTitle>
-                            <BarChart3 className="h-4 w-4 text-muted-foreground" />
+                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15">
+                                <CheckCircle2 className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                            </div>
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold">
-                                {stats.high_confidence_count.toLocaleString()}
+                            <div className="text-3xl font-bold text-amber-900 dark:text-amber-100">
+                                {stats.high_confidence_count.toLocaleString('fr-FR')}
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                {Math.round(
-                                    (stats.high_confidence_count /
-                                        stats.total_scored) *
-                                        100
-                                )}
-                                % du total
+                            <p className="mt-1 text-xs text-amber-700/70 dark:text-amber-400">
+                                {Math.round((stats.high_confidence_count / stats.total_scored) * 100)}% des scores validés
                             </p>
                         </CardContent>
                     </Card>
@@ -381,6 +436,57 @@ function Analytics({
                     </CardContent>
                 </Card>
 
+                {/* Top Départements */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Top Départements</CardTitle>
+                        <p className="text-sm text-muted-foreground mt-1">
+                            Départements français avec le plus
+                            d'opportunités qualifiées (score 60+). Basé sur
+                            le code postal des entreprises.
+                        </p>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="space-y-3">
+                            {Object.entries(topRegions).map(
+                                ([key, data]) => (
+                                    <div
+                                        key={key}
+                                        className="flex items-center justify-between rounded-lg border p-3"
+                                    >
+                                        <div>
+                                            <div className="font-medium">
+                                                {data.department} -{' '}
+                                                {departmentNames[
+                                                    data.department
+                                                ] || 'Département'}
+                                            </div>
+                                            <div className="text-sm text-muted-foreground">
+                                                {data.count} opportunités
+                                                qualifiées (score 60+)
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="text-lg font-bold">
+                                                {data.avg_score}
+                                                <span className="text-xs text-muted-foreground">
+                                                    /100
+                                                </span>
+                                            </div>
+                                            <div className="text-xs text-muted-foreground">
+                                                score moyen
+                                            </div>
+                                        </div>
+                                    </div>
+                                )
+                            )}
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Graphique par secteur */}
+                <SectorChart data={topSectors} />
+
                 {/* Top 10 Opportunités */}
                 <Card>
                     <CardHeader>
@@ -421,7 +527,15 @@ function Analytics({
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            onClick={(e) => toggleFavorite(e, company.id)}
+                                            disabled={favLoading[company.id]}
+                                            title={favorites[company.id] ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                            className="rounded-md p-1.5 transition-colors hover:bg-muted disabled:opacity-50"
+                                        >
+                                            <Star className={`h-4 w-4 ${favorites[company.id] ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'}`} />
+                                        </button>
                                         <div className="text-right">
                                             <div className="text-2xl font-bold">
                                                 {company.score}
@@ -439,57 +553,6 @@ function Analytics({
                         </div>
                     </CardContent>
                 </Card>
-
-                {/* Graphique par secteur */}
-                <SectorChart data={topSectors} />
-
-                {/* Top Départements */}
-                <Card>
-                        <CardHeader>
-                            <CardTitle>Top Départements</CardTitle>
-                            <p className="text-sm text-muted-foreground mt-1">
-                                Départements français avec le plus
-                                d'opportunités qualifiées (score 60+). Basé sur
-                                le code postal des entreprises.
-                            </p>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-3">
-                                {Object.entries(topRegions).map(
-                                    ([key, data]) => (
-                                        <div
-                                            key={key}
-                                            className="flex items-center justify-between rounded-lg border p-3"
-                                        >
-                                            <div>
-                                                <div className="font-medium">
-                                                    {data.department} -{' '}
-                                                    {departmentNames[
-                                                        data.department
-                                                    ] || 'Département'}
-                                                </div>
-                                                <div className="text-sm text-muted-foreground">
-                                                    {data.count} opportunités
-                                                    qualifiées (score 60+)
-                                                </div>
-                                            </div>
-                                            <div className="text-right">
-                                                <div className="text-lg font-bold">
-                                                    {data.avg_score}
-                                                    <span className="text-xs text-muted-foreground">
-                                                        /100
-                                                    </span>
-                                                </div>
-                                                <div className="text-xs text-muted-foreground">
-                                                    score moyen
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )
-                                )}
-                            </div>
-                        </CardContent>
-                    </Card>
             </div>
         </AppSidebarLayout>
     );

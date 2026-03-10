@@ -1,37 +1,50 @@
-import {
-    Sidebar,
-    SidebarContent,
-    SidebarFooter,
-    SidebarGroup,
-    SidebarGroupContent,
-    SidebarGroupLabel,
-    SidebarHeader,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-    SidebarProvider,
-    SidebarTrigger,
-} from '@/components/ui/sidebar';
+import CimeoLogo from '@/components/common/CimeoLogo';
+import { type ColorTheme, useTheme } from '@/hooks/use-theme';
+import { cn } from '@/lib/utils';
 import { Link, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+} from '@/components/ui/sheet';
+import {
     BarChart2,
     BarChart3,
+    Bell,
     BookOpen,
+    Briefcase,
     Building2,
+    Database,
     FileSearch,
+    FileText,
+    Heart,
     Home,
+    MessageSquare,
+    Moon,
+    Palette,
+    PanelLeft,
     Scale,
+    Search,
+    Settings,
+    ShieldCheck,
+    Sun,
+    Tag,
+    TrendingUp,
     Upload,
+    Users,
 } from 'lucide-react';
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface AppSidebarLayoutProps {
     children: ReactNode;
 }
 
-type Module = 'reprise' | 'cession';
+type Module = 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';
 
 interface MenuItem {
     title: string;
@@ -40,14 +53,26 @@ interface MenuItem {
     soon?: boolean;
 }
 
-const repriseItems: MenuItem[] = [
+interface ModuleConfig {
+    id: Module;
+    label: string;
+    icon: LucideIcon;
+    groupLabel: string;
+    items: MenuItem[];
+}
+
+// ─── Données de navigation ────────────────────────────────────────────────────
+
+const opportunitesItems: MenuItem[] = [
     { title: 'Dashboard', url: route('home'), icon: Home },
     { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
+    { title: 'Opportunités M&A', url: route('opportunites'), icon: TrendingUp },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
+    { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
 ];
 
-const cessionItems: MenuItem[] = [
+const analyseItems: MenuItem[] = [
     {
         title: 'Scan Cessions',
         url: route('module-cessions.dashboard'),
@@ -80,6 +105,51 @@ const cessionItems: MenuItem[] = [
     },
 ];
 
+const vendeurItems: MenuItem[] = [
+    { title: 'Mes Cessions', url: '#', icon: Tag, soon: true },
+    { title: 'Documents', url: '#', icon: FileText, soon: true },
+    { title: 'Contacts Acheteurs', url: '#', icon: Users, soon: true },
+];
+
+const acheteurItems: MenuItem[] = [
+    { title: 'Mes Recherches', url: '#', icon: Search, soon: true },
+    { title: 'Favoris', url: '#', icon: Heart, soon: true },
+    { title: 'Alertes', url: '#', icon: Bell, soon: true },
+];
+
+const MODULES: ModuleConfig[] = [
+    {
+        id: 'opportunites',
+        label: 'Opportunités',
+        icon: TrendingUp,
+        groupLabel: 'Module Opportunités',
+        items: opportunitesItems,
+    },
+    {
+        id: 'analyse',
+        label: 'Analyse',
+        icon: BarChart3,
+        groupLabel: 'Module Analyse',
+        items: analyseItems,
+    },
+    {
+        id: 'vendeur',
+        label: 'Vendeur',
+        icon: Tag,
+        groupLabel: 'Module Vendeur',
+        items: vendeurItems,
+    },
+    {
+        id: 'acheteur',
+        label: 'Acheteur',
+        icon: Briefcase,
+        groupLabel: 'Module Acheteur',
+        items: acheteurItems,
+    },
+];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
 function getUrlPath(url: string): string {
     try {
         return new URL(url).pathname;
@@ -96,136 +166,435 @@ function isItemActive(item: MenuItem, currentUrl: string): boolean {
     return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
 }
 
-function ModuleSwitcher({
+// ─── Header Actions ───────────────────────────────────────────────────────────
+
+const COLOR_THEMES: {
+    id: ColorTheme;
+    label: string;
+    light: string;
+    dark: string;
+}[] = [
+    { id: 'neutral', label: 'Neutre', light: '#6b7280', dark: '#9ca3af' },
+    { id: 'ocean', label: 'Océan', light: '#3b82f6', dark: '#60a5fa' },
+    { id: 'forest', label: 'Forêt', light: '#22c55e', dark: '#4ade80' },
+    { id: 'violet', label: 'Violet', light: '#8b5cf6', dark: '#a78bfa' },
+    { id: 'sunrise', label: 'Aurore', light: '#f97316', dark: '#fb923c' },
+    { id: 'rose', label: 'Rose', light: '#f43f5e', dark: '#fb7185' },
+];
+
+function HeaderIconButton({
+    onClick,
+    title,
     active,
-    onChange,
+    children,
 }: {
-    active: Module;
-    onChange: (m: Module) => void;
+    onClick: () => void;
+    title: string;
+    active?: boolean;
+    children: ReactNode;
 }) {
     return (
-        <div className="flex gap-1 rounded-md border p-1">
-            <button
-                onClick={() => onChange('reprise')}
-                className={`flex-1 rounded px-2 py-1.5 text-xs font-semibold transition-colors ${
-                    active === 'reprise'
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
+        <button
+            onClick={onClick}
+            title={title}
+            className={cn(
+                'flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+                active
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+            )}
+        >
+            {children}
+        </button>
+    );
+}
+
+function PaletteButton() {
+    const { colorTheme, mode, setColorTheme } = useTheme();
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        function onClickOutside(e: MouseEvent) {
+            if (ref.current && !ref.current.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        }
+        document.addEventListener('mousedown', onClickOutside);
+        return () => document.removeEventListener('mousedown', onClickOutside);
+    }, []);
+
+    return (
+        <div ref={ref} className="relative">
+            <HeaderIconButton
+                onClick={() => setOpen((o) => !o)}
+                title="Palette de couleurs"
+                active={open}
             >
-                Reprise
-            </button>
-            <button
-                onClick={() => onChange('cession')}
-                className={`flex-1 rounded px-2 py-1.5 text-xs font-semibold transition-colors ${
-                    active === 'cession'
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
-            >
-                Cession
-            </button>
+                <Palette className="h-4 w-4" />
+            </HeaderIconButton>
+
+            {open && (
+                <div className="absolute top-10 right-0 z-50 w-52 rounded-lg border bg-popover p-3 shadow-lg">
+                    <p className="mb-2.5 text-xs font-medium text-muted-foreground">
+                        Couleur du thème
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                        {COLOR_THEMES.map((theme) => {
+                            const isActive = colorTheme === theme.id;
+                            const color =
+                                mode === 'dark' ? theme.dark : theme.light;
+                            return (
+                                <button
+                                    key={theme.id}
+                                    onClick={() => {
+                                        setColorTheme(theme.id);
+                                        setOpen(false);
+                                    }}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
+                                        isActive && 'bg-accent font-medium',
+                                    )}
+                                >
+                                    <span
+                                        className={cn(
+                                            'h-3.5 w-3.5 flex-shrink-0 rounded-full',
+                                            isActive &&
+                                                'ring-2 ring-foreground/30 ring-offset-1',
+                                        )}
+                                        style={{ backgroundColor: color }}
+                                    />
+                                    <span className="text-foreground">
+                                        {theme.label}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
 
-function AppSidebar({
+function DarkModeButton() {
+    const { mode, toggleMode } = useTheme();
+    return (
+        <HeaderIconButton
+            onClick={toggleMode}
+            title={mode === 'dark' ? 'Mode clair' : 'Mode sombre'}
+        >
+            {mode === 'dark' ? (
+                <Sun className="h-4 w-4" />
+            ) : (
+                <Moon className="h-4 w-4" />
+            )}
+        </HeaderIconButton>
+    );
+}
+
+function NotificationButton() {
+    return (
+        <HeaderIconButton onClick={() => {}} title="Notifications">
+            <Bell className="h-4 w-4" />
+        </HeaderIconButton>
+    );
+}
+
+function MessagingButton() {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <>
+            <HeaderIconButton
+                onClick={() => setOpen(true)}
+                title="Messagerie"
+                active={open}
+            >
+                <MessageSquare className="h-4 w-4" />
+            </HeaderIconButton>
+
+            <Sheet open={open} onOpenChange={setOpen}>
+                <SheetContent side="right" className="w-96 p-0">
+                    <SheetHeader className="border-b px-5 py-4">
+                        <SheetTitle className="flex items-center gap-2 text-base">
+                            <MessageSquare className="h-4 w-4 text-primary" />
+                            Messagerie
+                        </SheetTitle>
+                    </SheetHeader>
+
+                    <div className="flex h-[calc(100%-65px)] flex-col items-center justify-center gap-3 px-6 text-center">
+                        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+                            <MessageSquare className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                        <p className="text-sm font-medium text-foreground">
+                            Messagerie instantanée
+                        </p>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                            Le système de messagerie sera disponible prochainement.
+                            Vous pourrez échanger directement avec vos contacts M&A depuis ce panneau.
+                        </p>
+                    </div>
+                </SheetContent>
+            </Sheet>
+        </>
+    );
+}
+
+function SettingsButton() {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        function onClickOutside(e: MouseEvent) {
+            if (ref.current && !ref.current.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        }
+        document.addEventListener('mousedown', onClickOutside);
+        return () => document.removeEventListener('mousedown', onClickOutside);
+    }, []);
+
+    return (
+        <div ref={ref} className="relative">
+            <HeaderIconButton
+                onClick={() => setOpen((o) => !o)}
+                title="Paramètres"
+                active={open}
+            >
+                <Settings className="h-4 w-4" />
+            </HeaderIconButton>
+
+            {open && (
+                <div className="absolute top-10 right-0 z-50 w-56 rounded-lg border bg-popover shadow-lg">
+                    <div className="border-b px-3 py-2.5">
+                        <p className="text-sm font-medium">Paramètres</p>
+                    </div>
+                    <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
+                        Aucun paramètre disponible pour le moment.
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ─── User Card ────────────────────────────────────────────────────────────────
+
+// TODO: remplacer par les données dynamiques de l'utilisateur connecté (Laravel Breeze/Fortify)
+const MOCK_USER = {
+    name: 'Alexandre Martin',
+    email: 'a.martin@ma-platform.fr',
+    role: 'Administrateur M&A',
+    initials: 'AM',
+};
+
+function UserCard() {
+    return (
+        <div className="w-full rounded-lg border bg-card p-3">
+            <div className="flex items-center gap-3">
+                {/* Avatar */}
+                <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                    {MOCK_USER.initials}
+                </div>
+
+                {/* Nom + email */}
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                        {MOCK_USER.name}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                        {MOCK_USER.email}
+                    </p>
+                </div>
+            </div>
+
+            {/* Badge rôle — pleine largeur en dessous */}
+            <div className="mt-2.5 flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 px-2 py-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
+                <span className="text-xs font-medium text-primary">
+                    {MOCK_USER.role}
+                </span>
+                <span
+                    className="ml-auto h-1.5 w-1.5 rounded-full bg-green-500"
+                    title="En ligne"
+                />
+            </div>
+        </div>
+    );
+}
+
+// ─── Panneau latéral complet (rail + nav collapsible) ────────────────────────
+
+function AppSidebarPanel({
     activeModule,
     currentUrl,
     onModuleChange,
+    open,
 }: {
     activeModule: Module;
     currentUrl: string;
     onModuleChange: (m: Module) => void;
+    open: boolean;
 }) {
-    const items = activeModule === 'reprise' ? repriseItems : cessionItems;
+    const mod = MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
 
     return (
-        <Sidebar>
-            <SidebarHeader>
-                <div className="px-4 pt-2 pb-1">
-                    <h2 className="text-lg font-semibold">M&A Platform</h2>
+        <div
+            className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col border-r bg-sidebar overflow-hidden"
+            style={{
+                width: open ? '15rem' : '4rem',
+                transition: 'width 200ms ease-in-out',
+            }}
+        >
+            {/* ── En-tête pleine largeur (aligné avec le header de la page h-14) ── */}
+            <div className="relative flex h-14 flex-shrink-0 items-center border-b px-3">
+                {/* SVG seul — visible quand fermé */}
+                <div
+                    className={cn(
+                        'absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out',
+                        open ? 'pointer-events-none opacity-0' : 'opacity-100',
+                    )}
+                >
+                    <svg width="30" height="30" viewBox="0 0 46 46" fill="none" aria-hidden="true">
+                        <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
+                        <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
+                        <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
+                    </svg>
                 </div>
-                <div className="px-3 pb-2">
-                    <ModuleSwitcher
-                        active={activeModule}
-                        onChange={onModuleChange}
-                    />
+                {/* CimeoLogo pleine largeur — visible quand ouvert */}
+                <div
+                    className={cn(
+                        'flex w-full items-center transition-opacity duration-200 ease-in-out',
+                        open ? 'opacity-100' : 'pointer-events-none opacity-0',
+                    )}
+                >
+                    <CimeoLogo size={0.9} showSubtitle={false} />
                 </div>
-            </SidebarHeader>
-            <SidebarContent>
-                <SidebarGroup>
-                    <SidebarGroupLabel>
-                        {activeModule === 'reprise'
-                            ? 'Module Reprise'
-                            : 'Module Cession'}
-                    </SidebarGroupLabel>
-                    <SidebarGroupContent>
-                        <SidebarMenu>
-                            {items.map((item) => (
-                                <SidebarMenuItem key={item.title}>
-                                    <SidebarMenuButton
-                                        asChild={!item.soon}
-                                        disabled={item.soon}
-                                        isActive={isItemActive(
-                                            item,
-                                            currentUrl,
-                                        )}
-                                        className={
-                                            item.soon
-                                                ? 'cursor-not-allowed opacity-50'
-                                                : ''
-                                        }
-                                    >
+            </div>
+
+            {/* ── Zone principale : rail + panneau nav ── */}
+            <div className="flex flex-1 overflow-hidden">
+
+                {/* Rail — toujours visible */}
+                <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-3">
+
+                    {/* Bulles modules */}
+                    {MODULES.map((m) => {
+                        const isActive = activeModule === m.id;
+                        return (
+                            <button
+                                key={m.id}
+                                onClick={() => onModuleChange(m.id)}
+                                title={m.label}
+                                className={cn(
+                                    'flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150',
+                                    isActive
+                                        ? 'bg-primary text-primary-foreground shadow-md'
+                                        : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                                )}
+                            >
+                                <m.icon className="h-4 w-4" />
+                                <span className="w-full truncate text-center text-[8px] font-semibold leading-none">
+                                    {m.label}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* Panneau nav — remplit l'espace restant (clipé par overflow-hidden du parent) */}
+                <div className="flex flex-1 flex-col overflow-hidden border-l">
+
+                    {/* Items de navigation */}
+                    <nav className="flex-1 overflow-y-auto px-2 py-2">
+                        <ul className="space-y-0.5">
+                            {mod.items.map((item) => {
+                                const active = isItemActive(item, currentUrl);
+                                return (
+                                    <li key={item.title}>
                                         {item.soon ? (
-                                            <div className="flex w-full items-center gap-2">
-                                                <item.icon />
-                                                <span className="flex-1">
-                                                    {item.title}
-                                                </span>
-                                                <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                            <div className="flex w-full cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground opacity-50">
+                                                <item.icon className="h-4 w-4 flex-shrink-0" />
+                                                <span className="flex-1 truncate whitespace-nowrap">{item.title}</span>
+                                                <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium">
                                                     soon
                                                 </span>
                                             </div>
                                         ) : (
-                                            <Link href={item.url}>
-                                                <item.icon />
-                                                <span>{item.title}</span>
+                                            <Link
+                                                href={item.url}
+                                                className={cn(
+                                                    'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors whitespace-nowrap',
+                                                    active
+                                                        ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+                                                        : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                                                )}
+                                            >
+                                                <item.icon className="h-4 w-4 flex-shrink-0" />
+                                                <span className="truncate">{item.title}</span>
                                             </Link>
                                         )}
-                                    </SidebarMenuButton>
-                                </SidebarMenuItem>
-                            ))}
-                        </SidebarMenu>
-                    </SidebarGroupContent>
-                </SidebarGroup>
-            </SidebarContent>
-            <SidebarFooter>
-                <div className="px-4 py-2 text-xs text-muted-foreground">
-                    &copy; {new Date().getFullYear()} M&A Platform
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </nav>
                 </div>
-            </SidebarFooter>
-        </Sidebar>
+            </div>
+
+            {/* ── Footer unifié ── */}
+            <div className="flex-shrink-0 border-t">
+                {/* Avatar compact — visible quand fermé */}
+                <div
+                    className={cn(
+                        'overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
+                        open ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100',
+                    )}
+                >
+                    <div className="flex w-16 items-center justify-center py-3">
+                        <div
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                            title={MOCK_USER.name}
+                        >
+                            {MOCK_USER.initials}
+                        </div>
+                    </div>
+                </div>
+
+                {/* UserCard pleine largeur — visible quand ouvert */}
+                <div
+                    className={cn(
+                        'overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
+                        open ? 'max-h-40 opacity-100' : 'max-h-0 opacity-0',
+                    )}
+                >
+                    <div className="p-3">
+                        <UserCard />
+                        <p className="mt-2 px-1 text-xs text-muted-foreground">
+                            &copy; {new Date().getFullYear()} Cimeo
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
     );
 }
+
+// ─── Layout principal ─────────────────────────────────────────────────────────
 
 export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     const { url } = usePage();
 
     const [activeModule, setActiveModule] = useState<Module>(() => {
-        // Auto-détecter le module depuis l'URL courante (priorité sur le localStorage)
-        if (cessionItems.some((item) => isItemActive(item, url))) {
-            return 'cession';
-        }
-        if (repriseItems.some((item) => isItemActive(item, url))) {
-            return 'reprise';
+        for (const mod of MODULES) {
+            if (mod.items.some((item) => isItemActive(item, url)))
+                return mod.id;
         }
         try {
-            return (
-                (localStorage.getItem('active_module') as Module) || 'reprise'
-            );
+            return (localStorage.getItem('active_module') as Module) || 'opportunites';
         } catch {
-            return 'reprise';
+            return 'opportunites';
         }
     });
 
@@ -234,33 +603,58 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         try {
             localStorage.setItem('active_module', module);
         } catch {
-            // localStorage peut être indisponible
+            // localStorage indisponible
         }
     };
 
-    const currentPageTitle =
-        [...repriseItems, ...cessionItems].find((item) =>
-            isItemActive(item, url),
-        )?.title ?? 'M&A Platform';
+    const [sidebarOpen, setSidebarOpen] = useState(() => {
+        try { return localStorage.getItem('sidebar_open') !== 'false'; } catch { return true; }
+    });
+
+    const toggleSidebar = () => {
+        setSidebarOpen((o) => {
+            const next = !o;
+            try { localStorage.setItem('sidebar_open', String(next)); } catch { /* */ }
+            return next;
+        });
+    };
+
+    const currentModuleLabel =
+        MODULES.find((m) => m.id === activeModule)?.label ?? 'M&A Platform';
 
     return (
-        <SidebarProvider>
-            <div className="flex min-h-screen w-full">
-                <AppSidebar
-                    activeModule={activeModule}
-                    currentUrl={url}
-                    onModuleChange={handleModuleChange}
-                />
-                <main className="flex-1">
-                    <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
-                        <SidebarTrigger />
-                        <h1 className="text-lg font-semibold">
-                            {currentPageTitle}
-                        </h1>
+        <div className="flex min-h-screen w-full">
+            <AppSidebarPanel
+                activeModule={activeModule}
+                currentUrl={url}
+                onModuleChange={handleModuleChange}
+                open={sidebarOpen}
+            />
+            <main className="flex-1 overflow-auto">
+                <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
+                    <button
+                        onClick={toggleSidebar}
+                        title="Ouvrir/fermer le menu"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                        <PanelLeft className="h-4 w-4" />
+                    </button>
+                    <h1 className="text-lg font-semibold">
+                        {currentModuleLabel}
+                    </h1>
+
+                        <div className="ml-auto flex items-center gap-1">
+                            <PaletteButton />
+                            <DarkModeButton />
+                            <div className="mx-1 h-5 w-px bg-border" />
+                            <SettingsButton />
+                            <NotificationButton />
+                            <div className="mx-1 h-5 w-px bg-border" />
+                            <MessagingButton />
+                        </div>
                     </header>
                     <div className="p-6">{children}</div>
                 </main>
-            </div>
-        </SidebarProvider>
+        </div>
     );
 }

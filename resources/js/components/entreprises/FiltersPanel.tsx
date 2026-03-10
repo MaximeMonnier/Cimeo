@@ -16,8 +16,10 @@ export interface Filters {
     valuation_min: string;
     valuation_max: string;
     has_valuation: boolean;
+    has_financial_data: boolean;
     favorites_only: boolean;
     health_status: string;
+    procedure_freshness: string;
     sort_by: string;
     sort_order: string;
 }
@@ -132,21 +134,36 @@ export function FiltersPanel({
                         </div>
                     )}
 
-                    {/* Statut santé — toutes seulement */}
-                    {viewMode === 'all' && (
+                    {/* Statut de santé — les deux modes */}
+                    <div>
+                        <label className="text-sm font-medium">Statut de santé</label>
+                        <select
+                            value={filters.health_status}
+                            onChange={(e) => set({ health_status: e.target.value })}
+                            className={selectClassName}
+                        >
+                            <option value="">Tous les statuts</option>
+                            <option value="liquidation">Liquidation</option>
+                            <option value="judicial_recovery">Redressement judiciaire</option>
+                            <option value="collective_procedure">Procédure collective</option>
+                            <option value="in_difficulty">En difficulté</option>
+                            {viewMode === 'all' && <option value="healthy">Saine</option>}
+                        </select>
+                    </div>
+
+                    {/* Fraîcheur de la procédure — opportunités seulement */}
+                    {viewMode === 'opportunities' && (
                         <div>
-                            <label className="text-sm font-medium">Statut de santé</label>
+                            <label className="text-sm font-medium">Fraîcheur de la procédure</label>
                             <select
-                                value={filters.health_status}
-                                onChange={(e) => set({ health_status: e.target.value })}
+                                value={filters.procedure_freshness}
+                                onChange={(e) => set({ procedure_freshness: e.target.value })}
                                 className={selectClassName}
                             >
-                                <option value="">Tous les statuts</option>
-                                <option value="liquidation">Liquidation</option>
-                                <option value="judicial_recovery">Redressement judiciaire</option>
-                                <option value="collective_procedure">Procédure collective</option>
-                                <option value="in_difficulty">En difficulté</option>
-                                <option value="healthy">Saine</option>
+                                <option value="">Toutes les dates</option>
+                                <option value="3months">Moins de 3 mois</option>
+                                <option value="6months">Moins de 6 mois</option>
+                                <option value="1year">Moins d'1 an</option>
                             </select>
                         </div>
                     )}
@@ -217,7 +234,7 @@ export function FiltersPanel({
                         />
                     </div>
 
-                    {/* Valorisation — opportunités seulement */}
+                    {/* Valorisation + checkboxes — opportunités seulement */}
                     {viewMode === 'opportunities' && (
                         <>
                             <div>
@@ -248,7 +265,9 @@ export function FiltersPanel({
                                     className="mt-1"
                                 />
                             </div>
-                            <div className="flex items-end">
+
+                            {/* Checkboxes */}
+                            <div className="flex flex-col gap-3 justify-end">
                                 <label className="flex cursor-pointer items-center gap-2">
                                     <input
                                         type="checkbox"
@@ -262,8 +281,19 @@ export function FiltersPanel({
                                         Valorisées uniquement
                                     </span>
                                 </label>
-                            </div>
-                            <div className="flex items-end">
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.has_financial_data}
+                                        onChange={(e) =>
+                                            set({ has_financial_data: e.target.checked })
+                                        }
+                                        className="h-4 w-4 rounded border-gray-300"
+                                    />
+                                    <span className="text-sm font-medium">
+                                        Données financières (Pappers)
+                                    </span>
+                                </label>
                                 <label className="flex cursor-pointer items-center gap-2">
                                     <input
                                         type="checkbox"

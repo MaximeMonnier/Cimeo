@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import CompanySearchWidget from '@/components/dashboard/CompanySearchWidget';
 import { getLevelBadgeClass } from '@/lib/utils';
 import {
     AlertCircle,
@@ -38,6 +41,7 @@ interface TopOpportunity {
     naf_code: string;
     ape_label: string;
     effectifs: number;
+    is_favorite: boolean;
     opportunity_score?: {
         score: number;
         level: string;
@@ -51,6 +55,28 @@ interface DashboardProps {
 }
 
 function Dashboard({ stats, topOpportunities }: DashboardProps) {
+    const [favorites, setFavorites] = useState<Record<number, boolean>>(
+        () => Object.fromEntries(topOpportunities.map(c => [c.id, c.is_favorite]))
+    );
+    const [favLoading, setFavLoading] = useState<Record<number, boolean>>({});
+
+    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+
+    const toggleFavorite = async (id: number) => {
+        setFavLoading(p => ({ ...p, [id]: true }));
+        try {
+            const res = await fetch(`/api/opportunites/${id}/favorite`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf() },
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setFavorites(p => ({ ...p, [id]: data.is_favorite }));
+            }
+        } finally {
+            setFavLoading(p => ({ ...p, [id]: false }));
+        }
+    };
 
     return (
         <AppSidebarLayout>
@@ -64,6 +90,9 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         Vue d'ensemble des opportunités d'acquisition en France
                     </p>
                 </div>
+
+                {/* Moteur de recherche */}
+                <CompanySearchWidget />
 
                 {/* KPIs Grid */}
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -208,7 +237,16 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="flex items-center gap-3">
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => toggleFavorite(company.id)}
+                                                disabled={favLoading[company.id]}
+                                                title={favorites[company.id] ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                            >
+                                                <Star className={`h-4 w-4 ${favorites[company.id] ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+                                            </Button>
                                             <div
                                                 className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score?.level ?? 'medium')}`}
                                             >

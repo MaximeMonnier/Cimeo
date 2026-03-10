@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Http\Integrations\AnnuaireEntreprises\AnnuaireEntreprisesConnector;
 use App\Http\Integrations\AnnuaireEntreprises\Requests\GetCompanyRequest;
 use App\Models\Company;
-use App\Models\EnrichmentLog;
+use App\Services\Traits\EnrichesCompaniesBatch;
+use App\Services\Traits\HandlesNetworkErrors;
+use App\Services\Traits\LogsEnrichment;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -16,11 +18,25 @@ use Illuminate\Support\Facades\Log;
  */
 class AnnuaireEntreprisesService
 {
+    use HandlesNetworkErrors;
+    use LogsEnrichment;
+    use EnrichesCompaniesBatch;
+
     protected AnnuaireEntreprisesConnector $connector;
 
     public function __construct()
     {
         $this->connector = new AnnuaireEntreprisesConnector();
+    }
+
+    protected function getEnrichmentSourceType(): string
+    {
+        return 'annuaire';
+    }
+
+    protected function getRateDelayMs(): int
+    {
+        return 300; // 300ms = 200 req/min max
     }
 
     /**
@@ -40,8 +56,7 @@ class AnnuaireEntreprisesService
         // Retry logic for network failures
         for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
             try {
-                // Requête API
-                $request = new GetCompanyRequest($company->siren);
+                $request  = new GetCompanyRequest($company->siren);
                 $response = $this->connector->send($request);
 
                 if (!$response->successful()) {
@@ -50,8 +65,7 @@ class AnnuaireEntreprisesService
                     // Retry on 5xx server errors or 429 rate limit
                     if ($response->status() >= 500 || $response->status() === 429) {
                         if ($attempt < $maxRetries) {
-                            $delay = $attempt * 500000; // 500ms, 1s, 1.5s
-                            usleep($delay);
+                            usleep($attempt * 500000); // 500ms, 1s, 1.5s
                             continue;
                         }
                     }
@@ -62,47 +76,31 @@ class AnnuaireEntreprisesService
 
                 $data = $response->json();
 
-                // Vérifier qu'on a des résultats
                 if (empty($data['results']) || count($data['results']) === 0) {
                     $this->logEnrichment($company, 'failed', 0, 0, 0, "No results found for SIREN {$company->siren}", $startTime);
                     return false;
                 }
 
-                $entreprise = $data['results'][0];
+                $updated = $this->updateCompanyData($company, $data['results'][0]);
 
-                // Extraction et mise à jour des données
-                $updated = $this->updateCompanyData($company, $entreprise);
-
-                // Log du succès
-                $this->logEnrichment(
-                    $company,
-                    'success',
-                    $updated > 0 ? 0 : 0,
-                    $updated,
-                    0,
-                    null,
-                    $startTime
-                );
+                $this->logEnrichment($company, 'success', 0, $updated, 0, null, $startTime);
 
                 return true;
+
             } catch (\Exception $e) {
                 $lastError = $e->getMessage();
 
-                // Retry on network/DNS errors
                 if ($this->isNetworkError($e) && $attempt < $maxRetries) {
                     Log::warning("Annuaire API network error for {$company->siren}, retrying ({$attempt}/{$maxRetries})", [
                         'error' => $e->getMessage(),
                     ]);
-
-                    $delay = $attempt * 500000; // 500ms, 1s, 1.5s
-                    usleep($delay);
+                    usleep($attempt * 500000);
                     continue;
                 }
 
-                // Final failure
                 Log::error("Annuaire Entreprises enrichment failed for {$company->siren}", [
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
+                    'error'    => $e->getMessage(),
+                    'trace'    => $e->getTraceAsString(),
                     'attempts' => $attempt,
                 ]);
 
@@ -111,29 +109,12 @@ class AnnuaireEntreprisesService
             }
         }
 
-        // Should not reach here, but just in case
         $this->logEnrichment($company, 'failed', 0, 0, 0, $lastError ?? 'Max retries exceeded', $startTime);
         return false;
     }
 
     /**
-     * Vérifie si l'erreur est liée au réseau (DNS, connexion, timeout)
-     */
-    protected function isNetworkError(\Exception $e): bool
-    {
-        $message = strtolower($e->getMessage());
-
-        return str_contains($message, 'could not resolve host') ||
-               str_contains($message, 'connection refused') ||
-               str_contains($message, 'connection timed out') ||
-               str_contains($message, 'network is unreachable') ||
-               str_contains($message, 'curl error 6') ||
-               str_contains($message, 'curl error 7') ||
-               str_contains($message, 'curl error 28');
-    }
-
-    /**
-     * Met à jour les données de l'entreprise
+     * Met à jour les données de l'entreprise depuis un enregistrement Annuaire
      */
     protected function updateCompanyData(Company $company, array $data): int
     {
@@ -158,7 +139,6 @@ class AnnuaireEntreprisesService
         // Code NAF/APE
         if (isset($data['activite_principale'])) {
             $company->naf_code = $data['activite_principale'];
-            $company->activity = $data['activite_principale']; // Aussi pour compatibilité
             $updates++;
         }
 
@@ -190,14 +170,12 @@ class AnnuaireEntreprisesService
         }
 
         // Effectifs (tranche d'effectifs INSEE)
-        // NN = non employeur, 00 = 0 salarié, 01 = 1-2 salariés, etc.
         if (isset($data['tranche_effectif_salarie'])) {
-            $tranche = $data['tranche_effectif_salarie'];
-            $company->effectifs = $this->mapEffectifTranche($tranche);
+            $company->effectifs = $this->mapEffectifTranche($data['tranche_effectif_salarie']);
             $updates++;
         }
 
-        // Caractère employeur
+        // Caractère employeur (N = non employeur → effectifs = 0 si pas de tranche)
         if (isset($data['caractere_employeur'])) {
             if ($data['caractere_employeur'] === 'N' && !isset($data['tranche_effectif_salarie'])) {
                 $company->effectifs = 0;
@@ -205,7 +183,6 @@ class AnnuaireEntreprisesService
             }
         }
 
-        // Sauvegarde si des changements
         if ($updates > 0) {
             $company->save();
         }
@@ -214,79 +191,28 @@ class AnnuaireEntreprisesService
     }
 
     /**
-     * Convertit la tranche d'effectifs INSEE en nombre approximatif
+     * Convertit la tranche d'effectifs INSEE en nombre approximatif de salariés
      */
     protected function mapEffectifTranche(string $tranche): int
     {
         return match ($tranche) {
-            'NN' => 0,  // Non employeur
-            '00' => 0,  // 0 salarié
-            '01' => 1,  // 1 ou 2 salariés
-            '02' => 5,  // 3 à 5 salariés
-            '03' => 7,  // 6 à 9 salariés
-            '11' => 12, // 10 à 19 salariés
-            '12' => 35, // 20 à 49 salariés
-            '21' => 75, // 50 à 99 salariés
-            '22' => 150, // 100 à 199 salariés
-            '31' => 300, // 200 à 249 salariés
-            '32' => 375, // 250 à 499 salariés
-            '41' => 750, // 500 à 999 salariés
-            '42' => 1500, // 1 000 à 1 999 salariés
-            '51' => 3500, // 2 000 à 4 999 salariés
-            '52' => 7500, // 5 000 à 9 999 salariés
-            '53' => 10000, // 10 000 salariés et plus
+            'NN' => 0,    // Non employeur
+            '00' => 0,    // 0 salarié
+            '01' => 1,    // 1-2
+            '02' => 5,    // 3-5
+            '03' => 7,    // 6-9
+            '11' => 12,   // 10-19
+            '12' => 35,   // 20-49
+            '21' => 75,   // 50-99
+            '22' => 150,  // 100-199
+            '31' => 300,  // 200-249
+            '32' => 375,  // 250-499
+            '41' => 750,  // 500-999
+            '42' => 1500, // 1 000-1 999
+            '51' => 3500, // 2 000-4 999
+            '52' => 7500, // 5 000-9 999
+            '53' => 10000, // 10 000+
             default => 0,
         };
-    }
-
-    /**
-     * Enregistre le log d'enrichissement
-     */
-    protected function logEnrichment(
-        Company $company,
-        string $status,
-        int $added,
-        int $updated,
-        int $deleted,
-        ?string $errorMessage,
-        float $startTime
-    ): void {
-        EnrichmentLog::create([
-            'company_id' => $company->id,
-            'source_type' => 'annuaire',
-            'status' => $status,
-            'records_added' => $added,
-            'records_updated' => $updated,
-            'records_deleted' => $deleted,
-            'error_message' => $errorMessage,
-            'duration_ms' => (int) ((microtime(true) - $startTime) * 1000),
-        ]);
-    }
-
-    /**
-     * Enrichit plusieurs entreprises (batch)
-     */
-    public function enrichCompanies(iterable $companies): array
-    {
-        $stats = [
-            'total' => 0,
-            'success' => 0,
-            'failed' => 0,
-        ];
-
-        foreach ($companies as $company) {
-            $stats['total']++;
-
-            if ($this->enrichCompany($company)) {
-                $stats['success']++;
-            } else {
-                $stats['failed']++;
-            }
-
-            // Respect du rate limit (200 req/min = 300ms entre requêtes)
-            usleep(300000); // 300ms
-        }
-
-        return $stats;
     }
 }

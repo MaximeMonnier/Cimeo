@@ -9,25 +9,35 @@
 
 ```
 app/
-├── Console/Commands/           # Commandes Artisan CLI
+├── Console/Commands/           # Commandes Artisan CLI (13 commandes)
 ├── DTO/                        # Data Transfer Objects (transport entre services)
-├── Exceptions/                 # Exceptions métier personnalisées
+│   ├── Bodacc/                 # BodaccDto, BodaccAnnouncementDto
+│   ├── INSEE/                  # InseeDto
+│   └── Company/                # CompanyDto
+├── Exceptions/                 # Exceptions métier (ex: InpiAuthException)
 ├── Http/
 │   ├── Controllers/            # Entrée HTTP — délègue aux Services
+│   │   ├── Company/            # CompanyController, CompanyEnrichmentController
+│   │   ├── Bodacc/             # BodaccController
+│   │   ├── INSEE/              # InseeController
+│   │   ├── Inpi/               # InpiController
+│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController, StatsController, EntreprisesController
+│   │   └── Settings/           # ProfileController, PasswordController, TwoFactorAuthenticationController
 │   ├── Integrations/           # Connecteurs Saloon (un par API externe)
 │   ├── Middleware/             # Inertia + apparence
 │   └── Requests/               # Validation des formulaires/filtres
 ├── Jobs/                       # Jobs asynchrones (Queue)
 ├── Models/                     # Modèles Eloquent (19 modèles)
-├── Providers/                  # Service Providers Laravel
+├── Providers/                  # AppServiceProvider, FortifyServiceProvider
 ├── Repository/                 # Requêtes BDD complexes (CompanyRepository)
 ├── Services/                   # Logique métier pure
-│   ├── Bodacc/                 # Scan BODACC + extraction SIREN
-│   ├── Company/                # Synchronisation, qualification, agrégation
-│   ├── Enrichment/             # Enrichissement depuis APIs externes
-│   ├── Scoring/                # Moteur de score M&A (5 critères)
-│   └── Valuation/              # Moteur de valorisation (3 méthodes)
-└── Actions/                    # Actions Fortify (auth)
+│   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
+│   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
+│   ├── INSEE/                  # InseeService
+│   ├── Enrichment/             # Services d'enrichissement (AnnuaireEntreprises, Legifrance, BOAMP, Pappers, INPI)
+│   ├── Scoring/                # OpportunityScorer + 5 critères (Criteria/)
+│   └── Valuation/              # ValuationCalculator + 3 stratégies (Strategies/)
+└── Actions/                    # Actions Fortify (auth — CreateNewUser, ResetUserPassword)
 ```
 
 ---
@@ -67,10 +77,17 @@ officers()            → HasMany CompanyOfficer       // dirigeants
 bodaccAnnouncements() → HasMany BodaccAnnouncement   // annonces brutes
 difficultyReasons()   → HasMany DifficultyReason     // raisons difficulté (Legifrance)
 procedureTimeline()   → HasMany ProcedureTimeline    // timeline BOAMP
-documents()           → HasMany CompanyDocument
-enrichmentLogs()      → HasMany EnrichmentLog
-favorites()           → HasMany Favorite
+documents()           → HasMany CompanyDocument      // documents liés
+enrichmentLogs()      → HasMany EnrichmentLog        // logs enrichissement
+favorites()           → HasMany Favorite             // favoris utilisateur
 ```
+
+**Autres modèles existants (hors relations Company) :**
+- `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
+- `ScanHistory` — historique des scans
+- `DataCoverageStat` — statistiques de couverture données
+- `RcsChange2025` — changements RCS 2025 (Module Cessions)
+- `CsvImport` — imports CSV (Module Cessions)
 
 **Pièges fréquents :**
 - `opportunity_score` est une **relation HasOne**, jamais une colonne. Toujours : `$company->opportunityScore->score`
@@ -134,15 +151,19 @@ Résultat = moyenne pondérée → `ValuationResult` (min/médiane/max + confian
 
 Guards de sécurité : `MAX_VALUATION = 500M€`, `MAX_EMPLOYEES = 10 000`.
 
-### 4.4 Services d'Enrichissement (`Services/Enrichment/`)
+### 4.4 Services d'Enrichissement
 
-| Service | Source API | Coût | Données |
-|---------|-----------|------|---------|
-| `AnnuaireEntreprisesService` | Annuaire Entreprises | Gratuit | Adresse, effectifs, NAF |
-| `LegifranceService` | Legifrance | Gratuit | Raisons difficulté (texte) |
-| `BoampService` | BOAMP | Gratuit | Timeline procédure (dates) |
-| `PappersService` | Pappers | 0.10€/appel | Financiers + dirigeants |
-| `InpiEnrichmentService` | INPI | Gratuit | Brevets, marques |
+Services racine (`Services/`) et sous-dossier (`Services/Enrichment/`) :
+
+| Service | Fichier | Source API | Coût | Données |
+|---------|---------|-----------|------|---------|
+| `AnnuaireEntreprisesService` | Services/ | Annuaire Entreprises | Gratuit | Adresse, effectifs, NAF |
+| `LegifranceService` | Services/ | Legifrance | Gratuit | Raisons difficulté (texte) |
+| `BoampService` | Services/ | BOAMP | Gratuit | Timeline procédure (dates) |
+| `PappersService` | Services/ | Pappers | 0.10€/appel | Financiers + dirigeants |
+| `InpiEnrichmentService` | Services/ | INPI | Gratuit | Brevets, marques |
+| `BodaccScanService` | Services/ | BODACC | Gratuit | Scan annonces (racine) |
+| `InseeService` | Services/INSEE/ | SIRENE (INSEE) | Gratuit | Identité légale |
 
 ---
 
@@ -172,10 +193,13 @@ Un connecteur par source externe. Chaque connecteur contient :
 |-----------|----------|-----------|
 | `InseeConnector` | `GetInseeSirene` | 500ms + pause 60s si 429 |
 | `BodaccConnector` | `GetBodaccAnnouncements`, `GetBodaccScanPage` | 200ms |
+| `BodaccScanConnector` | Scan alternatif (stratégie différente) | 200ms |
 | `AnnuaireEntreprisesConnector` | `GetCompanyRequest` | 300ms |
 | `PappersConnector` | `GetCompanyRequest` | 1s |
 
 Les rate limits sont gérés dans les Services (pas dans les Connectors).
+
+> **Note :** Deux connecteurs BODACC existent (`BodaccConnector` et `BodaccScanConnector`) pour des stratégies de scan différentes.
 
 ---
 
@@ -248,6 +272,26 @@ getDistinctDepartments(bool $scored): array          // Préfixes codes postaux
 ```
 
 Toute requête complexe (multi-join, sous-requête, tri par relation) doit être dans le Repository, pas dans les Controllers.
+
+---
+
+## 10b. Commandes Artisan — Liste Complète
+
+| Commande | Fichier | Usage |
+|----------|---------|-------|
+| `bodacc:scan` | `ScanBodaccCommand.php` | Scan BODACC (7/14/30 jours) |
+| `bodacc:scan-year` | `BodaccScanYearCommand.php` | Scan BODACC sur une année complète |
+| `enrich:annuaire` | `EnrichFromAnnuaireCommand.php` | Enrichissement Annuaire Entreprises |
+| `enrich:legifrance` | `EnrichFromLegifranceCommand.php` | Enrichissement Legifrance |
+| `enrich:boamp` | `EnrichFromBoampCommand.php` | Enrichissement BOAMP |
+| `enrich:bodacc-sirene` | `EnrichBodaccSireneCommand.php` | Enrichissement BODACC+SIRENE |
+| `enrich:bodacc-inpi` | `EnrichBodaccInpiCommand.php` | Enrichissement BODACC+INPI |
+| `enrich:inpi` | `EnrichCompaniesInpiCommand.php` | Enrichissement INPI (brevets, marques) |
+| `opportunities:enrich` | `EnrichTopOpportunities.php` | Enrichissement Pappers top opportunités |
+| `scoring:calculate` | `CalculateOpportunityScoresCommand.php` | Calcul scores M&A |
+| `valuation:calculate` | `CalculateValuationsCommand.php` | Calcul valorisations |
+| `scores:recalculate-with-financials` | `RecalculateScoresWithFinancials.php` | Recalcul après Pappers |
+| `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
 
 ---
 

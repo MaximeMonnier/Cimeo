@@ -1,16 +1,25 @@
 import '../css/app.css';
 
 import { createInertiaApp } from '@inertiajs/react';
-import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ThemeProvider } from '@/hooks/use-theme';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
+// Appliqué avant le premier rendu pour éviter le flash (FOUC)
 function initializeTheme() {
-    const theme = localStorage.getItem('theme') || 'light';
-    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+        const mode = localStorage.getItem('theme') || 'light';
+        const colorTheme = localStorage.getItem('color-theme') || 'neutral';
+        document.documentElement.classList.toggle('dark', mode === 'dark');
+        if (colorTheme !== 'neutral') {
+            document.documentElement.setAttribute('data-theme', colorTheme);
+        }
+    } catch {}
 }
+
+initializeTheme();
 
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -32,7 +41,9 @@ createInertiaApp({
 
         root.render(
             <StrictMode>
-                <App {...props} />
+                <ThemeProvider>
+                    <App {...props} />
+                </ThemeProvider>
             </StrictMode>,
         );
     },
@@ -40,5 +51,3 @@ createInertiaApp({
         color: '#4B5563',
     },
 });
-
-initializeTheme();

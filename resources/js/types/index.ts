@@ -70,6 +70,7 @@ export interface Company {
     health_status: HealthStatus;
     is_target: boolean;
     is_favorite?: boolean;
+    favorite_note?: string | null;
     procedure_date?: string | null;
     procedure_type?: string | null;
     last_synced_at?: string | null;
@@ -77,6 +78,21 @@ export interface Company {
     bodacc_announcements_count?: number;
     opportunity_score?: OpportunityScore | null;
     valuation?: Valuation;
+    financial_data_count?: number;
+}
+
+export interface OpportunityStats {
+    total: number;
+    by_level: {
+        excellent: number;
+        good: number;
+        medium: number;
+        low: number;
+    };
+    with_valuation: number;
+    with_financial_data: number;
+    avg_score: number;
+    recent_3months: number;
 }
 
 export interface Stats {

@@ -1,7 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MapPin } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { MapContainer, TileLayer, CircleMarker, Popup, useMapEvents } from 'react-leaflet';
+import type { Map as LeafletMap } from 'leaflet';
 
 interface GeographicMapProps {
     data: Array<{
@@ -13,11 +14,20 @@ interface GeographicMapProps {
     }>;
 }
 
+interface CompanyMarker {
+    siren: string;
+    name: string;
+    city: string;
+    postal_code: string;
+    health_status: string;
+    effectifs: number | null;
+    score: number | null;
+    level: string | null;
+    department: string;
+}
+
 // Coordonnées approximatives des départements français
-const departmentCoordinates: Record<
-    string,
-    { lat: number; lng: number; name: string }
-> = {
+const departmentCoordinates: Record<string, { lat: number; lng: number; name: string }> = {
     '01': { lat: 46.2, lng: 5.2, name: 'Ain' },
     '02': { lat: 49.5, lng: 3.4, name: 'Aisne' },
     '03': { lat: 46.3, lng: 3.3, name: 'Allier' },
@@ -114,19 +124,116 @@ const departmentCoordinates: Record<
     '95': { lat: 49.0, lng: 2.1, name: "Val-d'Oise" },
 };
 
+// Déterministic pseudo-random offset basé sur SIREN pour disperser les marqueurs
+function sirenOffset(siren: string, scale: number): [number, number] {
+    const n = parseInt(siren.slice(-6), 10) || 0;
+    const lat = ((n * 9301 + 49297) % 233280) / 233280 - 0.5;
+    const lng = ((n * 7177 + 32473) % 215881) / 215881 - 0.5;
+    return [lat * scale, lng * scale];
+}
+
+function getScoreColor(score: number | null, level: string | null): string {
+    if (level === 'excellent' || (score !== null && score >= 75)) return '#16a34a';
+    if (level === 'good' || (score !== null && score >= 60)) return '#2563eb';
+    if (level === 'medium' || (score !== null && score >= 40)) return '#eab308';
+    return '#dc2626';
+}
+
+function getDeptColor(avgScore: number): string {
+    if (avgScore >= 75) return '#16a34a';
+    if (avgScore >= 60) return '#2563eb';
+    if (avgScore >= 40) return '#eab308';
+    return '#dc2626';
+}
+
+// Composant interne qui écoute les events de carte
+interface MapEventsProps {
+    onZoomChange: (zoom: number) => void;
+    onBoundsChange: (bounds: { north: number; south: number; east: number; west: number }) => void;
+    mapRef: React.MutableRefObject<LeafletMap | null>;
+}
+
+function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
+    const map = useMapEvents({
+        zoomend() {
+            mapRef.current = map;
+            onZoomChange(map.getZoom());
+            const b = map.getBounds();
+            onBoundsChange({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
+        },
+        moveend() {
+            mapRef.current = map;
+            const b = map.getBounds();
+            onBoundsChange({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
+        },
+        load() {
+            mapRef.current = map;
+        },
+    });
+    return null;
+}
+
 export default function GeographicMap({ data }: GeographicMapProps) {
     const [mounted, setMounted] = useState(false);
+    const [zoom, setZoom] = useState(6);
+    const [bounds, setBounds] = useState<{ north: number; south: number; east: number; west: number } | null>(null);
+    const [companies, setCompanies] = useState<CompanyMarker[]>([]);
+    const [loadingCompanies, setLoadingCompanies] = useState(false);
+    const mapRef = useRef<LeafletMap | null>(null);
+    const fetchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         setMounted(true);
     }, []);
 
-    const getCircleColor = (avgScore: number) => {
-        if (avgScore >= 75) return '#16a34a'; // green
-        if (avgScore >= 60) return '#2563eb'; // blue
-        if (avgScore >= 40) return '#eab308'; // yellow
-        return '#dc2626'; // red
-    };
+    // Détermine les départements visibles depuis les bounds
+    const getVisibleDepartments = useCallback((b: { north: number; south: number; east: number; west: number }) => {
+        return Object.entries(departmentCoordinates)
+            .filter(([, coords]) =>
+                coords.lat <= b.north &&
+                coords.lat >= b.south &&
+                coords.lng <= b.east &&
+                coords.lng >= b.west
+            )
+            .map(([dept]) => dept);
+    }, []);
+
+    // Fetch des entreprises individuelles quand zoom >= 8
+    useEffect(() => {
+        if (!mounted || zoom < 8 || !bounds) {
+            setCompanies([]);
+            return;
+        }
+
+        const visibleDepts = getVisibleDepartments(bounds);
+        if (visibleDepts.length === 0) {
+            setCompanies([]);
+            return;
+        }
+
+        // Debounce pour éviter trop de requêtes pendant le déplacement
+        if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
+        fetchTimeout.current = setTimeout(async () => {
+            setLoadingCompanies(true);
+            try {
+                const params = new URLSearchParams();
+                visibleDepts.slice(0, 10).forEach(d => params.append('departments[]', d));
+                const res = await fetch(`/api/analytics/companies-map?${params}`);
+                if (res.ok) {
+                    const json = await res.json();
+                    setCompanies(json);
+                }
+            } catch {
+                // silently ignore fetch errors
+            } finally {
+                setLoadingCompanies(false);
+            }
+        }, 400);
+
+        return () => {
+            if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
+        };
+    }, [zoom, bounds, mounted, getVisibleDepartments]);
 
     if (!mounted) {
         return (
@@ -138,10 +245,8 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="h-[500px] flex items-center justify-center bg-muted rounded-lg">
-                        <p className="text-muted-foreground">
-                            Chargement de la carte...
-                        </p>
+                    <div className="flex h-[500px] items-center justify-center rounded-lg bg-muted">
+                        <p className="text-muted-foreground">Chargement de la carte...</p>
                     </div>
                 </CardContent>
             </Card>
@@ -156,13 +261,13 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                     Carte Géographique des Opportunités
                 </CardTitle>
                 <p className="text-sm text-muted-foreground mt-1">
-                    Répartition des opportunités M&A par département. La taille
-                    des cercles représente le nombre d'opportunités, la couleur
-                    indique le score moyen.
+                    {zoom < 8
+                        ? 'Répartition par département. Zoomez pour voir les entreprises individuelles.'
+                        : `Vue détaillée${loadingCompanies ? ' — chargement…' : ` — ${companies.length} entreprises`}. Cliquez sur un marqueur pour accéder à la fiche.`}
                 </p>
             </CardHeader>
             <CardContent>
-                <div className="h-[500px] rounded-lg overflow-hidden border">
+                <div className="h-[500px] overflow-hidden rounded-lg border">
                     <MapContainer
                         center={[46.603354, 1.888334]}
                         zoom={6}
@@ -172,19 +277,22 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         />
-                        {data.map((dept) => {
+                        <MapEvents
+                            onZoomChange={setZoom}
+                            onBoundsChange={setBounds}
+                            mapRef={mapRef}
+                        />
+
+                        {/* Marqueurs département (zoom < 8) */}
+                        {zoom < 8 && data.map((dept) => {
                             const coords = departmentCoordinates[dept.department];
                             if (!coords) return null;
-
                             return (
                                 <CircleMarker
                                     key={dept.department}
                                     center={[coords.lat, coords.lng]}
-                                    radius={Math.min(
-                                        Math.max(dept.count * 0.8, 5),
-                                        25
-                                    )}
-                                    fillColor={getCircleColor(dept.avg_score)}
+                                    radius={Math.min(Math.max(dept.count * 0.8, 5), 25)}
+                                    fillColor={getDeptColor(dept.avg_score)}
                                     color="#fff"
                                     weight={1}
                                     opacity={1}
@@ -193,28 +301,72 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                                     <Popup>
                                         <div className="p-2">
                                             <h4 className="font-semibold">
-                                                {dept.department} - {coords.name}
+                                                {dept.department} - {departmentCoordinates[dept.department]?.name}
                                             </h4>
-                                            <p className="text-sm mt-1">
-                                                <strong>
-                                                    {dept.count} opportunités
-                                                </strong>
+                                            <p className="mt-1 text-sm">
+                                                <strong>{dept.count} opportunités</strong>
                                             </p>
                                             <p className="text-sm">
-                                                Score moyen:{' '}
-                                                <strong>
-                                                    {dept.avg_score}/100
-                                                </strong>
+                                                Score moyen : <strong>{dept.avg_score}/100</strong>
                                             </p>
-                                            <div className="text-xs mt-2 space-y-1">
-                                                <div className="text-green-600">
-                                                    Excellentes:{' '}
-                                                    {dept.excellent}
-                                                </div>
-                                                <div className="text-blue-600">
-                                                    Bonnes: {dept.good}
-                                                </div>
+                                            <div className="mt-2 space-y-1 text-xs">
+                                                <div className="text-green-600">Excellentes : {dept.excellent}</div>
+                                                <div className="text-blue-600">Bonnes : {dept.good}</div>
                                             </div>
+                                            <p className="mt-2 text-xs text-gray-500 italic">Zoomez pour voir les entreprises</p>
+                                        </div>
+                                    </Popup>
+                                </CircleMarker>
+                            );
+                        })}
+
+                        {/* Marqueurs entreprise individuels (zoom >= 8) */}
+                        {zoom >= 8 && companies.map((company) => {
+                            const deptCoords = departmentCoordinates[company.department];
+                            if (!deptCoords) return null;
+                            const [dLat, dLng] = sirenOffset(company.siren, 0.3);
+                            const lat = deptCoords.lat + dLat;
+                            const lng = deptCoords.lng + dLng;
+                            const color = getScoreColor(company.score, company.level);
+                            return (
+                                <CircleMarker
+                                    key={company.siren}
+                                    center={[lat, lng]}
+                                    radius={6}
+                                    fillColor={color}
+                                    color="#fff"
+                                    weight={1.5}
+                                    opacity={1}
+                                    fillOpacity={0.85}
+                                    eventHandlers={{
+                                        click: () => {
+                                            window.location.href = `/entreprise/${company.siren}`;
+                                        },
+                                    }}
+                                >
+                                    <Popup>
+                                        <div className="p-1">
+                                            <h4 className="font-semibold text-sm">{company.name}</h4>
+                                            <p className="text-xs text-gray-500 mt-0.5">
+                                                {company.city} ({company.postal_code})
+                                            </p>
+                                            {company.score !== null && (
+                                                <p className="text-xs mt-1">
+                                                    Score : <strong>{company.score}/100</strong>
+                                                    {company.level && (
+                                                        <span className="ml-1 text-gray-400">({company.level})</span>
+                                                    )}
+                                                </p>
+                                            )}
+                                            {company.effectifs && (
+                                                <p className="text-xs">{company.effectifs} employés</p>
+                                            )}
+                                            <a
+                                                href={`/entreprise/${company.siren}`}
+                                                className="mt-2 block text-xs font-medium text-blue-600 hover:underline"
+                                            >
+                                                Voir la fiche →
+                                            </a>
                                         </div>
                                     </Popup>
                                 </CircleMarker>
@@ -222,21 +374,22 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                         })}
                     </MapContainer>
                 </div>
+
                 <div className="mt-4 flex items-center justify-center gap-6 text-sm">
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-full bg-green-500" />
+                        <div className="h-4 w-4 rounded-full bg-green-500" />
                         <span>Excellent (75+)</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-full bg-blue-500" />
+                        <div className="h-4 w-4 rounded-full bg-blue-500" />
                         <span>Bon (60-74)</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-full bg-yellow-500" />
+                        <div className="h-4 w-4 rounded-full bg-yellow-500" />
                         <span>Moyen (40-59)</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className="w-4 h-4 rounded-full bg-red-500" />
+                        <div className="h-4 w-4 rounded-full bg-red-500" />
                         <span>Faible (0-39)</span>
                     </div>
                 </div>

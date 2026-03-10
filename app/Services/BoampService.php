@@ -4,32 +4,47 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\ProcedureTimeline;
-use App\Models\CompanyDocument;
-use App\Models\EnrichmentLog;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+use App\Services\Traits\EnrichesCompaniesBatch;
+use App\Services\Traits\LogsEnrichment;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 /**
- * Service d'enrichissement via BOAMP (Bulletin Officiel)
+ * Extracteur de timeline de procédures à partir des annonces BODACC.
  *
- * Source gratuite - données publiques
- * Objectif: Timeline détaillée des procédures collectives
+ * ⚠️  CE SERVICE N'APPELLE PAS L'API BOAMP.
+ * Il parse les annonces BODACC déjà présentes en base (bodacc_announcements)
+ * pour reconstituer la chronologie de la procédure collective de l'entreprise.
+ *
+ * Nommage historique conservé pour ne pas casser les commandes existantes
+ * (EnrichFromBoampCommand, route /api/companies/{siren}/enrich/boamp).
+ *
+ * Pour une vraie intégration BOAMP (API officielle), voir TICKETS.md → T-02.
  */
 class BoampService
 {
-    protected const BASE_URL = 'https://www.boamp.fr';
-    protected const RATE_LIMIT_MS = 0; // Pas de rate limit (données locales)
+    use LogsEnrichment;
+    use EnrichesCompaniesBatch;
+
+    protected function getEnrichmentSourceType(): string
+    {
+        return 'boamp';
+    }
+
+    protected function getRateDelayMs(): int
+    {
+        // Données locales uniquement — pas d'appel réseau, pas de rate limit nécessaire
+        return 0;
+    }
 
     /**
-     * Enrichit la timeline des procédures d'une entreprise
+     * Extrait et persiste la timeline de procédure depuis les annonces BODACC de l'entreprise
      */
     public function enrichCompany(Company $company): bool
     {
         $startTime = microtime(true);
 
         try {
-            // Extraire la timeline depuis les annonces BODACC existantes
             $events = $this->extractTimelineFromBodacc($company);
 
             $added = 0;
@@ -42,26 +57,26 @@ class BoampService
                     ],
                     [
                         'details' => $eventData['description'],
-                        'source' => 'bodacc',
+                        'source'  => 'bodacc',
                     ]
                 );
                 $added++;
             }
 
-            // Log du succès
             $this->logEnrichment(
                 $company,
                 $added > 0 ? 'success' : 'partial',
                 $added,
                 0,
                 0,
-                $added === 0 ? 'No timeline events found' : null,
+                $added === 0 ? 'No timeline events found in BODACC announcements' : null,
                 $startTime
             );
 
             return true;
+
         } catch (\Exception $e) {
-            Log::error("BOAMP enrichment failed for {$company->siren}", [
+            Log::error("BODACC timeline extraction failed for {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);
 
@@ -71,11 +86,11 @@ class BoampService
     }
 
     /**
-     * Extrait les événements de timeline depuis les annonces BODACC
+     * Reconstitue la timeline de procédure depuis les annonces BODACC en base
      */
     protected function extractTimelineFromBodacc(Company $company): array
     {
-        $events = [];
+        $events   = [];
         $annonces = $company->bodaccAnnouncements()->orderBy('date')->get();
 
         if ($annonces->isEmpty()) {
@@ -83,20 +98,18 @@ class BoampService
         }
 
         foreach ($annonces as $annonce) {
-            $category = $annonce->category ?? '';
-            $content = strtolower($annonce->content ?? '');
-            $announcementType = strtolower($annonce->announcement_type ?? '');
+            $category    = $annonce->category ?? '';
+            $content     = strtolower($annonce->content ?? '');
             $dateAnnonce = $annonce->date ? Carbon::parse($annonce->date) : now();
 
-            // Détection du type d'événement via category
-            $eventType = $this->detectEventType($category, $content, $announcementType);
+            // Détection du type d'événement principal via la category (plus fiable que le texte)
+            $eventType = $this->detectEventType($category, $content);
 
             if ($eventType) {
                 $description = $this->buildEventDescription($eventType, $annonce);
-                $courtName = $this->extractCourtName($content);
-                $caseNumber = $this->extractCaseNumber($content);
+                $courtName   = $this->extractCourtName($content);
+                $caseNumber  = $this->extractCaseNumber($content);
 
-                // Enrichir la description avec les infos de tribunal et numéro RG
                 if ($courtName) {
                     $description .= " - Tribunal: {$courtName}";
                 }
@@ -105,116 +118,99 @@ class BoampService
                 }
 
                 $events[] = [
-                    'event_type' => $eventType,
-                    'event_date' => $dateAnnonce->format('Y-m-d'),
+                    'event_type'  => $eventType,
+                    'event_date'  => $dateAnnonce->format('Y-m-d'),
                     'description' => $description,
                 ];
             }
 
-            // Événements spécifiques additionnels
+            // Événements complémentaires détectés dans le texte
             if (str_contains($content, 'ouverture') && !$eventType) {
                 $events[] = [
-                    'event_type' => 'procedure_opening',
-                    'event_date' => $dateAnnonce->format('Y-m-d'),
+                    'event_type'  => 'procedure_opening',
+                    'event_date'  => $dateAnnonce->format('Y-m-d'),
                     'description' => 'Ouverture de la procédure collective',
                 ];
             }
 
             if (str_contains($content, 'clôture')) {
                 $events[] = [
-                    'event_type' => 'procedure_closure',
-                    'event_date' => $dateAnnonce->format('Y-m-d'),
+                    'event_type'  => 'procedure_closure',
+                    'event_date'  => $dateAnnonce->format('Y-m-d'),
                     'description' => 'Clôture de la procédure',
                 ];
             }
 
             if (str_contains($content, 'plan de') || str_contains($content, 'plan')) {
                 $events[] = [
-                    'event_type' => 'plan_adoption',
-                    'event_date' => $dateAnnonce->format('Y-m-d'),
-                    'description' => 'Adoption d\'un plan de redressement',
+                    'event_type'  => 'plan_adoption',
+                    'event_date'  => $dateAnnonce->format('Y-m-d'),
+                    'description' => "Adoption d'un plan de redressement",
                 ];
             }
         }
 
-        // Dédupliquer
         return $this->deduplicateEvents($events);
     }
 
     /**
-     * Détecte le type d'événement
+     * Détecte le type d'événement (priorité : category enum > contenu texte)
      */
-    protected function detectEventType(string $category, string $content, string $announcementType): ?string
+    protected function detectEventType(string $category, string $content): ?string
     {
-        // Détection via category enum (plus fiable)
-        if ($category === 'liquidation') {
-            return 'liquidation_judgment';
-        }
+        // Détection via category enum (fiabilité maximale)
+        return match ($category) {
+            'liquidation'       => 'liquidation_judgment',
+            'judicial_recovery' => 'recovery_judgment',
+            'safeguard'         => 'safeguard_judgment',
+            default             => $this->detectEventTypeFromText($content),
+        };
+    }
 
-        if ($category === 'judicial_recovery') {
-            return 'recovery_judgment';
-        }
-
-        if ($category === 'safeguard') {
-            return 'safeguard_judgment';
-        }
-
-        // Fallback via contenu texte
-        if (str_contains($content, 'liquidation')) {
-            return 'liquidation_judgment';
-        }
-
-        if (str_contains($content, 'redressement')) {
-            return 'recovery_judgment';
-        }
-
-        if (str_contains($content, 'sauvegarde')) {
-            return 'safeguard_judgment';
-        }
-
-        if (str_contains($content, 'conversion')) {
-            return 'procedure_conversion';
-        }
-
-        if (str_contains($content, 'résolution')) {
-            return 'plan_termination';
-        }
+    /**
+     * Détection de secours par analyse du contenu texte
+     */
+    protected function detectEventTypeFromText(string $content): ?string
+    {
+        if (str_contains($content, 'liquidation'))  return 'liquidation_judgment';
+        if (str_contains($content, 'redressement')) return 'recovery_judgment';
+        if (str_contains($content, 'sauvegarde'))   return 'safeguard_judgment';
+        if (str_contains($content, 'conversion'))   return 'procedure_conversion';
+        if (str_contains($content, 'résolution'))   return 'plan_termination';
 
         return null;
     }
 
     /**
-     * Construit la description de l'événement
+     * Construit la description lisible d'un événement de procédure
      */
     protected function buildEventDescription(string $eventType, $annonce): string
     {
-        $descriptions = [
-            'liquidation_judgment' => 'Jugement de liquidation judiciaire',
-            'recovery_judgment' => 'Jugement de redressement judiciaire',
-            'safeguard_judgment' => 'Jugement de sauvegarde',
-            'procedure_opening' => 'Ouverture de procédure collective',
-            'procedure_closure' => 'Clôture de procédure',
-            'procedure_conversion' => 'Conversion de procédure',
-            'plan_adoption' => 'Adoption d\'un plan',
-            'plan_termination' => 'Résolution du plan',
+        $labels = [
+            'liquidation_judgment'  => 'Jugement de liquidation judiciaire',
+            'recovery_judgment'     => 'Jugement de redressement judiciaire',
+            'safeguard_judgment'    => 'Jugement de sauvegarde',
+            'procedure_opening'     => 'Ouverture de procédure collective',
+            'procedure_closure'     => 'Clôture de procédure',
+            'procedure_conversion'  => 'Conversion de procédure',
+            'plan_adoption'         => "Adoption d'un plan",
+            'plan_termination'      => 'Résolution du plan',
         ];
 
-        $baseDescription = $descriptions[$eventType] ?? 'Événement de procédure';
+        $description = $labels[$eventType] ?? 'Événement de procédure';
 
-        // Ajouter le numéro RG si disponible
         if ($annonce->numero_annonce) {
-            $baseDescription .= " (Annonce {$annonce->numero_annonce})";
+            $description .= " (Annonce {$annonce->numero_annonce})";
         }
 
-        return $baseDescription;
+        return $description;
     }
 
     /**
-     * Extrait le nom du tribunal
+     * Extrait le nom du tribunal depuis le texte de l'annonce
      */
     protected function extractCourtName(string $text): ?string
     {
-        // Patterns courants
         $patterns = [
             '/tribunal\s+(?:de\s+)?(?:commerce|judiciaire|grande\s+instance)\s+(?:de\s+)?([a-zàâçéèêëîïôûùüÿñæœ\s\-]+)/i',
             '/(?:tc|tj|tgi)\s+(?:de\s+)?([a-zàâçéèêëîïôûùüÿñæœ\s\-]+)/i',
@@ -230,11 +226,10 @@ class BoampService
     }
 
     /**
-     * Extrait le numéro RG (Répertoire Général)
+     * Extrait le numéro de rôle général (RG) depuis le texte de l'annonce
      */
     protected function extractCaseNumber(string $text): ?string
     {
-        // Pattern pour numéro RG: YYYY/NNNNN ou RG YYYY/NNNNN
         if (preg_match('/(?:rg\s*[:\s]?\s*)?(\d{4}\/\d+)/i', $text, $matches)) {
             return $matches[1];
         }
@@ -243,12 +238,12 @@ class BoampService
     }
 
     /**
-     * Déduplique les événements
+     * Déduplique les événements par (event_type + event_date)
      */
     protected function deduplicateEvents(array $events): array
     {
         $unique = [];
-        $seen = [];
+        $seen   = [];
 
         foreach ($events as $event) {
             $key = $event['event_type'] . '_' . $event['event_date'];
@@ -259,56 +254,5 @@ class BoampService
         }
 
         return $unique;
-    }
-
-    /**
-     * Enregistre le log d'enrichissement
-     */
-    protected function logEnrichment(
-        Company $company,
-        string $status,
-        int $added,
-        int $updated,
-        int $deleted,
-        ?string $errorMessage,
-        float $startTime
-    ): void {
-        EnrichmentLog::create([
-            'company_id' => $company->id,
-            'source_type' => 'boamp',
-            'status' => $status,
-            'records_added' => $added,
-            'records_updated' => $updated,
-            'records_deleted' => $deleted,
-            'error_message' => $errorMessage,
-            'duration_ms' => (int) ((microtime(true) - $startTime) * 1000),
-        ]);
-    }
-
-    /**
-     * Enrichit plusieurs entreprises (batch)
-     */
-    public function enrichCompanies(iterable $companies): array
-    {
-        $stats = [
-            'total' => 0,
-            'success' => 0,
-            'failed' => 0,
-        ];
-
-        foreach ($companies as $company) {
-            $stats['total']++;
-
-            if ($this->enrichCompany($company)) {
-                $stats['success']++;
-            } else {
-                $stats['failed']++;
-            }
-
-            // Rate limiting
-            usleep(self::RATE_LIMIT_MS * 1000);
-        }
-
-        return $stats;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Company;
+use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Repository\CompanyRepository;
 use Illuminate\Support\Facades\Cache;
@@ -61,13 +62,45 @@ class DashboardController extends Controller
             ];
         });
 
-        // Top 10 opportunités par score
-        $topOpportunities = Cache::remember('dashboard.top_opportunities', 1800, function () {
-            return $this->repository->getTopOpportunities(10);
+        // Top 10 opportunités (cache global, sans is_favorite) — v2: plain array
+        $topOpportunities = Cache::remember('dashboard.top_opportunities_v2', 1800, function () {
+            return $this->repository->getTopOpportunities(10)
+                ->map(fn($c) => [
+                    'id'               => $c->id,
+                    'siren'            => $c->siren,
+                    'name'             => $c->name,
+                    'city'             => $c->city,
+                    'naf_code'         => $c->naf_code,
+                    'ape_label'        => $c->ape_label,
+                    'effectifs'        => $c->effectifs,
+                    'opportunity_score' => $c->opportunityScore ? [
+                        'score'       => $c->opportunityScore->score,
+                        'level'       => $c->opportunityScore->level,
+                        'level_label' => $c->opportunityScore->level_label,
+                    ] : null,
+                ])
+                ->values()
+                ->all();
         });
 
+        // Injecter is_favorite par visiteur (hors cache — donnée per-user)
+        $sessionId = request()->cookie('ma_visitor_id');
+        $favoriteIds = [];
+        if ($sessionId) {
+            $ids = array_column($topOpportunities, 'id');
+            $favoriteIds = Favorite::where('session_id', $sessionId)
+                ->whereIn('company_id', $ids)
+                ->pluck('company_id')
+                ->flip()
+                ->all();
+        }
+        $topOpportunities = array_map(
+            fn($co) => array_merge($co, ['is_favorite' => isset($favoriteIds[$co['id']])]),
+            $topOpportunities
+        );
+
         return Inertia::render('Dashboard', [
-            'stats' => $stats,
+            'stats'            => $stats,
             'topOpportunities' => $topOpportunities,
         ]);
     }

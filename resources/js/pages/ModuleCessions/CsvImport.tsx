@@ -142,7 +142,7 @@ function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
                             step === n
                                 ? 'bg-primary text-primary-foreground border-primary'
                                 : step > n
-                                ? 'bg-green-500 text-white border-green-500'
+                                ? 'bg-primary/70 text-primary-foreground border-primary/70'
                                 : 'bg-muted text-muted-foreground border-muted-foreground/30'
                         }`}
                     >

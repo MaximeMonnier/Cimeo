@@ -27,6 +27,7 @@ class Company extends Model
         'procedure_type',
         'is_target',
         'last_synced_at',
+        'source',
         // Colonnes INPI
         'forme_juridique_inpi',
         'nb_etablissements',
