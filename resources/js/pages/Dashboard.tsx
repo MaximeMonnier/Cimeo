@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import CompanySearchWidget from '@/components/dashboard/CompanySearchWidget';
 import { getLevelBadgeClass } from '@/lib/utils';
 import {
     AlertCircle,
@@ -64,6 +65,9 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         Vue d'ensemble des opportunités d'acquisition en France
                     </p>
                 </div>
+
+                {/* Moteur de recherche */}
+                <CompanySearchWidget />
 
                 {/* KPIs Grid */}
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
