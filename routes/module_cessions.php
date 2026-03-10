@@ -5,6 +5,7 @@ use App\Http\Controllers\ModuleCessions\ComparaisonController;
 use App\Http\Controllers\ModuleCessions\CsvImportController;
 use App\Http\Controllers\ModuleCessions\EntreprisesController;
 use App\Http\Controllers\ModuleCessions\StatsController;
+use App\Http\Controllers\ModuleCessions\SyntheseController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -33,6 +34,8 @@ Route::get('/module-cessions/analyse-sectorielle', function () {
     return Inertia::render('ModuleCessions/AnalyseSectorielle');
 })->name('module-cessions.analyse-sectorielle');
 
+Route::get('/module-cessions/synthese', [SyntheseController::class, 'index'])->name('module-cessions.synthese');
+
 // API endpoints
 Route::prefix('api/module-cessions')->group(function () {
     Route::get('/stats',         [StatsController::class, 'index'])->name('module-cessions.stats');
@@ -51,6 +54,9 @@ Route::prefix('api/module-cessions')->group(function () {
     // Entreprises détectées
     Route::get('/entreprises',        [EntreprisesController::class, 'index'])->name('module-cessions.entreprises.list');
     Route::get('/entreprises/export', [EntreprisesController::class, 'export'])->name('module-cessions.entreprises.export');
+
+    // Synthèse Marché
+    Route::get('/synthese', [SyntheseController::class, 'stats'])->name('module-cessions.synthese.stats');
 
     // Analyse sectorielle
     Route::get('/analyse/secteurs', [AnalyseSectorielleController::class, 'secteurs'])->name('module-cessions.analyse.secteurs');

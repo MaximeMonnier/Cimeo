@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatsCard } from '@/components/common/StatsCard';
+import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     AlertCircle,
@@ -10,6 +11,8 @@ import {
     Database,
     FileSearch,
     Fingerprint,
+    Gavel,
+    Handshake,
     RefreshCw,
     Server,
     ShieldCheck,
@@ -52,6 +55,8 @@ interface CessionsStats {
     total_detected: number;
     bodacc_total: number;
     cessions_fonds: number;
+    cessions_judiciaires: number;
+    cessions_amiables: number;
     modifications: number;
     radiations: number;
     rcs_changes: number;
@@ -660,6 +665,75 @@ export default function ModuleCessionsDashboard() {
                             icon={XCircle}
                             variant="destructive"
                         />
+
+                        {/* Distinction judiciaires / amiables — après `php artisan cessions:classify` */}
+                        <div className="md:col-span-2 lg:col-span-4">
+                            <div className="flex items-center gap-2 mb-3">
+                                <h3 className="text-sm font-semibold">Qualification des cessions de fonds</h3>
+                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                                    Basée sur les mots-clés du texte BODACC
+                                </span>
+                            </div>
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <Card>
+                                    <CardContent className="pt-5">
+                                        <div className="flex items-start gap-3">
+                                            <div className="rounded-full bg-red-100 p-2 shrink-0">
+                                                <Gavel className="h-4 w-4 text-red-600" />
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="font-semibold text-sm">Cessions judiciaires</p>
+                                                <p className="text-2xl font-bold tabular-nums mt-1">
+                                                    {(stats.cessions_judiciaires ?? 0).toLocaleString('fr-FR')}
+                                                </p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">
+                                                    Plans de cession après procédure collective
+                                                </p>
+                                                <p className="text-xs text-muted-foreground mt-1 italic">
+                                                    Mots-clés : plan de cession, liquidateur, administrateur judiciaire…
+                                                </p>
+                                            </div>
+                                            {stats.cessions_fonds > 0 && (
+                                                <span className="text-lg font-bold tabular-nums text-red-600 shrink-0">
+                                                    {Math.round((stats.cessions_judiciaires ?? 0) / stats.cessions_fonds * 100)}%
+                                                </span>
+                                            )}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                                <Card>
+                                    <CardContent className="pt-5">
+                                        <div className="flex items-start gap-3">
+                                            <div className="rounded-full bg-green-100 p-2 shrink-0">
+                                                <Handshake className="h-4 w-4 text-green-600" />
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="font-semibold text-sm">Cessions amiables</p>
+                                                <p className="text-2xl font-bold tabular-nums mt-1">
+                                                    {(stats.cessions_amiables ?? 0).toLocaleString('fr-FR')}
+                                                </p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">
+                                                    Transactions entre parties sans intervention judiciaire
+                                                </p>
+                                                <p className="text-xs text-muted-foreground mt-1 italic">
+                                                    Aucun mot-clé judiciaire détecté dans l'annonce
+                                                </p>
+                                            </div>
+                                            {stats.cessions_fonds > 0 && (
+                                                <span className="text-lg font-bold tabular-nums text-green-600 shrink-0">
+                                                    {Math.round((stats.cessions_amiables ?? 0) / stats.cessions_fonds * 100)}%
+                                                </span>
+                                            )}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </div>
+                            {(stats.cessions_judiciaires === 0 && stats.cessions_amiables === 0) && (
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    Lancez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan cessions:classify</code> pour qualifier les cessions.
+                                </p>
+                            )}
+                        </div>
                         <StatsCard
                             title="Changements RCS"
                             value={stats.rcs_changes.toLocaleString('fr-FR')}
@@ -703,6 +777,9 @@ export default function ModuleCessionsDashboard() {
                 {!statsLoading && (
                     <MonthlyBarChart data={monthlyData} year={selectedYear} />
                 )}
+
+                {/* Sources & Méthodologie */}
+                <SourcesMethodologie />
             </div>
         </AppSidebarLayout>
     );
