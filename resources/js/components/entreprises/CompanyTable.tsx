@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { getLevelBadgeClass } from '@/lib/utils';
 import type { Company } from '@/types';
-import { ArrowUpDown, Star } from 'lucide-react';
+import { ArrowUpDown, Database, Star } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 
 const formatCurrency = (value: number) =>
@@ -20,6 +20,26 @@ const formatNumber = (value: number) =>
         maximumFractionDigits: 0,
     }).format(value);
 
+function formatFreshness(dateStr: string | null | undefined): string {
+    if (!dateStr) return '—';
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    if (diffDays < 30) return `${diffDays}j`;
+    if (diffDays < 365) return `${Math.floor(diffDays / 30)}mois`;
+    return `${Math.floor(diffDays / 365)}an${Math.floor(diffDays / 365) > 1 ? 's' : ''}`;
+}
+
+function freshnessColor(dateStr: string | null | undefined): string {
+    if (!dateStr) return 'text-muted-foreground';
+    const diffDays = Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000);
+    if (diffDays < 90) return 'text-green-600 font-semibold';
+    if (diffDays < 180) return 'text-yellow-600 font-semibold';
+    if (diffDays < 365) return 'text-orange-600';
+    return 'text-muted-foreground';
+}
+
 interface CompanyTableProps {
     viewMode: 'all' | 'opportunities';
     companies: Company[];
@@ -28,6 +48,7 @@ interface CompanyTableProps {
     sortOrder: string;
     onSortChange: (sortBy: string, sortOrder: string) => void;
     onToggleFavorite: (id: number) => void;
+    onEditNote?: (company: Company) => void;
 }
 
 export function CompanyTable({
@@ -38,8 +59,11 @@ export function CompanyTable({
     sortOrder,
     onSortChange,
     onToggleFavorite,
+    onEditNote,
 }: CompanyTableProps) {
-    const colSpan = viewMode === 'opportunities' ? 7 : 6;
+    // opportunities: Score, Entreprise, Secteur, Statut, Fraîcheur, Effectifs, Valorisation, Actions = 8
+    // all: Entreprise, Secteur, Localisation, Effectifs, Statut, Actions = 6
+    const colSpan = viewMode === 'opportunities' ? 8 : 6;
 
     const SortButton = ({
         field,
@@ -78,9 +102,18 @@ export function CompanyTable({
                                     <SortButton field="name">Entreprise</SortButton>
                                 </th>
                                 <th className="p-3 text-left text-sm font-medium">Secteur</th>
-                                <th className="p-3 text-left text-sm font-medium">
-                                    <SortButton field="city">Localisation</SortButton>
-                                </th>
+                                {viewMode === 'opportunities' ? (
+                                    <th className="p-3 text-left text-sm font-medium">Statut</th>
+                                ) : (
+                                    <th className="p-3 text-left text-sm font-medium">
+                                        <SortButton field="city">Localisation</SortButton>
+                                    </th>
+                                )}
+                                {viewMode === 'opportunities' && (
+                                    <th className="p-3 text-left text-sm font-medium">
+                                        <SortButton field="procedure_date">Fraîcheur</SortButton>
+                                    </th>
+                                )}
                                 <th className="p-3 text-left text-sm font-medium">
                                     <SortButton field="effectifs">Effectifs</SortButton>
                                 </th>
@@ -128,10 +161,15 @@ export function CompanyTable({
                                                         <div className="text-2xl font-bold">
                                                             {company.opportunity_score.score}
                                                         </div>
-                                                        <div
-                                                            className={`rounded-full border px-2 py-0.5 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score.level)}`}
-                                                        >
-                                                            {company.opportunity_score.level}
+                                                        <div className="flex flex-col gap-0.5">
+                                                            <span
+                                                                className={`rounded-full border px-2 py-0.5 text-xs font-medium ${getLevelBadgeClass(company.opportunity_score.level)}`}
+                                                            >
+                                                                {company.opportunity_score.level}
+                                                            </span>
+                                                            <span className="text-[10px] text-muted-foreground">
+                                                                {company.opportunity_score.confidence}
+                                                            </span>
                                                         </div>
                                                     </div>
                                                 </td>
@@ -139,15 +177,33 @@ export function CompanyTable({
 
                                         {/* Entreprise */}
                                         <td className="p-3">
-                                            <Link
-                                                href={`/entreprise/${company.siren}`}
-                                                className="font-semibold hover:text-primary hover:underline"
-                                            >
-                                                {company.name}
-                                            </Link>
+                                            <div className="flex items-center gap-1.5">
+                                                <Link
+                                                    href={`/entreprise/${company.siren}`}
+                                                    className="font-semibold hover:text-primary hover:underline"
+                                                >
+                                                    {company.name}
+                                                </Link>
+                                                {/* Badge Pappers */}
+                                                {viewMode === 'opportunities' && (company.financial_data_count ?? 0) > 0 && (
+                                                    <span
+                                                        title="Données financières Pappers disponibles"
+                                                        className="flex items-center gap-0.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700"
+                                                    >
+                                                        <Database className="h-2.5 w-2.5" />
+                                                        Pappers
+                                                    </span>
+                                                )}
+                                            </div>
                                             <div className="text-xs text-muted-foreground">
                                                 SIREN: {company.siren}
                                             </div>
+                                            {/* Note favori */}
+                                            {viewMode === 'opportunities' && company.favorite_note && (
+                                                <div className="mt-0.5 text-xs italic text-muted-foreground truncate max-w-[180px]">
+                                                    "{company.favorite_note}"
+                                                </div>
+                                            )}
                                         </td>
 
                                         {/* Secteur */}
@@ -163,20 +219,46 @@ export function CompanyTable({
                                             </div>
                                         </td>
 
-                                        {/* Localisation */}
-                                        <td className="p-3">
-                                            <div className="text-sm">{company.city}</div>
-                                            <div className="text-xs text-muted-foreground">
-                                                Dép. {company.postal_code?.substring(0, 2)}
-                                            </div>
-                                        </td>
+                                        {/* Statut (opp) ou Localisation (all) */}
+                                        {viewMode === 'opportunities' ? (
+                                            <td className="p-3">
+                                                <StatusBadge
+                                                    healthStatus={company.health_status}
+                                                    isTarget={company.is_target}
+                                                />
+                                            </td>
+                                        ) : (
+                                            <td className="p-3">
+                                                <div className="text-sm">{company.city}</div>
+                                                <div className="text-xs text-muted-foreground">
+                                                    Dép. {company.postal_code?.substring(0, 2)}
+                                                </div>
+                                            </td>
+                                        )}
+
+                                        {/* Fraîcheur procédure — opp seulement */}
+                                        {viewMode === 'opportunities' && (
+                                            <td className="p-3">
+                                                <span className={`text-sm ${freshnessColor(company.procedure_date)}`}>
+                                                    {formatFreshness(company.procedure_date)}
+                                                </span>
+                                                {company.procedure_date && (
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {new Date(company.procedure_date).toLocaleDateString('fr-FR')}
+                                                    </div>
+                                                )}
+                                            </td>
+                                        )}
 
                                         {/* Effectifs */}
                                         <td className="p-3 text-sm">
-                                            {company.effectifs} employés
+                                            {company.effectifs
+                                                ? `${company.effectifs} emp.`
+                                                : <span className="text-muted-foreground">—</span>
+                                            }
                                         </td>
 
-                                        {/* Statut */}
+                                        {/* Statut — all seulement */}
                                         {viewMode === 'all' && (
                                             <td className="p-3">
                                                 <StatusBadge
@@ -186,7 +268,7 @@ export function CompanyTable({
                                             </td>
                                         )}
 
-                                        {/* Valorisation */}
+                                        {/* Valorisation — opp seulement */}
                                         {viewMode === 'opportunities' && (
                                             <td className="p-3">
                                                 {company.valuation ? (
@@ -200,17 +282,20 @@ export function CompanyTable({
                                                             {formatNumber(
                                                                 company.valuation.valuation_min,
                                                             )}{' '}
-                                                            -{' '}
+                                                            –{' '}
                                                             {formatNumber(
                                                                 company.valuation.valuation_max,
                                                             )}{' '}
                                                             €
                                                         </div>
+                                                        <div className="text-[10px] text-muted-foreground">
+                                                            {company.valuation.confidence}
+                                                        </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="text-xs text-muted-foreground">
+                                                    <span className="text-xs text-muted-foreground">
                                                         Non valorisée
-                                                    </div>
+                                                    </span>
                                                 )}
                                             </td>
                                         )}
@@ -218,15 +303,29 @@ export function CompanyTable({
                                         {/* Actions */}
                                         <td className="p-3">
                                             {viewMode === 'opportunities' && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => onToggleFavorite(company.id)}
-                                                >
-                                                    <Star
-                                                        className={`h-4 w-4 ${company.is_favorite ? 'fill-yellow-400 text-yellow-400' : ''}`}
-                                                    />
-                                                </Button>
+                                                <div className="flex items-center gap-1">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        onClick={() => onToggleFavorite(company.id)}
+                                                        title={company.is_favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                                                    >
+                                                        <Star
+                                                            className={`h-4 w-4 ${company.is_favorite ? 'fill-yellow-400 text-yellow-400' : ''}`}
+                                                        />
+                                                    </Button>
+                                                    {company.is_favorite && onEditNote && (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => onEditNote(company)}
+                                                            title="Ajouter / modifier une note"
+                                                            className="text-xs text-muted-foreground"
+                                                        >
+                                                            Note
+                                                        </Button>
+                                                    )}
+                                                </div>
                                             )}
                                         </td>
                                     </tr>

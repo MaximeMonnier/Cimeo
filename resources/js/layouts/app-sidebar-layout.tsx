@@ -65,6 +65,7 @@ interface ModuleConfig {
 const opportunitesItems: MenuItem[] = [
     { title: 'Dashboard', url: route('home'), icon: Home },
     { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
+    { title: 'Opportunités M&A', url: route('opportunites'), icon: TrendingUp },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
 ];

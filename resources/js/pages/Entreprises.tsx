@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import { CompanyTable } from '@/components/entreprises/CompanyTable';
 import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPanel';
+import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
 import type { Company } from '@/types';
 import { Building2, Download, Filter, Target } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
@@ -27,8 +28,10 @@ const defaultFilters = (mode: ViewMode): Filters => ({
     valuation_min: '',
     valuation_max: '',
     has_valuation: false,
+    has_financial_data: false,
     favorites_only: false,
     health_status: '',
+    procedure_freshness: '',
     sort_by: mode === 'opportunities' ? 'score' : 'name',
     sort_order: mode === 'opportunities' ? 'desc' : 'asc',
 });
@@ -43,6 +46,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     const [showFilters, setShowFilters] = useState(true);
     const [searchInput, setSearchInput] = useState('');
     const search = useDebounce(searchInput, 300);
+    const [noteTarget, setNoteTarget] = useState<Company | null>(null);
 
     const endpoint = viewMode === 'opportunities' ? '/api/opportunites' : '/api/companies';
 
@@ -65,7 +69,9 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
             if (filters.valuation_min) p.valuation_min = filters.valuation_min;
             if (filters.valuation_max) p.valuation_max = filters.valuation_max;
             if (filters.has_valuation) p.has_valuation = true;
+            if (filters.has_financial_data) p.has_financial_data = true;
             if (filters.favorites_only) p.favorites_only = true;
+            if (filters.procedure_freshness) p.procedure_freshness = filters.procedure_freshness;
         }
 
         return p;
@@ -108,12 +114,40 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
             if (result.success) {
                 setCompanies((prev) =>
                     prev.map((c) =>
-                        c.id === companyId ? { ...c, is_favorite: result.is_favorite } : c,
+                        c.id === companyId
+                            ? { ...c, is_favorite: result.is_favorite, favorite_note: result.favorite_note }
+                            : c,
                     ),
                 );
             }
-        } catch (error) {
-            console.error('Erreur toggle favori:', error);
+        } catch (err) {
+            console.error('Erreur toggle favori:', err);
+        }
+    };
+
+    const saveNote = async (companyId: number, note: string) => {
+        try {
+            const csrfToken = document
+                .querySelector('meta[name="csrf-token"]')
+                ?.getAttribute('content');
+            const response = await fetch(`/api/opportunites/${companyId}/favorite/note`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken || '',
+                },
+                body: JSON.stringify({ notes: note }),
+            });
+            const result = await response.json();
+            if (result.success) {
+                setCompanies((prev) =>
+                    prev.map((c) =>
+                        c.id === companyId ? { ...c, favorite_note: result.favorite_note } : c,
+                    ),
+                );
+            }
+        } catch (err) {
+            console.error('Erreur sauvegarde note:', err);
         }
     };
 
@@ -127,6 +161,9 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                 params.append('score_max', filters.score_range[1].toString());
             if (filters.level) params.append('level[]', filters.level);
             if (filters.favorites_only) params.append('favorites_only', 'true');
+            if (filters.has_financial_data) params.append('has_financial_data', 'true');
+            if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
+            if (filters.health_status) params.append('health_status', filters.health_status);
         }
         const exportEndpoint =
             viewMode === 'opportunities' ? '/api/opportunites/export' : '/api/companies/export';
@@ -136,10 +173,6 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     const resetFilters = () => {
         setSearchInput('');
         setFilters(defaultFilters(viewMode));
-    };
-
-    const handleSortChange = (sortBy: string, sortOrder: string) => {
-        setFilters({ ...filters, sort_by: sortBy, sort_order: sortOrder });
     };
 
     const changePage = (newPage: number) => {
@@ -158,7 +191,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                         <div>
                             <h2 className="text-3xl font-bold">Entreprises</h2>
                             <p className="mt-1 text-muted-foreground">
-                                {pagination.total.toLocaleString()} entreprises
+                                {pagination.total.toLocaleString('fr-FR')} entreprises
                                 {viewMode === 'opportunities' && ' avec score M&A'}
                             </p>
                         </div>
@@ -215,7 +248,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     />
                 )}
 
-                {/* Erreur de chargement */}
+                {/* Erreur */}
                 {error && (
                     <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                         {error}
@@ -229,8 +262,11 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     loading={loading}
                     sortBy={filters.sort_by}
                     sortOrder={filters.sort_order}
-                    onSortChange={handleSortChange}
+                    onSortChange={(sortBy, sortOrder) =>
+                        setFilters({ ...filters, sort_by: sortBy, sort_order: sortOrder })
+                    }
                     onToggleFavorite={toggleFavorite}
+                    onEditNote={viewMode === 'opportunities' ? setNoteTarget : undefined}
                 />
 
                 {/* Pagination */}
@@ -242,6 +278,13 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     />
                 )}
             </div>
+
+            {/* Modal note favori */}
+            <FavoriteNoteModal
+                company={noteTarget}
+                onClose={() => setNoteTarget(null)}
+                onSave={saveNote}
+            />
         </AppSidebarLayout>
     );
 }

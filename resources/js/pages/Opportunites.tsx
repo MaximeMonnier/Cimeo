@@ -1,0 +1,241 @@
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { Button } from '@/components/ui/button';
+import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
+import { CompanyTable } from '@/components/entreprises/CompanyTable';
+import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPanel';
+import { OpportunitiesStatsBar } from '@/components/opportunites/OpportunitiesStatsBar';
+import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
+import type { Company, OpportunityStats } from '@/types';
+import { Download, Filter, Target } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { useDebounce } from '@/hooks/use-debounce';
+import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
+
+interface Props {
+    sectors?: Array<{ value: string; label: string }>;
+    departments?: string[];
+    stats: OpportunityStats;
+}
+
+const defaultFilters = (): Filters => ({
+    score_range: [0, 100],
+    level: '',
+    sectors: [],
+    departments: [],
+    effectifs_min: '',
+    effectifs_max: '',
+    valuation_min: '',
+    valuation_max: '',
+    has_valuation: false,
+    has_financial_data: false,
+    favorites_only: false,
+    health_status: '',
+    procedure_freshness: '',
+    sort_by: 'score',
+    sort_order: 'desc',
+});
+
+export default function Opportunites({ sectors = [], departments = [], stats }: Props) {
+    const [filters, setFilters] = useState<Filters>(defaultFilters);
+    const [showFilters, setShowFilters] = useState(true);
+    const [searchInput, setSearchInput] = useState('');
+    const search = useDebounce(searchInput, 300);
+    const [noteTarget, setNoteTarget] = useState<Company | null>(null);
+
+    const fetchParams = useMemo(() => {
+        const p: Record<string, string | number | boolean | string[] | null | undefined> = {
+            sort_by: filters.sort_by,
+            sort_order: filters.sort_order,
+            search: search || undefined,
+            'sectors[]': filters.sectors.length > 0 ? filters.sectors : undefined,
+            'departments[]': filters.departments.length > 0 ? filters.departments : undefined,
+            effectifs_min: filters.effectifs_min || undefined,
+            effectifs_max: filters.effectifs_max || undefined,
+            health_status: filters.health_status || undefined,
+            procedure_freshness: filters.procedure_freshness || undefined,
+        };
+
+        if (filters.score_range[0] > 0) p.score_min = filters.score_range[0];
+        if (filters.score_range[1] < 100) p.score_max = filters.score_range[1];
+        if (filters.level) p['level[]'] = filters.level;
+        if (filters.valuation_min) p.valuation_min = filters.valuation_min;
+        if (filters.valuation_max) p.valuation_max = filters.valuation_max;
+        if (filters.has_valuation) p.has_valuation = true;
+        if (filters.has_financial_data) p.has_financial_data = true;
+        if (filters.favorites_only) p.favorites_only = true;
+
+        return p;
+    }, [filters, search]);
+
+    const { data: pagedData, loading, error, pagination, setPage } = usePaginatedFetch<Company>(
+        '/api/opportunites',
+        fetchParams,
+        { perPage: 20 },
+    );
+
+    const [companies, setCompanies] = useState<Company[]>([]);
+    useEffect(() => {
+        setCompanies(pagedData);
+    }, [pagedData]);
+
+    const toggleFavorite = async (companyId: number) => {
+        try {
+            const csrfToken = document
+                .querySelector('meta[name="csrf-token"]')
+                ?.getAttribute('content');
+            const response = await fetch(`/api/opportunites/${companyId}/favorite`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken || '',
+                },
+            });
+            const result = await response.json();
+            if (result.success) {
+                setCompanies((prev) =>
+                    prev.map((c) =>
+                        c.id === companyId
+                            ? { ...c, is_favorite: result.is_favorite, favorite_note: result.favorite_note }
+                            : c,
+                    ),
+                );
+            }
+        } catch (err) {
+            console.error('Erreur toggle favori:', err);
+        }
+    };
+
+    const saveNote = async (companyId: number, note: string) => {
+        try {
+            const csrfToken = document
+                .querySelector('meta[name="csrf-token"]')
+                ?.getAttribute('content');
+            const response = await fetch(`/api/opportunites/${companyId}/favorite/note`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken || '',
+                },
+                body: JSON.stringify({ notes: note }),
+            });
+            const result = await response.json();
+            if (result.success) {
+                setCompanies((prev) =>
+                    prev.map((c) =>
+                        c.id === companyId ? { ...c, favorite_note: result.favorite_note } : c,
+                    ),
+                );
+            }
+        } catch (err) {
+            console.error('Erreur sauvegarde note:', err);
+        }
+    };
+
+    const exportCsv = () => {
+        const params = new URLSearchParams();
+        if (search) params.append('search', search);
+        if (filters.score_range[0] > 0) params.append('score_min', filters.score_range[0].toString());
+        if (filters.score_range[1] < 100) params.append('score_max', filters.score_range[1].toString());
+        if (filters.level) params.append('level[]', filters.level);
+        if (filters.favorites_only) params.append('favorites_only', 'true');
+        if (filters.has_financial_data) params.append('has_financial_data', 'true');
+        if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
+        if (filters.health_status) params.append('health_status', filters.health_status);
+        window.location.href = `/api/opportunites/export?${params}`;
+    };
+
+    const resetFilters = () => {
+        setSearchInput('');
+        setFilters(defaultFilters());
+    };
+
+    const changePage = (newPage: number) => {
+        if (newPage >= 1 && newPage <= pagination.lastPage) {
+            setPage(newPage);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    };
+
+    return (
+        <AppSidebarLayout>
+            <div className="space-y-6">
+                {/* Header */}
+                <div className="flex items-start justify-between">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <Target className="h-6 w-6 text-primary" />
+                            <h2 className="text-3xl font-bold">Opportunités M&A</h2>
+                        </div>
+                        <p className="mt-1 text-muted-foreground">
+                            {pagination.total.toLocaleString('fr-FR')} opportunités scorées
+                        </p>
+                    </div>
+                    <div className="flex gap-2">
+                        <Button variant="outline" onClick={() => setShowFilters(!showFilters)}>
+                            <Filter className="mr-2 h-4 w-4" />
+                            {showFilters ? 'Masquer' : 'Afficher'} filtres
+                        </Button>
+                        <Button onClick={exportCsv}>
+                            <Download className="mr-2 h-4 w-4" />
+                            Export CSV
+                        </Button>
+                    </div>
+                </div>
+
+                {/* Stats bar */}
+                <OpportunitiesStatsBar stats={stats} />
+
+                {/* Filtres */}
+                {showFilters && (
+                    <FiltersPanel
+                        viewMode="opportunities"
+                        filters={filters}
+                        setFilters={setFilters}
+                        searchInput={searchInput}
+                        setSearchInput={setSearchInput}
+                        onReset={resetFilters}
+                        sectors={sectors}
+                        departments={departments}
+                    />
+                )}
+
+                {/* Erreur */}
+                {error && (
+                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        {error}
+                    </div>
+                )}
+
+                {/* Tableau */}
+                <CompanyTable
+                    viewMode="opportunities"
+                    companies={companies}
+                    loading={loading}
+                    sortBy={filters.sort_by}
+                    sortOrder={filters.sort_order}
+                    onSortChange={(sortBy, sortOrder) =>
+                        setFilters({ ...filters, sort_by: sortBy, sort_order: sortOrder })
+                    }
+                    onToggleFavorite={toggleFavorite}
+                    onEditNote={setNoteTarget}
+                />
+
+                {/* Pagination */}
+                {pagination.lastPage > 1 && !loading && (
+                    <CompanyPagination
+                        pagination={pagination}
+                        onPageChange={changePage}
+                        searchQuery={searchInput}
+                    />
+                )}
+            </div>
+
+            {/* Modal note favori */}
+            <FavoriteNoteModal
+                company={noteTarget}
+                onClose={() => setNoteTarget(null)}
+                onSave={saveNote}
+            />
+        </AppSidebarLayout>
+    );
+}

@@ -22,13 +22,12 @@ Route::get('/documentation', function () {
 });
 
 Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
+Route::get('/api/analytics/companies-map', [AnalyticsController::class, 'companiesMap'])->name('api.analytics.companies-map');
 
-// Redirection de /opportunites vers /entreprise?view=opportunities
-Route::get('/opportunites', function () {
-    return redirect('/entreprise?view=opportunities');
-})->name('opportunites');
+Route::get('/opportunites', [OpportunitiesController::class, 'index'])->name('opportunites');
 Route::get('/api/opportunites', [OpportunitiesController::class, 'list'])->name('api.opportunites.list');
 Route::post('/api/opportunites/{companyId}/favorite', [OpportunitiesController::class, 'toggleFavorite'])->name('api.opportunites.favorite');
+Route::patch('/api/opportunites/{companyId}/favorite/note', [OpportunitiesController::class, 'updateFavoriteNote'])->name('api.opportunites.favorite.note');
 Route::get('/api/opportunites/export', [OpportunitiesController::class, 'exportCsv'])->name('api.opportunites.export');
 
 require __DIR__ . '/insee.php';
