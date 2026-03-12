@@ -10,17 +10,19 @@ services:
     networks:
       - laravelnet
     environment:
-      APP_KEY: base64:O5TU8KGqZ90kojN8bKMRSCKqWu0hW6vdGbaU0Q5Yub0=
+      APP_KEY: ${APP_KEY}
       APP_ENV: production
       APP_DEBUG: false
-      APP_URL: ${NGROK_URL:-http://localhost:8080}
-      ASSET_URL: ${NGROK_URL:-http://localhost:8080}
+      APP_URL: ${APP_URL}
+      ASSET_URL: ${APP_URL}
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
-      DB_DATABASE: laravel
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      DB_DATABASE: ${DB_DATABASE:-laravel}
+      DB_USERNAME: ${DB_USERNAME:-laravel}
+      DB_PASSWORD: ${DB_PASSWORD}
+      INSEE_API_KEY: ${INSEE_API_KEY:-}
+      PAPPERS_API_KEY: ${PAPPERS_API_KEY:-}
     volumes:
       - app_public:/var/www/public
     depends_on:
@@ -35,15 +37,17 @@ services:
     networks:
       - laravelnet
     environment:
-      APP_KEY: base64:O5TU8KGqZ90kojN8bKMRSCKqWu0hW6vdGbaU0Q5Yub0=
+      APP_KEY: ${APP_KEY}
       APP_ENV: production
       APP_DEBUG: false
       DB_CONNECTION: mysql
       DB_HOST: db
       DB_PORT: 3306
-      DB_DATABASE: laravel
-      DB_USERNAME: root
-      DB_PASSWORD: root
+      DB_DATABASE: ${DB_DATABASE:-laravel}
+      DB_USERNAME: ${DB_USERNAME:-laravel}
+      DB_PASSWORD: ${DB_PASSWORD}
+      INSEE_API_KEY: ${INSEE_API_KEY:-}
+      PAPPERS_API_KEY: ${PAPPERS_API_KEY:-}
     depends_on:
       - app
       - db
@@ -53,25 +57,30 @@ services:
     container_name: laravel-inertia-db-prod
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: laravel
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ${DB_DATABASE:-laravel}
+      MYSQL_USER: ${DB_USERNAME:-laravel}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
     networks:
       - laravelnet
     volumes:
       - dbdata:/var/lib/mysql
-      - ./DB:/docker-entrypoint-initdb.d:ro
-    command: --default-authentication-plugin=mysql_native_password
+      # ⚠️ Ne pas utiliser ce montage pour un dump > 1GB — voir .env.prod.example pour la procédure manuelle
+      # - ./DB:/docker-entrypoint-initdb.d:ro
+    command: --default-authentication-plugin=mysql_native_password --max_allowed_packet=1G --net_buffer_length=1M
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin
     container_name: laravel-inertia-phpmyadmin-prod
     restart: unless-stopped
+    # Port exposé uniquement en local (pas via le reverse proxy Portainer)
+    # Pour y accéder : ssh tunnel ou VPN uniquement
     ports:
-      - '8081:80'
+      - '127.0.0.1:8081:80'
     environment:
       PMA_HOST: db
-      PMA_USER: root
-      PMA_PASSWORD: root
+      PMA_USER: ${DB_USERNAME:-laravel}
+      PMA_PASSWORD: ${DB_PASSWORD}
       PMA_ARBITRARY: 1
     networks:
       - laravelnet

@@ -1,339 +1,212 @@
-# 🚀 Guide de déploiement - Application M&A
+# Guide de déploiement — M&A Platform
 
-Ce guide vous explique comment déployer l'application en mode production et l'exposer avec ngrok pour votre présentation.
+> Déploiement sur VPS avec Portainer + Nginx reverse proxy.
 
-## 📋 Prérequis
+---
 
-- Docker et Docker Compose installés
-- ngrok installé (optionnel, pour exposer publiquement)
-- Port 8080 disponible
+## Prérequis serveur
 
-## ⚡ Déploiement rapide (1 commande)
+- Docker + Docker Compose installés
+- Nginx externe (Portainer) configuré en reverse proxy vers le port **8080**
+- Au minimum **20 GB** d'espace disque disponible (app + BDD 6GB)
+- Git installé
+
+---
+
+## Déploiement initial (première fois)
+
+### 1. Cloner le repo
+
+```bash
+git clone https://github.com/VOTRE_USER/VOTRE_REPO.git /opt/ma-platform
+cd /opt/ma-platform
+```
+
+### 2. Créer le fichier `.env`
+
+```bash
+cp .env.prod.example .env
+nano .env
+```
+
+Renseigner obligatoirement :
+- `APP_KEY` — générer avec la commande ci-dessous
+- `APP_URL` — ton domaine (ex: `https://ma.example.com`)
+- `DB_PASSWORD` — mot de passe fort
+- `DB_ROOT_PASSWORD` — mot de passe root fort
+
+**Générer une APP_KEY :**
+```bash
+docker run --rm php:8.4-fpm-alpine php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"
+```
+
+### 3. Importer la base de données (6 GB)
+
+Démarrer uniquement MySQL en premier :
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env up -d db
+
+# Attendre que MySQL soit prêt (~30 secondes)
+docker compose -f docker-compose.prod.yml logs -f db
+# Attendre "ready for connections"
+```
+
+Uploader et importer le dump depuis ta machine locale :
+
+```bash
+# Upload (depuis ta machine)
+scp dump.sql.gz user@serveur:/opt/ma-platform/
+
+# Import sur le serveur
+source .env
+gunzip -c dump.sql.gz | docker exec -i laravel-inertia-db-prod \
+  mysql -uroot -p"${DB_ROOT_PASSWORD}" \
+  --max_allowed_packet=1G \
+  --net_buffer_length=1M \
+  "${DB_DATABASE:-laravel}"
+```
+
+> L'import d'un dump de 6GB prend environ 10-20 minutes.
+
+### 4. Lancer le déploiement complet
 
 ```bash
 ./deploy.sh
 ```
 
-Ce script va automatiquement :
-1. ✅ Arrêter les conteneurs existants
-2. ✅ Builder l'image Docker avec les assets Vite compilés
-3. ✅ Démarrer tous les services (app, scheduler, nginx, db)
-4. ✅ Attendre que MySQL soit prêt (import automatique de `DB/` au premier lancement)
-5. ✅ Exécuter les migrations
-6. ✅ Optimiser l'application (cache config, routes, views)
-7. ✅ Vérifier que l'application fonctionne
+Ce script :
+1. Vérifie que `.env` est correctement rempli
+2. Build l'image Docker (Node + PHP, ~5-10 min)
+3. Démarre tous les services
+4. Attend que MySQL soit prêt
+5. Exécute les migrations
+6. Crée le lien symbolique storage
+7. Optimise (config:cache, route:cache, view:cache)
+8. Vérifie que l'app répond
 
-**Temps estimé** :
-- **Premier déploiement** : 10-20 minutes (import de la base de données inclus)
-- **Déploiements suivants** : 3-5 minutes (le volume `dbdata` existe déjà, pas de ré-import)
+---
 
-## 🔧 Déploiement manuel
-
-Si vous préférez contrôler chaque étape :
-
-### 1. Arrêter les conteneurs existants (si nécessaire)
+## Mises à jour (après déploiement initial)
 
 ```bash
-docker-compose -f docker-compose.prod.yml down
+cd /opt/ma-platform
+git pull origin main
+./deploy.sh
 ```
 
-### 2. Build de l'image Docker
+Le script rebuild l'image et réapplique les migrations automatiquement.
+
+---
+
+## Vérifications post-déploiement
 
 ```bash
-docker-compose -f docker-compose.prod.yml build --no-cache
+# Health check Laravel
+curl https://votre-domaine.com/up
+
+# Statut des conteneurs
+docker compose -f docker-compose.prod.yml ps
+
+# Logs en temps réel
+docker compose -f docker-compose.prod.yml logs -f
+
+# Vérifier l'app Laravel
+docker exec laravel-inertia-app-prod php artisan about
 ```
 
-Cette étape va :
-- Installer les dépendances npm
-- **Builder les assets Vite** (React + CSS) en mode production
-- Compiler l'image PHP avec toutes les dépendances
+Tous les services doivent être **Up** :
+- `laravel-inertia-app-prod` — PHP-FPM
+- `laravel-inertia-scheduler-prod` — Crons BODACC
+- `laravel-inertia-db-prod` — MySQL
+- `laravel-inertia-nginx-prod` — Nginx (port 8080)
 
-### 3. Démarrer les services
+---
+
+## Commandes utiles
 
 ```bash
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-Services démarrés :
-- `app` : Application Laravel (PHP-FPM)
-- `scheduler` : Scheduler Laravel pour les scans BODACC quotidiens
-- `db` : MySQL 8.0
-- `nginx` : Serveur web (port 8080)
-
-> **Premier déploiement** : MySQL importe automatiquement les fichiers SQL du dossier `DB/` avant d'accepter les connexions. Attendez que MySQL soit opérationnel avant de continuer :
-> ```bash
-> # Surveiller l'import en cours
-> docker-compose -f docker-compose.prod.yml logs -f db
->
-> # Tester quand MySQL est prêt
-> docker exec laravel-inertia-db-prod mysql -uroot -proot -e "SELECT 1"
-> ```
-
-### 4. Migrer la base de données
-
-```bash
-docker exec laravel-inertia-app-prod php artisan migrate --force
-```
-
-### 5. Optimiser l'application
-
-```bash
-docker exec laravel-inertia-app-prod php artisan config:cache
-docker exec laravel-inertia-app-prod php artisan route:cache
-docker exec laravel-inertia-app-prod php artisan view:cache
-docker exec laravel-inertia-app-prod php artisan storage:link
-```
-
-## 🌐 Exposer avec ngrok
-
-L'application est maintenant accessible sur **un seul port (8080)**, ce qui est parfait pour ngrok.
-
-### Installer ngrok (si pas déjà fait)
-
-```bash
-# Sur Linux/WSL
-curl -s https://ngrok-agent.s3.amazonaws.com/ngrok.asc | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null
-echo "deb https://ngrok-agent.s3.amazonaws.com buster main" | sudo tee /etc/apt/sources.list.d/ngrok.list
-sudo apt update && sudo apt install ngrok
-```
-
-### Authentification ngrok
-
-```bash
-ngrok config add-authtoken VOTRE_TOKEN
-```
-
-Obtenez votre token sur : https://dashboard.ngrok.com/get-started/your-authtoken
-
-### Démarrer ngrok
-
-```bash
-ngrok http 8080
-```
-
-Vous obtiendrez une URL publique comme :
-```
-Forwarding  https://abc123.ngrok.io -> http://localhost:8080
-```
-
-### ⚠️ Important : Mettre à jour APP_URL
-
-Une fois que vous avez votre URL ngrok, mettez à jour le fichier `.env` :
-
-```env
-APP_URL=https://votre-url-ngrok.ngrok.io
-```
-
-Puis redémarrez l'application :
-
-```bash
-docker-compose -f docker-compose.prod.yml restart app
-docker exec laravel-inertia-app-prod php artisan config:cache
-```
-
-## 🔍 Vérifications
-
-### Vérifier que tous les services tournent
-
-```bash
-docker-compose -f docker-compose.prod.yml ps
-```
-
-Tous les services doivent être "Up".
-
-### Vérifier les logs
-
-```bash
-# Tous les services
-docker-compose -f docker-compose.prod.yml logs -f
-
-# Un service spécifique
-docker-compose -f docker-compose.prod.yml logs -f app
-docker-compose -f docker-compose.prod.yml logs -f nginx
-```
-
-### Tester l'application
-
-```bash
-curl http://localhost:8080
-```
-
-Vous devriez voir le HTML de votre application.
-
-### Vérifier que les assets sont bien servis
-
-```bash
-curl -I http://localhost:8080/build/assets/app-XXXXX.js
-```
-
-Devrait retourner `200 OK`.
-
-## 📊 Commandes utiles
-
-### Scanner BODACC manuellement
-
-```bash
-docker exec laravel-inertia-app-prod php artisan bodacc:scan --days=1
-```
-
-### Accéder au conteneur
-
-```bash
+# Accéder au container app
 docker exec -it laravel-inertia-app-prod sh
-```
 
-### Voir les routes
+# Scanner BODACC manuellement
+docker exec laravel-inertia-app-prod php artisan bodacc:scan --days=1
 
-```bash
-docker exec laravel-inertia-app-prod php artisan route:list
-```
+# Vérifier les crons planifiés
+docker exec laravel-inertia-app-prod php artisan schedule:list
 
-### Nettoyer le cache
-
-```bash
+# Vider les caches
 docker exec laravel-inertia-app-prod php artisan cache:clear
 docker exec laravel-inertia-app-prod php artisan config:clear
 docker exec laravel-inertia-app-prod php artisan route:clear
-docker exec laravel-inertia-app-prod php artisan view:clear
+
+# Redémarrer l'app uniquement
+docker compose -f docker-compose.prod.yml restart app
+
+# Arrêter tout (données conservées)
+docker compose -f docker-compose.prod.yml down
+
+# ⚠️ ATTENTION — supprime aussi la BDD
+docker compose -f docker-compose.prod.yml down -v
 ```
 
-### Redémarrer l'application
+---
+
+## Dépannage
+
+### L'app ne démarre pas
 
 ```bash
-docker-compose -f docker-compose.prod.yml restart app
+docker compose -f docker-compose.prod.yml logs app
 ```
 
-### Arrêter l'application
+### Erreur de connexion BDD
 
 ```bash
-docker-compose -f docker-compose.prod.yml down
+source .env
+docker exec laravel-inertia-db-prod mysqladmin -u"${DB_USERNAME}" -p"${DB_PASSWORD}" status
 ```
 
-### Supprimer tout (données incluses)
+### Les assets ne se chargent pas (404)
 
 ```bash
-docker-compose -f docker-compose.prod.yml down -v
-```
-
-## 🐛 Dépannage
-
-### L'import de la base de données est lent (premier déploiement)
-
-C'est normal pour une base volumineuse. Suivre la progression :
-```bash
-docker-compose -f docker-compose.prod.yml logs -f db
-```
-MySQL affiche `[Note] mysqld: ready for connections` quand l'import est terminé.
-
-Si vous utilisez `deploy.sh`, il attend automatiquement jusqu'à 10 minutes. Au-delà, vérifiez les logs `db`.
-
-> **Note** : `docker-compose -f docker-compose.prod.yml down -v` supprime le volume `dbdata`. Au prochain `up`, MySQL ré-importera automatiquement depuis `DB/`.
-
-### L'application ne démarre pas
-
-1. Vérifier les logs :
-```bash
-docker-compose -f docker-compose.prod.yml logs app
-```
-
-2. Vérifier que le port 8080 n'est pas déjà utilisé :
-```bash
-sudo netstat -tulpn | grep 8080
-# ou
-sudo ss -tulpn | grep 8080
-```
-
-3. Reconstruire complètement :
-```bash
-docker-compose -f docker-compose.prod.yml down -v
-docker-compose -f docker-compose.prod.yml build --no-cache
-docker-compose -f docker-compose.prod.yml up -d
-```
-
-### Les assets ne se chargent pas
-
-1. Vérifier que le dossier `public/build` existe dans le conteneur :
-```bash
+# Vérifier que le build Vite est présent
 docker exec laravel-inertia-app-prod ls -la /var/www/public/build
-```
 
-2. Vérifier les permissions :
-```bash
+# Vérifier les permissions
 docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/public
 ```
 
-### Erreur de connexion à la base de données
+### Le scheduler ne tourne pas
 
-1. Vérifier que MySQL est démarré :
 ```bash
-docker-compose -f docker-compose.prod.yml ps db
-```
-
-2. Tester la connexion :
-```bash
-docker exec laravel-inertia-db-prod mysql -uroot -proot -e "SELECT 1"
-```
-
-### Le scheduler ne fonctionne pas
-
-1. Vérifier les logs du scheduler :
-```bash
-docker-compose -f docker-compose.prod.yml logs scheduler
-```
-
-2. Vérifier les tâches planifiées :
-```bash
+docker compose -f docker-compose.prod.yml logs scheduler
 docker exec laravel-inertia-app-prod php artisan schedule:list
 ```
 
-## 📁 Architecture des fichiers
+---
+
+## Architecture des fichiers
 
 ```
 .
-├── DB/                         # Dump SQL — importé automatiquement au 1er lancement
 ├── docker/
-│   ├── Dockerfile              # Dockerfile développement
-│   ├── Dockerfile.prod         # Dockerfile production (avec build Vite)
-│   └── nginx/
-│       ├── nginx.conf          # Config Nginx dev
-│       └── nginx.prod.conf     # Config Nginx prod (avec cache)
-├── docker-compose.yml          # Compose dev (avec node service)
-├── docker-compose.prod.yml     # Compose prod (sans node service)
-├── deploy.sh                   # Script de déploiement automatique
-├── .dockerignore               # Fichiers exclus du build
-└── .env.production.example     # Variables d'environnement de production
+│   ├── Dockerfile.prod         # Multi-stage : Node build + PHP-FPM
+│   └── nginx/nginx.prod.conf   # Nginx prod (gzip, cache assets, real IP)
+├── docker-compose.prod.yml     # Services prod (credentials via .env)
+├── deploy.sh                   # Script de déploiement
+├── .env.prod.example           # Template .env à copier sur le serveur
+└── .env                        # Variables secrètes (NON commité en git)
 ```
 
-## 🎯 Différences Dev vs Production
+---
 
-| Aspect | Développement | Production |
-|--------|---------------|------------|
-| **Vite** | Dev server (port 5173) | Assets buildés dans `/public/build` |
-| **Ports exposés** | 8080 (app) + 5173 (vite) | 8080 uniquement |
-| **Assets** | Compilés à la volée | Pré-compilés et optimisés |
-| **Hot reload** | ✅ Oui | ❌ Non |
-| **Cache** | ❌ Désactivé | ✅ Activé (nginx + Laravel) |
-| **Debug** | ✅ Activé | ❌ Désactivé |
-| **Composer** | Toutes les dépendances | Production uniquement (`--no-dev`) |
-| **ngrok** | ❌ Nécessite 2 ports | ✅ 1 seul port |
+## Différences Dev vs Production
 
-## ✅ Checklist avant présentation
-
-- [ ] L'application démarre sans erreur
-- [ ] Tous les services sont "Up" (`docker-compose ps`)
-- [ ] L'application est accessible sur http://localhost:8080
-- [ ] Les assets se chargent correctement (pas d'erreur 404 dans la console)
-- [ ] ngrok est configuré et fonctionne
-- [ ] APP_URL est mis à jour avec l'URL ngrok
-- [ ] La base de données est chargée (import `DB/` automatique au 1er lancement)
-- [ ] Le scan quotidien fonctionne (vérifier les logs du scheduler)
-- [ ] Les pages principales s'affichent correctement
-
-## 🎉 Vous êtes prêt !
-
-Votre application est maintenant déployée et accessible publiquement via ngrok.
-
-**URL locale** : http://localhost:8080
-**URL publique** : https://votre-url.ngrok.io
-
-Bonne présentation ! 🚀
+| Aspect | Dev | Production |
+|--------|-----|------------|
+| Assets | Vite dev server (port 5173) | Pré-compilés dans `/public/build` |
+| Debug | Activé | Désactivé |
+| Composer | Toutes dépendances | `--no-dev` uniquement |
+| Cache | Désactivé | config + route + view |
+| Logs | Détaillés | Erreurs uniquement |

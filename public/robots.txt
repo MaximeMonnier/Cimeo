@@ -1,2 +1,16 @@
+# Plateforme M&A privée — indexation interdite
 User-agent: *
-Disallow:
+Disallow: /
+
+# Bloquer les crawlers IA
+User-agent: GPTBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
