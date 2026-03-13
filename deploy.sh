@@ -72,6 +72,19 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d
 log_info "Services démarrés"
 echo ""
 
+# 3b. Synchroniser les assets frontend (public/build) depuis la nouvelle image vers le volume
+# Le named volume Docker "app_public" persiste entre les déploiements et masque les nouveaux fichiers.
+# On crée un conteneur temporaire SANS montage de volume pour accéder aux fichiers de l'image,
+# puis on les copie dans le conteneur principal (qui lui a le volume monté).
+echo "Synchronisation des assets frontend vers le volume..."
+TEMP_CONTAINER=$(docker create laravel-inertia-app-prod true)
+docker cp "${TEMP_CONTAINER}:/var/www/public/build" /tmp/new_public_build
+docker rm "${TEMP_CONTAINER}" > /dev/null
+docker cp /tmp/new_public_build/. laravel-inertia-app-prod:/var/www/public/build/
+rm -rf /tmp/new_public_build
+log_info "Assets frontend synchronisés"
+echo ""
+
 # 4. Attendre que la base de données soit prête
 echo "Attente de MySQL..."
 MAX_WAIT=120
