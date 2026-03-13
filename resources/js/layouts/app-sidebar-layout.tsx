@@ -414,13 +414,22 @@ function UserCard() {
                 </div>
             </div>
 
-            <button
-                onClick={() => router.post('/logout')}
-                className="mt-2.5 flex w-full items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-            >
-                <LogOut className="h-3.5 w-3.5 flex-shrink-0" />
-                <span>Déconnexion</span>
-            </button>
+            <div className="mt-2.5 flex gap-1.5">
+                <Link
+                    href="/profile"
+                    className="flex flex-1 items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                    <Settings className="h-3.5 w-3.5 flex-shrink-0" />
+                    <span>Profil</span>
+                </Link>
+                <button
+                    onClick={() => router.post('/logout')}
+                    title="Déconnexion"
+                    className="flex items-center rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                    <LogOut className="h-3.5 w-3.5" />
+                </button>
+            </div>
         </div>
     );
 }

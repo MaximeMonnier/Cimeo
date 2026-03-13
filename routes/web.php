@@ -4,6 +4,8 @@ use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MesDonneesController;
 use App\Http\Controllers\OpportunitiesController;
+use App\Http\Controllers\Settings\PasswordController;
+use App\Http\Controllers\Settings\ProfileController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -39,6 +41,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/companies/{siren}/enrich/pappers',  [MesDonneesController::class, 'enrichPappers'])->name('api.enrich.pappers');
     Route::post('/api/companies/{siren}/enrich/inpi',     [MesDonneesController::class, 'enrichInpi'])->name('api.enrich.inpi');
     Route::delete('/api/companies/{siren}/untrack',       [MesDonneesController::class, 'untrack'])->name('api.untrack');
+
+    // Profil utilisateur
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
     require __DIR__ . '/insee.php';
     require __DIR__ . '/bodacc.php';
