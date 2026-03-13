@@ -1,7 +1,7 @@
 import CimeoLogo from '@/components/common/CimeoLogo';
 import { type ColorTheme, useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     Sheet,
@@ -21,6 +21,7 @@ import {
     FileText,
     Heart,
     Home,
+    LogOut,
     MessageSquare,
     Moon,
     Palette,
@@ -28,7 +29,6 @@ import {
     Scale,
     Search,
     Settings,
-    ShieldCheck,
     Sun,
     Tag,
     TrendingUp,
@@ -381,44 +381,79 @@ function SettingsButton() {
 
 // ─── User Card ────────────────────────────────────────────────────────────────
 
-// TODO: remplacer par les données dynamiques de l'utilisateur connecté (Laravel Breeze/Fortify)
-const MOCK_USER = {
-    name: 'Alexandre Martin',
-    email: 'a.martin@ma-platform.fr',
-    role: 'Administrateur M&A',
-    initials: 'AM',
-};
+function getInitials(name: string): string {
+    return name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+}
 
 function UserCard() {
+    const { auth } = usePage().props as { auth: { user: { name: string; email: string } | null } };
+    const user = auth?.user;
+
+    if (!user) return null;
+
+    const initials = getInitials(user.name);
+
     return (
         <div className="w-full rounded-lg border bg-card p-3">
             <div className="flex items-center gap-3">
-                {/* Avatar */}
                 <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
-                    {MOCK_USER.initials}
+                    {initials}
                 </div>
-
-                {/* Nom + email */}
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-foreground">
-                        {MOCK_USER.name}
+                        {user.name}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                        {MOCK_USER.email}
+                        {user.email}
                     </p>
                 </div>
             </div>
 
-            {/* Badge rôle — pleine largeur en dessous */}
-            <div className="mt-2.5 flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 px-2 py-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
-                <span className="text-xs font-medium text-primary">
-                    {MOCK_USER.role}
-                </span>
-                <span
-                    className="ml-auto h-1.5 w-1.5 rounded-full bg-green-500"
-                    title="En ligne"
-                />
+            <div className="mt-2.5 flex gap-1.5">
+                <Link
+                    href="/profile"
+                    className="flex flex-1 items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                    <Settings className="h-3.5 w-3.5 flex-shrink-0" />
+                    <span>Profil</span>
+                </Link>
+                <button
+                    onClick={() => router.post('/logout')}
+                    title="Déconnexion"
+                    className="flex items-center rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                >
+                    <LogOut className="h-3.5 w-3.5" />
+                </button>
+            </div>
+        </div>
+    );
+}
+
+// ─── Avatar compact (sidebar fermée) ─────────────────────────────────────────
+
+function CompactUserAvatar({ open }: { open: boolean }) {
+    const { auth } = usePage().props as { auth: { user: { name: string } | null } };
+    const initials = auth?.user ? getInitials(auth.user.name) : '?';
+
+    return (
+        <div
+            className={cn(
+                'overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
+                open ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100',
+            )}
+        >
+            <div className="flex w-16 items-center justify-center py-3">
+                <div
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
+                    title={auth?.user?.name}
+                >
+                    {initials}
+                </div>
             </div>
         </div>
     );
@@ -546,21 +581,7 @@ function AppSidebarPanel({
             {/* ── Footer unifié ── */}
             <div className="flex-shrink-0 border-t">
                 {/* Avatar compact — visible quand fermé */}
-                <div
-                    className={cn(
-                        'overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out',
-                        open ? 'max-h-0 opacity-0' : 'max-h-16 opacity-100',
-                    )}
-                >
-                    <div className="flex w-16 items-center justify-center py-3">
-                        <div
-                            className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground"
-                            title={MOCK_USER.name}
-                        >
-                            {MOCK_USER.initials}
-                        </div>
-                    </div>
-                </div>
+                <CompactUserAvatar open={open} />
 
                 {/* UserCard pleine largeur — visible quand ouvert */}
                 <div
