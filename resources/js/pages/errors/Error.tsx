@@ -78,8 +78,8 @@ export default function Error({ status }: Props) {
                         </p>
                         <ul className="space-y-1">
                             {[
-                                { label: 'Dashboard', href: '/dashboard' },
-                                { label: 'Entreprises', href: '/entreprises' },
+                                { label: 'Dashboard', href: '/' },
+                                { label: 'Entreprises', href: '/entreprise' },
                                 { label: 'Opportunités M&A', href: '/opportunites' },
                                 { label: 'Analytics', href: '/analytics' },
                             ].map(({ label, href }) => (
