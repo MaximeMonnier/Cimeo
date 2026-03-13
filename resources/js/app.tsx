@@ -1,11 +1,11 @@
 import '../css/app.css';
 
+import { ThemeProvider } from '@/hooks/use-theme';
 import { createInertiaApp } from '@inertiajs/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ThemeProvider } from '@/hooks/use-theme';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Cimeo';
 
 // Appliqué avant le premier rendu pour éviter le flash (FOUC)
 function initializeTheme() {
