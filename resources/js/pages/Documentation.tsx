@@ -290,7 +290,7 @@ function Documentation() {
                                             <strong>Source:</strong> API Pappers (https://www.pappers.fr/api)
                                         </p>
                                         <p className="text-sm text-purple-700">
-                                            <strong>Stratégie:</strong> Enrichissement ciblé des top 500 opportunités (score >= 60)
+                                            <strong>Stratégie:</strong> Enrichissement ciblé des top 500 opportunités (score {'≥'} 60)
                                         </p>
                                         <p className="text-sm text-purple-700">
                                             <strong>Coût:</strong> ~0.10€ par entreprise (~50€ pour 500 entreprises)
