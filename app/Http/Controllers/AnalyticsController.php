@@ -69,6 +69,7 @@ class AnalyticsController extends Controller
 
             $topSectors = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
                 ->where('opportunity_scores.score', '>=', 60)
                 ->whereNotNull('companies.naf_code')
                 ->selectRaw('SUBSTRING(companies.naf_code, 1, 2) as sector, COUNT(*) as count, ROUND(AVG(opportunity_scores.score)) as avg_score')
@@ -83,6 +84,7 @@ class AnalyticsController extends Controller
 
             $topRegions = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
                 ->where('opportunity_scores.score', '>=', 60)
                 ->whereNotNull('companies.postal_code')
                 ->selectRaw('SUBSTRING(companies.postal_code, 1, 2) as department, COUNT(*) as count, ROUND(AVG(opportunity_scores.score)) as avg_score')
@@ -98,6 +100,7 @@ class AnalyticsController extends Controller
 
             $geographicData = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
                 ->whereNotNull('companies.postal_code')
                 ->selectRaw('
                     SUBSTRING(companies.postal_code, 1, 2) as department,

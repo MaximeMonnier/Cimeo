@@ -5,11 +5,12 @@ import { CompanyTable } from '@/components/entreprises/CompanyTable';
 import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPanel';
 import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
 import type { Company } from '@/types';
-import { Building2, Download, Filter, Target } from 'lucide-react';
+import { Building2, Download, Filter, Target, X } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { router } from '@inertiajs/react';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 
 interface EntreprisesProps {
     sectors?: Array<{ value: string; label: string }>;
@@ -47,6 +48,8 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     const [searchInput, setSearchInput] = useState('');
     const search = useDebounce(searchInput, 300);
     const [noteTarget, setNoteTarget] = useState<Company | null>(null);
+    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const csrf = useCsrfToken;
 
     const endpoint = viewMode === 'opportunities' ? '/api/opportunites' : '/api/companies';
 
@@ -98,16 +101,18 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
         setFilters(defaultFilters(mode));
     };
 
+    const showError = (msg: string) => {
+        setErrorMessage(msg);
+        setTimeout(() => setErrorMessage(null), 4000);
+    };
+
     const toggleFavorite = async (companyId: number) => {
         try {
-            const csrfToken = document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute('content');
             const response = await fetch(`/api/opportunites/${companyId}/favorite`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || '',
+                    'X-CSRF-TOKEN': csrf(),
                 },
             });
             const result = await response.json();
@@ -120,21 +125,18 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     ),
                 );
             }
-        } catch (err) {
-            console.error('Erreur toggle favori:', err);
+        } catch {
+            showError('Impossible de modifier le favori. Vérifiez votre connexion.');
         }
     };
 
     const saveNote = async (companyId: number, note: string) => {
         try {
-            const csrfToken = document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute('content');
             const response = await fetch(`/api/opportunites/${companyId}/favorite/note`, {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || '',
+                    'X-CSRF-TOKEN': csrf(),
                 },
                 body: JSON.stringify({ notes: note }),
             });
@@ -146,8 +148,8 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     ),
                 );
             }
-        } catch (err) {
-            console.error('Erreur sauvegarde note:', err);
+        } catch {
+            showError('Impossible de sauvegarder la note. Vérifiez votre connexion.');
         }
     };
 
@@ -248,10 +250,24 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     />
                 )}
 
-                {/* Erreur */}
+                {/* Erreur fetch liste */}
                 {error && (
                     <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                         {error}
+                    </div>
+                )}
+
+                {/* Erreur action favori/note (auto-dismiss 4s) */}
+                {errorMessage && (
+                    <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        <span>{errorMessage}</span>
+                        <button
+                            onClick={() => setErrorMessage(null)}
+                            className="ml-4 shrink-0 rounded hover:bg-destructive/10 p-0.5"
+                            aria-label="Fermer"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
                     </div>
                 )}
 
@@ -280,11 +296,13 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
             </div>
 
             {/* Modal note favori */}
-            <FavoriteNoteModal
-                company={noteTarget}
-                onClose={() => setNoteTarget(null)}
-                onSave={saveNote}
-            />
+            {noteTarget && (
+                <FavoriteNoteModal
+                    company={noteTarget}
+                    onClose={() => setNoteTarget(null)}
+                    onSave={saveNote}
+                />
+            )}
         </AppSidebarLayout>
     );
 }

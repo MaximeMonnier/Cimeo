@@ -94,6 +94,18 @@ class Kernel extends ConsoleKernel
             ->runInBackground();
 
         // ========================
+        // PURGE SOFT-DELETES
+        // ========================
+        // Supprime définitivement les entreprises soft-deleted depuis plus de 90 jours, le 1er du mois à 2h
+        $schedule->command('companies:purge --days=90')
+            ->monthlyOn(1, '02:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onSuccess(function () {
+                \Log::info('✅ companies:purge COMPLETED at ' . now());
+            });
+
+        // ========================
         // HEALTH CHECK
         // ========================
         // Vérifie la santé du système chaque 5 minutes

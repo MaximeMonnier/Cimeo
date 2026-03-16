@@ -1070,7 +1070,7 @@ export default function Guide() {
                                         <ul className="text-sm space-y-1 text-muted-foreground">
                                             <li>• Laravel 12</li>
                                             <li>• PHP 8.3</li>
-                                            <li>• MySQL 8.0</li>
+                                            <li>• MySQL 5.7</li>
                                             <li>• Docker + Docker Compose</li>
                                         </ul>
                                     </div>
@@ -1193,6 +1193,33 @@ export default function Guide() {
                                             </div>
                                         </div>
                                     </div>
+
+                                    <div className="rounded-lg border p-4">
+                                        <h3 className="font-semibold mb-2 flex items-center gap-2">
+                                            <Database className="h-4 w-4 text-destructive" />
+                                            companies:purge
+                                        </h3>
+                                        <code className="block bg-muted p-3 rounded text-sm mb-2 font-mono">
+                                            php artisan companies:purge [--days=90]
+                                            [--dry-run]
+                                        </code>
+                                        <p className="text-sm text-muted-foreground mb-2">
+                                            Supprime définitivement les entreprises
+                                            soft-deleted depuis plus de N jours.
+                                            Planifié automatiquement le 1er du mois.
+                                        </p>
+                                        <div className="text-xs space-y-1 mt-2">
+                                            <div>
+                                                <code>--days=N</code> : Seuil en
+                                                jours (défaut: 90)
+                                            </div>
+                                            <div>
+                                                <code>--dry-run</code> : Affiche le
+                                                nombre d'entreprises concernées sans
+                                                supprimer
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </CardContent>
                         </Card>
@@ -1246,6 +1273,9 @@ export default function Guide() {
                                                     <div>
                                                         ape_label, naf_code,
                                                         legal_form, capital
+                                                    </div>
+                                                    <div>
+                                                        deleted_at (soft delete)
                                                     </div>
                                                 </div>
                                             </div>

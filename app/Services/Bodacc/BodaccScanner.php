@@ -107,7 +107,7 @@ class BodaccScanner
                 $hasMoreResults = count($records) === $rows && $start < $nhits;
 
                 // Sécurité : limite maximale pour éviter les boucles infinies
-                if ($start > 10000) {
+                if ($start > config('services.bodacc.max_records_per_scan', 10000)) {
                     Log::warning("BODACC pagination limit reached", [
                         'keyword' => $keyword,
                         'start'   => $start,
