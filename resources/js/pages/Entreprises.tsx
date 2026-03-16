@@ -6,7 +6,7 @@ import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPane
 import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
 import type { Company } from '@/types';
 import { Building2, Download, Filter, Target, X } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { router } from '@inertiajs/react';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
@@ -49,6 +49,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     const search = useDebounce(searchInput, 300);
     const [noteTarget, setNoteTarget] = useState<Company | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const csrf = useCsrfToken;
 
     const endpoint = viewMode === 'opportunities' ? '/api/opportunites' : '/api/companies';
@@ -102,9 +103,24 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
     };
 
     const showError = (msg: string) => {
+        if (errorTimeoutRef.current !== null) {
+            clearTimeout(errorTimeoutRef.current);
+            errorTimeoutRef.current = null;
+        }
         setErrorMessage(msg);
-        setTimeout(() => setErrorMessage(null), 4000);
+        errorTimeoutRef.current = setTimeout(() => {
+            setErrorMessage(null);
+            errorTimeoutRef.current = null;
+        }, 4000);
     };
+
+    useEffect(() => {
+        return () => {
+            if (errorTimeoutRef.current !== null) {
+                clearTimeout(errorTimeoutRef.current);
+            }
+        };
+    }, []);
 
     const toggleFavorite = async (companyId: number) => {
         try {
