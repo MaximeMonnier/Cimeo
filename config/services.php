@@ -36,6 +36,7 @@ return [
     ],
     'bodacc' => [
         'key' => env('BODACC_API_KEY'),
+        'max_records_per_scan' => env('BODACC_MAX_RECORDS', 10000),
     ],
 
     'pappers' => [

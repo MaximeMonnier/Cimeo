@@ -1,5 +1,6 @@
 import '../css/app.css';
 
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ThemeProvider } from '@/hooks/use-theme';
 import { createInertiaApp } from '@inertiajs/react';
 import { StrictMode } from 'react';
@@ -41,9 +42,11 @@ createInertiaApp({
 
         root.render(
             <StrictMode>
-                <ThemeProvider>
-                    <App {...props} />
-                </ThemeProvider>
+                <ErrorBoundary>
+                    <ThemeProvider>
+                        <App {...props} />
+                    </ThemeProvider>
+                </ErrorBoundary>
             </StrictMode>,
         );
     },

@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\BodaccAnnouncement;
 
 class Company extends Model
 {
+    use SoftDeletes;
     protected $fillable = [
         'siren',
         'name',

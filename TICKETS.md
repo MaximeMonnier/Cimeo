@@ -8,14 +8,14 @@
 
 ## Priorités
 
-| # | Ticket | Effort | Coût | Impact |
-|---|--------|--------|------|--------|
-| T-01 | Géocodage BAN (lat/lng) | S | Gratuit | Carte plus précise |
-| T-02 | Vraie API Legifrance DILA | M | Gratuit | Meilleurs difficulty_reasons |
-| T-03 | Infogreffe — bilans PDF publics | M | Gratuit | +30% couverture valorisation |
-| T-04 | BODACC historique 2022-2024 | S | Gratuit | +x2 base entreprises |
-| T-05 | Enrichissement Pappers top 500 | S | ~50€ | Valorisation 51% → 80% |
-| T-06 | Geocodage en masse + clustering carte | M | Gratuit | UX carte améliorée |
+| #    | Ticket                                | Effort | Coût    | Impact                       |
+| ---- | ------------------------------------- | ------ | ------- | ---------------------------- |
+| T-01 | Géocodage BAN (lat/lng)               | S      | Gratuit | Carte plus précise           |
+| T-02 | Vraie API Legifrance DILA             | M      | Gratuit | Meilleurs difficulty_reasons |
+| T-03 | Infogreffe — bilans PDF publics       | M      | Gratuit | +30% couverture valorisation |
+| T-04 | BODACC historique 2022-2024           | S      | Gratuit | +x2 base entreprises         |
+| T-05 | Enrichissement Pappers top 500        | S      | ~50€    | Valorisation 51% → 80%       |
+| T-06 | Geocodage en masse + clustering carte | M      | Gratuit | UX carte améliorée           |
 
 ---
 
@@ -24,11 +24,13 @@
 **Priorité :** Haute | **Effort :** S (1-2h) | **Coût :** Gratuit
 
 ### Contexte
+
 Beaucoup d'entreprises en base ont une adresse textuelle (`address`, `postal_code`, `city`) mais pas de coordonnées GPS (`latitude`, `longitude`). La carte (`GeographicMap.tsx`) ne peut donc pas les positionner avec précision.
 
 L'API BAN (`https://api-adresse.data.gouv.fr/search/`) est gratuite, sans clé, très rapide et retourne lat/lng à partir d'une adresse texte.
 
 ### Objectif
+
 - Créer un service `BanGeocoderService.php`
 - Créer une commande `enrich:geocode`
 - Migrer pour ajouter `latitude` et `longitude` sur la table `companies`
@@ -75,6 +77,7 @@ Respecte les conventions du projet : use Saloon pour les connecteurs HTTP, log d
 **Priorité :** Haute | **Effort :** M (3-4h) | **Coût :** Gratuit (clé sur developer.api.dila.fr)
 
 ### Contexte
+
 Le service `LegifranceService.php` actuel est un faux-semblant : il ne fait **pas** d'appel à l'API Legifrance. Il re-mappe simplement les catégories BODACC déjà en base en `difficulty_reasons`. Les raisons de difficulté sont donc très génériques (insolvency, liquidity_crisis) et peu informatives.
 
 L'API officielle DILA (`https://api.piste.gouv.fr/dila/legifrance/lf-engine-app/`) donne accès aux textes de jugements et aux publications BODACC enrichies.
@@ -82,6 +85,7 @@ L'API officielle DILA (`https://api.piste.gouv.fr/dila/legifrance/lf-engine-app/
 Variables d'environnement à ajouter : `DILA_CLIENT_ID`, `DILA_CLIENT_SECRET` (OAuth2 client credentials).
 
 ### Objectif
+
 - Remplacer l'implémentation actuelle de `LegifranceService.php` par un vrai appel API
 - Extraire les raisons de difficulté depuis les vrais textes de jugements
 - Enrichir les champs `source_excerpt` avec du texte judiciaire réel
@@ -129,11 +133,13 @@ Respecte les conventions : Saloon pour HTTP, cache Laravel pour le token OAuth2,
 **Priorité :** Haute | **Effort :** M (4-6h) | **Coût :** Gratuit (clé API sur data.infogreffe.fr)
 
 ### Contexte
+
 La valorisation ne couvre que 51% des entreprises scorées, car les méthodes CA et patrimoniale nécessitent des données financières (actuellement seulement via Pappers à 0.10€/appel). Infogreffe met à disposition une API publique permettant de lister et télécharger les dépôts de comptes annuels (bilans PDF) pour les entreprises au RCS.
 
 L'objectif est de récupérer gratuitement les métadonnées financières (chiffre d'affaires, résultat) disponibles dans ces bilans pour enrichir `financial_data` sans passer par Pappers.
 
 ### Objectif
+
 - Intégrer l'API Infogreffe pour lister les dépôts de comptes d'une entreprise
 - Extraire les données disponibles (exercice, dates) et les stocker
 - Augmenter la couverture de valorisation sans coût supplémentaire
@@ -186,9 +192,11 @@ Respecte les conventions : Saloon, enrichment_logs, pattern PappersService.php p
 **Priorité :** Moyenne | **Effort :** S (2-3h) | **Coût :** Gratuit
 
 ### Contexte
+
 Le scan BODACC ne remonte qu'à 7-30 jours. La commande `bodacc:scan-year` existe déjà mais n'est pas planifiée et semble peu utilisée. Scanner les années 2022, 2023 et 2024 permettrait de multiplier par 3-4 la base d'entreprises et de récupérer des opportunités "fraîches" passées sous le radar.
 
 ### Objectif
+
 - Utiliser et améliorer `BodaccScanYearCommand` pour scanner les années manquantes
 - S'assurer que les doublons SIREN sont bien gérés (updateOrCreate)
 - Ajouter un mécanisme de reprise en cas d'interruption (checkpoint par mois)
@@ -231,11 +239,13 @@ Respecte les conventions : logging dans scan_history, rate limiting 200ms entre 
 **Priorité :** Moyenne | **Effort :** S (1h) | **Coût :** ~50€ (budget disponible ~552€)
 
 ### Contexte
+
 Seulement 482 entreprises sont enrichies avec Pappers (financiers complets). La commande `opportunities:enrich` existe déjà et fonctionne. Il faut juste la lancer avec les bons paramètres et s'assurer que le recalcul des scores et valorisations suit.
 
 La couverture de valorisation passerait de 51% à 80%+ après cet enrichissement.
 
 ### Objectif
+
 - Documenter et sécuriser le process d'enrichissement Pappers en batch
 - Ajouter un mode "dry-run" pour estimer le coût avant de lancer
 - Créer un script shell de bout en bout
@@ -276,9 +286,11 @@ Respecte les conventions existantes du projet.
 **Priorité :** Moyenne | **Effort :** M (3-4h) | **Coût :** Gratuit
 
 ### Contexte
+
 Après implémentation de T-01 (BAN), la plupart des entreprises auront des coordonnées GPS. La carte (`GeographicMap.tsx`) peut alors être améliorée pour afficher des clusters dynamiques avec comptage, et zoomer sur les entreprises individuelles à partir d'un certain niveau de zoom.
 
 ### Objectif
+
 - Lancer le géocodage en masse (dépend de T-01)
 - Améliorer `GeographicMap.tsx` avec clustering `react-leaflet-cluster`
 - Améliorer `AnalyticsController.php` pour retourner lat/lng dans `companiesMap()`
@@ -334,28 +346,31 @@ Ne pas utiliser d'API fetch supplémentaire : les données arrivent via Inertia 
 
 ---
 
-| # | Ticket | Effort | Coût | Impact |
-|---|--------|--------|------|--------|
-| T-07 | Correctifs sécurité critiques (CSV, SIREN, rate limit, nginx) | S | Gratuit | Sécurité prod |
-| T-08 | Système favoris sécurisé (cookie → session + validation) | S | Gratuit | Intégrité données |
-| T-09 | Robustesse frontend (Error Boundary, UI erreurs, CSRF hook) | M | Gratuit | UX + fiabilité |
-| T-10 | Performance backend (timeouts Saloon, index BDD, BODACC config) | S | Gratuit | Stabilité |
-| T-11 | Soft delete + audit trail sur Company | S | Gratuit | Traçabilité |
+| #    | Ticket                                                          | Effort | Coût    | Impact            | Statut        |
+| ---- | --------------------------------------------------------------- | ------ | ------- | ----------------- | ------------- |
+| T-07 | Correctifs sécurité critiques (CSV, SIREN, rate limit, nginx)   | S      | Gratuit | Sécurité prod     | ✅ Implémenté |
+| T-08 | Système favoris sécurisé (cookie → session + validation)        | S      | Gratuit | Intégrité données | ✅ Implémenté |
+| T-09 | Robustesse frontend (Error Boundary, UI erreurs, CSRF hook)     | M      | Gratuit | UX + fiabilité    | ✅ Implémenté |
+| T-10 | Performance backend (timeouts Saloon, index BDD, BODACC config) | S      | Gratuit | Stabilité         | ✅ Implémenté |
+| T-11 | Soft delete + audit trail sur Company                           | S      | Gratuit | Traçabilité       | ✅ Implémenté |
 
 ---
 
-## T-07 — Correctifs Sécurité Critiques
+## T-07 — Correctifs Sécurité Critiques ✅
 
-**Priorité :** Critique | **Effort :** S (2-3h) | **Coût :** Gratuit
+**Priorité :** Critique | **Effort :** S (2-3h) | **Coût :** Gratuit | **Statut :** Implémenté
 
 ### Contexte
+
 L'audit a révélé 4 problèmes de sécurité à corriger avant mise en production :
+
 1. **CSV injection** : l'export CSV dans `OpportunitiesController::exportCsv()` écrit les champs `name`, `ape_label`, `city` etc. directement sans protection — un nom d'entreprise commençant par `=` peut exécuter des formules dans Excel (CSV formula injection)
 2. **Validation SIREN absente** sur les routes `/bodacc/{siren}`, `/insee/{siren}`, `/inpi/{siren}` — un paramètre non-SIREN atteint les controllers
 3. **Rate limiting absent** sur tous les endpoints `/api/*` — risque de DoS et d'épuisement du quota Pappers payant
 4. **En-têtes sécurité nginx manquants** : `Content-Security-Policy`, `Strict-Transport-Security`, `Referrer-Policy` absents du fichier `docker/nginx/nginx.conf`
 
 ### Objectif
+
 - Protéger l'export CSV contre la formula injection
 - Contraindre les paramètres `{siren}` à 9 chiffres au niveau des routes
 - Ajouter du rate limiting sur les routes API
@@ -402,18 +417,21 @@ Respecte le code existant, ne modifie que ce qui est nécessaire pour ces 4 corr
 
 ---
 
-## T-08 — Système de Favoris Sécurisé
+## T-08 — Système de Favoris Sécurisé ✅
 
-**Priorité :** Haute | **Effort :** S (2h) | **Coût :** Gratuit
+**Priorité :** Haute | **Effort :** S (2h) | **Coût :** Gratuit | **Statut :** Implémenté
 
 ### Contexte
+
 Le système de favoris actuel dans `OpportunitiesController` identifie les visiteurs via un cookie `ma_visitor_id` (UUID) stocké 1 an. Problèmes :
+
 1. N'importe qui peut forger ce cookie et accéder/modifier les favoris d'un autre utilisateur
 2. Le champ `notes` dans `toggleFavorite()` n'est pas validé (pas de max length, pas de sanitisation)
 3. Le cookie expire dans 1 an (525 600 minutes hardcodé) — trop long
 4. L'endpoint `/api/opportunites/{companyId}/favorite` n'a aucune validation que `companyId` est un entier existant
 
 ### Objectif
+
 - Réduire l'expiration du cookie à 90 jours
 - Ajouter la validation des `notes` dans `toggleFavorite()`
 - Valider que `companyId` est un entier positif existant
@@ -456,12 +474,14 @@ Respecte les conventions Laravel : utilise $request->validate() directement dans
 
 ---
 
-## T-09 — Robustesse Frontend (Error Boundary, UI Erreurs, CSRF Hook)
+## T-09 — Robustesse Frontend (Error Boundary, UI Erreurs, CSRF Hook) ✅
 
-**Priorité :** Haute | **Effort :** M (3-4h) | **Coût :** Gratuit
+**Priorité :** Haute | **Effort :** M (3-4h) | **Coût :** Gratuit | **Statut :** Implémenté
 
 ### Contexte
+
 L'audit frontend a révélé plusieurs failles de robustesse :
+
 1. **Pas d'Error Boundary React** : une exception JS non catchée dans n'importe quelle page plante tout silencieusement
 2. **UI d'erreur absente** dans `EntrepriseDetails.tsx` : si le fetch `/api/companies/{id}/enrichment` échoue, l'état `error` est bien set mais jamais rendu
 3. **Aucun feedback utilisateur** quand `toggleFavorite` ou `saveNote` échoue (catch → console.error seulement)
@@ -469,6 +489,7 @@ L'audit frontend a révélé plusieurs failles de robustesse :
 5. **`FavoriteNoteModal` toujours monté** dans `Entreprises.tsx` même quand fermé
 
 ### Objectif
+
 - Créer un composant `ErrorBoundary` réutilisable
 - Afficher un message d'erreur dans `EntrepriseDetails.tsx` si l'enrichissement échoue
 - Ajouter un feedback toast/inline sur les erreurs favoris
@@ -518,17 +539,20 @@ TRAVAIL DEMANDÉ :
 
 ---
 
-## T-10 — Performance Backend (Timeouts Saloon, Index BDD, Config BODACC)
+## T-10 — Performance Backend (Timeouts Saloon, Index BDD, Config BODACC) ✅
 
-**Priorité :** Moyenne | **Effort :** S (2h) | **Coût :** Gratuit
+**Priorité :** Moyenne | **Effort :** S (2h) | **Coût :** Gratuit | **Statut :** Implémenté
 
 ### Contexte
+
 3 problèmes de performance/stabilité détectés :
+
 1. **Aucun timeout** sur les connecteurs Saloon (BODACC, SIRENE, Annuaire, etc.) — si l'API externe est lente ou down, la requête PHP peut rester bloquée indéfiniment, consommant un worker
 2. **Index manquants** : la colonne `confidence` dans `opportunity_scores` (filtrée dans AnalyticsController) et un index composite `(created_at, is_target)` sur `companies` manquent
 3. **Limite BODACC hardcodée** à 10 000 dans `BodaccScanner.php` — si une période génère >10 000 annonces, les excédentes sont silencieusement ignorées
 
 ### Objectif
+
 - Ajouter un timeout par défaut dans chaque connecteur Saloon
 - Créer une migration pour les index manquants
 - Rendre la limite BODACC configurable via `config()`
@@ -574,12 +598,14 @@ Respecte les conventions Laravel. Ne modifie pas la logique de scan, seulement l
 
 ---
 
-## T-11 — Soft Delete + Audit Trail sur Company
+## T-11 — Soft Delete + Audit Trail sur Company ✅
 
-**Priorité :** Basse | **Effort :** S (1-2h) | **Coût :** Gratuit
+**Priorité :** Basse | **Effort :** S (1-2h) | **Coût :** Gratuit | **Statut :** Implémenté
 
 ### Contexte
+
 Le modèle `Company` utilise des suppressions définitives (hard delete). Quand une entreprise est supprimée via `/api/companies/{siren}/untrack` :
+
 - Tous les enregistrements liés sont détruits en cascade (OpportunityScore, CompanyValuation, FinancialData, DifficultyReason, etc.)
 - Aucune traçabilité n'existe (impossible de savoir qui a supprimé quoi et quand)
 - Impossible de restaurer une suppression accidentelle
@@ -587,6 +613,7 @@ Le modèle `Company` utilise des suppressions définitives (hard delete). Quand 
 Pour une plateforme M&A avec des données enrichies coûtant jusqu'à 0.10€/unité, perdre ces données irrémédiablement est un risque réel.
 
 ### Objectif
+
 - Activer `SoftDeletes` sur le modèle `Company`
 - Adapter les requêtes qui doivent explicitement inclure ou exclure les supprimées
 - Ajouter une commande `companies:purge` pour nettoyer les entreprises supprimées depuis >90 jours

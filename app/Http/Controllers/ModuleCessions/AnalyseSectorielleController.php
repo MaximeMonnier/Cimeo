@@ -137,6 +137,7 @@ class AnalyseSectorielleController extends Controller
         // ── Données Module Reprise croisées par famille NAF ──────────────────
         $repriseData = DB::table('companies')
             ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->whereNull('companies.deleted_at')
             ->where('companies.is_target', true)
             ->selectRaw(self::COMPANY_FAMILLE_SQL . ' AS famille, COUNT(*) AS reprise_count, ROUND(AVG(opportunity_scores.score), 1) AS avg_score')
             ->groupBy('famille')

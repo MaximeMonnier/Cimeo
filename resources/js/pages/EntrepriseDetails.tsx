@@ -9,9 +9,10 @@ import { OfficersListCard } from '@/components/entreprise-details/OfficersListCa
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import React, { useState, useEffect, useCallback } from 'react';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 import type { Company } from '@/types';
 
 interface EntrepriseDetailsProps {
@@ -85,7 +86,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const [enriching, setEnriching] = useState<'annuaire' | 'pappers' | 'inpi' | null>(null);
     const [enrichFeedback, setEnrichFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+    const csrf = useCsrfToken;
 
     const loadEnrichment = useCallback(() => {
         setIsLoading(true);
@@ -251,8 +252,17 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
 
                 {/* Erreur de chargement enrichissement */}
                 {error && (
-                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                        {error}
+                    <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        <span>{error}</span>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={loadEnrichment}
+                            className="ml-4 shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10"
+                        >
+                            <RefreshCw className="mr-1 h-3 w-3" />
+                            Réessayer
+                        </Button>
                     </div>
                 )}
 

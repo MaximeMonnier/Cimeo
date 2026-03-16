@@ -323,6 +323,7 @@ class EntreprisesController extends Controller
 
         $oppMap = DB::table('companies')
             ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->whereNull('companies.deleted_at')
             ->where('companies.is_target', true)
             ->whereIn('companies.siren', $sirens)
             ->select([

@@ -95,9 +95,15 @@ class OpportunitiesController extends Controller
      */
     public function toggleFavorite(Request $request, $companyId)
     {
+        $request->merge(['company_id' => $companyId]);
+        $validated = $request->validate([
+            'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',
+            'notes'      => 'nullable|string|max:1000',
+        ]);
+
         $sessionId = $this->getVisitorId();
 
-        $favorite = Favorite::where('company_id', $companyId)
+        $favorite = Favorite::where('company_id', $validated['company_id'])
             ->where('session_id', $sessionId)
             ->first();
 
@@ -111,15 +117,15 @@ class OpportunitiesController extends Controller
             ]);
         } else {
             Favorite::create([
-                'company_id' => $companyId,
+                'company_id' => $validated['company_id'],
                 'session_id' => $sessionId,
-                'notes'      => $request->input('notes'),
+                'notes'      => $validated['notes'] ?? null,
             ]);
 
             return response()->json([
                 'success'       => true,
                 'is_favorite'   => true,
-                'favorite_note' => $request->input('notes'),
+                'favorite_note' => $validated['notes'] ?? null,
                 'message'       => 'Ajouté aux favoris',
             ]);
         }
@@ -130,7 +136,11 @@ class OpportunitiesController extends Controller
      */
     public function updateFavoriteNote(Request $request, $companyId)
     {
-        $request->validate(['notes' => 'nullable|string|max:1000']);
+        $request->merge(['company_id' => $companyId]);
+        $request->validate([
+            'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',
+            'notes'      => 'nullable|string|max:1000',
+        ]);
         $sessionId = $this->getVisitorId();
 
         $favorite = Favorite::where('company_id', $companyId)
@@ -201,13 +211,13 @@ class OpportunitiesController extends Controller
                 foreach ($companies as $company) {
                     fputcsv($file, [
                         $company->siren,
-                        $company->name,
-                        $company->city,
+                        $this->sanitizeCsvField((string) ($company->name ?? '')),
+                        $this->sanitizeCsvField((string) ($company->city ?? '')),
                         $company->postal_code,
                         $company->naf_code,
-                        $company->ape_label,
+                        $this->sanitizeCsvField((string) ($company->ape_label ?? '')),
                         $company->effectifs,
-                        $company->health_status,
+                        $this->sanitizeCsvField((string) ($company->health_status ?? '')),
                         $company->procedure_date,
                         $company->opportunityScore->score ?? '',
                         $company->opportunityScore->level_label ?? '',
@@ -229,7 +239,20 @@ class OpportunitiesController extends Controller
     }
 
     /**
-     * Retourne un identifiant visiteur persistant via cookie (1 an).
+     * Protège un champ CSV contre l'injection de formule Excel.
+     * Préfixe avec une apostrophe si la valeur commence par =, +, -, @, TAB ou CR.
+     */
+    private function sanitizeCsvField(string $value): string
+    {
+        if ($value !== '' && in_array(ltrim($value)[0] ?? '', ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
+    }
+
+    /**
+     * Retourne un identifiant visiteur persistant via cookie (90 jours).
+     * TODO: remplacer par auth utilisateur (Phase 3 - voir CLAUDE.md section 9)
      */
     private function getVisitorId(): string
     {
@@ -240,7 +263,7 @@ class OpportunitiesController extends Controller
         }
 
         $visitorId = Str::uuid()->toString();
-        cookie()->queue($cookieName, $visitorId, 60 * 24 * 365);
+        cookie()->queue($cookieName, $visitorId, 60 * 24 * 90);
         return $visitorId;
     }
 

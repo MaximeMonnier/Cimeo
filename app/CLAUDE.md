@@ -292,6 +292,7 @@ Toute requête complexe (multi-join, sous-requête, tri par relation) doit être
 | `valuation:calculate` | `CalculateValuationsCommand.php` | Calcul valorisations |
 | `scores:recalculate-with-financials` | `RecalculateScoresWithFinancials.php` | Recalcul après Pappers |
 | `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
+| `companies:purge` | `PurgeDeletedCompaniesCommand.php` | Purge définitive des entreprises soft-deleted (--days=90, --dry-run) |
 
 ---
 
@@ -361,3 +362,5 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | Requête sans eager loading | `Company::with(['opportunityScore', 'valuation'])` |
 | `Company::all()` | Toujours paginer ou limiter |
 | SELECT sans filtre `is_target` sur Opportunités | `->where('is_target', true)` |
+| `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
+| `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |

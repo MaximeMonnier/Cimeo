@@ -81,17 +81,20 @@ class SyntheseController extends Controller
 
             // ── 2. Entreprises en procédure collective ────────────────────────
             $proceduresTotal = DB::table('companies')
+                ->whereNull('deleted_at')
                 ->where('is_target', true)
                 ->whereYear('procedure_date', $year)
                 ->count();
 
             $proceduresPrevYear = DB::table('companies')
+                ->whereNull('deleted_at')
                 ->where('is_target', true)
                 ->whereYear('procedure_date', $prevYear)
                 ->count();
 
             // ── 3. Intersection (SIREN dans cessions ET dans procédures) ─────
             $intersectionCount = DB::table('companies')
+                ->whereNull('companies.deleted_at')
                 ->where('companies.is_target', true)
                 ->whereIn('companies.siren', function ($sub) use ($year) {
                     $sub->select('siren')
@@ -107,6 +110,7 @@ class SyntheseController extends Controller
             // ── 4. Valeur de marché estimée (somme des valorisations) ─────────
             $valeurs = DB::table('companies')
                 ->join('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                ->whereNull('companies.deleted_at')
                 ->where('companies.is_target', true)
                 ->whereIn('companies.siren', function ($sub) use ($year) {
                     $sub->select('siren')
