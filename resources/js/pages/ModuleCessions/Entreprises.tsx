@@ -25,6 +25,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { getLevelBadgeClass } from '@/lib/utils';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     ArrowDownUp,
@@ -38,6 +39,7 @@ import {
     Fingerprint,
     Loader2,
     Search,
+    Star,
     X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -63,6 +65,10 @@ interface EntrepriseRow {
     nb_etablissements: number | null;
     inpi_has_bilans_pdf: 0 | 1;
     is_inpi_enriched: 0 | 1;
+    // Croisement Module Reprise
+    company_id: number | null;
+    opportunity_score: number | null;
+    opportunity_level: string | null;
 }
 
 interface PaginationMeta {
@@ -83,6 +89,7 @@ interface Filters {
     code_naf: string;
     tranche_effectif: string;
     has_inpi: boolean;
+    has_opportunity: boolean;
     sort_by: string;
     sort_dir: 'asc' | 'desc';
     per_page: number;
@@ -141,6 +148,7 @@ const DEFAULT_FILTERS: Filters = {
     code_naf: '',
     tranche_effectif: '',
     has_inpi: false,
+    has_opportunity: false,
     sort_by: 'date_signal',
     sort_dir: 'desc',
     per_page: 25,
@@ -162,6 +170,7 @@ function parseInitialFilters(): Filters {
         code_naf:         params.get('code_naf') ?? '',
         tranche_effectif: params.get('tranche_effectif') ?? '',
         has_inpi:         params.get('has_inpi') === 'true',
+        has_opportunity:  params.get('has_opportunity') === 'true',
         sort_by:          params.get('sort_by') ?? 'date_signal',
         sort_dir:         (params.get('sort_dir') as 'asc' | 'desc') ?? 'desc',
         per_page:         parseInt(params.get('per_page') ?? '25', 10),
@@ -180,6 +189,7 @@ function filtersToParams(filters: Filters, page: number): URLSearchParams {
     if (filters.code_naf)         params.set('code_naf',         filters.code_naf);
     if (filters.tranche_effectif) params.set('tranche_effectif', filters.tranche_effectif);
     if (filters.has_inpi)         params.set('has_inpi', 'true');
+    if (filters.has_opportunity)  params.set('has_opportunity', 'true');
     params.set('sort_by',  filters.sort_by);
     params.set('sort_dir', filters.sort_dir);
     params.set('per_page', String(filters.per_page));
@@ -242,6 +252,21 @@ function SourceBadge({ source }: { source: string }) {
     return source === 'BODACC'
         ? <span className="text-xs text-violet-600 font-medium">BODACC</span>
         : <span className="text-xs text-sky-600 font-medium">DataInfogreffe</span>;
+}
+
+function OpportunityBadge({ score, level, siren }: { score: number | null; level: string | null; siren: string }) {
+    if (score === null || level === null) return null;
+    return (
+        <a
+            href={`/entreprise?siren=${siren}`}
+            target="_blank"
+            rel="noreferrer"
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${getLevelBadgeClass(level)}`}
+        >
+            <Star className="h-2.5 w-2.5" />
+            {score}/100
+        </a>
+    );
 }
 
 function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
@@ -336,7 +361,8 @@ export default function EntreprisesDetectees() {
         filters.date_min || filters.date_max ||
         filters.code_postal || filters.code_naf ||
         filters.tranche_effectif ||
-        filters.has_inpi
+        filters.has_inpi ||
+        filters.has_opportunity
     );
 
     const handleSearchChange = (value: string) => {
@@ -616,6 +642,24 @@ export default function EntreprisesDetectees() {
                                     </button>
                                 </div>
 
+                                {/* Filtre opportunité M&A */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Opportunité M&amp;A
+                                    </label>
+                                    <button
+                                        onClick={() => setFilter('has_opportunity', !filters.has_opportunity)}
+                                        className={`flex items-center gap-2 w-full px-3 py-2 text-sm border rounded-md transition-colors ${
+                                            filters.has_opportunity
+                                                ? 'bg-amber-50 border-amber-300 text-amber-700 font-medium'
+                                                : 'bg-background hover:bg-muted border-border text-muted-foreground'
+                                        }`}
+                                    >
+                                        <Star className="h-4 w-4" />
+                                        Avec score M&amp;A seulement
+                                    </button>
+                                </div>
+
                                 {/* Résultats par page */}
                                 <div>
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -689,6 +733,7 @@ export default function EntreprisesDetectees() {
                                 </TableHead>
                                 <TableHead>Dirigeant</TableHead>
                                 <TableHead>INPI</TableHead>
+                                <TableHead>Opportunité M&A</TableHead>
                                 <TableHead>Source</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -696,7 +741,7 @@ export default function EntreprisesDetectees() {
                         <TableBody>
                             {loading ? (
                                 <TableRow>
-                                    <TableCell colSpan={12} className="h-48 text-center">
+                                    <TableCell colSpan={13} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-6 w-6 animate-spin" />
                                             <span className="text-sm">Chargement...</span>
@@ -705,7 +750,7 @@ export default function EntreprisesDetectees() {
                                 </TableRow>
                             ) : data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={12} className="h-48 text-center">
+                                    <TableCell colSpan={13} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Building2 className="h-8 w-8 opacity-30" />
                                             <p className="text-sm font-medium">Aucune entreprise trouvée</p>
@@ -803,6 +848,15 @@ export default function EntreprisesDetectees() {
                                         {/* INPI */}
                                         <TableCell>
                                             <InpiBadge enriched={row.is_inpi_enriched} hasBilans={row.inpi_has_bilans_pdf} />
+                                        </TableCell>
+
+                                        {/* Opportunité M&A */}
+                                        <TableCell>
+                                            <OpportunityBadge
+                                                score={row.opportunity_score}
+                                                level={row.opportunity_level}
+                                                siren={row.siren}
+                                            />
                                         </TableCell>
 
                                         {/* Source */}

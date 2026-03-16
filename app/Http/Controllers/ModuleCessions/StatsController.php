@@ -26,14 +26,16 @@ class StatsController extends Controller
         $cacheKey = "module_cessions_stats_{$year}";
 
         $data = Cache::remember($cacheKey, 3600, function () use ($year) {
-            // Une seule requête agrégée au lieu de 5 COUNTs séparés
+            // Une seule requête agrégée au lieu de COUNTs séparés
             $row = BodaccScan::selectRaw("
                 COUNT(*) AS bodacc_total,
                 SUM(CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS enriched_sirene,
                 SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS enriched_inpi,
                 SUM(CASE WHEN type_annonce = 'cession_fonds' THEN 1 ELSE 0 END) AS cessions_fonds,
                 SUM(CASE WHEN type_annonce = 'modification'  THEN 1 ELSE 0 END) AS modifications,
-                SUM(CASE WHEN type_annonce = 'radiation'     THEN 1 ELSE 0 END) AS radiations
+                SUM(CASE WHEN type_annonce = 'radiation'     THEN 1 ELSE 0 END) AS radiations,
+                SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'judiciaire' THEN 1 ELSE 0 END) AS cessions_judiciaires,
+                SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'amiable'    THEN 1 ELSE 0 END) AS cessions_amiables
             ")->where('scan_year', $year)->first();
 
             $rcsTotal    = $year === 2025 ? RcsChange2025::count() : 0;
@@ -42,18 +44,20 @@ class StatsController extends Controller
             $enrichedInpi = (int) ($row->enriched_inpi ?? 0);
 
             return [
-                'total_detected'   => $bodaccTotal + $rcsTotal,
-                'bodacc_total'     => $bodaccTotal,
-                'cessions_fonds'   => (int) ($row->cessions_fonds ?? 0),
-                'modifications'    => (int) ($row->modifications ?? 0),
-                'radiations'       => (int) ($row->radiations ?? 0),
-                'rcs_changes'      => $rcsTotal,
-                'enriched_sirene'  => $enriched,
-                'enriched_pct'     => $bodaccTotal > 0
+                'total_detected'       => $bodaccTotal + $rcsTotal,
+                'bodacc_total'         => $bodaccTotal,
+                'cessions_fonds'       => (int) ($row->cessions_fonds ?? 0),
+                'cessions_judiciaires' => (int) ($row->cessions_judiciaires ?? 0),
+                'cessions_amiables'    => (int) ($row->cessions_amiables ?? 0),
+                'modifications'        => (int) ($row->modifications ?? 0),
+                'radiations'           => (int) ($row->radiations ?? 0),
+                'rcs_changes'          => $rcsTotal,
+                'enriched_sirene'      => $enriched,
+                'enriched_pct'         => $bodaccTotal > 0
                     ? round($enriched / $bodaccTotal * 100, 1)
                     : 0,
-                'enriched_inpi'    => $enrichedInpi,
-                'enriched_inpi_pct' => $bodaccTotal > 0
+                'enriched_inpi'        => $enrichedInpi,
+                'enriched_inpi_pct'    => $bodaccTotal > 0
                     ? round($enrichedInpi / $bodaccTotal * 100, 1)
                     : 0,
             ];

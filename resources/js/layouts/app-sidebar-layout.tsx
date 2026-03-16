@@ -1,14 +1,14 @@
 import CimeoLogo from '@/components/common/CimeoLogo';
-import { type ColorTheme, useTheme } from '@/hooks/use-theme';
-import { cn } from '@/lib/utils';
-import { Link, router, usePage } from '@inertiajs/react';
-import type { LucideIcon } from 'lucide-react';
 import {
     Sheet,
     SheetContent,
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { type ColorTheme, useTheme } from '@/hooks/use-theme';
+import { cn } from '@/lib/utils';
+import { Link, router, usePage } from '@inertiajs/react';
+import type { LucideIcon } from 'lucide-react';
 import {
     BarChart2,
     BarChart3,
@@ -77,6 +77,11 @@ const analyseItems: MenuItem[] = [
         title: 'Scan Cessions',
         url: route('module-cessions.dashboard'),
         icon: FileSearch,
+    },
+    {
+        title: 'Synthèse Marché',
+        url: route('module-cessions.synthese'),
+        icon: LineChart,
     },
     {
         title: 'Tableau Entreprises',
@@ -331,8 +336,9 @@ function MessagingButton() {
                             Messagerie instantanée
                         </p>
                         <p className="text-xs leading-relaxed text-muted-foreground">
-                            Le système de messagerie sera disponible prochainement.
-                            Vous pourrez échanger directement avec vos contacts M&A depuis ce panneau.
+                            Le système de messagerie sera disponible
+                            prochainement. Vous pourrez échanger directement
+                            avec vos contacts M&A depuis ce panneau.
                         </p>
                     </div>
                 </SheetContent>
@@ -391,7 +397,9 @@ function getInitials(name: string): string {
 }
 
 function UserCard() {
-    const { auth } = usePage().props as { auth: { user: { name: string; email: string } | null } };
+    const { auth } = usePage().props as {
+        auth: { user: { name: string; email: string } | null };
+    };
     const user = auth?.user;
 
     if (!user) return null;
@@ -437,7 +445,9 @@ function UserCard() {
 // ─── Avatar compact (sidebar fermée) ─────────────────────────────────────────
 
 function CompactUserAvatar({ open }: { open: boolean }) {
-    const { auth } = usePage().props as { auth: { user: { name: string } | null } };
+    const { auth } = usePage().props as {
+        auth: { user: { name: string } | null };
+    };
     const initials = auth?.user ? getInitials(auth.user.name) : '?';
 
     return (
@@ -476,7 +486,7 @@ function AppSidebarPanel({
 
     return (
         <div
-            className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col border-r bg-sidebar overflow-hidden"
+            className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col overflow-hidden border-r bg-sidebar"
             style={{
                 width: open ? '15rem' : '4rem',
                 transition: 'width 200ms ease-in-out',
@@ -491,10 +501,28 @@ function AppSidebarPanel({
                         open ? 'pointer-events-none opacity-0' : 'opacity-100',
                     )}
                 >
-                    <svg width="30" height="30" viewBox="0 0 46 46" fill="none" aria-hidden="true">
-                        <polygon points="16,5 27,23 16,41 5,23" fill="var(--primary)" opacity="0.9" />
-                        <polygon points="30,5 41,23 30,41 19,23" fill="var(--primary)" opacity="0.35" />
-                        <polygon points="19,23 27,23 23,30 19,23" fill="var(--primary)" opacity="0.6" />
+                    <svg
+                        width="30"
+                        height="30"
+                        viewBox="0 0 46 46"
+                        fill="none"
+                        aria-hidden="true"
+                    >
+                        <polygon
+                            points="16,5 27,23 16,41 5,23"
+                            fill="var(--primary)"
+                            opacity="0.9"
+                        />
+                        <polygon
+                            points="30,5 41,23 30,41 19,23"
+                            fill="var(--primary)"
+                            opacity="0.35"
+                        />
+                        <polygon
+                            points="19,23 27,23 23,30 19,23"
+                            fill="var(--primary)"
+                            opacity="0.6"
+                        />
                     </svg>
                 </div>
                 {/* CimeoLogo pleine largeur — visible quand ouvert */}
@@ -510,10 +538,8 @@ function AppSidebarPanel({
 
             {/* ── Zone principale : rail + panneau nav ── */}
             <div className="flex flex-1 overflow-hidden">
-
                 {/* Rail — toujours visible */}
                 <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-3">
-
                     {/* Bulles modules */}
                     {MODULES.map((m) => {
                         const isActive = activeModule === m.id;
@@ -530,7 +556,7 @@ function AppSidebarPanel({
                                 )}
                             >
                                 <m.icon className="h-4 w-4" />
-                                <span className="w-full truncate text-center text-[8px] font-semibold leading-none">
+                                <span className="w-full truncate text-center text-[8px] leading-none font-semibold">
                                     {m.label}
                                 </span>
                             </button>
@@ -540,7 +566,6 @@ function AppSidebarPanel({
 
                 {/* Panneau nav — remplit l'espace restant (clipé par overflow-hidden du parent) */}
                 <div className="flex flex-1 flex-col overflow-hidden border-l">
-
                     {/* Items de navigation */}
                     <nav className="flex-1 overflow-y-auto px-2 py-2">
                         <ul className="space-y-0.5">
@@ -551,7 +576,9 @@ function AppSidebarPanel({
                                         {item.soon ? (
                                             <div className="flex w-full cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground opacity-50">
                                                 <item.icon className="h-4 w-4 flex-shrink-0" />
-                                                <span className="flex-1 truncate whitespace-nowrap">{item.title}</span>
+                                                <span className="flex-1 truncate whitespace-nowrap">
+                                                    {item.title}
+                                                </span>
                                                 <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium">
                                                     soon
                                                 </span>
@@ -560,14 +587,16 @@ function AppSidebarPanel({
                                             <Link
                                                 href={item.url}
                                                 className={cn(
-                                                    'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors whitespace-nowrap',
+                                                    'flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors',
                                                     active
-                                                        ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+                                                        ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
                                                         : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                                                 )}
                                             >
                                                 <item.icon className="h-4 w-4 flex-shrink-0" />
-                                                <span className="truncate">{item.title}</span>
+                                                <span className="truncate">
+                                                    {item.title}
+                                                </span>
                                             </Link>
                                         )}
                                     </li>
@@ -613,7 +642,10 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                 return mod.id;
         }
         try {
-            return (localStorage.getItem('active_module') as Module) || 'opportunites';
+            return (
+                (localStorage.getItem('active_module') as Module) ||
+                'opportunites'
+            );
         } catch {
             return 'opportunites';
         }
@@ -629,13 +661,21 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     };
 
     const [sidebarOpen, setSidebarOpen] = useState(() => {
-        try { return localStorage.getItem('sidebar_open') !== 'false'; } catch { return true; }
+        try {
+            return localStorage.getItem('sidebar_open') !== 'false';
+        } catch {
+            return true;
+        }
     });
 
     const toggleSidebar = () => {
         setSidebarOpen((o) => {
             const next = !o;
-            try { localStorage.setItem('sidebar_open', String(next)); } catch { /* */ }
+            try {
+                localStorage.setItem('sidebar_open', String(next));
+            } catch {
+                /* */
+            }
             return next;
         });
     };
@@ -664,18 +704,18 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                         {currentModuleLabel}
                     </h1>
 
-                        <div className="ml-auto flex items-center gap-1">
-                            <PaletteButton />
-                            <DarkModeButton />
-                            <div className="mx-1 h-5 w-px bg-border" />
-                            <SettingsButton />
-                            <NotificationButton />
-                            <div className="mx-1 h-5 w-px bg-border" />
-                            <MessagingButton />
-                        </div>
-                    </header>
-                    <div className="p-6">{children}</div>
-                </main>
+                    <div className="ml-auto flex items-center gap-1">
+                        <PaletteButton />
+                        <DarkModeButton />
+                        <div className="mx-1 h-5 w-px bg-border" />
+                        <SettingsButton />
+                        <NotificationButton />
+                        <div className="mx-1 h-5 w-px bg-border" />
+                        <MessagingButton />
+                    </div>
+                </header>
+                <div className="p-6">{children}</div>
+            </main>
         </div>
     );
 }
