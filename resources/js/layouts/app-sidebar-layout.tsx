@@ -406,9 +406,7 @@ function getInitials(name: string): string {
 }
 
 function UserCard() {
-    const { auth } = usePage().props as {
-        auth: { user: { name: string; email: string } | null };
-    };
+    const { auth } = usePage().props;
     const user = auth?.user;
 
     if (!user) return null;
@@ -454,9 +452,7 @@ function UserCard() {
 // ─── Avatar compact (sidebar fermée) ─────────────────────────────────────────
 
 function CompactUserAvatar({ open }: { open: boolean }) {
-    const { auth } = usePage().props as {
-        auth: { user: { name: string } | null };
-    };
+    const { auth } = usePage().props;
     const initials = auth?.user ? getInitials(auth.user.name) : '?';
 
     return (
