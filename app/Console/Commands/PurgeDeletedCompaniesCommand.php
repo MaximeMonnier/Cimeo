@@ -15,7 +15,13 @@ class PurgeDeletedCompaniesCommand extends Command
 
     public function handle(): int
     {
-        $days      = (int) $this->option('days');
+        $days = (int) $this->option('days');
+
+        if ($days <= 0) {
+            $this->error("La valeur de --days doit être un entier positif (reçu : {$days}).");
+            return Command::FAILURE;
+        }
+
         $dryRun    = $this->option('dry-run');
         $threshold = now()->subDays($days);
 

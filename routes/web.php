@@ -46,8 +46,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/companies/{siren}/enrich/pappers',     [MesDonneesController::class, 'enrichPappers'])->name('api.enrich.pappers');
         Route::post('/api/companies/{siren}/enrich/inpi',        [MesDonneesController::class, 'enrichInpi'])->name('api.enrich.inpi');
         Route::post('/api/companies/{siren}/enrich/infogreffe',  [MesDonneesController::class, 'enrichInfogreffe'])->name('api.enrich.infogreffe');
+        Route::delete('/api/companies/{siren}/untrack', [MesDonneesController::class, 'untrack'])->name('api.untrack');
     });
-    Route::delete('/api/companies/{siren}/untrack', [MesDonneesController::class, 'untrack'])->name('api.untrack');
 
     // Profil utilisateur
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

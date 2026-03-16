@@ -97,7 +97,7 @@ class OpportunitiesController extends Controller
     {
         $request->merge(['company_id' => $companyId]);
         $validated = $request->validate([
-            'company_id' => 'required|integer|exists:companies,id',
+            'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',
             'notes'      => 'nullable|string|max:1000',
         ]);
 
@@ -138,7 +138,7 @@ class OpportunitiesController extends Controller
     {
         $request->merge(['company_id' => $companyId]);
         $request->validate([
-            'company_id' => 'required|integer|exists:companies,id',
+            'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',
             'notes'      => 'nullable|string|max:1000',
         ]);
         $sessionId = $this->getVisitorId();
@@ -244,7 +244,7 @@ class OpportunitiesController extends Controller
      */
     private function sanitizeCsvField(string $value): string
     {
-        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+        if ($value !== '' && in_array(ltrim($value)[0] ?? '', ['=', '+', '-', '@', "\t", "\r"], true)) {
             return "'" . $value;
         }
         return $value;

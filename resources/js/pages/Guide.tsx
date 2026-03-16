@@ -1070,7 +1070,7 @@ export default function Guide() {
                                         <ul className="text-sm space-y-1 text-muted-foreground">
                                             <li>• Laravel 12</li>
                                             <li>• PHP 8.3</li>
-                                            <li>• MySQL 5.7</li>
+                                            <li>• MySQL 8.0</li>
                                             <li>• Docker + Docker Compose</li>
                                         </ul>
                                     </div>
