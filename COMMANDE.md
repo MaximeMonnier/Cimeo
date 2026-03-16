@@ -262,15 +262,20 @@ docker-compose exec app php artisan tinker
 
 Ces commandes se lancent **automatiquement** sans intervention manuelle.
 
-| Fréquence | Heure | Commande |
-|-----------|-------|----------|
-| Quotidien | 11h00 | `bodacc:scan --days=7` |
-| Quotidien | 04h00 | `companies:enrich --batch-size=100` |
-| Quotidien | 03h00 | `enrich:geocode --limit=500` |
-| Hebdomadaire | Lundi 09h00 | `data:coverage-report` |
-| Horaire | — | `cache:prune-stale-tags` |
-| Mensuel | 1er du mois 02h00 | `companies:purge --days=90` |
-| Toutes les 5 min | — | Health check (log interne) |
+| Heure | Fréquence | Commande | Description |
+|-------|-----------|----------|-------------|
+| 00h00 | Quotidien | `scoring:calculate` | Recalcul scores M&A (nouveaux uniquement) |
+| 01h00 | Quotidien | `valuation:calculate --only-targets` | Calcul valorisations nouvelles cibles |
+| 02h00 | 1er du mois | `companies:purge --days=90` | Purge définitive soft-deletes > 90j |
+| 03h00 | Quotidien | `enrich:geocode --limit=500` | Géocodage adresses (API BAN) |
+| 04h00 | Quotidien | `companies:enrich-inpi --limit=4000` | Capital + dirigeant (INPI/RNE, quota 10k/j) |
+| 09h00 | Lundi | `data:coverage-report` | Rapport de couverture des données |
+| 11h00 | Quotidien | `bodacc:scan --days=7` | Scan procédures collectives BODACC |
+| 12h00 | Quotidien | `enrich:annuaire` | Adresse + effectifs + NAF (Annuaire Entreprises) |
+| 13h00 | Quotidien | `enrich:boamp` | Timeline procédures (dates clés) |
+| 14h00 | Quotidien | `bodacc:enrich-sirene --year=AAAA` | SIRENE des cessions (Module Cessions) |
+| — | Horaire | `cache:prune-stale-tags` | Nettoyage cache |
+| — | Toutes les 5 min | Health check | Log interne total/cibles |
 
 > Pour forcer l'exécution manuelle du scheduler :
 > ```bash

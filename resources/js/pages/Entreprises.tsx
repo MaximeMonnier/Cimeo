@@ -229,7 +229,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                     <div className="inline-flex rounded-lg border bg-muted p-1">
                         <button
                             onClick={() => switchViewMode('all')}
-                            className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all ${
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all ${
                                 viewMode === 'all'
                                     ? 'bg-background text-foreground shadow-sm'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -240,7 +240,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                         </button>
                         <button
                             onClick={() => switchViewMode('opportunities')}
-                            className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all ${
+                            className={`inline-flex cursor-pointer items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all ${
                                 viewMode === 'opportunities'
                                     ? 'bg-background text-foreground shadow-sm'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -279,7 +279,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                         <span>{errorMessage}</span>
                         <button
                             onClick={() => setErrorMessage(null)}
-                            className="ml-4 shrink-0 rounded hover:bg-destructive/10 p-0.5"
+                            className="ml-4 shrink-0 cursor-pointer rounded p-0.5 hover:bg-destructive/10"
                             aria-label="Fermer"
                         >
                             <X className="h-4 w-4" />

@@ -52,6 +52,7 @@ interface MenuItem {
     url: string;
     icon: LucideIcon;
     soon?: boolean;
+    exact?: boolean;
 }
 
 interface ModuleConfig {
@@ -78,6 +79,7 @@ const analyseItems: MenuItem[] = [
         title: 'Scan Cessions',
         url: route('module-cessions.dashboard'),
         icon: FileSearch,
+        exact: true,
     },
     {
         title: 'Synthèse Marché',
@@ -168,7 +170,7 @@ function isItemActive(item: MenuItem, currentUrl: string): boolean {
     if (item.soon || item.url === '#') return false;
     const itemPath = getUrlPath(item.url);
     const currentPath = currentUrl.split('?')[0];
-    if (itemPath === '/') return currentPath === '/';
+    if (itemPath === '/' || item.exact) return currentPath === itemPath;
     return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
 }
 
@@ -204,7 +206,7 @@ function HeaderIconButton({
             onClick={onClick}
             title={title}
             className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+                'flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-colors',
                 active
                     ? 'bg-accent text-accent-foreground'
                     : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
@@ -258,7 +260,7 @@ function PaletteButton() {
                                         setOpen(false);
                                     }}
                                     className={cn(
-                                        'flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
+                                        'flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
                                         isActive && 'bg-accent font-medium',
                                     )}
                                 >
@@ -426,7 +428,7 @@ function UserCard() {
             <div className="mt-2.5 flex gap-1.5">
                 <Link
                     href="/profile"
-                    className="flex flex-1 items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    className="flex flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                     <Settings className="h-3.5 w-3.5 flex-shrink-0" />
                     <span>Profil</span>
@@ -550,7 +552,7 @@ function AppSidebarPanel({
                                 onClick={() => onModuleChange(m.id)}
                                 title={m.label}
                                 className={cn(
-                                    'flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150',
+                                    'flex h-12 w-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150',
                                     isActive
                                         ? 'bg-primary text-primary-foreground shadow-md'
                                         : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -651,6 +653,15 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
             return 'opportunites';
         }
     });
+
+    useEffect(() => {
+        const matched = MODULES.find((mod) =>
+            mod.items.some((item) => isItemActive(item, url)),
+        );
+        if (matched) {
+            setActiveModule(matched.id);
+        }
+    }, [url]);
 
     const handleModuleChange = (module: Module) => {
         setActiveModule(module);
