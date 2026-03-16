@@ -21,6 +21,7 @@ import {
     FileText,
     Heart,
     Home,
+    LineChart,
     LogOut,
     MessageSquare,
     Moon,

@@ -70,6 +70,22 @@ class Kernel extends ConsoleKernel
             });
 
         // ========================
+        // GÉOCODAGE ADRESSES
+        // ========================
+        // Géocode les nouvelles adresses via l'API BAN chaque jour à 3h du matin
+        $schedule->command('enrich:geocode --limit=500')
+            ->daily()
+            ->at('03:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onFailure(function () {
+                \Log::error('🔴 BAN geocoding FAILED at ' . now());
+            })
+            ->onSuccess(function () {
+                \Log::info('✅ BAN geocoding COMPLETED at ' . now());
+            });
+
+        // ========================
         // NETTOYAGE CACHE
         // ========================
         // Toutes les heures, nettoie les vieux caches
