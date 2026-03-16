@@ -242,7 +242,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 7. État Actuel (13 déc 2025 — v1.3.1)
+## 7. État Actuel (16 mar 2026 — v1.3.2)
 
 | Métrique | Valeur |
 |----------|--------|
@@ -259,7 +259,49 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 8. Ce Qui Reste à Faire (par priorité)
+## 8. Dette Technique & Problèmes Connus (Audit 16 mar 2026)
+
+> Résultat d'un audit complet du code. À traiter avant mise en production publique.
+
+### Sécurité — Critique / Haute priorité
+- **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
+- **Validation manquante sur `{siren}`** dans les routes `/bodacc/{siren}`, `/insee/{siren}`, `/inpi/{siren}` — ajouter `->where('siren', '\d{9}')`
+- **Système de favoris basé sur cookie** sans authentification (`ma_visitor_id` dans `OpportunitiesController`) — n'importe qui peut usurper les favoris d'un autre ; cookie expirant 1 an (réduire à 30-90 jours)
+- **CSV injection** dans l'export CSV : les champs `name`, `ape_label` ne sont pas protégés contre les formules Excel (`=CMD(...)`)
+- **Rate limiting absent** sur tous les endpoints API — ajouter `throttle:60,1`
+- **Pas de vérification d'autorisation** dans `CompanyEnrichmentController::show()` — n'importe quelle session peut lire les détails d'enrichissement
+
+### Sécurité — Moyenne priorité
+- **Notes favoris non validées** dans `toggleFavorite()` (pas de `max:1000` ni sanitisation)
+- **En-têtes sécurité nginx manquants** : `Content-Security-Policy`, `Strict-Transport-Security`, `Referrer-Policy`
+- **Paramètre `search` non trimmé** avant LIKE query (espaces parasites, comportement inconsistant)
+- **Taille des filtres array non bornée** (`sectors[]`, `departments[]`) — risque de DoS ; ajouter `max:100`
+
+### Performance & Base de Données
+- **N+1 potentiel** dans `AnalyticsController::topOpportunities()` si `opportunityScore` n'est pas eager-loadé
+- **Index manquants** : colonne `confidence` sur `opportunity_scores`, index composite `(created_at, is_target)` sur `companies`
+- **Pas de timeout sur les appels Saloon** vers APIs externes (BODACC, SIRENE) — risque de hang infini
+
+### Frontend / React
+- **Pas d'Error Boundary** sur les pages — une exception JS plante toute la page silencieusement
+- **UI d'erreur absente** sur l'échec de chargement d'enrichissement dans `EntrepriseDetails.tsx` (erreur catch → console seulement)
+- **Pas de feedback utilisateur** si `toggleFavorite` ou `saveNote` échoue (réseau down)
+- **Token CSRF dupliqué** partout — extraire en hook `useCsrfToken()`
+- **Modal `FavoriteNoteModal` toujours rendu** même quand fermé — conditionner avec `{noteTarget && <Modal/>}`
+
+### Logique Métier
+- **Limite pagination BODACC hardcodée** à 10 000 dans `BodaccScanner.php` — rendre configurable via `config('bodacc.max_records_per_scan')`
+- **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
+- **Soft delete absent** sur `Company` — les suppressions détruisent cascadiquement tout l'historique sans traçabilité
+
+### Code Quality
+- **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
+- **Réponses d'erreur inconsistantes** entre contrôleurs (`{error: '...'}` vs `{success: false, message: '...'}`)
+- **TypeScript strict mode** non vérifié dans `tsconfig.json` — activer `strict: true`, `noImplicitAny`, `strictNullChecks`
+
+---
+
+## 9 (ex-8). Ce Qui Reste à Faire (par priorité)
 
 ### Réalisé depuis v1.3.1
 - [x] **Module Cessions** — 6 pages (Dashboard, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide)
@@ -288,7 +330,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 9. Sources de Données
+## 10 (ex-9). Sources de Données
 
 | Source | Usage | Coût | Statut |
 |--------|-------|------|--------|
@@ -307,7 +349,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 10. Conventions du Projet
+## 11 (ex-10). Conventions du Projet
 
 ### Backend (Laravel)
 - **Pattern Repository** : `CompanyRepository` pour les requêtes complexes
@@ -330,7 +372,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 11. Variables d'Environnement Requises
+## 12 (ex-11). Variables d'Environnement Requises
 
 ```env
 DB_CONNECTION=mysql

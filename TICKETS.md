@@ -326,6 +326,318 @@ Ne pas utiliser d'API fetch supplémentaire : les données arrivent via Inertia 
 
 ---
 
+---
+
+# TICKETS — Sécurité & Dette Technique (Audit 16 mar 2026)
+
+> Tickets issus d'un audit complet du code. À traiter avant toute mise en production publique.
+
+---
+
+| # | Ticket | Effort | Coût | Impact |
+|---|--------|--------|------|--------|
+| T-07 | Correctifs sécurité critiques (CSV, SIREN, rate limit, nginx) | S | Gratuit | Sécurité prod |
+| T-08 | Système favoris sécurisé (cookie → session + validation) | S | Gratuit | Intégrité données |
+| T-09 | Robustesse frontend (Error Boundary, UI erreurs, CSRF hook) | M | Gratuit | UX + fiabilité |
+| T-10 | Performance backend (timeouts Saloon, index BDD, BODACC config) | S | Gratuit | Stabilité |
+| T-11 | Soft delete + audit trail sur Company | S | Gratuit | Traçabilité |
+
+---
+
+## T-07 — Correctifs Sécurité Critiques
+
+**Priorité :** Critique | **Effort :** S (2-3h) | **Coût :** Gratuit
+
+### Contexte
+L'audit a révélé 4 problèmes de sécurité à corriger avant mise en production :
+1. **CSV injection** : l'export CSV dans `OpportunitiesController::exportCsv()` écrit les champs `name`, `ape_label`, `city` etc. directement sans protection — un nom d'entreprise commençant par `=` peut exécuter des formules dans Excel (CSV formula injection)
+2. **Validation SIREN absente** sur les routes `/bodacc/{siren}`, `/insee/{siren}`, `/inpi/{siren}` — un paramètre non-SIREN atteint les controllers
+3. **Rate limiting absent** sur tous les endpoints `/api/*` — risque de DoS et d'épuisement du quota Pappers payant
+4. **En-têtes sécurité nginx manquants** : `Content-Security-Policy`, `Strict-Transport-Security`, `Referrer-Policy` absents du fichier `docker/nginx/nginx.conf`
+
+### Objectif
+- Protéger l'export CSV contre la formula injection
+- Contraindre les paramètres `{siren}` à 9 chiffres au niveau des routes
+- Ajouter du rate limiting sur les routes API
+- Ajouter les en-têtes sécurité manquants dans nginx
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3 + Nginx.
+
+CONTEXTE :
+- app/Http/Controllers/OpportunitiesController.php méthode exportCsv() (ligne ~156-229)
+  → Utilise fputcsv() avec séparateur ';' pour écrire les données directement
+  → Les champs : siren, name, city, postal_code, ape_label, health_status, score, valuation_median peuvent contenir des caractères dangereux
+- routes/bodacc.php, routes/insee.php, routes/inpi.php : routes avec paramètre {siren} sans contrainte
+- routes/web.php et routes/company.php : endpoints /api/* sans middleware throttle
+- docker/nginx/nginx.conf : contient X-Frame-Options et X-Content-Type-Options mais pas CSP, HSTS, Referrer-Policy
+
+TRAVAIL DEMANDÉ :
+
+1. Dans OpportunitiesController.php méthode exportCsv() :
+   - Avant fputcsv(), passer chaque champ string dans une fonction sanitizeCsvField(string $value): string
+   - Cette fonction doit : si la valeur commence par =, +, -, @, TAB ou CR → préfixer avec une apostrophe '
+   - Appliquer sur : name, city, ape_label, et tout champ texte libre
+   - Ne pas modifier les champs numériques (siren, score, valuation_median)
+
+2. Dans routes/bodacc.php, routes/insee.php, routes/inpi.php :
+   - Ajouter la contrainte ->where('siren', '\d{9}') sur chaque route utilisant {siren}
+   - Si le SIREN ne correspond pas, Laravel retourne automatiquement une 404
+
+3. Dans routes/web.php (ou routes/company.php selon où sont les /api/*) :
+   - Entourer les routes API sensibles d'un groupe avec middleware 'throttle:60,1'
+   - Les routes concernées : /api/companies, /api/opportunites, /api/companies/{siren}/*
+   - Pour les endpoints d'enrichissement on-demand : throttle plus strict throttle:10,1
+
+4. Dans docker/nginx/nginx.conf, ajouter dans le bloc server{} après les en-têtes existants :
+   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+   add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;" always;
+   # HSTS à activer uniquement si HTTPS en production :
+   # add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+Respecte le code existant, ne modifie que ce qui est nécessaire pour ces 4 correctifs.
+```
+
+---
+
+## T-08 — Système de Favoris Sécurisé
+
+**Priorité :** Haute | **Effort :** S (2h) | **Coût :** Gratuit
+
+### Contexte
+Le système de favoris actuel dans `OpportunitiesController` identifie les visiteurs via un cookie `ma_visitor_id` (UUID) stocké 1 an. Problèmes :
+1. N'importe qui peut forger ce cookie et accéder/modifier les favoris d'un autre utilisateur
+2. Le champ `notes` dans `toggleFavorite()` n'est pas validé (pas de max length, pas de sanitisation)
+3. Le cookie expire dans 1 an (525 600 minutes hardcodé) — trop long
+4. L'endpoint `/api/opportunites/{companyId}/favorite` n'a aucune validation que `companyId` est un entier existant
+
+### Objectif
+- Réduire l'expiration du cookie à 90 jours
+- Ajouter la validation des `notes` dans `toggleFavorite()`
+- Valider que `companyId` est un entier positif existant
+- Documenter la limitation (pas d'auth) en commentaire pour rappel futur
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3.
+
+CONTEXTE :
+- app/Http/Controllers/OpportunitiesController.php
+- La méthode getVisitorId() crée/lit un cookie 'ma_visitor_id' — durée hardcodée à 60 * 24 * 365
+- La méthode toggleFavorite(Request $request, $companyId) :
+  → n'a pas de validation sur $companyId (peut être n'importe quoi)
+  → lit $request->input('notes') sans validation
+- La méthode updateFavoriteNote() valide les notes mais toggleFavorite() ne le fait pas
+- Le modèle Favorite a $fillable = ['company_id', 'session_id', 'notes']
+- Il n'y a pas d'authentification utilisateur dans cette version (mono-utilisateur)
+
+TRAVAIL DEMANDÉ :
+
+1. Dans getVisitorId() :
+   - Remplacer 60 * 24 * 365 par 60 * 24 * 90 (90 jours)
+   - Ajouter un commentaire : // TODO: remplacer par auth utilisateur (Phase 3 - voir CLAUDE.md section 9)
+
+2. Dans toggleFavorite(Request $request, $companyId) :
+   - Valider $companyId au début : $request->merge(['company_id' => $companyId]); puis validate(['company_id' => 'required|integer|exists:companies,id'])
+   - Valider les notes : $request->validate(['notes' => 'nullable|string|max:1000'])
+   - Utiliser $request->validated()['company_id'] pour les opérations suivantes
+
+3. Dans la méthode getFavorites() et deleteFavorite() :
+   - Même validation : vérifier que $companyId est integer et exists:companies,id
+
+4. Ne pas modifier le mécanisme de cookie lui-même ni la structure des favoris.
+   Ne pas ajouter d'authentification (hors scope — prévu en Phase 3).
+
+Respecte les conventions Laravel : utilise $request->validate() directement dans les méthodes.
+```
+
+---
+
+## T-09 — Robustesse Frontend (Error Boundary, UI Erreurs, CSRF Hook)
+
+**Priorité :** Haute | **Effort :** M (3-4h) | **Coût :** Gratuit
+
+### Contexte
+L'audit frontend a révélé plusieurs failles de robustesse :
+1. **Pas d'Error Boundary React** : une exception JS non catchée dans n'importe quelle page plante tout silencieusement
+2. **UI d'erreur absente** dans `EntrepriseDetails.tsx` : si le fetch `/api/companies/{id}/enrichment` échoue, l'état `error` est bien set mais jamais rendu
+3. **Aucun feedback utilisateur** quand `toggleFavorite` ou `saveNote` échoue (catch → console.error seulement)
+4. **Token CSRF dupliqué** dans 5+ fichiers sous forme de querySelector inline
+5. **`FavoriteNoteModal` toujours monté** dans `Entreprises.tsx` même quand fermé
+
+### Objectif
+- Créer un composant `ErrorBoundary` réutilisable
+- Afficher un message d'erreur dans `EntrepriseDetails.tsx` si l'enrichissement échoue
+- Ajouter un feedback toast/inline sur les erreurs favoris
+- Extraire la récupération du CSRF token en hook `useCsrfToken`
+- Conditionner le rendu du modal
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A React 19 / TypeScript / Inertia.js.
+
+CONTEXTE :
+- resources/js/pages/EntrepriseDetails.tsx : charge l'enrichissement via useEffect + fetch
+  → state error est set dans le catch mais jamais rendu dans le JSX
+- resources/js/pages/Entreprises.tsx :
+  → toggleFavorite() et saveNote() ont des catch qui font console.error seulement
+  → FavoriteNoteModal est toujours rendu (pas conditionné par noteTarget)
+  → Le token CSRF est extrait inline : (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? ''
+- Même pattern CSRF inline dans Dashboard.tsx, ModuleCessions/Dashboard.tsx, et d'autres pages
+- Il n'existe pas encore de ErrorBoundary dans le projet
+- L'UI utilise Shadcn/UI + Tailwind — utiliser les composants existants si possible (Alert, etc.)
+
+TRAVAIL DEMANDÉ :
+
+1. Créer resources/js/components/ErrorBoundary.tsx :
+   - Composant classe React avec componentDidCatch
+   - Prop fallback?: ReactNode (message par défaut : "Une erreur est survenue. Rechargez la page.")
+   - Usage : <ErrorBoundary><ComposantEnfant /></ErrorBoundary>
+
+2. Créer resources/js/hooks/useCsrfToken.ts :
+   - Hook simple retournant le contenu du meta csrf-token
+   - export const useCsrfToken = (): string => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? ''
+   - Remplacer les usages inline dans : EntrepriseDetails.tsx, Entreprises.tsx, Dashboard.tsx
+
+3. Dans resources/js/pages/EntrepriseDetails.tsx :
+   - Si state error !== null → afficher un Alert (Shadcn) avec le message d'erreur et un bouton "Réessayer"
+   - Le bouton Réessayer appelle loadEnrichment()
+
+4. Dans resources/js/pages/Entreprises.tsx :
+   - Dans le catch de toggleFavorite() : set un state errorMessage (string | null) affiché dans une Alert dismissible en haut de page pendant 4s
+   - Dans le catch de saveNote() : même pattern
+   - Conditionner FavoriteNoteModal : {noteTarget && <FavoriteNoteModal ... />}
+
+5. Ne pas modifier la logique métier, seulement la gestion des erreurs et le rendu.
+   Respecte le TypeScript strict du projet (pas de any implicites).
+```
+
+---
+
+## T-10 — Performance Backend (Timeouts Saloon, Index BDD, Config BODACC)
+
+**Priorité :** Moyenne | **Effort :** S (2h) | **Coût :** Gratuit
+
+### Contexte
+3 problèmes de performance/stabilité détectés :
+1. **Aucun timeout** sur les connecteurs Saloon (BODACC, SIRENE, Annuaire, etc.) — si l'API externe est lente ou down, la requête PHP peut rester bloquée indéfiniment, consommant un worker
+2. **Index manquants** : la colonne `confidence` dans `opportunity_scores` (filtrée dans AnalyticsController) et un index composite `(created_at, is_target)` sur `companies` manquent
+3. **Limite BODACC hardcodée** à 10 000 dans `BodaccScanner.php` — si une période génère >10 000 annonces, les excédentes sont silencieusement ignorées
+
+### Objectif
+- Ajouter un timeout par défaut dans chaque connecteur Saloon
+- Créer une migration pour les index manquants
+- Rendre la limite BODACC configurable via `config()`
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3 + Saloon HTTP client.
+
+CONTEXTE :
+- Les connecteurs Saloon sont dans app/Http/Integrations/ (sous-dossiers par API)
+  → Chaque connecteur étend SaloonConnector
+  → Aucun ne définit de timeout actuellement
+- app/Services/Bodacc/BodaccScanner.php :
+  → Contient if ($start > 10000) { Log::warning(...); break; } (ou similaire)
+  → Cette limite devrait être dans config/bodacc.php ou config/services.php
+- database/migrations/ : il existe déjà 2026_03_06_100003_add_performance_indexes.php
+  → Vérifier si confidence sur opportunity_scores et (created_at, is_target) sur companies y sont déjà
+  → Si non, créer une nouvelle migration
+
+TRAVAIL DEMANDÉ :
+
+1. Dans chaque connecteur Saloon (lister tous les fichiers *Connector.php dans app/Http/Integrations/) :
+   - Ajouter la méthode protected function defaultConfig(): array
+   - Y inclure : 'timeout' => 15, 'connect_timeout' => 5
+   - Si un connecteur a déjà defaultConfig(), ajouter les clés sans supprimer les existantes
+
+2. Dans app/Services/Bodacc/BodaccScanner.php :
+   - Remplacer la constante 10000 par config('services.bodacc.max_records_per_scan', 10000)
+   - Si config/services.php n'a pas encore de clé 'bodacc', l'ajouter :
+     'bodacc' => ['max_records_per_scan' => env('BODACC_MAX_RECORDS', 10000)]
+   - Ajouter BODACC_MAX_RECORDS=10000 dans .env.example avec commentaire
+
+3. Vérifier database/migrations/2026_03_06_100003_add_performance_indexes.php :
+   - Si l'index sur opportunity_scores.confidence est absent → créer 2026_03_16_add_missing_indexes.php :
+     Schema::table('opportunity_scores', fn($t) => $t->index('confidence'));
+   - Si l'index composite (created_at, is_target) sur companies est absent → l'ajouter dans la même migration :
+     Schema::table('companies', fn($t) => $t->index(['created_at', 'is_target']));
+   - Ne créer la migration que si ces index sont réellement absents
+
+Respecte les conventions Laravel. Ne modifie pas la logique de scan, seulement la config et les timeouts.
+```
+
+---
+
+## T-11 — Soft Delete + Audit Trail sur Company
+
+**Priorité :** Basse | **Effort :** S (1-2h) | **Coût :** Gratuit
+
+### Contexte
+Le modèle `Company` utilise des suppressions définitives (hard delete). Quand une entreprise est supprimée via `/api/companies/{siren}/untrack` :
+- Tous les enregistrements liés sont détruits en cascade (OpportunityScore, CompanyValuation, FinancialData, DifficultyReason, etc.)
+- Aucune traçabilité n'existe (impossible de savoir qui a supprimé quoi et quand)
+- Impossible de restaurer une suppression accidentelle
+
+Pour une plateforme M&A avec des données enrichies coûtant jusqu'à 0.10€/unité, perdre ces données irrémédiablement est un risque réel.
+
+### Objectif
+- Activer `SoftDeletes` sur le modèle `Company`
+- Adapter les requêtes qui doivent explicitement inclure ou exclure les supprimées
+- Ajouter une commande `companies:purge` pour nettoyer les entreprises supprimées depuis >90 jours
+
+### Prompt IA
+
+```
+Tu travailles sur une plateforme M&A Laravel 12 / PHP 8.3 + MySQL 5.7.
+
+CONTEXTE :
+- app/Models/Company.php : pas de SoftDeletes actuellement
+- La table companies n'a pas de colonne deleted_at
+- La suppression se fait via une route dans routes/web.php : DELETE ou POST /api/companies/{siren}/untrack
+  → Le controller correspondant (CompanyController ou OpportunitiesController) appelle $company->delete() ou similar
+- Les relations HasMany (OpportunityScore, CompanyValuation, FinancialData, etc.) ont potentiellement des onDelete('cascade') en migration
+- app/Http/Controllers/Company/CompanyController.php gère l'index/show/search
+- Les scans BODACC créent des Company via updateOrCreate — si une Company est soft-deleted, updateOrCreate la restaurerait (à gérer)
+
+TRAVAIL DEMANDÉ :
+
+1. Créer une migration add_soft_deletes_to_companies :
+   - Ajouter $table->softDeletes() (colonne deleted_at nullable timestamp)
+
+2. Dans app/Models/Company.php :
+   - Ajouter use SoftDeletes;
+   - Ajouter deleted_at dans $dates (ou $casts si Laravel 10+)
+
+3. Dans app/Services/Company/CompanySynchronizer.php (ou partout où updateOrCreate est appelé sur Company) :
+   - Après updateOrCreate, ajouter : if ($company->trashed()) { $company->restore(); }
+   - Cela évite qu'un re-scan BODACC ignore silencieusement une entreprise soft-deleted
+
+4. Vérifier CompanyController.php index() et search() :
+   - Avec SoftDeletes, les requêtes Eloquent excluent automatiquement les deleted_at — c'est le comportement voulu
+   - Vérifier qu'aucune query n'utilise DB::table('companies') directement (ces requêtes ignorent SoftDeletes)
+     → Si trouvé, ajouter ->whereNull('deleted_at') explicitement
+
+5. Créer app/Console/Commands/PurgeDeletedCompaniesCommand.php :
+   - Signature : companies:purge {--days=90} {--dry-run}
+   - --dry-run : affiche le nombre d'entreprises qui seraient purgées sans les supprimer
+   - Supprime définitivement (forceDelete) les Company où deleted_at < now() - days
+   - Affiche : "X entreprises définitivement supprimées (soft-deleted depuis plus de {days} jours)"
+   - Enregistrer dans Kernel.php : schedule mensuel
+
+6. Ne pas modifier les migrations existantes des tables liées (OpportunityScore, etc.).
+   Les cascades en BDD resteront pour les forceDelete() finaux — c'est correct.
+
+Respecte les conventions Laravel SoftDeletes standard.
+```
+
+---
+
 ## Notes générales pour l'IA qui implémente ces tickets
 
 - **Pattern services :** Toujours s'inspirer de `AnnuaireEntreprisesService.php` pour les services gratuits et `PappersService.php` pour les services avec auth
