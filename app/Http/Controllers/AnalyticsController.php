@@ -236,6 +236,7 @@ class AnalyticsController extends Controller
                     'name'          => $c->name,
                     'city'          => $c->city,
                     'health_status' => $c->health_status,
+                    'effectifs'     => $c->effectifs,
                     'score'         => $c->opportunityScore?->score,
                     'level'         => $c->opportunityScore?->level,
                     'latitude'      => (float) $c->latitude,

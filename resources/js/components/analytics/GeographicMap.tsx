@@ -1,6 +1,3 @@
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.css';
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css';
-
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import L from 'leaflet';
 import { MapPin } from 'lucide-react';
@@ -24,6 +21,7 @@ interface CompanyMapData {
     name: string;
     city: string;
     health_status: string;
+    effectifs: number | null;
     score: number | null;
     level: string | null;
     latitude: number;
@@ -226,12 +224,15 @@ export default function GeographicMap({ data }: GeographicMapProps) {
     useEffect(() => { setMounted(true); }, []);
 
     const getVisibleDepartments = useCallback((b: { north: number; south: number; east: number; west: number }) => {
+        // Expand bounds by 1.5° so dept centers slightly off-screen are still included
+        // (avoids points disappearing when zoomed deep inside a dept)
+        const pad = 1.5;
         return Object.entries(departmentCoordinates)
             .filter(([, coords]) =>
-                coords.lat <= b.north &&
-                coords.lat >= b.south &&
-                coords.lng <= b.east  &&
-                coords.lng >= b.west
+                coords.lat <= b.north + pad &&
+                coords.lat >= b.south - pad &&
+                coords.lng <= b.east  + pad &&
+                coords.lng >= b.west  - pad
             )
             .map(([dept]) => dept);
     }, []);
@@ -368,11 +369,6 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                                         key={company.siren}
                                         position={[company.latitude, company.longitude]}
                                         icon={createCompanyIcon(company.score, company.level)}
-                                        eventHandlers={{
-                                            click: () => {
-                                                window.location.href = `/entreprise/${company.siren}`;
-                                            },
-                                        }}
                                     >
                                         <Popup>
                                             <CompanyPopup company={company} />
@@ -431,36 +427,35 @@ function CompanyPopup({ company }: { company: CompanyMapData }) {
     };
 
     return (
-        <div className="min-w-[180px] p-1">
-            <h4 className="font-semibold text-sm leading-tight">{company.name}</h4>
+        <div className="min-w-[200px] p-1">
+            <h4 className="text-sm font-semibold leading-tight">{company.name}</h4>
             {company.city && (
-                <p className="text-xs text-gray-500 mt-0.5">{company.city}</p>
+                <p className="mt-0.5 text-xs text-gray-500">{company.city}</p>
             )}
 
             <div className="mt-2 flex items-center gap-2">
                 {company.score !== null && (
-                    <span
-                        className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}
-                    >
-                        {badge.label}
-                    </span>
-                )}
-                {company.score !== null && (
-                    <span className="text-xs text-gray-600">
-                        {company.score}/100
+                    <span className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}>
+                        {badge.label} — {company.score}/100
                     </span>
                 )}
             </div>
 
-            {company.health_status && (
-                <p className={`mt-1 text-xs font-medium ${healthColor[company.health_status] ?? 'text-gray-500'}`}>
-                    {healthLabel[company.health_status] ?? company.health_status}
-                </p>
-            )}
+            <div className="mt-1.5 space-y-0.5">
+                {company.health_status && (
+                    <p className={`text-xs font-medium ${healthColor[company.health_status] ?? 'text-gray-500'}`}>
+                        {healthLabel[company.health_status] ?? company.health_status}
+                    </p>
+                )}
+                {company.effectifs != null && company.effectifs > 0 && (
+                    <p className="text-xs text-gray-500">{company.effectifs} employé{company.effectifs > 1 ? 's' : ''}</p>
+                )}
+            </div>
 
             <a
                 href={`/entreprise/${company.siren}`}
-                className="mt-2 block text-xs font-medium text-blue-600 hover:underline"
+                className="mt-3 flex items-center justify-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium hover:bg-blue-700"
+                style={{ color: 'white' }}
             >
                 Voir la fiche →
             </a>
