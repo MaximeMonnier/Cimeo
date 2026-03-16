@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Usage :
  *   php artisan bodacc:scan-year 2025
+ *   php artisan bodacc:scan-year 2025 --month=3
+ *   php artisan bodacc:scan-year --from-year=2022 --to-year=2024
  *   php artisan bodacc:scan-year 2025 --type=bodacc_a --dry-run
  *   php artisan bodacc:scan-year 2025 --resume --batch-size=50
  *
@@ -22,8 +24,11 @@ use Illuminate\Support\Facades\Log;
 class BodaccScanYearCommand extends Command
 {
     protected $signature = 'bodacc:scan-year
-        {year                  : Année à scanner (ex: 2025)}
+        {year?                 : Année à scanner (ex: 2025). Omis si --from-year/--to-year utilisés}
         {--type=all            : Type de scan : all | bodacc_a | bodacc_b_modif | bodacc_b_rad}
+        {--month=              : Ne scanner qu\'un mois précis (1-12)}
+        {--from-year=          : Début de plage d\'années (utilisé avec ou sans --to-year)}
+        {--to-year=            : Fin de plage d\'années (défaut : même année que --from-year)}
         {--resume              : Reprend depuis le dernier checkpoint (comportement par défaut)}
         {--force               : Réinitialise les jobs "done" à "pending" pour forcer un nouveau scan}
         {--dry-run             : Lit les données mais n\'écrit rien en base}
@@ -37,25 +42,98 @@ class BodaccScanYearCommand extends Command
         set_time_limit(0);
         ini_set('memory_limit', '512M');
 
-        $year      = (int) $this->argument('year');
         $type      = $this->option('type');
         $dryRun    = (bool) $this->option('dry-run');
         $force     = (bool) $this->option('force');
         $debug     = (bool) $this->option('debug');
         $batchSize = min(100, max(1, (int) $this->option('batch-size')));
+        $onlyMonth = $this->option('month') !== null ? (int) $this->option('month') : null;
 
-        // Validation des paramètres
-        if ($year < 2000 || $year > 2100) {
-            $this->error("Année invalide : {$year}. Utilisez une année entre 2000 et 2100.");
+        // Résolution de la plage d'années
+        $yearArg  = $this->argument('year');
+        $fromYear = $this->option('from-year') !== null ? (int) $this->option('from-year') : null;
+        $toYear   = $this->option('to-year')   !== null ? (int) $this->option('to-year')   : null;
+
+        if ($fromYear !== null) {
+            $years = range($fromYear, $toYear ?? $fromYear);
+        } elseif ($yearArg !== null) {
+            $years = [(int) $yearArg];
+        } else {
+            $this->error("Fournissez une année (ex: bodacc:scan-year 2025) ou utilisez --from-year.");
             return self::FAILURE;
         }
 
+        // Validations
         $validTypes = ['all', 'bodacc_a', 'bodacc_b_modif', 'bodacc_b_rad'];
         if (!in_array($type, $validTypes, true)) {
             $this->error("Type invalide : {$type}. Valeurs acceptées : " . implode(', ', $validTypes));
             return self::FAILURE;
         }
 
+        foreach ($years as $year) {
+            if ($year < 2000 || $year > 2100) {
+                $this->error("Année invalide : {$year}. Utilisez une année entre 2000 et 2100.");
+                return self::FAILURE;
+            }
+        }
+
+        if ($onlyMonth !== null && ($onlyMonth < 1 || $onlyMonth > 12)) {
+            $this->error("Mois invalide : {$onlyMonth}. Doit être compris entre 1 et 12.");
+            return self::FAILURE;
+        }
+
+        // Injecter la taille de page dans le service
+        $service = app(BodaccScanService::class, ['rowsPerPage' => $batchSize]);
+
+        $globalStart   = microtime(true);
+        $globalCreated = 0;
+        $globalUpdated = 0;
+        $globalErrors  = 0;
+
+        foreach ($years as $year) {
+            $result = $this->runYear($service, $year, $type, $dryRun, $force, $debug, $batchSize, $onlyMonth);
+
+            $globalCreated += $result['total_created'];
+            $globalUpdated += $result['total_updated'];
+            $globalErrors  += $result['total_errors'];
+        }
+
+        // Résumé multi-années
+        if (count($years) > 1) {
+            $totalDuration = round(microtime(true) - $globalStart, 2);
+            $this->newLine();
+            $this->line('═══════════════════════════════════════════════════════');
+            $this->info('  RÉSUMÉ GLOBAL — ' . min($years) . ' → ' . max($years));
+            $this->line('═══════════════════════════════════════════════════════');
+            $this->table(
+                ['Métrique', 'Valeur'],
+                [
+                    ['Années scannées',    implode(', ', $years)],
+                    ['Nouvelles annonces', number_format($globalCreated)],
+                    ['Mises à jour',       number_format($globalUpdated)],
+                    ['Erreurs',            $globalErrors],
+                    ['Durée totale',       "{$totalDuration}s"],
+                ]
+            );
+        }
+
+        return self::SUCCESS;
+    }
+
+    // =========================================================================
+    // Logique principale par année
+    // =========================================================================
+
+    private function runYear(
+        BodaccScanService $service,
+        int    $year,
+        string $type,
+        bool   $dryRun,
+        bool   $force,
+        bool   $debug,
+        int    $batchSize,
+        ?int   $onlyMonth
+    ): array {
         // --force : réinitialise les jobs "done" pour permettre un nouveau scan
         if ($force) {
             $scanTypes = $type === 'all' ? array_keys(BodaccScanService::SCAN_TYPES) : [$type];
@@ -64,22 +142,18 @@ class BodaccScanYearCommand extends Command
                 ->where('status', 'done')
                 ->update(['status' => 'pending', 'last_page_processed' => 0, 'total_pages' => null, 'total_records_found' => 0]);
             if ($reset > 0) {
-                $this->warn("--force : {$reset} job(s) réinitialisé(s) à 'pending'.");
+                $this->warn("--force : {$reset} job(s) réinitialisé(s) à 'pending' pour {$year}.");
             }
         }
 
-        // Injecter la taille de page dans le service
-        $service = app(BodaccScanService::class, ['rowsPerPage' => $batchSize]);
-
-        $this->printHeader($year, $type, $dryRun, $batchSize);
-
-        $startTime = microtime(true);
+        $this->printHeader($year, $type, $dryRun, $batchSize, $onlyMonth);
 
         // Afficher les checkpoints existants
         if ($this->option('resume')) {
             $this->showExistingCheckpoints($year, $type);
         }
 
+        $startTime    = microtime(true);
         $lotStats     = [];
         $totalRecords = 0;
         $totalErrors  = 0;
@@ -87,6 +161,8 @@ class BodaccScanYearCommand extends Command
 
         $monthNames   = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
         $currentMonth = 0;
+        $monthCreated = 0;
+        $monthUpdated = 0;
 
         $onProgress = function (
             string $scanType,
@@ -94,13 +170,17 @@ class BodaccScanYearCommand extends Command
             int    $totalPages,
             int    $processed,
             int    $errors,
-            int    $month = 0
+            int    $month = 0,
+            int    $pageCreated = 0,
+            int    $pageUpdated = 0
         ) use (
             &$lotStats,
             &$totalRecords,
             &$totalErrors,
             &$startLotTime,
             &$currentMonth,
+            &$monthCreated,
+            &$monthUpdated,
             $monthNames,
             $dryRun,
             $debug,
@@ -109,25 +189,36 @@ class BodaccScanYearCommand extends Command
         ): void {
             $monthLabel = $month > 0 && $month <= 12 ? $monthNames[$month] : '';
 
-            // Séparateur visuel entre les mois
+            // Transition de mois : afficher résumé du mois précédent, puis header du nouveau
             if ($month !== $currentMonth && $month > 0) {
                 if ($currentMonth > 0) {
-                    $this->line('  ─────────────────────────────────────────────');
+                    $monthStr = str_pad($currentMonth, 2, '0', STR_PAD_LEFT);
+                    $this->line(
+                        "  <comment>✓ {$year}-{$monthStr}</comment> — "
+                        . number_format($monthCreated) . ' nouvelles, '
+                        . number_format($monthUpdated) . ' màj'
+                    );
                 }
-                $this->info("  ► {$scanType} — {$monthLabel} (mois {$month}/12)");
+                $monthStr = str_pad($month, 2, '0', STR_PAD_LEFT);
+                $this->info("  ► Scanning {$year}-{$monthStr} ({$monthLabel}) — {$scanType}");
                 $currentMonth = $month;
+                $monthCreated = 0;
+                $monthUpdated = 0;
             }
+
+            $monthCreated += $pageCreated;
+            $monthUpdated += $pageUpdated;
 
             if ($totalPages === 0 && $page === 1) {
                 $this->warn("    ⚠ {$monthLabel} : 0 résultats.");
                 return;
             }
 
-            // Affichage de la progression : une ligne toutes les 10 pages ou en mode debug
+            // Affichage progression : une ligne toutes les 10 pages ou en mode debug
             if ($debug || $page === 1 || $page % 10 === 0 || $page === $totalPages) {
                 $pct    = $totalPages > 0 ? str_pad(round($page / $totalPages * 100) . '%', 4, ' ', STR_PAD_LEFT) : '  ?%';
                 $padded = str_pad("{$page}/{$totalPages}", 9);
-                $this->line("    p.{$padded} {$pct} | +{$processed} records | total session: " . number_format($totalRecords + $processed));
+                $this->line("    p.{$padded} {$pct} | +{$pageCreated} new, +{$pageUpdated} upd | total: " . number_format($totalRecords + $processed));
             }
 
             $totalRecords += $processed;
@@ -142,53 +233,67 @@ class BodaccScanYearCommand extends Command
             ];
             $startLotTime = microtime(true);
 
-            // Log de chaque lot
             Log::info("BodaccScan lot", [
                 'type'         => $scanType,
                 'page'         => "{$page}/{$totalPages}",
                 'traités'      => $processed,
+                'new'          => $pageCreated,
+                'updated'      => $pageUpdated,
                 'erreurs'      => $errors,
                 'total_cumulé' => $totalRecords,
                 'dry_run'      => $dryRun,
             ]);
 
-            // Enrichissement SIRENE par lot : traiter les SIREN de cette page
+            // Enrichissement SIRENE par lot
             if (!$dryRun) {
                 $this->enrichLastBatch($service, $year, $scanType);
             }
         };
 
         try {
-            $result = $service->scanYear($year, $type, $dryRun, $onProgress);
+            $result = $service->scanYear($year, $type, $dryRun, $onProgress, $onlyMonth);
 
         } catch (\Throwable $e) {
             $this->newLine();
-            $this->error("Erreur critique : {$e->getMessage()}");
-            Log::error('BodaccScanYear: erreur critique', ['error' => $e->getMessage()]);
-            return self::FAILURE;
+            $this->error("Erreur critique pour {$year} : {$e->getMessage()}");
+            Log::error('BodaccScanYear: erreur critique', ['year' => $year, 'error' => $e->getMessage()]);
+            return ['total_created' => 0, 'total_updated' => 0, 'total_errors' => 1, 'total_processed' => 0, 'year' => $year, 'type' => $type];
+        }
+
+        // Afficher le résumé du dernier mois
+        if ($currentMonth > 0) {
+            $monthStr = str_pad($currentMonth, 2, '0', STR_PAD_LEFT);
+            $this->line(
+                "  <comment>✓ {$year}-{$monthStr}</comment> — "
+                . number_format($monthCreated) . ' nouvelles, '
+                . number_format($monthUpdated) . ' màj'
+            );
         }
 
         $this->newLine(2);
 
         $duration = round(microtime(true) - $startTime, 2);
-
         $this->printSummary($result, $totalErrors, $duration, $dryRun, $year, $type);
 
-        return self::SUCCESS;
+        return $result;
     }
 
     // =========================================================================
     // Méthodes privées d'affichage
     // =========================================================================
 
-    private function printHeader(int $year, string $type, bool $dryRun, int $batchSize): void
+    private function printHeader(int $year, string $type, bool $dryRun, int $batchSize, ?int $onlyMonth): void
     {
         $this->newLine();
         $this->line('═══════════════════════════════════════════════════════');
-        $this->info("  BODACC SCAN — ANNÉE {$year}");
+        $monthSuffix = $onlyMonth !== null ? '-' . str_pad($onlyMonth, 2, '0', STR_PAD_LEFT) : '';
+        $this->info("  BODACC SCAN — ANNÉE {$year}{$monthSuffix}");
         $this->line('═══════════════════════════════════════════════════════');
         $this->line("  Type      : {$type}");
         $this->line("  Batch     : {$batchSize} enregistrements/page");
+        if ($onlyMonth !== null) {
+            $this->line("  Mois      : {$onlyMonth}");
+        }
         $this->line("  Mode      : " . ($dryRun ? '<comment>DRY-RUN (aucune écriture)</comment>' : '<info>PRODUCTION</info>'));
         $this->line('═══════════════════════════════════════════════════════');
         $this->newLine();
@@ -230,7 +335,6 @@ class BodaccScanYearCommand extends Command
 
     private function enrichLastBatch(BodaccScanService $service, int $year, string $scanType): void
     {
-        // Enrichit les SIREN non encore enrichis de la dernière page traitée
         $unenriched = BodaccScan::whereNull('enriched_at')
             ->where('scan_year', $year)
             ->select('siren')
@@ -259,12 +363,14 @@ class BodaccScanYearCommand extends Command
         $this->table(
             ['Métrique', 'Valeur'],
             [
-                ['Année scannée',     $year],
-                ['Type',              $type],
+                ['Année scannée',       $year],
+                ['Type',                $type],
                 ['Enregistrements traités', number_format($result['total_processed'])],
-                ['Erreurs',           $totalErrors],
-                ['Mode',              $dryRun ? 'DRY-RUN' : 'PRODUCTION'],
-                ['Durée totale',      "{$duration}s"],
+                ['Nouvelles annonces',  number_format($result['total_created'] ?? 0)],
+                ['Mises à jour',        number_format($result['total_updated'] ?? 0)],
+                ['Erreurs',             $totalErrors],
+                ['Mode',                $dryRun ? 'DRY-RUN' : 'PRODUCTION'],
+                ['Durée totale',        "{$duration}s"],
             ]
         );
 

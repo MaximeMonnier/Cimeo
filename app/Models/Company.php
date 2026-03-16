@@ -17,6 +17,8 @@ class Company extends Model
         'address',
         'postal_code',
         'city',
+        'latitude',
+        'longitude',
         'status',
         'ape_label',
         'naf_code',
@@ -42,6 +44,8 @@ class Company extends Model
         'procedure_date' => 'date',
         'is_target' => 'boolean',
         'last_synced_at' => 'datetime',
+        'latitude'       => 'float',
+        'longitude'      => 'float',
         // Casts INPI
         'inpi_raw'            => 'array',
         'inpi_has_bilans_pdf' => 'boolean',
