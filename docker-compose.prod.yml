@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.prod
+      args:
+        - VITE_GOOGLE_MAPS_API_KEY=${VITE_GOOGLE_MAPS_API_KEY:-}
     image: laravel-inertia-app-prod
     container_name: laravel-inertia-app-prod
     restart: unless-stopped

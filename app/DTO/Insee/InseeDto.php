@@ -28,6 +28,18 @@ class InseeDto
         $status = $u['statutDiffusionUniteLegale'] ?? null;
         $apeLabel = $periode['labelActivitePrincipaleUniteLegale'] ?? null;
 
+        // Construire une string d'adresse lisible depuis les composants INSEE
+        $addressParts = array_filter([
+            trim(implode(' ', array_filter([
+                $addressData['numeroVoieEtablissement'] ?? null,
+                $addressData['typeVoieEtablissement'] ?? null,
+                $addressData['libelleVoieEtablissement'] ?? null,
+            ]))),
+            $addressData['codePostalEtablissement'] ?? null,
+            $addressData['libelleCommuneEtablissement'] ?? null,
+        ]);
+        $addressString = $addressParts ? implode(', ', $addressParts) : null;
+
         return new self(
             siren: $u['siren'] ?? '',
             name: $periode['denominationUniteLegale'] ?? $periode['nomUniteLegale'] ?? 'N/A',
@@ -35,7 +47,7 @@ class InseeDto
             effectifs: isset($u['trancheEffectifsUniteLegale']) ? (int) $u['trancheEffectifsUniteLegale'] : null,
             categorie: $u['categorieEntreprise'] ?? null,
             creationDate: $u['dateCreationUniteLegale'] ?? null,
-            address: $addressData,
+            address: $addressString,
             status: $status,
             apeLabel: $apeLabel,
             postalCode: $addressData['codePostalEtablissement'] ?? null,

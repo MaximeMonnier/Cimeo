@@ -12,9 +12,13 @@ import {
 } from '@/components/ui/table';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
+    BookOpen,
+    ChevronDown,
     Download,
+    ExternalLink,
     Fingerprint,
     GitCompareArrows,
+    Info,
     Loader2,
     RotateCcw,
     TrendingDown,
@@ -157,6 +161,123 @@ function EcartAltaresBadge({ ecart, ref }: { ecart: number; ref: number }) {
         <Badge className={`${cls} hover:${cls}`}>
             {ecart >= 0 ? '+' : ''}{fmtN(ecart)} vs Altares
         </Badge>
+    );
+}
+
+// ─── Références de marché ─────────────────────────────────────────────────────
+
+const REFERENCES_MARCHE = [
+    {
+        source: 'Altares',
+        description: 'Filiale française de Dun & Bradstreet, spécialisée dans la data B2B et le scoring de risque. Altares publie chaque année un bilan des cessions de fonds commerciaux à partir des annonces BODACC — la même source que la nôtre. Leur décompte fait référence dans la profession M&A.',
+        methodologie: 'Comptage des annonces BODACC de type "cession de fonds", périmètre France entière, hors rectificatifs et locations-gérance.',
+        chiffres: [
+            { annee: 2024, valeur: 31703, label: '31 703 cessions' },
+            { annee: 2025, valeur: 31700, label: '~31 700 (projection)' },
+        ],
+        fiabilite: 'haute',
+        couleur: 'blue',
+    },
+    {
+        source: 'METI / Bpifrance',
+        description: 'Le Ministère de l\'Économie (METI) et Bpifrance publient régulièrement des études sur la transmission d\'entreprise. Ces chiffres couvrent un périmètre plus large : cessions de fonds + cessions de parts sociales + donations.',
+        methodologie: 'Transmissions d\'entreprises PME (tous modes confondus : fonds + titres). Chiffres annuels estimés à partir d\'enquêtes et de données fiscales.',
+        chiffres: [
+            { annee: 2023, valeur: 38000, label: '~38 000 transmissions' },
+        ],
+        fiabilite: 'moyenne',
+        couleur: 'purple',
+    },
+    {
+        source: 'BODACC (notre source)',
+        description: 'Journal officiel des annonces civiles et commerciales, publié par la Direction de l\'Information Légale et Administrative (DILA). Source primaire de toutes les annonces légales d\'entreprises françaises, incluant cessions, modifications et radiations.',
+        methodologie: 'Scraping direct de l\'API BODACC. Notre décompte brut inclut tous les sous-types (cessions, locations-gérance, apports, rectificatifs). L\'ajustement au périmètre Altares exclut les non-cessions.',
+        chiffres: [],
+        fiabilite: 'source',
+        couleur: 'green',
+    },
+] as const;
+
+function ReferencesMarche() {
+    const [open, setOpen] = useState(false);
+
+    const fiabiliteBadge = (f: string) => {
+        if (f === 'source')  return <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-800">Source primaire</span>;
+        if (f === 'haute')   return <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-800">Fiabilité haute</span>;
+        return <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Estimation</span>;
+    };
+
+    return (
+        <div className="rounded-lg border bg-card overflow-hidden">
+            <button
+                onClick={() => setOpen(o => !o)}
+                className="flex w-full items-center justify-between px-5 py-4 text-left hover:bg-muted/40 transition-colors"
+            >
+                <div className="flex items-center gap-2.5">
+                    <BookOpen className="h-4 w-4 text-primary shrink-0" />
+                    <span className="font-semibold text-sm">Références de marché — Sources utilisées pour la comparaison</span>
+                    <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                </div>
+                <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+
+            {open && (
+                <div className="border-t px-5 py-4 space-y-5">
+                    <p className="text-sm text-muted-foreground">
+                        Cette page compare nos données BODACC à plusieurs référentiels publics. Comprendre leurs périmètres respectifs est indispensable pour interpréter correctement les écarts.
+                    </p>
+
+                    <div className="grid gap-4 md:grid-cols-3">
+                        {REFERENCES_MARCHE.map(ref => (
+                            <div key={ref.source} className={`rounded-lg border p-4 ${
+                                ref.couleur === 'blue'   ? 'border-blue-200 bg-blue-50/50' :
+                                ref.couleur === 'purple' ? 'border-purple-200 bg-purple-50/50' :
+                                                           'border-green-200 bg-green-50/50'
+                            }`}>
+                                <div className="flex items-start justify-between gap-2 mb-2">
+                                    <span className={`font-bold text-sm ${
+                                        ref.couleur === 'blue'   ? 'text-blue-900' :
+                                        ref.couleur === 'purple' ? 'text-purple-900' :
+                                                                   'text-green-900'
+                                    }`}>{ref.source}</span>
+                                    {fiabiliteBadge(ref.fiabilite)}
+                                </div>
+
+                                <p className="text-xs text-muted-foreground mb-3 leading-relaxed">{ref.description}</p>
+
+                                {ref.chiffres.length > 0 && (
+                                    <div className="flex flex-wrap gap-2 mb-3">
+                                        {ref.chiffres.map(c => (
+                                            <div key={c.annee} className="rounded bg-white/70 border px-2.5 py-1.5 text-center">
+                                                <div className="text-xs text-muted-foreground">{c.annee}</div>
+                                                <div className="text-sm font-bold tabular-nums">{c.label}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <details className="group">
+                                    <summary className="cursor-pointer text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1">
+                                        <ExternalLink className="h-2.5 w-2.5" />
+                                        Voir la méthodologie
+                                    </summary>
+                                    <p className="mt-1.5 text-[10px] text-muted-foreground leading-relaxed border-t pt-1.5 italic">
+                                        {ref.methodologie}
+                                    </p>
+                                </details>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 flex gap-2">
+                        <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                        <span>
+                            <strong>Pourquoi des écarts ?</strong> Les périmètres diffèrent (sous-types d'actes inclus), les dates de comptabilisation varient (date de publication vs date d'acte), et certains acteurs corrigent les doublons de manière différente. Un écart inférieur à 5% est considéré comme normal.
+                        </span>
+                    </div>
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -376,6 +497,9 @@ export default function Comparaison() {
                     </div>
                 </div>
 
+                {/* Références de marché — toujours visible */}
+                <ReferencesMarche />
+
                 {/* ============================================================ */}
                 {/* MODE RÉCONCILIATION (2025 ou 2024)                           */}
                 {/* ============================================================ */}
@@ -537,12 +661,20 @@ export default function Comparaison() {
                                             </div>
                                             {stats.altares_ref && stats.ecart_altares !== null && (
                                                 <div className="border-t pt-3 flex items-center gap-3 flex-wrap">
-                                                    <span className="text-xs text-muted-foreground italic">
-                                                        Référence Altares {mode} : <strong>{fmtN(stats.altares_ref)}</strong> cessions
-                                                    </span>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="text-xs text-muted-foreground italic">
+                                                            Altares {mode}
+                                                        </span>
+                                                        <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold text-blue-700">
+                                                            data B2B
+                                                        </span>
+                                                        <span className="text-xs font-semibold">
+                                                            {fmtN(stats.altares_ref)} cessions
+                                                        </span>
+                                                    </div>
                                                     <EcartAltaresBadge ecart={stats.ecart_altares} ref={stats.altares_ref} />
                                                     <span className="text-xs text-muted-foreground">
-                                                        ({Math.abs(stats.ecart_altares / stats.altares_ref * 100).toFixed(1)}%)
+                                                        ({Math.abs(stats.ecart_altares / stats.altares_ref * 100).toFixed(1)}% d'écart)
                                                     </span>
                                                 </div>
                                             )}
@@ -718,8 +850,11 @@ export default function Comparaison() {
 
                                     <Card>
                                         <CardHeader className="pb-2">
-                                            <CardTitle className="text-sm font-medium text-muted-foreground">
-                                                Écart Altares 2025
+                                            <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
+                                                Couverture vs Altares
+                                                <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold text-blue-700 normal-case">
+                                                    Réf. B2B
+                                                </span>
                                             </CardTitle>
                                         </CardHeader>
                                         <CardContent>
@@ -731,9 +866,12 @@ export default function Comparaison() {
                                             </div>
                                             {kpis?.years[2025]?.altares_ref != null && (
                                                 <div className="mt-1 text-xs text-muted-foreground">
-                                                    vs réf. {fmtN(kpis.years[2025].altares_ref!)}
+                                                    écart vs {fmtN(kpis.years[2025].altares_ref!)} (Altares 2025)
                                                 </div>
                                             )}
+                                            <p className="mt-2 text-[10px] text-muted-foreground italic leading-tight">
+                                                Altares — data B2B leader, même source BODACC
+                                            </p>
                                         </CardContent>
                                     </Card>
                                 </div>

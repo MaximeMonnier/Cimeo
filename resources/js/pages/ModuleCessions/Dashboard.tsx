@@ -1,34 +1,34 @@
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { StatsCard } from '@/components/common/StatsCard';
-import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     AlertCircle,
-    ArrowUpRight,
+    ArrowDown,
+    ArrowUp,
+    BarChart2,
+    Building2,
     CheckCircle2,
     Clock,
+    CreditCard,
     Database,
     FileSearch,
-    Fingerprint,
-    Gavel,
+    ExternalLink,
+    GitMerge,
     Handshake,
-    RefreshCw,
-    Server,
-    ShieldCheck,
+    Info,
     TrendingDown,
-    Users,
-    Wifi,
+    TrendingUp,
     XCircle,
+    Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
     Bar,
     BarChart,
     CartesianGrid,
-    Legend,
+    Cell,
     ResponsiveContainer,
-    Tooltip,
+    Tooltip as RechartsTooltip,
     XAxis,
     YAxis,
 } from 'recharts';
@@ -37,45 +37,77 @@ import {
 // Types
 // =============================================================================
 
-interface ScanJob {
-    id: number;
-    scan_year: number;
-    type_annonce: 'bodacc_a' | 'bodacc_b_modif' | 'bodacc_b_rad';
-    status: 'pending' | 'running' | 'done' | 'failed';
-    last_page_processed: number;
-    total_pages: number | null;
-    total_records_found: number | null;
-    started_at: string | null;
-    completed_at: string | null;
-    error_message: string | null;
-    updated_at: string;
+interface VueEnsembleData {
+    module_reprise: {
+        total_companies: number;
+        is_target: number;
+        scored: number;
+        valorisees: number;
+        score_moyen: number;
+        excellent: number;
+        good: number;
+        medium: number;
+        low: number;
+        last_scan_date: string | null;
+    };
+    module_cessions: {
+        year: number;
+        cessions_total: number;
+        cessions_judiciaires: number;
+        cessions_amiables: number;
+        modifications: number;
+        radiations: number;
+    };
+    intersection: { count: number; pct_cessions: number };
+    signaux_recents: {
+        nouvelles_opportunites_7j: number;
+        nouvelles_cessions_7j: number;
+        derniere_maj_bodacc: string | null;
+    };
+    scan_status: Array<{
+        type_annonce: string;
+        status: 'pending' | 'running' | 'done' | 'failed';
+        scan_year: number;
+        total_records_found: number | null;
+        completed_at: string | null;
+    }>;
 }
 
-interface CessionsStats {
-    total_detected: number;
-    bodacc_total: number;
-    cessions_fonds: number;
-    cessions_judiciaires: number;
-    cessions_amiables: number;
-    modifications: number;
-    radiations: number;
-    rcs_changes: number;
-    enriched_sirene: number;
-    enriched_pct: number;
-    enriched_inpi: number;
-    enriched_inpi_pct: number;
-}
-
-interface MonthlyData {
-    month: string;
-    cessions_fonds: number;
-    modifications: number;
-    radiations: number;
+interface SyntheseData {
+    year: number;
+    cessions_total: number;
+    cessions_prev_year: number;
+    procedures_total: number;
+    procedures_prev_year: number;
+    intersection_count: number;
+    valeur_marche_min: number;
+    valeur_marche_median: number;
+    valeur_marche_max: number;
+    nb_valorisees: number;
+    taux_couverture: number;
+    disclaimer: string;
+    valeur_par_secteur: Array<{
+        famille: string;
+        valeur_min: number;
+        valeur_median: number;
+        valeur_max: number;
+        nb_entreprises: number;
+    }>;
+    top_secteurs: Array<{ famille: string; count: number; pct: number }>;
+    evolution_cessions: number | null;
+    evolution_procedures: number | null;
 }
 
 // =============================================================================
-// Composant — Badge statut job
+// Constantes & helpers
 // =============================================================================
+
+const AVAILABLE_YEARS = [2025, 2024];
+
+const SECTEUR_COLORS = [
+    '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
+    '#06b6d4', '#f97316', '#84cc16', '#ec4899', '#6b7280',
+];
 
 const SCAN_TYPE_LABELS: Record<string, string> = {
     bodacc_a:       'BODACC A — Cessions / Ventes de fonds',
@@ -83,197 +115,42 @@ const SCAN_TYPE_LABELS: Record<string, string> = {
     bodacc_b_rad:   'BODACC B — Radiations / Dissolutions',
 };
 
-function ScanStatusBadge({ status }: { status: ScanJob['status'] }) {
-    const configs = {
-        pending: { label: 'En attente', className: 'bg-gray-100 text-gray-600 border-gray-200' },
-        running: { label: 'En cours',   className: 'bg-blue-100 text-blue-700 border-blue-200 animate-pulse' },
-        done:    { label: 'Terminé',    className: 'bg-green-100 text-green-700 border-green-200' },
-        failed:  { label: 'Échoué',     className: 'bg-red-100 text-red-700 border-red-200' },
-    };
-    const cfg = configs[status] ?? configs.pending;
-    return (
-        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${cfg.className}`}>
-            {cfg.label}
-        </span>
-    );
+function fmt(n: number): string {
+    return n.toLocaleString('fr-FR');
 }
 
-// =============================================================================
-// Composant — Carte progression pour l'année sélectionnée
-// =============================================================================
-
-function ScanProgressCard({
-    jobs,
-    year,
-    isRefreshing,
-    onRefresh,
-    lastRefreshed,
-}: {
-    jobs: ScanJob[];
-    year: number;
-    isRefreshing: boolean;
-    onRefresh: () => void;
-    lastRefreshed: Date;
-}) {
-    const yearJobs   = jobs.filter(j => j.scan_year === year);
-    const hasRunning = yearJobs.some(j => j.status === 'running');
-
-    // Calcule le % de chaque job de la même façon que l'affichage individuel
-    const jobPcts = yearJobs.map(j =>
-        j.total_pages && j.total_pages > 0
-            ? Math.min(100, Math.round(j.last_page_processed / j.total_pages * 100))
-            : (j.status === 'done' ? 100 : 0)
-    );
-    // Moyenne des % individuels — évite le bug quand total_pages est null sur un job "done"
-    const overallPct   = yearJobs.length > 0
-        ? Math.round(jobPcts.reduce((s, p) => s + p, 0) / yearJobs.length)
-        : 0;
-    const totalRecords = yearJobs.reduce((s, j) => s + (j.total_records_found ?? 0), 0);
-
-    const allDone   = yearJobs.length > 0 && yearJobs.every(j => j.status === 'done');
-    const hasFailed = yearJobs.some(j => j.status === 'failed');
-
-    return (
-        <Card>
-            <CardHeader className="border-b pb-4">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                    <CardTitle className="flex items-center gap-2">
-                        <FileSearch className="h-5 w-5 text-primary" />
-                        Progression du scan BODACC {year}
-                    </CardTitle>
-                    <div className="flex items-center gap-3">
-                        {hasRunning && (
-                            <span className="flex items-center gap-1 text-xs text-blue-600">
-                                <Clock className="h-3 w-3" />
-                                Auto-refresh 30s
-                            </span>
-                        )}
-                        <span className="text-xs text-muted-foreground">
-                            Mis à jour {lastRefreshed.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </span>
-                        <button
-                            onClick={onRefresh}
-                            disabled={isRefreshing}
-                            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors"
-                        >
-                            <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
-                            Rafraîchir
-                        </button>
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent className="pt-4 space-y-5">
-                {yearJobs.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-6 text-center text-muted-foreground">
-                        <Database className="h-10 w-10 mb-2 opacity-30" />
-                        <p className="text-sm">Aucun scan lancé pour {year}.</p>
-                        <p className="text-xs mt-1">
-                            Exécutez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan bodacc:scan-year {year}</code>
-                        </p>
-                    </div>
-                ) : (
-                    <>
-                        {/* Progression globale */}
-                        <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                                <span className="text-sm font-medium">Progression globale</span>
-                                <span className="text-sm font-semibold tabular-nums">
-                                    {overallPct}%
-                                    {totalRecords > 0 && (
-                                        <span className="ml-2 text-muted-foreground font-normal">
-                                            ({totalRecords.toLocaleString('fr-FR')} annonces)
-                                        </span>
-                                    )}
-                                </span>
-                            </div>
-                            <div className="h-3 rounded-full bg-muted overflow-hidden">
-                                <div
-                                    className={`h-full rounded-full transition-all duration-700 ${
-                                        allDone    ? 'bg-green-500' :
-                                        hasFailed  ? 'bg-red-400'   :
-                                        hasRunning ? 'bg-blue-500'  : 'bg-primary'
-                                    }`}
-                                    style={{ width: `${overallPct}%` }}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="border-t" />
-
-                        {/* Par type */}
-                        <div className="space-y-4">
-                            {yearJobs.map(job => {
-                                const pct = job.total_pages && job.total_pages > 0
-                                    ? Math.min(100, Math.round(job.last_page_processed / job.total_pages * 100))
-                                    : (job.status === 'done' ? 100 : 0);
-
-                                return (
-                                    <div key={job.id}>
-                                        <div className="flex items-center justify-between mb-1 flex-wrap gap-1">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-sm text-muted-foreground">
-                                                    {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
-                                                </span>
-                                                <ScanStatusBadge status={job.status} />
-                                            </div>
-                                            <div className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
-                                                {job.total_pages != null && (
-                                                    <span>p.{job.last_page_processed}/{job.total_pages}</span>
-                                                )}
-                                                {job.total_records_found != null && (
-                                                    <span>{job.total_records_found.toLocaleString('fr-FR')} annonces</span>
-                                                )}
-                                                <span>{pct}%</span>
-                                            </div>
-                                        </div>
-                                        <div className="h-2 rounded-full bg-muted overflow-hidden">
-                                            <div
-                                                className={`h-full rounded-full transition-all duration-500 ${
-                                                    job.status === 'done'    ? 'bg-green-500' :
-                                                    job.status === 'failed'  ? 'bg-red-400'   :
-                                                    job.status === 'running' ? 'bg-blue-500'  : 'bg-muted-foreground/30'
-                                                }`}
-                                                style={{ width: `${pct}%` }}
-                                            />
-                                        </div>
-                                        {job.status === 'failed' && job.error_message && (
-                                            <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-                                                <XCircle className="h-3 w-3 shrink-0" />
-                                                {job.error_message}
-                                            </p>
-                                        )}
-                                        {job.completed_at && (
-                                            <p className="mt-0.5 text-xs text-muted-foreground">
-                                                Terminé le {new Date(job.completed_at).toLocaleString('fr-FR')}
-                                            </p>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </>
-                )}
-            </CardContent>
-        </Card>
-    );
+function pct(part: number, total: number): string {
+    if (total === 0) return '0%';
+    return `${Math.round(part / total * 100)}%`;
 }
 
+function formatDate(iso: string | null): string {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function formatValeur(val: number): string {
+    if (val === 0) return '–';
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)} M€`;
+    if (val >= 1_000) return `${(val / 1_000).toFixed(0)} K€`;
+    return `${val.toFixed(0)} €`;
+}
+
+const tooltipChartStyle = {
+    backgroundColor: 'hsl(var(--card))',
+    border: '1px solid hsl(var(--border))',
+    borderRadius: '6px',
+    fontSize: '12px',
+};
+
 // =============================================================================
-// Composant — Sélecteur d'année
+// Sous-composants UI
 // =============================================================================
 
-function YearSelector({
-    selected,
-    onChange,
-    availableYears,
-}: {
-    selected: number;
-    onChange: (year: number) => void;
-    availableYears: number[];
-}) {
+function YearSelector({ selected, onChange }: { selected: number; onChange: (y: number) => void }) {
     return (
         <div className="flex items-center gap-1 rounded-lg border bg-muted p-1">
-            {availableYears.map(y => (
+            {AVAILABLE_YEARS.map(y => (
                 <button
                     key={y}
                     onClick={() => onChange(y)}
@@ -290,230 +167,46 @@ function YearSelector({
     );
 }
 
-// =============================================================================
-// Composant — Couverture sources
-// =============================================================================
-
-function SourceCoverageCards({ stats, year }: { stats: CessionsStats; year: number }) {
+function EvolutionBadge({ value, prevYear }: { value: number | null; prevYear: number }) {
+    if (value === null) return null;
+    const up = value >= 0;
     return (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {/* BODACC */}
-            <Card>
-                <CardContent className="pt-5">
-                    <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                            <div className="rounded-full bg-green-100 p-2">
-                                <Wifi className="h-4 w-4 text-green-600" />
-                            </div>
-                            <div>
-                                <p className="font-semibold text-sm">BODACC</p>
-                                <p className="text-xs text-muted-foreground">API DILA (officielle)</p>
-                            </div>
-                        </div>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Connecté
-                        </span>
-                    </div>
-                    <p className="text-2xl font-bold tabular-nums">
-                        {stats.bodacc_total.toLocaleString('fr-FR')}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">annonces indexées en {year}</p>
-                    <div className="mt-3 flex flex-wrap gap-1">
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Cessions</span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Modifications</span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs">Radiations</span>
-                    </div>
-                </CardContent>
-            </Card>
+        <span className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-medium ${
+            up ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+        }`}>
+            {up ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />}
+            {Math.abs(value)}% vs {prevYear}
+        </span>
+    );
+}
 
-            {/* DataInfogreffe / RCS */}
-            <Card>
-                <CardContent className="pt-5">
-                    <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                            <div className="rounded-full bg-orange-100 p-2">
-                                <Server className="h-4 w-4 text-orange-600" />
-                            </div>
-                            <div>
-                                <p className="font-semibold text-sm">DataInfogreffe</p>
-                                <p className="text-xs text-muted-foreground">Import CSV manuel</p>
-                            </div>
-                        </div>
-                        {year === 2025 ? (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-xs font-medium text-orange-700">
-                                <AlertCircle className="h-3 w-3" />
-                                Manuel
-                            </span>
-                        ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs font-medium text-gray-500">
-                                N/A
-                            </span>
-                        )}
-                    </div>
-                    <p className="text-2xl font-bold tabular-nums">
-                        {stats.rcs_changes.toLocaleString('fr-FR')}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">changements RCS importés</p>
-                    {year === 2025 && (
-                        <div className="mt-3">
-                            <a
-                                href="/module-cessions/import"
-                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                            >
-                                Importer un nouveau fichier CSV
-                                <ArrowUpRight className="h-3 w-3" />
-                            </a>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* SIRENE / INSEE */}
-            <Card>
-                <CardContent className="pt-5">
-                    <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                            <div className="rounded-full bg-green-100 p-2">
-                                <ShieldCheck className="h-4 w-4 text-green-600" />
-                            </div>
-                            <div>
-                                <p className="font-semibold text-sm">SIRENE</p>
-                                <p className="text-xs text-muted-foreground">API INSEE</p>
-                            </div>
-                        </div>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Connecté
-                        </span>
-                    </div>
-                    <p className="text-2xl font-bold tabular-nums">
-                        {stats.enriched_sirene.toLocaleString('fr-FR')}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                        annonces enrichies ({stats.enriched_pct}%)
-                    </p>
-                    <div className="mt-3">
-                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                            <div
-                                className="h-full bg-green-500 rounded-full transition-all duration-700"
-                                style={{ width: `${stats.enriched_pct}%` }}
-                            />
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* INPI / RNE */}
-            <Card>
-                <CardContent className="pt-5">
-                    <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-2">
-                            <div className="rounded-full bg-purple-100 p-2">
-                                <Fingerprint className="h-4 w-4 text-purple-600" />
-                            </div>
-                            <div>
-                                <p className="font-semibold text-sm">INPI / RNE</p>
-                                <p className="text-xs text-muted-foreground">Registre National Entreprises</p>
-                            </div>
-                        </div>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Connecté
-                        </span>
-                    </div>
-                    <p className="text-2xl font-bold tabular-nums">
-                        {(stats.enriched_inpi ?? 0).toLocaleString('fr-FR')}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                        annonces enrichies ({stats.enriched_inpi_pct ?? 0}%)
-                    </p>
-                    <div className="mt-3">
-                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                            <div
-                                className="h-full bg-purple-500 rounded-full transition-all duration-700"
-                                style={{ width: `${stats.enriched_inpi_pct ?? 0}%` }}
-                            />
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+function FunnelBar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+    const w = max > 0 ? Math.max(2, Math.round(value / max * 100)) : 0;
+    return (
+        <div className="flex items-center gap-3">
+            <span className="w-52 shrink-0 text-sm text-muted-foreground text-right">{label}</span>
+            <div className="flex-1 h-6 rounded bg-muted overflow-hidden">
+                <div className={`h-full rounded transition-all duration-700 ${color}`} style={{ width: `${w}%` }} />
+            </div>
+            <span className="w-28 shrink-0 text-sm font-semibold tabular-nums">{fmt(value)}</span>
         </div>
     );
 }
 
-// =============================================================================
-// Composant — Graphique mensuel (BarChart groupé recharts)
-// =============================================================================
-
-function MonthlyBarChart({ data, year }: { data: MonthlyData[]; year: number }) {
-    const tooltipStyle = {
-        backgroundColor: 'hsl(var(--card))',
-        border: '1px solid hsl(var(--border))',
-        borderRadius: '6px',
-        fontSize: '12px',
-    };
-
+function ScoreBlock({ label, count, total, bgClass, textClass, borderClass, barClass }: {
+    label: string; count: number; total: number;
+    bgClass: string; textClass: string; borderClass: string; barClass: string;
+}) {
+    const p = total > 0 ? Math.round(count / total * 100) : 0;
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <TrendingDown className="h-5 w-5" />
-                    Répartition mensuelle {year}
-                </CardTitle>
-                <p className="text-sm text-muted-foreground">
-                    Annonces BODACC par type sur les 12 mois de {year}
-                </p>
-            </CardHeader>
-            <CardContent>
-                <ResponsiveContainer width="100%" height={320}>
-                    <BarChart
-                        data={data}
-                        margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
-                        barCategoryGap="25%"
-                        barGap={2}
-                    >
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis
-                            dataKey="month"
-                            style={{ fontSize: '12px' }}
-                            tickLine={false}
-                            axisLine={false}
-                        />
-                        <YAxis
-                            style={{ fontSize: '12px' }}
-                            tickLine={false}
-                            axisLine={false}
-                            allowDecimals={false}
-                        />
-                        <Tooltip
-                            contentStyle={tooltipStyle}
-                            formatter={(value: number, name: string) => {
-                                const labels: Record<string, string> = {
-                                    cessions_fonds: 'Cessions',
-                                    modifications:  'Modifications',
-                                    radiations:     'Radiations',
-                                };
-                                return [value.toLocaleString('fr-FR'), labels[name] ?? name];
-                            }}
-                        />
-                        <Legend
-                            formatter={(value) => {
-                                const labels: Record<string, string> = {
-                                    cessions_fonds: 'Cessions de fonds',
-                                    modifications:  'Modifications',
-                                    radiations:     'Radiations',
-                                };
-                                return labels[value] ?? value;
-                            }}
-                        />
-                        <Bar dataKey="cessions_fonds" name="cessions_fonds" fill="hsl(221 83% 53%)"  radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="modifications"  name="modifications"  fill="hsl(48 96% 53%)"   radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="radiations"     name="radiations"     fill="hsl(0 84% 60%)"    radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                </ResponsiveContainer>
-            </CardContent>
-        </Card>
+        <div className={`rounded-lg border p-4 ${bgClass} ${borderClass}`}>
+            <p className="text-xs text-muted-foreground mb-1">{label}</p>
+            <p className={`text-2xl font-bold tabular-nums ${textClass}`}>{fmt(count)}</p>
+            <p className="text-xs text-muted-foreground mb-2">{p}% des scorées</p>
+            <div className="h-1.5 rounded-full bg-white/60 overflow-hidden">
+                <div className={`h-full rounded-full ${barClass}`} style={{ width: `${p}%` }} />
+            </div>
+        </div>
     );
 }
 
@@ -521,265 +214,684 @@ function MonthlyBarChart({ data, year }: { data: MonthlyData[]; year: number }) 
 // Page principale
 // =============================================================================
 
-const AVAILABLE_YEARS = [2025, 2024];
-
 export default function ModuleCessionsDashboard() {
-    const [selectedYear,  setSelectedYear]  = useState<number>(2025);
-    const [scanJobs,      setScanJobs]      = useState<ScanJob[]>([]);
-    const [stats,         setStats]         = useState<CessionsStats | null>(null);
-    const [monthlyData,   setMonthlyData]   = useState<MonthlyData[]>([]);
-    const [loading,       setLoading]       = useState(true);
-    const [statsLoading,  setStatsLoading]  = useState(false);
-    const [isRefreshing,  setIsRefreshing]  = useState(false);
-    const [lastRefreshed, setLastRefreshed] = useState(new Date());
+    const [selectedYear,  setSelectedYear]  = useState(2025);
+    const [ensemble,      setEnsemble]      = useState<VueEnsembleData | null>(null);
+    const [synthese,      setSynthese]      = useState<SyntheseData | null>(null);
+    const [loadingInit,   setLoadingInit]   = useState(true);
+    const [loadingSynth,  setLoadingSynth]  = useState(false);
+    const [loadedAt]                        = useState(new Date());
 
-    // Chargement des scan-jobs (toutes années, indépendant de l'année sélectionnée)
-    const fetchJobs = useCallback(async (silent = false) => {
-        if (!silent) setIsRefreshing(true);
+    // Chargement de la synthèse (dépend de l'année)
+    const fetchSynthese = useCallback(async (year: number) => {
+        setLoadingSynth(true);
         try {
-            const res = await fetch('/api/module-cessions/scan-jobs');
-            if (res.ok) setScanJobs(await res.json());
-            setLastRefreshed(new Date());
+            const res = await fetch(`/api/module-cessions/synthese?year=${year}`);
+            if (res.ok) setSynthese(await res.json());
         } catch (err) {
-            console.error('Erreur chargement scan-jobs:', err);
+            console.error('Erreur synthèse:', err);
         } finally {
-            setIsRefreshing(false);
+            setLoadingSynth(false);
         }
     }, []);
 
-    // Chargement des stats + mensuel selon l'année
-    const fetchYearData = useCallback(async (year: number) => {
-        setStatsLoading(true);
-        try {
-            const [statsRes, monthlyRes] = await Promise.all([
-                fetch(`/api/module-cessions/stats?year=${year}`),
-                fetch(`/api/module-cessions/stats/monthly?year=${year}`),
-            ]);
-            if (statsRes.ok)   setStats(await statsRes.json());
-            if (monthlyRes.ok) setMonthlyData(await monthlyRes.json());
-        } catch (err) {
-            console.error('Erreur chargement stats cessions:', err);
-        } finally {
-            setStatsLoading(false);
-        }
-    }, []);
-
-    // Chargement initial : jobs + données année par défaut en parallèle
+    // Chargement initial : vue-ensemble (cross-module, fixe) + synthèse 2025
     useEffect(() => {
         Promise.all([
-            fetchJobs(),
-            fetchYearData(selectedYear),
-        ]).finally(() => setLoading(false));
+            fetch('/api/module-cessions/vue-ensemble').then(r => r.ok ? r.json() : null),
+            fetch('/api/module-cessions/synthese?year=2025').then(r => r.ok ? r.json() : null),
+        ]).then(([ens, synth]) => {
+            if (ens)   setEnsemble(ens);
+            if (synth) setSynthese(synth);
+        }).finally(() => setLoadingInit(false));
     }, []);
 
-    // Rechargement des stats quand l'année change
+    // Re-fetch synthèse quand l'année change (après init)
     useEffect(() => {
-        if (!loading) fetchYearData(selectedYear);
+        if (!loadingInit) fetchSynthese(selectedYear);
     }, [selectedYear]);
 
-    // Auto-refresh 30s si un job est running
-    useEffect(() => {
-        const hasRunning = scanJobs.some(j => j.status === 'running');
-        if (!hasRunning) return;
-        const timer = setInterval(() => fetchJobs(true), 30_000);
-        return () => clearInterval(timer);
-    }, [scanJobs, fetchJobs]);
-
-    if (loading) {
+    if (loadingInit) {
         return (
             <AppSidebarLayout>
                 <div className="flex h-96 items-center justify-center">
                     <div className="text-center">
                         <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
-                        <p className="text-muted-foreground">Chargement du module...</p>
+                        <p className="text-muted-foreground">Chargement du tableau de bord…</p>
                     </div>
                 </div>
             </AppSidebarLayout>
         );
     }
 
+    if (!ensemble) {
+        return (
+            <AppSidebarLayout>
+                <div className="flex h-96 items-center justify-center">
+                    <p className="text-muted-foreground">Impossible de charger les données.</p>
+                </div>
+            </AppSidebarLayout>
+        );
+    }
+
+    const mr            = ensemble.module_reprise;
+    const mc            = ensemble.module_cessions;
+    const signaux       = ensemble.signaux_recents;
+    const scan_status   = ensemble.scan_status;
+    const totalScored   = mr.excellent + mr.good + mr.medium + mr.low;
+    const funnelMax     = mc.cessions_total + mc.modifications + mc.radiations;
+    const goodPlusExc   = mr.good + mr.excellent;
+
     return (
         <AppSidebarLayout>
             <div className="space-y-6">
-                {/* En-tête + sélecteur d'année */}
+
+                {/* ── En-tête ── */}
                 <div className="flex items-start justify-between flex-wrap gap-4">
                     <div>
-                        <h1 className="text-3xl font-bold mb-1">Détection Cessions</h1>
+                        <h1 className="text-3xl font-bold mb-1">Vue d'ensemble</h1>
                         <p className="text-muted-foreground">
-                            Scan BODACC A (cessions de fonds) et BODACC B (modifications, radiations) — import RCS DataInfogreffe
+                            Module Reprise M&A · Marché Cessions {selectedYear} · État de la plateforme
                         </p>
                     </div>
-                    <YearSelector
-                        selected={selectedYear}
-                        onChange={setSelectedYear}
-                        availableYears={AVAILABLE_YEARS}
-                    />
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <div className="flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+                            <Clock className="h-3 w-3" />
+                            {loadedAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        <YearSelector selected={selectedYear} onChange={setSelectedYear} />
+                    </div>
                 </div>
 
-                {/* Composant 1 — Progression scan */}
-                <ScanProgressCard
-                    jobs={scanJobs}
-                    year={selectedYear}
-                    isRefreshing={isRefreshing}
-                    onRefresh={() => fetchJobs()}
-                    lastRefreshed={lastRefreshed}
-                />
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 1 — KPIs du marché {selectedYear} (avec évolution)
+                ══════════════════════════════════════════════════════════════ */}
+                <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Marché {selectedYear}
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
-                {/* Indicateur de chargement des stats par année */}
-                {statsLoading && (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-primary" />
-                        Chargement des données {selectedYear}...
-                    </div>
-                )}
-
-                {/* Composant 2 — Couverture sources */}
-                {stats && !statsLoading && (
-                    <SourceCoverageCards stats={stats} year={selectedYear} />
-                )}
-
-                {/* Composant 3 — KPIs */}
-                {stats && !statsLoading && (
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                        <StatsCard
-                            title={`Total détectées ${selectedYear}`}
-                            value={stats.total_detected.toLocaleString('fr-FR')}
-                            icon={Database}
-                            variant="default"
-                        />
-                        <StatsCard
-                            title="Cessions de fonds"
-                            value={stats.cessions_fonds.toLocaleString('fr-FR')}
-                            icon={TrendingDown}
-                            variant="info"
-                        />
-                        <StatsCard
-                            title="Modifications dirigeants"
-                            value={stats.modifications.toLocaleString('fr-FR')}
-                            icon={Users}
-                            variant="warning"
-                        />
-                        <StatsCard
-                            title="Radiations"
-                            value={stats.radiations.toLocaleString('fr-FR')}
-                            icon={XCircle}
-                            variant="destructive"
-                        />
-
-                        {/* Distinction judiciaires / amiables — après `php artisan cessions:classify` */}
-                        <div className="md:col-span-2 lg:col-span-4">
-                            <div className="flex items-center gap-2 mb-3">
-                                <h3 className="text-sm font-semibold">Qualification des cessions de fonds</h3>
-                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                                    Basée sur les mots-clés du texte BODACC
-                                </span>
+                        {/* Cessions détectées */}
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-blue-500/10 p-2.5">
+                                    <TrendingUp className="h-5 w-5 text-blue-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Cessions détectées</p>
                             </div>
-                            <div className="grid gap-4 md:grid-cols-2">
-                                <Card>
-                                    <CardContent className="pt-5">
-                                        <div className="flex items-start gap-3">
-                                            <div className="rounded-full bg-red-100 p-2 shrink-0">
-                                                <Gavel className="h-4 w-4 text-red-600" />
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="font-semibold text-sm">Cessions judiciaires</p>
-                                                <p className="text-2xl font-bold tabular-nums mt-1">
-                                                    {(stats.cessions_judiciaires ?? 0).toLocaleString('fr-FR')}
-                                                </p>
-                                                <p className="text-xs text-muted-foreground mt-0.5">
-                                                    Plans de cession après procédure collective
-                                                </p>
-                                                <p className="text-xs text-muted-foreground mt-1 italic">
-                                                    Mots-clés : plan de cession, liquidateur, administrateur judiciaire…
-                                                </p>
-                                            </div>
-                                            {stats.cessions_fonds > 0 && (
-                                                <span className="text-lg font-bold tabular-nums text-red-600 shrink-0">
-                                                    {Math.round((stats.cessions_judiciaires ?? 0) / stats.cessions_fonds * 100)}%
-                                                </span>
-                                            )}
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                                <Card>
-                                    <CardContent className="pt-5">
-                                        <div className="flex items-start gap-3">
-                                            <div className="rounded-full bg-green-100 p-2 shrink-0">
-                                                <Handshake className="h-4 w-4 text-green-600" />
-                                            </div>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="font-semibold text-sm">Cessions amiables</p>
-                                                <p className="text-2xl font-bold tabular-nums mt-1">
-                                                    {(stats.cessions_amiables ?? 0).toLocaleString('fr-FR')}
-                                                </p>
-                                                <p className="text-xs text-muted-foreground mt-0.5">
-                                                    Transactions entre parties sans intervention judiciaire
-                                                </p>
-                                                <p className="text-xs text-muted-foreground mt-1 italic">
-                                                    Aucun mot-clé judiciaire détecté dans l'annonce
-                                                </p>
-                                            </div>
-                                            {stats.cessions_fonds > 0 && (
-                                                <span className="text-lg font-bold tabular-nums text-green-600 shrink-0">
-                                                    {Math.round((stats.cessions_amiables ?? 0) / stats.cessions_fonds * 100)}%
-                                                </span>
-                                            )}
-                                        </div>
-                                    </CardContent>
-                                </Card>
-                            </div>
-                            {(stats.cessions_judiciaires === 0 && stats.cessions_amiables === 0) && (
-                                <p className="mt-2 text-xs text-muted-foreground">
-                                    Lancez <code className="rounded bg-muted px-1 py-0.5 font-mono">php artisan cessions:classify</code> pour qualifier les cessions.
-                                </p>
+                            <p className="text-3xl font-bold text-blue-600 tabular-nums">
+                                {synthese ? fmt(synthese.cessions_total) : '—'}
+                            </p>
+                            {synthese?.evolution_cessions !== undefined && (
+                                <div className="mt-2 flex items-center gap-2">
+                                    <EvolutionBadge value={synthese.evolution_cessions} prevYear={selectedYear - 1} />
+                                    <span className="text-xs text-muted-foreground">
+                                        vs {synthese ? fmt(synthese.cessions_prev_year) : '—'} en {selectedYear - 1}
+                                    </span>
+                                </div>
                             )}
                         </div>
-                        <StatsCard
-                            title="Changements RCS"
-                            value={stats.rcs_changes.toLocaleString('fr-FR')}
-                            icon={Server}
-                            variant="default"
-                        />
-                        <StatsCard
-                            title="Enrichis SIRENE"
-                            value={stats.enriched_sirene.toLocaleString('fr-FR')}
-                            icon={ShieldCheck}
-                            variant="success"
-                        />
-                        <StatsCard
-                            title="Taux enrichissement"
-                            value={`${stats.enriched_pct}%`}
-                            icon={CheckCircle2}
-                            variant="success"
-                        />
-                        <StatsCard
-                            title="Non enrichis"
-                            value={(stats.bodacc_total - stats.enriched_sirene).toLocaleString('fr-FR')}
-                            icon={AlertCircle}
-                            variant="warning"
-                        />
-                        <StatsCard
-                            title="Enrichis INPI"
-                            value={(stats.enriched_inpi ?? 0).toLocaleString('fr-FR')}
-                            icon={Fingerprint}
-                            variant="info"
-                        />
-                        <StatsCard
-                            title="Couverture INPI"
-                            value={`${stats.enriched_inpi_pct ?? 0}%`}
-                            icon={CheckCircle2}
-                            variant="info"
-                        />
+
+                        {/* Procédures collectives */}
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-orange-500/10 p-2.5">
+                                    <Building2 className="h-5 w-5 text-orange-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Procédures collectives</p>
+                            </div>
+                            <p className="text-3xl font-bold text-orange-600 tabular-nums">
+                                {synthese ? fmt(synthese.procedures_total) : '—'}
+                            </p>
+                            {synthese?.evolution_procedures !== undefined && (
+                                <div className="mt-2 flex items-center gap-2">
+                                    <EvolutionBadge value={synthese.evolution_procedures} prevYear={selectedYear - 1} />
+                                    <span className="text-xs text-muted-foreground">
+                                        vs {synthese ? fmt(synthese.procedures_prev_year) : '—'} en {selectedYear - 1}
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Reprises judiciaires (intersection) */}
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-purple-500/10 p-2.5">
+                                    <GitMerge className="h-5 w-5 text-purple-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Reprises judiciaires</p>
+                            </div>
+                            <p className="text-3xl font-bold text-purple-600 tabular-nums">
+                                {synthese ? fmt(synthese.intersection_count) : '—'}
+                            </p>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                                entreprises en cession <strong>ET</strong> en procédure collective
+                            </p>
+                        </div>
+
+                        {/* Valeur de marché estimée */}
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-emerald-500/10 p-2.5">
+                                    <BarChart2 className="h-5 w-5 text-emerald-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Valeur marché estimée</p>
+                            </div>
+                            <p className="text-3xl font-bold text-emerald-600 tabular-nums">
+                                {synthese ? formatValeur(synthese.valeur_marche_median) : '—'}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {synthese ? `${formatValeur(synthese.valeur_marche_min)} – ${formatValeur(synthese.valeur_marche_max)}` : ''}
+                            </p>
+                            {synthese && (
+                                <TooltipProvider>
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <span className="mt-2 inline-flex cursor-help items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
+                                                <AlertCircle className="h-3 w-3" />
+                                                Estimation — {synthese.taux_couverture}% couv.
+                                            </span>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="bottom" className="max-w-xs text-xs">
+                                            Basé sur {synthese.nb_valorisees} entreprises valorisées sur {synthese.intersection_count} détectées.
+                                        </TooltipContent>
+                                    </Tooltip>
+                                </TooltipProvider>
+                            )}
+                        </div>
                     </div>
+                </div>
+
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 2 — Les deux modules côte à côte
+                ══════════════════════════════════════════════════════════════ */}
+                <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Modules
+                    </h2>
+                    <div className="grid gap-4 md:grid-cols-2">
+
+                        {/* Module Reprise */}
+                        <Card className="border-blue-200">
+                            <CardHeader className="pb-3 border-b border-blue-100 bg-blue-50 rounded-t-lg">
+                                <CardTitle className="flex items-center gap-2 text-blue-800 text-base">
+                                    <TrendingUp className="h-4 w-4" />
+                                    Module Reprise M&A
+                                    <span className="ml-auto text-xs font-normal text-blue-600">Données actuelles</span>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="pt-4 space-y-2.5 text-sm">
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Entreprises en base</span>
+                                    <span className="font-semibold tabular-nums">{fmt(mr.total_companies)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Cibles M&A (is_target)</span>
+                                    <span className="font-semibold tabular-nums">{fmt(mr.is_target)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Scorées</span>
+                                    <span className="font-semibold tabular-nums">
+                                        {fmt(mr.scored)}
+                                        <span className="text-muted-foreground font-normal ml-1">({pct(mr.scored, mr.is_target)})</span>
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Score moyen</span>
+                                    <span className="font-semibold">{mr.score_moyen}/100</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Excellentes (≥ 75)</span>
+                                    <span className="font-semibold text-green-600 tabular-nums">{fmt(mr.excellent)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Valorisées</span>
+                                    <span className="font-semibold tabular-nums">{fmt(mr.valorisees)}</span>
+                                </div>
+                                <div className="pt-1 border-t">
+                                    <a href="/entreprises" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                        Voir les opportunités <TrendingUp className="h-3 w-3" />
+                                    </a>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* Module Cessions */}
+                        <Card className="border-orange-200">
+                            <CardHeader className="pb-3 border-b border-orange-100 bg-orange-50 rounded-t-lg">
+                                <CardTitle className="flex items-center gap-2 text-orange-800 text-base">
+                                    <TrendingDown className="h-4 w-4" />
+                                    Module Cessions
+                                    <span className="ml-auto text-xs font-normal text-orange-600">{selectedYear}</span>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="pt-4 space-y-2.5 text-sm">
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Annonces BODACC scannées</span>
+                                    <span className="font-semibold tabular-nums">{fmt(funnelMax)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Cessions de fonds</span>
+                                    <span className="font-semibold tabular-nums">{fmt(mc.cessions_total)}</span>
+                                </div>
+                                <div className="pl-3 space-y-1 text-xs text-muted-foreground border-l-2 border-orange-100">
+                                    <div className="flex justify-between">
+                                        <span>dont judiciaires</span>
+                                        <span className="font-medium text-red-600">{fmt(mc.cessions_judiciaires)}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span>dont amiables</span>
+                                        <span className="font-medium text-green-600">{fmt(mc.cessions_amiables)}</span>
+                                    </div>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Modifications dirigeants</span>
+                                    <span className="font-semibold tabular-nums">{fmt(mc.modifications)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">Radiations / Dissolutions</span>
+                                    <span className="font-semibold tabular-nums">{fmt(mc.radiations)}</span>
+                                </div>
+                                <div className="pt-1 border-t">
+                                    <a href="/module-cessions/entreprises" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                                        Voir le tableau <TrendingDown className="h-3 w-3" />
+                                    </a>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </div>
+
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 3 — Entonnoir de qualification
+                ══════════════════════════════════════════════════════════════ */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <Handshake className="h-5 w-5" />
+                            Entonnoir de qualification
+                        </CardTitle>
+                        <p className="text-sm text-muted-foreground">
+                            De la détection BODACC jusqu'aux opportunités M&A exploitables
+                        </p>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                        <FunnelBar label="Annonces BODACC scannées"  value={funnelMax}           max={funnelMax} color="bg-slate-400" />
+                        <FunnelBar label="Entreprises identifiées"   value={mr.total_companies}  max={funnelMax} color="bg-blue-400" />
+                        <FunnelBar label="Cibles M&A (is_target)"   value={mr.is_target}         max={funnelMax} color="bg-blue-500" />
+                        <FunnelBar label="Scorées"                   value={mr.scored}            max={funnelMax} color="bg-indigo-500" />
+                        <FunnelBar label="Opportunités (≥ 60)"       value={goodPlusExc}          max={funnelMax} color="bg-teal-500" />
+                        <FunnelBar label="Excellentes (≥ 75)"        value={mr.excellent}         max={funnelMax} color="bg-green-500" />
+                    </CardContent>
+                </Card>
+
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 4 — Distribution scores + Valeur marché détaillée
+                ══════════════════════════════════════════════════════════════ */}
+                <div className="grid gap-4 lg:grid-cols-2">
+
+                    {/* Distribution des scores */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <Database className="h-5 w-5" />
+                                Distribution des scores M&A
+                            </CardTitle>
+                            <p className="text-sm text-muted-foreground">
+                                {fmt(totalScored)} scorées sur {fmt(mr.is_target)} cibles
+                            </p>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="grid grid-cols-2 gap-3">
+                                <ScoreBlock label="Excellent (≥ 75)" count={mr.excellent} total={totalScored}
+                                    bgClass="bg-green-50" textClass="text-green-700" borderClass="border-green-200" barClass="bg-green-500" />
+                                <ScoreBlock label="Good (60 – 74)" count={mr.good} total={totalScored}
+                                    bgClass="bg-blue-50" textClass="text-blue-700" borderClass="border-blue-200" barClass="bg-blue-500" />
+                                <ScoreBlock label="Medium (40 – 59)" count={mr.medium} total={totalScored}
+                                    bgClass="bg-yellow-50" textClass="text-yellow-700" borderClass="border-yellow-200" barClass="bg-yellow-500" />
+                                <ScoreBlock label="Low (< 40)" count={mr.low} total={totalScored}
+                                    bgClass="bg-red-50" textClass="text-red-700" borderClass="border-red-200" barClass="bg-red-400" />
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Valeur estimée du marché — fourchette détaillée */}
+                    <Card className="border-emerald-200">
+                        <CardHeader>
+                            <div className="flex items-start justify-between gap-3">
+                                <div>
+                                    <CardTitle className="flex items-center gap-2 text-base">
+                                        <BarChart2 className="h-5 w-5 text-emerald-600" />
+                                        Valeur estimée du marché
+                                    </CardTitle>
+                                    <p className="text-sm text-muted-foreground mt-1">
+                                        Somme des valorisations médianes des reprises judiciaires
+                                    </p>
+                                </div>
+                                {synthese && (
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <span className="inline-flex cursor-help items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700 shrink-0">
+                                                    <AlertCircle className="h-3 w-3" />
+                                                    {synthese.taux_couverture}% couverture
+                                                </span>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="bottom" className="max-w-xs text-xs">
+                                                {synthese.disclaimer}
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                )}
+                            </div>
+                        </CardHeader>
+                        <CardContent>
+                            {synthese && synthese.valeur_marche_median > 0 ? (
+                                <div className="grid grid-cols-3 gap-3">
+                                    <div className="rounded-lg border bg-muted/30 p-3 text-center">
+                                        <p className="text-xs text-muted-foreground mb-1">Basse</p>
+                                        <p className="text-xl font-bold text-emerald-500 tabular-nums">
+                                            {formatValeur(synthese.valeur_marche_min)}
+                                        </p>
+                                    </div>
+                                    <div className="rounded-lg border-2 border-emerald-400 bg-emerald-50 p-3 text-center">
+                                        <p className="text-xs font-medium text-emerald-700 mb-1">Médiane</p>
+                                        <p className="text-2xl font-bold text-emerald-600 tabular-nums">
+                                            {formatValeur(synthese.valeur_marche_median)}
+                                        </p>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/30 p-3 text-center">
+                                        <p className="text-xs text-muted-foreground mb-1">Haute</p>
+                                        <p className="text-xl font-bold text-emerald-500 tabular-nums">
+                                            {formatValeur(synthese.valeur_marche_max)}
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                                    {loadingSynth ? 'Chargement…' : 'Aucune valorisation disponible'}
+                                </div>
+                            )}
+
+                            {/* Top 5 secteurs par valeur */}
+                            {synthese && (synthese.valeur_par_secteur ?? []).length > 0 && (
+                                <div className="mt-4">
+                                    <p className="text-xs font-semibold text-muted-foreground mb-2">Top 5 secteurs par valeur médiane</p>
+                                    <ResponsiveContainer width="100%" height={180}>
+                                        <BarChart data={synthese.valeur_par_secteur} layout="vertical"
+                                            margin={{ top: 0, right: 50, left: 130, bottom: 0 }}>
+                                            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                            <XAxis type="number" style={{ fontSize: '10px' }} tickLine={false} axisLine={false}
+                                                tickFormatter={(v: number) => formatValeur(v)} />
+                                            <YAxis type="category" dataKey="famille" width={125} style={{ fontSize: '10px' }}
+                                                tickLine={false} axisLine={false} />
+                                            <RechartsTooltip contentStyle={tooltipChartStyle}
+                                                formatter={(v: number, _: string, e) => [
+                                                    `${formatValeur(v)} (${e.payload.nb_entreprises} ent.)`, 'Valeur médiane'
+                                                ]} />
+                                            <Bar dataKey="valeur_median" radius={[0, 4, 4, 0]}>
+                                                {synthese.valeur_par_secteur.map((_, i) => (
+                                                    <Cell key={i} fill={SECTEUR_COLORS[i % SECTEUR_COLORS.length]} />
+                                                ))}
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 5 — Aperçu sectoriel (résumé + lien)
+                ══════════════════════════════════════════════════════════════ */}
+                {synthese && (synthese.top_secteurs ?? []).length > 0 && (
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                                <CardTitle className="flex items-center gap-2">
+                                    <BarChart2 className="h-5 w-5" />
+                                    Aperçu sectoriel — {selectedYear}
+                                </CardTitle>
+                                <a
+                                    href="/module-cessions/analyse-sectorielle"
+                                    className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+                                >
+                                    Analyse complète
+                                    <ExternalLink className="h-3 w-3" />
+                                </a>
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                                Top secteurs par volume de cessions — détail et carte disponibles dans l'Analyse Sectorielle
+                            </p>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="space-y-2">
+                                {synthese.top_secteurs.slice(0, 5).map((s, i) => (
+                                    <div key={s.famille} className="flex items-center gap-3">
+                                        <span className="w-5 shrink-0 text-center text-xs font-bold text-muted-foreground">
+                                            #{i + 1}
+                                        </span>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center justify-between mb-0.5">
+                                                <span className="text-sm truncate">{s.famille}</span>
+                                                <span className="ml-2 shrink-0 text-sm font-semibold tabular-nums">{fmt(s.count)}</span>
+                                            </div>
+                                            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                                                <div
+                                                    className="h-full rounded-full transition-all duration-700"
+                                                    style={{
+                                                        width: `${s.pct}%`,
+                                                        backgroundColor: SECTEUR_COLORS[i % SECTEUR_COLORS.length],
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                        <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                                            {s.pct}%
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                            {synthese.top_secteurs.length > 5 && (
+                                <p className="mt-3 text-xs text-muted-foreground text-center">
+                                    +{synthese.top_secteurs.length - 5} autres secteurs —{' '}
+                                    <a href="/module-cessions/analyse-sectorielle" className="underline underline-offset-2 hover:text-foreground">
+                                        voir le détail complet avec carte
+                                    </a>
+                                </p>
+                            )}
+                        </CardContent>
+                    </Card>
                 )}
 
-                {/* Composant 4 — Graphique mensuel */}
-                {!statsLoading && (
-                    <MonthlyBarChart data={monthlyData} year={selectedYear} />
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 7 — Signaux récents + État de la donnée
+                ══════════════════════════════════════════════════════════════ */}
+                <div className="grid gap-4 md:grid-cols-2">
+
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <Zap className="h-5 w-5 text-yellow-500" />
+                                Signaux récents (7 derniers jours)
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <div className="flex items-center gap-3 rounded-lg bg-green-50 border border-green-100 px-3 py-2.5">
+                                <TrendingUp className="h-5 w-5 text-green-600 shrink-0" />
+                                <div>
+                                    <p className="text-2xl font-bold text-green-700 tabular-nums">
+                                        +{fmt(signaux.nouvelles_opportunites_7j)}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">nouvelles opportunités M&A</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-3 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5">
+                                <FileSearch className="h-5 w-5 text-blue-600 shrink-0" />
+                                <div>
+                                    <p className="text-2xl font-bold text-blue-700 tabular-nums">
+                                        +{fmt(signaux.nouvelles_cessions_7j)}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">nouvelles cessions détectées</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
+                                <Clock className="h-3 w-3 shrink-0" />
+                                Dernière publication BODACC : {formatDate(signaux.derniere_maj_bodacc)}
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <Database className="h-5 w-5" />
+                                État de la donnée
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3 text-sm">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-muted-foreground">
+                                    <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                    Dernier scan BODACC
+                                </div>
+                                <span className="font-medium">{formatDate(signaux.derniere_maj_bodacc)}</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-muted-foreground">
+                                    <CreditCard className="h-4 w-4 text-blue-500" />
+                                    Budget Pappers
+                                    <TooltipProvider>
+                                        <Tooltip>
+                                            <TooltipTrigger><Info className="h-3 w-3 cursor-help" /></TooltipTrigger>
+                                            <TooltipContent className="text-xs">Mis à jour manuellement</TooltipContent>
+                                        </Tooltip>
+                                    </TooltipProvider>
+                                </div>
+                                <span className="font-medium text-blue-600">~552€</span>
+                            </div>
+                            {[
+                                { label: 'Couverture SIRENE', value: 100, color: 'bg-green-500', text: 'text-green-600' },
+                                { label: 'Couverture INPI', value: 3.1, color: 'bg-purple-500', text: 'text-purple-600' },
+                                { label: 'Valorisations', value: mr.scored > 0 ? Math.round(mr.valorisees / mr.scored * 100) : 0, color: 'bg-indigo-500', text: 'text-indigo-600' },
+                            ].map(({ label, value, color, text }) => (
+                                <div key={label}>
+                                    <div className="flex justify-between mb-1">
+                                        <span className="text-muted-foreground">{label}</span>
+                                        <span className={`font-medium ${text}`}>{value}%</span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                                        <div className={`h-full rounded-full ${color}`} style={{ width: `${value}%` }} />
+                                    </div>
+                                </div>
+                            ))}
+                        </CardContent>
+                    </Card>
+                </div>
+
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 8 — Scan monitoring compact
+                ══════════════════════════════════════════════════════════════ */}
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <FileSearch className="h-5 w-5" />
+                            État des scans BODACC 2025
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {scan_status.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">Aucun scan enregistré pour 2025.</p>
+                        ) : (
+                            <div className="divide-y">
+                                {scan_status.map((job, i) => (
+                                    <div key={i} className="flex items-center gap-3 py-2.5 flex-wrap">
+                                        {job.status === 'done'
+                                            ? <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
+                                            : job.status === 'failed'
+                                                ? <XCircle className="h-4 w-4 text-red-500 shrink-0" />
+                                                : <Clock className="h-4 w-4 text-gray-400 shrink-0" />}
+                                        <span className="flex-1 text-sm text-muted-foreground">
+                                            {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
+                                        </span>
+                                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${
+                                            job.status === 'done'    ? 'bg-green-50 text-green-700 border-green-200' :
+                                            job.status === 'failed'  ? 'bg-red-50 text-red-700 border-red-200' :
+                                            job.status === 'running' ? 'bg-blue-50 text-blue-700 border-blue-200 animate-pulse' :
+                                            'bg-gray-50 text-gray-500 border-gray-200'
+                                        }`}>
+                                            {job.status === 'done' ? 'Terminé' : job.status === 'failed' ? 'Échoué' : job.status === 'running' ? 'En cours' : 'En attente'}
+                                        </span>
+                                        {job.total_records_found != null && (
+                                            <span className="text-xs text-muted-foreground tabular-nums">
+                                                {fmt(job.total_records_found)} ann.
+                                            </span>
+                                        )}
+                                        {job.completed_at && (
+                                            <span className="text-xs text-muted-foreground">{formatDate(job.completed_at)}</span>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {/* ══════════════════════════════════════════════════════════════
+                    SECTION 9 — Méthodologie (accordéon discret)
+                ══════════════════════════════════════════════════════════════ */}
+                {synthese && (
+                    <details className="group">
+                        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border bg-blue-50/50 px-4 py-3 text-sm font-medium text-blue-800 hover:bg-blue-50 transition-colors">
+                            <Info className="h-4 w-4 shrink-0" />
+                            Comment ces chiffres sont calculés
+                            <span className="ml-auto text-xs text-blue-600 group-open:hidden">Afficher</span>
+                            <span className="ml-auto text-xs text-blue-600 hidden group-open:inline">Masquer</span>
+                        </summary>
+                        <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50/30 p-5">
+                            <div className="grid gap-4 md:grid-cols-2 text-sm">
+                                {[
+                                    {
+                                        badge: 'Mesuré', badgeClass: 'bg-green-100 text-green-700',
+                                        title: 'Cessions BODACC',
+                                        text: `Les ${fmt(synthese.cessions_total)} cessions sont issues des annonces officielles BODACC A, filtrées sur type_annonce = cession_fonds, hors rectificatifs et annulations.`,
+                                    },
+                                    {
+                                        badge: 'Mesuré', badgeClass: 'bg-green-100 text-green-700',
+                                        title: 'Procédures collectives',
+                                        text: `Les ${fmt(synthese.procedures_total)} procédures proviennent du scan BODACC (liquidations, redressements, sauvegardes) qualifiées par le moteur de détection (is_target = true).`,
+                                    },
+                                    {
+                                        badge: 'Estimé', badgeClass: 'bg-orange-100 text-orange-700',
+                                        title: 'Reprises judiciaires',
+                                        text: `L'intersection (${fmt(synthese.intersection_count)} entreprises) est calculée en croisant les SIREN des cessions BODACC avec ceux des entreprises en procédure collective.`,
+                                    },
+                                    {
+                                        badge: 'Estimé', badgeClass: 'bg-orange-100 text-orange-700',
+                                        title: 'Valeur de marché',
+                                        text: `La valeur est la somme des valorisations médianes des ${synthese.nb_valorisees} entreprises de l'intersection disposant d'une valorisation calculée (multiples effectifs / CA / patrimonial).`,
+                                    },
+                                ].map(({ badge, badgeClass, title, text }) => (
+                                    <div key={title} className="rounded-lg border border-blue-200 bg-white p-4">
+                                        <div className="mb-2 flex items-center gap-2">
+                                            <span className={`rounded-full px-2 py-0.5 text-xs ${badgeClass}`}>{badge}</span>
+                                            <span className="font-semibold text-sm">{title}</span>
+                                        </div>
+                                        <p className="text-xs leading-relaxed text-muted-foreground">{text}</p>
+                                    </div>
+                                ))}
+                            </div>
+                            <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
+                                <AlertCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" />
+                                Les secteurs sont dérivés du code NAF BODACC. La carte représente le volume par département de siège social.
+                                Sources : BODACC (DILA), SIRENE (INSEE), modèle de valorisation Cimeo.
+                            </p>
+                        </div>
+                    </details>
                 )}
 
-                {/* Sources & Méthodologie */}
-                <SourcesMethodologie />
             </div>
         </AppSidebarLayout>
     );

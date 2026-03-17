@@ -22,13 +22,12 @@ class DilaConnector extends Connector
 {
     use AcceptsJson;
 
-    protected const BASE_URL          = 'https://api.piste.gouv.fr/dila/legifrance/lf-engine-app';
     protected const TOKEN_CACHE_KEY   = 'dila_oauth_token';
     protected const TOKEN_TTL_SECONDS = 3300; // 55 min (tokens PISTE valides 1h, 5 min de marge)
 
     public function resolveBaseUrl(): string
     {
-        return self::BASE_URL;
+        return config('services.dila.base_url', 'https://api.piste.gouv.fr/dila/legifrance/lf-engine-app');
     }
 
     protected function defaultHeaders(): array

@@ -66,23 +66,25 @@ docker compose -f docker-compose.prod.yml --env-file .env build --no-cache
 log_info "Image buildée avec succès"
 echo ""
 
-# 3. Démarrer les services
+# 3. Démarrer les services (--force-recreate garantit que scheduler utilise la nouvelle image)
 echo "Démarrage des services..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate
 log_info "Services démarrés"
 echo ""
 
-# 3b. Synchroniser les assets frontend (public/build) depuis la nouvelle image vers le volume
+# 3b. Synchroniser TOUT le dossier public/ depuis la nouvelle image vers le volume
 # Le named volume Docker "app_public" persiste entre les déploiements et masque les nouveaux fichiers.
-# On crée un conteneur temporaire SANS montage de volume pour accéder aux fichiers de l'image,
-# puis on les copie dans le conteneur principal (qui lui a le volume monté).
-echo "Synchronisation des assets frontend vers le volume..."
+# On copie l'intégralité de public/ (favicon, logo, build/, etc.) — pas seulement public/build/.
+echo "Synchronisation des assets publics vers le volume..."
+rm -rf /tmp/new_public  # Nettoyage défensif si un deploy précédent a planté
 TEMP_CONTAINER=$(docker create laravel-inertia-app-prod true)
-docker cp "${TEMP_CONTAINER}:/var/www/public/build" /tmp/new_public_build
+docker cp "${TEMP_CONTAINER}:/var/www/public" /tmp/new_public
 docker rm "${TEMP_CONTAINER}" > /dev/null
-docker cp /tmp/new_public_build/. laravel-inertia-app-prod:/var/www/public/build/
-rm -rf /tmp/new_public_build
-log_info "Assets frontend synchronisés"
+# Remplacer tout le contenu du volume par les fichiers de la nouvelle image
+docker exec laravel-inertia-app-prod bash -c "rm -rf /var/www/public/* /var/www/public/.[!.]*" 2>/dev/null || true
+docker cp /tmp/new_public/. laravel-inertia-app-prod:/var/www/public/
+rm -rf /tmp/new_public
+log_info "Assets publics synchronisés (favicon, logo, build/...)"
 echo ""
 
 # 4. Attendre que la base de données soit prête
@@ -115,6 +117,7 @@ echo ""
 
 # 7. Optimisation production
 echo "Optimisation (cache config/routes/views)..."
+docker exec laravel-inertia-app-prod php artisan optimize:clear
 docker exec laravel-inertia-app-prod php artisan config:cache
 docker exec laravel-inertia-app-prod php artisan route:cache
 docker exec laravel-inertia-app-prod php artisan view:cache

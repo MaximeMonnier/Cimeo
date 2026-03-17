@@ -85,18 +85,23 @@ class CompanyRepository
             $company->restore();
         }
 
-        // 2. Sauvegarde des annonces BODACC avec qualification
+        // 2. Sauvegarde des annonces BODACC — uniquement les procédures collectives
         foreach ($dto->annonces as $annonce) {
-            // Génération d'un external_id unique basé sur les données de l'annonce
-            $externalId = md5($annonce->type . $annonce->date . $annonce->content);
-
-            // Qualifier l'annonce
+            // Qualifier l'annonce avant de décider de la stocker
             $announcementQualification = $this->qualifier->qualifyAnnouncement(
                 $annonce->type,
                 $annonce->content,
                 $annonce->typeLib,
                 $annonce->familleLib
             );
+
+            // Ignorer les annonces non pertinentes (modifications, immatriculations, ventes…)
+            if (!$announcementQualification['is_collective_procedure']) {
+                continue;
+            }
+
+            // Génération d'un external_id unique basé sur les données de l'annonce
+            $externalId = md5($annonce->type . $annonce->date . $annonce->content);
 
             $company->bodaccAnnouncements()->updateOrCreate(
                 ['external_id' => $externalId],
@@ -116,6 +121,6 @@ class CompanyRepository
         $qualification = $this->qualifier->qualifyFromBodacc($dto->bodaccData);
         $this->qualifier->updateCompanyStatus($company, $qualification);
 
-        return $company->fresh(['bodaccAnnouncements']);
+        return $company->fresh(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
     }
 }
