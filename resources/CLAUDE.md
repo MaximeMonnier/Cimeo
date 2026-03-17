@@ -47,6 +47,7 @@ resources/
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
+        ├── Admin.tsx                        # Page /admin — vue dev (services, scans, DB, crons)
         └── ModuleCessions/              # 5 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
 ```
 
@@ -89,6 +90,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
 | Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
+| Administration | `Admin.tsx` | _(aucune — fetch client-side `/api/admin/status`)_ | Vue dev : état services, scans, DB, crons — accessible via bouton Settings |
 
 ### Module Cessions (`pages/ModuleCessions/`)
 
@@ -199,7 +201,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `OfficersListCard` | Tableau des dirigeants (Pappers) |
 | `FinancialDataCard` | CA, résultat, EBITDA, ratios (Pappers) |
 | `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
-| `ProcedureTimelineCard` | Timeline événements procédure (BOAMP) |
+| `ProcedureTimelineCard` | Timeline événements procédure (source: BODACC local via ProcedureTimelineService) |
 | `AnnouncementsList` | Annonces BODACC chronologiques |
 
 ### Module Cessions (`components/module-cessions/`)

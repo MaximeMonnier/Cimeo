@@ -3,7 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Company;
-use App\Services\BoampService;
+use App\Services\ProcedureTimelineService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -29,7 +29,7 @@ class EnrichFromBoampCommand extends Command
     /**
      * Execute the console command.
      */
-    public function handle(BoampService $service): int
+    public function handle(ProcedureTimelineService $service): int
     {
         $this->info('📅 Démarrage de l\'extraction de la timeline des procédures');
 

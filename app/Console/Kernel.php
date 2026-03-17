@@ -147,9 +147,10 @@ class Kernel extends ConsoleKernel
             });
 
         // ========================
-        // ENRICHISSEMENT BOAMP — 13:00
+        // TIMELINE PROCÉDURES — 13:00 (ProcedureTimelineService)
         // ========================
-        // Extrait les dates clés de la procédure collective (ouverture, audiences…)
+        // Parse les annonces BODACC en base pour reconstituer la timeline de procédure.
+        // Commande : enrich:boamp (nom conservé pour compat cron — pas d'appel API BOAMP)
         $schedule->command('enrich:boamp')
             ->daily()
             ->at('13:00')
