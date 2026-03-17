@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 import { Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,7 +61,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
     );
     const [favLoading, setFavLoading] = useState<Record<number, boolean>>({});
 
-    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+    const csrf = useCsrfToken;
 
     const toggleFavorite = async (id: number) => {
         setFavLoading(p => ({ ...p, [id]: true }));

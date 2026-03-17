@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 class AnalyseSectorielleController extends Controller
 {
-    // ── SQL CASE WHEN : NAF → famille ─────────────────────────────────────────
+    // ── SQL CASE WHEN : NAF → famille (BODACC bodacc_scan.code_naf) ──────────
     private const FAMILLE_SQL = "CASE
         WHEN code_naf IS NULL OR code_naf = ''        THEN 'Autres / Non classé'
         WHEN LEFT(code_naf, 2) IN ('55', '56')        THEN 'Restauration & CHR'
@@ -30,6 +30,39 @@ class AnalyseSectorielleController extends Controller
         WHEN LEFT(code_naf, 2) = '68'                 THEN 'Immobilier'
         ELSE 'Autres / Non classé'
     END";
+
+    // ── SQL CASE WHEN : NAF → famille (companies.naf_code format "47.11Z") ──
+    // TODO: les codes commerce alimentaire (4711-4729) et Santé (4773) utilisent
+    //       REPLACE pour supprimer le point séparateur. Affiner si besoin de précision.
+    private const COMPANY_FAMILLE_SQL = "CASE
+        WHEN naf_code IS NULL OR naf_code = ''        THEN 'Autres / Non classé'
+        WHEN LEFT(naf_code, 2) IN ('55', '56')        THEN 'Restauration & CHR'
+        WHEN LEFT(REPLACE(naf_code, '.', ''), 4) IN ('4711','4712','4721','4722','4723','4724','4725','4726','4727','4728','4729')
+                                                      THEN 'Commerce alimentaire'
+        WHEN LEFT(naf_code, 2) = '47'                 THEN 'Commerce non alimentaire'
+        WHEN LEFT(naf_code, 2) IN ('81','95','96')    THEN 'Artisanat & Services'
+        WHEN LEFT(naf_code, 2) IN ('41','42','43')    THEN 'BTP & Construction'
+        WHEN LEFT(REPLACE(naf_code, '.', ''), 4) = '4773'
+          OR LEFT(naf_code, 2) = '86'                 THEN 'Santé & Pharmacie'
+        WHEN LEFT(naf_code, 2) IN ('49','52')         THEN 'Transport & Logistique'
+        WHEN LEFT(naf_code, 2) = '68'                 THEN 'Immobilier'
+        ELSE 'Autres / Non classé'
+    END";
+
+    // ── Filtre NAF primaire pour le lien /opportunites?naf_prefix= ────────────
+    // TODO: les familles multi-préfixes (Artisanat, BTP, Transport) ne renvoient
+    //       qu'un seul code — étendre à naf_prefixes[] si la page Opportunités le supporte.
+    private const FAMILLE_TO_NAF_FILTER = [
+        'Restauration & CHR'       => '55',
+        'Commerce alimentaire'     => '47',
+        'Commerce non alimentaire' => '47',
+        'Artisanat & Services'     => '81',
+        'BTP & Construction'       => '41',
+        'Santé & Pharmacie'        => '86',
+        'Transport & Logistique'   => '49',
+        'Immobilier'               => '68',
+        'Autres / Non classé'      => '',
+    ];
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -101,14 +134,29 @@ class AnalyseSectorielleController extends Controller
             }
         }
 
+        // ── Données Module Reprise croisées par famille NAF ──────────────────
+        $repriseData = DB::table('companies')
+            ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->whereNull('companies.deleted_at')
+            ->where('companies.is_target', true)
+            ->selectRaw(self::COMPANY_FAMILLE_SQL . ' AS famille, COUNT(*) AS reprise_count, ROUND(AVG(opportunity_scores.score), 1) AS avg_score')
+            ->groupBy('famille')
+            ->get()
+            ->keyBy('famille');
+
         $result = $rows->map(fn ($r) => [
-            'famille'              => $r->famille,
-            'count'                => (int) $r->cnt,
-            'pct'                  => round($r->cnt / $total * 100, 1),
-            'top_departement'      => $deptByFamille[$r->famille] ?? null,
-            'variation_mensuelle'  => $variationMap[$r->famille] ?? null,
-            'inpi_pct'             => $r->cnt > 0 ? round((int) $r->inpi_cnt / $r->cnt * 100, 1) : 0.0,
-            'capital_moyen'        => $r->capital_moyen !== null ? (int) $r->capital_moyen : null,
+            'famille'               => $r->famille,
+            'count'                 => (int) $r->cnt,
+            'pct'                   => round($r->cnt / $total * 100, 1),
+            'top_departement'       => $deptByFamille[$r->famille] ?? null,
+            'variation_mensuelle'   => $variationMap[$r->famille] ?? null,
+            'inpi_pct'              => $r->cnt > 0 ? round((int) $r->inpi_cnt / $r->cnt * 100, 1) : 0.0,
+            'capital_moyen'         => $r->capital_moyen !== null ? (int) $r->capital_moyen : null,
+            'reprise_count'         => (int) ($repriseData[$r->famille]?->reprise_count ?? 0),
+            'reprise_avg_score'     => isset($repriseData[$r->famille]?->avg_score)
+                                        ? (float) $repriseData[$r->famille]->avg_score
+                                        : null,
+            'reprise_sector_filter' => self::FAMILLE_TO_NAF_FILTER[$r->famille] ?? '',
         ]);
 
         return response()->json($result);

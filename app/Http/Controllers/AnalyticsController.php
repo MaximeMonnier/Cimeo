@@ -69,6 +69,7 @@ class AnalyticsController extends Controller
 
             $topSectors = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
                 ->where('opportunity_scores.score', '>=', 60)
                 ->whereNotNull('companies.naf_code')
                 ->selectRaw('SUBSTRING(companies.naf_code, 1, 2) as sector, COUNT(*) as count, ROUND(AVG(opportunity_scores.score)) as avg_score')
@@ -83,6 +84,7 @@ class AnalyticsController extends Controller
 
             $topRegions = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
                 ->where('opportunity_scores.score', '>=', 60)
                 ->whereNotNull('companies.postal_code')
                 ->selectRaw('SUBSTRING(companies.postal_code, 1, 2) as department, COUNT(*) as count, ROUND(AVG(opportunity_scores.score)) as avg_score')
@@ -98,6 +100,7 @@ class AnalyticsController extends Controller
 
             $geographicData = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
                 ->whereNotNull('companies.postal_code')
                 ->selectRaw('
                     SUBSTRING(companies.postal_code, 1, 2) as department,
@@ -199,8 +202,10 @@ class AnalyticsController extends Controller
     }
 
     /**
-     * API : entreprises d'un ou plusieurs départements pour la carte interactive.
+     * API : entreprises géocodées d'un ou plusieurs départements pour la carte interactive.
      * GET /api/analytics/companies-map?departments[]=75&departments[]=92
+     *
+     * Retourne uniquement les entreprises avec latitude/longitude renseignés.
      */
     public function companiesMap(Request $request): JsonResponse
     {
@@ -210,29 +215,36 @@ class AnalyticsController extends Controller
             return response()->json([]);
         }
 
-        $companies = Company::query()
-            ->whereHas('opportunityScore')
-            ->with('opportunityScore:id,company_id,score,level')
-            ->whereNotNull('postal_code')
-            ->where(function ($q) use ($departments) {
-                foreach ($departments as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
-                }
-            })
-            ->select('id', 'siren', 'name', 'city', 'postal_code', 'health_status', 'effectifs')
-            ->limit(300)
-            ->get()
-            ->map(fn($c) => [
-                'siren'         => $c->siren,
-                'name'          => $c->name,
-                'city'          => $c->city,
-                'postal_code'   => $c->postal_code,
-                'health_status' => $c->health_status,
-                'effectifs'     => $c->effectifs,
-                'score'         => $c->opportunityScore?->score,
-                'level'         => $c->opportunityScore?->level,
-                'department'    => substr($c->postal_code, 0, 2),
-            ]);
+        $cacheKey = 'analytics.companies_map.' . md5(implode(',', $departments));
+
+        $companies = Cache::remember($cacheKey, 3600, function () use ($departments) {
+            return Company::query()
+                ->whereHas('opportunityScore')
+                ->with('opportunityScore:id,company_id,score,level')
+                ->whereNotNull('latitude')
+                ->whereNotNull('longitude')
+                ->where(function ($q) use ($departments) {
+                    foreach ($departments as $dept) {
+                        $q->orWhere('postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
+                    }
+                })
+                ->select('id', 'siren', 'name', 'city', 'postal_code', 'health_status', 'effectifs', 'latitude', 'longitude')
+                ->limit(300)
+                ->get()
+                ->map(fn($c) => [
+                    'siren'         => $c->siren,
+                    'name'          => $c->name,
+                    'city'          => $c->city,
+                    'health_status' => $c->health_status,
+                    'effectifs'     => $c->effectifs,
+                    'score'         => $c->opportunityScore?->score,
+                    'level'         => $c->opportunityScore?->level,
+                    'latitude'      => (float) $c->latitude,
+                    'longitude'     => (float) $c->longitude,
+                ])
+                ->values()
+                ->all();
+        });
 
         return response()->json($companies);
     }

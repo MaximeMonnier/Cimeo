@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table,
@@ -811,6 +812,8 @@ export default function Comparaison() {
                         )}
                     </>
                 )}
+                {/* Sources & Méthodologie */}
+                <SourcesMethodologie />
             </div>
         </AppSidebarLayout>
     );

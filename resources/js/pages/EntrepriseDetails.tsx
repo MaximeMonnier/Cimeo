@@ -9,9 +9,10 @@ import { OfficersListCard } from '@/components/entreprise-details/OfficersListCa
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import React, { useState, useEffect, useCallback } from 'react';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 import type { Company } from '@/types';
 
 interface EntrepriseDetailsProps {
@@ -85,7 +86,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const [enriching, setEnriching] = useState<'annuaire' | 'pappers' | 'inpi' | null>(null);
     const [enrichFeedback, setEnrichFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
+    const csrf = useCsrfToken;
 
     const loadEnrichment = useCallback(() => {
         setIsLoading(true);
@@ -159,7 +160,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     <div className="flex items-center gap-4">
                         <Link
                             href="/entreprise"
-                            className="inline-flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
                         >
                             <ArrowLeft className="h-4 w-4" />
                             Retour
@@ -179,7 +180,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('annuaire')}
                             disabled={!!enriching}
                             title="Adresse, effectifs, NAF (gratuit)"
-                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'annuaire' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -196,7 +197,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('pappers')}
                             disabled={!!enriching}
                             title="Financiers + dirigeants (~0.10€)"
-                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-violet-50 hover:text-violet-700 hover:border-violet-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-violet-50 hover:text-violet-700 hover:border-violet-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'pappers' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -214,7 +215,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('inpi')}
                             disabled={!!enriching}
                             title="Brevets et marques (gratuit)"
-                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'inpi' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -251,8 +252,17 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
 
                 {/* Erreur de chargement enrichissement */}
                 {error && (
-                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                        {error}
+                    <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        <span>{error}</span>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={loadEnrichment}
+                            className="ml-4 shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10"
+                        >
+                            <RefreshCw className="mr-1 h-3 w-3" />
+                            Réessayer
+                        </Button>
                     </div>
                 )}
 

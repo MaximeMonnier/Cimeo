@@ -1,7 +1,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import L from 'leaflet';
 import { MapPin } from 'lucide-react';
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup, useMapEvents } from 'react-leaflet';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { MapContainer, Marker, Popup, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
+import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LeafletMap } from 'leaflet';
 
 interface GeographicMapProps {
@@ -14,16 +16,16 @@ interface GeographicMapProps {
     }>;
 }
 
-interface CompanyMarker {
+interface CompanyMapData {
     siren: string;
     name: string;
     city: string;
-    postal_code: string;
     health_status: string;
     effectifs: number | null;
     score: number | null;
     level: string | null;
-    department: string;
+    latitude: number;
+    longitude: number;
 }
 
 // Coordonnées approximatives des départements français
@@ -124,18 +126,12 @@ const departmentCoordinates: Record<string, { lat: number; lng: number; name: st
     '95': { lat: 49.0, lng: 2.1, name: "Val-d'Oise" },
 };
 
-// Déterministic pseudo-random offset basé sur SIREN pour disperser les marqueurs
-function sirenOffset(siren: string, scale: number): [number, number] {
-    const n = parseInt(siren.slice(-6), 10) || 0;
-    const lat = ((n * 9301 + 49297) % 233280) / 233280 - 0.5;
-    const lng = ((n * 7177 + 32473) % 215881) / 215881 - 0.5;
-    return [lat * scale, lng * scale];
-}
+// ─── Helpers ───────────────────────────────────────────────────────────────
 
 function getScoreColor(score: number | null, level: string | null): string {
     if (level === 'excellent' || (score !== null && score >= 75)) return '#16a34a';
-    if (level === 'good' || (score !== null && score >= 60)) return '#2563eb';
-    if (level === 'medium' || (score !== null && score >= 40)) return '#eab308';
+    if (level === 'good'      || (score !== null && score >= 60)) return '#2563eb';
+    if (level === 'medium'    || (score !== null && score >= 40)) return '#eab308';
     return '#dc2626';
 }
 
@@ -146,7 +142,48 @@ function getDeptColor(avgScore: number): string {
     return '#dc2626';
 }
 
-// Composant interne qui écoute les events de carte
+function getScoreBadge(score: number | null): { label: string; className: string } {
+    if (score === null) return { label: '—', className: 'bg-gray-100 text-gray-500' };
+    if (score >= 75) return { label: 'Excellent', className: 'bg-green-100 text-green-700' };
+    if (score >= 60) return { label: 'Bon',       className: 'bg-blue-100 text-blue-700' };
+    if (score >= 40) return { label: 'Moyen',     className: 'bg-yellow-100 text-yellow-700' };
+    return { label: 'Faible', className: 'bg-red-100 text-red-700' };
+}
+
+/** DivIcon leaflet coloré selon le score pour les markers individuels */
+function createCompanyIcon(score: number | null, level: string | null): L.DivIcon {
+    const color = getScoreColor(score, level);
+    return L.divIcon({
+        className: '',
+        html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`,
+        iconSize:   [12, 12],
+        iconAnchor: [6, 6],
+        popupAnchor: [0, -8],
+    });
+}
+
+/** DivIcon personnalisé pour les clusters MarkerClusterGroup */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function createClusterIcon(cluster: any): L.DivIcon {
+    const count = cluster.getChildCount();
+    // Couleur selon le volume : petits clusters = vert, grands = rouge
+    const color = count < 10 ? '#16a34a' : count < 50 ? '#eab308' : '#dc2626';
+    const size  = count < 10 ? 32 : count < 50 ? 38 : 44;
+    return L.divIcon({
+        className: '',
+        html: `<div style="
+            width:${size}px;height:${size}px;border-radius:50%;
+            background:${color};color:white;font-weight:700;font-size:12px;
+            display:flex;align-items:center;justify-content:center;
+            border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);"
+        >${count}</div>`,
+        iconSize:   [size, size],
+        iconAnchor: [size / 2, size / 2],
+    });
+}
+
+// ─── MapEvents ─────────────────────────────────────────────────────────────
+
 interface MapEventsProps {
     onZoomChange: (zoom: number) => void;
     onBoundsChange: (bounds: { north: number; south: number; east: number; west: number }) => void;
@@ -173,32 +210,34 @@ function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
     return null;
 }
 
+// ─── Composant principal ────────────────────────────────────────────────────
+
 export default function GeographicMap({ data }: GeographicMapProps) {
-    const [mounted, setMounted] = useState(false);
-    const [zoom, setZoom] = useState(6);
-    const [bounds, setBounds] = useState<{ north: number; south: number; east: number; west: number } | null>(null);
-    const [companies, setCompanies] = useState<CompanyMarker[]>([]);
+    const [mounted, setMounted]                   = useState(false);
+    const [zoom, setZoom]                         = useState(6);
+    const [bounds, setBounds]                     = useState<{ north: number; south: number; east: number; west: number } | null>(null);
+    const [companies, setCompanies]               = useState<CompanyMapData[]>([]);
     const [loadingCompanies, setLoadingCompanies] = useState(false);
-    const mapRef = useRef<LeafletMap | null>(null);
+    const mapRef       = useRef<LeafletMap | null>(null);
     const fetchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    useEffect(() => {
-        setMounted(true);
-    }, []);
+    useEffect(() => { setMounted(true); }, []);
 
-    // Détermine les départements visibles depuis les bounds
     const getVisibleDepartments = useCallback((b: { north: number; south: number; east: number; west: number }) => {
+        // Expand bounds by 1.5° so dept centers slightly off-screen are still included
+        // (avoids points disappearing when zoomed deep inside a dept)
+        const pad = 1.5;
         return Object.entries(departmentCoordinates)
             .filter(([, coords]) =>
-                coords.lat <= b.north &&
-                coords.lat >= b.south &&
-                coords.lng <= b.east &&
-                coords.lng >= b.west
+                coords.lat <= b.north + pad &&
+                coords.lat >= b.south - pad &&
+                coords.lng <= b.east  + pad &&
+                coords.lng >= b.west  - pad
             )
             .map(([dept]) => dept);
     }, []);
 
-    // Fetch des entreprises individuelles quand zoom >= 8
+    // Fetch des entreprises géocodées quand zoom >= 8
     useEffect(() => {
         if (!mounted || zoom < 8 || !bounds) {
             setCompanies([]);
@@ -211,7 +250,6 @@ export default function GeographicMap({ data }: GeographicMapProps) {
             return;
         }
 
-        // Debounce pour éviter trop de requêtes pendant le déplacement
         if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
         fetchTimeout.current = setTimeout(async () => {
             setLoadingCompanies(true);
@@ -263,7 +301,7 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                 <p className="text-sm text-muted-foreground mt-1">
                     {zoom < 8
                         ? 'Répartition par département. Zoomez pour voir les entreprises individuelles.'
-                        : `Vue détaillée${loadingCompanies ? ' — chargement…' : ` — ${companies.length} entreprises`}. Cliquez sur un marqueur pour accéder à la fiche.`}
+                        : `Vue détaillée${loadingCompanies ? ' — chargement…' : ` — ${companies.length} entreprises géolocalisées`}. Cliquez sur un marqueur pour accéder à la fiche.`}
                 </p>
             </CardHeader>
             <CardContent>
@@ -283,7 +321,7 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                             mapRef={mapRef}
                         />
 
-                        {/* Marqueurs département (zoom < 8) */}
+                        {/* ── Zoom < 8 : clusters par département ── */}
                         {zoom < 8 && data.map((dept) => {
                             const coords = departmentCoordinates[dept.department];
                             if (!coords) return null;
@@ -301,7 +339,7 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                                     <Popup>
                                         <div className="p-2">
                                             <h4 className="font-semibold">
-                                                {dept.department} - {departmentCoordinates[dept.department]?.name}
+                                                {dept.department} — {departmentCoordinates[dept.department]?.name}
                                             </h4>
                                             <p className="mt-1 text-sm">
                                                 <strong>{dept.count} opportunités</strong>
@@ -320,61 +358,29 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                             );
                         })}
 
-                        {/* Marqueurs entreprise individuels (zoom >= 8) */}
-                        {zoom >= 8 && companies.map((company) => {
-                            const deptCoords = departmentCoordinates[company.department];
-                            if (!deptCoords) return null;
-                            const [dLat, dLng] = sirenOffset(company.siren, 0.3);
-                            const lat = deptCoords.lat + dLat;
-                            const lng = deptCoords.lng + dLng;
-                            const color = getScoreColor(company.score, company.level);
-                            return (
-                                <CircleMarker
-                                    key={company.siren}
-                                    center={[lat, lng]}
-                                    radius={6}
-                                    fillColor={color}
-                                    color="#fff"
-                                    weight={1.5}
-                                    opacity={1}
-                                    fillOpacity={0.85}
-                                    eventHandlers={{
-                                        click: () => {
-                                            window.location.href = `/entreprise/${company.siren}`;
-                                        },
-                                    }}
-                                >
-                                    <Popup>
-                                        <div className="p-1">
-                                            <h4 className="font-semibold text-sm">{company.name}</h4>
-                                            <p className="text-xs text-gray-500 mt-0.5">
-                                                {company.city} ({company.postal_code})
-                                            </p>
-                                            {company.score !== null && (
-                                                <p className="text-xs mt-1">
-                                                    Score : <strong>{company.score}/100</strong>
-                                                    {company.level && (
-                                                        <span className="ml-1 text-gray-400">({company.level})</span>
-                                                    )}
-                                                </p>
-                                            )}
-                                            {company.effectifs && (
-                                                <p className="text-xs">{company.effectifs} employés</p>
-                                            )}
-                                            <a
-                                                href={`/entreprise/${company.siren}`}
-                                                className="mt-2 block text-xs font-medium text-blue-600 hover:underline"
-                                            >
-                                                Voir la fiche →
-                                            </a>
-                                        </div>
-                                    </Popup>
-                                </CircleMarker>
-                            );
-                        })}
+                        {/* ── Zoom ≥ 8 : markers individuels groupés ── */}
+                        {zoom >= 8 && (
+                            <MarkerClusterGroup
+                                chunkedLoading
+                                iconCreateFunction={createClusterIcon}
+                            >
+                                {companies.map((company) => (
+                                    <Marker
+                                        key={company.siren}
+                                        position={[company.latitude, company.longitude]}
+                                        icon={createCompanyIcon(company.score, company.level)}
+                                    >
+                                        <Popup>
+                                            <CompanyPopup company={company} />
+                                        </Popup>
+                                    </Marker>
+                                ))}
+                            </MarkerClusterGroup>
+                        )}
                     </MapContainer>
                 </div>
 
+                {/* Légende */}
                 <div className="mt-4 flex items-center justify-center gap-6 text-sm">
                     <div className="flex items-center gap-2">
                         <div className="h-4 w-4 rounded-full bg-green-500" />
@@ -395,5 +401,140 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                 </div>
             </CardContent>
         </Card>
+    );
+}
+
+// ─── Popup entreprise ───────────────────────────────────────────────────────
+
+const healthLabel: Record<string, string> = {
+    liquidation:          'Liquidation',
+    judicial_recovery:    'Redressement',
+    collective_procedure: 'Procédure collective',
+    in_difficulty:        'En difficulté',
+    healthy:              'Saine',
+    unknown:              'Inconnu',
+};
+
+const healthColor: Record<string, string> = {
+    liquidation:          '#dc2626',
+    judicial_recovery:    '#ea580c',
+    collective_procedure: '#ca8a04',
+    in_difficulty:        '#d97706',
+    healthy:              '#16a34a',
+    unknown:              '#6b7280',
+};
+
+const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+
+function getCompanyPhotoUrl(company: CompanyMapData, useFallback: boolean): string {
+    if (!useFallback && GOOGLE_MAPS_KEY) {
+        // Street View : photo réelle de l'adresse de l'entreprise
+        // return_error_code=true → retourne 404 si aucune image dispo (déclenche onError → fallback)
+        return `https://maps.googleapis.com/maps/api/streetview?size=320x110&location=${company.latitude},${company.longitude}&source=outdoor&return_error_code=true&key=${GOOGLE_MAPS_KEY}`;
+    }
+    // Fallback : image générique cohérente par entreprise (seed = SIREN)
+    return `https://picsum.photos/seed/${company.siren}/320/110`;
+}
+
+function CompanyPopup({ company }: { company: CompanyMapData }) {
+    const badge = getScoreBadge(company.score);
+    const [useFallback, setUseFallback] = useState(false);
+
+    const photoUrl = getCompanyPhotoUrl(company, useFallback);
+    const scoreColor = getScoreColor(company.score, company.level);
+
+    return (
+        <div style={{ width: '260px', margin: '-8px -12px -8px -12px', borderRadius: '6px', overflow: 'hidden', fontFamily: 'inherit' }}>
+
+            {/* ── Header photo ── */}
+            <div style={{ position: 'relative', height: '110px', overflow: 'hidden', background: '#1e293b' }}>
+                <img
+                    src={photoUrl}
+                    alt=""
+                    onError={() => setUseFallback(true)}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: 0.75 }}
+                />
+                {/* Gradient overlay */}
+                <div style={{
+                    position: 'absolute', inset: 0,
+                    background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 50%, transparent 100%)',
+                }} />
+
+                {/* Score badge en haut à droite */}
+                {company.score !== null && (
+                    <div style={{
+                        position: 'absolute', top: '8px', right: '8px',
+                        background: scoreColor, color: 'white',
+                        borderRadius: '4px', padding: '2px 6px',
+                        fontSize: '11px', fontWeight: 700,
+                        boxShadow: '0 1px 3px rgba(0,0,0,.4)',
+                    }}>
+                        {company.score}/100
+                    </div>
+                )}
+
+                {/* Nom + ville en bas */}
+                <div style={{ position: 'absolute', bottom: '8px', left: '10px', right: '8px' }}>
+                    <p style={{ color: 'white', fontSize: '13px', fontWeight: 700, lineHeight: '1.3', margin: 0, textShadow: '0 1px 2px rgba(0,0,0,.8)' }}>
+                        {company.name}
+                    </p>
+                    {company.city && (
+                        <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '11px', margin: '2px 0 0 0' }}>
+                            📍 {company.city}
+                        </p>
+                    )}
+                </div>
+            </div>
+
+            {/* ── Body infos ── */}
+            <div style={{ padding: '10px 12px 12px', background: 'white' }}>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    {/* Niveau */}
+                    <span style={{
+                        background: badge.className.includes('green') ? '#dcfce7' :
+                                    badge.className.includes('blue')  ? '#dbeafe' :
+                                    badge.className.includes('yellow')? '#fef9c3' : '#fee2e2',
+                        color: badge.className.includes('green') ? '#15803d' :
+                               badge.className.includes('blue')  ? '#1d4ed8' :
+                               badge.className.includes('yellow')? '#854d0e' : '#b91c1c',
+                        borderRadius: '4px', padding: '2px 7px',
+                        fontSize: '11px', fontWeight: 600,
+                    }}>
+                        {badge.label}
+                    </span>
+
+                    {/* Statut santé */}
+                    {company.health_status && (
+                        <span style={{
+                            color: healthColor[company.health_status] ?? '#6b7280',
+                            fontSize: '11px', fontWeight: 600,
+                        }}>
+                            · {healthLabel[company.health_status] ?? company.health_status}
+                        </span>
+                    )}
+                </div>
+
+                {/* Effectifs */}
+                {company.effectifs != null && company.effectifs > 0 && (
+                    <p style={{ fontSize: '11px', color: '#6b7280', margin: '0 0 8px' }}>
+                        👥 {company.effectifs} employé{company.effectifs > 1 ? 's' : ''}
+                    </p>
+                )}
+
+                <a
+                    href={`/entreprise/${company.siren}`}
+                    style={{
+                        display: 'block', textAlign: 'center',
+                        background: '#2563eb', color: 'white',
+                        borderRadius: '5px', padding: '6px 0',
+                        fontSize: '12px', fontWeight: 600,
+                        textDecoration: 'none',
+                    }}
+                >
+                    Voir la fiche →
+                </a>
+            </div>
+        </div>
     );
 }

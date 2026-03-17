@@ -19,14 +19,15 @@ class EntreprisesController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $perPage  = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+        $perPage        = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25)
             : 25;
-        $page     = max(1, (int) $request->get('page', 1));
-        $sortBy   = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
+        $page           = max(1, (int) $request->get('page', 1));
+        $sortBy         = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
             ? $request->get('sort_by')
             : 'date_signal';
-        $sortDir  = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $sortDir        = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $hasOpportunity = filter_var($request->get('has_opportunity', false), FILTER_VALIDATE_BOOLEAN);
 
         [$bodaccQuery, $rcsQuery] = $this->buildQueries($request);
 
@@ -40,6 +41,16 @@ class EntreprisesController extends Controller
         $wrapper = DB::table(DB::raw("({$sql}) as combined"))
             ->addBinding($bindings, 'where');
 
+        // Filtre "Avec opportunité M&A uniquement" — filtre sur le résultat de l'union
+        if ($hasOpportunity) {
+            $wrapper->whereIn('siren', function ($sub) {
+                $sub->select('companies.siren')
+                    ->from('companies')
+                    ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                    ->where('companies.is_target', true);
+            });
+        }
+
         $total = (clone $wrapper)->count();
 
         $rows = (clone $wrapper)
@@ -47,6 +58,9 @@ class EntreprisesController extends Controller
             ->offset(($page - 1) * $perPage)
             ->limit($perPage)
             ->get();
+
+        // Enrichissement M&A : une seule requête pour tous les SIRENs de la page
+        $rows = $this->enrichWithOpportunity($rows);
 
         return response()->json([
             'data'         => $rows,
@@ -64,6 +78,8 @@ class EntreprisesController extends Controller
      */
     public function export(Request $request): Response
     {
+        $hasOpportunity = filter_var($request->get('has_opportunity', false), FILTER_VALIDATE_BOOLEAN);
+
         [$bodaccQuery, $rcsQuery] = $this->buildQueries($request);
 
         $union = $bodaccQuery !== null
@@ -73,10 +89,19 @@ class EntreprisesController extends Controller
         $sql      = $union->toSql();
         $bindings = $union->getBindings();
 
-        $rows = DB::table(DB::raw("({$sql}) as combined"))
-            ->addBinding($bindings, 'where')
-            ->orderBy('date_signal', 'desc')
-            ->get();
+        $wrapper = DB::table(DB::raw("({$sql}) as combined"))
+            ->addBinding($bindings, 'where');
+
+        if ($hasOpportunity) {
+            $wrapper->whereIn('siren', function ($sub) {
+                $sub->select('companies.siren')
+                    ->from('companies')
+                    ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                    ->where('companies.is_target', true);
+            });
+        }
+
+        $rows = $wrapper->orderBy('date_signal', 'desc')->get();
 
         $filename = 'entreprises_cessions_' . date('Y-m-d_His') . '.csv';
         $headers  = [
@@ -277,5 +302,45 @@ class EntreprisesController extends Controller
         }
 
         return [$bodaccQuery, $rcsQuery];
+    }
+
+    /**
+     * Enrichit une collection de lignes avec les données d'opportunité M&A.
+     * Une seule requête pour tous les SIRENs de la collection.
+     */
+    private function enrichWithOpportunity(\Illuminate\Support\Collection $rows): \Illuminate\Support\Collection
+    {
+        $sirens = $rows->pluck('siren')->filter()->unique()->values()->toArray();
+
+        if (empty($sirens)) {
+            return $rows->map(function ($row) {
+                $row->company_id         = null;
+                $row->opportunity_score  = null;
+                $row->opportunity_level  = null;
+                return $row;
+            });
+        }
+
+        $oppMap = DB::table('companies')
+            ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->whereNull('companies.deleted_at')
+            ->where('companies.is_target', true)
+            ->whereIn('companies.siren', $sirens)
+            ->select([
+                'companies.siren',
+                'companies.id as company_id',
+                'opportunity_scores.score as opportunity_score',
+                'opportunity_scores.level as opportunity_level',
+            ])
+            ->get()
+            ->keyBy('siren');
+
+        return $rows->map(function ($row) use ($oppMap) {
+            $opp = $oppMap[$row->siren] ?? null;
+            $row->company_id        = $opp?->company_id;
+            $row->opportunity_score = $opp?->opportunity_score;
+            $row->opportunity_level = $opp?->opportunity_level;
+            return $row;
+        });
     }
 }

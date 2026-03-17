@@ -145,7 +145,7 @@ export default function DepartementMapCessions({ data, selectedFamille, selected
             center={[46.6, 2.4]}
             zoom={5}
             style={{ height: '380px', width: '100%', borderRadius: '8px' }}
-            scrollWheelZoom={false}
+            scrollWheelZoom={true}
         >
             <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

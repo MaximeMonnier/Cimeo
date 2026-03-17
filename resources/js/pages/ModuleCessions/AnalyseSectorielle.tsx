@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
@@ -348,6 +349,8 @@ export default function AnalyseSectorielle() {
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Top département</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Capital moy.</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">INPI %</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Opp. Reprise</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Score moy.</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right">Var. mensuelle</th>
                                     </tr>
                                 </thead>
@@ -428,6 +431,37 @@ export default function AnalyseSectorielle() {
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
+                                                    <td className="py-2.5 text-right pr-4">
+                                                        {row.reprise_sector_filter ? (
+                                                            <a
+                                                                href={`/opportunites?naf_prefix=${row.reprise_sector_filter}`}
+                                                                onClick={e => e.stopPropagation()}
+                                                                className="inline-flex items-center gap-1"
+                                                            >
+                                                                {(row.reprise_count ?? 0) > 0 ? (
+                                                                    <Badge className="bg-green-100 text-green-800 border-green-200 hover:bg-green-200 text-xs tabular-nums">
+                                                                        {row.reprise_count}
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <span className="text-muted-foreground text-xs">0</span>
+                                                                )}
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">
+                                                                {row.reprise_count ?? 0}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2.5 text-right pr-4">
+                                                        {row.reprise_avg_score != null ? (
+                                                            <span className="text-xs tabular-nums font-medium">
+                                                                {row.reprise_avg_score}
+                                                                <span className="text-muted-foreground font-normal">/100</span>
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">—</span>
+                                                        )}
+                                                    </td>
                                                     <td className="py-2.5 text-right">
                                                         <VariationBadge value={row.variation_mensuelle} />
                                                     </td>
@@ -440,6 +474,8 @@ export default function AnalyseSectorielle() {
                     )}
                 </CardContent>
             </Card>
+            {/* Sources & Méthodologie */}
+            <SourcesMethodologie />
             </div>
         </AppSidebarLayout>
     );

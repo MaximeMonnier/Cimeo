@@ -239,10 +239,11 @@ docker-compose logs -f                                   # Logs Docker
 - **Scan BODACC** : quotidien à 11h
 - **Enrichissement** : toutes les 4h (Annuaire Entreprises)
 - **Autres enrichissements** : quotidien
+- **Purge soft-deletes** : mensuel le 1er du mois à 2h (`companies:purge --days=90`)
 
 ---
 
-## 7. État Actuel (16 mar 2026 — v1.3.2)
+## 7. État Actuel (16 mar 2026 — v1.4.0)
 
 | Métrique | Valeur |
 |----------|--------|
@@ -259,40 +260,41 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 8. Dette Technique & Problèmes Connus (Audit 16 mar 2026)
+## 8. Dette Technique & Problèmes Connus (Audit 16 mar 2026 — mis à jour v1.4.0)
 
-> Résultat d'un audit complet du code. À traiter avant mise en production publique.
+> Résultat d'un audit complet du code. Les items ~~barrés~~ ont été résolus.
 
 ### Sécurité — Critique / Haute priorité
 - **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
-- **Validation manquante sur `{siren}`** dans les routes `/bodacc/{siren}`, `/insee/{siren}`, `/inpi/{siren}` — ajouter `->where('siren', '\d{9}')`
-- **Système de favoris basé sur cookie** sans authentification (`ma_visitor_id` dans `OpportunitiesController`) — n'importe qui peut usurper les favoris d'un autre ; cookie expirant 1 an (réduire à 30-90 jours)
-- **CSV injection** dans l'export CSV : les champs `name`, `ape_label` ne sont pas protégés contre les formules Excel (`=CMD(...)`)
-- **Rate limiting absent** sur tous les endpoints API — ajouter `throttle:60,1`
+- ~~**Validation manquante sur `{siren}`** dans les routes `/bodacc/{siren}`, `/insee/{siren}` — ajouter `->where('siren', '\d{9}')`~~ ✅ Résolu (T-07)
+- ~~**CSV injection** dans l'export CSV~~ ✅ Résolu — `sanitizeCsvField()` ajouté dans `exportCsv()` (T-07)
+- ~~**Rate limiting absent** sur tous les endpoints API~~ ✅ Résolu — `throttle:60,1` sur `/api/*`, `throttle:10,1` sur enrichissements (T-07)
+- ~~**En-têtes sécurité nginx manquants**~~ ✅ Résolu — `Referrer-Policy`, `Content-Security-Policy` ajoutés dans `nginx.conf` (T-07)
+- ~~**Cookie favoris expirant 1 an**~~ ✅ Résolu — réduit à 90 jours (T-08)
+- ~~**Notes favoris non validées**~~ ✅ Résolu — `max:1000` + `exists:companies,id` dans `toggleFavorite()` (T-08)
 - **Pas de vérification d'autorisation** dans `CompanyEnrichmentController::show()` — n'importe quelle session peut lire les détails d'enrichissement
 
 ### Sécurité — Moyenne priorité
-- **Notes favoris non validées** dans `toggleFavorite()` (pas de `max:1000` ni sanitisation)
-- **En-têtes sécurité nginx manquants** : `Content-Security-Policy`, `Strict-Transport-Security`, `Referrer-Policy`
 - **Paramètre `search` non trimmé** avant LIKE query (espaces parasites, comportement inconsistant)
 - **Taille des filtres array non bornée** (`sectors[]`, `departments[]`) — risque de DoS ; ajouter `max:100`
 
 ### Performance & Base de Données
 - **N+1 potentiel** dans `AnalyticsController::topOpportunities()` si `opportunityScore` n'est pas eager-loadé
-- **Index manquants** : colonne `confidence` sur `opportunity_scores`, index composite `(created_at, is_target)` sur `companies`
-- **Pas de timeout sur les appels Saloon** vers APIs externes (BODACC, SIRENE) — risque de hang infini
+- ~~**Index manquants** : colonne `confidence` sur `opportunity_scores`, index composite `(created_at, is_target)` sur `companies`~~ ✅ Résolu — migration `2026_03_16_000000_add_missing_indexes.php` (T-10)
+- ~~**Pas de timeout sur les appels Saloon**~~ ✅ Résolu — `defaultConfig()` avec `timeout`/`connect_timeout` dans tous les connecteurs (T-10)
+- ~~**Limite BODACC hardcodée** à 10 000~~ ✅ Résolu — `config('services.bodacc.max_records_per_scan', 10000)` + `BODACC_MAX_RECORDS` env (T-10)
 
 ### Frontend / React
-- **Pas d'Error Boundary** sur les pages — une exception JS plante toute la page silencieusement
-- **UI d'erreur absente** sur l'échec de chargement d'enrichissement dans `EntrepriseDetails.tsx` (erreur catch → console seulement)
-- **Pas de feedback utilisateur** si `toggleFavorite` ou `saveNote` échoue (réseau down)
-- **Token CSRF dupliqué** partout — extraire en hook `useCsrfToken()`
-- **Modal `FavoriteNoteModal` toujours rendu** même quand fermé — conditionner avec `{noteTarget && <Modal/>}`
+- ~~**Pas d'Error Boundary**~~ ✅ Résolu — `ErrorBoundary.tsx` créé dans `components/` (T-09)
+- ~~**UI d'erreur absente** dans `EntrepriseDetails.tsx`~~ ✅ Résolu — Alert + bouton "Réessayer" (T-09)
+- ~~**Pas de feedback utilisateur** si `toggleFavorite`/`saveNote` échoue~~ ✅ Résolu — toast/alert inline (T-09)
+- ~~**Token CSRF dupliqué**~~ ✅ Résolu — hook `useCsrfToken.ts` extrait et utilisé (T-09)
+- ~~**Modal `FavoriteNoteModal` toujours rendu**~~ ✅ Résolu — conditionné `{noteTarget && <Modal/>}` (T-09)
 
 ### Logique Métier
-- **Limite pagination BODACC hardcodée** à 10 000 dans `BodaccScanner.php` — rendre configurable via `config('bodacc.max_records_per_scan')`
+- ~~**Limite pagination BODACC hardcodée** à 10 000~~ ✅ Résolu (T-10, voir ci-dessus)
 - **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
-- **Soft delete absent** sur `Company` — les suppressions détruisent cascadiquement tout l'historique sans traçabilité
+- ~~**Soft delete absent** sur `Company`~~ ✅ Résolu — `SoftDeletes` activé + migration + `companies:purge` (T-11)
 
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
@@ -310,6 +312,16 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **Architecture composants** — refacto complète (analytics/, company/, dashboard/, etc.)
 - [x] **Hooks personnalisés** — useDebounce, usePaginatedFetch, useIsMobile
 - [x] **Sidebar dual-module** — Module Reprise + Module Cession
+
+### Réalisé depuis v1.4.1
+- [x] **Popup carte enrichie** — `GeographicMap` : header photo de fond (picsum seed SIREN), score badge coloré, gradient overlay, nom/ville sur image, fallback `onError`. Remplaçable par Google Street View Static API (lat/lng déjà disponibles, nécessite `GOOGLE_MAPS_API_KEY`).
+
+### Réalisé depuis v1.3.2 (audit sécurité + dette technique)
+- [x] **T-07 Sécurité critique** — CSV injection, validation SIREN routes, rate limiting `throttle`, headers nginx (CSP, Referrer-Policy)
+- [x] **T-08 Favoris sécurisé** — cookie réduit à 90j, validation `company_id` (exists) + notes (max:1000) dans `toggleFavorite()`
+- [x] **T-09 Robustesse frontend** — `ErrorBoundary.tsx`, `useCsrfToken.ts`, Alert erreur dans `EntrepriseDetails`, feedback toast dans `Entreprises`, modal conditionnel
+- [x] **T-10 Performance backend** — `defaultConfig()` timeouts sur tous les connecteurs Saloon, index BDD (`confidence`, `[created_at, is_target]`), `BODACC_MAX_RECORDS` configurable
+- [x] **T-11 Soft deletes** — `SoftDeletes` sur `Company`, restauration auto dans `CompanyRepository::upsertFromDto()`, `whereNull(deleted_at)` sur toutes les requêtes `DB::table('companies')`, commande `companies:purge {--days=90} {--dry-run}` planifiée mensuellement
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
@@ -366,9 +378,10 @@ docker-compose logs -f                                   # Logs Docker
 - **TypeScript complet** : toutes les pages sont désormais en `.tsx` (migration JSX→TSX terminée)
 
 ### Base de Données
-- Toujours utiliser `updateOrCreate` pour éviter les doublons sur `siren`
+- Toujours utiliser `withTrashed()->updateOrCreate(...)` dans `CompanyRepository::upsertFromDto()` — suivi de `if ($company->trashed()) { $company->restore(); }` pour gérer les soft-deletes
 - Le champ `is_target` est le filtre principal pour les opportunités M&A
 - `opportunity_score` est une **relation**, pas une colonne — ne jamais `SELECT companies.opportunity_score`
+- Les requêtes `DB::table('companies')` doivent explicitement ajouter `->whereNull('companies.deleted_at')` (les requêtes Eloquent l'excluent automatiquement)
 
 ---
 

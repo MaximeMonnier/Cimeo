@@ -36,7 +36,7 @@ export function SearchBar({
                 {value && onClear && (
                     <button
                         onClick={onClear}
-                        className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
                         type="button"
                     >
                         <X className="h-4 w-4" />

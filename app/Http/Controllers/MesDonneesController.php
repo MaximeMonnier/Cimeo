@@ -5,8 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\Favorite;
 use App\Services\AnnuaireEntreprisesService;
-use App\Services\PappersService;
+use App\Services\InfogreffeService;
 use App\Services\InpiEnrichmentService;
+use App\Services\PappersService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -133,6 +134,32 @@ class MesDonneesController extends Controller
             'message' => 'Données INPI (brevets/marques) mises à jour.',
             'brevets'  => count($result['patents'] ?? []),
             'marques'  => count($result['trademarks'] ?? []),
+        ]);
+    }
+
+    /**
+     * Enrichissement Infogreffe Open Data (comptes annuels, gratuit).
+     * POST /api/companies/{siren}/enrich/infogreffe
+     */
+    public function enrichInfogreffe(Request $request, string $siren, InfogreffeService $service): JsonResponse
+    {
+        if (! preg_match('/^\d{9}$/', $siren)) {
+            return response()->json(['error' => 'SIREN invalide.'], 422);
+        }
+
+        $key = 'enrich_infogreffe:' . $request->ip();
+        if (RateLimiter::tooManyAttempts($key, 20)) {
+            return response()->json(['error' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
+        }
+        RateLimiter::hit($key, 60);
+
+        $company = Company::where('siren', $siren)->firstOrFail();
+        $success = $service->enrichCompany($company);
+
+        return response()->json([
+            'success' => $success,
+            'message' => $success ? 'Comptes annuels Infogreffe mis à jour.' : 'Aucune donnée trouvée sur Infogreffe.',
+            'company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), ''),
         ]);
     }
 

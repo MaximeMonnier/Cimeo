@@ -63,7 +63,7 @@ class CompanyRepository
     public function upsertFromDto(CompanyDto $dto): Company
     {
         // 1. Sauvegarde de l'entreprise
-        $company = Company::updateOrCreate(
+        $company = Company::withTrashed()->updateOrCreate(
             ['siren' => $dto->siren],
             [
                 'name' => $dto->name,
@@ -79,6 +79,11 @@ class CompanyRepository
                 'naf_code' => $dto->nafCode,
             ]
         );
+
+        // Restaurer si l'entreprise avait été soft-deleted
+        if ($company->trashed()) {
+            $company->restore();
+        }
 
         // 2. Sauvegarde des annonces BODACC avec qualification
         foreach ($dto->annonces as $annonce) {

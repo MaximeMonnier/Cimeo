@@ -77,34 +77,42 @@ class BodaccScanService
      * Checkpoint encodé : month * 1000 + page_dans_le_mois
      *   Exemples : 1001 = janvier p.1 | 2005 = février p.5 | 3000 = mars terminé (début avril)
      *
-     * @param  callable|null $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors, int $month)
-     * @return array{total_processed: int, total_errors: int, year: int, type: string}
+     * @param  callable|null $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors, int $month, int $created, int $updated)
+     * @param  int|null      $onlyMonth   Si défini (1-12), ne scanne que ce mois (ignore le checkpoint de départ)
+     * @return array{total_processed: int, total_created: int, total_updated: int, total_errors: int, year: int, type: string}
      */
     public function scanYear(
         int      $year,
         string   $type = 'all',
         bool     $dryRun = false,
-        ?callable $onProgress = null
+        ?callable $onProgress = null,
+        ?int     $onlyMonth = null
     ): array {
         $this->currentYear = $year;
 
         $scanTypes      = $type === 'all' ? array_keys(self::SCAN_TYPES) : [$type];
         $totalProcessed = 0;
+        $totalCreated   = 0;
+        $totalUpdated   = 0;
         $totalErrors    = 0;
 
         foreach ($scanTypes as $scanType) {
             $job = $this->ensureJobRecord($scanType);
 
-            // Déjà complété → on saute
-            if ($job->status === 'done') {
+            // Déjà complété → on saute (sauf si un mois spécifique est demandé)
+            if ($job->status === 'done' && $onlyMonth === null) {
                 Log::info("BodaccScan: type {$scanType}/{$year} déjà complété, ignoré.");
                 if ($onProgress) {
-                    $onProgress($scanType, 0, 0, 0, 0, 0);
+                    $onProgress($scanType, 0, 0, 0, 0, 0, 0, 0);
                 }
                 continue;
             }
 
             ['month' => $startMonth, 'page' => $startPage] = $this->resumeFrom($scanType);
+
+            // Si un mois spécifique est demandé, ignorer le checkpoint de départ
+            $loopStart = $onlyMonth ?? $startMonth;
+            $loopEnd   = $onlyMonth ?? 12;
 
             $job->update([
                 'status'     => 'running',
@@ -112,11 +120,12 @@ class BodaccScanService
             ]);
 
             try {
-                for ($month = $startMonth; $month <= 12; $month++) {
+                for ($month = $loopStart; $month <= $loopEnd; $month++) {
                     $dateMin = sprintf('%d-%02d-01', $year, $month);
                     $dateMax = date('Y-m-t', mktime(0, 0, 0, $month, 1, $year));
 
-                    $page       = ($month === $startMonth) ? $startPage : 1;
+                    // Reprendre depuis le checkpoint seulement si pas de mois forcé
+                    $page       = ($onlyMonth === null && $month === $startMonth) ? $startPage : 1;
                     $totalPages = null;
 
                     do {
@@ -125,13 +134,15 @@ class BodaccScanService
                         $totalPages = $result['total_pages'];
 
                         // Mise à jour cumulative des totaux du job (première page de chaque mois)
-                        if ($page === 1 || ($month === $startMonth && $page === $startPage)) {
+                        if ($page === 1) {
                             $job->increment('total_records_found', $result['nhits']);
                             $job->increment('total_pages', $totalPages);
                         }
 
                         $pageProcessed = 0;
                         $pageErrors    = 0;
+                        $pageCreated   = 0;
+                        $pageUpdated   = 0;
 
                         foreach ($records as $record) {
                             try {
@@ -141,7 +152,14 @@ class BodaccScanService
                                 }
 
                                 if (!$dryRun) {
-                                    $this->upsertAnnonce($parsed);
+                                    $wasCreated = $this->upsertAnnonce($parsed);
+                                    if ($wasCreated) {
+                                        $pageCreated++;
+                                        $totalCreated++;
+                                    } else {
+                                        $pageUpdated++;
+                                        $totalUpdated++;
+                                    }
                                 }
 
                                 $pageProcessed++;
@@ -159,7 +177,7 @@ class BodaccScanService
                         $this->saveCheckpoint($scanType, $month, $page);
 
                         if ($onProgress) {
-                            $onProgress($scanType, $page, $totalPages, $pageProcessed, $pageErrors, $month);
+                            $onProgress($scanType, $page, $totalPages, $pageProcessed, $pageErrors, $month, $pageCreated, $pageUpdated);
                         }
 
                         $page++;
@@ -176,10 +194,13 @@ class BodaccScanService
 
                     Log::info("BodaccScan: mois {$month}/{$year} terminé pour {$scanType}", [
                         'total_processed' => $totalProcessed,
+                        'created'         => $totalCreated,
+                        'updated'         => $totalUpdated,
                     ]);
                 }
 
-                if (!$dryRun) {
+                // Marquer comme terminé seulement si on a scanné toute l'année
+                if (!$dryRun && $onlyMonth === null) {
                     $job->update(['status' => 'done', 'completed_at' => now()]);
                 }
 
@@ -196,6 +217,8 @@ class BodaccScanService
 
         return [
             'total_processed' => $totalProcessed,
+            'total_created'   => $totalCreated,
+            'total_updated'   => $totalUpdated,
             'total_errors'    => $totalErrors,
             'year'            => $year,
             'type'            => $type,
@@ -286,13 +309,8 @@ class BodaccScanService
     }
 
     /**
-     * Parse un enregistrement brut BODACC vers le format bodacc_scan_2025.
+     * Parse un enregistrement brut BODACC vers le format bodacc_scan.
      * Retourne null si le SIREN est absent ou le type non reconnu.
-     *
-     * Champs extraits depuis record['fields'] :
-     *   registre / denomination / familleavis / typeavis / dateparution /
-     *   tribunal / publicationavis / cp / ville / categoriejuridique /
-     *   activiteprincipaleetablissement
      *
      * @param  array $raw  Enregistrement brut (un élément de records[])
      * @return array|null  Tableau prêt pour upsertAnnonce, ou null si invalide
@@ -340,10 +358,12 @@ class BodaccScanService
     /**
      * Insère ou met à jour un enregistrement dans bodacc_scan.
      * Clé unique : (siren, type_annonce, date_publication, scan_year).
+     *
+     * @return bool true si créé, false si mis à jour
      */
-    public function upsertAnnonce(array $parsed): void
+    public function upsertAnnonce(array $parsed): bool
     {
-        BodaccScan::updateOrCreate(
+        $record = BodaccScan::updateOrCreate(
             [
                 'siren'            => $parsed['siren'],
                 'type_annonce'     => $parsed['type_annonce'],
@@ -352,14 +372,15 @@ class BodaccScanService
             ],
             $parsed
         );
+
+        return $record->wasRecentlyCreated;
     }
 
     /**
-     * Enrichit tous les enregistrements bodacc_scan_2025 pour un SIREN donné
+     * Enrichit tous les enregistrements bodacc_scan pour un SIREN donné
      * via le SireneService existant (INSEE).
      *
      * Idempotent : aucun appel API si enriched_at est déjà renseigné pour ce SIREN.
-     * Un seul appel API par SIREN même si plusieurs lignes existent (dates/types différents).
      */
     public function enrichWithSirene(string $siren, int $year = 0): void
     {
@@ -467,6 +488,25 @@ class BodaccScanService
 
         // Reprendre à la page suivante dans le même mois
         return ['month' => $month, 'page' => $lastPage + 1];
+    }
+
+    /**
+     * Vérifie si tous les types de scan d'une année sont complets.
+     * Utilisé par bodacc:backfill pour le --skip-existing.
+     */
+    public function isYearComplete(int $year): bool
+    {
+        foreach (array_keys(self::SCAN_TYPES) as $scanType) {
+            $job = BodaccScanJob::where('scan_year', $year)
+                ->where('type_annonce', $scanType)
+                ->first();
+
+            if (!$job || $job->status !== 'done') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // =========================================================================

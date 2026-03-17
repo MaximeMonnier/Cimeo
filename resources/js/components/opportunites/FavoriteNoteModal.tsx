@@ -45,7 +45,7 @@ export function FavoriteNoteModal({ company, onClose, onSave }: Props) {
                     </div>
                     <button
                         onClick={onClose}
-                        className="ml-4 flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="ml-4 flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                         <X className="h-4 w-4" />
                     </button>
