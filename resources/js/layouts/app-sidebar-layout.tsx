@@ -37,6 +37,7 @@ import {
     Users,
 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -690,6 +691,7 @@ function AppSidebarPanel({
 
 export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     const { url } = usePage();
+    const isMobile = useIsMobile();
 
     const [activeModule, setActiveModule] = useState<Module>(() => {
         for (const mod of MODULES) {
@@ -706,6 +708,17 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     });
 
+    const [sidebarOpen, setSidebarOpen] = useState(() => {
+        try {
+            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                return false;
+            }
+            return localStorage.getItem('sidebar_open') !== 'false';
+        } catch {
+            return true;
+        }
+    });
+
     useEffect(() => {
         const matched = MODULES.find((mod) =>
             mod.items.some((item) => isItemActive(item, url)),
@@ -713,7 +726,10 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         if (matched) {
             setTimeout(() => setActiveModule(matched.id), 0);
         }
-    }, [url]);
+        if (isMobile) {
+            setSidebarOpen(false);
+        }
+    }, [url, isMobile]);
 
     const handleModuleChange = (module: Module) => {
         setActiveModule(module);
@@ -723,14 +739,6 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
             // localStorage indisponible
         }
     };
-
-    const [sidebarOpen, setSidebarOpen] = useState(() => {
-        try {
-            return localStorage.getItem('sidebar_open') !== 'false';
-        } catch {
-            return true;
-        }
-    });
 
     const [sidebarWidth, setSidebarWidth] = useState(() => {
         try {
