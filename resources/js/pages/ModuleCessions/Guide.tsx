@@ -1141,8 +1141,8 @@ export default function ModuleCessionsGuide() {
                                     {
                                         file: 'app/Http/Controllers/ModuleCessions/StatsController.php',
                                         role: 'Controller API',
-                                        methods: ['index() → KPIs globaux', 'monthly() → 12 mois × 3 séries (1 requête DB)', 'scanJobs() → état des jobs 2025'],
-                                        note: 'Une seule requête GROUP BY pour les données mensuelles. Pas de SQL brut, uniquement Eloquent.',
+                                        methods: ['vueEnsemble() → KPIs cross-module Reprise + Cessions + intersection (cache 10 min)', 'index() → KPIs globaux', 'monthly() → 12 mois × 3 séries (1 requête DB)', 'scanJobs() → état des jobs 2025'],
+                                        note: 'Une seule requête GROUP BY pour les données mensuelles. vueEnsemble() agrège Module Reprise + Module Cessions + signaux récents en un seul appel.',
                                     },
                                     {
                                         file: 'app/Console/Commands/EnrichInpiCommand.php',
@@ -1196,6 +1196,12 @@ export default function ModuleCessionsGuide() {
                                         method: 'GET',
                                         path: '/module-cessions',
                                         desc: 'Page Inertia du dashboard',
+                                        color: 'green',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/api/module-cessions/vue-ensemble',
+                                        desc: 'KPIs cross-module : Module Reprise (scores, valorisations) + Module Cessions 2025 + intersection SIREN + signaux récents. Cache 10 min.',
                                         color: 'green',
                                     },
                                     {

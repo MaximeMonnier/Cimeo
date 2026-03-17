@@ -163,8 +163,8 @@ resources/js/pages/
 ├── Guide.tsx                          # Documentation intégrée (2 onglets)
 ├── Presentation.tsx                   # Landing page marketing
 ├── Documentation.tsx                  # Documentation technique
-└── ModuleCessions/                    # Module Cession (6 pages)
-    ├── Dashboard.tsx                  # Monitoring scans + auto-refresh 30s
+└── ModuleCessions/                    # Module Cession (5 pages — Synthèse fusionnée dans Dashboard)
+    ├── Dashboard.tsx                  # Vue d'ensemble — KPIs cross-module + Synthèse Marché fusionnés (auto-refresh)
     ├── Entreprises.tsx                # Table entreprises cessions
     ├── Comparaison.tsx                # Comparaison annuelle
     ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF
@@ -306,7 +306,7 @@ docker-compose logs -f                                   # Logs Docker
 ## 9 (ex-8). Ce Qui Reste à Faire (par priorité)
 
 ### Réalisé depuis v1.3.1
-- [x] **Module Cessions** — 6 pages (Dashboard, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide)
+- [x] **Module Cessions** — 5 pages (Dashboard/Vue d'ensemble, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide) + Synthèse fusionnée dans Dashboard
 - [x] **Migration TypeScript** — toutes les pages en `.tsx`
 - [x] **Enrichissement INPI** — brevets et marques (service + commandes + routes)
 - [x] **Architecture composants** — refacto complète (analytics/, company/, dashboard/, etc.)

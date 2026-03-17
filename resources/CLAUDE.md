@@ -47,7 +47,7 @@ resources/
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
-        └── ModuleCessions/              # 6 pages : Dashboard.tsx, Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
+        └── ModuleCessions/              # 5 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
 ```
 
 ---
@@ -94,7 +94,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 
 | Page | Description |
 |------|-------------|
-| `Dashboard.tsx` | Monitoring scans + KPIs + graphique mensuel (auto-refresh 30s si jobs en cours) |
+| `Dashboard.tsx` | Vue d'ensemble — KPIs cross-module (Module Reprise + Module Cessions), Synthèse Marché fusionnée (top secteurs, carte, signaux récents), sélecteur d'année, monitoring scans (auto-refresh 30s) |
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle |
 | `AnalyseSectorielle.tsx` | Analyse par secteur NAF |
@@ -269,7 +269,7 @@ const isMobile = useIsMobile() // true si viewport < 768px
 
 Deux modules dans la même sidebar :
 - **Module Reprise** : Dashboard, Entreprises, Analytics, Guide
-- **Module Cession** : Scan Cessions, Tableau, Comparaison, Analyse Sectorielle, Import CSV, Guide
+- **Module Cession** : Vue d'ensemble, Tableau, Comparaison, Analyse Sectorielle, Import CSV, Guide
 
 Sélection du module active stockée dans `localStorage`. Détection automatique par correspondance d'URL.
 

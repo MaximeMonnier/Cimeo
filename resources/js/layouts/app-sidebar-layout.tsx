@@ -21,7 +21,6 @@ import {
     FileText,
     Heart,
     Home,
-    LineChart,
     LogOut,
     MessageSquare,
     Moon,
@@ -83,15 +82,10 @@ const opportunitesItems: MenuItem[] = [
 
 const analyseItems: MenuItem[] = [
     {
-        title: 'Scan Cessions',
+        title: "Vue d'ensemble",
         url: route('module-cessions.dashboard'),
         icon: FileSearch,
         exact: true,
-    },
-    {
-        title: 'Synthèse Marché',
-        url: route('module-cessions.synthese'),
-        icon: LineChart,
     },
     {
         title: 'Tableau Entreprises',
