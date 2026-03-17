@@ -32,7 +32,7 @@ export function ThemeSelector() {
                             key={theme.id}
                             onClick={() => setColorTheme(theme.id)}
                             title={theme.label}
-                            className={`h-5 w-5 rounded-full transition-all duration-150 ${
+                            className={`h-5 w-5 cursor-pointer rounded-full transition-all duration-150 ${
                                 isActive
                                     ? 'scale-110 ring-2 ring-offset-2 ring-offset-sidebar ring-foreground/40'
                                     : 'opacity-60 hover:opacity-100 hover:scale-105'
@@ -47,7 +47,7 @@ export function ThemeSelector() {
             <button
                 onClick={toggleMode}
                 title={mode === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
                 {mode === 'dark' ? (
                     <Sun className="h-4 w-4" />

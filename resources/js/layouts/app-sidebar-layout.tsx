@@ -37,6 +37,12 @@ import {
     Users,
 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const SIDEBAR_MIN_WIDTH = 160;
+const SIDEBAR_MAX_WIDTH = 400;
+const SIDEBAR_DEFAULT_WIDTH = 240;
 import { route } from 'ziggy-js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -52,6 +58,7 @@ interface MenuItem {
     url: string;
     icon: LucideIcon;
     soon?: boolean;
+    exact?: boolean;
 }
 
 interface ModuleConfig {
@@ -78,6 +85,7 @@ const analyseItems: MenuItem[] = [
         title: 'Scan Cessions',
         url: route('module-cessions.dashboard'),
         icon: FileSearch,
+        exact: true,
     },
     {
         title: 'Synthèse Marché',
@@ -168,7 +176,7 @@ function isItemActive(item: MenuItem, currentUrl: string): boolean {
     if (item.soon || item.url === '#') return false;
     const itemPath = getUrlPath(item.url);
     const currentPath = currentUrl.split('?')[0];
-    if (itemPath === '/') return currentPath === '/';
+    if (itemPath === '/' || item.exact) return currentPath === itemPath;
     return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
 }
 
@@ -204,7 +212,7 @@ function HeaderIconButton({
             onClick={onClick}
             title={title}
             className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+                'flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-colors',
                 active
                     ? 'bg-accent text-accent-foreground'
                     : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
@@ -258,7 +266,7 @@ function PaletteButton() {
                                         setOpen(false);
                                     }}
                                     className={cn(
-                                        'flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
+                                        'flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent',
                                         isActive && 'bg-accent font-medium',
                                     )}
                                 >
@@ -398,9 +406,7 @@ function getInitials(name: string): string {
 }
 
 function UserCard() {
-    const { auth } = usePage().props as {
-        auth: { user: { name: string; email: string } | null };
-    };
+    const { auth } = usePage().props;
     const user = auth?.user;
 
     if (!user) return null;
@@ -426,7 +432,7 @@ function UserCard() {
             <div className="mt-2.5 flex gap-1.5">
                 <Link
                     href="/profile"
-                    className="flex flex-1 items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    className="flex flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                 >
                     <Settings className="h-3.5 w-3.5 flex-shrink-0" />
                     <span>Profil</span>
@@ -446,9 +452,7 @@ function UserCard() {
 // ─── Avatar compact (sidebar fermée) ─────────────────────────────────────────
 
 function CompactUserAvatar({ open }: { open: boolean }) {
-    const { auth } = usePage().props as {
-        auth: { user: { name: string } | null };
-    };
+    const { auth } = usePage().props;
     const initials = auth?.user ? getInitials(auth.user.name) : '?';
 
     return (
@@ -477,19 +481,60 @@ function AppSidebarPanel({
     currentUrl,
     onModuleChange,
     open,
+    width,
+    onWidthChange,
 }: {
     activeModule: Module;
     currentUrl: string;
     onModuleChange: (m: Module) => void;
     open: boolean;
+    width: number;
+    onWidthChange: (w: number) => void;
 }) {
     const mod = MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
+    const containerRef = useRef<HTMLDivElement>(null);
+
+    const handleResizeStart = (e: React.MouseEvent) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startWidth = width;
+
+        const onMouseMove = (ev: MouseEvent) => {
+            const next = Math.min(
+                SIDEBAR_MAX_WIDTH,
+                Math.max(SIDEBAR_MIN_WIDTH, startWidth + ev.clientX - startX),
+            );
+            // Mise à jour directe du DOM — zéro re-render React pendant le drag
+            if (containerRef.current) {
+                containerRef.current.style.width = `${next}px`;
+                containerRef.current.style.transition = 'none';
+            }
+        };
+
+        const onMouseUp = (ev: MouseEvent) => {
+            document.removeEventListener('mousemove', onMouseMove);
+            document.removeEventListener('mouseup', onMouseUp);
+            const finalWidth = Math.min(
+                SIDEBAR_MAX_WIDTH,
+                Math.max(SIDEBAR_MIN_WIDTH, startWidth + ev.clientX - startX),
+            );
+            // Réactive la transition et sync l'état React une seule fois
+            if (containerRef.current) {
+                containerRef.current.style.transition = '';
+            }
+            onWidthChange(finalWidth);
+        };
+
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+    };
 
     return (
         <div
+            ref={containerRef}
             className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col overflow-hidden border-r bg-sidebar"
             style={{
-                width: open ? '15rem' : '4rem',
+                width: open ? `${width}px` : '4rem',
                 transition: 'width 200ms ease-in-out',
             }}
         >
@@ -550,7 +595,7 @@ function AppSidebarPanel({
                                 onClick={() => onModuleChange(m.id)}
                                 title={m.label}
                                 className={cn(
-                                    'flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150',
+                                    'flex h-12 w-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150',
                                     isActive
                                         ? 'bg-primary text-primary-foreground shadow-md'
                                         : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -628,6 +673,15 @@ function AppSidebarPanel({
                     </div>
                 </div>
             </div>
+
+            {/* ── Poignée de redimensionnement ── */}
+            {open && (
+                <div
+                    onMouseDown={handleResizeStart}
+                    className="absolute top-0 right-0 z-20 h-full w-1 cursor-col-resize bg-transparent transition-colors hover:bg-primary/30 active:bg-primary/50"
+                    title="Redimensionner le menu"
+                />
+            )}
         </div>
     );
 }
@@ -652,6 +706,15 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     });
 
+    useEffect(() => {
+        const matched = MODULES.find((mod) =>
+            mod.items.some((item) => isItemActive(item, url)),
+        );
+        if (matched) {
+            setTimeout(() => setActiveModule(matched.id), 0);
+        }
+    }, [url]);
+
     const handleModuleChange = (module: Module) => {
         setActiveModule(module);
         try {
@@ -669,6 +732,18 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     });
 
+    const [sidebarWidth, setSidebarWidth] = useState(() => {
+        try {
+            const saved = parseInt(
+                localStorage.getItem('sidebar_width') ?? '',
+                10,
+            );
+            return isNaN(saved) ? SIDEBAR_DEFAULT_WIDTH : saved;
+        } catch {
+            return SIDEBAR_DEFAULT_WIDTH;
+        }
+    });
+
     const toggleSidebar = () => {
         setSidebarOpen((o) => {
             const next = !o;
@@ -681,6 +756,15 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         });
     };
 
+    const handleWidthChange = (w: number) => {
+        setSidebarWidth(w);
+        try {
+            localStorage.setItem('sidebar_width', String(w));
+        } catch {
+            /* */
+        }
+    };
+
     const currentModuleLabel =
         MODULES.find((m) => m.id === activeModule)?.label ?? 'M&A Platform';
 
@@ -691,6 +775,8 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                 currentUrl={url}
                 onModuleChange={handleModuleChange}
                 open={sidebarOpen}
+                width={sidebarWidth}
+                onWidthChange={handleWidthChange}
             />
             <main className="flex-1 overflow-auto">
                 <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">

@@ -1,6 +1,3 @@
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.css';
-import 'react-leaflet-cluster/dist/assets/MarkerCluster.Default.css';
-
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import L from 'leaflet';
 import { MapPin } from 'lucide-react';
@@ -24,6 +21,7 @@ interface CompanyMapData {
     name: string;
     city: string;
     health_status: string;
+    effectifs: number | null;
     score: number | null;
     level: string | null;
     latitude: number;
@@ -226,12 +224,15 @@ export default function GeographicMap({ data }: GeographicMapProps) {
     useEffect(() => { setMounted(true); }, []);
 
     const getVisibleDepartments = useCallback((b: { north: number; south: number; east: number; west: number }) => {
+        // Expand bounds by 1.5° so dept centers slightly off-screen are still included
+        // (avoids points disappearing when zoomed deep inside a dept)
+        const pad = 1.5;
         return Object.entries(departmentCoordinates)
             .filter(([, coords]) =>
-                coords.lat <= b.north &&
-                coords.lat >= b.south &&
-                coords.lng <= b.east  &&
-                coords.lng >= b.west
+                coords.lat <= b.north + pad &&
+                coords.lat >= b.south - pad &&
+                coords.lng <= b.east  + pad &&
+                coords.lng >= b.west  - pad
             )
             .map(([dept]) => dept);
     }, []);
@@ -368,11 +369,6 @@ export default function GeographicMap({ data }: GeographicMapProps) {
                                         key={company.siren}
                                         position={[company.latitude, company.longitude]}
                                         icon={createCompanyIcon(company.score, company.level)}
-                                        eventHandlers={{
-                                            click: () => {
-                                                window.location.href = `/entreprise/${company.siren}`;
-                                            },
-                                        }}
                                     >
                                         <Popup>
                                             <CompanyPopup company={company} />
@@ -410,60 +406,135 @@ export default function GeographicMap({ data }: GeographicMapProps) {
 
 // ─── Popup entreprise ───────────────────────────────────────────────────────
 
+const healthLabel: Record<string, string> = {
+    liquidation:          'Liquidation',
+    judicial_recovery:    'Redressement',
+    collective_procedure: 'Procédure collective',
+    in_difficulty:        'En difficulté',
+    healthy:              'Saine',
+    unknown:              'Inconnu',
+};
+
+const healthColor: Record<string, string> = {
+    liquidation:          '#dc2626',
+    judicial_recovery:    '#ea580c',
+    collective_procedure: '#ca8a04',
+    in_difficulty:        '#d97706',
+    healthy:              '#16a34a',
+    unknown:              '#6b7280',
+};
+
+const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+
+function getCompanyPhotoUrl(company: CompanyMapData, useFallback: boolean): string {
+    if (!useFallback && GOOGLE_MAPS_KEY) {
+        // Street View : photo réelle de l'adresse de l'entreprise
+        // return_error_code=true → retourne 404 si aucune image dispo (déclenche onError → fallback)
+        return `https://maps.googleapis.com/maps/api/streetview?size=320x110&location=${company.latitude},${company.longitude}&source=outdoor&return_error_code=true&key=${GOOGLE_MAPS_KEY}`;
+    }
+    // Fallback : image générique cohérente par entreprise (seed = SIREN)
+    return `https://picsum.photos/seed/${company.siren}/320/110`;
+}
+
 function CompanyPopup({ company }: { company: CompanyMapData }) {
     const badge = getScoreBadge(company.score);
+    const [useFallback, setUseFallback] = useState(false);
 
-    const healthLabel: Record<string, string> = {
-        liquidation:          'Liquidation',
-        judicial_recovery:    'Redressement',
-        collective_procedure: 'Procédure collective',
-        in_difficulty:        'En difficulté',
-        healthy:              'Saine',
-        unknown:              'Inconnu',
-    };
-    const healthColor: Record<string, string> = {
-        liquidation:          'text-red-600',
-        judicial_recovery:    'text-orange-600',
-        collective_procedure: 'text-yellow-600',
-        in_difficulty:        'text-amber-600',
-        healthy:              'text-green-600',
-        unknown:              'text-gray-500',
-    };
+    const photoUrl = getCompanyPhotoUrl(company, useFallback);
+    const scoreColor = getScoreColor(company.score, company.level);
 
     return (
-        <div className="min-w-[180px] p-1">
-            <h4 className="font-semibold text-sm leading-tight">{company.name}</h4>
-            {company.city && (
-                <p className="text-xs text-gray-500 mt-0.5">{company.city}</p>
-            )}
+        <div style={{ width: '260px', margin: '-8px -12px -8px -12px', borderRadius: '6px', overflow: 'hidden', fontFamily: 'inherit' }}>
 
-            <div className="mt-2 flex items-center gap-2">
+            {/* ── Header photo ── */}
+            <div style={{ position: 'relative', height: '110px', overflow: 'hidden', background: '#1e293b' }}>
+                <img
+                    src={photoUrl}
+                    alt=""
+                    onError={() => setUseFallback(true)}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', opacity: 0.75 }}
+                />
+                {/* Gradient overlay */}
+                <div style={{
+                    position: 'absolute', inset: 0,
+                    background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 50%, transparent 100%)',
+                }} />
+
+                {/* Score badge en haut à droite */}
                 {company.score !== null && (
-                    <span
-                        className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${badge.className}`}
-                    >
-                        {badge.label}
-                    </span>
-                )}
-                {company.score !== null && (
-                    <span className="text-xs text-gray-600">
+                    <div style={{
+                        position: 'absolute', top: '8px', right: '8px',
+                        background: scoreColor, color: 'white',
+                        borderRadius: '4px', padding: '2px 6px',
+                        fontSize: '11px', fontWeight: 700,
+                        boxShadow: '0 1px 3px rgba(0,0,0,.4)',
+                    }}>
                         {company.score}/100
-                    </span>
+                    </div>
                 )}
+
+                {/* Nom + ville en bas */}
+                <div style={{ position: 'absolute', bottom: '8px', left: '10px', right: '8px' }}>
+                    <p style={{ color: 'white', fontSize: '13px', fontWeight: 700, lineHeight: '1.3', margin: 0, textShadow: '0 1px 2px rgba(0,0,0,.8)' }}>
+                        {company.name}
+                    </p>
+                    {company.city && (
+                        <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '11px', margin: '2px 0 0 0' }}>
+                            📍 {company.city}
+                        </p>
+                    )}
+                </div>
             </div>
 
-            {company.health_status && (
-                <p className={`mt-1 text-xs font-medium ${healthColor[company.health_status] ?? 'text-gray-500'}`}>
-                    {healthLabel[company.health_status] ?? company.health_status}
-                </p>
-            )}
+            {/* ── Body infos ── */}
+            <div style={{ padding: '10px 12px 12px', background: 'white' }}>
 
-            <a
-                href={`/entreprise/${company.siren}`}
-                className="mt-2 block text-xs font-medium text-blue-600 hover:underline"
-            >
-                Voir la fiche →
-            </a>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    {/* Niveau */}
+                    <span style={{
+                        background: badge.className.includes('green') ? '#dcfce7' :
+                                    badge.className.includes('blue')  ? '#dbeafe' :
+                                    badge.className.includes('yellow')? '#fef9c3' : '#fee2e2',
+                        color: badge.className.includes('green') ? '#15803d' :
+                               badge.className.includes('blue')  ? '#1d4ed8' :
+                               badge.className.includes('yellow')? '#854d0e' : '#b91c1c',
+                        borderRadius: '4px', padding: '2px 7px',
+                        fontSize: '11px', fontWeight: 600,
+                    }}>
+                        {badge.label}
+                    </span>
+
+                    {/* Statut santé */}
+                    {company.health_status && (
+                        <span style={{
+                            color: healthColor[company.health_status] ?? '#6b7280',
+                            fontSize: '11px', fontWeight: 600,
+                        }}>
+                            · {healthLabel[company.health_status] ?? company.health_status}
+                        </span>
+                    )}
+                </div>
+
+                {/* Effectifs */}
+                {company.effectifs != null && company.effectifs > 0 && (
+                    <p style={{ fontSize: '11px', color: '#6b7280', margin: '0 0 8px' }}>
+                        👥 {company.effectifs} employé{company.effectifs > 1 ? 's' : ''}
+                    </p>
+                )}
+
+                <a
+                    href={`/entreprise/${company.siren}`}
+                    style={{
+                        display: 'block', textAlign: 'center',
+                        background: '#2563eb', color: 'white',
+                        borderRadius: '5px', padding: '6px 0',
+                        fontSize: '12px', fontWeight: 600,
+                        textDecoration: 'none',
+                    }}
+                >
+                    Voir la fiche →
+                </a>
+            </div>
         </div>
     );
 }

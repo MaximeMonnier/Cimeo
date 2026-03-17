@@ -270,7 +270,7 @@ export default function CompanySearchWidget() {
                             <button
                                 type="button"
                                 onClick={clear}
-                                className="absolute right-8 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                className="absolute right-8 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
                             >
                                 <X className="h-3.5 w-3.5" />
                             </button>
@@ -366,7 +366,7 @@ function CompanyResultCard({
                         {company.in_db ? (
                             <a
                                 href={`/entreprise/${company.siren}`}
-                                className="truncate font-semibold leading-tight hover:text-primary hover:underline"
+                                className="cursor-pointer truncate font-semibold leading-tight hover:text-primary hover:underline"
                             >
                                 {company.name}
                             </a>
@@ -408,7 +408,7 @@ function CompanyResultCard({
                     {company.in_db ? (
                         <a
                             href={`/entreprise/${company.siren}`}
-                            className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                            className="flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
                         >
                             Voir la fiche
                             <ArrowRight className="h-3 w-3" />
@@ -419,7 +419,7 @@ function CompanyResultCard({
                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                 Ajouté au suivi
                             </span>
-                            <a href="/mes-donnees" className="text-[10px] text-muted-foreground hover:text-primary hover:underline">
+                            <a href="/mes-donnees" className="cursor-pointer text-[10px] text-muted-foreground hover:text-primary hover:underline">
                                 Voir dans Mes Données →
                             </a>
                         </div>

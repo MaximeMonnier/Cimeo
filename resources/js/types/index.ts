@@ -1,5 +1,15 @@
 // Types partagés pour l'application
 
+// ─── Augmentation des types Inertia ───────────────────────────────────────────
+// Déclare auth comme prop globale partagée par HandleInertiaRequests middleware
+declare module '@inertiajs/core' {
+    interface PageProps {
+        auth: {
+            user: { name: string; email: string } | null;
+        };
+    }
+}
+
 export type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low';
 
 export type HealthStatus =

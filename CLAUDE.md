@@ -313,6 +313,9 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **Hooks personnalisés** — useDebounce, usePaginatedFetch, useIsMobile
 - [x] **Sidebar dual-module** — Module Reprise + Module Cession
 
+### Réalisé depuis v1.4.1
+- [x] **Popup carte enrichie** — `GeographicMap` : header photo de fond (picsum seed SIREN), score badge coloré, gradient overlay, nom/ville sur image, fallback `onError`. Remplaçable par Google Street View Static API (lat/lng déjà disponibles, nécessite `GOOGLE_MAPS_API_KEY`).
+
 ### Réalisé depuis v1.3.2 (audit sécurité + dette technique)
 - [x] **T-07 Sécurité critique** — CSV injection, validation SIREN routes, rate limiting `throttle`, headers nginx (CSP, Referrer-Policy)
 - [x] **T-08 Favoris sécurisé** — cookie réduit à 90j, validation `company_id` (exists) + notes (max:1000) dans `toggleFavorite()`

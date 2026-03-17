@@ -79,7 +79,7 @@ export function CompanyTable({
                     sortBy === field && sortOrder === 'desc' ? 'asc' : 'desc',
                 )
             }
-            className="flex items-center gap-1 hover:text-primary"
+            className="flex cursor-pointer items-center gap-1 hover:text-primary"
         >
             {children}
             <ArrowUpDown className="h-3 w-3" />

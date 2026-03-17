@@ -160,7 +160,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     <div className="flex items-center gap-4">
                         <Link
                             href="/entreprise"
-                            className="inline-flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
                         >
                             <ArrowLeft className="h-4 w-4" />
                             Retour
@@ -180,7 +180,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('annuaire')}
                             disabled={!!enriching}
                             title="Adresse, effectifs, NAF (gratuit)"
-                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'annuaire' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -197,7 +197,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('pappers')}
                             disabled={!!enriching}
                             title="Financiers + dirigeants (~0.10€)"
-                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-violet-50 hover:text-violet-700 hover:border-violet-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-violet-50 hover:text-violet-700 hover:border-violet-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'pappers' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -215,7 +215,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             onClick={() => enrich('inpi')}
                             disabled={!!enriching}
                             title="Brevets et marques (gratuit)"
-                            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'inpi' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
