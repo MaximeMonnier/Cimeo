@@ -76,6 +76,7 @@ echo ""
 # Le named volume Docker "app_public" persiste entre les déploiements et masque les nouveaux fichiers.
 # On copie l'intégralité de public/ (favicon, logo, build/, etc.) — pas seulement public/build/.
 echo "Synchronisation des assets publics vers le volume..."
+rm -rf /tmp/new_public  # Nettoyage défensif si un deploy précédent a planté
 TEMP_CONTAINER=$(docker create laravel-inertia-app-prod true)
 docker cp "${TEMP_CONTAINER}:/var/www/public" /tmp/new_public
 docker rm "${TEMP_CONTAINER}" > /dev/null

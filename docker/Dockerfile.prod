@@ -13,6 +13,10 @@ COPY public ./public
 # Installer les dépendances
 RUN npm ci --prefer-offline --no-audit
 
+# Clé Google Maps injectée au build (VITE_* sont résolues par Vite à la compilation)
+ARG VITE_GOOGLE_MAPS_API_KEY
+ENV VITE_GOOGLE_MAPS_API_KEY=$VITE_GOOGLE_MAPS_API_KEY
+
 # Build les assets
 RUN npm run build
 
