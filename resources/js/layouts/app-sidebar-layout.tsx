@@ -29,6 +29,7 @@ import {
     Scale,
     Search,
     Settings,
+    Shield,
     Sun,
     Tag,
     TrendingUp,
@@ -380,8 +381,16 @@ function SettingsButton() {
                     <div className="border-b px-3 py-2.5">
                         <p className="text-sm font-medium">Paramètres</p>
                     </div>
-                    <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
-                        Aucun paramètre disponible pour le moment.
+                    <div className="py-1">
+                        <a
+                            href="/admin"
+                            onClick={() => setOpen(false)}
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                        >
+                            <Shield className="h-4 w-4 shrink-0" />
+                            Administration
+                            <span className="ml-auto rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-700">dev</span>
+                        </a>
                     </div>
                 </div>
             )}
