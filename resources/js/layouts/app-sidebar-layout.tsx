@@ -740,6 +740,12 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
 
     const handleModuleChange = (module: Module) => {
         setActiveModule(module);
+        if (!sidebarOpen) {
+            setSidebarOpen(true);
+            try {
+                localStorage.setItem('sidebar_open', 'true');
+            } catch { /* */ }
+        }
         try {
             localStorage.setItem('active_module', module);
         } catch {
