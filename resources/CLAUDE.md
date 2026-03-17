@@ -216,9 +216,22 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 |-----------|-------------|-------|
 | `TimelineChart` | recharts `LineChart` | Évolution 6 derniers mois |
 | `SectorChart` | recharts `BarChart` | Opportunités par code NAF |
-| `GeographicMap` | react-leaflet | Carte France avec CircleMarkers par département |
+| `GeographicMap` | react-leaflet | Carte France avec CircleMarkers par département + markers individuels géolocalisés au zoom ≥ 8 |
 
 **GeographicMap — Attention SSR :** Le composant ne monte qu'après hydratation client. Toujours vérifier `typeof window !== 'undefined'` ou utiliser un state `mounted`.
+
+**GeographicMap — Popup entreprise (zoom ≥ 8) :**
+- Header avec photo de fond (actuellement `picsum.photos/seed/{SIREN}` — remplaçable par Google Street View Static API)
+- Score M&A en badge coloré (haut droite)
+- Nom + ville sur l'image (gradient overlay)
+- Niveau, statut santé, effectifs dans le corps
+- Bouton "Voir la fiche" → `/entreprise/{siren}`
+- Fallback si image indisponible (`onError`)
+
+**Pour activer Google Street View (plus cohérent) :**
+1. Ajouter `GOOGLE_MAPS_API_KEY` dans `.env` + `config/services.php`
+2. Exposer la clé via `window.googleMapsKey` dans `app.blade.php`
+3. Remplacer `photoUrl` par : `` `https://maps.googleapis.com/maps/api/streetview?size=320x110&location=${company.latitude},${company.longitude}&key=${window.googleMapsKey}` ``
 
 ---
 
