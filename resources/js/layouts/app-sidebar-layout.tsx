@@ -786,8 +786,8 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     };
 
-    const currentModuleLabel =
-        MODULES.find((m) => m.id === activeModule)?.label ?? 'M&A Platform';
+    const currentModuleConfig = MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
+    const currentModuleLabel = currentModuleConfig.label;
 
     return (
         <div className="flex min-h-screen w-full">
@@ -808,9 +808,12 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                     >
                         <PanelLeft className="h-4 w-4" />
                     </button>
-                    <h1 className="text-lg font-semibold">
-                        {currentModuleLabel}
-                    </h1>
+                    <div className="flex items-center gap-2">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                            <currentModuleConfig.icon className="h-4 w-4" />
+                        </div>
+                        <h1 className="text-lg font-semibold">{currentModuleLabel}</h1>
+                    </div>
 
                     <div className="ml-auto flex items-center gap-1">
                         <PaletteButton />
