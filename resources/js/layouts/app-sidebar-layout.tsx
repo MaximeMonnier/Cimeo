@@ -542,11 +542,13 @@ function AppSidebarPanel({
             {/* ── En-tête pleine largeur (aligné avec le header de la page h-14) ── */}
             <div className="relative flex h-14 flex-shrink-0 items-center border-b px-3">
                 {/* SVG seul — visible quand fermé */}
-                <div
+                <Link
+                    href={route('home')}
                     className={cn(
                         'absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out',
                         open ? 'pointer-events-none opacity-0' : 'opacity-100',
                     )}
+                    title="Dashboard"
                 >
                     <svg
                         width="30"
@@ -571,16 +573,18 @@ function AppSidebarPanel({
                             opacity="0.6"
                         />
                     </svg>
-                </div>
+                </Link>
                 {/* CimeoLogo pleine largeur — visible quand ouvert */}
-                <div
+                <Link
+                    href={route('home')}
                     className={cn(
                         'flex w-full items-center transition-opacity duration-200 ease-in-out',
                         open ? 'opacity-100' : 'pointer-events-none opacity-0',
                     )}
+                    title="Dashboard"
                 >
                     <CimeoLogo size={0.9} showSubtitle={false} />
-                </div>
+                </Link>
             </div>
 
             {/* ── Zone principale : rail + panneau nav ── */}
