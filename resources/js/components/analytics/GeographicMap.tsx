@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import L from 'leaflet';
 import { MapPin, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LeafletMap } from 'leaflet';
@@ -216,9 +216,15 @@ interface CitySuggestion {
     lng: number;
 }
 
+// ─── Handle exposé au parent ────────────────────────────────────────────────
+
+export interface GeographicMapHandle {
+    flyToDepartment: (dept: string, zoom?: number) => void;
+}
+
 // ─── Composant principal ────────────────────────────────────────────────────
 
-export default function GeographicMap({ data }: GeographicMapProps) {
+const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(function GeographicMap({ data }, ref) {
     const [mounted, setMounted]                   = useState(false);
     const [zoom, setZoom]                         = useState(6);
     const [bounds, setBounds]                     = useState<{ north: number; south: number; east: number; west: number } | null>(null);
@@ -232,6 +238,14 @@ export default function GeographicMap({ data }: GeographicMapProps) {
     const fetchTimeout    = useRef<ReturnType<typeof setTimeout> | null>(null);
     const suggestTimeout  = useRef<ReturnType<typeof setTimeout> | null>(null);
     const searchRef       = useRef<HTMLDivElement>(null);
+
+    useImperativeHandle(ref, () => ({
+        flyToDepartment(dept: string, zoom = 9) {
+            const coords = departmentCoordinates[dept];
+            if (!coords || !mapRef.current) return;
+            mapRef.current.flyTo([coords.lat, coords.lng], zoom, { duration: 1 });
+        },
+    }));
 
     // Fermer le dropdown au clic extérieur
     useEffect(() => {
@@ -550,7 +564,9 @@ export default function GeographicMap({ data }: GeographicMapProps) {
             </CardContent>
         </Card>
     );
-}
+});
+
+export default GeographicMap;
 
 // ─── Popup entreprise ───────────────────────────────────────────────────────
 
