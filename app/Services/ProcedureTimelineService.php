@@ -10,30 +10,29 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Extracteur de timeline de procédures à partir des annonces BODACC.
+ * Extracteur de timeline de procédures collective à partir des annonces BODACC.
  *
- * ⚠️  CE SERVICE N'APPELLE PAS L'API BOAMP.
- * Il parse les annonces BODACC déjà présentes en base (bodacc_announcements)
- * pour reconstituer la chronologie de la procédure collective de l'entreprise.
+ * Ce service ne fait aucun appel réseau externe : il parse les annonces BODACC
+ * déjà présentes en base (bodacc_announcements) pour reconstituer la chronologie
+ * de la procédure collective de chaque entreprise.
  *
- * Nommage historique conservé pour ne pas casser les commandes existantes
- * (EnrichFromBoampCommand, route /api/companies/{siren}/enrich/boamp).
- *
- * Pour une vraie intégration BOAMP (API officielle), voir TICKETS.md → T-02.
+ * Note : la commande Artisan associée reste `enrich:boamp` pour compatibilité cron.
+ * Le source_type en base reste 'boamp' pour ne pas invalider les logs existants.
  */
-class BoampService
+class ProcedureTimelineService
 {
     use LogsEnrichment;
     use EnrichesCompaniesBatch;
 
     protected function getEnrichmentSourceType(): string
     {
+        // Conservé 'boamp' pour compatibilité avec les enrichment_logs existants
         return 'boamp';
     }
 
     protected function getRateDelayMs(): int
     {
-        // Données locales uniquement — pas d'appel réseau, pas de rate limit nécessaire
+        // Données locales uniquement — pas d'appel réseau, pas de rate limit
         return 0;
     }
 
@@ -102,7 +101,6 @@ class BoampService
             $content     = strtolower($annonce->content ?? '');
             $dateAnnonce = $annonce->date ? Carbon::parse($annonce->date) : now();
 
-            // Détection du type d'événement principal via la category (plus fiable que le texte)
             $eventType = $this->detectEventType($category, $content);
 
             if ($eventType) {
@@ -124,7 +122,6 @@ class BoampService
                 ];
             }
 
-            // Événements complémentaires détectés dans le texte
             if (str_contains($content, 'ouverture') && !$eventType) {
                 $events[] = [
                     'event_type'  => 'procedure_opening',
@@ -153,12 +150,8 @@ class BoampService
         return $this->deduplicateEvents($events);
     }
 
-    /**
-     * Détecte le type d'événement (priorité : category enum > contenu texte)
-     */
     protected function detectEventType(string $category, string $content): ?string
     {
-        // Détection via category enum (fiabilité maximale)
         return match ($category) {
             'liquidation'       => 'liquidation_judgment',
             'judicial_recovery' => 'recovery_judgment',
@@ -167,9 +160,6 @@ class BoampService
         };
     }
 
-    /**
-     * Détection de secours par analyse du contenu texte
-     */
     protected function detectEventTypeFromText(string $content): ?string
     {
         if (str_contains($content, 'liquidation'))  return 'liquidation_judgment';
@@ -181,9 +171,6 @@ class BoampService
         return null;
     }
 
-    /**
-     * Construit la description lisible d'un événement de procédure
-     */
     protected function buildEventDescription(string $eventType, $annonce): string
     {
         $labels = [
@@ -206,9 +193,6 @@ class BoampService
         return $description;
     }
 
-    /**
-     * Extrait le nom du tribunal depuis le texte de l'annonce
-     */
     protected function extractCourtName(string $text): ?string
     {
         $patterns = [
@@ -225,9 +209,6 @@ class BoampService
         return null;
     }
 
-    /**
-     * Extrait le numéro de rôle général (RG) depuis le texte de l'annonce
-     */
     protected function extractCaseNumber(string $text): ?string
     {
         if (preg_match('/(?:rg\s*[:\s]?\s*)?(\d{4}\/\d+)/i', $text, $matches)) {
@@ -237,9 +218,6 @@ class BoampService
         return null;
     }
 
-    /**
-     * Déduplique les événements par (event_type + event_date)
-     */
     protected function deduplicateEvents(array $events): array
     {
         $unique = [];

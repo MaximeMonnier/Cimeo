@@ -26,7 +26,7 @@ class CompanyController extends Controller
         $isTarget = $request->query('is_target');
         $hasAnnouncements = $request->query('has_announcements');
 
-        $query = Company::with('bodaccAnnouncements');
+        $query = Company::with(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
 
         // Appliquer la recherche si présente
         if ($search) {
@@ -78,7 +78,10 @@ class CompanyController extends Controller
     public function show(string $siren)
     {
         $company = Company::where('siren', $siren)
-            ->with(['bodaccAnnouncements', 'opportunityScore'])
+            ->with([
+                'bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc'),
+                'opportunityScore',
+            ])
             ->firstOrFail();
 
         $sessionId = request()->cookie('ma_visitor_id');
@@ -127,8 +130,8 @@ class CompanyController extends Controller
             $synchronizer = app(CompanySynchronizer::class);
             $company = $synchronizer->sync($siren);
 
-            // Charger les annonces liées
-            $company->load('bodaccAnnouncements');
+            // Charger uniquement les annonces de procédures collectives
+            $company->load(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
 
             return response()->json([
                 'success' => true,

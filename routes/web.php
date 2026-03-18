@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MesDonneesController;
@@ -48,6 +49,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/companies/{siren}/enrich/infogreffe',  [MesDonneesController::class, 'enrichInfogreffe'])->name('api.enrich.infogreffe');
         Route::delete('/api/companies/{siren}/untrack', [MesDonneesController::class, 'untrack'])->name('api.untrack');
     });
+
+    // Admin — état de la plateforme
+    Route::get('/admin', [AdminController::class, 'index'])->name('admin');
+    Route::get('/api/admin/status', [AdminController::class, 'status'])->name('api.admin.status');
 
     // Profil utilisateur
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

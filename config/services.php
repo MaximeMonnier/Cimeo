@@ -52,6 +52,7 @@ return [
         'client_id'     => env('DILA_CLIENT_ID'),
         'client_secret' => env('DILA_CLIENT_SECRET'),
         'oauth_url'     => env('DILA_OAUTH_URL', 'https://oauth.piste.gouv.fr/api/oauth/token'),
+        'base_url'      => env('DILA_BASE_URL', 'https://api.piste.gouv.fr/dila/legifrance/lf-engine-app'),
     ],
 
     'infogreffe' => [

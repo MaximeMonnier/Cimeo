@@ -30,45 +30,113 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withSchedule(function (Schedule $schedule): void {
-        // Scan BODACC quotidien à 11h du matin
-        $schedule->command('bodacc:scan')
-            ->dailyAt('11:00')
+        // ========================
+        // SCORING M&A — 00:00
+        // ========================
+        $schedule->command('scoring:calculate')
+            ->dailyAt('00:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
-            ->onOneServer()
-            ->runInBackground();
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 scoring:calculate FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ scoring:calculate COMPLETED at ' . now()));
 
-        // Enrichissement Annuaire Entreprises - Toutes les 6 heures
-        $schedule->command('enrich:annuaire')
-            ->everyFourHours()
+        // ========================
+        // VALORISATION — 01:00
+        // ========================
+        $schedule->command('valuation:calculate --only-targets')
+            ->dailyAt('01:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
-            ->onOneServer()
-            ->runInBackground();
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 valuation:calculate FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ valuation:calculate COMPLETED at ' . now()));
 
-        // Enrichissement Legifrance - Une fois par jour à 14h
-        $schedule->command('enrich:legifrance')
-            ->dailyAt('14:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->onOneServer()
-            ->runInBackground();
-
-        // Enrichissement BOAMP - Une fois par jour à 15h
-        $schedule->command('enrich:boamp')
-            ->dailyAt('15:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping()
-            ->onOneServer()
-            ->runInBackground();
-
-        // Enrichissement SIRENE des scans BODACC 2025 - chaque nuit à 2h (500 SIREN/batch)
+        // ========================
+        // ENRICHISSEMENT SIRENE BODACC — 02:00
+        // ========================
         $schedule->command('bodacc:enrich-sirene --limit=500')
             ->dailyAt('02:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
-            ->onOneServer()
-            ->runInBackground();
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene COMPLETED at ' . now()));
+
+        // ========================
+        // GÉOCODAGE ADRESSES — 03:00
+        // ========================
+        $schedule->command('enrich:geocode --limit=500')
+            ->dailyAt('03:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 enrich:geocode FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ enrich:geocode COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT INPI — 04:00
+        // ========================
+        $schedule->command('companies:enrich-inpi --limit=4000')
+            ->dailyAt('04:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(7200)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 companies:enrich-inpi FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
+
+        // ========================
+        // SCAN BODACC — 11:00
+        // ========================
+        $schedule->command('bodacc:scan')
+            ->dailyAt('11:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:scan FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT ANNUAIRE — 12:00
+        // ========================
+        $schedule->command('enrich:annuaire')
+            ->dailyAt('12:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+
+        // ========================
+        // TIMELINE PROCÉDURES — 13:00
+        // ========================
+        $schedule->command('enrich:boamp')
+            ->dailyAt('13:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 enrich:boamp FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ enrich:boamp COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT LEGIFRANCE — 14:00
+        // ========================
+        $schedule->command('enrich:legifrance')
+            ->dailyAt('14:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 enrich:legifrance FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
+
+        // ========================
+        // PURGE SOFT-DELETES — 1er du mois à 03:30
+        // ========================
+        $schedule->command('companies:purge --days=90')
+            ->monthlyOn(1, '03:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onSuccess(fn() => \Log::info('✅ companies:purge COMPLETED at ' . now()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (mixed $response, \Throwable $exception, Request $request) {

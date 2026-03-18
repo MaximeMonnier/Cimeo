@@ -47,7 +47,8 @@ resources/
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
-        └── ModuleCessions/              # 6 pages : Dashboard.tsx, Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
+        ├── Admin.tsx                        # Page /admin — vue dev (services, scans, DB, crons)
+        └── ModuleCessions/              # 5 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
 ```
 
 ---
@@ -89,12 +90,13 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
 | Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
+| Administration | `Admin.tsx` | _(aucune — fetch client-side `/api/admin/status`)_ | Vue dev : état services, scans, DB, crons — accessible via bouton Settings |
 
 ### Module Cessions (`pages/ModuleCessions/`)
 
 | Page | Description |
 |------|-------------|
-| `Dashboard.tsx` | Monitoring scans + KPIs + graphique mensuel (auto-refresh 30s si jobs en cours) |
+| `Dashboard.tsx` | Vue d'ensemble — KPIs cross-module (Module Reprise + Module Cessions), Synthèse Marché fusionnée (top secteurs, carte, signaux récents), sélecteur d'année, monitoring scans (auto-refresh 30s) |
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle |
 | `AnalyseSectorielle.tsx` | Analyse par secteur NAF |
@@ -199,7 +201,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `OfficersListCard` | Tableau des dirigeants (Pappers) |
 | `FinancialDataCard` | CA, résultat, EBITDA, ratios (Pappers) |
 | `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
-| `ProcedureTimelineCard` | Timeline événements procédure (BOAMP) |
+| `ProcedureTimelineCard` | Timeline événements procédure (source: BODACC local via ProcedureTimelineService) |
 | `AnnouncementsList` | Annonces BODACC chronologiques |
 
 ### Module Cessions (`components/module-cessions/`)
@@ -269,7 +271,7 @@ const isMobile = useIsMobile() // true si viewport < 768px
 
 Deux modules dans la même sidebar :
 - **Module Reprise** : Dashboard, Entreprises, Analytics, Guide
-- **Module Cession** : Scan Cessions, Tableau, Comparaison, Analyse Sectorielle, Import CSV, Guide
+- **Module Cession** : Vue d'ensemble, Tableau, Comparaison, Analyse Sectorielle, Import CSV, Guide
 
 Sélection du module active stockée dans `localStorage`. Détection automatique par correspondance d'URL.
 

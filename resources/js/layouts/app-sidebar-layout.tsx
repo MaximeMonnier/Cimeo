@@ -21,7 +21,6 @@ import {
     FileText,
     Heart,
     Home,
-    LineChart,
     LogOut,
     MessageSquare,
     Moon,
@@ -30,6 +29,7 @@ import {
     Scale,
     Search,
     Settings,
+    Shield,
     Sun,
     Tag,
     TrendingUp,
@@ -37,6 +37,7 @@ import {
     Users,
 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -82,15 +83,10 @@ const opportunitesItems: MenuItem[] = [
 
 const analyseItems: MenuItem[] = [
     {
-        title: 'Scan Cessions',
+        title: "Vue d'ensemble",
         url: route('module-cessions.dashboard'),
         icon: FileSearch,
         exact: true,
-    },
-    {
-        title: 'Synthèse Marché',
-        url: route('module-cessions.synthese'),
-        icon: LineChart,
     },
     {
         title: 'Tableau Entreprises',
@@ -385,8 +381,16 @@ function SettingsButton() {
                     <div className="border-b px-3 py-2.5">
                         <p className="text-sm font-medium">Paramètres</p>
                     </div>
-                    <div className="flex items-center justify-center px-3 py-8 text-xs text-muted-foreground">
-                        Aucun paramètre disponible pour le moment.
+                    <div className="py-1">
+                        <a
+                            href="/admin"
+                            onClick={() => setOpen(false)}
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                        >
+                            <Shield className="h-4 w-4 shrink-0" />
+                            Administration
+                            <span className="ml-auto rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-700">dev</span>
+                        </a>
                     </div>
                 </div>
             )}
@@ -541,11 +545,13 @@ function AppSidebarPanel({
             {/* ── En-tête pleine largeur (aligné avec le header de la page h-14) ── */}
             <div className="relative flex h-14 flex-shrink-0 items-center border-b px-3">
                 {/* SVG seul — visible quand fermé */}
-                <div
+                <Link
+                    href={route('home')}
                     className={cn(
                         'absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out',
                         open ? 'pointer-events-none opacity-0' : 'opacity-100',
                     )}
+                    title="Dashboard"
                 >
                     <svg
                         width="30"
@@ -570,16 +576,18 @@ function AppSidebarPanel({
                             opacity="0.6"
                         />
                     </svg>
-                </div>
+                </Link>
                 {/* CimeoLogo pleine largeur — visible quand ouvert */}
-                <div
+                <Link
+                    href={route('home')}
                     className={cn(
                         'flex w-full items-center transition-opacity duration-200 ease-in-out',
                         open ? 'opacity-100' : 'pointer-events-none opacity-0',
                     )}
+                    title="Dashboard"
                 >
                     <CimeoLogo size={0.9} showSubtitle={false} />
-                </div>
+                </Link>
             </div>
 
             {/* ── Zone principale : rail + panneau nav ── */}
@@ -690,6 +698,7 @@ function AppSidebarPanel({
 
 export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     const { url } = usePage();
+    const isMobile = useIsMobile();
 
     const [activeModule, setActiveModule] = useState<Module>(() => {
         for (const mod of MODULES) {
@@ -706,6 +715,17 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     });
 
+    const [sidebarOpen, setSidebarOpen] = useState(() => {
+        try {
+            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                return false;
+            }
+            return localStorage.getItem('sidebar_open') !== 'false';
+        } catch {
+            return true;
+        }
+    });
+
     useEffect(() => {
         const matched = MODULES.find((mod) =>
             mod.items.some((item) => isItemActive(item, url)),
@@ -713,24 +733,25 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         if (matched) {
             setTimeout(() => setActiveModule(matched.id), 0);
         }
-    }, [url]);
+        if (isMobile) {
+            setSidebarOpen(false);
+        }
+    }, [url, isMobile]);
 
     const handleModuleChange = (module: Module) => {
         setActiveModule(module);
+        if (!sidebarOpen) {
+            setSidebarOpen(true);
+            try {
+                localStorage.setItem('sidebar_open', 'true');
+            } catch { /* */ }
+        }
         try {
             localStorage.setItem('active_module', module);
         } catch {
             // localStorage indisponible
         }
     };
-
-    const [sidebarOpen, setSidebarOpen] = useState(() => {
-        try {
-            return localStorage.getItem('sidebar_open') !== 'false';
-        } catch {
-            return true;
-        }
-    });
 
     const [sidebarWidth, setSidebarWidth] = useState(() => {
         try {

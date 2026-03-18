@@ -115,7 +115,7 @@ class ScanBodaccCommand extends Command
                     $this->newLine();
                     $this->warn("⏱️ Timeout sur SIREN {$siren}, on continue...");
 
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     $errors++;
 
                     // Vérifier si c'est une erreur de rate limit
@@ -133,7 +133,7 @@ class ScanBodaccCommand extends Command
                             if ($company->is_target) {
                                 $targets++;
                             }
-                        } catch (\Exception $retryError) {
+                        } catch (\Throwable $retryError) {
                             $this->newLine();
                             $this->error("❌ Erreur pour SIREN {$siren}: {$retryError->getMessage()}");
                             Log::error("Erreur retry SIREN {$siren}: " . $retryError->getMessage());
@@ -186,8 +186,8 @@ class ScanBodaccCommand extends Command
                 'completed_at' => now(),
             ]);
 
-        } catch (\Exception $e) {
-            // En cas d'erreur critique
+        } catch (\Throwable $e) {
+            // En cas d'erreur critique (Exception ou Error/TypeError)
             $scanHistory->update([
                 'status' => 'failed',
                 'error_message' => $e->getMessage(),

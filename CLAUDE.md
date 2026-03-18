@@ -64,7 +64,7 @@ companies (table)          ← Entreprise créée/mise à jour en BDD
     │
     ├── enrich:annuaire    ← Adresse, effectifs, NAF (Annuaire Entreprises, gratuit)
     ├── enrich:legifrance  ← Raisons de difficulté (difficulty_reasons table)
-    ├── enrich:boamp       ← Timeline événements procédure (procedure_timeline table)
+    ├── enrich:boamp       ← Timeline procédures depuis BODACC local (ProcedureTimelineService — pas d'API BOAMP)
     └── enrich:pappers     ← Financiers + dirigeants (payant, ~0.10€/appel)
     │
     ▼
@@ -153,7 +153,7 @@ app/
 │   ├── FinancialData.php              # Données Pappers
 │   ├── CompanyOfficer.php             # Dirigeants
 │   ├── DifficultyReason.php           # Raisons difficulté (Legifrance)
-│   └── ProcedureTimeline.php          # Timeline événements (BOAMP)
+│   └── ProcedureTimeline.php          # Timeline événements procédure (source: BODACC local)
 
 resources/js/pages/
 ├── Dashboard.tsx                      # KPIs globaux + top opportunités
@@ -163,8 +163,8 @@ resources/js/pages/
 ├── Guide.tsx                          # Documentation intégrée (2 onglets)
 ├── Presentation.tsx                   # Landing page marketing
 ├── Documentation.tsx                  # Documentation technique
-└── ModuleCessions/                    # Module Cession (6 pages)
-    ├── Dashboard.tsx                  # Monitoring scans + auto-refresh 30s
+└── ModuleCessions/                    # Module Cession (5 pages — Synthèse fusionnée dans Dashboard)
+    ├── Dashboard.tsx                  # Vue d'ensemble — KPIs cross-module + Synthèse Marché fusionnés (auto-refresh)
     ├── Entreprises.tsx                # Table entreprises cessions
     ├── Comparaison.tsx                # Comparaison annuelle
     ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF
@@ -188,7 +188,7 @@ valuation()           → HasOne CompanyValuation      // Valorisation
 financialData()       → HasMany FinancialData        // Données Pappers
 officers()            → HasMany CompanyOfficer       // Dirigeants
 difficultyReasons()   → HasMany DifficultyReason     // Raisons difficulté
-procedureTimeline()   → HasMany ProcedureTimeline    // Timeline BOAMP
+procedureTimeline()   → HasMany ProcedureTimeline    // Timeline procédures (source BODACC local)
 bodaccAnnouncements() → HasMany BodaccAnnouncement   // Annonces brutes
 documents()           → HasMany CompanyDocument      // Documents liés
 favorites()           → HasMany Favorite             // Favoris utilisateur
@@ -213,7 +213,7 @@ docker-compose exec app php artisan bodacc:scan --deep       # 30 jours (long)
 # Enrichissement (gratuit)
 docker-compose exec app php artisan enrich:annuaire
 docker-compose exec app php artisan enrich:legifrance
-docker-compose exec app php artisan enrich:boamp
+docker-compose exec app php artisan enrich:boamp    # Timeline procédures (ProcedureTimelineService, source BODACC local)
 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
@@ -306,7 +306,7 @@ docker-compose logs -f                                   # Logs Docker
 ## 9 (ex-8). Ce Qui Reste à Faire (par priorité)
 
 ### Réalisé depuis v1.3.1
-- [x] **Module Cessions** — 6 pages (Dashboard, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide)
+- [x] **Module Cessions** — 5 pages (Dashboard/Vue d'ensemble, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide) + Synthèse fusionnée dans Dashboard
 - [x] **Migration TypeScript** — toutes les pages en `.tsx`
 - [x] **Enrichissement INPI** — brevets et marques (service + commandes + routes)
 - [x] **Architecture composants** — refacto complète (analytics/, company/, dashboard/, etc.)
@@ -315,6 +315,12 @@ docker-compose logs -f                                   # Logs Docker
 
 ### Réalisé depuis v1.4.1
 - [x] **Popup carte enrichie** — `GeographicMap` : header photo de fond (picsum seed SIREN), score badge coloré, gradient overlay, nom/ville sur image, fallback `onError`. Remplaçable par Google Street View Static API (lat/lng déjà disponibles, nécessite `GOOGLE_MAPS_API_KEY`).
+
+### Réalisé depuis v1.5.0
+- [x] **Vue d'ensemble Module Cessions** — Dashboard refondu : KPIs cross-module (Module Reprise + Cessions), aperçu sectoriel compact (top 5 + lien vers Analyse Sectorielle), signaux récents, scan monitoring. Synthèse Marché fusionnée (sélecteur d'année). Carte et graphique volume déplacés dans Analyse Sectorielle.
+- [x] **Comparaison annuelle enrichie** — Section "Références de marché" (Altares expliqué, METI/Bpifrance, BODACC source primaire), tooltips contextuels, badge "data B2B" sur chaque mention Altares.
+- [x] **Page Administration** (`/admin`) — Vue dev accessible depuis le bouton Settings : état de tous les services (clés env ✓/✗, dernier appel, erreurs), jobs BODACC avec progression, historique scans Module Reprise, erreurs enrichissement, stats DB, crons, infos système PHP/Laravel.
+- [x] **Renommage BoampService → ProcedureTimelineService** — clarification : ce service ne touche pas l'API BOAMP, il parse les annonces BODACC locales. Commande Artisan `enrich:boamp` conservée pour compat cron.
 
 ### Réalisé depuis v1.3.2 (audit sécurité + dette technique)
 - [x] **T-07 Sécurité critique** — CSV injection, validation SIREN routes, rate limiting `throttle`, headers nginx (CSP, Referrer-Policy)
@@ -350,7 +356,7 @@ docker-compose logs -f                                   # Logs Docker
 | SIRENE (INSEE) | Identité légale (clé `.env: INSEE_API_KEY`) | Gratuit | ✅ Production |
 | Annuaire Entreprises | Adresse, effectifs, NAF | Gratuit | ✅ Production |
 | Legifrance | Raisons de difficulté | Gratuit | ✅ Production |
-| BOAMP | Timeline événements procédure | Gratuit | ✅ Production |
+| ~~BOAMP~~ | ~~Timeline événements procédure~~ | — | ❌ Non intégré — `ProcedureTimelineService` utilise les annonces BODACC locales (pas l'API BOAMP) |
 | INPI | Brevets, marques | Gratuit | ✅ Production |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
 

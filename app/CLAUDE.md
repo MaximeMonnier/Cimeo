@@ -21,7 +21,8 @@ app/
 │   │   ├── Bodacc/             # BodaccController
 │   │   ├── INSEE/              # InseeController
 │   │   ├── Inpi/               # InpiController
-│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController, StatsController, EntreprisesController
+│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController, StatsController, EntreprisesController, SyntheseController
+│   │   └── AdminController.php # Page /admin — état services, scans, DB, crons (vue dev)
 │   │   └── Settings/           # ProfileController, PasswordController, TwoFactorAuthenticationController
 │   ├── Integrations/           # Connecteurs Saloon (un par API externe)
 │   ├── Middleware/             # Inertia + apparence
@@ -34,7 +35,7 @@ app/
 │   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
 │   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
 │   ├── INSEE/                  # InseeService
-│   ├── Enrichment/             # Services d'enrichissement (AnnuaireEntreprises, Legifrance, BOAMP, Pappers, INPI)
+│   ├── Enrichment/             # Services d'enrichissement (AnnuaireEntreprises, Legifrance, ProcedureTimeline, Pappers, INPI)
 │   ├── Scoring/                # OpportunityScorer + 5 critères (Criteria/)
 │   └── Valuation/              # ValuationCalculator + 3 stratégies (Strategies/)
 └── Actions/                    # Actions Fortify (auth — CreateNewUser, ResetUserPassword)
@@ -76,7 +77,7 @@ financialData()       → HasMany FinancialData        // données Pappers
 officers()            → HasMany CompanyOfficer       // dirigeants
 bodaccAnnouncements() → HasMany BodaccAnnouncement   // annonces brutes
 difficultyReasons()   → HasMany DifficultyReason     // raisons difficulté (Legifrance)
-procedureTimeline()   → HasMany ProcedureTimeline    // timeline BOAMP
+procedureTimeline()   → HasMany ProcedureTimeline    // timeline procédures (source: BODACC local, ProcedureTimelineService)
 documents()           → HasMany CompanyDocument      // documents liés
 enrichmentLogs()      → HasMany EnrichmentLog        // logs enrichissement
 favorites()           → HasMany Favorite             // favoris utilisateur
@@ -159,7 +160,7 @@ Services racine (`Services/`) et sous-dossier (`Services/Enrichment/`) :
 |---------|---------|-----------|------|---------|
 | `AnnuaireEntreprisesService` | Services/ | Annuaire Entreprises | Gratuit | Adresse, effectifs, NAF |
 | `LegifranceService` | Services/ | Legifrance | Gratuit | Raisons difficulté (texte) |
-| `BoampService` | Services/ | BOAMP | Gratuit | Timeline procédure (dates) |
+| `ProcedureTimelineService` | Services/ | BODACC local | Gratuit | Reconstitue la timeline procédure depuis les annonces BODACC en base — aucun appel API BOAMP |
 | `PappersService` | Services/ | Pappers | 0.10€/appel | Financiers + dirigeants |
 | `InpiEnrichmentService` | Services/ | INPI | Gratuit | Brevets, marques |
 | `BodaccScanService` | Services/ | BODACC | Gratuit | Scan annonces (racine) |
@@ -283,7 +284,7 @@ Toute requête complexe (multi-join, sous-requête, tri par relation) doit être
 | `bodacc:scan-year` | `BodaccScanYearCommand.php` | Scan BODACC sur une année complète |
 | `enrich:annuaire` | `EnrichFromAnnuaireCommand.php` | Enrichissement Annuaire Entreprises |
 | `enrich:legifrance` | `EnrichFromLegifranceCommand.php` | Enrichissement Legifrance |
-| `enrich:boamp` | `EnrichFromBoampCommand.php` | Enrichissement BOAMP |
+| `enrich:boamp` | `EnrichFromBoampCommand.php` | Timeline procédures (ProcedureTimelineService — BODACC local, pas API BOAMP) |
 | `enrich:bodacc-sirene` | `EnrichBodaccSireneCommand.php` | Enrichissement BODACC+SIRENE |
 | `enrich:bodacc-inpi` | `EnrichBodaccInpiCommand.php` | Enrichissement BODACC+INPI |
 | `enrich:inpi` | `EnrichCompaniesInpiCommand.php` | Enrichissement INPI (brevets, marques) |

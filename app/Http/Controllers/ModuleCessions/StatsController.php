@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
 use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
+use App\Models\Company;
 use App\Models\RcsChange2025;
+use App\Models\ScanHistory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -142,6 +144,105 @@ class StatsController extends Controller
                 'enriched_inpi'       => $enrichedInpi,
                 'derniere_synchro'    => $lastDate ? (string) $lastDate : null,
                 'nb_cessions_2025'    => $cessions,
+            ];
+        });
+
+        return response()->json($data);
+    }
+
+    /**
+     * Vue d'ensemble cross-module — KPIs Module Reprise + Module Cessions + intersection.
+     * Cache 10 minutes.
+     *
+     * GET /api/module-cessions/vue-ensemble
+     */
+    public function vueEnsemble(): JsonResponse
+    {
+        $data = Cache::remember('module_cessions_vue_ensemble', 600, function () {
+            // --- Module Reprise ---
+            $totalCompanies = Company::whereNull('deleted_at')->count();
+            $isTarget       = Company::whereNull('deleted_at')->where('is_target', true)->count();
+            $scored         = DB::table('opportunity_scores')->count();
+            $valorisees     = DB::table('company_valuations')->count();
+            $scoreMoyen     = round((float) DB::table('opportunity_scores')->avg('score'), 1);
+            $excellent      = DB::table('opportunity_scores')->where('score', '>=', 75)->count();
+            $good           = DB::table('opportunity_scores')->whereBetween('score', [60, 74])->count();
+            $medium         = DB::table('opportunity_scores')->whereBetween('score', [40, 59])->count();
+            $low            = DB::table('opportunity_scores')->where('score', '<', 40)->count();
+            $lastScanDate   = ScanHistory::latest()->value('created_at');
+
+            // --- Module Cessions 2025 ---
+            $cessionsRow = BodaccScan::selectRaw("
+                SUM(CASE WHEN type_annonce = 'cession_fonds' THEN 1 ELSE 0 END) AS cessions_total,
+                SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'judiciaire' THEN 1 ELSE 0 END) AS cessions_judiciaires,
+                SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'amiable'    THEN 1 ELSE 0 END) AS cessions_amiables,
+                SUM(CASE WHEN type_annonce = 'modification'  THEN 1 ELSE 0 END) AS modifications,
+                SUM(CASE WHEN type_annonce = 'radiation'     THEN 1 ELSE 0 END) AS radiations
+            ")->where('scan_year', 2025)->first();
+
+            $cessionsTotal = (int) ($cessionsRow->cessions_total ?? 0);
+
+            // --- Intersection : SIRENs présents dans les 2 modules ---
+            $targetSirens      = DB::table('companies')
+                ->where('is_target', true)
+                ->whereNull('deleted_at')
+                ->pluck('siren');
+            $intersectionCount = DB::table('bodacc_scan')
+                ->where('type_annonce', 'cession_fonds')
+                ->where('scan_year', 2025)
+                ->whereIn('siren', $targetSirens)
+                ->count();
+
+            // --- Signaux récents ---
+            $nouvellesOpportunites = Company::where('is_target', true)
+                ->whereNull('deleted_at')
+                ->where('created_at', '>=', now()->subDays(7))
+                ->count();
+            $nouvellesCessions = BodaccScan::where('type_annonce', 'cession_fonds')
+                ->where('created_at', '>=', now()->subDays(7))
+                ->count();
+            $derniereMajBodacc = BodaccScan::max('date_publication');
+
+            // --- Scan status 2025 ---
+            $scanStatus = BodaccScanJob::where('scan_year', 2025)
+                ->orderBy('type_annonce')
+                ->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
+
+            return [
+                'module_reprise' => [
+                    'total_companies' => $totalCompanies,
+                    'is_target'       => $isTarget,
+                    'scored'          => $scored,
+                    'valorisees'      => $valorisees,
+                    'score_moyen'     => $scoreMoyen,
+                    'excellent'       => $excellent,
+                    'good'            => $good,
+                    'medium'          => $medium,
+                    'low'             => $low,
+                    'last_scan_date'  => $lastScanDate ? (string) $lastScanDate : null,
+                ],
+                'module_cessions' => [
+                    'year'                 => 2025,
+                    'cessions_total'       => $cessionsTotal,
+                    'cessions_judiciaires' => (int) ($cessionsRow->cessions_judiciaires ?? 0),
+                    'cessions_amiables'    => (int) ($cessionsRow->cessions_amiables ?? 0),
+                    'modifications'        => (int) ($cessionsRow->modifications ?? 0),
+                    'radiations'           => (int) ($cessionsRow->radiations ?? 0),
+                ],
+                'intersection' => [
+                    'count'         => $intersectionCount,
+                    'pct_cessions'  => $cessionsTotal > 0
+                        ? round($intersectionCount / $cessionsTotal * 100, 1)
+                        : 0,
+                ],
+                'signaux_recents' => [
+                    'nouvelles_opportunites_7j' => $nouvellesOpportunites,
+                    'nouvelles_cessions_7j'     => $nouvellesCessions,
+                    'derniere_maj_bodacc'        => $derniereMajBodacc
+                        ? date('Y-m-d', strtotime((string) $derniereMajBodacc))
+                        : null,
+                ],
+                'scan_status' => $scanStatus,
             ];
         });
 
