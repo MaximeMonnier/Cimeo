@@ -15,7 +15,11 @@
  */
 
 // Redirection transparente vers config/naf.php pour éviter toute régression
+// Note : on ne peut pas appeler config() depuis un fichier de config (ordre de chargement
+// non garanti, incompatible avec config:cache). On inclut directement naf.php.
+$naf = require __DIR__ . '/naf.php';
+
 return [
-    'familles' => config('naf.familles', []),
-    'couleurs' => config('naf.couleurs', []),
+    'familles' => $naf['familles'] ?? [],
+    'couleurs' => $naf['couleurs'] ?? [],
 ];
