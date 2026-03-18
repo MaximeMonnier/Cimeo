@@ -44,7 +44,7 @@ Plateforme d'identification et d'analyse d'entreprises françaises en difficult�
 
 ### Reste à faire ⏳
 - Watchlist/Favoris (table `companies_watchlist` + bouton par entreprise)
-- Enrichissement Pappers pour augmenter le taux de valorisation (552€ budget dispo)
+- Enrichissement Pappers pour augmenter le taux de valorisation (service payant — à activer si besoin)
 - Tests automatisés (PHPUnit + Jest)
 - Export PDF des opportunités
 - Alertes email nouvelles opportunités
@@ -206,7 +206,4 @@ tail -f storage/logs/laravel.log
 | Annuaire Entreprises | Adresse, effectifs, NAF | Gratuit | ✅ En prod |
 | Legifrance | Raisons de difficulté | Gratuit | ✅ En prod |
 | BOAMP | Événements procédure | Gratuit | ✅ En prod |
-| Pappers | Financiers + dirigeants | 0.10€/appel (49€/mois Plan Pro) | ⏳ Budget 552€ dispo |
-
-**Pappers Plan Pro (49€/mois)** = 10 000 req/mois = optimal pour enrichir les 6 889 entreprises en 1 mois.
-Données disponibles : CA, résultat net, capitaux propres, dettes, trésorerie, effectifs, dirigeants.
+| Pappers | Financiers + dirigeants | 0.10€/appel | ⏳ Non activé (service payant)

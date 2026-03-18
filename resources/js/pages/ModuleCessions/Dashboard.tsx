@@ -759,19 +759,7 @@ export default function ModuleCessionsDashboard() {
                                 </div>
                                 <span className="font-medium">{formatDate(signaux.derniere_maj_bodacc)}</span>
                             </div>
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-muted-foreground">
-                                    <CreditCard className="h-4 w-4 text-blue-500" />
-                                    Budget Pappers
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger><Info className="h-3 w-3 cursor-help" /></TooltipTrigger>
-                                            <TooltipContent className="text-xs">Mis à jour manuellement</TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                </div>
-                                <span className="font-medium text-blue-600">~552€</span>
-                            </div>
+
                             {[
                                 { label: 'Couverture SIRENE', value: 100, color: 'bg-green-500', text: 'text-green-600' },
                                 { label: 'Couverture INPI', value: 3.1, color: 'bg-purple-500', text: 'text-purple-600' },
