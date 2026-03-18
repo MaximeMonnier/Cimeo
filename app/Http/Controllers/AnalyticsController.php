@@ -7,6 +7,7 @@ use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Models\BodaccAnnouncement;
 use App\Repository\CompanyRepository;
+use App\Services\NafService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -18,7 +19,8 @@ use Carbon\Carbon;
 class AnalyticsController extends Controller
 {
     public function __construct(
-        protected CompanyRepository $repository
+        protected CompanyRepository $repository,
+        protected NafService $nafService,
     ) {}
 
     /**
@@ -80,6 +82,7 @@ class AnalyticsController extends Controller
                 ->mapWithKeys(fn($item) => [$item->sector => [
                     'count'     => $item->count,
                     'avg_score' => $item->avg_score,
+                    'label'     => config("naf.divisions.{$item->sector}", "NAF {$item->sector}"),
                 ]]);
 
             $topRegions = DB::table('companies')

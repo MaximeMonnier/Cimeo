@@ -274,6 +274,65 @@ Schema::table('enrichment_logs', function(Blueprint $table) {
 
 ---
 
+---
+
+## MODULE NAF — Centralisation (v1.6.0)
+
+### [x] T-NAF01 — config/naf.php + NafService (source de vérité unique)
+**Réalisé :** `config/naf.php` (88 divisions, familles, couleurs, scores), `app/Services/NafService.php` (singleton, génère CASE WHEN depuis config), `AppServiceProvider` mis à jour.
+
+### [x] T-NAF02 — Migrer SectorCriterion + OpportunityScorer
+**Réalisé :** `SectorCriterion` injecte `NafService`, suppression de `SECTOR_SCORES` et `getSectorName()` hardcodés. `OpportunityScorer` résout `SectorCriterion` via le container Laravel.
+
+### [x] T-NAF03 — Migrer AnalyseSectorielleController (supprimer CASE WHEN SQL)
+**Réalisé :** Les deux constantes `FAMILLE_SQL` / `COMPANY_FAMILLE_SQL` et `FAMILLE_TO_NAF_FILTER` supprimées. Remplacées par `NafService::buildFamilleSQL()` et `familleToNafFilter()`.
+
+### [x] T-NAF04 — Enrichir topSectors avec labels dans AnalyticsController
+**Réalisé :** Champ `label` ajouté dans `topSectors` via `config('naf.divisions')`.
+
+### [x] T-NAF05 — nafUtils.ts (miroir frontend) + patch SectorChart + SecteurBarChart
+**Réalisé :** `resources/js/utils/nafUtils.ts` (88 divisions, familles, couleurs, fonctions utilitaires). `SectorChart` utilise le `label` backend + fallback `nafShortLabel`. `SecteurBarChart` importe depuis `nafUtils` au lieu d'avoir ses couleurs hardcodées.
+
+### [ ] T-NAF06 — Label NAF dans la fiche entreprise (CompanyInfoCard)
+**Fichier :** `resources/js/components/entreprise-details/CompanyInfoCard.tsx`
+**Problème :** `ape_label` absent si enrichissement non lancé → affiche le code brut "47.11Z".
+**Prompt :**
+```
+Dans CompanyInfoCard.tsx, importe nafLabel depuis @/utils/nafUtils.
+Pour l'affichage du secteur, utilise : nafLabel(company.naf_code, company.ape_label)
+au lieu d'afficher company.ape_label ou company.naf_code directement.
+```
+
+### [ ] T-NAF07 — Label NAF dans CompanyTable (liste Entreprises)
+**Fichier :** `resources/js/components/entreprises/CompanyTable.tsx`
+**Problème :** Colonne "Secteur" affiche `naf_code` ou `ape_label` tronqué sans fallback.
+**Prompt :**
+```
+Dans CompanyTable.tsx, importe nafLabel depuis @/utils/nafUtils.
+Remplace l'affichage du secteur par : nafLabel(company.naf_code, company.ape_label)
+```
+
+### [ ] T-NAF08 — getDistinctSectors() utilise ape_label d'une entreprise au hasard
+**Fichier :** `app/Repository/CompanyRepository.php` méthode `getDistinctSectors()`
+**Problème :** Le label varie selon l'entreprise sélectionnée par GROUP BY (non déterministe).
+**Prompt :**
+```
+Dans CompanyRepository::getDistinctSectors(), remplace le label par config('naf.divisions')[$div]
+pour un label stable issu du référentiel NAF plutôt que de l'ape_label d'une entreprise aléatoire.
+```
+
+### [ ] T-NAF09 — Supprimer config/naf_familles.php
+**Action :** Vérifier qu'aucun appel `config('naf_familles.*')` ne subsiste, puis supprimer le fichier.
+```bash
+grep -r "naf_familles" app/ resources/ config/ --include="*.php" --include="*.ts" --include="*.tsx"
+```
+
+### [ ] T-NAF10 — Tests unitaires NafService
+**Fichier à créer :** `tests/Unit/Services/NafServiceTest.php`
+**Couvrir :** `normalize`, `divisionCode`, `famille`, `scoreValue`, `buildFamilleSQL` (comparaison avec l'ancien CASE WHEN).
+
+---
+
 ## RÉSUMÉ
 
 | Ticket | Catégorie | Sévérité | Statut |
@@ -295,3 +354,13 @@ Schema::table('enrichment_logs', function(Blueprint $table) {
 | T-F02 | Nettoyage — Kernel.php | Faible | [ ] |
 | T-F03 | Maintenance — Purge enrichment_logs | Faible | [ ] |
 | T-F04 | Performance — Index enrichment_logs | Faible | [ ] |
+| T-NAF01 | NAF — config/naf.php + NafService | Refactor | [x] |
+| T-NAF02 | NAF — SectorCriterion + OpportunityScorer | Refactor | [x] |
+| T-NAF03 | NAF — AnalyseSectorielleController | Refactor | [x] |
+| T-NAF04 | NAF — Labels topSectors AnalyticsController | Refactor | [x] |
+| T-NAF05 | NAF — nafUtils.ts + SectorChart + SecteurBarChart | Refactor | [x] |
+| T-NAF06 | NAF — Label dans CompanyInfoCard | Faible | [ ] |
+| T-NAF07 | NAF — Label dans CompanyTable | Faible | [ ] |
+| T-NAF08 | NAF — getDistinctSectors() label stable | Faible | [ ] |
+| T-NAF09 | NAF — Supprimer naf_familles.php | Faible | [ ] |
+| T-NAF10 | NAF — Tests unitaires NafService | Faible | [ ] |
