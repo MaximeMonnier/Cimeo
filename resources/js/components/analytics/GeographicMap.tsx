@@ -187,7 +187,7 @@ function createClusterIcon(cluster: any): L.DivIcon {
 interface MapEventsProps {
     onZoomChange: (zoom: number) => void;
     onBoundsChange: (bounds: { north: number; south: number; east: number; west: number }) => void;
-    mapRef: React.MutableRefObject<LeafletMap | null>;
+    mapRef: React.RefObject<LeafletMap | null>;
 }
 
 function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
@@ -427,7 +427,7 @@ export default function GeographicMap({ data }: GeographicMapProps) {
 
                         {/* Dropdown suggestions */}
                         {showSuggestions && suggestions.length > 0 && (
-                            <ul className="absolute top-9 left-0 z-50 w-48 rounded-md border bg-popover shadow-md overflow-hidden">
+                            <ul className="absolute top-9 left-0 z-[9999] w-full rounded-md border bg-popover shadow-md overflow-hidden">
                                 {suggestions.map((s, i) => (
                                     <li key={s.label}>
                                         <button
@@ -454,6 +454,7 @@ export default function GeographicMap({ data }: GeographicMapProps) {
             <CardContent>
                 <div className="h-[500px] overflow-hidden rounded-lg border">
                     <MapContainer
+                        ref={mapRef}
                         center={[46.603354, 1.888334]}
                         zoom={6}
                         style={{ height: '100%', width: '100%' }}
