@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import L from 'leaflet';
-import { MapPin } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { MapPin, Search, X } from 'lucide-react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LeafletMap } from 'leaflet';
@@ -187,7 +187,7 @@ function createClusterIcon(cluster: any): L.DivIcon {
 interface MapEventsProps {
     onZoomChange: (zoom: number) => void;
     onBoundsChange: (bounds: { north: number; south: number; east: number; west: number }) => void;
-    mapRef: React.MutableRefObject<LeafletMap | null>;
+    mapRef: React.RefObject<LeafletMap | null>;
 }
 
 function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
@@ -210,16 +210,93 @@ function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
     return null;
 }
 
+interface CitySuggestion {
+    label: string;
+    lat: number;
+    lng: number;
+}
+
+// ─── Handle exposé au parent ────────────────────────────────────────────────
+
+export interface GeographicMapHandle {
+    flyToDepartment: (dept: string, zoom?: number) => void;
+}
+
 // ─── Composant principal ────────────────────────────────────────────────────
 
-export default function GeographicMap({ data }: GeographicMapProps) {
+const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(function GeographicMap({ data }, ref) {
     const [mounted, setMounted]                   = useState(false);
     const [zoom, setZoom]                         = useState(6);
     const [bounds, setBounds]                     = useState<{ north: number; south: number; east: number; west: number } | null>(null);
     const [companies, setCompanies]               = useState<CompanyMapData[]>([]);
     const [loadingCompanies, setLoadingCompanies] = useState(false);
-    const mapRef       = useRef<LeafletMap | null>(null);
-    const fetchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [citySearch, setCitySearch]           = useState('');
+    const [suggestions, setSuggestions]         = useState<CitySuggestion[]>([]);
+    const [showSuggestions, setShowSuggestions] = useState(false);
+    const [activeIndex, setActiveIndex]         = useState(-1);
+    const mapRef          = useRef<LeafletMap | null>(null);
+    const fetchTimeout    = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const suggestTimeout  = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const searchRef       = useRef<HTMLDivElement>(null);
+
+    useImperativeHandle(ref, () => ({
+        flyToDepartment(dept: string, zoom = 9) {
+            const coords = departmentCoordinates[dept];
+            if (!coords || !mapRef.current) return;
+            mapRef.current.flyTo([coords.lat, coords.lng], zoom, { duration: 1 });
+        },
+    }));
+
+    // Fermer le dropdown au clic extérieur
+    useEffect(() => {
+        function onClickOutside(e: MouseEvent) {
+            if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+                setShowSuggestions(false);
+            }
+        }
+        document.addEventListener('mousedown', onClickOutside);
+        return () => document.removeEventListener('mousedown', onClickOutside);
+    }, []);
+
+    // Autocomplete via API Adresse (data.gouv.fr) — gratuit, sans clé
+    useEffect(() => {
+        const q = citySearch.trim();
+        if (q.length < 2) { setSuggestions([]); return; }
+
+        if (suggestTimeout.current) clearTimeout(suggestTimeout.current);
+        suggestTimeout.current = setTimeout(async () => {
+            try {
+                const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&type=municipality&limit=6&autocomplete=1`;
+                const res = await fetch(url);
+                if (!res.ok) return;
+                const json = await res.json();
+                const items: CitySuggestion[] = (json.features ?? []).map((f: {
+                    properties: { label: string };
+                    geometry: { coordinates: [number, number] };
+                }) => ({
+                    label: f.properties.label,
+                    // GeoJSON : [lng, lat]
+                    lat: f.geometry.coordinates[1],
+                    lng: f.geometry.coordinates[0],
+                }));
+                setSuggestions(items);
+                setShowSuggestions(items.length > 0);
+            } catch {
+                // Silently ignore network errors
+            }
+        }, 300);
+
+        return () => { if (suggestTimeout.current) clearTimeout(suggestTimeout.current); };
+    }, [citySearch]);
+
+    // Naviguer vers une ville — sans filtrer les marqueurs existants
+    const flyToCity = useCallback((lat: number, lng: number, label: string) => {
+        setCitySearch(label);
+        setSuggestions([]);
+        setShowSuggestions(false);
+        setActiveIndex(-1);
+        mapRef.current?.flyTo([lat, lng], 12, { duration: 1 });
+    }, []);
 
     useEffect(() => { setMounted(true); }, []);
 
@@ -294,19 +371,104 @@ export default function GeographicMap({ data }: GeographicMapProps) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <MapPin className="h-5 w-5" />
-                    Carte Géographique des Opportunités
-                </CardTitle>
-                <p className="text-sm text-muted-foreground mt-1">
-                    {zoom < 8
-                        ? 'Répartition par département. Zoomez pour voir les entreprises individuelles.'
-                        : `Vue détaillée${loadingCompanies ? ' — chargement…' : ` — ${companies.length} entreprises géolocalisées`}. Cliquez sur un marqueur pour accéder à la fiche.`}
-                </p>
+                <div className="flex items-start justify-between gap-4">
+                    <div>
+                        <CardTitle className="flex items-center gap-2">
+                            <MapPin className="h-5 w-5" />
+                            Carte Géographique des Opportunités
+                        </CardTitle>
+                        <p className="text-sm text-muted-foreground mt-1">
+                            {zoom < 8
+                                ? 'Répartition par département. Zoomez pour voir les entreprises individuelles.'
+                                : `Vue détaillée${loadingCompanies ? ' — chargement…' : ` — ${companies.length} entreprises géolocalisées`}. Cliquez sur un marqueur pour accéder à la fiche.`}
+                        </p>
+                    </div>
+
+                    {/* Barre de recherche par ville avec suggestions */}
+                    <div ref={searchRef} className="relative w-56 shrink-0">
+                        <div className="flex items-center gap-1">
+                            <div className="relative flex-1">
+                                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                                <input
+                                    type="text"
+                                    value={citySearch}
+                                    onChange={(e) => {
+                                        setCitySearch(e.target.value);
+                                        setActiveIndex(-1);
+                                    }}
+                                    onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'ArrowDown') {
+                                            e.preventDefault();
+                                            setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
+                                        } else if (e.key === 'ArrowUp') {
+                                            e.preventDefault();
+                                            setActiveIndex((i) => Math.max(i - 1, -1));
+                                        } else if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            const target = activeIndex >= 0 ? suggestions[activeIndex] : suggestions[0];
+                                            if (target) flyToCity(target.lat, target.lng, target.label);
+                                        } else if (e.key === 'Escape') {
+                                            setShowSuggestions(false);
+                                            setActiveIndex(-1);
+                                        }
+                                    }}
+                                    placeholder="Rechercher une ville…"
+                                    className="h-8 w-full rounded-md border bg-background pl-8 pr-7 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                                />
+                                {citySearch && (
+                                    <button
+                                        onClick={() => { setCitySearch(''); setShowSuggestions(false); }}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                    >
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
+                                )}
+                            </div>
+                            {/* Bouton loupe */}
+                            <button
+                                onClick={() => {
+                                    const target = suggestions[0];
+                                    if (target) flyToCity(target.lat, target.lng, target.label);
+                                }}
+                                disabled={suggestions.length === 0}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+                                title="Aller à la ville"
+                            >
+                                <Search className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+
+                        {/* Dropdown suggestions */}
+                        {showSuggestions && suggestions.length > 0 && (
+                            <ul className="absolute top-9 left-0 z-[9999] w-full rounded-md border bg-popover shadow-md overflow-hidden">
+                                {suggestions.map((s, i) => (
+                                    <li key={s.label}>
+                                        <button
+                                            onMouseDown={(e) => { e.preventDefault(); flyToCity(s.lat, s.lng, s.label); }}
+                                            className={`flex w-full items-center px-3 py-1.5 text-sm text-left transition-colors ${
+                                                i === activeIndex
+                                                    ? 'bg-accent text-accent-foreground'
+                                                    : 'hover:bg-accent hover:text-accent-foreground'
+                                            }`}
+                                        >
+                                            <span className="flex items-center gap-1.5">
+                                                <MapPin className="h-3 w-3 shrink-0 text-muted-foreground" />
+                                                {s.label}
+                                            </span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                    </div>
+                </div>
             </CardHeader>
             <CardContent>
                 <div className="h-[500px] overflow-hidden rounded-lg border">
                     <MapContainer
+                        ref={mapRef}
                         center={[46.603354, 1.888334]}
                         zoom={6}
                         style={{ height: '100%', width: '100%' }}
@@ -402,7 +564,9 @@ export default function GeographicMap({ data }: GeographicMapProps) {
             </CardContent>
         </Card>
     );
-}
+});
+
+export default GeographicMap;
 
 // ─── Popup entreprise ───────────────────────────────────────────────────────
 

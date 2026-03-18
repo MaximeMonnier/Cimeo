@@ -254,9 +254,7 @@ docker-compose logs -f                                   # Logs Docker
 | Opportunités good (60-74) | 1 546 |
 | Liquidations | 3 862 |
 | Score moyen | 60.4/100 |
-| Budget Pappers restant | ~552€ |
-
-**Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données Pappers (financials). Enrichir les top opportunités avec Pappers augmenterait ce taux à 80%+.
+**Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).
 
 ---
 

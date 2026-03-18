@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
-    BarChart3,
     TrendingUp,
     Award,
     Target,
@@ -9,11 +8,12 @@ import {
     Sparkles,
     CheckCircle2,
     Star,
+    MapPin,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
 import SectorChart from '@/components/analytics/SectorChart';
-import GeographicMap from '@/components/analytics/GeographicMap';
+import GeographicMap, { type GeographicMapHandle } from '@/components/analytics/GeographicMap';
 import { getLevelBadgeClass } from '@/lib/utils';
 
 interface AnalyticsProps {
@@ -116,6 +116,14 @@ function Analytics({
         () => Object.fromEntries(topOpportunities.map(c => [c.id, c.is_favorite]))
     );
     const [favLoading, setFavLoading] = useState<Record<number, boolean>>({});
+
+    const geoMapRef   = useRef<GeographicMapHandle>(null);
+    const mapSectionRef = useRef<HTMLDivElement>(null);
+
+    const flyToDept = (dept: string) => {
+        mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => geoMapRef.current?.flyToDepartment(dept), 400);
+    };
 
     const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
 
@@ -273,7 +281,9 @@ function Analytics({
                 <TimelineChart data={timelineData} />
 
                 {/* Carte géographique */}
-                <GeographicMap data={geographicData} />
+                <div ref={mapSectionRef}>
+                    <GeographicMap ref={geoMapRef} data={geographicData} />
+                </div>
 
                 {/* Score Distribution */}
                 <Card>
@@ -450,20 +460,19 @@ function Analytics({
                         <div className="space-y-3">
                             {Object.entries(topRegions).map(
                                 ([key, data]) => (
-                                    <div
+                                    <button
                                         key={key}
-                                        className="flex items-center justify-between rounded-lg border p-3"
+                                        onClick={() => flyToDept(data.department)}
+                                        className="group flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-left transition-colors hover:bg-accent hover:border-primary/30"
                                     >
                                         <div>
-                                            <div className="font-medium">
+                                            <div className="flex items-center gap-1.5 font-medium">
                                                 {data.department} -{' '}
-                                                {departmentNames[
-                                                    data.department
-                                                ] || 'Département'}
+                                                {departmentNames[data.department] || 'Département'}
+                                                <MapPin className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                                             </div>
                                             <div className="text-sm text-muted-foreground">
-                                                {data.count} opportunités
-                                                qualifiées (score 60+)
+                                                {data.count} opportunités qualifiées (score 60+)
                                             </div>
                                         </div>
                                         <div className="text-right">
@@ -477,7 +486,7 @@ function Analytics({
                                                 score moyen
                                             </div>
                                         </div>
-                                    </div>
+                                    </button>
                                 )
                             )}
                         </div>

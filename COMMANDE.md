@@ -124,7 +124,7 @@ docker-compose exec app php artisan enrich:geocode              # Tous (sans lim
 
 ## 3. Enrichissement Pappers (PAYANT ~0.10€/appel)
 
-> **Budget restant estimé : ~552€** — Utiliser avec parcimonie.
+> **Service payant (~0.10€/appel) — non activé actuellement.**
 > Enrichit les dirigeants et données financières (CA, bilan, profitabilité).
 
 ```bash

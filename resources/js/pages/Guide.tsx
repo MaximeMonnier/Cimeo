@@ -543,8 +543,7 @@ export default function Guide() {
                                                         = 137€ dépensés
                                                     </p>
                                                     <p className="text-sm text-amber-600 mt-1">
-                                                        Budget estimé pour enrichir
-                                                        les 5,520 restantes : 552€
+                                                        Service payant — non activé actuellement.
                                                     </p>
                                                 </div>
                                             </div>
