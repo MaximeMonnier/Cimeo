@@ -152,9 +152,9 @@ const FAMILLE_RULES: Array<{ prefixes: string[]; famille: string }> = [
 // Fonctions utilitaires
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Supprime le point séparateur : "47.11Z" → "4711Z" */
+/** Supprime le(s) point(s) séparateur(s) : "47.11Z" → "4711Z" */
 export function nafNormalize(code: string): string {
-    return code.replace('.', '').trim();
+    return code.replace(/\./g, '').trim();
 }
 
 /** Extrait les 2 premiers chiffres (division) : "47.11Z" → "47" */

@@ -17,6 +17,45 @@ interface SectorChartProps {
     data: Record<string, { count: number; avg_score: number; label?: string }>;
 }
 
+interface TooltipPayloadEntry {
+    payload?: { nafCode?: string };
+    name?: string;
+    value?: number;
+    color?: string;
+}
+
+interface CustomTooltipProps {
+    active?: boolean;
+    payload?: TooltipPayloadEntry[];
+    label?: string;
+}
+
+function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
+    if (!active || !payload?.length) return null;
+    const nafCode = payload[0]?.payload?.nafCode;
+    return (
+        <div style={{
+            backgroundColor: 'hsl(var(--card))',
+            border: '1px solid hsl(var(--border))',
+            borderRadius: '6px',
+            padding: '8px 12px',
+            fontSize: '13px',
+        }}>
+            <p style={{ marginBottom: 4, fontWeight: 600 }}>
+                {nafCode ? `${label} (NAF ${nafCode})` : label}
+            </p>
+            {payload.map((entry, i) => (
+                <p key={i} style={{ margin: '2px 0', color: entry.color }}>
+                    {entry.name === 'count'    ? 'Opportunités' :
+                     entry.name === 'avgScore' ? 'Score moyen'  : entry.name}
+                    {' : '}
+                    {entry.value}
+                </p>
+            ))}
+        </div>
+    );
+}
+
 export default function SectorChart({ data }: SectorChartProps) {
     const chartData = Object.entries(data).map(([naf, values]) => ({
         // Priorité : label fourni par le backend, sinon fallback nafShortLabel
@@ -59,22 +98,7 @@ export default function SectorChart({ data }: SectorChartProps) {
                             height={90}
                         />
                         <YAxis style={{ fontSize: '12px' }} />
-                        <Tooltip
-                            contentStyle={{
-                                backgroundColor: 'hsl(var(--card))',
-                                border: '1px solid hsl(var(--border))',
-                                borderRadius: '6px',
-                            }}
-                            formatter={(value: number, name: string) => {
-                                if (name === 'count')    return [value, 'Opportunités'];
-                                if (name === 'avgScore') return [value, 'Score moyen'];
-                                return [value, name];
-                            }}
-                            labelFormatter={(label, payload) => {
-                                const entry = payload?.[0]?.payload;
-                                return entry ? `${label} (NAF ${entry.nafCode})` : label;
-                            }}
-                        />
+                        <Tooltip content={<CustomTooltip />} />
                         <Legend
                             formatter={(value) => {
                                 if (value === 'count')    return 'Opportunités';

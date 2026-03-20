@@ -164,6 +164,9 @@ return [
     // ─────────────────────────────────────────────────────────────────────────
     'familles' => [
         'Restauration & CHR'       => ['55', '56'],
+        // Note : '471' et '472' couvrent respectivement tous les sous-codes 471x* et 472x*
+        // (commerce alimentaire au sens large : supermarchés, épiceries, boulangeries…).
+        // Pour une granularité 4 chiffres (ex: 4711, 4721…), lister les préfixes explicitement.
         'Commerce alimentaire'     => ['471', '472'],
         'Commerce non alimentaire' => ['47'],
         'Artisanat & Services'     => ['81', '95', '96'],

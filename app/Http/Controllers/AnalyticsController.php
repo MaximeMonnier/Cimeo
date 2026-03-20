@@ -7,7 +7,6 @@ use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Models\BodaccAnnouncement;
 use App\Repository\CompanyRepository;
-use App\Services\NafService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +19,6 @@ class AnalyticsController extends Controller
 {
     public function __construct(
         protected CompanyRepository $repository,
-        protected NafService $nafService,
     ) {}
 
     /**

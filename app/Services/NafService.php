@@ -59,14 +59,15 @@ class NafService
     }
 
     /**
-     * Libellé court pour un affichage dans un graphique (max ~25 car).
+     * Libellé court pour un affichage dans un graphique (tronqué à 25 caractères).
      * Utilise le mapping config, jamais l'ape_label (trop long).
      */
     public function shortLabel(string $code): string
     {
-        $div = $this->divisionCode($code);
+        $div   = $this->divisionCode($code);
+        $label = config("naf.divisions.{$div}", "NAF {$div}");
 
-        return config("naf.divisions.{$div}", "NAF {$div}");
+        return mb_strlen($label) > 25 ? mb_substr($label, 0, 24) . '…' : $label;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -81,10 +82,12 @@ class NafService
     {
         $normalized = $this->normalize($code);
         $familles   = config('naf.familles', []);
+        $catchAll   = null;
 
         foreach ($familles as $famille => $prefixes) {
             if (empty($prefixes)) {
-                continue; // catch-all, traité après
+                $catchAll = $famille; // mémoriser le catch-all (liste vide)
+                continue;
             }
 
             foreach ($prefixes as $prefix) {
@@ -94,7 +97,8 @@ class NafService
             }
         }
 
-        return 'Autres / Non classé';
+        // Retourner le catch-all défini dans config, sinon chaîne par défaut
+        return $catchAll ?? 'Autres / Non classé';
     }
 
     /**
