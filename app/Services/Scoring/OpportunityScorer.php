@@ -14,10 +14,10 @@ class OpportunityScorer
 {
     protected array $criteria;
 
-    public function __construct()
+    public function __construct(SectorCriterion $sectorCriterion)
     {
         $this->criteria = [
-            new SectorCriterion(),      // 30 points
+            $sectorCriterion,           // 30 points (résolu par le container avec NafService)
             new SizeCriterion(),        // 20 points
             new HealthCriterion(),      // 25 points
             new TimelineCriterion(),    // 15 points
