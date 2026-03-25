@@ -106,12 +106,28 @@ interface Cron {
     description: string;
 }
 
+interface CoverageItem {
+    label: string;
+    value: number;
+    total: number;
+    color: 'blue' | 'cyan' | 'indigo' | 'green' | 'emerald' | 'purple';
+}
+
+interface CoverageGroup {
+    total: number;
+    items: CoverageItem[];
+}
+
 interface AdminStatus {
     services: Service[];
     recent_errors: EnrichmentError[];
     scan_jobs: ScanJob[];
     scan_history: ScanHistory[];
     db_stats: DbStat[];
+    coverage: {
+        module_reprise: CoverageGroup;
+        module_cessions: CoverageGroup;
+    };
     system: SystemInfo;
     crons: Cron[];
 }
@@ -572,7 +588,64 @@ export default function Admin() {
                         </Card>
 
                         {/* ══════════════════════════════════════════════════════
-                            SECTION 7 — Crons configurés
+                            SECTION 7 — Couverture des données
+                        ══════════════════════════════════════════════════════ */}
+                        <Card>
+                            <CardHeader className="pb-3">
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <Layers className="h-4 w-4 text-primary" />
+                                    Couverture des données
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-6">
+                                {([
+                                    { key: 'module_reprise' as const,  label: 'Module Reprise',  subtitle: 'entreprises (table companies)' },
+                                    { key: 'module_cessions' as const, label: 'Module Cessions', subtitle: 'SIRENs distincts (table bodacc_scan)' },
+                                ] as const).map(({ key, label, subtitle }) => {
+                                    const group = data.coverage[key];
+                                    if (!group || group.items.length === 0) return null;
+                                    const barColor: Record<CoverageItem['color'], string> = {
+                                        blue: 'bg-blue-400', cyan: 'bg-cyan-400',
+                                        indigo: 'bg-indigo-500', green: 'bg-green-500',
+                                        emerald: 'bg-emerald-500', purple: 'bg-purple-500',
+                                    };
+                                    return (
+                                        <div key={key}>
+                                            <div className="flex items-baseline gap-2 mb-3">
+                                                <h3 className="text-sm font-semibold">{label}</h3>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {fmt(group.total)} {subtitle}
+                                                </span>
+                                            </div>
+                                            <div className="space-y-2.5">
+                                                {group.items.map(item => {
+                                                    const p = item.total > 0 ? Math.max(0, Math.round(item.value / item.total * 100)) : 0;
+                                                    return (
+                                                        <div key={item.label} className="flex items-center gap-3">
+                                                            <span className="w-48 shrink-0 text-sm text-muted-foreground text-right">{item.label}</span>
+                                                            <div className="flex-1 h-5 rounded bg-muted overflow-hidden">
+                                                                <div className={`h-full rounded transition-all ${barColor[item.color]}`} style={{ width: `${p}%` }} />
+                                                            </div>
+                                                            <span className="w-44 shrink-0 text-sm tabular-nums">
+                                                                <span className="font-semibold">{fmt(item.value)}</span>
+                                                                <span className="text-muted-foreground"> / {fmt(item.total)}</span>
+                                                                <span className="ml-2 text-xs text-muted-foreground">({p}%)</span>
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                <p className="text-[11px] text-muted-foreground">
+                                    Les valeurs sont calculées en temps réel depuis la base de données.
+                                </p>
+                            </CardContent>
+                        </Card>
+
+                        {/* ══════════════════════════════════════════════════════
+                            SECTION 8 — Crons configurés
                         ══════════════════════════════════════════════════════ */}
                         <Card>
                             <CardHeader className="pb-3">

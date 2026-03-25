@@ -40,7 +40,7 @@ export function OfficersListCard({ officers }: OfficersListCardProps) {
             <CardContent>
                 <div className="space-y-3">
                     {officers.map((officer) => {
-                        const roleConfig = ROLE_TYPE_LABELS[officer.role_type] || ROLE_TYPE_LABELS.officer;
+                        const roleConfig = ROLE_TYPE_LABELS[officer.role_type ?? 'officer'] || ROLE_TYPE_LABELS.officer;
 
                         return (
                             <div

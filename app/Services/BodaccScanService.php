@@ -382,12 +382,23 @@ class BodaccScanService
      *
      * Idempotent : aucun appel API si enriched_at est déjà renseigné pour ce SIREN.
      */
-    public function enrichWithSirene(string $siren, int $year = 0): void
+    /**
+     * Enrichit les enregistrements bodacc_scan d'un SIREN via l'API INSEE (SIRENE).
+     *
+     * @param int|null $year  Année à cibler. null = toutes les années.
+     */
+    public function enrichWithSirene(string $siren, int $year = 0, bool $allYears = false): void
     {
-        $year = $year ?: ($this->currentYear ?: 2025);
+        if (!$allYears) {
+            $year = $year ?: ($this->currentYear ?: 2025);
+        }
 
-        // Pas d'appel si toutes les lignes de ce SIREN+année sont déjà enrichies
-        if (!BodaccScan::where('siren', $siren)->where('scan_year', $year)->whereNull('enriched_at')->exists()) {
+        // Pas d'appel si toutes les lignes concernées sont déjà enrichies
+        $checkQuery = BodaccScan::where('siren', $siren)->whereNull('enriched_at');
+        if (!$allYears) {
+            $checkQuery->where('scan_year', $year);
+        }
+        if (!$checkQuery->exists()) {
             return;
         }
 
@@ -409,27 +420,29 @@ class BodaccScanService
                 255
             );
 
-            BodaccScan::where('siren', $siren)
-                ->where('scan_year', $year)
-                ->whereNull('enriched_at')
-                ->update([
-                    'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
-                        'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
-                    ),
-                    'code_naf'                 => $this->truncate(
-                        $periode['activitePrincipaleUniteLegale'] ?? $dto->activity,
-                        6
-                    ),
-                    'tranche_effectif'         => $uniteLegale['trancheEffectifsUniteLegale']
-                                                  ?? ($dto->effectifs !== null ? (string) $dto->effectifs : null),
-                    'forme_juridique'          => $this->truncate(
-                        $periode['categorieJuridiqueUniteLegale'] ?? null,
-                        100
-                    ),
-                    'date_creation_entreprise' => $uniteLegale['dateCreationUniteLegale'] ?? $dto->creationDate,
-                    'sirene_raw'               => json_encode($raw),
-                    'enriched_at'              => now(),
-                ]);
+            $updateQuery = BodaccScan::where('siren', $siren)->whereNull('enriched_at');
+            if (!$allYears) {
+                $updateQuery->where('scan_year', $year);
+            }
+
+            $updateQuery->update([
+                'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
+                    'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
+                ),
+                'code_naf'                 => $this->truncate(
+                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity,
+                    6
+                ),
+                'tranche_effectif'         => $uniteLegale['trancheEffectifsUniteLegale']
+                                              ?? ($dto->effectifs !== null ? (string) $dto->effectifs : null),
+                'forme_juridique'          => $this->truncate(
+                    $periode['categorieJuridiqueUniteLegale'] ?? null,
+                    100
+                ),
+                'date_creation_entreprise' => $uniteLegale['dateCreationUniteLegale'] ?? $dto->creationDate,
+                'sirene_raw'               => json_encode($raw),
+                'enriched_at'              => now(),
+            ]);
 
         } catch (\Throwable $e) {
             Log::warning("BodaccScan: enrichissement INSEE échoué pour {$siren}", [

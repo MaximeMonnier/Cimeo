@@ -155,17 +155,17 @@ class InpiEnrichmentService
     public function parseCompanyData(array $raw): array
     {
         $parsed = [
-            'capital_social'       => data_get($raw, 'formality.content.personneMorale.identite.description.montantCapital'),
-            'devise_capital'       => data_get($raw, 'formality.content.personneMorale.identite.description.deviseCapital', 'EUR'),
-            'forme_juridique_inpi' => data_get($raw, 'formality.formeJuridique'),
-            'nb_etablissements'    => data_get($raw, 'nombreEtablissementsOuverts'),
-            'nb_representants'     => data_get($raw, 'nombreRepresentantsActifs'),
+            'capital_social'       => data_get($raw, 'content.personneMorale.identite.description.montantCapital'),
+            'devise_capital'       => data_get($raw, 'content.personneMorale.identite.description.deviseCapital', 'EUR'),
+            'forme_juridique_inpi' => data_get($raw, 'content.natureCreation.formeJuridique'),
+            'nb_etablissements'    => null, // Supprimé dans l'API v4
+            'nb_representants'     => null, // Supprimé dans l'API v4
             'nom_dirigeant'        => null,
             'fonction_dirigeant'   => null,
         ];
 
         // Dirigeant : chercher dans personneMorale d'abord, puis personnePhysique
-        $pouvoirs = data_get($raw, 'formality.content.personneMorale.composition.pouvoirs', []);
+        $pouvoirs = data_get($raw, 'content.personneMorale.composition.pouvoirs', []);
 
         if (!empty($pouvoirs) && is_array($pouvoirs)) {
             foreach ($pouvoirs as $pouvoir) {
@@ -191,7 +191,7 @@ class InpiEnrichmentService
 
         // Fallback personnePhysique (entrepreneur individuel)
         if ($parsed['nom_dirigeant'] === null) {
-            $entrepreneur = data_get($raw, 'formality.content.personnePhysique.identite.entrepreneur.descriptionPersonne');
+            $entrepreneur = data_get($raw, 'content.personnePhysique.identite.entrepreneur.descriptionPersonne');
             if ($entrepreneur) {
                 $nom     = data_get($entrepreneur, 'nom');
                 $prenoms = data_get($entrepreneur, 'prenoms', []);
@@ -290,7 +290,7 @@ class InpiEnrichmentService
             DB::table('bodacc_scan')
                 ->where('siren', $siren)
                 ->update(array_merge($parsed, [
-                    'inpi_raw'         => json_encode(data_get($raw, 'formality')),
+                    'inpi_raw'         => json_encode(data_get($raw, 'content')),
                     'inpi_enriched_at' => now(),
                 ]));
 
@@ -372,7 +372,7 @@ class InpiEnrichmentService
             $company->nb_etablissements   = $parsed['nb_etablissements'];
             $company->nb_representants    = $parsed['nb_representants'];
             $company->inpi_has_bilans_pdf = $hasBilans;
-            $company->inpi_raw            = data_get($raw, 'formality');
+            $company->inpi_raw            = data_get($raw, 'content');
             $company->inpi_enriched_at    = now();
             $company->save();
 

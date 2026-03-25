@@ -259,9 +259,9 @@ export default function CompanySearchWidget() {
                         {input.trim().length >= 2 && !inputError && (
                             <div className="absolute right-2 top-1/2 -translate-y-1/2">
                                 {(mode === 'siren' || mode === 'siret') ? (
-                                    <Hash className="h-3.5 w-3.5 text-blue-500" title="SIREN/SIRET" />
+                                    <Hash className="h-3.5 w-3.5 text-blue-500" aria-label="SIREN/SIRET" />
                                 ) : mode === 'name' ? (
-                                    <Building2 className="h-3.5 w-3.5 text-violet-500" title="Recherche par nom" />
+                                    <Building2 className="h-3.5 w-3.5 text-violet-500" aria-label="Recherche par nom" />
                                 ) : null}
                             </div>
                         )}
