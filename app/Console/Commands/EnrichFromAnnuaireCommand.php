@@ -17,7 +17,10 @@ class EnrichFromAnnuaireCommand extends Command
     protected $signature = 'enrich:annuaire
                             {--limit= : Nombre maximum d\'entreprises à enrichir}
                             {--siren= : SIREN spécifique à enrichir}
-                            {--force : Forcer le ré-enrichissement même si déjà fait}';
+                            {--force : Forcer le ré-enrichissement même si déjà fait}
+                            {--missing-officers : Cibler les entreprises sans aucun dirigeant enregistré}
+                            {--missing-naf : Cibler les entreprises sans code NAF}
+                            {--missing-address : Cibler les entreprises sans adresse}';
 
     /**
      * The console command description.
@@ -42,8 +45,24 @@ class EnrichFromAnnuaireCommand extends Command
             // SIREN spécifique
             $query->where('siren', $siren);
             $this->info("Enrichissement du SIREN : {$siren}");
+        } elseif ($this->option('missing-officers')) {
+            // Toutes les entreprises sans aucun dirigeant (toutes, pas seulement is_target)
+            $query->whereDoesntHave('officers');
+            $this->info('Critères : toutes entreprises sans dirigeant enregistré');
+        } elseif ($this->option('missing-naf')) {
+            // Toutes les entreprises sans code NAF
+            $query->where(function ($q) {
+                $q->whereNull('naf_code')->orWhere('naf_code', '');
+            });
+            $this->info('Critères : toutes entreprises sans code NAF');
+        } elseif ($this->option('missing-address')) {
+            // Toutes les entreprises sans adresse
+            $query->where(function ($q) {
+                $q->whereNull('address')->orWhere('address', '');
+            });
+            $this->info('Critères : toutes entreprises sans adresse');
         } else {
-            // Toutes les entreprises (ou limite)
+            // Toutes les entreprises non encore enrichies
             if (!$this->option('force')) {
                 // Exclure les entreprises déjà enrichies (avec enrichment_logs source=annuaire)
                 $query->whereDoesntHave('enrichmentLogs', function ($q) {

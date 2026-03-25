@@ -53,21 +53,32 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ valuation:calculate COMPLETED at ' . now()));
 
         // ========================
-        // ENRICHISSEMENT SIRENE BODACC — 02:00
+        // ENRICHISSEMENT SIRENE BODACC 2025 — 02:00
         // ========================
-        $schedule->command('bodacc:enrich-sirene --limit=500')
+        $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300')
             ->dailyAt('02:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(3600)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene COMPLETED at ' . now()));
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2025 FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2025 COMPLETED at ' . now()));
 
         // ========================
-        // GÉOCODAGE ADRESSES — 03:00
+        // ENRICHISSEMENT SIRENE BODACC 2024 — 03:00
+        // ========================
+        $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300')
+            ->dailyAt('03:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2024 FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
+
+        // ========================
+        // GÉOCODAGE ADRESSES — 04:00
         // ========================
         $schedule->command('enrich:geocode --limit=500')
-            ->dailyAt('03:00')
+            ->dailyAt('04:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
@@ -75,10 +86,10 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:geocode COMPLETED at ' . now()));
 
         // ========================
-        // ENRICHISSEMENT INPI — 04:00
+        // ENRICHISSEMENT INPI — 05:00
         // ========================
         $schedule->command('companies:enrich-inpi --limit=4000')
-            ->dailyAt('04:00')
+            ->dailyAt('05:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(7200)
             ->runInBackground()

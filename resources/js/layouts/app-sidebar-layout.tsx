@@ -50,6 +50,7 @@ import { route } from 'ziggy-js';
 
 interface AppSidebarLayoutProps {
     children: ReactNode;
+    title?: string;
 }
 
 type Module = 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';

@@ -54,8 +54,9 @@ export default function SecteurBarChart({ data, selectedFamille, onSelect }: Pro
     // Top 10 trié par count DESC, inversé pour affichage horizontal (Recharts affiche en bas→haut)
     const top10 = [...data].sort((a, b) => b.count - a.count).slice(0, 10).reverse();
 
-    const handleClick = (entry: { famille: string }) => {
-        onSelect(selectedFamille === entry.famille ? null : entry.famille);
+    const handleClick = (entry: unknown) => {
+        const famille = (entry as SecteurData).famille;
+        onSelect(selectedFamille === famille ? null : famille);
     };
 
     return (
@@ -84,7 +85,7 @@ export default function SecteurBarChart({ data, selectedFamille, onSelect }: Pro
                         dataKey="count"
                         position="right"
                         style={{ fontSize: 11, fill: '#64748b' }}
-                        formatter={(v: number) => v.toLocaleString('fr-FR')}
+                        formatter={(v: unknown) => typeof v === 'number' ? v.toLocaleString('fr-FR') : String(v)}
                     />
                     {top10.map(entry => (
                         <Cell
