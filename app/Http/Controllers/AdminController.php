@@ -116,16 +116,14 @@ class AdminController extends Controller
             ],
             [
                 'key'         => 'legifrance',
-                'name'        => 'Legifrance (DILA / PISTE)',
-                'description' => 'Raisons de difficulté extraites des jugements de procédure collective — OAuth2 PISTE',
-                'env_keys'    => ['DILA_CLIENT_ID', 'DILA_CLIENT_SECRET'],
+                'name'        => 'Raisons de difficulté (BODACC local)',
+                'description' => 'Détecte les raisons de difficulté par analyse des annonces BODACC déjà en base (bodacc_announcements.content) — aucun appel API externe. L\'API DILA/PISTE reste disponible pour d\'autres usages (getArticle, searchCode…).',
+                'env_keys'    => [],
                 'free'        => true,
-                'rate_limit'  => '1 s entre appels',
-                'base_url'    => 'https://api.piste.gouv.fr',
+                'rate_limit'  => 'Aucune limite — lecture locale uniquement',
+                'base_url'    => 'Table bodacc_announcements',
                 'log_source'  => 'legifrance',
-                'note'        => str_contains(env('DILA_OAUTH_URL', ''), 'sandbox')
-                    ? 'Sandbox uniquement — passer à l\'URL de production PISTE pour activer en production'
-                    : null,
+                'note'        => null,
             ],
             [
                 'key'         => 'procedure_timeline',
