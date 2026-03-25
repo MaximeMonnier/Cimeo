@@ -49,6 +49,7 @@ interface VueEnsembleData {
         medium: number;
         low: number;
         last_scan_date: string | null;
+        inpi_enriched: number;
     };
     module_cessions: {
         year: number;
@@ -751,40 +752,45 @@ export default function ModuleCessionsDashboard() {
                                 État de la donnée
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-3 text-sm">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-muted-foreground">
-                                    <CheckCircle2 className="h-4 w-4 text-green-500" />
-                                    Dernier scan BODACC
-                                </div>
-                                <span className="font-medium">{formatDate(signaux.derniere_maj_bodacc)}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-muted-foreground">
-                                    <CreditCard className="h-4 w-4 text-blue-500" />
-                                    Budget Pappers
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger><Info className="h-3 w-3 cursor-help" /></TooltipTrigger>
-                                            <TooltipContent className="text-xs">Mis à jour manuellement</TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                </div>
-                                <span className="font-medium text-blue-600">~552€</span>
-                            </div>
+                        <CardContent className="space-y-2.5 text-sm">
                             {[
-                                { label: 'Couverture SIRENE', value: 100, color: 'bg-green-500', text: 'text-green-600' },
-                                { label: 'Couverture INPI', value: 3.1, color: 'bg-purple-500', text: 'text-purple-600' },
-                                { label: 'Valorisations', value: mr.scored > 0 ? Math.round(mr.valorisees / mr.scored * 100) : 0, color: 'bg-indigo-500', text: 'text-indigo-600' },
-                            ].map(({ label, value, color, text }) => (
-                                <div key={label}>
-                                    <div className="flex justify-between mb-1">
-                                        <span className="text-muted-foreground">{label}</span>
-                                        <span className={`font-medium ${text}`}>{value}%</span>
+                                {
+                                    label: 'Dernier scan BODACC',
+                                    value: formatDate(signaux.derniere_maj_bodacc),
+                                    icon: <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />,
+                                },
+                                {
+                                    label: 'Entreprises identifiées',
+                                    value: fmt(mr.total_companies),
+                                    icon: <CheckCircle2 className="h-4 w-4 text-blue-500 shrink-0" />,
+                                },
+                                {
+                                    label: 'Cibles M&A (is_target)',
+                                    value: `${fmt(mr.is_target)} (${pct(mr.is_target, mr.total_companies)})`,
+                                    icon: <CheckCircle2 className="h-4 w-4 text-indigo-500 shrink-0" />,
+                                },
+                                {
+                                    label: 'Scorées',
+                                    value: `${fmt(mr.scored)} (${pct(mr.scored, mr.is_target)})`,
+                                    icon: <CheckCircle2 className="h-4 w-4 text-teal-500 shrink-0" />,
+                                },
+                                {
+                                    label: 'Valorisées',
+                                    value: `${fmt(mr.valorisees)} (${pct(mr.valorisees, mr.scored)})`,
+                                    icon: <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />,
+                                },
+                                {
+                                    label: 'Enrichies INPI',
+                                    value: `${fmt(mr.inpi_enriched)} (${pct(mr.inpi_enriched, mr.total_companies)})`,
+                                    icon: <CheckCircle2 className="h-4 w-4 text-purple-500 shrink-0" />,
+                                },
+                            ].map(({ label, value, icon }) => (
+                                <div key={label} className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-muted-foreground">
+                                        {icon}
+                                        {label}
                                     </div>
-                                    <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                                        <div className={`h-full rounded-full ${color}`} style={{ width: `${value}%` }} />
-                                    </div>
+                                    <span className="font-medium tabular-nums">{value}</span>
                                 </div>
                             ))}
                         </CardContent>

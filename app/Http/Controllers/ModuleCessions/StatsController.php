@@ -220,6 +220,7 @@ class StatsController extends Controller
                     'medium'          => $medium,
                     'low'             => $low,
                     'last_scan_date'  => $lastScanDate ? (string) $lastScanDate : null,
+                    'inpi_enriched'   => DB::table('companies')->whereNull('deleted_at')->whereNotNull('inpi_enriched_at')->count(),
                 ],
                 'module_cessions' => [
                     'year'                 => 2025,

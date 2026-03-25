@@ -8,6 +8,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import { FAMILLE_COLORS, familleColor } from '@/utils/nafUtils';
 
 export interface SecteurData {
     famille: string;
@@ -22,20 +23,10 @@ export interface SecteurData {
     reprise_sector_filter?: string;
 }
 
-export const FAMILLE_COLORS: Record<string, string> = {
-    'Restauration & CHR':          '#f59e0b',
-    'Commerce alimentaire':        '#0ea5e9',
-    'Commerce non alimentaire':    '#6366f1',
-    'Artisanat & Services':        '#8b5cf6',
-    'BTP & Construction':          '#f97316',
-    'Santé & Pharmacie':           '#ec4899',
-    'Transport & Logistique':      '#06b6d4',
-    'Immobilier':                  '#eab308',
-    'Autres / Non classé':         '#94a3b8',
-};
-
+// Ré-exportés pour compatibilité avec les composants qui les importent depuis ici
+export { FAMILLE_COLORS };
 export function getFamilleColor(famille: string): string {
-    return FAMILLE_COLORS[famille] ?? '#94a3b8';
+    return familleColor(famille);
 }
 
 interface Props {
@@ -63,8 +54,9 @@ export default function SecteurBarChart({ data, selectedFamille, onSelect }: Pro
     // Top 10 trié par count DESC, inversé pour affichage horizontal (Recharts affiche en bas→haut)
     const top10 = [...data].sort((a, b) => b.count - a.count).slice(0, 10).reverse();
 
-    const handleClick = (entry: { famille: string }) => {
-        onSelect(selectedFamille === entry.famille ? null : entry.famille);
+    const handleClick = (entry: unknown) => {
+        const famille = (entry as SecteurData).famille;
+        onSelect(selectedFamille === famille ? null : famille);
     };
 
     return (
@@ -93,12 +85,12 @@ export default function SecteurBarChart({ data, selectedFamille, onSelect }: Pro
                         dataKey="count"
                         position="right"
                         style={{ fontSize: 11, fill: '#64748b' }}
-                        formatter={(v: number) => v.toLocaleString('fr-FR')}
+                        formatter={(v: unknown) => typeof v === 'number' ? v.toLocaleString('fr-FR') : String(v)}
                     />
                     {top10.map(entry => (
                         <Cell
                             key={entry.famille}
-                            fill={getFamilleColor(entry.famille)}
+                            fill={familleColor(entry.famille)}
                             opacity={selectedFamille && selectedFamille !== entry.famille ? 0.3 : 1}
                         />
                     ))}

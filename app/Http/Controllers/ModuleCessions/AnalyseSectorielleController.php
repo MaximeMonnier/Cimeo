@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
+use App\Services\NafService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,57 +13,21 @@ use Illuminate\Support\Facades\DB;
  * Endpoints d'analyse sectorielle des cessions BODACC.
  * Supporte les années 2024 et 2025 via le paramètre ?year=.
  * Périmètre par défaut : sous_type NOT IN ('rectificatif', 'annulation').
+ *
+ * Les expressions SQL CASE WHEN sont générées dynamiquement par NafService::buildFamilleSQL()
+ * depuis config/naf.php — source de vérité unique.
  */
 class AnalyseSectorielleController extends Controller
 {
-    // ── SQL CASE WHEN : NAF → famille (BODACC bodacc_scan.code_naf) ──────────
-    private const FAMILLE_SQL = "CASE
-        WHEN code_naf IS NULL OR code_naf = ''        THEN 'Autres / Non classé'
-        WHEN LEFT(code_naf, 2) IN ('55', '56')        THEN 'Restauration & CHR'
-        WHEN LEFT(code_naf, 4) IN ('4711','4712','4721','4722','4723','4724','4725','4726','4727','4728','4729')
-                                                      THEN 'Commerce alimentaire'
-        WHEN LEFT(code_naf, 2) = '47'                 THEN 'Commerce non alimentaire'
-        WHEN LEFT(code_naf, 2) IN ('81','95','96')    THEN 'Artisanat & Services'
-        WHEN LEFT(code_naf, 2) IN ('41','42','43')    THEN 'BTP & Construction'
-        WHEN LEFT(code_naf, 4) = '4773'
-          OR LEFT(code_naf, 2) = '86'                 THEN 'Santé & Pharmacie'
-        WHEN LEFT(code_naf, 2) IN ('49','52')         THEN 'Transport & Logistique'
-        WHEN LEFT(code_naf, 2) = '68'                 THEN 'Immobilier'
-        ELSE 'Autres / Non classé'
-    END";
+    // SQL CASE WHEN générés depuis config/naf.php via NafService (voir __construct)
+    private string $familleSql;         // pour bodacc_scan.code_naf  (sans point)
+    private string $companyFamilleSql;  // pour companies.naf_code    (avec point)
 
-    // ── SQL CASE WHEN : NAF → famille (companies.naf_code format "47.11Z") ──
-    // TODO: les codes commerce alimentaire (4711-4729) et Santé (4773) utilisent
-    //       REPLACE pour supprimer le point séparateur. Affiner si besoin de précision.
-    private const COMPANY_FAMILLE_SQL = "CASE
-        WHEN naf_code IS NULL OR naf_code = ''        THEN 'Autres / Non classé'
-        WHEN LEFT(naf_code, 2) IN ('55', '56')        THEN 'Restauration & CHR'
-        WHEN LEFT(REPLACE(naf_code, '.', ''), 4) IN ('4711','4712','4721','4722','4723','4724','4725','4726','4727','4728','4729')
-                                                      THEN 'Commerce alimentaire'
-        WHEN LEFT(naf_code, 2) = '47'                 THEN 'Commerce non alimentaire'
-        WHEN LEFT(naf_code, 2) IN ('81','95','96')    THEN 'Artisanat & Services'
-        WHEN LEFT(naf_code, 2) IN ('41','42','43')    THEN 'BTP & Construction'
-        WHEN LEFT(REPLACE(naf_code, '.', ''), 4) = '4773'
-          OR LEFT(naf_code, 2) = '86'                 THEN 'Santé & Pharmacie'
-        WHEN LEFT(naf_code, 2) IN ('49','52')         THEN 'Transport & Logistique'
-        WHEN LEFT(naf_code, 2) = '68'                 THEN 'Immobilier'
-        ELSE 'Autres / Non classé'
-    END";
-
-    // ── Filtre NAF primaire pour le lien /opportunites?naf_prefix= ────────────
-    // TODO: les familles multi-préfixes (Artisanat, BTP, Transport) ne renvoient
-    //       qu'un seul code — étendre à naf_prefixes[] si la page Opportunités le supporte.
-    private const FAMILLE_TO_NAF_FILTER = [
-        'Restauration & CHR'       => '55',
-        'Commerce alimentaire'     => '47',
-        'Commerce non alimentaire' => '47',
-        'Artisanat & Services'     => '81',
-        'BTP & Construction'       => '41',
-        'Santé & Pharmacie'        => '86',
-        'Transport & Logistique'   => '49',
-        'Immobilier'               => '68',
-        'Autres / Non classé'      => '',
-    ];
+    public function __construct(private NafService $nafService)
+    {
+        $this->familleSql        = $nafService->buildFamilleSQL('code_naf',  withDot: false);
+        $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',  withDot: true);
+    }
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -83,7 +48,7 @@ class AnalyseSectorielleController extends Controller
 
         // ── Agrégat principal ─────────────────────────────────────────────
         $rows = (clone $base)
-            ->selectRaw(self::FAMILLE_SQL . " AS famille, COUNT(*) AS cnt,
+            ->selectRaw($this->familleSql . " AS famille, COUNT(*) AS cnt,
                 SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS inpi_cnt,
                 ROUND(AVG(CASE WHEN capital_social > 0 THEN capital_social END)) AS capital_moyen")
             ->groupBy('famille')
@@ -94,7 +59,7 @@ class AnalyseSectorielleController extends Controller
         $deptByFamille = (clone $base)
             ->whereNotNull('code_postal')
             ->where('code_postal', '!=', '')
-            ->selectRaw(self::FAMILLE_SQL . " AS famille, LEFT(code_postal,2) AS dept, COUNT(*) AS cnt")
+            ->selectRaw($this->familleSql . " AS famille, LEFT(code_postal,2) AS dept, COUNT(*) AS cnt")
             ->groupBy('famille', 'dept')
             ->orderByDesc('cnt')
             ->get()
@@ -120,7 +85,7 @@ class AnalyseSectorielleController extends Controller
 
             $monthData = (clone $base)
                 ->whereIn(DB::raw('MONTH(date_publication)'), [$curMois, $prevMois])
-                ->selectRaw(self::FAMILLE_SQL . ' AS famille, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
+                ->selectRaw($this->familleSql . ' AS famille, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
                 ->groupBy('famille', 'mois')
                 ->get()
                 ->groupBy('famille');
@@ -139,7 +104,7 @@ class AnalyseSectorielleController extends Controller
             ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
             ->whereNull('companies.deleted_at')
             ->where('companies.is_target', true)
-            ->selectRaw(self::COMPANY_FAMILLE_SQL . ' AS famille, COUNT(*) AS reprise_count, ROUND(AVG(opportunity_scores.score), 1) AS avg_score')
+            ->selectRaw($this->companyFamilleSql . ' AS famille, COUNT(*) AS reprise_count, ROUND(AVG(opportunity_scores.score), 1) AS avg_score')
             ->groupBy('famille')
             ->get()
             ->keyBy('famille');
@@ -156,7 +121,7 @@ class AnalyseSectorielleController extends Controller
             'reprise_avg_score'     => isset($repriseData[$r->famille]?->avg_score)
                                         ? (float) $repriseData[$r->famille]->avg_score
                                         : null,
-            'reprise_sector_filter' => self::FAMILLE_TO_NAF_FILTER[$r->famille] ?? '',
+            'reprise_sector_filter' => $this->nafService->familleToNafFilter($r->famille),
         ]);
 
         return response()->json($result);
@@ -175,7 +140,7 @@ class AnalyseSectorielleController extends Controller
         $familles = (array) $request->input('familles', []);
 
         $query = (clone $base)
-            ->selectRaw(self::FAMILLE_SQL . ' AS famille, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
+            ->selectRaw($this->familleSql . ' AS famille, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
             ->whereNotNull('date_publication')
             ->groupBy('famille', 'mois')
             ->orderBy('mois')
@@ -188,7 +153,7 @@ class AnalyseSectorielleController extends Controller
         }
 
         // Garantit les 12 mois (0 si absent) pour chaque famille
-        $families = $raw->pluck('famille')->unique()->values();
+        $families  = $raw->pluck('famille')->unique()->values();
         $byFamille = $raw->groupBy('famille');
 
         $result = [];
@@ -218,7 +183,7 @@ class AnalyseSectorielleController extends Controller
 
         $familleFilter = $request->get('famille');
         if ($familleFilter) {
-            $base->whereRaw(self::FAMILLE_SQL . ' = ?', [$familleFilter]);
+            $base->whereRaw($this->familleSql . ' = ?', [$familleFilter]);
         }
 
         // Count by department
@@ -234,7 +199,7 @@ class AnalyseSectorielleController extends Controller
         $topFamilles = (clone $base)
             ->whereNotNull('code_postal')
             ->where('code_postal', '!=', '')
-            ->selectRaw("LEFT(code_postal, 2) AS dept, " . self::FAMILLE_SQL . " AS famille, COUNT(*) AS cnt")
+            ->selectRaw("LEFT(code_postal, 2) AS dept, " . $this->familleSql . " AS famille, COUNT(*) AS cnt")
             ->groupBy('dept', 'famille')
             ->orderByDesc('cnt')
             ->get()
@@ -273,18 +238,14 @@ class AnalyseSectorielleController extends Controller
             $query->where('date_publication', '<=', $dateMax . '-31');
         }
 
-        // Type d'acte — filtre sur bodacc_raw->fields->acte (JSON stocké comme string imbriquée)
-        // sous_type = 'annonce' pour tous les enregistrements normaux → inutilisable pour ce filtre
+        // Type d'acte
         $typeActe = $request->get('type_acte');
         $acteExpr = "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.acte'))";
         if ($typeActe === 'apport') {
-            // categorieVente contient "apport" (ex: "Apport d'un établissement", "Autre achat, apport…")
             $query->whereRaw("{$acteExpr} LIKE '%pport%'");
         } elseif ($typeActe === 'location_gerance') {
-            // categorieVente contient "locataire" (ex: "Achat d'un fonds par le locataire-gérant")
             $query->whereRaw("{$acteExpr} LIKE '%locataire%'");
         } elseif ($typeActe === 'vente') {
-            // Achats standards : ni apport ni locataire-gérant
             $query->whereRaw("{$acteExpr} NOT LIKE '%pport%'")
                   ->whereRaw("{$acteExpr} NOT LIKE '%locataire%'");
         }

@@ -9,7 +9,6 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -24,3 +23,37 @@ jobs:
             cd ${{ secrets.DEPLOY_PATH }}
             git pull origin ${{ github.ref_name }}
             ./deploy.sh
+
+  # Ce job ne tourne QUE sur main, après un deploy réussi
+  tag-release:
+    needs: deploy
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # nécessaire pour lire les tags existants
+
+      - name: Calculer et créer le prochain tag
+        run: |
+          # Récupère le dernier tag v0.x.0
+          LAST_TAG=$(git tag --sort=-version:refname | grep -E '^v0\.[0-9]+\.0$' | head -n1)
+
+          if [ -z "$LAST_TAG" ]; then
+            # Aucun tag existant → on commence à v0.1.0
+            NEXT_TAG="v0.1.0"
+          else
+            # Extrait le numéro mineur et incrémente
+            MINOR=$(echo $LAST_TAG | cut -d. -f2)
+            NEXT_MINOR=$((MINOR + 1))
+            NEXT_TAG="v0.${NEXT_MINOR}.0"
+          fi
+
+          echo "Création du tag : $NEXT_TAG"
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG - deploy automatique"
+          git push origin "$NEXT_TAG"

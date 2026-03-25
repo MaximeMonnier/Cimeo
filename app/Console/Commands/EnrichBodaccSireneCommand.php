@@ -22,6 +22,7 @@ class EnrichBodaccSireneCommand extends Command
 {
     protected $signature = 'bodacc:enrich-sirene
                             {--year=2025    : Année des enregistrements à enrichir}
+                            {--all-years    : Traiter toutes les années (ignore --year)}
                             {--offset=0     : Point de départ dans la liste des SIREN non enrichis}
                             {--limit=       : Nombre maximum de SIREN à enrichir (défaut : tous)}
                             {--delay=200    : Délai entre chaque appel INSEE en millisecondes}
@@ -31,26 +32,30 @@ class EnrichBodaccSireneCommand extends Command
 
     public function handle(BodaccScanService $service): int
     {
-        $year   = (int) $this->option('year');
-        $delay  = max(100, (int) $this->option('delay'));
-        $offset = max(0, (int) $this->option('offset'));
-        $siren  = $this->option('siren');
+        $allYears = (bool) $this->option('all-years');
+        $year     = $allYears ? null : (int) $this->option('year');
+        $delay    = max(100, (int) $this->option('delay'));
+        $offset   = max(0, (int) $this->option('offset'));
+        $siren    = $this->option('siren');
 
         if ($siren) {
             $this->info("Enrichissement du SIREN : {$siren}");
-            $service->enrichWithSirene($siren, $year);
+            $service->enrichWithSirene($siren, $year ?? 2025);
             $this->info('✅ Terminé');
             return self::SUCCESS;
         }
 
-        $this->info("📅 Année ciblée : {$year}");
+        $this->info('📅 Années ciblées : ' . ($allYears ? 'toutes' : $year));
 
-        // Récupère les SIREN distincts non enrichis pour l'année donnée
-        $query = BodaccScan::where('scan_year', $year)
-            ->whereNull('enriched_at')
+        // Récupère les SIREN distincts non enrichis
+        $query = BodaccScan::whereNull('enriched_at')
             ->select('siren')
             ->distinct()
             ->orderBy('siren');
+
+        if ($year !== null) {
+            $query->where('scan_year', $year);
+        }
 
         $available = $query->count();
 
@@ -80,9 +85,19 @@ class EnrichBodaccSireneCommand extends Command
         foreach ($sirens as $siren) {
             $bar->setMessage("SIREN {$siren}");
 
-            $beforeCount = BodaccScan::where('scan_year', $year)->where('siren', $siren)->whereNotNull('enriched_at')->count();
-            $service->enrichWithSirene($siren, $year);
-            $afterCount  = BodaccScan::where('scan_year', $year)->where('siren', $siren)->whereNotNull('enriched_at')->count();
+            $beforeQuery = BodaccScan::where('siren', $siren)->whereNotNull('enriched_at');
+            if (!$allYears) {
+                $beforeQuery->where('scan_year', $year);
+            }
+            $beforeCount = $beforeQuery->count();
+
+            $service->enrichWithSirene($siren, $allYears ? 0 : $year, $allYears);
+
+            $afterQuery = BodaccScan::where('siren', $siren)->whereNotNull('enriched_at');
+            if (!$allYears) {
+                $afterQuery->where('scan_year', $year);
+            }
+            $afterCount = $afterQuery->count();
 
             if ($afterCount > $beforeCount) {
                 $success++;
@@ -98,15 +113,20 @@ class EnrichBodaccSireneCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
+        $totalEnriched = BodaccScan::whereNotNull('enriched_at');
+        if ($year !== null) {
+            $totalEnriched->where('scan_year', $year);
+        }
+
         $this->info('📈 Résultats :');
         $this->table(
             ['Métrique', 'Valeur'],
             [
-                ['Année',          $year],
+                ['Années',         $allYears ? 'toutes' : $year],
                 ['SIREN traités',  $total],
                 ['Enrichis',       "<fg=green>{$success}</>"],
                 ['Échecs/ignorés', $failed > 0 ? "<fg=red>{$failed}</>" : $failed],
-                ['Total enrichis en base', BodaccScan::where('scan_year', $year)->whereNotNull('enriched_at')->count()],
+                ['Total enrichis en base', $totalEnriched->count()],
             ]
         );
 

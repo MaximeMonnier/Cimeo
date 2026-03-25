@@ -18,7 +18,7 @@ use Carbon\Carbon;
 class AnalyticsController extends Controller
 {
     public function __construct(
-        protected CompanyRepository $repository
+        protected CompanyRepository $repository,
     ) {}
 
     /**
@@ -80,6 +80,7 @@ class AnalyticsController extends Controller
                 ->mapWithKeys(fn($item) => [$item->sector => [
                     'count'     => $item->count,
                     'avg_score' => $item->avg_score,
+                    'label'     => config("naf.divisions.{$item->sector}", "NAF {$item->sector}"),
                 ]]);
 
             $topRegions = DB::table('companies')

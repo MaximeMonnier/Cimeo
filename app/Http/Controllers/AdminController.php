@@ -52,6 +52,7 @@ class AdminController extends Controller
             'scan_jobs'        => $scanJobs,
             'scan_history'     => $scanHistory,
             'db_stats'         => $this->buildDbStats(),
+            'coverage'         => $this->buildCoverage(),
             'system'           => $this->buildSystem(),
             'crons'            => $this->buildCrons(),
         ]);
@@ -192,6 +193,81 @@ class AdminController extends Controller
         ];
     }
 
+    private function buildCoverage(): array
+    {
+        // ── Module Reprise (table companies) ──────────────────────────────────
+        $total    = DB::table('companies')->whereNull('deleted_at')->count();
+        $isTarget = DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->count();
+        $scored   = DB::table('opportunity_scores')->count();
+
+        $reprise = $total > 0 ? [
+            [
+                'label'  => 'Adresse renseignée',
+                'value'  => DB::table('companies')->whereNull('deleted_at')->whereNotNull('address')->where('address', '!=', '')->count(),
+                'total'  => $total,
+                'color'  => 'blue',
+            ],
+            [
+                'label'  => 'Dirigeant connu',
+                'value'  => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(function ($q) {
+                    $q->from('company_officers')->whereColumn('company_officers.company_id', 'companies.id');
+                })->count(),
+                'total'  => $isTarget,
+                'color'  => 'indigo',
+            ],
+            [
+                'label'  => 'Score M&A calculé',
+                'value'  => $scored,
+                'total'  => $isTarget,
+                'color'  => 'green',
+            ],
+            [
+                'label'  => 'Valorisation calculée',
+                'value'  => DB::table('company_valuations')->count(),
+                'total'  => $scored > 0 ? $scored : 1,
+                'color'  => 'emerald',
+            ],
+            [
+                'label'  => 'Enrichi INPI',
+                'value'  => DB::table('companies')->whereNull('deleted_at')->whereNotNull('inpi_enriched_at')->count(),
+                'total'  => $total,
+                'color'  => 'purple',
+            ],
+        ] : [];
+
+        // ── Module Cessions (table bodacc_scan) ───────────────────────────────
+        $scanSirens      = DB::table('bodacc_scan')->distinct()->count('siren');
+        $scanInpi        = DB::table('bodacc_scan')->whereNotNull('inpi_enriched_at')->distinct()->count('siren');
+        $scanCapital     = DB::table('bodacc_scan')->whereNotNull('capital_social')->distinct()->count('siren');
+        $scanDirigeant   = DB::table('bodacc_scan')->whereNotNull('nom_dirigeant')->distinct()->count('siren');
+
+        $cessions = $scanSirens > 0 ? [
+            [
+                'label'  => 'Enrichi INPI',
+                'value'  => $scanInpi,
+                'total'  => $scanSirens,
+                'color'  => 'purple',
+            ],
+            [
+                'label'  => 'Capital social',
+                'value'  => $scanCapital,
+                'total'  => $scanSirens,
+                'color'  => 'blue',
+            ],
+            [
+                'label'  => 'Dirigeant',
+                'value'  => $scanDirigeant,
+                'total'  => $scanSirens,
+                'color'  => 'indigo',
+            ],
+        ] : [];
+
+        return [
+            'module_reprise'  => ['total' => $total,      'items' => $reprise],
+            'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
+        ];
+    }
+
     private function buildSystem(): array
     {
         return [
@@ -210,13 +286,17 @@ class AdminController extends Controller
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Scan BODACC',              'schedule' => 'Quotidien à 11h',    'command' => 'bodacc:scan',                  'description' => '7 derniers jours par défaut'],
-            ['name' => 'Enrichissement Annuaire',  'schedule' => 'Toutes les 4h',      'command' => 'enrich:annuaire',              'description' => 'Adresse, effectifs, NAF'],
-            ['name' => 'Enrichissement Legifrance','schedule' => 'Quotidien',           'command' => 'enrich:legifrance',            'description' => 'Raisons de difficulté'],
-            ['name' => 'Timeline Procédures',      'schedule' => 'Quotidien',           'command' => 'enrich:boamp',                 'description' => 'Reconstitution timeline depuis annonces BODACC locales (ProcedureTimelineService)'],
-            ['name' => 'Calcul des scores',        'schedule' => 'Quotidien',           'command' => 'scoring:calculate',            'description' => 'Score M&A 0-100'],
-            ['name' => 'Calcul valorisations',     'schedule' => 'Quotidien',           'command' => 'valuation:calculate',          'description' => 'Fourchette de prix'],
-            ['name' => 'Purge entreprises',        'schedule' => '1er du mois à 2h',   'command' => 'companies:purge --days=90',    'description' => 'Suppression définitive des soft-deleted'],
+            ['name' => 'Calcul des scores',              'schedule' => 'Quotidien à 00h',   'command' => 'scoring:calculate',                        'description' => 'Score M&A 0-100'],
+            ['name' => 'Calcul valorisations',           'schedule' => 'Quotidien à 01h',   'command' => 'valuation:calculate --only-targets',        'description' => 'Fourchette de prix'],
+            ['name' => 'SIRENE BODACC 2025',             'schedule' => 'Quotidien à 02h',   'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
+            ['name' => 'SIRENE BODACC 2024',             'schedule' => 'Quotidien à 03h',   'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],
+            ['name' => 'Géocodage adresses',             'schedule' => 'Quotidien à 04h',   'command' => 'enrich:geocode --limit=500',                'description' => 'Coordonnées GPS des entreprises'],
+            ['name' => 'Enrichissement INPI',            'schedule' => 'Quotidien à 05h',   'command' => 'companies:enrich-inpi --limit=4000',        'description' => 'Capital, dirigeant, bilans PDF (is_target)'],
+            ['name' => 'Scan BODACC',                    'schedule' => 'Quotidien à 11h',   'command' => 'bodacc:scan',                               'description' => '7 derniers jours — Module Reprise'],
+            ['name' => 'Enrichissement Annuaire',        'schedule' => 'Quotidien à 12h',   'command' => 'enrich:annuaire',                           'description' => 'Adresse, effectifs, NAF, dirigeants'],
+            ['name' => 'Timeline Procédures',            'schedule' => 'Quotidien à 13h',   'command' => 'enrich:boamp',                             'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
+            ['name' => 'Enrichissement Legifrance',      'schedule' => 'Quotidien à 14h',   'command' => 'enrich:legifrance',                         'description' => 'Raisons de difficulté'],
+            ['name' => 'Purge entreprises',              'schedule' => '1er du mois à 03h30','command' => 'companies:purge --days=90',                'description' => 'Suppression définitive des soft-deleted'],
         ];
     }
 }
