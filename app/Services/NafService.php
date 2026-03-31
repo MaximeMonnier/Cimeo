@@ -147,6 +147,34 @@ class NafService
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Libellés sous-classes (5 caractères)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Libellé complet d'un code NAF au niveau sous-classe (5 caractères).
+     *
+     * Priorité :
+     *   1. config/naf_libelles.php   (mapping exact "4711Z" → "Hypermarchés")
+     *   2. config/naf.divisions      (fallback sur la division à 2 chiffres)
+     *   3. "NAF {div}"               (fallback générique)
+     *
+     * @param string $code  Code NAF avec ou sans point ("4711Z" ou "47.11Z")
+     */
+    public function getLibelle(string $code): string
+    {
+        $normalized = $this->normalize($code); // supprime le point
+
+        // 1. Correspondance exacte sur le code complet (5 chars)
+        $libelle = config("naf_libelles.{$normalized}");
+        if (!empty($libelle)) {
+            return $libelle;
+        }
+
+        // 2. Fallback sur la division (2 chiffres)
+        return $this->divisionLabel($code);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Génération SQL
     // ─────────────────────────────────────────────────────────────────────────
 

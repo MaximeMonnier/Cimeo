@@ -215,6 +215,53 @@ class AnalyseSectorielleController extends Controller
         return response()->json($result);
     }
 
+    /**
+     * Distribution par code NAF individuel (sous-classe 5 caractères).
+     * Permet le drilldown depuis une famille vers ses codes précis.
+     *
+     * GET /api/module-cessions/analyse/naf-codes
+     * Params : year, famille (optionnel), top (défaut 30)
+     */
+    public function nafCodes(Request $request): JsonResponse
+    {
+        $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
+        $famille = $request->get('famille');
+        $top     = min(100, max(5, (int) $request->get('top', 30)));
+
+        $cacheKey = "naf_codes_{$year}_" . md5((string) $famille) . "_{$top}";
+
+        $result = \Illuminate\Support\Facades\Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('code_naf')
+                ->where('code_naf', '!=', '');
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $rows = $query
+                ->selectRaw('code_naf, COUNT(*) as cnt')
+                ->groupBy('code_naf')
+                ->orderByDesc('cnt')
+                ->limit($top)
+                ->get();
+
+            $total = $rows->sum('cnt');
+
+            return $rows->map(fn ($r) => [
+                'code'    => $r->code_naf,
+                'label'   => $this->nafService->getLibelle($r->code_naf),
+                'famille' => $this->nafService->famille($r->code_naf),
+                'count'   => (int) $r->cnt,
+                'pct'     => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
+            ])->values();
+        });
+
+        return response()->json($result);
+    }
+
     // =========================================================================
     // Private
     // =========================================================================

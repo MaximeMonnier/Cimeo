@@ -6,6 +6,15 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
+import { familleColor } from '@/utils/nafUtils';
+
+type NafCodeRow = {
+    code: string;
+    label: string;
+    famille: string;
+    count: number;
+    pct: number;
+};
 
 type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
 
@@ -37,10 +46,12 @@ export default function AnalyseSectorielle() {
     const [secteursData, setSecteursData] = useState<SecteurData[]>([]);
     const [mensuelData, setMensuelData] = useState<MensuelData[]>([]);
     const [carteData, setCarteData] = useState<CarteData[]>([]);
+    const [nafCodesData, setNafCodesData] = useState<NafCodeRow[]>([]);
 
     const [loadingSecteurs, setLoadingSecteurs] = useState(false);
     const [loadingMensuel, setLoadingMensuel] = useState(false);
     const [loadingCarte, setLoadingCarte] = useState(false);
+    const [loadingNafCodes, setLoadingNafCodes] = useState(false);
 
     // ── Fetch secteurs ────────────────────────────────────────────────────
     const fetchSecteurs = useCallback(() => {
@@ -73,6 +84,19 @@ export default function AnalyseSectorielle() {
             .finally(() => setLoadingMensuel(false));
     }, [year, dateMin, dateMax, typeActe]);
 
+    // ── Fetch codes NAF détaillés ─────────────────────────────────────────
+    const fetchNafCodes = useCallback(() => {
+        setLoadingNafCodes(true);
+        const params = new URLSearchParams({ year: String(year) });
+        if (selectedFamille) params.set('famille', selectedFamille);
+
+        fetch(`/api/module-cessions/analyse/naf-codes?${params}`)
+            .then(r => r.json())
+            .then(setNafCodesData)
+            .catch(console.error)
+            .finally(() => setLoadingNafCodes(false));
+    }, [year, selectedFamille]);
+
     // ── Fetch carte ───────────────────────────────────────────────────────
     const fetchCarte = useCallback(() => {
         setLoadingCarte(true);
@@ -101,6 +125,7 @@ export default function AnalyseSectorielle() {
     useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
     useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
     useEffect(() => { fetchCarte(); }, [fetchCarte]);
+    useEffect(() => { fetchNafCodes(); }, [fetchNafCodes]);
 
     // ── Handlers ──────────────────────────────────────────────────────────
     const handleSelectFamille = (famille: string | null) => {
@@ -474,6 +499,107 @@ export default function AnalyseSectorielle() {
                     )}
                 </CardContent>
             </Card>
+            {/* ── Row 4 : Drilldown codes NAF ───────────────────────────── */}
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                        <CardTitle className="text-sm font-medium flex items-center gap-2">
+                            {selectedFamille ? (
+                                <>
+                                    <span
+                                        className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                        style={{ background: familleColor(selectedFamille) }}
+                                    />
+                                    Codes NAF — {selectedFamille}
+                                </>
+                            ) : (
+                                'Top codes NAF (toutes familles)'
+                            )}
+                            {loadingNafCodes && (
+                                <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>
+                            )}
+                        </CardTitle>
+                        <span className="text-xs text-muted-foreground">
+                            {selectedFamille
+                                ? 'Cliquez sur une famille dans le tableau pour filtrer'
+                                : 'Sélectionnez une famille pour voir le détail'}
+                        </span>
+                    </div>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {nafCodesData.length === 0 && !loadingNafCodes ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-left">
+                                        <th className="pb-2 font-medium text-muted-foreground w-24">Code NAF</th>
+                                        <th className="pb-2 font-medium text-muted-foreground">Activité</th>
+                                        {!selectedFamille && (
+                                            <th className="pb-2 font-medium text-muted-foreground">Famille</th>
+                                        )}
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right">% du groupe</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {nafCodesData.map((row) => {
+                                        const color = familleColor(row.famille);
+                                        const barWidth = Math.min(100, row.pct * (selectedFamille ? 2 : 5));
+                                        return (
+                                            <tr key={row.code} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                                <td className="py-2 pr-3">
+                                                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-foreground">
+                                                        {row.code}
+                                                    </code>
+                                                </td>
+                                                <td className="py-2 pr-4">
+                                                    <span className="text-sm">{row.label}</span>
+                                                </td>
+                                                {!selectedFamille && (
+                                                    <td className="py-2 pr-4">
+                                                        <button
+                                                            className="flex items-center gap-1.5 text-xs hover:underline"
+                                                            onClick={() => handleSelectFamille(row.famille)}
+                                                        >
+                                                            <span
+                                                                className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                                                                style={{ background: familleColor(row.famille) }}
+                                                            />
+                                                            {row.famille}
+                                                        </button>
+                                                    </td>
+                                                )}
+                                                <td className="py-2 text-right pr-4 tabular-nums font-medium">
+                                                    {row.count.toLocaleString('fr-FR')}
+                                                </td>
+                                                <td className="py-2 text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <div className="w-20 h-1.5 rounded-full bg-muted overflow-hidden">
+                                                            <div
+                                                                className="h-full rounded-full transition-all"
+                                                                style={{
+                                                                    width: `${barWidth}%`,
+                                                                    background: color,
+                                                                }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs tabular-nums text-muted-foreground w-10 text-right">
+                                                            {row.pct}%
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
             {/* Sources & Méthodologie */}
             <SourcesMethodologie />
             </div>
