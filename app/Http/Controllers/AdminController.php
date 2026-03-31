@@ -19,6 +19,7 @@ class AdminController extends Controller
 
     public function status(): JsonResponse
     {
+        $coverage = $this->buildServiceCoverage();
         // Dernier enrichissement par source
         $lastEnrichmentIds = EnrichmentLog::select('source_type', DB::raw('MAX(id) as last_id'))
             ->groupBy('source_type')
@@ -47,7 +48,7 @@ class AdminController extends Controller
         $scanHistory = ScanHistory::orderByDesc('id')->limit(5)->get();
 
         return response()->json([
-            'services'         => $this->buildServices($lastEnrichments),
+            'services'         => $this->buildServices($lastEnrichments, $coverage),
             'recent_errors'    => $recentErrors,
             'scan_jobs'        => $scanJobs,
             'scan_history'     => $scanHistory,
@@ -60,7 +61,52 @@ class AdminController extends Controller
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private function buildServices(\Illuminate\Support\Collection $lastEnrichments): array
+    private function buildServiceCoverage(): array
+    {
+        $totalCompanies = DB::table('companies')->whereNull('deleted_at')->count();
+        $totalTargets   = DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->count();
+
+        return [
+            'annuaire' => [
+                'label' => 'entreprises avec adresse',
+                'value' => DB::table('companies')->whereNull('deleted_at')
+                    ->whereNotNull('address')->where('address', '!=', '')->count(),
+                'total' => $totalCompanies,
+            ],
+            'legifrance' => [
+                'label' => 'cibles analysées (raisons de difficulté)',
+                'value' => DB::table('companies')->whereNull('deleted_at')
+                    ->where('is_target', true)
+                    ->whereExists(fn ($q) => $q->from('difficulty_reasons')->whereColumn('difficulty_reasons.company_id', 'companies.id'))
+                    ->count(),
+                'total' => $totalTargets,
+            ],
+            'procedure_timeline' => [
+                'label' => 'cibles avec timeline procédure',
+                'value' => DB::table('companies')->whereNull('deleted_at')
+                    ->where('is_target', true)
+                    ->whereExists(fn ($q) => $q->from('procedure_timeline')->whereColumn('procedure_timeline.company_id', 'companies.id'))
+                    ->count(),
+                'total' => $totalTargets,
+            ],
+            'pappers' => [
+                'label' => 'cibles enrichies (données financières)',
+                'value' => DB::table('companies')->whereNull('deleted_at')
+                    ->where('is_target', true)
+                    ->whereExists(fn ($q) => $q->from('financial_data')->whereColumn('financial_data.company_id', 'companies.id'))
+                    ->count(),
+                'total' => $totalTargets,
+            ],
+            'inpi' => [
+                'label' => 'entreprises enrichies INPI',
+                'value' => DB::table('companies')->whereNull('deleted_at')
+                    ->whereNotNull('inpi_enriched_at')->count(),
+                'total' => $totalCompanies,
+            ],
+        ];
+    }
+
+    private function buildServices(\Illuminate\Support\Collection $lastEnrichments, array $coverage = []): array
     {
         $defs = [
             [
@@ -138,7 +184,7 @@ class AdminController extends Controller
             ],
         ];
 
-        return array_map(function (array $def) use ($lastEnrichments): array {
+        return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
             // Clés env configurées
             $envStatus = [];
             foreach ($def['env_keys'] as $k) {
@@ -163,6 +209,7 @@ class AdminController extends Controller
                 'rate_limit'  => $def['rate_limit'],
                 'base_url'    => $def['base_url'],
                 'note'        => $def['note'] ?? null,
+                'coverage'    => $coverage[$def['key']] ?? null,
                 'last_call'   => $lastLog ? [
                     'status'          => $lastLog->status,
                     'records_added'   => $lastLog->records_added,
@@ -231,15 +278,69 @@ class AdminController extends Controller
                 'total'  => $total,
                 'color'  => 'purple',
             ],
+            [
+                'label'  => 'Raisons de difficulté (Legifrance)',
+                'value'  => DB::table('companies')->whereNull('deleted_at')
+                    ->where('is_target', true)
+                    ->whereExists(fn ($q) => $q->from('difficulty_reasons')->whereColumn('difficulty_reasons.company_id', 'companies.id'))
+                    ->count(),
+                'total'  => $isTarget,
+                'color'  => 'cyan',
+            ],
+            [
+                'label'  => 'Timeline procédure',
+                'value'  => DB::table('companies')->whereNull('deleted_at')
+                    ->where('is_target', true)
+                    ->whereExists(fn ($q) => $q->from('procedure_timeline')->whereColumn('procedure_timeline.company_id', 'companies.id'))
+                    ->count(),
+                'total'  => $isTarget,
+                'color'  => 'blue',
+            ],
+            [
+                'label'  => 'Données financières (Pappers)',
+                'value'  => DB::table('companies')->whereNull('deleted_at')
+                    ->where('is_target', true)
+                    ->whereExists(fn ($q) => $q->from('financial_data')->whereColumn('financial_data.company_id', 'companies.id'))
+                    ->count(),
+                'total'  => $isTarget,
+                'color'  => 'emerald',
+            ],
         ] : [];
 
         // ── Module Cessions (table bodacc_scan) ───────────────────────────────
-        $scanSirens      = DB::table('bodacc_scan')->distinct()->count('siren');
-        $scanInpi        = DB::table('bodacc_scan')->whereNotNull('inpi_enriched_at')->distinct()->count('siren');
-        $scanCapital     = DB::table('bodacc_scan')->whereNotNull('capital_social')->distinct()->count('siren');
-        $scanDirigeant   = DB::table('bodacc_scan')->whereNotNull('nom_dirigeant')->distinct()->count('siren');
+        $scanSirens    = DB::table('bodacc_scan')->distinct()->count('siren');
+        $scanInpi      = DB::table('bodacc_scan')->whereNotNull('inpi_enriched_at')->distinct()->count('siren');
+        $scanCapital   = DB::table('bodacc_scan')->whereNotNull('capital_social')->distinct()->count('siren');
+        $scanDirigeant = DB::table('bodacc_scan')->whereNotNull('nom_dirigeant')->distinct()->count('siren');
+
+        // Couverture NAF par année (sur le total des enregistrements, pas des SIRENs distincts)
+        $naf2025Total   = DB::table('bodacc_scan')->where('scan_year', 2025)->count();
+        $naf2025WithNaf = DB::table('bodacc_scan')->where('scan_year', 2025)
+            ->whereNotNull('code_naf')->where('code_naf', '!=', '')->count();
+
+        $naf2024Total   = DB::table('bodacc_scan')->where('scan_year', 2024)->count();
+        $naf2024WithNaf = DB::table('bodacc_scan')->where('scan_year', 2024)
+            ->whereNotNull('code_naf')->where('code_naf', '!=', '')->count();
 
         $cessions = $scanSirens > 0 ? [
+            [
+                'label'  => 'Code NAF renseigné (2025)',
+                'value'  => $naf2025WithNaf,
+                'total'  => max(1, $naf2025Total),
+                'color'  => 'emerald',
+            ],
+            [
+                'label'  => 'Code NAF renseigné (2024)',
+                'value'  => $naf2024WithNaf,
+                'total'  => max(1, $naf2024Total),
+                'color'  => 'green',
+            ],
+            [
+                'label'  => 'Enrichi SIRENE',
+                'value'  => DB::table('bodacc_scan')->whereNotNull('enriched_at')->distinct()->count('siren'),
+                'total'  => $scanSirens,
+                'color'  => 'blue',
+            ],
             [
                 'label'  => 'Enrichi INPI',
                 'value'  => $scanInpi,
@@ -250,7 +351,7 @@ class AdminController extends Controller
                 'label'  => 'Capital social',
                 'value'  => $scanCapital,
                 'total'  => $scanSirens,
-                'color'  => 'blue',
+                'color'  => 'cyan',
             ],
             [
                 'label'  => 'Dirigeant',

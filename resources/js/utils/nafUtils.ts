@@ -198,3 +198,11 @@ export function nafFamille(code: string): string {
 export function familleColor(famille: string): string {
     return FAMILLE_COLORS[famille] ?? '#94a3b8';
 }
+
+/**
+ * Retourne le libellé d'un code NAF à 5 caractères fourni par le backend.
+ * Si le libellé n'est pas fourni, fallback sur nafLabel() (division 2 chiffres).
+ */
+export function nafCodeLabel(code: string, backendLabel?: string | null): string {
+    return backendLabel ?? nafLabel(code);
+}

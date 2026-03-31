@@ -201,7 +201,7 @@ class BodaccScanService
 
                 // Marquer comme terminé seulement si on a scanné toute l'année
                 if (!$dryRun && $onlyMonth === null) {
-                    $job->update(['status' => 'done', 'completed_at' => now()]);
+                    $job->update(['status' => 'done', 'completed_at' => now(), 'error_message' => null]);
                 }
 
             } catch (\Throwable $e) {
