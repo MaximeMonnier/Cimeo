@@ -237,8 +237,9 @@ docker-compose logs -f                                   # Logs Docker
 
 ### Crons configurés
 - **Scan BODACC** : quotidien à 11h
-- **Enrichissement** : toutes les 4h (Annuaire Entreprises)
-- **Autres enrichissements** : quotidien
+- **Enrichissement Annuaire** : quotidien à 12h
+- **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
+- **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
 - **Purge soft-deletes** : mensuel le 1er du mois à 2h (`companies:purge --days=90`)
 
 ---
@@ -319,6 +320,7 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **Comparaison annuelle enrichie** — Section "Références de marché" (Altares expliqué, METI/Bpifrance, BODACC source primaire), tooltips contextuels, badge "data B2B" sur chaque mention Altares.
 - [x] **Page Administration** (`/admin`) — Vue dev accessible depuis le bouton Settings : état de tous les services (clés env ✓/✗, dernier appel, erreurs), jobs BODACC avec progression, historique scans Module Reprise, erreurs enrichissement, stats DB, crons, infos système PHP/Laravel.
 - [x] **Renommage BoampService → ProcedureTimelineService** — clarification : ce service ne touche pas l'API BOAMP, il parse les annonces BODACC locales. Commande Artisan `enrich:boamp` conservée pour compat cron.
+- [x] **Fix `enrich:legifrance`** — le service ne fait plus aucun appel API externe. Il analyse directement le contenu de `bodacc_announcements.content` (déjà en base) pour détecter les raisons de difficulté par correspondance de mots-clés. Le fond `BODACC` n'existe pas sur le endpoint `/search` de Légifrance — BODACC a sa propre API DILA distincte. `source_type` passé de `'dila'` à `'bodacc_local'`. L'API DILA/PISTE (OAuth2, connecteur `DilaConnector`) reste disponible pour `getArticle`, `searchCode`, `searchJurisprudence`, etc.
 
 ### Réalisé depuis v1.3.2 (audit sécurité + dette technique)
 - [x] **T-07 Sécurité critique** — CSV injection, validation SIREN routes, rate limiting `throttle`, headers nginx (CSP, Referrer-Policy)
@@ -353,7 +355,8 @@ docker-compose logs -f                                   # Logs Docker
 | BODACC | Procédures collectives | Gratuit | ✅ Production |
 | SIRENE (INSEE) | Identité légale (clé `.env: INSEE_API_KEY`) | Gratuit | ✅ Production |
 | Annuaire Entreprises | Adresse, effectifs, NAF | Gratuit | ✅ Production |
-| Legifrance | Raisons de difficulté | Gratuit | ✅ Production |
+| Légifrance (enrich:legifrance) | Raisons de difficulté — analyse `bodacc_announcements.content` en base, aucun appel API | Gratuit | ✅ Production |
+| API DILA/PISTE (DilaConnector) | getArticle, searchCode, searchJurisprudence… — OAuth2 PISTE | Gratuit | ✅ Disponible (non utilisé en enrichissement) |
 | ~~BOAMP~~ | ~~Timeline événements procédure~~ | — | ❌ Non intégré — `ProcedureTimelineService` utilise les annonces BODACC locales (pas l'API BOAMP) |
 | INPI | Brevets, marques | Gratuit | ✅ Production |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |

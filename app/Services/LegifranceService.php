@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Http\Integrations\Dila\DilaConnector;
-use App\Http\Integrations\Dila\Requests\SearchBodaccRequest;
+use App\Http\Integrations\Dila\Requests\ConsultArticleRequest;
+use App\Http\Integrations\Dila\Requests\ConsultLegiPartRequest;
+use App\Http\Integrations\Dila\Requests\SearchLegifranceRequest;
 use App\Models\Company;
 use App\Models\DifficultyReason;
 use App\Services\Traits\HandlesNetworkErrors;
@@ -12,14 +14,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service d'enrichissement des raisons de difficultés via l'API DILA Legifrance (PISTE)
+ * Service d'enrichissement des raisons de difficultés.
  *
- * Appelle le moteur de recherche Legifrance (fond BODACC) pour récupérer
- * les publications officielles d'une entreprise, puis en extrait les raisons
- * de difficulté par détection de mots-clés.
+ * Stratégie principale : analyse le contenu des annonces BODACC déjà stockées
+ * en base (relation bodaccAnnouncements) — aucun appel API externe requis.
  *
- * Auth : OAuth2 client_credentials (DILA_CLIENT_ID / DILA_CLIENT_SECRET)
- * Rate : 500ms entre requêtes recommandé en batch
+ * L'API DILA Legifrance (PISTE) est utilisée pour les autres fonctions
+ * (getArticle, searchCode, searchJurisprudence…) mais pas pour enrichCompany,
+ * car le fond BODACC n'existe pas sur le endpoint /search de Légifrance
+ * (BODACC dispose de sa propre API DILA distincte).
  */
 class LegifranceService
 {
@@ -124,13 +127,12 @@ class LegifranceService
     }
 
     /**
-     * Enrichit une entreprise via l'API DILA Legifrance.
+     * Enrichit une entreprise en extrayant les raisons de difficulté
+     * depuis les annonces BODACC déjà stockées en base.
      *
-     * - Sur 401 (token expiré)  : invalide le cache et réessaie une fois
-     * - Sur 429 / 503           : log + retourne false sans exception
-     * - Sur erreur réseau       : log + retourne false sans exception
+     * Aucun appel API externe — utilise la relation bodaccAnnouncements.
      */
-    public function enrichCompany(Company $company, int $maxRetries = 2): bool
+    public function enrichCompany(Company $company): bool
     {
         $startTime = microtime(true);
 
@@ -139,107 +141,65 @@ class LegifranceService
             return false;
         }
 
-        if (empty(config('services.dila.client_id'))) {
-            $this->logEnrichment($company, 'failed', 0, 0, 0, 'DILA_CLIENT_ID non configuré', $startTime);
+        try {
+            $announcements = $company->bodaccAnnouncements()->whereNotNull('content')->get();
+
+            if ($announcements->isEmpty()) {
+                $this->logEnrichment(
+                    $company, 'partial', 0, 0, 0,
+                    "Aucune annonce BODACC en base pour {$company->siren}",
+                    $startTime
+                );
+                return true;
+            }
+
+            $fullText = $announcements
+                ->pluck('content')
+                ->filter()
+                ->implode(' ');
+
+            // Inclure les titres dans l'analyse
+            $titleText = $announcements
+                ->pluck('title')
+                ->filter()
+                ->implode(' ');
+
+            $reasons = $this->extractReasonsFromText($fullText . ' ' . $titleText);
+
+            $added   = 0;
+            $updated = 0;
+
+            foreach ($reasons as $reasonData) {
+                $exists = DifficultyReason::where('company_id', $company->id)
+                    ->where('reason', $reasonData['reason'])
+                    ->exists();
+
+                DifficultyReason::updateOrCreate(
+                    [
+                        'company_id' => $company->id,
+                        'reason'     => $reasonData['reason'],
+                    ],
+                    [
+                        'confidence'     => $reasonData['confidence'],
+                        'source_type'    => 'bodacc_local',
+                        'source_excerpt' => $reasonData['excerpt'],
+                        'detected_date'  => now()->format('Y-m-d'),
+                    ]
+                );
+
+                $exists ? $updated++ : $added++;
+            }
+
+            $this->logEnrichment($company, 'success', $added, $updated, 0, null, $startTime);
+            return true;
+
+        } catch (\Exception $e) {
+            Log::error("LegifranceService::enrichCompany failed for {$company->siren}", [
+                'error' => $e->getMessage(),
+            ]);
+            $this->logEnrichment($company, 'failed', 0, 0, 0, $e->getMessage(), $startTime);
             return false;
         }
-
-        $tokenInvalidated = false;
-
-        for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
-            try {
-                $request  = new SearchBodaccRequest($company->siren);
-                $response = $this->connector->send($request);
-
-                // Token expiré : invalider le cache et réessayer une seule fois
-                if ($response->status() === 401 && !$tokenInvalidated) {
-                    $this->connector->invalidateToken();
-                    $tokenInvalidated = true;
-                    continue;
-                }
-
-                // Rate limit ou service indisponible : log + abandon immédiat
-                if ($response->status() === 429 || $response->status() === 503) {
-                    $this->logEnrichment(
-                        $company, 'failed', 0, 0, 0,
-                        "API DILA indisponible (HTTP {$response->status()})",
-                        $startTime
-                    );
-                    return false;
-                }
-
-                if (!$response->successful()) {
-                    $this->logEnrichment(
-                        $company, 'failed', 0, 0, 0,
-                        "API error: {$response->status()}",
-                        $startTime
-                    );
-                    return false;
-                }
-
-                $data = $response->json();
-
-                // Aucun résultat BODACC : pas une erreur, juste rien à extraire
-                if (empty($data['results'])) {
-                    $this->logEnrichment(
-                        $company, 'partial', 0, 0, 0,
-                        "Aucune publication BODACC pour {$company->siren}",
-                        $startTime
-                    );
-                    return true;
-                }
-
-                $fullText = $this->extractTextFromResults($data['results']);
-                $reasons  = $this->extractReasonsFromText($fullText);
-
-                $added   = 0;
-                $updated = 0;
-
-                foreach ($reasons as $reasonData) {
-                    $exists = DifficultyReason::where('company_id', $company->id)
-                        ->where('reason', $reasonData['reason'])
-                        ->exists();
-
-                    DifficultyReason::updateOrCreate(
-                        [
-                            'company_id' => $company->id,
-                            'reason'     => $reasonData['reason'],
-                        ],
-                        [
-                            'confidence'     => $reasonData['confidence'],
-                            'source_type'    => 'dila',
-                            'source_excerpt' => $reasonData['excerpt'],
-                            'detected_date'  => now()->format('Y-m-d'),
-                        ]
-                    );
-
-                    $exists ? $updated++ : $added++;
-                }
-
-                $this->logEnrichment($company, 'success', $added, $updated, 0, null, $startTime);
-
-                return true;
-
-            } catch (\Exception $e) {
-                if ($this->isNetworkError($e) && $attempt < $maxRetries) {
-                    Log::warning("DILA API network error for {$company->siren}, retrying ({$attempt}/{$maxRetries})", [
-                        'error' => $e->getMessage(),
-                    ]);
-                    usleep(1000000); // 1s avant retry réseau
-                    continue;
-                }
-
-                Log::error("Legifrance enrichment failed for {$company->siren}", [
-                    'error' => $e->getMessage(),
-                ]);
-
-                $this->logEnrichment($company, 'failed', 0, 0, 0, $e->getMessage(), $startTime);
-                return false;
-            }
-        }
-
-        $this->logEnrichment($company, 'failed', 0, 0, 0, 'Max retries exceeded', $startTime);
-        return false;
     }
 
     /**
@@ -279,48 +239,6 @@ class LegifranceService
             });
 
         return $stats;
-    }
-
-    /**
-     * Concatène le texte extractible des résultats de recherche DILA.
-     */
-    protected function extractTextFromResults(array $results): string
-    {
-        $parts = [];
-
-        foreach ($results as $result) {
-            if (!empty($result['text'])) {
-                $parts[] = $result['text'];
-            }
-
-            if (!empty($result['titres'])) {
-                foreach ($result['titres'] as $titre) {
-                    if (is_string($titre)) {
-                        $parts[] = $titre;
-                    } elseif (isset($titre['titre'])) {
-                        $parts[] = $titre['titre'];
-                    }
-                }
-            }
-
-            if (!empty($result['listeSections'])) {
-                foreach ($result['listeSections'] as $section) {
-                    if (!empty($section['articles'])) {
-                        foreach ($section['articles'] as $article) {
-                            if (!empty($article['content'])) {
-                                $parts[] = $article['content'];
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (!empty($result['nature'])) {
-                $parts[] = $result['nature'];
-            }
-        }
-
-        return implode(' ', $parts);
     }
 
     /**
@@ -366,26 +284,200 @@ class LegifranceService
         return array_values($found);
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // Méthodes API génériques (PISTE v3 — documentation officielle DILA)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Récupère le texte complet d'un article Légifrance.
+     *
+     * @param  string $id  Identifiant LEGI (ex: "LEGIARTI000006307920")
+     * @return array|null  Données brutes JSON de l'article, ou null si erreur
+     */
+    public function getArticle(string $id): ?array
+    {
+        try {
+            $response = $this->connector->send(new ConsultArticleRequest($id));
+
+            if ($response->status() === 401) {
+                $this->connector->invalidateToken();
+                $response = $this->connector->send(new ConsultArticleRequest($id));
+            }
+
+            return $response->successful() ? $response->json() : null;
+        } catch (\Exception $e) {
+            Log::error("LegifranceService::getArticle failed for id={$id}", ['error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
+    /**
+     * Récupère le texte complet d'un texte législatif à une date donnée.
+     *
+     * @param  string $textId  Identifiant LEGIFRANCE (ex: "LEGITEXT000038359719")
+     * @param  int    $date    Timestamp en millisecondes (ex: 1561132975000)
+     * @return array|null
+     */
+    public function getTexteComplet(string $textId, int $date): ?array
+    {
+        try {
+            $response = $this->connector->send(new ConsultLegiPartRequest($textId, $date));
+
+            if ($response->status() === 401) {
+                $this->connector->invalidateToken();
+                $response = $this->connector->send(new ConsultLegiPartRequest($textId, $date));
+            }
+
+            return $response->successful() ? $response->json() : null;
+        } catch (\Exception $e) {
+            Log::error("LegifranceService::getTexteComplet failed for textId={$textId}", ['error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
+    /**
+     * Recherche dans un code juridique (CODE_ETAT ou CODE_DATE).
+     *
+     * @param  string $mot      Terme à rechercher dans les articles
+     * @param  string $nomCode  Nom exact du code (ex: "Code des assurances")
+     * @param  string $etat     "ETAT" (en vigueur) ou "DATE" (historique)
+     * @return array|null       Résultats bruts JSON
+     */
+    public function searchCode(string $mot, string $nomCode, string $etat = 'ETAT'): ?array
+    {
+        $fond = $etat === 'DATE' ? 'CODE_DATE' : 'CODE_ETAT';
+
+        return $this->search($fond, [
+            'champs' => [[
+                'typeChamp' => 'ARTICLE',
+                'criteres'  => [['typeRecherche' => 'UN_DES_MOTS', 'valeur' => $mot, 'operateur' => 'ET']],
+                'operateur' => 'ET',
+            ]],
+            'filtres' => [['facette' => 'TEXT_NOM_CODE', 'valeurs' => [$nomCode]]],
+        ]);
+    }
+
+    /**
+     * Recherche une loi par son numéro (fond LODA_ETAT).
+     *
+     * @param  string $numero  Numéro de la loi (ex: "2019-290")
+     * @return array|null
+     */
+    public function searchLoi(string $numero): ?array
+    {
+        return $this->search('LODA_ETAT', [
+            'champs' => [[
+                'typeChamp' => 'NUM',
+                'criteres'  => [['typeRecherche' => 'EXACTE', 'valeur' => $numero, 'operateur' => 'ET']],
+                'operateur' => 'ET',
+            ]],
+            'filtres' => [['facette' => 'TEXT_LEGAL_STATUS', 'valeur' => 'VIGUEUR']],
+        ]);
+    }
+
+    /**
+     * Recherche dans les conventions collectives (fond KALI).
+     *
+     * @param  string $motsCles  Mots-clés (ex: "santé prévoyance")
+     * @return array|null
+     */
+    public function searchConventionCollective(string $motsCles): ?array
+    {
+        return $this->search('KALI', [
+            'champs' => [[
+                'typeChamp' => 'TITLE',
+                'criteres'  => [['typeRecherche' => 'TOUS_LES_MOTS_DANS_UN_CHAMP', 'valeur' => $motsCles, 'operateur' => 'ET']],
+                'operateur' => 'ET',
+            ]],
+            'sort'     => 'SIGNATURE_DATE_DESC',
+            'pageSize' => 25,
+        ]);
+    }
+
+    /**
+     * Recherche dans la jurisprudence (fond JURI) sur une période.
+     *
+     * @param  string $valeur     Terme de recherche (ou "*" pour tout)
+     * @param  string $dateStart  Date de début au format "YYYY-MM-DD"
+     * @param  string $dateEnd    Date de fin au format "YYYY-MM-DD"
+     * @return array|null
+     */
+    public function searchJurisprudence(string $valeur, string $dateStart, string $dateEnd): ?array
+    {
+        return $this->search('JURI', [
+            'champs' => [[
+                'typeChamp' => 'ALL',
+                'criteres'  => [['typeRecherche' => 'UN_DES_MOTS', 'valeur' => $valeur, 'operateur' => 'ET', 'proximite' => 2]],
+                'operateur' => 'ET',
+            ]],
+            'filtres' => [[
+                'facette' => 'DATE_DECISION',
+                'dates'   => ['start' => $dateStart, 'end' => $dateEnd],
+            ]],
+        ]);
+    }
+
+    /**
+     * Méthode de recherche générique — appelle POST /search avec le fond et la recherche donnés.
+     * Gère le refresh automatique du token sur 401.
+     *
+     * @param  string $fond      Identifiant du fond DILA (BODACC, JURI, KALI, LODA_ETAT…)
+     * @param  array  $recherche Corps de la clé "recherche" (champs, filtres, sort, etc.)
+     * @return array|null        Réponse JSON ou null si erreur
+     */
+    public function search(string $fond, array $recherche): ?array
+    {
+        try {
+            $request  = new SearchLegifranceRequest($fond, $recherche);
+            $response = $this->connector->send($request);
+
+            if ($response->status() === 401) {
+                $this->connector->invalidateToken();
+                $response = $this->connector->send(new SearchLegifranceRequest($fond, $recherche));
+            }
+
+            if (!$response->successful()) {
+                Log::warning("LegifranceService::search failed", [
+                    'fond'   => $fond,
+                    'status' => $response->status(),
+                    'body'   => substr($response->body(), 0, 300),
+                ]);
+                return null;
+            }
+
+            return $response->json();
+        } catch (\Exception $e) {
+            Log::error("LegifranceService::search exception", ['fond' => $fond, 'error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+
     /**
      * Extrait un extrait de contexte autour du mot-clé détecté (max 200 caractères).
+     * Garantit un UTF-8 valide avant insertion MySQL (utf8mb4).
      */
     protected function extractExcerpt(string $text, string $keyword, int $maxLength = 200): string
     {
-        $pos = stripos($text, $keyword);
+        // Garantir UTF-8 valide (supprime les octets invalides issus du parsing BODACC)
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+
+        $pos = mb_stripos($text, $keyword);
 
         if ($pos === false) {
-            $excerpt = substr($text, 0, $maxLength);
-            return strlen($text) > $maxLength ? $excerpt . '...' : $excerpt;
+            $excerpt = mb_substr($text, 0, $maxLength);
+            return mb_strlen($text) > $maxLength ? $excerpt . '...' : $excerpt;
         }
 
         $start   = max(0, $pos - 60);
-        $excerpt = substr($text, $start, $maxLength);
+        $excerpt = mb_substr($text, $start, $maxLength);
         $excerpt = trim(preg_replace('/\s+/', ' ', $excerpt));
 
         if ($start > 0) {
             $excerpt = '...' . $excerpt;
         }
-        if (($start + $maxLength) < strlen($text)) {
+        if (($start + $maxLength) < mb_strlen($text)) {
             $excerpt .= '...';
         }
 
