@@ -204,6 +204,5 @@ export function familleColor(famille: string): string {
  * Si le libellé n'est pas fourni, fallback sur nafLabel() (division 2 chiffres).
  */
 export function nafCodeLabel(code: string, backendLabel?: string | null): string {
-    if (backendLabel && backendLabel !== nafDivision(code)) return backendLabel;
-    return nafLabel(code);
+    return backendLabel ?? nafLabel(code);
 }

@@ -184,7 +184,7 @@ class AdminController extends Controller
             ],
         ];
 
-        return array_map(function (array $def) use ($lastEnrichments): array {
+        return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
             // Clés env configurées
             $envStatus = [];
             foreach ($def['env_keys'] as $k) {

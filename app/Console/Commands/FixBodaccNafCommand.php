@@ -237,7 +237,13 @@ class FixBodaccNafCommand extends Command
 
                 if ($response->successful()) {
                     $data = $response->json();
-                    $naf  = $data['results'][0]['activite_principale'] ?? null;
+
+                    if (empty($data['results'])) {
+                        $notFound++;
+                        continue;
+                    }
+
+                    $naf = $data['results'][0]['activite_principale'] ?? null;
 
                     if (!empty($naf)) {
                         $naf = substr(str_replace('.', '', $naf), 0, 6);
