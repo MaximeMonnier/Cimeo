@@ -185,7 +185,7 @@ class CalculateValuationsCommand extends Command
                 $stats['valued']++;
                 $stats['by_confidence'][$result->confidence]++;
 
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $stats['errors']++;
                 $this->error("\n❌ Erreur pour {$company->name}: " . $e->getMessage());
             }

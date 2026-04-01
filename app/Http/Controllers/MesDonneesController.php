@@ -36,16 +36,19 @@ class MesDonneesController extends Controller
         $favoriteIds = Favorite::where('session_id', $visitorId)
             ->pluck('company_id');
 
+        $favoritesMap = Favorite::where('session_id', $visitorId)
+            ->whereIn('company_id', $favoriteIds)
+            ->get()
+            ->keyBy('company_id');
+
         $favoris = Company::whereIn('id', $favoriteIds)
             ->with([
                 'opportunityScore:id,company_id,score,level,confidence',
                 'valuation:id,company_id,valuation_median,confidence',
             ])
             ->get()
-            ->map(function ($c) use ($visitorId) {
-                $fav = Favorite::where('company_id', $c->id)
-                    ->where('session_id', $visitorId)
-                    ->first();
+            ->map(function ($c) use ($visitorId, $favoritesMap) {
+                $fav  = $favoritesMap->get($c->id);
                 $data = $this->formatCompany($c, $visitorId);
                 $data['favorite_note'] = $fav?->notes;
                 $data['is_favorite']   = true;
@@ -65,12 +68,12 @@ class MesDonneesController extends Controller
     public function enrichAnnuaire(Request $request, string $siren, AnnuaireEntreprisesService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return response()->json(['success' => false, 'message' => 'SIREN invalide.'], 422);
         }
 
         $key = 'enrich_annuaire:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
-            return response()->json(['error' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
+            return response()->json(['success' => false, 'message' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -91,12 +94,12 @@ class MesDonneesController extends Controller
     public function enrichPappers(Request $request, string $siren, PappersService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return response()->json(['success' => false, 'message' => 'SIREN invalide.'], 422);
         }
 
         $key = 'enrich_pappers:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            return response()->json(['error' => 'Trop de requêtes Pappers. Réessayez dans un instant.'], 429);
+            return response()->json(['success' => false, 'message' => 'Trop de requêtes Pappers. Réessayez dans un instant.'], 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -117,12 +120,12 @@ class MesDonneesController extends Controller
     public function enrichInpi(Request $request, string $siren, InpiEnrichmentService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return response()->json(['success' => false, 'message' => 'SIREN invalide.'], 422);
         }
 
         $key = 'enrich_inpi:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {
-            return response()->json(['error' => 'Trop de requêtes INPI. Réessayez dans un instant.'], 429);
+            return response()->json(['success' => false, 'message' => 'Trop de requêtes INPI. Réessayez dans un instant.'], 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -144,12 +147,12 @@ class MesDonneesController extends Controller
     public function enrichInfogreffe(Request $request, string $siren, InfogreffeService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return response()->json(['success' => false, 'message' => 'SIREN invalide.'], 422);
         }
 
         $key = 'enrich_infogreffe:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
-            return response()->json(['error' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
+            return response()->json(['success' => false, 'message' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -170,7 +173,7 @@ class MesDonneesController extends Controller
     public function untrack(string $siren): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return response()->json(['success' => false, 'message' => 'SIREN invalide.'], 422);
         }
 
         $company = Company::where('siren', $siren)->where('source', 'manual')->firstOrFail();
@@ -232,7 +235,7 @@ class MesDonneesController extends Controller
             return $visitorId;
         }
         $visitorId = \Illuminate\Support\Str::uuid()->toString();
-        cookie()->queue($cookieName, $visitorId, 60 * 24 * 365);
+        cookie()->queue($cookieName, $visitorId, 60 * 24 * 90);
         return $visitorId;
     }
 }

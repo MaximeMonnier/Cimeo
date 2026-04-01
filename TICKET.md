@@ -337,30 +337,30 @@ grep -r "naf_familles" app/ resources/ config/ --include="*.php" --include="*.ts
 
 | Ticket | Catégorie | Sévérité | Statut |
 |--------|-----------|----------|--------|
-| T-C01 | Sécurité — CSV Injection | Critique | [ ] |
-| T-H01 | Performance — N+1 AnalyticsController | Haute | [ ] |
-| T-H02 | Performance — N+1 MesDonneesController | Haute | [ ] |
-| T-H03 | Sécurité — Rate limiting enrichment | Haute | [ ] |
-| T-H04 | Code — CSRF hook non utilisé | Haute | [ ] |
-| T-H05 | Bug — Cookie 365j au lieu de 90j | Haute | [ ] |
-| T-M01 | Bug — Search non trimmé | Moyenne | [ ] |
-| T-M02 | Sécurité — Filtres array non bornés | Moyenne | [ ] |
-| T-M03 | Robustesse — catch Exception → Throwable | Moyenne | [ ] |
-| T-M04 | TypeScript — Types any | Moyenne | [ ] |
-| T-M05 | Performance — Stats sans cache | Moyenne | [ ] |
-| T-M06 | API — Réponses erreur incohérentes | Moyenne | [ ] |
-| T-M07 | Dette — TODO court_name/case_number | Moyenne | [ ] |
-| T-F01 | Bug — Soft-delete bodacc_scan | Faible | [ ] |
-| T-F02 | Nettoyage — Kernel.php | Faible | [ ] |
-| T-F03 | Maintenance — Purge enrichment_logs | Faible | [ ] |
-| T-F04 | Performance — Index enrichment_logs | Faible | [ ] |
+| T-C01 | Sécurité — CSV Injection | Critique | [x] |
+| T-H01 | Performance — N+1 AnalyticsController | Haute | [x] |
+| T-H02 | Performance — N+1 MesDonneesController | Haute | [x] |
+| T-H03 | Sécurité — Rate limiting enrichment | Haute | [x] |
+| T-H04 | Code — CSRF hook non utilisé | Haute | [x] |
+| T-H05 | Bug — Cookie 365j au lieu de 90j | Haute | [x] |
+| T-M01 | Bug — Search non trimmé | Moyenne | [x] |
+| T-M02 | Sécurité — Filtres array non bornés | Moyenne | [x] |
+| T-M03 | Robustesse — catch Exception → Throwable | Moyenne | [x] |
+| T-M04 | TypeScript — Types any | Moyenne | [x] |
+| T-M05 | Performance — Stats sans cache | Moyenne | [x] |
+| T-M06 | API — Réponses erreur incohérentes | Moyenne | [x] |
+| T-M07 | Dette — TODO court_name/case_number | Moyenne | [x] |
+| T-F01 | Bug — Soft-delete bodacc_scan | Faible | [x] |
+| T-F02 | Nettoyage — Kernel.php | Faible | [x] |
+| T-F03 | Maintenance — Purge enrichment_logs | Faible | [x] |
+| T-F04 | Performance — Index enrichment_logs | Faible | [x] |
 | T-NAF01 | NAF — config/naf.php + NafService | Refactor | [x] |
 | T-NAF02 | NAF — SectorCriterion + OpportunityScorer | Refactor | [x] |
 | T-NAF03 | NAF — AnalyseSectorielleController | Refactor | [x] |
 | T-NAF04 | NAF — Labels topSectors AnalyticsController | Refactor | [x] |
 | T-NAF05 | NAF — nafUtils.ts + SectorChart + SecteurBarChart | Refactor | [x] |
-| T-NAF06 | NAF — Label dans CompanyInfoCard | Faible | [ ] |
-| T-NAF07 | NAF — Label dans CompanyTable | Faible | [ ] |
-| T-NAF08 | NAF — getDistinctSectors() label stable | Faible | [ ] |
-| T-NAF09 | NAF — Supprimer naf_familles.php | Faible | [ ] |
-| T-NAF10 | NAF — Tests unitaires NafService | Faible | [ ] |
+| T-NAF06 | NAF — Label dans CompanyInfoCard | Faible | [x] |
+| T-NAF07 | NAF — Label dans CompanyTable | Faible | [x] |
+| T-NAF08 | NAF — getDistinctSectors() label stable | Faible | [x] |
+| T-NAF09 | NAF — Supprimer naf_familles.php | Faible | [x] |
+| T-NAF10 | NAF — Tests unitaires NafService | Faible | [x] |

@@ -49,7 +49,7 @@ class CsvImportController extends Controller
         $handle = fopen($file->getRealPath(), 'r');
 
         if (!$handle) {
-            return response()->json(['error' => 'Impossible de lire le fichier.'], 422);
+            return response()->json(['success' => false, 'message' => 'Impossible de lire le fichier.'], 422);
         }
 
         // Détection du séparateur
@@ -61,7 +61,7 @@ class CsvImportController extends Controller
         $rawHeader = fgetcsv($handle, 0, $sep);
         if (!$rawHeader) {
             fclose($handle);
-            return response()->json(['error' => 'CSV vide ou en-tête manquant.'], 422);
+            return response()->json(['success' => false, 'message' => 'CSV vide ou en-tête manquant.'], 422);
         }
 
         $header  = array_map('trim', $rawHeader);
@@ -206,7 +206,7 @@ class CsvImportController extends Controller
         $import = CsvImport::findOrFail($id);
 
         if (!in_array($import->status, ['done', 'failed'], true)) {
-            return response()->json(['error' => 'Seuls les imports terminés (done/failed) peuvent être annulés.'], 422);
+            return response()->json(['success' => false, 'message' => 'Seuls les imports terminés (done/failed) peuvent être annulés.'], 422);
         }
 
         DB::transaction(function () use ($import) {

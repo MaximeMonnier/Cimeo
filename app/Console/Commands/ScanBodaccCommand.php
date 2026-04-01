@@ -151,7 +151,7 @@ class ScanBodaccCommand extends Command
                 if (($index + 1) % 50 === 0) {
                     try {
                         DB::reconnect();
-                    } catch (\Exception $e) {
+                    } catch (\Throwable $e) {
                         Log::warning("Impossible de reconnecter à la BDD: " . $e->getMessage());
                     }
                 }
@@ -165,7 +165,7 @@ class ScanBodaccCommand extends Command
                             'errors' => $errors,
                             'duration' => round(microtime(true) - $startTime, 2),
                         ]);
-                    } catch (\Exception $e) {
+                    } catch (\Throwable $e) {
                         Log::error("Erreur sauvegarde progression: " . $e->getMessage());
                     }
                 }

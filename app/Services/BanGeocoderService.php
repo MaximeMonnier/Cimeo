@@ -69,7 +69,7 @@ class BanGeocoderService
 
             return true;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("BAN geocoding failed for {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);

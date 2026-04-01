@@ -10,6 +10,7 @@ import { Download, Filter, Target } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 
 interface Props {
     sectors?: Array<{ value: string; label: string }>;
@@ -41,6 +42,7 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
     const [searchInput, setSearchInput] = useState('');
     const search = useDebounce(searchInput, 300);
     const [noteTarget, setNoteTarget] = useState<Company | null>(null);
+    const csrfToken = useCsrfToken();
 
     const fetchParams = useMemo(() => {
         const p: Record<string, string | number | boolean | string[] | null | undefined> = {
@@ -80,14 +82,11 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
 
     const toggleFavorite = async (companyId: number) => {
         try {
-            const csrfToken = document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute('content');
             const response = await fetch(`/api/opportunites/${companyId}/favorite`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || '',
+                    'X-CSRF-TOKEN': csrfToken,
                 },
             });
             const result = await response.json();
@@ -107,14 +106,11 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
 
     const saveNote = async (companyId: number, note: string) => {
         try {
-            const csrfToken = document
-                .querySelector('meta[name="csrf-token"]')
-                ?.getAttribute('content');
             const response = await fetch(`/api/opportunites/${companyId}/favorite/note`, {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || '',
+                    'X-CSRF-TOKEN': csrfToken,
                 },
                 body: JSON.stringify({ notes: note }),
             });

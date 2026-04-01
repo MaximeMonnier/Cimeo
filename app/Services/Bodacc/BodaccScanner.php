@@ -122,7 +122,7 @@ class BodaccScanner
 
             return $allResults;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('Erreur lors du scan BODACC', [
                 'keyword' => $keyword,
                 'start'   => $start,

@@ -112,7 +112,7 @@ class InfogreffeService
                 }
 
                 DB::commit();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 DB::rollBack();
                 throw $e;
             }
@@ -121,7 +121,7 @@ class InfogreffeService
 
             return true;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("Infogreffe enrichment failed for {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);

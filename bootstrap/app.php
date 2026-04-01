@@ -148,6 +148,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->onSuccess(fn() => \Log::info('✅ companies:purge COMPLETED at ' . now()));
+
+        // ========================
+        // PURGE ENRICHMENT LOGS — Dimanche 04:30
+        // ========================
+        $schedule->command('logs:purge --days=30 --execute')
+            ->weeklyOn(0, '04:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onSuccess(fn() => \Log::info('✅ logs:purge COMPLETED at ' . now()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (mixed $response, \Throwable $exception, Request $request) {
