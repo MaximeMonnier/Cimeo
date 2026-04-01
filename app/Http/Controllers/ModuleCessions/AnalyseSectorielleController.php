@@ -241,14 +241,17 @@ class AnalyseSectorielleController extends Controller
                 $query->whereRaw($this->familleSql . ' = ?', [$famille]);
             }
 
+            // Calculer le total global AVANT la limite pour que pct représente
+            // la part dans l'ensemble des cessions (et non seulement dans le top N)
+            $totalQuery = clone $query;
+            $total      = $totalQuery->count();
+
             $rows = $query
                 ->selectRaw('code_naf, COUNT(*) as cnt')
                 ->groupBy('code_naf')
                 ->orderByDesc('cnt')
                 ->limit($top)
                 ->get();
-
-            $total = $rows->sum('cnt');
 
             return $rows->map(fn ($r) => [
                 'code'    => $r->code_naf,
@@ -492,25 +495,36 @@ class AnalyseSectorielleController extends Controller
                         continue;
                     }
 
-                    $denom = trim($personne['denomination'] ?? '');
+                    $denom        = trim($personne['denomination'] ?? '');
                     if ($denom === '') {
                         continue;
                     }
 
-                    $siren = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
+                    $siren        = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
+                    $typePersonne = $personne['typePersonne'] ?? 'pm';
 
-                    if (!isset($acquereurs[$denom])) {
-                        $acquereurs[$denom] = [
+                    // Clé d'agrégation stable :
+                    // - si SIREN présent : on agrège par SIREN (évite les doublons / fusions erronées)
+                    // - sinon : clé composite normalisée type_personne + denomination
+                    if ($siren !== '') {
+                        $key = 'siren:' . $siren;
+                    } else {
+                        $normalizedDenom = mb_strtolower(trim(preg_replace('/\s+/', ' ', $denom)));
+                        $key             = 'type:' . $typePersonne . '|denom:' . $normalizedDenom;
+                    }
+
+                    if (!isset($acquereurs[$key])) {
+                        $acquereurs[$key] = [
                             'nom'           => $denom,
                             'siren'         => $siren,
-                            'type_personne' => $personne['typePersonne'] ?? 'pm',
+                            'type_personne' => $typePersonne,
                             'count'         => 0,
                             'depts'         => [],
                         ];
                     }
-                    $acquereurs[$denom]['count']++;
+                    $acquereurs[$key]['count']++;
                     if ($row->dept) {
-                        $acquereurs[$denom]['depts'][$row->dept] = ($acquereurs[$denom]['depts'][$row->dept] ?? 0) + 1;
+                        $acquereurs[$key]['depts'][$row->dept] = ($acquereurs[$key]['depts'][$row->dept] ?? 0) + 1;
                     }
                 }
             });

@@ -56,7 +56,7 @@ resources/
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
-        └── ModuleCessions/              # 6 pages : Dashboard.tsx (Vue d'''ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, Synthese.tsx, CsvImport.tsx, Guide.tsx
+        └── ModuleCessions/              # 7 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, Synthese.tsx, CsvImport.tsx, Guide.tsx
 ```
 
 ---
@@ -109,7 +109,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle (avec références de marché Altares/METI/Bpifrance) |
 | `AnalyseSectorielle.tsx` | Analyse sectorielle — 8 sections : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, **acheteurs actifs** (top acquéreurs BODACC), **signaux pré-cession** (stats historiques + vendeurs potentiels), **histogramme âge à la cession** |
-| `Synthese.tsx` | Synthèse Marché détaillée — page dédiée (accessible via `/module-cessions/synthese`) |
+| `Synthese.tsx` | Synthèse Marché détaillée — page dédiée (fusionnée dans Dashboard ; `/module-cessions/synthese` redirige en 301 vers la Vue d'ensemble) |
 | `CsvImport.tsx` | Import CSV RCS |
 | `Guide.tsx` | Documentation module Cessions |
 
