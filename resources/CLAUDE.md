@@ -23,32 +23,40 @@ resources/
     ├── hooks/
     │   ├── use-debounce.ts              # Debounce générique
     │   ├── use-paginated-fetch.ts       # Fetch paginé avec gestion race conditions
-    │   └── use-mobile.ts               # Détection viewport < 768px
+    │   ├── use-mobile.ts               # Détection viewport < 768px
+    │   ├── use-theme.tsx               # Gestion thème clair/sombre
+    │   └── useCsrfToken.ts             # Lecture token CSRF (évite la duplication)
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
     ├── actions/                         # Types auto-générés depuis les Controllers Laravel (Wayfinder)
     ├── routes/                          # Types de routes auto-générés (Wayfinder)
     ├── wayfinder/                       # Utilitaire de navigation typée
+    ├── utils/
+    │   └── nafUtils.ts                  # Miroir frontend de config/naf.php (14 familles, divisions, couleurs)
     ├── components/
     │   ├── ui/                          # 14 composants Shadcn/UI (button, card, input, badge…)
-    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, BodaccAnnouncementDisplay
+    │   ├── ErrorBoundary.tsx            # Error Boundary React global (racine de components/)
+    │   ├── BodaccAnnouncementDisplay.tsx # Affichage formaté d'une annonce BODACC (racine de components/)
+    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, CimeoLogo, ThemeSelector
     │   ├── analytics/                   # TimelineChart, SectorChart, GeographicMap
     │   ├── company/                     # OpportunityScoreCard, ValuationCard
     │   ├── dashboard/                   # StatsCardsGrid, RecentScansList, CompanySearchWidget
     │   ├── entreprise-details/          # 7 cards : HealthStatusCard, CompanyInfoCard, OfficersListCard, FinancialDataCard, DifficultyReasonsCard, ProcedureTimelineCard, AnnouncementsList
     │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
-    │   └── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions
+    │   ├── opportunites/                # OpportunitiesStatsBar, FavoriteNoteModal
+    │   └── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
     └── pages/
         ├── Dashboard.tsx
         ├── Entreprises.tsx
         ├── EntrepriseDetails.tsx
         ├── Analytics.tsx
+        ├── Opportunites.tsx             # Liste opportunités M&A + favoris + export CSV
         ├── MesDonnees.tsx               # Entreprises suivies + favoris + recherches récentes (3 onglets)
+        ├── Admin.tsx                    # Page /admin — vue dev (services, scans, DB, crons)
         ├── Guide.tsx
         ├── Presentation.tsx
         ├── Documentation.tsx
-        ├── Admin.tsx                        # Page /admin — vue dev (services, scans, DB, crons)
-        └── ModuleCessions/              # 5 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, CsvImport.tsx, Guide.tsx
+        └── ModuleCessions/              # 7 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, Synthese.tsx, CsvImport.tsx, Guide.tsx
 ```
 
 ---
@@ -88,6 +96,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
+| Opportunités | `Opportunites.tsx` | _(fetch client-side `/api/opportunites`)_ | Liste opportunités M&A, favoris, export CSV |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
 | Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
 | Administration | `Admin.tsx` | _(aucune — fetch client-side `/api/admin/status`)_ | Vue dev : état services, scans, DB, crons — accessible via bouton Settings |
@@ -98,8 +107,9 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 |------|-------------|
 | `Dashboard.tsx` | Vue d'ensemble — KPIs cross-module (Module Reprise + Module Cessions), Synthèse Marché fusionnée (top secteurs, carte, signaux récents), sélecteur d'année, monitoring scans (auto-refresh 30s) |
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
-| `Comparaison.tsx` | Comparaison annuelle |
-| `AnalyseSectorielle.tsx` | Analyse par secteur NAF |
+| `Comparaison.tsx` | Comparaison annuelle (avec références de marché Altares/METI/Bpifrance) |
+| `AnalyseSectorielle.tsx` | Analyse sectorielle — 8 sections : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, **acheteurs actifs** (top acquéreurs BODACC), **signaux pré-cession** (stats historiques + vendeurs potentiels), **histogramme âge à la cession** |
+| `Synthese.tsx` | Synthèse Marché détaillée — page dédiée (fusionnée dans Dashboard ; `/module-cessions/synthese` redirige en 301 vers la Vue d'ensemble) |
 | `CsvImport.tsx` | Import CSV RCS |
 | `Guide.tsx` | Documentation module Cessions |
 
@@ -165,6 +175,13 @@ interface PaginatedResponse<T> {
 Composants de base, ne pas modifier. Utiliser tel quel :
 `button`, `card`, `input`, `select`, `badge`, `accordion`, `table`, `pagination`, `checkbox`, `sheet`, `sidebar`, `tooltip`, `separator`, `skeleton`
 
+### Racine (`components/`)
+
+| Composant | Usage |
+|-----------|-------|
+| `ErrorBoundary.tsx` | Error Boundary React global — entoure toute l'app |
+| `BodaccAnnouncementDisplay.tsx` | Affichage formaté d'une annonce BODACC |
+
 ### Common (`components/common/`)
 
 | Composant | Props clés | Usage |
@@ -173,7 +190,8 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `StatusBadge` | `status: HealthStatus` | Badge coloré selon le statut |
 | `SearchBar` | `value`, `onChange`, `placeholder` | Barre de recherche |
 | `LoadingSpinner` | — | État de chargement |
-| `BodaccAnnouncementDisplay` | `announcement` | Affichage d'une annonce BODACC formatée |
+| `CimeoLogo` | — | Logo SVG de la plateforme |
+| `ThemeSelector` | — | Sélecteur de thème clair/sombre |
 
 ### Company (`components/company/`)
 
@@ -204,6 +222,13 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `ProcedureTimelineCard` | Timeline événements procédure (source: BODACC local via ProcedureTimelineService) |
 | `AnnouncementsList` | Annonces BODACC chronologiques |
 
+### Opportunités (`components/opportunites/`)
+
+| Composant | Description |
+|-----------|-------------|
+| `OpportunitiesStatsBar` | Barre de statistiques (total, par niveau, export) |
+| `FavoriteNoteModal` | Modal d'édition de note sur un favori |
+
 ### Module Cessions (`components/module-cessions/`)
 
 | Composant | Bibliothèque | Description |
@@ -211,6 +236,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions) |
 | `SecteurBarChart` | recharts `BarChart` | Comparaison par secteur NAF |
 | `DepartementMapCessions` | react-leaflet | Carte France cessions par département |
+| `SourcesMethodologie` | — | Panel explicatif des sources et de la méthodologie |
 
 ### Analytics (`components/analytics/`)
 
@@ -263,6 +289,18 @@ const { data, loading, pagination, setPage, refetch } = usePaginatedFetch<Compan
 ### `useIsMobile()`
 ```typescript
 const isMobile = useIsMobile() // true si viewport < 768px
+```
+
+### `useTheme()`
+```typescript
+const { theme, setTheme } = useTheme() // 'light' | 'dark' | 'system'
+// Gère la persistance dans localStorage et l'application de la classe CSS
+```
+
+### `useCsrfToken()`
+```typescript
+const csrfToken = useCsrfToken()
+// Lit le token CSRF depuis le meta tag — utiliser dans tous les fetch POST/PATCH/DELETE
 ```
 
 ---
@@ -462,6 +500,7 @@ Convention fichier : `PascalCase.tsx`, export default nommé.
 | `/api/companies/{siren}/enrich/annuaire` | POST | Gratuit | 20/min/IP |
 | `/api/companies/{siren}/enrich/pappers` | POST | ~0.10€ | 5/min/IP |
 | `/api/companies/{siren}/enrich/inpi` | POST | Gratuit | 10/min/IP |
+| `/api/companies/{siren}/enrich/infogreffe` | POST | Gratuit | 10/min/IP |
 | `/api/companies/{siren}/untrack` | DELETE | — | — |
 
 ### Colonne `source` sur `companies`

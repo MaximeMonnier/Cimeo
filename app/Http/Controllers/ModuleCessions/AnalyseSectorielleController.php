@@ -215,6 +215,336 @@ class AnalyseSectorielleController extends Controller
         return response()->json($result);
     }
 
+    /**
+     * Distribution par code NAF individuel (sous-classe 5 caractères).
+     * Permet le drilldown depuis une famille vers ses codes précis.
+     *
+     * GET /api/module-cessions/analyse/naf-codes
+     * Params : year, famille (optionnel), top (défaut 30)
+     */
+    public function nafCodes(Request $request): JsonResponse
+    {
+        $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
+        $famille = $request->get('famille');
+        $top     = min(100, max(5, (int) $request->get('top', 30)));
+
+        $cacheKey = "naf_codes_{$year}_" . md5((string) $famille) . "_{$top}";
+
+        $result = \Illuminate\Support\Facades\Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('code_naf')
+                ->where('code_naf', '!=', '');
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            // Calculer le total global AVANT la limite pour que pct représente
+            // la part dans l'ensemble des cessions (et non seulement dans le top N)
+            $totalQuery = clone $query;
+            $total      = $totalQuery->count();
+
+            $rows = $query
+                ->selectRaw('code_naf, COUNT(*) as cnt')
+                ->groupBy('code_naf')
+                ->orderByDesc('cnt')
+                ->limit($top)
+                ->get();
+
+            return $rows->map(fn ($r) => [
+                'code'    => $r->code_naf,
+                'label'   => $this->nafService->getLibelle($r->code_naf),
+                'famille' => $this->nafService->famille($r->code_naf),
+                'count'   => (int) $r->cnt,
+                'pct'     => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
+            ])->values();
+        });
+
+        return response()->json($result);
+    }
+
+    /**
+     * Distribution de l'âge des entreprises au moment de la cession.
+     *
+     * Utilise dateCreationUniteLegale depuis sirene_raw (100% de couverture).
+     * Regroupe en tranches de 5 ans pour un histogramme.
+     *
+     * GET /api/module-cessions/analyse/age-distribution
+     * Params : year (2024|2025), famille (optionnel)
+     */
+    public function ageDistribution(Request $request): JsonResponse
+    {
+        $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
+        $famille = $request->get('famille', '');
+
+        $cacheKey = "age_distribution_{$year}_" . md5((string) $famille);
+
+        $result = \Illuminate\Support\Facades\Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('date_publication')
+                ->whereRaw("JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale') IS NOT NULL")
+                ->selectRaw("
+                    FLOOR(
+                        DATEDIFF(date_publication, STR_TO_DATE(
+                            JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale')),
+                            '%Y-%m-%d'
+                        )) / 365.25 / 5
+                    ) * 5 AS bucket,
+                    COUNT(*) AS cnt
+                ")
+                ->groupBy('bucket')
+                ->orderBy('bucket');
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $rows = $query->get();
+
+            // Filtrer les valeurs aberrantes (âge négatif ou > 100 ans)
+            return $rows
+                ->filter(fn ($r) => $r->bucket >= 0 && $r->bucket <= 100)
+                ->map(fn ($r) => [
+                    'bucket'     => (int) $r->bucket,
+                    'label'      => ((int) $r->bucket) . '–' . ((int) $r->bucket + 4) . ' ans',
+                    'count'      => (int) $r->cnt,
+                ])
+                ->values();
+        });
+
+        return response()->json($result);
+    }
+
+    /**
+     * Signaux pré-cession : analyse des modifications BODACC précédant une cession de fonds.
+     *
+     * Retourne :
+     *   - stats       : % de cessions précédées d'un signal dans les 12 mois
+     *   - signaux_actifs : entreprises avec modifications récentes (12 mois) sans cession enregistrée
+     *
+     * GET /api/module-cessions/analyse/signaux-precession
+     * Params : year (2024|2025), famille (optionnel)
+     */
+    public function signauxPrecession(Request $request): JsonResponse
+    {
+        $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
+        $famille = $request->get('famille', '');
+
+        $cacheKey = "signaux_precession_{$year}_" . md5((string) $famille);
+
+        $result = \Illuminate\Support\Facades\Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
+            // ── Étape 1 : Stats historiques ───────────────────────────────────
+            $cessionQuery = "
+                SELECT c.siren, c.date_publication as date_cession
+                FROM bodacc_scan c
+                WHERE c.type_annonce = 'cession_fonds'
+                  AND c.scan_year = {$year}
+                  AND c.date_publication IS NOT NULL
+            ";
+            if ($famille) {
+                $sqlFamille = $this->familleSql;
+                $cessionQuery .= " AND ({$sqlFamille}) = " . DB::getPdo()->quote($famille);
+            }
+
+            $statsRow = DB::selectOne("
+                SELECT
+                    COUNT(DISTINCT c.siren)                                                         AS total_cessions,
+                    COUNT(DISTINCT CASE WHEN m.siren IS NOT NULL THEN c.siren END)                  AS avec_signal,
+                    COUNT(DISTINCT CASE WHEN m_admin.siren IS NOT NULL THEN c.siren END)            AS signal_admin,
+                    COUNT(DISTINCT CASE WHEN m_capital.siren IS NOT NULL THEN c.siren END)          AS signal_capital,
+                    COUNT(DISTINCT CASE WHEN m_siege.siren IS NOT NULL THEN c.siren END)            AS signal_siege
+                FROM ({$cessionQuery}) c
+                LEFT JOIN bodacc_scan m
+                    ON  m.siren = c.siren
+                    AND m.type_annonce = 'modification'
+                    AND m.date_publication < c.date_cession
+                    AND m.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+                LEFT JOIN bodacc_scan m_admin
+                    ON  m_admin.siren = c.siren
+                    AND m_admin.type_annonce = 'modification'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(m_admin.bodacc_raw, '$.fields.modificationsgenerales')) LIKE '%administrat%'
+                    AND m_admin.date_publication < c.date_cession
+                    AND m_admin.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+                LEFT JOIN bodacc_scan m_capital
+                    ON  m_capital.siren = c.siren
+                    AND m_capital.type_annonce = 'modification'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(m_capital.bodacc_raw, '$.fields.modificationsgenerales')) LIKE '%capital%'
+                    AND m_capital.date_publication < c.date_cession
+                    AND m_capital.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+                LEFT JOIN bodacc_scan m_siege
+                    ON  m_siege.siren = c.siren
+                    AND m_siege.type_annonce = 'modification'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(m_siege.bodacc_raw, '$.fields.modificationsgenerales')) LIKE '%siège%'
+                    AND m_siege.date_publication < c.date_cession
+                    AND m_siege.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+            ");
+
+            $total   = (int) ($statsRow->total_cessions ?? 0);
+            $stats   = [
+                'total_cessions'   => $total,
+                'avec_signal'      => (int) ($statsRow->avec_signal ?? 0),
+                'pct_avec_signal'  => $total > 0 ? round(($statsRow->avec_signal / $total) * 100, 1) : 0,
+                'signal_admin'     => (int) ($statsRow->signal_admin ?? 0),
+                'pct_admin'        => $total > 0 ? round(($statsRow->signal_admin / $total) * 100, 1) : 0,
+                'signal_capital'   => (int) ($statsRow->signal_capital ?? 0),
+                'pct_capital'      => $total > 0 ? round(($statsRow->signal_capital / $total) * 100, 1) : 0,
+                'signal_siege'     => (int) ($statsRow->signal_siege ?? 0),
+                'pct_siege'        => $total > 0 ? round(($statsRow->signal_siege / $total) * 100, 1) : 0,
+            ];
+
+            // ── Étape 2 : Signaux actifs (vendeurs potentiels non encore recensés) ────
+            // SIREN ayant une modification dans les 12 derniers mois,
+            // sans cession_fonds enregistrée depuis 2024.
+            $signauxActifsQuery = DB::table('bodacc_scan AS m')
+                ->select([
+                    'm.siren',
+                    DB::raw('MAX(m.commercant) AS commercant'),
+                    DB::raw('MAX(m.date_publication) AS derniere_modification'),
+                    DB::raw('MAX(m.code_naf) AS code_naf'),
+                    DB::raw("LEFT(MAX(m.code_postal), 2) AS departement"),
+                    DB::raw('COUNT(*) AS nb_modifications'),
+                ])
+                ->where('m.type_annonce', 'modification')
+                ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 12 MONTH)'))
+                ->whereNotIn('m.siren', function ($sub) {
+                    $sub->select('siren')
+                        ->from('bodacc_scan')
+                        ->where('type_annonce', 'cession_fonds')
+                        ->whereIn('scan_year', [2024, 2025]);
+                })
+                ->whereNotNull('m.siren')
+                ->where('m.siren', '!=', '');
+
+            if ($famille) {
+                $signauxActifsQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $signauxActifs = $signauxActifsQuery
+                ->groupBy('m.siren')
+                ->orderByDesc('nb_modifications')
+                ->orderByDesc('derniere_modification')
+                ->limit(30)
+                ->get()
+                ->map(fn ($r) => [
+                    'siren'               => $r->siren,
+                    'nom'                 => $r->commercant,
+                    'derniere_modification' => $r->derniere_modification,
+                    'code_naf'            => $r->code_naf,
+                    'famille'             => $r->code_naf ? $this->nafService->famille($r->code_naf) : null,
+                    'departement'         => $r->departement,
+                    'nb_modifications'    => (int) $r->nb_modifications,
+                ]);
+
+            return [
+                'stats'          => $stats,
+                'signaux_actifs' => $signauxActifs,
+            ];
+        });
+
+        return response()->json($result);
+    }
+
+    /**
+     * Top acquéreurs actifs identifiés dans les annonces BODACC cession_fonds.
+     *
+     * Le champ listepersonnes (acheteur) est un JSON stringifié imbriqué dans bodacc_raw :
+     *   bodacc_raw.fields.listepersonnes → string JSON → { personne: { denomination, numeroImmatriculation... } }
+     *
+     * GET /api/module-cessions/analyse/acquereurs
+     * Params : year, famille (optionnel), top (défaut 20, max 50)
+     */
+    public function acquereurs(Request $request): JsonResponse
+    {
+        $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
+        $famille = $request->get('famille', '');
+        $top     = min(50, max(5, (int) $request->get('top', 20)));
+
+        $cacheKey = "acquereurs_{$year}_" . md5((string) $famille) . "_{$top}";
+
+        $result = \Illuminate\Support\Facades\Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('bodacc_raw')
+                ->selectRaw("
+                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) AS lp_str,
+                    code_naf,
+                    LEFT(code_postal, 2) AS dept
+                ");
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $acquereurs = [];
+
+            // Traitement en chunks pour éviter les pics mémoire
+            $query->chunk(2000, function ($rows) use (&$acquereurs) {
+                foreach ($rows as $row) {
+                    $lp = json_decode($row->lp_str ?? '', true);
+                    if (!is_array($lp)) {
+                        continue;
+                    }
+
+                    $personne = $lp['personne'] ?? null;
+                    if (!$personne) {
+                        continue;
+                    }
+
+                    $denom        = trim($personne['denomination'] ?? '');
+                    if ($denom === '') {
+                        continue;
+                    }
+
+                    $siren        = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
+                    $typePersonne = $personne['typePersonne'] ?? 'pm';
+
+                    // Clé d'agrégation stable :
+                    // - si SIREN présent : on agrège par SIREN (évite les doublons / fusions erronées)
+                    // - sinon : clé composite normalisée type_personne + denomination
+                    if ($siren !== '') {
+                        $key = 'siren:' . $siren;
+                    } else {
+                        $normalizedDenom = mb_strtolower(trim(preg_replace('/\s+/', ' ', $denom)));
+                        $key             = 'type:' . $typePersonne . '|denom:' . $normalizedDenom;
+                    }
+
+                    if (!isset($acquereurs[$key])) {
+                        $acquereurs[$key] = [
+                            'nom'           => $denom,
+                            'siren'         => $siren,
+                            'type_personne' => $typePersonne,
+                            'count'         => 0,
+                            'depts'         => [],
+                        ];
+                    }
+                    $acquereurs[$key]['count']++;
+                    if ($row->dept) {
+                        $acquereurs[$key]['depts'][$row->dept] = ($acquereurs[$key]['depts'][$row->dept] ?? 0) + 1;
+                    }
+                }
+            });
+
+            // Trier par nombre d'acquisitions
+            usort($acquereurs, fn ($a, $b) => $b['count'] - $a['count']);
+
+            // Top N — nettoyer le tableau des départements intermédiaire
+            return array_values(array_map(function ($a) {
+                arsort($a['depts']);
+                $a['top_departement'] = array_key_first($a['depts']) ?? null;
+                $a['nb_departements'] = count($a['depts']);
+                unset($a['depts']);
+                return $a;
+            }, array_slice($acquereurs, 0, $top)));
+        });
+
+        return response()->json($result);
+    }
+
     // =========================================================================
     // Private
     // =========================================================================

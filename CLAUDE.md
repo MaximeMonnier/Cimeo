@@ -130,9 +130,7 @@ Résultat = moyenne pondérée des méthodes applicables → fourchette Min/Méd
 
 ```
 app/
-├── Console/Commands/
-│   ├── ScanBodaccCommand.php          # bodacc:scan
-│   └── scoring/                       # scoring:calculate
+├── Console/Commands/           # 19 commandes Artisan (voir section 6 pour la liste complète)
 ├── Services/
 │   ├── Bodacc/BodaccScanner.php       # Scan BODACC + extraction SIREN
 │   ├── Company/
@@ -140,11 +138,17 @@ app/
 │   │   ├── CompanySynchronizer.php    # Sync données SIRENE
 │   │   └── CompanyAggregator.php      # Agrégation données
 │   ├── Scoring/OpportunityScorer.php  # Calcul score 0-100
-│   └── Valuation/ValuationCalculator.php  # Estimation valorisation
+│   ├── Valuation/ValuationCalculator.php  # Estimation valorisation
+│   └── NafService.php                 # Logique NAF (familles, scores, labels)
 ├── Http/Controllers/
-│   ├── Company/CompanyController.php  # CRUD + stats dashboard
+│   ├── Company/
+│   │   ├── CompanyController.php      # CRUD entreprises + routes /entreprise
+│   │   └── CompanyLookupController.php # Recherche SIREN/SIRET/nom (/api/lookup)
+│   ├── DashboardController.php        # Stats dashboard (cache 1h)
 │   ├── AnalyticsController.php        # Données carte/charts (cache 1h)
-│   └── OpportunitiesController.php    # Liste + favoris + export CSV
+│   ├── OpportunitiesController.php    # Liste + favoris + export CSV
+│   ├── MesDonneesController.php       # Entreprises suivies + enrichissement à la demande
+│   └── AdminController.php            # Page /admin — état services, scans, DB, crons
 ├── Models/
 │   ├── Company.php                    # Modèle principal (relations ci-dessous)
 │   ├── OpportunityScore.php           # Score M&A
@@ -157,17 +161,21 @@ app/
 
 resources/js/pages/
 ├── Dashboard.tsx                      # KPIs globaux + top opportunités
-├── Entreprises.tsx                    # Liste recherchable (migré JSX→TSX)
-├── EntrepriseDetails.tsx              # Fiche complète entreprise (migré JSX→TSX)
+├── Entreprises.tsx                    # Liste recherchable
+├── EntrepriseDetails.tsx              # Fiche complète entreprise
 ├── Analytics.tsx                      # Carte France + charts
+├── Opportunites.tsx                   # Liste opportunités M&A + favoris + export CSV
+├── MesDonnees.tsx                     # Entreprises suivies + favoris + recherches récentes
+├── Admin.tsx                          # Page /admin — vue dev (services, scans, DB, crons)
 ├── Guide.tsx                          # Documentation intégrée (2 onglets)
 ├── Presentation.tsx                   # Landing page marketing
 ├── Documentation.tsx                  # Documentation technique
-└── ModuleCessions/                    # Module Cession (5 pages — Synthèse fusionnée dans Dashboard)
+└── ModuleCessions/                    # Module Cession (6 pages)
     ├── Dashboard.tsx                  # Vue d'ensemble — KPIs cross-module + Synthèse Marché fusionnés (auto-refresh)
     ├── Entreprises.tsx                # Table entreprises cessions
     ├── Comparaison.tsx                # Comparaison annuelle
-    ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF
+    ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF (acheteurs, signaux pré-cession, âge)
+    ├── Synthese.tsx                   # Synthèse Marché détaillée (page dédiée)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
 
@@ -209,14 +217,22 @@ docker-compose up -d
 docker-compose exec app php artisan bodacc:scan              # 7 jours
 docker-compose exec app php artisan bodacc:scan --days=14
 docker-compose exec app php artisan bodacc:scan --deep       # 30 jours (long)
+docker-compose exec app php artisan bodacc:scan-year         # Scan sur une année complète
+docker-compose exec app php artisan bodacc:backfill          # Remplissage historique
 
 # Enrichissement (gratuit)
 docker-compose exec app php artisan enrich:annuaire
 docker-compose exec app php artisan enrich:legifrance
 docker-compose exec app php artisan enrich:boamp    # Timeline procédures (ProcedureTimelineService, source BODACC local)
+docker-compose exec app php artisan enrich:geocode           # Géocodage adresses (API BAN)
+docker-compose exec app php artisan enrich:infogreffe        # Enrichissement Infogreffe
+docker-compose exec app php artisan bodacc:fix-naf           # Correction codes NAF manquants (4 passes)
 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
+
+# Module Cessions
+docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
 
 # Scoring & Valorisation
 docker-compose exec app php artisan scoring:calculate
@@ -226,9 +242,9 @@ docker-compose exec app php artisan scores:recalculate-with-financials  # Après
 
 # Debug
 docker-compose exec app php artisan tinker
->>> Company::count()                                    # 6 889
->>> Company::where('is_target', true)->count()          # ~5 000
->>> Company::has('opportunityScore')->count()            # 4 588
+>>> Company::count()
+>>> Company::where('is_target', true)->count()
+>>> Company::has('opportunityScore')->count()
 >>> ScanHistory::latest()->first()
 
 docker-compose exec app php artisan schedule:list        # Vérifier les crons
@@ -237,13 +253,14 @@ docker-compose logs -f                                   # Logs Docker
 
 ### Crons configurés
 - **Scan BODACC** : quotidien à 11h
-- **Enrichissement** : toutes les 4h (Annuaire Entreprises)
-- **Autres enrichissements** : quotidien
+- **Enrichissement Annuaire** : quotidien à 12h
+- **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
+- **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
 - **Purge soft-deletes** : mensuel le 1er du mois à 2h (`companies:purge --days=90`)
 
 ---
 
-## 7. État Actuel (16 mar 2026 — v1.4.0)
+## 7. État Actuel (1 avr 2026 — v1.6.0)
 
 | Métrique | Valeur |
 |----------|--------|
@@ -254,6 +271,7 @@ docker-compose logs -f                                   # Logs Docker
 | Opportunités good (60-74) | 1 546 |
 | Liquidations | 3 862 |
 | Score moyen | 60.4/100 |
+| Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
 **Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).
 
 ---
@@ -319,6 +337,7 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **Comparaison annuelle enrichie** — Section "Références de marché" (Altares expliqué, METI/Bpifrance, BODACC source primaire), tooltips contextuels, badge "data B2B" sur chaque mention Altares.
 - [x] **Page Administration** (`/admin`) — Vue dev accessible depuis le bouton Settings : état de tous les services (clés env ✓/✗, dernier appel, erreurs), jobs BODACC avec progression, historique scans Module Reprise, erreurs enrichissement, stats DB, crons, infos système PHP/Laravel.
 - [x] **Renommage BoampService → ProcedureTimelineService** — clarification : ce service ne touche pas l'API BOAMP, il parse les annonces BODACC locales. Commande Artisan `enrich:boamp` conservée pour compat cron.
+- [x] **Fix `enrich:legifrance`** — le service ne fait plus aucun appel API externe. Il analyse directement le contenu de `bodacc_announcements.content` (déjà en base) pour détecter les raisons de difficulté par correspondance de mots-clés. Le fond `BODACC` n'existe pas sur le endpoint `/search` de Légifrance — BODACC a sa propre API DILA distincte. `source_type` passé de `'dila'` à `'bodacc_local'`. L'API DILA/PISTE (OAuth2, connecteur `DilaConnector`) reste disponible pour `getArticle`, `searchCode`, `searchJurisprudence`, etc.
 
 ### Réalisé depuis v1.3.2 (audit sécurité + dette technique)
 - [x] **T-07 Sécurité critique** — CSV injection, validation SIREN routes, rate limiting `throttle`, headers nginx (CSP, Referrer-Policy)
@@ -327,10 +346,20 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **T-10 Performance backend** — `defaultConfig()` timeouts sur tous les connecteurs Saloon, index BDD (`confidence`, `[created_at, is_target]`), `BODACC_MAX_RECORDS` configurable
 - [x] **T-11 Soft deletes** — `SoftDeletes` sur `Company`, restauration auto dans `CompanyRepository::upsertFromDto()`, `whereNull(deleted_at)` sur toutes les requêtes `DB::table('companies')`, commande `companies:purge {--days=90} {--dry-run}` planifiée mensuellement
 
+### Réalisé depuis v1.6.0 (intelligence Module Cessions)
+- [x] **Extension familles NAF** — 5 nouvelles familles (`Tech & Numérique`, `Conseil & Services B2B`, `Commerce & Distribution`, `Industrie & Fabrication`, `Finance & Assurance`) + extension `Transport & Logistique` (50, 51, 53) + bug corrigé (`Santé & Pharmacie` préfixe `4773` déplacé avant `47`). Miroir exact dans `nafUtils.ts`.
+- [x] **bodacc:fix-naf** — commande `bodacc:fix-naf` : 4 passes (bodacc_raw, SIRENE 10 périodes, INPI, Annuaire API). 81.6% des codes manquants récupérés (passe B = SIRENE multi-périodes).
+- [x] **Acheteurs actifs** — endpoint `GET /api/module-cessions/analyse/acquereurs` extrayant `listepersonnes` (double-JSON BODACC). Top 20 acquéreurs avec SIREN, nb acquisitions, département principal. Panel dans Analyse Sectorielle.
+- [x] **Signaux pré-cession** — endpoint `GET /api/module-cessions/analyse/signaux-precession` : % de cessions précédées d'un changement de direction/capital/siège dans les 12 mois. Liste "vendeurs potentiels" (modifications récentes sans cession enregistrée). Panel dans Analyse Sectorielle.
+- [x] **Âge à la cession** — endpoint `GET /api/module-cessions/analyse/age-distribution` (100% de couverture via `dateCreationUniteLegale` SIRENE). Histogramme par tranches de 5 ans avec recharts. Panel dans Analyse Sectorielle.
+- [x] **Couverture NAF dans Admin** — barres de progression `Code NAF renseigné (2025)` et `Code NAF renseigné (2024)` dans la page `/admin`.
+- [x] **VISION2.md** — document de vision alternative créé à la racine : positionnement "Bloomberg du M&A de PME", roadmap en 4 phases, critique de l'UX Tinder, recommandations stratégiques.
+
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
 - [ ] **Enrichissement Pappers** des top 500 opportunités (~50€, budget dispo)
 - [ ] **Filtres financiers** sur page Opportunités (CA, profitabilité — données Pappers)
+- [ ] **Page "Vendeurs potentiels"** dédiée — extraire le panel de signaux pré-cession d'AnalyseSectorielle vers une page autonome (embryon du Module Vendeur selon VISION2.md)
 
 ### Moyen terme
 - [ ] **Export PDF** fiche entreprise
@@ -353,7 +382,8 @@ docker-compose logs -f                                   # Logs Docker
 | BODACC | Procédures collectives | Gratuit | ✅ Production |
 | SIRENE (INSEE) | Identité légale (clé `.env: INSEE_API_KEY`) | Gratuit | ✅ Production |
 | Annuaire Entreprises | Adresse, effectifs, NAF | Gratuit | ✅ Production |
-| Legifrance | Raisons de difficulté | Gratuit | ✅ Production |
+| Légifrance (enrich:legifrance) | Raisons de difficulté — analyse `bodacc_announcements.content` en base, aucun appel API | Gratuit | ✅ Production |
+| API DILA/PISTE (DilaConnector) | getArticle, searchCode, searchJurisprudence… — OAuth2 PISTE | Gratuit | ✅ Disponible (non utilisé en enrichissement) |
 | ~~BOAMP~~ | ~~Timeline événements procédure~~ | — | ❌ Non intégré — `ProcedureTimelineService` utilise les annonces BODACC locales (pas l'API BOAMP) |
 | INPI | Brevets, marques | Gratuit | ✅ Production |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |

@@ -263,10 +263,10 @@ export default function Guide() {
                                                 Enrichissement Multi-Sources
                                             </h3>
                                             <p className="text-sm text-muted-foreground mb-2">
-                                                Chaque SIREN est enrichi via 5 APIs
-                                                officielles pour collecter données
-                                                légales, financières et
-                                                administratives
+                                                Chaque SIREN est enrichi via plusieurs
+                                                sources officielles pour collecter données
+                                                légales, financières, administratives et
+                                                raisons de difficulté
                                             </p>
                                             <div className="flex flex-wrap gap-2 mt-2">
                                                 <Badge variant="outline">
@@ -279,10 +279,10 @@ export default function Guide() {
                                                     INPI
                                                 </Badge>
                                                 <Badge variant="outline">
-                                                    BOAMP
+                                                    Timeline BODACC
                                                 </Badge>
                                                 <Badge variant="outline">
-                                                    Légifrance
+                                                    Raisons difficulté (BODACC local)
                                                 </Badge>
                                             </div>
                                         </div>
@@ -590,6 +590,59 @@ export default function Guide() {
                                                         Les marques et brevets
                                                         augmentent l'attractivité
                                                         (actif immatériel valorisable)
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+
+                                    <AccordionItem value="legifrance">
+                                        <AccordionTrigger>
+                                            <div className="flex items-center gap-2">
+                                                <BookMarked className="h-5 w-5 text-purple-500" />
+                                                <span className="font-semibold">
+                                                    Raisons de difficulté
+                                                </span>
+                                                <Badge variant="outline">
+                                                    Gratuit — BODACC local
+                                                </Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Détection automatique des raisons de
+                                                    difficulté par analyse textuelle des
+                                                    annonces BODACC déjà stockées en base.
+                                                    Aucun appel API externe — lecture locale uniquement.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4">
+                                                    <h4 className="font-semibold mb-2">
+                                                        Raisons détectées :
+                                                    </h4>
+                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                        <li><strong>Insolvabilité</strong> — cessation des paiements</li>
+                                                        <li><strong>Crise de liquidité</strong> — difficultés de trésorerie</li>
+                                                        <li><strong>Endettement excessif</strong> — passif supérieur à l'actif</li>
+                                                        <li><strong>Déficit d'exploitation</strong> — pertes d'exploitation</li>
+                                                        <li><strong>Perte de marchés</strong> — baisse du CA</li>
+                                                        <li><strong>Fraude</strong> — abus de biens sociaux, détournement</li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">
+                                                        Score de confiance :
+                                                    </h4>
+                                                    <p className="text-sm">
+                                                        0.95 si phrase exacte détectée — 0.75 si mot-clé partiel.
+                                                        Impact sur le score M&A : critère "Difficultés" (max 10 pts).
+                                                    </p>
+                                                    <h4 className="font-semibold mt-3 mb-2">
+                                                        Commande :
+                                                    </h4>
+                                                    <code className="text-xs">
+                                                        php artisan enrich:legifrance
+                                                    </code>
+                                                    <p className="text-sm text-muted-foreground mt-1">
+                                                        Cron quotidien à 14h — traite uniquement les entreprises non encore enrichies.
                                                     </p>
                                                 </div>
                                             </div>

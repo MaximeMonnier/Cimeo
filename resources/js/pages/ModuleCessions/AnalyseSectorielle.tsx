@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,6 +7,24 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
+import { familleColor } from '@/utils/nafUtils';
+
+type NafCodeRow = {
+    code: string;
+    label: string;
+    famille: string;
+    count: number;
+    pct: number;
+};
+
+type AcquereurRow = {
+    nom: string;
+    siren: string;
+    type_personne: 'pm' | 'pp';
+    count: number;
+    top_departement: string | null;
+    nb_departements: number;
+};
 
 type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
 
@@ -37,10 +56,39 @@ export default function AnalyseSectorielle() {
     const [secteursData, setSecteursData] = useState<SecteurData[]>([]);
     const [mensuelData, setMensuelData] = useState<MensuelData[]>([]);
     const [carteData, setCarteData] = useState<CarteData[]>([]);
+    const [nafCodesData, setNafCodesData] = useState<NafCodeRow[]>([]);
+    const [acqueureursData, setAcqueureursData] = useState<AcquereurRow[]>([]);
+
+    type SignauxStats = {
+        total_cessions: number;
+        avec_signal: number;
+        pct_avec_signal: number;
+        signal_admin: number; pct_admin: number;
+        signal_capital: number; pct_capital: number;
+        signal_siege: number; pct_siege: number;
+    };
+    type SignalActif = {
+        siren: string;
+        nom: string;
+        derniere_modification: string;
+        code_naf: string | null;
+        famille: string | null;
+        departement: string | null;
+        nb_modifications: number;
+    };
+    const [signauxStats, setSignauxStats] = useState<SignauxStats | null>(null);
+    const [signauxActifs, setSignauxActifs] = useState<SignalActif[]>([]);
+    const [loadingSignaux, setLoadingSignaux] = useState(false);
+
+    type AgeBucket = { bucket: number; label: string; count: number };
+    const [ageData, setAgeData] = useState<AgeBucket[]>([]);
+    const [loadingAge, setLoadingAge] = useState(false);
 
     const [loadingSecteurs, setLoadingSecteurs] = useState(false);
     const [loadingMensuel, setLoadingMensuel] = useState(false);
     const [loadingCarte, setLoadingCarte] = useState(false);
+    const [loadingNafCodes, setLoadingNafCodes] = useState(false);
+    const [loadingAcquereurs, setLoadingAcquereurs] = useState(false);
 
     // ── Fetch secteurs ────────────────────────────────────────────────────
     const fetchSecteurs = useCallback(() => {
@@ -73,6 +121,61 @@ export default function AnalyseSectorielle() {
             .finally(() => setLoadingMensuel(false));
     }, [year, dateMin, dateMax, typeActe]);
 
+    // ── Fetch âge à la cession ────────────────────────────────────────────
+    const fetchAge = useCallback(() => {
+        setLoadingAge(true);
+        const params = new URLSearchParams({ year: String(year) });
+        if (selectedFamille) params.set('famille', selectedFamille);
+
+        fetch(`/api/module-cessions/analyse/age-distribution?${params}`)
+            .then(r => r.json())
+            .then(setAgeData)
+            .catch(console.error)
+            .finally(() => setLoadingAge(false));
+    }, [year, selectedFamille]);
+
+    // ── Fetch signaux pré-cession ─────────────────────────────────────────
+    const fetchSignaux = useCallback(() => {
+        setLoadingSignaux(true);
+        const params = new URLSearchParams({ year: String(year) });
+        if (selectedFamille) params.set('famille', selectedFamille);
+
+        fetch(`/api/module-cessions/analyse/signaux-precession?${params}`)
+            .then(r => r.json())
+            .then(data => {
+                setSignauxStats(data.stats ?? null);
+                setSignauxActifs(data.signaux_actifs ?? []);
+            })
+            .catch(console.error)
+            .finally(() => setLoadingSignaux(false));
+    }, [year, selectedFamille]);
+
+    // ── Fetch acquereurs ──────────────────────────────────────────────────
+    const fetchAcquereurs = useCallback(() => {
+        setLoadingAcquereurs(true);
+        const params = new URLSearchParams({ year: String(year) });
+        if (selectedFamille) params.set('famille', selectedFamille);
+
+        fetch(`/api/module-cessions/analyse/acquereurs?${params}`)
+            .then(r => r.json())
+            .then(setAcqueureursData)
+            .catch(console.error)
+            .finally(() => setLoadingAcquereurs(false));
+    }, [year, selectedFamille]);
+
+    // ── Fetch codes NAF détaillés ─────────────────────────────────────────
+    const fetchNafCodes = useCallback(() => {
+        setLoadingNafCodes(true);
+        const params = new URLSearchParams({ year: String(year) });
+        if (selectedFamille) params.set('famille', selectedFamille);
+
+        fetch(`/api/module-cessions/analyse/naf-codes?${params}`)
+            .then(r => r.json())
+            .then(setNafCodesData)
+            .catch(console.error)
+            .finally(() => setLoadingNafCodes(false));
+    }, [year, selectedFamille]);
+
     // ── Fetch carte ───────────────────────────────────────────────────────
     const fetchCarte = useCallback(() => {
         setLoadingCarte(true);
@@ -101,6 +204,10 @@ export default function AnalyseSectorielle() {
     useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
     useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
     useEffect(() => { fetchCarte(); }, [fetchCarte]);
+    useEffect(() => { fetchNafCodes(); }, [fetchNafCodes]);
+    useEffect(() => { fetchAcquereurs(); }, [fetchAcquereurs]);
+    useEffect(() => { fetchSignaux(); }, [fetchSignaux]);
+    useEffect(() => { fetchAge(); }, [fetchAge]);
 
     // ── Handlers ──────────────────────────────────────────────────────────
     const handleSelectFamille = (famille: string | null) => {
@@ -474,6 +581,366 @@ export default function AnalyseSectorielle() {
                     )}
                 </CardContent>
             </Card>
+            {/* ── Row 4 : Drilldown codes NAF ───────────────────────────── */}
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                        <CardTitle className="text-sm font-medium flex items-center gap-2">
+                            {selectedFamille ? (
+                                <>
+                                    <span
+                                        className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                        style={{ background: familleColor(selectedFamille) }}
+                                    />
+                                    Codes NAF — {selectedFamille}
+                                </>
+                            ) : (
+                                'Top codes NAF (toutes familles)'
+                            )}
+                            {loadingNafCodes && (
+                                <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>
+                            )}
+                        </CardTitle>
+                        <span className="text-xs text-muted-foreground">
+                            {selectedFamille
+                                ? 'Cliquez sur une famille dans le tableau pour filtrer'
+                                : 'Sélectionnez une famille pour voir le détail'}
+                        </span>
+                    </div>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {nafCodesData.length === 0 && !loadingNafCodes ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-left">
+                                        <th className="pb-2 font-medium text-muted-foreground w-24">Code NAF</th>
+                                        <th className="pb-2 font-medium text-muted-foreground">Activité</th>
+                                        {!selectedFamille && (
+                                            <th className="pb-2 font-medium text-muted-foreground">Famille</th>
+                                        )}
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right">% du groupe</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {nafCodesData.map((row) => {
+                                        const color = familleColor(row.famille);
+                                        const barWidth = Math.min(100, row.pct * (selectedFamille ? 2 : 5));
+                                        return (
+                                            <tr key={row.code} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                                <td className="py-2 pr-3">
+                                                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-foreground">
+                                                        {row.code}
+                                                    </code>
+                                                </td>
+                                                <td className="py-2 pr-4">
+                                                    <span className="text-sm">{row.label}</span>
+                                                </td>
+                                                {!selectedFamille && (
+                                                    <td className="py-2 pr-4">
+                                                        <button
+                                                            className="flex items-center gap-1.5 text-xs hover:underline"
+                                                            onClick={() => handleSelectFamille(row.famille)}
+                                                        >
+                                                            <span
+                                                                className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                                                                style={{ background: familleColor(row.famille) }}
+                                                            />
+                                                            {row.famille}
+                                                        </button>
+                                                    </td>
+                                                )}
+                                                <td className="py-2 text-right pr-4 tabular-nums font-medium">
+                                                    {row.count.toLocaleString('fr-FR')}
+                                                </td>
+                                                <td className="py-2 text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <div className="w-20 h-1.5 rounded-full bg-muted overflow-hidden">
+                                                            <div
+                                                                className="h-full rounded-full transition-all"
+                                                                style={{
+                                                                    width: `${barWidth}%`,
+                                                                    background: color,
+                                                                }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs tabular-nums text-muted-foreground w-10 text-right">
+                                                            {row.pct}%
+                                                        </span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* ── Row 5 : Acheteurs actifs ──────────────────────────────── */}
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                            <CardTitle className="text-sm font-medium flex items-center gap-2">
+                                Acheteurs actifs identifiés
+                                {loadingAcquereurs && (
+                                    <span className="text-xs text-muted-foreground font-normal">Chargement…</span>
+                                )}
+                            </CardTitle>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                                Entreprises et personnes ayant acquis plusieurs fonds de commerce — extraits du BODACC
+                                {selectedFamille && ` · filtrés sur ${selectedFamille}`}
+                            </p>
+                        </div>
+                        {acqueureursData.length > 0 && (
+                            <span className="text-xs text-muted-foreground">
+                                {acqueureursData.length} acheteurs identifiés
+                            </span>
+                        )}
+                    </div>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {acqueureursData.length === 0 && !loadingAcquereurs ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-left">
+                                        <th className="pb-2 font-medium text-muted-foreground pr-4">Acquéreur</th>
+                                        <th className="pb-2 font-medium text-muted-foreground pr-4">SIREN</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Acquisitions</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Dép. principal</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right">Présence</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {acqueureursData.map((row, idx) => (
+                                        <tr key={row.siren || row.nom} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                            <td className="py-2.5 pr-4">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-xs text-muted-foreground w-5 text-right tabular-nums">
+                                                        {idx + 1}
+                                                    </span>
+                                                    <span className="font-medium text-sm">{row.nom}</span>
+                                                    {row.type_personne === 'pp' && (
+                                                        <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                                                            Personne physique
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td className="py-2.5 pr-4">
+                                                {row.siren ? (
+                                                    <a
+                                                        href={`/entreprise/${row.siren}`}
+                                                        className="text-xs font-mono text-primary hover:underline"
+                                                        onClick={e => e.stopPropagation()}
+                                                    >
+                                                        {row.siren}
+                                                    </a>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">—</span>
+                                                )}
+                                            </td>
+                                            <td className="py-2.5 text-right pr-4">
+                                                <span className={`text-sm tabular-nums font-semibold ${
+                                                    row.count >= 5 ? 'text-blue-600' :
+                                                    row.count >= 3 ? 'text-green-600' : 'text-foreground'
+                                                }`}>
+                                                    {row.count}
+                                                </span>
+                                            </td>
+                                            <td className="py-2.5 text-right pr-4 text-xs text-muted-foreground tabular-nums">
+                                                {row.top_departement ? `Dép. ${row.top_departement}` : '—'}
+                                            </td>
+                                            <td className="py-2.5 text-right">
+                                                <span className="text-xs text-muted-foreground">
+                                                    {row.nb_departements > 1
+                                                        ? `${row.nb_departements} dép.`
+                                                        : 'local'}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* ── Row 6 : Signaux pré-cession ───────────────────────────── */}
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium flex items-center gap-2">
+                        Signaux pré-cession
+                        {loadingSignaux && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                        Modifications BODACC (changement de direction, capital, siège) survenues dans les 12 mois avant une cession
+                        {selectedFamille && ` · ${selectedFamille}`}
+                    </p>
+                </CardHeader>
+                <CardContent className="pt-0 space-y-5">
+                    {/* Stats historiques */}
+                    {signauxStats && (
+                        <div>
+                            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                                Analyse historique — cessions {year}
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                {[
+                                    { label: 'Au moins 1 signal', value: signauxStats.avec_signal, pct: signauxStats.pct_avec_signal, color: '#3b82f6' },
+                                    { label: 'Changement direction', value: signauxStats.signal_admin, pct: signauxStats.pct_admin, color: '#f59e0b' },
+                                    { label: 'Modif. capital', value: signauxStats.signal_capital, pct: signauxStats.pct_capital, color: '#8b5cf6' },
+                                    { label: 'Transfert siège', value: signauxStats.signal_siege, pct: signauxStats.pct_siege, color: '#06b6d4' },
+                                ].map(s => (
+                                    <div key={s.label} className="bg-muted/40 rounded-lg p-3">
+                                        <div className="flex items-end justify-between mb-1.5">
+                                            <span className="text-xs text-muted-foreground leading-tight">{s.label}</span>
+                                            <span className="text-lg font-bold tabular-nums" style={{ color: s.color }}>
+                                                {s.pct}%
+                                            </span>
+                                        </div>
+                                        <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+                                            <div className="h-full rounded-full" style={{ width: `${s.pct}%`, background: s.color }} />
+                                        </div>
+                                        <p className="text-xs text-muted-foreground mt-1 tabular-nums">
+                                            {s.value.toLocaleString('fr-FR')} / {signauxStats.total_cessions.toLocaleString('fr-FR')} cessions
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Vendeurs potentiels (signaux actifs sans cession enregistrée) */}
+                    <div>
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                            Vendeurs potentiels — modifications récentes sans cession enregistrée
+                        </p>
+                        {signauxActifs.length === 0 && !loadingSignaux ? (
+                            <p className="text-sm text-muted-foreground py-4 text-center">Aucun signal actif trouvé</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b text-left">
+                                            <th className="pb-2 font-medium text-muted-foreground pr-4">Entreprise</th>
+                                            <th className="pb-2 font-medium text-muted-foreground pr-4">SIREN</th>
+                                            <th className="pb-2 font-medium text-muted-foreground pr-4">Secteur</th>
+                                            <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Dép.</th>
+                                            <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Modifs</th>
+                                            <th className="pb-2 font-medium text-muted-foreground text-right">Dernière modif.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {signauxActifs.map(row => (
+                                            <tr key={row.siren} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                                <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
+                                                <td className="py-2.5 pr-4">
+                                                    {row.siren ? (
+                                                        <a href={`/entreprise/${row.siren}`} className="text-xs font-mono text-primary hover:underline">
+                                                            {row.siren}
+                                                        </a>
+                                                    ) : <span className="text-muted-foreground text-xs">—</span>}
+                                                </td>
+                                                <td className="py-2.5 pr-4">
+                                                    {row.famille ? (
+                                                        <button
+                                                            className="flex items-center gap-1.5 text-xs hover:underline"
+                                                            onClick={() => handleSelectFamille(row.famille)}
+                                                        >
+                                                            <span
+                                                                className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                                                                style={{ background: familleColor(row.famille!) }}
+                                                            />
+                                                            {row.famille}
+                                                        </button>
+                                                    ) : <span className="text-muted-foreground text-xs">—</span>}
+                                                </td>
+                                                <td className="py-2.5 text-right pr-4 text-xs text-muted-foreground tabular-nums">
+                                                    {row.departement ?? '—'}
+                                                </td>
+                                                <td className="py-2.5 text-right pr-4">
+                                                    <span className={`text-xs font-semibold tabular-nums ${row.nb_modifications >= 3 ? 'text-orange-600' : 'text-foreground'}`}>
+                                                        {row.nb_modifications}
+                                                    </span>
+                                                </td>
+                                                <td className="py-2.5 text-right text-xs text-muted-foreground tabular-nums">
+                                                    {row.derniere_modification
+                                                        ? new Date(row.derniere_modification).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
+                                                        : '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* ── Row 7 : Âge à la cession ──────────────────────────────── */}
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium flex items-center gap-2">
+                        Âge de l'entreprise au moment de la cession
+                        {loadingAge && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                        Durée entre la création (SIRENE) et la date de cession publiée au BODACC
+                        {selectedFamille && ` · ${selectedFamille}`}
+                    </p>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {ageData.length === 0 && !loadingAge ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                    ) : (
+                        <>
+                            <ResponsiveContainer width="100%" height={220}>
+                                <BarChart data={ageData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                                    <XAxis
+                                        dataKey="label"
+                                        tick={{ fontSize: 11 }}
+                                        interval={0}
+                                        angle={-35}
+                                        textAnchor="end"
+                                        height={52}
+                                    />
+                                    <YAxis tick={{ fontSize: 11 }} width={40} />
+                                    <Tooltip
+                                        formatter={(value: number) => [value.toLocaleString('fr-FR'), 'Cessions']}
+                                        labelFormatter={(label) => `Tranche : ${label}`}
+                                    />
+                                    <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+                                        {ageData.map((entry) => (
+                                            <Cell
+                                                key={entry.bucket}
+                                                fill={entry.bucket <= 4 ? '#3b82f6' : entry.bucket <= 14 ? '#6366f1' : '#94a3b8'}
+                                            />
+                                        ))}
+                                    </Bar>
+                                </BarChart>
+                            </ResponsiveContainer>
+                            {ageData.length > 0 && (
+                                <p className="text-xs text-muted-foreground mt-2 text-center">
+                                    La tranche 0–4 ans concentre généralement la majorité des cessions — beaucoup d'entreprises créées pour être revendues rapidement.
+                                </p>
+                            )}
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+
             {/* Sources & Méthodologie */}
             <SourcesMethodologie />
             </div>

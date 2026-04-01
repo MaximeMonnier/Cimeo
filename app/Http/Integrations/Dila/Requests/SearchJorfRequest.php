@@ -8,12 +8,14 @@ use Saloon\Http\Request;
 use Saloon\Traits\Body\HasJsonBody;
 
 /**
- * Recherche les publications BODACC d'un SIREN via l'API DILA Legifrance
+ * Recherche les publications officielles d'un SIREN dans le Journal Officiel via l'API DILA Legifrance
  *
  * POST /search
- * fond: BODACC — recherche dans le Bulletin Officiel des Annonces Civiles et Commerciales
+ * fond: JORF — Journal Officiel de la République Française
+ * (BODACC n'est pas un fond valide sur le endpoint /search — les décisions de procédure
+ *  collective sont publiées au JORF via les jugements des tribunaux de commerce)
  */
-class SearchBodaccRequest extends Request implements HasBody
+class SearchJorfRequest extends Request implements HasBody
 {
     use HasJsonBody;
 
@@ -31,19 +33,27 @@ class SearchBodaccRequest extends Request implements HasBody
     public function defaultBody(): array
     {
         return [
+            'fond' => 'JORF',
             'recherche' => [
                 'champs' => [
                     [
                         'typeChamp' => 'ALL',
-                        'valeur'    => $this->siren,
+                        'criteres'  => [
+                            [
+                                'typeRecherche' => 'EXACTE',
+                                'valeur'        => $this->siren,
+                                'operateur'     => 'ET',
+                            ],
+                        ],
+                        'operateur' => 'ET',
                     ],
                 ],
                 'pageNumber'     => 1,
                 'pageSize'       => 10,
+                'operateur'      => 'ET',
                 'sort'           => 'PERTINENCE',
                 'typePagination' => 'DEFAUT',
             ],
-            'fond' => 'BODACC',
         ];
     }
 }
