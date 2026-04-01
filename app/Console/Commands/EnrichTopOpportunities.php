@@ -196,7 +196,7 @@ class EnrichTopOpportunities extends Command
                 if ($index < $companies->count() - 1) {
                     usleep($delay * 1000);
                 }
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $stats['failed']++;
                 $stats['errors'][] = [
                     'siren' => $company->siren,

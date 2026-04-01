@@ -12,9 +12,13 @@ Route::post('/companies/search', [CompanyController::class, 'search'])->name('co
 Route::middleware('throttle:60,1')->group(function () {
     Route::get('/api/companies', [CompanyController::class, 'index'])->name('companies.index');
     Route::get('/api/companies/{siren}', [CompanyController::class, 'showApi'])->name('companies.show.api');
-    Route::get('/api/companies/{company}/enrichment', [CompanyEnrichmentController::class, 'show'])->name('companies.enrichment');
 
     // Moteur de recherche entreprise (Dashboard widget)
     Route::get('/api/lookup', [CompanyLookupController::class, 'search'])->name('api.lookup.search');
     Route::post('/api/lookup/add', [CompanyLookupController::class, 'add'])->name('api.lookup.add');
 });
+
+// Enrichissement : throttle plus restrictif (données sensibles)
+Route::get('/api/companies/{company}/enrichment', [CompanyEnrichmentController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('companies.enrichment');

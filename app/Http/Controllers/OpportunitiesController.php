@@ -8,6 +8,7 @@ use App\Repository\CompanyRepository;
 use Illuminate\Database\Eloquent\Builder;
 use App\Http\Requests\OpportunityFilterRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -268,49 +269,48 @@ class OpportunitiesController extends Controller
     }
 
     /**
-     * KPIs globaux pour la page Opportunités
+     * KPIs globaux pour la page Opportunités (mis en cache 30 min)
      */
     private function computeStats(): array
     {
-        $base = Company::query()->whereHas('opportunityScore');
+        return Cache::remember('opportunities.stats', 1800, function () {
+            $byLevel = DB::table('opportunity_scores')
+                ->select('level', DB::raw('count(*) as count'))
+                ->groupBy('level')
+                ->pluck('count', 'level')
+                ->toArray();
 
-        $byLevel = DB::table('opportunity_scores')
-            ->select('level', DB::raw('count(*) as count'))
-            ->groupBy('level')
-            ->pluck('count', 'level')
-            ->toArray();
+            $withValuation = Company::query()
+                ->whereHas('opportunityScore')
+                ->whereHas('valuation')
+                ->count();
 
-        $withValuation = Company::query()
-            ->whereHas('opportunityScore')
-            ->whereHas('valuation')
-            ->count();
+            $withFinancialData = Company::query()
+                ->whereHas('opportunityScore')
+                ->whereHas('financialData')
+                ->count();
 
-        $withFinancialData = Company::query()
-            ->whereHas('opportunityScore')
-            ->whereHas('financialData')
-            ->count();
+            $avgScore = DB::table('opportunity_scores')->avg('score');
 
-        $avgScore = DB::table('opportunity_scores')
-            ->avg('score');
+            $recentCount = Company::query()
+                ->whereHas('opportunityScore')
+                ->where('procedure_date', '>=', now()->subMonths(3))
+                ->count();
 
-        $recentCount = Company::query()
-            ->whereHas('opportunityScore')
-            ->where('procedure_date', '>=', now()->subMonths(3))
-            ->count();
-
-        return [
-            'total'              => $base->count(),
-            'by_level'           => [
-                'excellent' => $byLevel['excellent'] ?? 0,
-                'good'      => $byLevel['good'] ?? 0,
-                'medium'    => $byLevel['medium'] ?? 0,
-                'low'       => $byLevel['low'] ?? 0,
-            ],
-            'with_valuation'     => $withValuation,
-            'with_financial_data'=> $withFinancialData,
-            'avg_score'          => round($avgScore ?? 0, 1),
-            'recent_3months'     => $recentCount,
-        ];
+            return [
+                'total'               => Company::query()->whereHas('opportunityScore')->count(),
+                'by_level'            => [
+                    'excellent' => $byLevel['excellent'] ?? 0,
+                    'good'      => $byLevel['good'] ?? 0,
+                    'medium'    => $byLevel['medium'] ?? 0,
+                    'low'       => $byLevel['low'] ?? 0,
+                ],
+                'with_valuation'      => $withValuation,
+                'with_financial_data' => $withFinancialData,
+                'avg_score'           => round($avgScore ?? 0, 1),
+                'recent_3months'      => $recentCount,
+            ];
+        });
     }
 
     /**
@@ -408,12 +408,14 @@ class OpportunitiesController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                  ->orWhere('siren', 'LIKE', "%{$search}%")
-                  ->orWhere('city', 'LIKE', "%{$search}%");
-            });
+            $search = trim((string) $request->search);
+            if ($search !== '') {
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'LIKE', "%{$search}%")
+                      ->orWhere('siren', 'LIKE', "%{$search}%")
+                      ->orWhere('city', 'LIKE', "%{$search}%");
+                });
+            }
         }
 
         return $query;

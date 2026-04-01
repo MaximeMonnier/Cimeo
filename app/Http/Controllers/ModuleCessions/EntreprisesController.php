@@ -123,19 +123,19 @@ class EntreprisesController extends Controller
             foreach ($rows as $row) {
                 fputcsv($file, [
                     $row->siren,
-                    $row->raison_sociale,
-                    $row->type_signal,
-                    $row->sous_type,
+                    $this->sanitizeCsvField((string) ($row->raison_sociale ?? '')),
+                    $this->sanitizeCsvField((string) ($row->type_signal ?? '')),
+                    $this->sanitizeCsvField((string) ($row->sous_type ?? '')),
                     $row->date_signal,
                     $row->code_naf,
                     $row->tranche_effectif,
                     $row->code_postal,
-                    $row->forme_juridique,
+                    $this->sanitizeCsvField((string) ($row->forme_juridique ?? '')),
                     $row->is_enriched ? 'Oui' : 'Non',
                     $row->source,
-                    $row->capital_social ?? '',
-                    $row->nom_dirigeant ?? '',
-                    $row->fonction_dirigeant ?? '',
+                    $this->sanitizeCsvField((string) ($row->capital_social ?? '')),
+                    $this->sanitizeCsvField((string) ($row->nom_dirigeant ?? '')),
+                    $this->sanitizeCsvField((string) ($row->fonction_dirigeant ?? '')),
                     $row->nb_etablissements ?? '',
                     ($row->inpi_has_bilans_pdf ?? 0) ? 'Oui' : 'Non',
                     ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
@@ -150,6 +150,18 @@ class EntreprisesController extends Controller
     // =========================================================================
     // Helpers privés
     // =========================================================================
+
+    /**
+     * Protège un champ CSV contre l'injection de formule Excel.
+     * Préfixe avec une apostrophe si la valeur commence par =, +, -, @, TAB ou CR.
+     */
+    private function sanitizeCsvField(string $value): string
+    {
+        if ($value !== '' && in_array(ltrim($value)[0] ?? '', ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
+    }
 
     /**
      * Construit les deux sous-requêtes BODACC et RCS selon les filtres.

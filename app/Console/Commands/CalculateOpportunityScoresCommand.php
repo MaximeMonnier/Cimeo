@@ -116,7 +116,7 @@ class CalculateOpportunityScoresCommand extends Command
                     $stats[$opportunityScore->level]++;
                     $stats["{$opportunityScore->confidence}_confidence"]++;
 
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     $stats['errors']++;
                     $this->error("\nErreur pour {$company->name} (ID: {$company->id}): {$e->getMessage()}");
                 }

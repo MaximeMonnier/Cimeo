@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Services\ProcedureTimelineService;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -11,11 +12,20 @@ use Illuminate\Http\JsonResponse;
  */
 class CompanyEnrichmentController extends Controller
 {
+    public function __construct(
+        protected ProcedureTimelineService $timelineService
+    ) {}
+
     /**
      * Récupère toutes les données enrichies d'une entreprise
      */
     public function show(Company $company): JsonResponse
     {
+        // Texte brut des annonces BODACC pour extraction de tribunal/numéro
+        $bodaccText = $company->bodaccAnnouncements()
+            ->whereNotNull('content')
+            ->orderBy('date', 'desc')
+            ->value('content') ?? '';
         $difficultyReasons = $company->difficultyReasons()
             ->orderBy('confidence', 'desc')
             ->get()
@@ -36,8 +46,8 @@ class CompanyEnrichmentController extends Controller
                 'event_type' => $event->event_type,
                 'event_date' => $event->event_date,
                 'description' => $event->details, // mappé depuis 'details'
-                'court_name' => null, // TODO: ajouter depuis BODACC si disponible
-                'case_number' => null, // TODO: ajouter depuis BODACC si disponible
+                'court_name'  => $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null,
+                'case_number' => $bodaccText ? $this->timelineService->extractCaseNumber($bodaccText) : null,
             ]);
 
         $financialData = $company->financialData()

@@ -5,6 +5,7 @@ import { getLevelBadgeClass } from '@/lib/utils';
 import type { Company } from '@/types';
 import { ArrowUpDown, Database, Star } from 'lucide-react';
 import { Link } from '@inertiajs/react';
+import { nafLabel } from '@/utils/nafUtils';
 
 const formatCurrency = (value: number) =>
     new Intl.NumberFormat('fr-FR', {
@@ -209,13 +210,11 @@ export function CompanyTable({
                                         {/* Secteur */}
                                         <td className="p-3">
                                             <div className="text-sm">{company.naf_code}</div>
-                                            <div className="text-xs text-muted-foreground">
-                                                {company.ape_label &&
-                                                    company.ape_label.substring(0, 30)}
-                                                {company.ape_label &&
-                                                company.ape_label.length > 30
-                                                    ? '...'
-                                                    : ''}
+                                            <div className="text-xs text-muted-foreground" title={company.naf_code ? nafLabel(company.naf_code, company.ape_label) : undefined}>
+                                                {company.naf_code
+                                                    ? nafLabel(company.naf_code, company.ape_label).substring(0, 30) +
+                                                      (nafLabel(company.naf_code, company.ape_label).length > 30 ? '...' : '')
+                                                    : '—'}
                                             </div>
                                         </td>
 

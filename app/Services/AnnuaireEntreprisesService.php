@@ -88,7 +88,7 @@ class AnnuaireEntreprisesService
 
                 return true;
 
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $lastError = $e->getMessage();
 
                 if ($this->isNetworkError($e) && $attempt < $maxRetries) {

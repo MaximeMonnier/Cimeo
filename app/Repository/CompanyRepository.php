@@ -29,20 +29,19 @@ class CompanyRepository
 
     public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
+        $nafDivisions = config('naf.divisions', []);
+
         return Company::query()
             ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
             ->whereNotNull('naf_code')
-            ->select('naf_code', 'ape_label')
+            ->selectRaw('SUBSTRING(naf_code, 1, 2) as division')
             ->distinct()
-            ->orderBy('naf_code')
+            ->orderBy('division')
             ->get()
             ->map(fn($c) => [
-                'value' => substr($c->naf_code, 0, 2),
-                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label
-                    ? substr($c->ape_label, 0, 40)
-                    : 'Secteur inconnu'),
+                'value' => $c->division,
+                'label' => $c->division . ' - ' . ($nafDivisions[$c->division] ?? 'Secteur ' . $c->division),
             ])
-            ->unique('value')
             ->values();
     }
 

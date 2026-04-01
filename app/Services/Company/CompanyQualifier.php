@@ -121,7 +121,7 @@ class CompanyQualifier
                     $analysis .= ' ' . strtolower($json['jugement']);
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Continuer si JSON invalide
         }
 
