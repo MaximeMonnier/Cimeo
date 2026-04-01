@@ -9,7 +9,7 @@
 
 ```
 app/
-├── Console/Commands/           # Commandes Artisan CLI (13 commandes)
+├── Console/Commands/           # Commandes Artisan CLI (19 commandes)
 ├── DTO/                        # Data Transfer Objects (transport entre services)
 │   ├── Bodacc/                 # BodaccDto, BodaccAnnouncementDto
 │   ├── INSEE/                  # InseeDto
@@ -21,7 +21,7 @@ app/
 │   │   ├── Bodacc/             # BodaccController
 │   │   ├── INSEE/              # InseeController
 │   │   ├── Inpi/               # InpiController
-│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController, StatsController, EntreprisesController, SyntheseController
+│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, acquereurs, ageDistribution, signauxPrecession), StatsController, EntreprisesController, SyntheseController
 │   │   └── AdminController.php # Page /admin — état services, scans, DB, crons (vue dev)
 │   │   └── Settings/           # ProfileController, PasswordController, TwoFactorAuthenticationController
 │   ├── Integrations/           # Connecteurs Saloon (un par API externe)
@@ -37,7 +37,12 @@ app/
 │   ├── INSEE/                  # InseeService
 │   ├── Enrichment/             # Services d'enrichissement (AnnuaireEntreprises, Legifrance, ProcedureTimeline, Pappers, INPI)
 │   ├── Scoring/                # OpportunityScorer + 5 critères (Criteria/)
-│   └── Valuation/              # ValuationCalculator + 3 stratégies (Strategies/)
+│   ├── Valuation/              # ValuationCalculator + 3 stratégies (Strategies/)
+│   ├── Traits/                 # EnrichesCompaniesBatch, HandlesNetworkErrors, LogsEnrichment
+│   ├── NafService.php          # Logique NAF centralisée (familles, scores, labels) — lit config/naf.php
+│   ├── BanGeocoderService.php  # Géocodage adresses via API BAN (adresse.data.gouv.fr)
+│   ├── InfogreffeService.php   # Enrichissement données judiciaires Infogreffe
+│   └── BodaccScanService.php   # Scan BODACC (stratégie alternative)
 └── Actions/                    # Actions Fortify (auth — CreateNewUser, ResetUserPassword)
 ```
 
@@ -89,6 +94,7 @@ favorites()           → HasMany Favorite             // favoris utilisateur
 - `DataCoverageStat` — statistiques de couverture données
 - `RcsChange2025` — changements RCS 2025 (Module Cessions)
 - `CsvImport` — imports CSV (Module Cessions)
+- `User` — utilisateur Laravel (auth Fortify)
 
 **Pièges fréquents :**
 - `opportunity_score` est une **relation HasOne**, jamais une colonne. Toujours : `$company->opportunityScore->score`
@@ -163,6 +169,9 @@ Services racine (`Services/`) et sous-dossier (`Services/Enrichment/`) :
 | `ProcedureTimelineService` | Services/ | BODACC local | Gratuit | Reconstitue la timeline procédure depuis les annonces BODACC en base — aucun appel API BOAMP |
 | `PappersService` | Services/ | Pappers | 0.10€/appel | Financiers + dirigeants |
 | `InpiEnrichmentService` | Services/ | INPI | Gratuit | Brevets, marques |
+| `InfogreffeService` | Services/ | Infogreffe | Gratuit | Données judiciaires complémentaires |
+| `BanGeocoderService` | Services/ | API BAN (adresse.data.gouv.fr) | Gratuit | Géocodage lat/lng des adresses |
+| `NafService` | Services/ | config/naf.php | — | Labels NAF, familles M&A, scores sectoriels |
 | `BodaccScanService` | Services/ | BODACC | Gratuit | Scan annonces (racine) |
 | `InseeService` | Services/INSEE/ | SIRENE (INSEE) | Gratuit | Identité légale |
 
@@ -190,17 +199,21 @@ Un connecteur par source externe. Chaque connecteur contient :
 - `{Source}Connector.php` — URL de base, headers, auth
 - `Requests/{Verb}{Resource}.php` — Un fichier par endpoint
 
-| Connecteur | Requests | Rate Limit |
-|-----------|----------|-----------|
-| `InseeConnector` | `GetInseeSirene` | 500ms + pause 60s si 429 |
-| `BodaccConnector` | `GetBodaccAnnouncements`, `GetBodaccScanPage` | 200ms |
-| `BodaccScanConnector` | Scan alternatif (stratégie différente) | 200ms |
-| `AnnuaireEntreprisesConnector` | `GetCompanyRequest` | 300ms |
-| `PappersConnector` | `GetCompanyRequest` | 1s |
+| Connecteur | Dossier | Requests principales | Rate Limit |
+|-----------|---------|---------------------|-----------|
+| `InseeConnector` | `Integrations/Insee/` | `GetInseeSirene` | 500ms + pause 60s si 429 |
+| `BodaccConnector` | `Integrations/Bodacc/` | `GetBodaccAnnouncements`, `GetBodaccScanPage` | 200ms |
+| `BodaccScanConnector` | `Integrations/Bodacc/` | Scan alternatif (stratégie différente) | 200ms |
+| `AnnuaireEntreprisesConnector` | `Integrations/AnnuaireEntreprises/` | `GetCompanyRequest` | 300ms |
+| `PappersConnector` | `Integrations/Pappers/` | `GetCompanyRequest` | 1s |
+| `InpiConnector` | `Integrations/Inpi/` | `GetComptesAnnuelsRequest` | 1s |
+| `DilaConnector` | `Integrations/Dila/` | `ConsultArticleRequest`, `SearchLegifranceRequest`, `SearchBodaccRequest` | 1s |
+| `BanConnector` | `Integrations/Ban/` | `GetGeocodeRequest` | 300ms |
+| `InfogreffeConnector` | `Integrations/Infogreffe/` | — | 1s |
 
 Les rate limits sont gérés dans les Services (pas dans les Connectors).
 
-> **Note :** Deux connecteurs BODACC existent (`BodaccConnector` et `BodaccScanConnector`) pour des stratégies de scan différentes.
+> **Note :** Deux connecteurs BODACC existent (`BodaccConnector` et `BodaccScanConnector`) pour des stratégies de scan différentes. `DilaConnector` est disponible (OAuth2 PISTE) mais non utilisé dans les enrichissements automatiques — `enrich:legifrance` analyse les annonces BODACC déjà en base.
 
 ---
 
@@ -282,17 +295,22 @@ Toute requête complexe (multi-join, sous-requête, tri par relation) doit être
 |----------|---------|-------|
 | `bodacc:scan` | `ScanBodaccCommand.php` | Scan BODACC (7/14/30 jours) |
 | `bodacc:scan-year` | `BodaccScanYearCommand.php` | Scan BODACC sur une année complète |
+| `bodacc:backfill` | `BodaccBackfillCommand.php` | Remplissage historique des annonces BODACC |
+| `bodacc:fix-naf` | `FixBodaccNafCommand.php` | Correction codes NAF manquants — 4 passes (bodacc_raw, SIRENE 10 périodes, INPI, Annuaire API) |
 | `enrich:annuaire` | `EnrichFromAnnuaireCommand.php` | Enrichissement Annuaire Entreprises |
-| `enrich:legifrance` | `EnrichFromLegifranceCommand.php` | Enrichissement Legifrance |
+| `enrich:legifrance` | `EnrichFromLegifranceCommand.php` | Enrichissement Legifrance (analyse BODACC local, aucun appel API) |
 | `enrich:boamp` | `EnrichFromBoampCommand.php` | Timeline procédures (ProcedureTimelineService — BODACC local, pas API BOAMP) |
 | `enrich:bodacc-sirene` | `EnrichBodaccSireneCommand.php` | Enrichissement BODACC+SIRENE |
 | `enrich:bodacc-inpi` | `EnrichBodaccInpiCommand.php` | Enrichissement BODACC+INPI |
 | `enrich:inpi` | `EnrichCompaniesInpiCommand.php` | Enrichissement INPI (brevets, marques) |
+| `enrich:infogreffe` | `EnrichFromInfogreffeCommand.php` | Enrichissement Infogreffe |
+| `enrich:geocode` | `EnrichGeocodeCommand.php` | Géocodage adresses via API BAN |
 | `opportunities:enrich` | `EnrichTopOpportunities.php` | Enrichissement Pappers top opportunités |
 | `scoring:calculate` | `CalculateOpportunityScoresCommand.php` | Calcul scores M&A |
 | `valuation:calculate` | `CalculateValuationsCommand.php` | Calcul valorisations |
 | `scores:recalculate-with-financials` | `RecalculateScoresWithFinancials.php` | Recalcul après Pappers |
 | `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
+| `cessions:classify` | `ClassifyCessionsCommand.php` | Classifie les cessions par famille NAF |
 | `companies:purge` | `PurgeDeletedCompaniesCommand.php` | Purge définitive des entreprises soft-deleted (--days=90, --dry-run) |
 
 ---

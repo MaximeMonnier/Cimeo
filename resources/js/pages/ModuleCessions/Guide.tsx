@@ -558,6 +558,138 @@ export default function ModuleCessionsGuide() {
                             </CardContent>
                         </Card>
 
+                        {/* Analyse avancée */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <TrendingDown className="h-5 w-5 text-primary" />
+                                    Analyse avancée — Intelligence de marché
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-5">
+                                <p className="text-sm text-muted-foreground">
+                                    La page <a href="/module-cessions/analyse-sectorielle" className="text-primary underline underline-offset-2">Analyse Sectorielle</a> va
+                                    au-delà des simples statistiques. Elle produit trois couches d'intelligence exploitables directement.
+                                </p>
+
+                                {/* Familles NAF */}
+                                <div className="rounded-lg border p-4 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded bg-indigo-100 p-1.5">
+                                            <Layers className="h-4 w-4 text-indigo-600" />
+                                        </div>
+                                        <p className="font-semibold text-sm">14 familles sectorielles</p>
+                                        <Badge variant="outline" className="text-xs">config/naf.php</Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Les codes NAF (732 sous-classes) sont regroupés en 14 familles M&A, du plus spécifique au plus général.
+                                        La classification est la source de vérité unique côté PHP et TypeScript.
+                                    </p>
+                                    <div className="grid grid-cols-2 gap-1 text-xs font-mono mt-1">
+                                        {[
+                                            ['Restauration & CHR', '#f59e0b'],
+                                            ['Commerce alimentaire', '#0ea5e9'],
+                                            ['Commerce non alimentaire', '#6366f1'],
+                                            ['Commerce & Distribution', '#a855f7'],
+                                            ['Artisanat & Services', '#8b5cf6'],
+                                            ['BTP & Construction', '#f97316'],
+                                            ['Santé & Pharmacie', '#ec4899'],
+                                            ['Transport & Logistique', '#06b6d4'],
+                                            ['Immobilier', '#eab308'],
+                                            ['Tech & Numérique', '#3b82f6'],
+                                            ['Conseil & Services B2B', '#14b8a6'],
+                                            ['Industrie & Fabrication', '#78716c'],
+                                            ['Finance & Assurance', '#22c55e'],
+                                            ['Autres / Non classé', '#94a3b8'],
+                                        ].map(([label, color]) => (
+                                            <div key={label} className="flex items-center gap-1.5">
+                                                <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: color }} />
+                                                <span className="text-muted-foreground truncate">{label}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Acheteurs actifs */}
+                                <div className="rounded-lg border p-4 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded bg-blue-100 p-1.5">
+                                            <Users className="h-4 w-4 text-blue-600" />
+                                        </div>
+                                        <p className="font-semibold text-sm">Acheteurs actifs identifiés</p>
+                                        <Badge variant="outline" className="text-xs">BODACC — 100% couverture</Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Chaque annonce BODACC <code className="bg-muted rounded px-1">cession_fonds</code> contient
+                                        le nom et le SIREN de l'acquéreur dans le champ <code className="bg-muted rounded px-1">listepersonnes</code>
+                                        (JSON stringifié imbriqué). La plateforme extrait ces données pour identifier les acheteurs récurrents :
+                                        entreprises ou personnes ayant acquis plusieurs fonds de commerce sur la période.
+                                    </p>
+                                    <ul className="text-xs text-muted-foreground space-y-0.5 mt-1">
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> 100% des 90 000+ annonces cession_fonds contiennent ce champ</li>
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Filtrable par année et par famille sectorielle</li>
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Lien direct vers la fiche entreprise si le SIREN est dans le Module Reprise</li>
+                                    </ul>
+                                </div>
+
+                                {/* Signaux pré-cession */}
+                                <div className="rounded-lg border p-4 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded bg-orange-100 p-1.5">
+                                            <AlertTriangle className="h-4 w-4 text-orange-600" />
+                                        </div>
+                                        <p className="font-semibold text-sm">Signaux pré-cession & vendeurs potentiels</p>
+                                        <Badge variant="outline" className="text-xs">BODACC modifications</Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Analyse croisée entre les <code className="bg-muted rounded px-1">modification</code> BODACC
+                                        et les <code className="bg-muted rounded px-1">cession_fonds</code> pour le même SIREN dans les 12 mois.
+                                        Répond à la question : "Quels événements précèdent statistiquement une cession ?"
+                                    </p>
+                                    <div className="grid grid-cols-3 gap-2 mt-1">
+                                        {[
+                                            { label: 'Changement de direction', desc: '"Modification de l\'administration" dans bodacc_raw' },
+                                            { label: 'Modification de capital', desc: '"capital" dans le descriptif' },
+                                            { label: 'Transfert de siège', desc: '"siège" dans le descriptif' },
+                                        ].map(s => (
+                                            <div key={s.label} className="rounded bg-muted/50 p-2">
+                                                <p className="text-xs font-medium">{s.label}</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">{s.desc}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground border-t pt-2">
+                                        La section <strong>"Vendeurs potentiels"</strong> liste les entreprises ayant des modifications récentes
+                                        (12 derniers mois) sans cession enregistrée — première couche de prospection proactive.
+                                    </p>
+                                </div>
+
+                                {/* Âge à la cession */}
+                                <div className="rounded-lg border p-4 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded bg-teal-100 p-1.5">
+                                            <RefreshCw className="h-4 w-4 text-teal-600" />
+                                        </div>
+                                        <p className="font-semibold text-sm">Âge de l'entreprise à la cession</p>
+                                        <Badge variant="outline" className="text-xs">SIRENE — 100% couverture</Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Calcul de la durée entre <code className="bg-muted rounded px-1">dateCreationUniteLegale</code> (SIRENE)
+                                        et <code className="bg-muted rounded px-1">date_publication</code> BODACC.
+                                        Histogramme par tranches de 5 ans — 100% de couverture sur les 90 000+ cessions.
+                                    </p>
+                                    <div className="flex items-start gap-1.5 rounded bg-blue-50 border border-blue-200 px-2 py-1.5 mt-1">
+                                        <AlertCircle className="h-3.5 w-3.5 text-blue-600 mt-0.5 shrink-0" />
+                                        <p className="text-xs text-blue-800">
+                                            <strong>Insight clé :</strong> la tranche 0–4 ans concentre la majorité des cessions —
+                                            beaucoup d'entreprises sont créées spécifiquement pour être revendues rapidement
+                                            (holding acquisition, transformation juridique, passage de main familial).
+                                        </p>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
                         {/* FAQ */}
                         <Card>
                             <CardHeader>
@@ -737,6 +869,48 @@ export default function ModuleCessionsGuide() {
                                             Le job utilise <code>updateOrCreate</code> — réimporter le même fichier met à jour les lignes
                                             existantes sans créer de doublons. L'étape d'analyse affiche le compteur de doublons
                                             avant confirmation.
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q10">
+                                        <AccordionTrigger className="text-sm">
+                                            Comment sont identifiés les acheteurs dans le BODACC ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>
+                                                Chaque annonce <span className="font-mono text-xs bg-muted rounded px-1">cession_fonds</span> contient
+                                                deux champs JSON dans <span className="font-mono text-xs bg-muted rounded px-1">bodacc_raw.fields</span> :
+                                            </p>
+                                            <ul className="list-disc pl-4 space-y-1">
+                                                <li><span className="font-mono text-xs bg-muted rounded px-1">listepersonnes</span> — l'<strong>acheteur</strong> (nouveau propriétaire) : dénomination, SIREN, forme juridique</li>
+                                                <li><span className="font-mono text-xs bg-muted rounded px-1">listeprecedentproprietaire</span> — le <strong>vendeur</strong> (ancien propriétaire) : dénomination, SIREN</li>
+                                            </ul>
+                                            <p>
+                                                Ces champs sont des <strong>JSON stringifiés imbriqués</strong> — il faut un double
+                                                <code className="font-mono text-xs bg-muted rounded px-1">json_decode</code> pour les exploiter.
+                                                La couverture est de 100% sur les 90 000+ annonces.
+                                            </p>
+                                        </AccordionContent>
+                                    </AccordionItem>
+                                    <AccordionItem value="q11">
+                                        <AccordionTrigger className="text-sm">
+                                            Qu'est-ce qu'un "signal pré-cession" et comment est-il détecté ?
+                                        </AccordionTrigger>
+                                        <AccordionContent className="text-sm text-muted-foreground space-y-2">
+                                            <p>
+                                                Un signal pré-cession est une annonce BODACC de type <span className="font-mono text-xs bg-muted rounded px-1">modification</span>
+                                                publiée dans les 12 mois précédant une <span className="font-mono text-xs bg-muted rounded px-1">cession_fonds</span> pour le même SIREN.
+                                            </p>
+                                            <p><strong>Trois types de signaux analysés :</strong></p>
+                                            <ul className="list-disc pl-4 space-y-1">
+                                                <li><strong>Changement de direction</strong> — descriptif contient "administrat" (nomination, départ de gérant)</li>
+                                                <li><strong>Modification de capital</strong> — descriptif contient "capital" (réduction = signal fort de désengagement)</li>
+                                                <li><strong>Transfert de siège</strong> — descriptif contient "siège" (préparation à la vente ou restructuration)</li>
+                                            </ul>
+                                            <p>
+                                                La section <strong>"Vendeurs potentiels"</strong> va plus loin : elle liste les entreprises ayant
+                                                au moins une modification récente (12 derniers mois) <em>sans</em> cession enregistrée depuis 2024 —
+                                                ce sont des cibles de prospection proactive, avant publication de l'annonce officielle.
+                                            </p>
                                         </AccordionContent>
                                     </AccordionItem>
                                 </Accordion>

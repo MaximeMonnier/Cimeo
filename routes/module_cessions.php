@@ -66,7 +66,10 @@ Route::prefix('api/module-cessions')->group(function () {
     Route::get('/analyse/secteurs',  [AnalyseSectorielleController::class, 'secteurs'])->name('module-cessions.analyse.secteurs');
     Route::get('/analyse/mensuel',   [AnalyseSectorielleController::class, 'mensuel'])->name('module-cessions.analyse.mensuel');
     Route::get('/analyse/carte',     [AnalyseSectorielleController::class, 'carte'])->name('module-cessions.analyse.carte');
-    Route::get('/analyse/naf-codes', [AnalyseSectorielleController::class, 'nafCodes'])->name('module-cessions.analyse.naf-codes');
+    Route::get('/analyse/naf-codes',   [AnalyseSectorielleController::class, 'nafCodes'])->name('module-cessions.analyse.naf-codes');
+    Route::get('/analyse/acquereurs',        [AnalyseSectorielleController::class, 'acquereurs'])->name('module-cessions.analyse.acquereurs');
+    Route::get('/analyse/signaux-precession', [AnalyseSectorielleController::class, 'signauxPrecession'])->name('module-cessions.analyse.signaux-precession');
+    Route::get('/analyse/age-distribution',   [AnalyseSectorielleController::class, 'ageDistribution'])->name('module-cessions.analyse.age-distribution');
 
     // Import CSV
     Route::post('/csv/analyze',              [CsvImportController::class, 'analyze'])->name('module-cessions.csv.analyze');
