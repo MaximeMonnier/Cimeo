@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Repository\CompanyRepository;
+use App\Support\CacheKeys;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -19,7 +20,7 @@ class DashboardController extends Controller
 
     public function index(): Response
     {
-        $stats = Cache::remember('dashboard.stats', 1800, function () {
+        $stats = Cache::remember(CacheKeys::DASHBOARD_STATS, CacheKeys::TTL_SHORT, function () {
             // Stats globales
             $totalScored = Company::whereHas('opportunityScore')->count();
             $totalValuations = Company::whereHas('valuation')->count();
@@ -63,7 +64,7 @@ class DashboardController extends Controller
         });
 
         // Top 10 opportunités (cache global, sans is_favorite) — v2: plain array
-        $topOpportunities = Cache::remember('dashboard.top_opportunities_v2', 1800, function () {
+        $topOpportunities = Cache::remember(CacheKeys::DASHBOARD_TOP_OPPORTUNITIES, CacheKeys::TTL_SHORT, function () {
             return $this->repository->getTopOpportunities(10)
                 ->map(fn($c) => [
                     'id'               => $c->id,

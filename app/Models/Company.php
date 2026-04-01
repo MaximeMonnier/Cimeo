@@ -9,6 +9,22 @@ use App\Models\BodaccAnnouncement;
 class Company extends Model
 {
     use SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Company $company) {
+            // Cascade soft-delete sur les relations liées à la procédure
+            // Ne pas cascader : financialData, officers, bodaccAnnouncements (garder pour audit)
+            $company->difficultyReasons()->delete();
+            $company->procedureTimeline()->delete();
+        });
+
+        static::restoring(function (Company $company) {
+            $company->difficultyReasons()->withTrashed()->restore();
+            $company->procedureTimeline()->withTrashed()->restore();
+        });
+    }
+
     protected $fillable = [
         'siren',
         'name',

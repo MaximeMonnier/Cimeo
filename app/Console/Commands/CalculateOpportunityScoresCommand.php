@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Company;
 use App\Services\Scoring\OpportunityScorer;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -128,9 +129,9 @@ class CalculateOpportunityScoresCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
-        Cache::forget('dashboard.stats');
-        Cache::forget('dashboard.top_opportunities');
-        Cache::forget('analytics.index');
+        foreach (CacheKeys::ALL_SCORE_DEPENDENT as $key) {
+            Cache::forget($key);
+        }
 
         // Affichage des statistiques
         $this->info('✅ Calcul terminé !');

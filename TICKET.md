@@ -1,366 +1,501 @@
-# TICKET.md — Backlog Technique (Audit 17 mars 2026)
+# TICKET.md — Backlog Technique Cimeo
 
-> Résultat d'un audit complet du code après la v1.5.0.
-> Chaque ticket inclut un prompt prêt à l'emploi pour le résoudre avec Claude Code.
-> Statut : `[ ]` ouvert · `[x]` résolu · `[~]` en cours
-
----
-
-## CRITIQUE
-
-### T-C01 — CSV Injection dans l'export Module Cessions
-**Fichier** : `app/Http/Controllers/ModuleCessions/EntreprisesController.php` ~L123-142
-**Problème** : L'export CSV du Module Cessions n'applique aucune sanitization sur les champs `raison_sociale`, `dirigeant`, etc. Une valeur commençant par `=`, `+`, `-`, `@` sera interprétée comme formule Excel.
-Le Module Reprise (`OpportunitiesController::sanitizeCsvField()`) est, lui, protégé.
-
-**Prompt** :
-```
-Dans app/Http/Controllers/ModuleCessions/EntreprisesController.php, lis la méthode d'export CSV
-et ajoute une méthode privée sanitizeCsvField() identique à celle de OpportunitiesController.php
-(préfixe ' si le champ commence par =, +, -, @, TAB, CR).
-Applique cette sanitization sur tous les champs de fputcsv() dans l'export.
-```
+> Généré le 2026-04-01 après audit complet de la codebase.
+> Organisé par priorité : **P0 = Bug actif**, **P1 = Sécurité/Critique**, **P2 = Qualité/Duplication**, **P3 = Architecture/Refactoring**.
 
 ---
 
-## HAUTE PRIORITÉ
+## P0 — Bugs Actifs
 
-### T-H01 — N+1 dans AnalyticsController — carte des entreprises
-**Fichier** : `app/Http/Controllers/AnalyticsController.php` ~L221-246
-**Problème** : La requête pour la carte géographique fait `whereHas('opportunityScore')` puis itère sur les résultats sans sélectionner seulement les colonnes nécessaires. Requête SELECT * sur potentiellement 10 000+ entreprises.
+---
 
-**Prompt** :
+### T-P0-01 · Cache stale : clé `dashboard.top_opportunities` obsolète
+
+**Fichiers :** `app/Console/Commands/CalculateOpportunityScoresCommand.php:131-133`, `CalculateValuationsCommand.php:71-73`
+**Symptôme :** Après un recalcul de scores ou valorisations, le dashboard et la page analytics continuent d'afficher les anciennes données jusqu'à l'expiration du cache (1h).
+
+**Cause :** Les deux commandes invalident `dashboard.top_opportunities` (ancienne clé) mais les controllers utilisent désormais `dashboard.top_opportunities_v2` :
+- `DashboardController.php:66` → `Cache::remember('dashboard.top_opportunities_v2', ...)`
+- `AnalyticsController.php:164` → `Cache::remember('analytics.top_opportunities_v2', ...)`
+
+La clé `opportunities.stats` (OpportunitiesController:276) n'est également jamais invalidée par les commandes.
+
+**Prompt de résolution :**
 ```
-Dans app/Http/Controllers/AnalyticsController.php, dans la méthode qui retourne les données
-de carte (companiesMap ou similaire), ajoute ->select(['id','siren','name','city','postal_code',
-'health_status','effectifs','latitude','longitude']) avant le with('opportunityScore:id,company_id,
-score,level'). Vérifie que le with() est bien présent pour éviter le N+1 sur opportunityScore.
+Dans app/Console/Commands/CalculateOpportunityScoresCommand.php et CalculateValuationsCommand.php,
+mets à jour la liste des clés de cache à invalider pour inclure :
+- 'dashboard.top_opportunities_v2'
+- 'analytics.top_opportunities_v2'
+- 'opportunities.stats'
+en plus des clés déjà présentes. Supprime la clé obsolète 'dashboard.top_opportunities'.
+Idéalement, centralise ces clés dans une constante ou un tableau partagé pour éviter
+que ce bug se reproduise.
 ```
 
 ---
 
-### T-H02 — N+1 dans MesDonneesController — page favoris
-**Fichier** : `app/Http/Controllers/MesDonneesController.php` ~L45-55
-**Problème** : `Company::whereIn('id', $favoriteIds)` sans `with(['opportunityScore', 'valuation'])`. Chaque accès à `$company->opportunityScore` et `$company->valuation` dans la vue génère une requête séparée.
+### T-P0-02 · Bug opérateur `??` dans `MesDonneesController::formatCompany`
 
-**Prompt** :
-```
-Dans app/Http/Controllers/MesDonneesController.php, dans la méthode qui charge les favoris
-(whereIn sur company ids), ajoute ->with(['opportunityScore', 'valuation']) à la requête
-Company pour éviter les requêtes N+1 lors de l'affichage.
-```
+**Fichier :** `app/Http/Controllers/MesDonneesController.php:196-199`
 
----
-
-### T-H03 — Rate limiting manquant sur /api/companies/{company}/enrichment
-**Fichier** : `routes/company.php` (ou `routes/web.php`)
-**Problème** : La route GET `/api/companies/{company}/enrichment` n'a aucun rate limiting. Un bot peut scraper toutes les données d'enrichissement sans restriction.
-
-**Prompt** :
-```
-Trouve la route GET /api/companies/{company}/enrichment dans les fichiers routes/.
-Ajoute le middleware throttle:30,1 sur cette route (30 requêtes par minute par IP).
-Vérifie que les autres routes /api/companies/* ont bien le throttle existant.
+**Code actuel :**
+```php
+$hasFinancials = $company->financial_data_count > 0
+    ?? $company->financialData()->exists();
+$hasOfficers   = $company->officers_count > 0
+    ?? $company->officers()->exists();
 ```
 
----
+**Problème :** L'opérateur `??` vérifie la nullité, pas la fausseté. `$company->financial_data_count > 0` retourne `true` ou `false` (jamais `null`). Le fallback `.exists()` n'est **jamais exécuté**. Quand `formatCompany` est appelé sans `withCount` dans la requête (lignes 86, 112, 165), `financial_data_count` est `null`, donc `null > 0 = false`, et le fallback est ignoré → `hasFinancials` vaut toujours `false` dans ces cas.
 
-### T-H04 — CSRF token dupliqué dans Opportunites.tsx (n'utilise pas le hook)
-**Fichier** : `resources/js/pages/Opportunites.tsx` ~L83-85 et L110-112
-**Problème** : Le token CSRF est récupéré en inline via `document.querySelector('meta[name="csrf-token"]')` à deux endroits au lieu d'utiliser le hook `useCsrfToken` créé pour cet usage.
-
-**Prompt** :
+**Prompt de résolution :**
 ```
-Dans resources/js/pages/Opportunites.tsx, remplace les deux occurrences d'accès inline au
-CSRF token (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'))
-par l'import et l'utilisation du hook useCsrfToken depuis @/hooks/useCsrfToken.
-Vérifie que le hook est utilisé de la même façon que dans Dashboard.tsx ou EntrepriseDetails.tsx.
+Dans app/Http/Controllers/MesDonneesController.php, méthode formatCompany() lignes 196-199,
+corrige le bug de l'opérateur ?? :
+- $company->financial_data_count > 0 retourne bool, pas null, donc ?? ne déclenche jamais le fallback
+- La correction est d'utiliser l'opérateur ternaire ou vérifier la nullité explicitement :
+  $hasFinancials = isset($company->financial_data_count)
+      ? $company->financial_data_count > 0
+      : $company->financialData()->exists();
+  $hasOfficers = isset($company->officers_count)
+      ? $company->officers_count > 0
+      : $company->officers()->exists();
 ```
 
 ---
 
-### T-H05 — Cookie visiteur incohérent : 365j dans MesDonneesController vs 90j partout ailleurs
-**Fichier** : `app/Http/Controllers/MesDonneesController.php` ~L235
-**Problème** : `cookie()->queue($cookieName, $visitorId, 60 * 24 * 365)` — 365 jours au lieu de 90 jours comme défini dans `OpportunitiesController` lors du T-08.
+### T-P0-03 · Double requête SQL redondante dans `MesDonneesController::index`
 
-**Prompt** :
-```
-Dans app/Http/Controllers/MesDonneesController.php, trouve toutes les occurrences de
-cookie()->queue() pour le cookie 'ma_visitor_id' et change la durée à 60 * 24 * 90 (90 jours)
-pour être cohérent avec OpportunitiesController.php.
-```
+**Fichier :** `app/Http/Controllers/MesDonneesController.php:36-42`
 
----
-
-## MOYENNE PRIORITÉ
-
-### T-M01 — Paramètre search non trimmé avant LIKE query
-**Fichier** : `app/Http/Controllers/OpportunitiesController.php` ~L410
-**Problème** : `$request->search` est utilisé directement dans `LIKE "%{$search}%"` sans `trim()`. Des espaces aux extrémités ("  SIREN  ") empêchent les matchs corrects.
-
-**Prompt** :
-```
-Dans app/Http/Controllers/OpportunitiesController.php, dans la méthode applyFilters()
-(ou là où le paramètre search est utilisé dans une clause LIKE), ajoute trim() :
-$search = trim((string) $request->search);
-Vérifie qu'il n'y a pas d'autres paramètres texte non trimmés dans les filtres.
+**Code actuel :**
+```php
+$favoriteIds = Favorite::where('session_id', $visitorId)->pluck('company_id');
+$favoritesMap = Favorite::where('session_id', $visitorId)
+    ->whereIn('company_id', $favoriteIds)  // redondant : déjà filtré par session_id
+    ->get()
+    ->keyBy('company_id');
 ```
 
----
+**Problème :** Deux requêtes SQL identiques (même `WHERE session_id = ?`), la deuxième avec un `whereIn` inutile car le `pluck` précédent récupère déjà TOUS les `company_id` de ce visiteur.
 
-### T-M02 — Taille des filtres array non bornée (risque DoS)
-**Fichier** : `app/Http/Requests/OpportunityFilterRequest.php` (ou `OpportunitiesController.php`)
-**Problème** : Les paramètres `sectors[]` et `departments[]` n'ont aucune limite de taille. Un attaquant peut envoyer un tableau de 10 000 valeurs et dégrader les performances.
-
-**Prompt** :
+**Prompt de résolution :**
 ```
-Dans app/Http/Requests/OpportunityFilterRequest.php (ou là où les règles de validation des
-filtres sont définies), ajoute les règles suivantes :
-'sectors' => 'nullable|array|max:50',
-'departments' => 'nullable|array|max:50',
-'sectors.*' => 'string|max:10',
-'departments.*' => 'string|max:5',
-Si le fichier Request n'existe pas, crée-le et utilise-le dans OpportunitiesController.
+Dans app/Http/Controllers/MesDonneesController.php méthode index(), remplace les lignes 36-42
+par une seule requête :
+  $favoritesMap = Favorite::where('session_id', $visitorId)
+      ->get()
+      ->keyBy('company_id');
+  $favoriteIds = $favoritesMap->keys();
+
+Supprime les deux requêtes actuelles et remplace-les par celles-ci.
 ```
 
 ---
 
-### T-M03 — catch(\Exception) au lieu de catch(\Throwable) dans les services
-**Fichiers** : `app/Services/AnnuaireEntreprisesService.php`, `app/Services/ProcedureTimelineService.php`, `app/Services/Company/CompanyQualifier.php`, `app/Services/PappersService.php` et ~15 autres
-**Problème** : `catch (\Exception $e)` ne capture pas les `TypeError`, `ParseError`, `Error` etc. Ces erreurs crashent silencieusement les commandes batch (comme le bug InseeDto qu'on vient de corriger).
+### T-P0-04 · Anti-pattern `useEffect` copie d'état dans `Opportunites.tsx`
 
-**Prompt** :
+**Fichier :** `resources/js/pages/Opportunites.tsx:78-81`
+
+**Code actuel :**
+```typescript
+const [companies, setCompanies] = useState<Company[]>([]);
+useEffect(() => {
+    setCompanies(pagedData);
+}, [pagedData]);
 ```
-Dans tous les fichiers de app/Services/ et app/Console/Commands/, remplace les catch(\Exception $e)
-par catch(\Throwable $e) dans les blocs try/catch qui entourent des traitements par lot
-(enrichissement, scoring, sync). Ne pas changer les catch qui attrapent des exceptions métier
-spécifiques (ex: catch(InpiAuthException $e)). Utilise grep pour trouver toutes les occurrences :
-grep -rn "catch (\\\\Exception" app/Services/ app/Console/Commands/
+
+**Problème :** `pagedData` est déjà un state réactif retourné par `usePaginatedFetch`. Le copier dans un second state provoque un double render inutile à chaque changement. Les mutations locales (toggle favori, save note) modifient `companies` mais pas `pagedData`, créant une désynchronisation à la prochaine pagination.
+
+**Prompt de résolution :**
 ```
-
----
-
-### T-M04 — Types any dans EntrepriseDetails.tsx
-**Fichier** : `resources/js/pages/EntrepriseDetails.tsx` ~L68-69
-**Problème** : `documents: any[]` et `valuation: any` ne sont pas typés. Ça empêche la détection d'erreurs TypeScript et autocomplétion IDE.
-
-**Prompt** :
-```
-Dans resources/js/pages/EntrepriseDetails.tsx, remplace les types any[] et any pour
-documents et valuation par des interfaces TypeScript précises.
-Crée les interfaces CompanyDocument et CompanyValuation en te basant sur les colonnes
-réelles des tables company_documents et company_valuations (lis les migrations ou models).
-Place ces interfaces dans resources/js/types/index.ts si ce fichier existe, sinon en haut du fichier.
+Dans resources/js/pages/Opportunites.tsx :
+1. Supprime le useState<Company[]> 'companies' et le useEffect qui le synchronise (lignes 78-81).
+2. Pour les mutations optimistes (toggleFavorite, saveNote), utilise un state séparé :
+   const [favoriteOverrides, setFavoriteOverrides] = useState<Map<number, { is_favorite: boolean; favorite_note: string | null }>>(new Map());
+3. Dans le rendu, merge pagedData avec favoriteOverrides :
+   const companies = pagedData.map(c => ({ ...c, ...favoriteOverrides.get(c.id) }));
+4. Dans toggleFavorite et saveNote (success), mettre à jour favoriteOverrides au lieu de companies.
+5. Réinitialiser favoriteOverrides quand la page change (useEffect sur pagination.currentPage).
 ```
 
 ---
 
-### T-M05 — computeStats() sans cache dans OpportunitiesController
-**Fichier** : `app/Http/Controllers/OpportunitiesController.php`
-**Problème** : La méthode `computeStats()` exécute plusieurs COUNT(*) sur la table companies à chaque chargement de la page Opportunités. Ces données ne changent pas souvent et devraient être cachées 30min comme le dashboard.
+## P1 — Sécurité & Critique
 
-**Prompt** :
+---
+
+### T-P1-01 · Page `/admin` accessible à tout utilisateur authentifié
+
+**Fichier :** `routes/web.php:54-55`
+
+**Problème :** Les routes `/admin` et `/api/admin/status` sont protégées uniquement par `middleware('auth')`. Tout utilisateur ayant un compte peut accéder aux informations système sensibles : état des clés API (présence/absence), logs d'erreur avec messages techniques, stats BDD, historique des scans, état des crons.
+
+**Prompt de résolution :**
 ```
-Dans app/Http/Controllers/OpportunitiesController.php, entoure le contenu de computeStats()
-(ou l'appel à cette méthode) avec Cache::remember('opportunities.stats', 1800, fn() => [...])
-pour un cache de 30 minutes. Utilise Cache::forget('opportunities.stats') après chaque
-scoring:calculate réussi si possible, sinon le TTL de 30min suffit.
+1. Créer un middleware app/Http/Middleware/EnsureIsAdmin.php qui vérifie
+   que l'utilisateur connecté a un email présent dans env('ADMIN_EMAILS')
+   (liste séparée par virgules). Si non, abort(403).
+2. Enregistrer ce middleware dans bootstrap/app.php sous l'alias 'admin'.
+3. Appliquer le middleware sur les routes admin dans routes/web.php :
+   Route::middleware(['auth', 'admin'])->group(function () {
+       Route::get('/admin', [AdminController::class, 'index'])->name('admin');
+       Route::get('/api/admin/status', [AdminController::class, 'status'])->name('api.admin.status');
+   });
+4. Ajouter ADMIN_EMAILS=ton@email.com dans .env et dans .env.example avec commentaire.
 ```
 
 ---
 
-### T-M06 — Incohérence format des réponses d'erreur API
-**Fichiers** : Plusieurs controllers
-**Problème** : Les réponses d'erreur JSON ne sont pas standardisées :
-- `{ error: '...' }` dans certains controllers
-- `{ success: false, message: '...' }` dans d'autres
-- `{ message: '...' }` dans d'autres encore
+### T-P1-02 · Pas de feedback utilisateur sur erreur `toggleFavorite` / `saveNote`
 
-**Prompt** :
+**Fichier :** `resources/js/pages/Opportunites.tsx:102-104`, `125-127`
+
+**Problème :** Les blocs `catch` ne font que `console.error`. Si l'API retourne 429, 500 ou une erreur réseau, l'utilisateur ne voit rien. Le bouton favori semble inactif, et les notes semblent sauvegardées alors qu'elles ne le sont pas.
+
+**Prompt de résolution :**
 ```
-Audite tous les return response()->json() dans app/Http/Controllers/ qui représentent des erreurs
-(status 4xx/5xx ou success:false). Standardise toutes les réponses d'erreur sur le format :
-{ "success": false, "message": "..." }
-Et toutes les réponses de succès sur :
-{ "success": true, "data": ... }
-ou juste les données directement (pour les endpoints qui retournent des collections).
-Utilise grep pour lister toutes les occurrences : grep -rn "response()->json" app/Http/Controllers/
-```
-
----
-
-### T-M07 — TODO non résolus dans CompanyEnrichmentController
-**Fichier** : `app/Http/Controllers/Company/CompanyEnrichmentController.php` ~L39-40
-**Problème** : `court_name => null` et `case_number => null` avec TODO depuis plusieurs mois. Ces champs existent dans les annonces BODACC (`tribunal`, `numeroJugement`) mais ne sont pas extraits.
-
-**Prompt** :
-```
-Dans app/Http/Controllers/Company/CompanyEnrichmentController.php, lis les lignes avec les
-TODO sur court_name et case_number. Puis lis le modèle BodaccAnnouncement pour voir les
-colonnes disponibles (tribunal, numero_jugement ou similaires). Extrais ces valeurs depuis
-les BodaccAnnouncements liées à l'entreprise au lieu de retourner null.
+Dans resources/js/pages/Opportunites.tsx :
+1. Ajouter : const [actionError, setActionError] = useState<string | null>(null)
+2. Dans le catch de toggleFavorite, appeler :
+   setActionError('Impossible de modifier le favori. Réessayez.');
+   setTimeout(() => setActionError(null), 4000);
+3. Dans le catch de saveNote, message adapté.
+4. Avant le tableau, afficher conditionnellement :
+   {actionError && <Alert variant="destructive">...</Alert>}
+5. Vérifier aussi response.ok avant JSON.parse pour capturer les erreurs HTTP (ex: 429 JSON invalide).
 ```
 
 ---
 
-## FAIBLE PRIORITÉ
+### T-P1-03 · Wildcards LIKE non échappés dans les recherches
 
-### T-F01 — Vérifier soft-delete sur DB::table('bodacc_scan') dans ModuleCessions
-**Fichiers** : `app/Http/Controllers/ModuleCessions/EntreprisesController.php`, `app/Services/InpiEnrichmentService.php`
-**Problème** : Des requêtes `DB::table('bodacc_scan')` sont utilisées sans vérifier si cette table a un champ `deleted_at`. Si soft-delete est activé, les données supprimées apparaîtraient.
+**Fichiers :**
+- `app/Http/Controllers/OpportunitiesController.php:413-417` (méthode `applyFilters`)
+- `app/Http/Controllers/ModuleCessions/EntreprisesController.php:253-256`, `303-306` (méthode `buildQueries`)
 
-**Prompt** :
+**Problème :** Les caractères `%` et `_` dans `$search` sont interprétés comme wildcards MySQL. Un utilisateur entrant `%` comme terme ferait correspondre toutes les lignes. Le `search` est trimé et limité à 100 chars mais les wildcards ne sont pas échappés.
+
+**Prompt de résolution :**
 ```
-Vérifie si la table bodacc_scan a une colonne deleted_at (lis la migration correspondante
-dans database/migrations/). Si oui, ajoute ->whereNull('deleted_at') sur toutes les
-requêtes DB::table('bodacc_scan') dans :
-- app/Http/Controllers/ModuleCessions/EntreprisesController.php
-- app/Services/InpiEnrichmentService.php
-- Partout où DB::table('bodacc_scan') est utilisé (grep -rn pour trouver toutes occurrences)
-```
+Dans app/Http/Controllers/OpportunitiesController.php, méthode applyFilters(), après la ligne 411
+(trim du search), ajouter l'échappement :
+  $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
 
----
+Dans app/Http/Controllers/ModuleCessions/EntreprisesController.php, méthode buildQueries(),
+ligne 177, après le trim de $search, même échappement.
 
-### T-F02 — Supprimer la méthode schedule() vide dans Kernel.php
-**Fichier** : `app/Console/Kernel.php`
-**Problème** : La classe `Kernel` hérite de `ConsoleKernel` qui a sa propre méthode `schedule()`. Le commentaire actuel est suffisant mais le fichier pourrait être encore simplifié si Laravel 12 n'utilise plus Kernel du tout.
-
-**Prompt** :
-```
-Vérifie si app/Console/Kernel.php est encore nécessaire en Laravel 12 (lis bootstrap/app.php
-pour voir comment les commandes sont chargées). Si la méthode commands() avec $this->load()
-est l'unique raison de garder ce fichier, documente-le clairement. Sinon, si les commandes
-sont auto-découvertes en Laravel 12, supprime le fichier et vérifie que php artisan list
-affiche toujours toutes les commandes.
+Important : échapper '\' en premier pour ne pas doubler les échappements suivants.
 ```
 
 ---
 
-### T-F03 — Taille enrichment_logs — purge des anciens logs
-**Table** : `enrichment_logs` (311 247 lignes actuellement)
-**Problème** : La table grossit sans limite. Les logs anciens (> 30 jours) par company/source ne servent plus à rien puisque seul le dernier log par entreprise est utilisé pour décider de re-enrichir ou non.
+### T-P1-04 · Cookie `ma_visitor_id` sans flags `Secure` et `httpOnly` explicites
 
-**Prompt** :
+**Fichiers :** `app/Http/Controllers/OpportunitiesController.php:267`, `app/Http/Controllers/MesDonneesController.php:238`
+
+**Problème :** Le cookie est créé sans spécifier les flags de sécurité. En production sans HTTPS configuré, ce cookie peut être transmis en clair.
+
+**Prompt de résolution :**
 ```
-Crée une commande Artisan logs:purge qui supprime les anciens enrichment_logs en gardant
-uniquement le dernier log par (company_id, source_type). La commande doit :
-1. Accepter --days=30 (ne purger que les logs plus vieux que N jours)
-2. Afficher combien de lignes seront supprimées avant (dry-run par défaut)
-3. Utiliser --execute pour confirmer la suppression
-4. Planifie cette commande dans bootstrap/app.php (ex: hebdomadaire le dimanche à 04:30)
-La requête SQL de base :
-DELETE el FROM enrichment_logs el
-INNER JOIN (SELECT source_type, company_id, MAX(id) as max_id FROM enrichment_logs GROUP BY source_type, company_id) latest
-ON el.source_type = latest.source_type AND el.company_id = latest.company_id AND el.id < latest.max_id
-WHERE el.created_at < DATE_SUB(NOW(), INTERVAL 30 DAY)
-```
+Dans les deux méthodes getVisitorId() (OpportunitiesController.php:267 et MesDonneesController.php:238),
+remplacer cookie()->queue($cookieName, $visitorId, 60 * 24 * 90) par :
+  cookie()->queue(
+      $cookieName, $visitorId, 60 * 24 * 90,
+      '/', null,
+      config('session.secure', false),
+      true,    // httpOnly
+      false,
+      'lax'    // sameSite
+  );
 
----
-
-### T-F04 — Ajouter index sur enrichment_logs(company_id, source_type)
-**Table** : `enrichment_logs`
-**Problème** : Les requêtes `WHERE company_id = X AND source_type = 'boamp'` dans `EnrichFromBoampCommand` font un full scan si pas d'index composite.
-
-**Prompt** :
-```
-Crée une migration qui ajoute un index composite sur enrichment_logs(company_id, source_type)
-si cet index n'existe pas déjà. Vérifie d'abord avec :
-SHOW INDEX FROM enrichment_logs WHERE Key_name LIKE '%company%';
-Si absent, crée la migration :
-Schema::table('enrichment_logs', function(Blueprint $table) {
-    $table->index(['company_id', 'source_type'], 'idx_enrichment_company_source');
-});
+Vérifier config/session.php : 'http_only' => true, 'same_site' => 'lax'.
 ```
 
 ---
 
----
-
-## MODULE NAF — Centralisation (v1.6.0)
-
-### [x] T-NAF01 — config/naf.php + NafService (source de vérité unique)
-**Réalisé :** `config/naf.php` (88 divisions, familles, couleurs, scores), `app/Services/NafService.php` (singleton, génère CASE WHEN depuis config), `AppServiceProvider` mis à jour.
-
-### [x] T-NAF02 — Migrer SectorCriterion + OpportunityScorer
-**Réalisé :** `SectorCriterion` injecte `NafService`, suppression de `SECTOR_SCORES` et `getSectorName()` hardcodés. `OpportunityScorer` résout `SectorCriterion` via le container Laravel.
-
-### [x] T-NAF03 — Migrer AnalyseSectorielleController (supprimer CASE WHEN SQL)
-**Réalisé :** Les deux constantes `FAMILLE_SQL` / `COMPANY_FAMILLE_SQL` et `FAMILLE_TO_NAF_FILTER` supprimées. Remplacées par `NafService::buildFamilleSQL()` et `familleToNafFilter()`.
-
-### [x] T-NAF04 — Enrichir topSectors avec labels dans AnalyticsController
-**Réalisé :** Champ `label` ajouté dans `topSectors` via `config('naf.divisions')`.
-
-### [x] T-NAF05 — nafUtils.ts (miroir frontend) + patch SectorChart + SecteurBarChart
-**Réalisé :** `resources/js/utils/nafUtils.ts` (88 divisions, familles, couleurs, fonctions utilitaires). `SectorChart` utilise le `label` backend + fallback `nafShortLabel`. `SecteurBarChart` importe depuis `nafUtils` au lieu d'avoir ses couleurs hardcodées.
-
-### [ ] T-NAF06 — Label NAF dans la fiche entreprise (CompanyInfoCard)
-**Fichier :** `resources/js/components/entreprise-details/CompanyInfoCard.tsx`
-**Problème :** `ape_label` absent si enrichissement non lancé → affiche le code brut "47.11Z".
-**Prompt :**
-```
-Dans CompanyInfoCard.tsx, importe nafLabel depuis @/utils/nafUtils.
-Pour l'affichage du secteur, utilise : nafLabel(company.naf_code, company.ape_label)
-au lieu d'afficher company.ape_label ou company.naf_code directement.
-```
-
-### [ ] T-NAF07 — Label NAF dans CompanyTable (liste Entreprises)
-**Fichier :** `resources/js/components/entreprises/CompanyTable.tsx`
-**Problème :** Colonne "Secteur" affiche `naf_code` ou `ape_label` tronqué sans fallback.
-**Prompt :**
-```
-Dans CompanyTable.tsx, importe nafLabel depuis @/utils/nafUtils.
-Remplace l'affichage du secteur par : nafLabel(company.naf_code, company.ape_label)
-```
-
-### [ ] T-NAF08 — getDistinctSectors() utilise ape_label d'une entreprise au hasard
-**Fichier :** `app/Repository/CompanyRepository.php` méthode `getDistinctSectors()`
-**Problème :** Le label varie selon l'entreprise sélectionnée par GROUP BY (non déterministe).
-**Prompt :**
-```
-Dans CompanyRepository::getDistinctSectors(), remplace le label par config('naf.divisions')[$div]
-pour un label stable issu du référentiel NAF plutôt que de l'ape_label d'une entreprise aléatoire.
-```
-
-### [ ] T-NAF09 — Supprimer config/naf_familles.php
-**Action :** Vérifier qu'aucun appel `config('naf_familles.*')` ne subsiste, puis supprimer le fichier.
-```bash
-grep -r "naf_familles" app/ resources/ config/ --include="*.php" --include="*.ts" --include="*.tsx"
-```
-
-### [ ] T-NAF10 — Tests unitaires NafService
-**Fichier à créer :** `tests/Unit/Services/NafServiceTest.php`
-**Couvrir :** `normalize`, `divisionCode`, `famille`, `scoreValue`, `buildFamilleSQL` (comparaison avec l'ancien CASE WHEN).
+## P2 — Duplication & Code Quality
 
 ---
 
-## RÉSUMÉ
+### T-P2-01 · Méthodes `getVisitorId` et `sanitizeCsvField` dupliquées
 
-| Ticket | Catégorie | Sévérité | Statut |
-|--------|-----------|----------|--------|
-| T-C01 | Sécurité — CSV Injection | Critique | [x] |
-| T-H01 | Performance — N+1 AnalyticsController | Haute | [x] |
-| T-H02 | Performance — N+1 MesDonneesController | Haute | [x] |
-| T-H03 | Sécurité — Rate limiting enrichment | Haute | [x] |
-| T-H04 | Code — CSRF hook non utilisé | Haute | [x] |
-| T-H05 | Bug — Cookie 365j au lieu de 90j | Haute | [x] |
-| T-M01 | Bug — Search non trimmé | Moyenne | [x] |
-| T-M02 | Sécurité — Filtres array non bornés | Moyenne | [x] |
-| T-M03 | Robustesse — catch Exception → Throwable | Moyenne | [x] |
-| T-M04 | TypeScript — Types any | Moyenne | [x] |
-| T-M05 | Performance — Stats sans cache | Moyenne | [x] |
-| T-M06 | API — Réponses erreur incohérentes | Moyenne | [x] |
-| T-M07 | Dette — TODO court_name/case_number | Moyenne | [x] |
-| T-F01 | Bug — Soft-delete bodacc_scan | Faible | [x] |
-| T-F02 | Nettoyage — Kernel.php | Faible | [x] |
-| T-F03 | Maintenance — Purge enrichment_logs | Faible | [x] |
-| T-F04 | Performance — Index enrichment_logs | Faible | [x] |
-| T-NAF01 | NAF — config/naf.php + NafService | Refactor | [x] |
-| T-NAF02 | NAF — SectorCriterion + OpportunityScorer | Refactor | [x] |
-| T-NAF03 | NAF — AnalyseSectorielleController | Refactor | [x] |
-| T-NAF04 | NAF — Labels topSectors AnalyticsController | Refactor | [x] |
-| T-NAF05 | NAF — nafUtils.ts + SectorChart + SecteurBarChart | Refactor | [x] |
-| T-NAF06 | NAF — Label dans CompanyInfoCard | Faible | [x] |
-| T-NAF07 | NAF — Label dans CompanyTable | Faible | [x] |
-| T-NAF08 | NAF — getDistinctSectors() label stable | Faible | [x] |
-| T-NAF09 | NAF — Supprimer naf_familles.php | Faible | [x] |
-| T-NAF10 | NAF — Tests unitaires NafService | Faible | [x] |
+**Fichiers :**
+- `getVisitorId` : `OpportunitiesController.php:258-269` et `MesDonneesController.php:231-240` (code identique)
+- `sanitizeCsvField` : `OpportunitiesController.php:246-252` et `ModuleCessions/EntreprisesController.php:158-164` (code identique)
+
+**Prompt de résolution :**
+```
+1. Créer app/Http/Controllers/Concerns/HandlesVisitorCookie.php (trait PHP) avec
+   la méthode getVisitorId(Request $request): string extraite de MesDonneesController
+   (version avec Request en paramètre, plus testable que la version qui utilise request()).
+   Mettre à jour OpportunitiesController::getVisitorId() pour accepter Request en param
+   ou utiliser request() en interne selon ce qui est le plus cohérent.
+
+2. Créer app/Http/Controllers/Concerns/SanitizesCsvOutput.php (trait PHP) avec
+   sanitizeCsvField(string $value): string.
+
+3. Dans OpportunitiesController, MesDonneesController et ModuleCessions/EntreprisesController,
+   ajouter `use HandlesVisitorCookie;` et `use SanitizesCsvOutput;` et supprimer
+   les méthodes dupliquées.
+```
+
+---
+
+### T-P2-02 · `buildQueries` trop longue dans `EntreprisesController` (148 lignes)
+
+**Fichier :** `app/Http/Controllers/ModuleCessions/EntreprisesController.php:170-317`
+
+**Problème :** La méthode `buildQueries` (148 lignes) et `enrichWithOpportunity` contiennent toute la logique de requête SQL dans le controller, violant le pattern Controller → Repository.
+
+**Prompt de résolution :**
+```
+1. Créer app/Repository/CessionsRepository.php.
+2. Y déplacer buildQueries() (renommée buildFilteredQuery(Request $request): array)
+   et enrichWithOpportunity() (renommée attachOpportunityData(Collection $rows): Collection).
+3. Injecter CessionsRepository dans EntreprisesController via le constructeur.
+4. Dans index() et export(), appeler :
+   [$bodaccQuery, $rcsQuery] = $this->repository->buildFilteredQuery($request);
+   puis $this->repository->attachOpportunityData($rows) pour l'enrichissement.
+5. Le controller ne doit plus contenir de DB::table() ni de logique de construction SQL.
+```
+
+---
+
+### T-P2-03 · `AdminController` : méthodes privées de 100+ lignes à extraire dans un service
+
+**Fichier :** `app/Http/Controllers/AdminController.php`
+
+**Problème :** 5 méthodes privées très longues (`buildServices`, `buildServiceCoverage`, `buildCoverage`, `buildDbStats`, `buildSystem`, `buildCrons`) avec des appels DB directs dans un controller.
+
+**Prompt de résolution :**
+```
+1. Créer app/Services/AdminStatusService.php.
+2. Déplacer toutes les méthodes privées de AdminController dans ce service :
+   buildServices(), buildServiceCoverage(), buildCoverage(), buildDbStats(),
+   buildSystem(), buildCrons().
+3. La méthode publique principale sera getStatus(): array qui assemble et retourne
+   le tableau actuellement construit dans AdminController::status().
+4. AdminController::status() devient :
+   public function status(AdminStatusService $service): JsonResponse {
+       return response()->json($service->getStatus());
+   }
+```
+
+---
+
+### T-P2-04 · TypeScript strict mode à activer
+
+**Fichier :** `tsconfig.json`
+
+**Problème :** Sans `"strict": true`, TypeScript ne vérifie pas les nullables implicites ni les `any` implicites. De nouveaux bugs de type peuvent passer silencieusement.
+
+**Prompt de résolution :**
+```
+1. Lire tsconfig.json.
+2. Dans compilerOptions, ajouter ou s'assurer que ces options sont présentes :
+   "strict": true,
+   "noImplicitAny": true,
+   "strictNullChecks": true
+3. Lancer `npx tsc --noEmit` pour lister toutes les erreurs.
+4. Corriger les erreurs dans cet ordre de priorité :
+   a. resources/js/types/index.ts (source de vérité des types)
+   b. resources/js/hooks/*.ts
+   c. resources/js/pages/*.tsx (pages principales en priorité)
+5. Ne pas utiliser `as any` pour contourner — corriger le typage réel.
+```
+
+---
+
+### T-P2-05 · Clés de cache non centralisées — risque de désynchronisation
+
+**Fichiers :** Controllers + `CalculateOpportunityScoresCommand.php`, `CalculateValuationsCommand.php`
+
+**Problème :** Les clés de cache sont des chaînes hardcodées dispersées dans plusieurs fichiers, ce qui a causé le bug T-P0-01 (clé renommée mais invalidation non mise à jour).
+
+**Prompt de résolution :**
+```
+1. Créer app/Support/CacheKeys.php :
+   final class CacheKeys {
+       const DASHBOARD_STATS              = 'dashboard.stats';
+       const DASHBOARD_TOP_OPPORTUNITIES  = 'dashboard.top_opportunities_v2';
+       const ANALYTICS_INDEX              = 'analytics.index';
+       const ANALYTICS_TOP_OPPORTUNITIES  = 'analytics.top_opportunities_v2';
+       const OPPORTUNITIES_STATS          = 'opportunities.stats';
+
+       const ALL_SCORE_DEPENDENT = [
+           self::DASHBOARD_STATS,
+           self::DASHBOARD_TOP_OPPORTUNITIES,
+           self::ANALYTICS_INDEX,
+           self::ANALYTICS_TOP_OPPORTUNITIES,
+           self::OPPORTUNITIES_STATS,
+       ];
+   }
+
+2. Remplacer toutes les chaînes de cache dans les controllers et commands
+   par les constantes CacheKeys::*.
+
+3. Dans les commands Artisan, utiliser :
+   foreach (CacheKeys::ALL_SCORE_DEPENDENT as $key) {
+       Cache::forget($key);
+   }
+```
+
+---
+
+### T-P2-06 · Constantes magiques à extraire (TTL cache, durée cookie)
+
+**Fichiers :**
+- `OpportunitiesController.php:267` : `60 * 24 * 90` (cookie 90 jours)
+- `MesDonneesController.php:238` : `60 * 24 * 90` (même valeur dupliquée)
+- `DashboardController.php:22` : `1800` (30 min)
+- `AnalyticsController.php:29` : `3600` (1 h)
+
+**Prompt de résolution :**
+```
+Après avoir créé CacheKeys.php dans T-P2-05, y ajouter aussi les TTL :
+  const TTL_SHORT  = 1800;   // 30 min
+  const TTL_MEDIUM = 3600;   // 1h
+  const VISITOR_COOKIE_TTL_MINUTES = 60 * 24 * 90;  // 90 jours
+
+Remplacer les valeurs hardcodées dans DashboardController, AnalyticsController,
+OpportunitiesController, MesDonneesController par ces constantes.
+```
+
+---
+
+## P3 — Architecture & Refactoring
+
+---
+
+### T-P3-01 · `CompanyQualifier` n'ordonne pas les annonces chronologiquement
+
+**Fichier :** `app/Services/Company/CompanyQualifier.php`
+
+**Problème :** Mentionné dans CLAUDE.md section 8 : le qualificateur ne garantit pas l'ordre chronologique. Une liquidation ancienne peut écraser un redressement plus récent si les annonces ne sont pas triées par date avant d'appliquer la priorité Liquidation > Redressement > Sauvegarde.
+
+**Prompt de résolution :**
+```
+Dans app/Services/Company/CompanyQualifier.php :
+1. Localiser la méthode qui détermine le health_status à partir des annonces BODACC.
+2. Avant d'appliquer la logique de priorité, trier les annonces par date décroissante
+   (la plus récente en premier) :
+   $announcements = $announcements->sortByDesc('date_parution');
+3. Appliquer ensuite la priorité uniquement sur l'annonce la plus récente :
+   le premier match dans la liste triée gagne (état le plus récent = état actuel).
+4. Tester le cas : Entreprise avec liquidation (2022) puis redressement (2024)
+   → doit avoir health_status = 'judicial_recovery'.
+   Via tinker : Company::find($id)->bodaccAnnouncements()->orderByDesc('date_parution')->get()
+```
+
+---
+
+### T-P3-02 · Soft delete cascade manquant sur les relations de `Company`
+
+**Fichier :** `app/Models/Company.php`
+
+**Problème :** Quand une `Company` est soft-deleted, ses relations (`DifficultyReason`, `ProcedureTimeline`, etc.) restent orphelines dans la BDD. Les requêtes DB directes sans jointure sur companies peuvent retourner des données sans parent actif.
+
+**Prompt de résolution :**
+```
+Dans app/Models/Company.php, ajouter un boot() ou booted() pour cascader :
+
+protected static function booted(): void {
+    static::deleting(function (Company $company) {
+        // Relations à cascader (soft delete si le modèle a SoftDeletes, delete sinon)
+        $company->difficultyReasons()->delete();
+        $company->procedureTimeline()->delete();
+        // NE PAS cascader : financialData, officers, bodaccAnnouncements (garder pour audit)
+    });
+    static::restoring(function (Company $company) {
+        $company->difficultyReasons()->withTrashed()->restore();
+        $company->procedureTimeline()->withTrashed()->restore();
+    });
+}
+
+Vérifier que DifficultyReason et ProcedureTimeline ont le trait SoftDeletes et une
+colonne deleted_at (créer la migration si absente).
+```
+
+---
+
+### T-P3-03 · `TODO` non résolus dans `CompanyEnrichmentController`
+
+**Fichier :** `app/Http/Controllers/Company/CompanyEnrichmentController.php`
+
+**Problème :** Des TODO sur `court_name` et `case_number` qui retournent `null` alors que ces données pourraient être extraites des annonces BODACC locales.
+
+**Prompt de résolution :**
+```
+1. Ouvrir app/Http/Controllers/Company/CompanyEnrichmentController.php.
+2. Localiser les TODO sur court_name et case_number.
+3. Vérifier dans la table bodacc_announcements (colonnes ou JSON content) si ces données
+   sont disponibles :
+   - court_name : chercher dans bodacc_raw ou content les champs 'tribunal', 'juridiction'
+   - case_number : chercher 'numero_rg', 'numero_affaire', 'numeroidentification'
+4. Si disponibles : extraire via JSON_UNQUOTE(JSON_EXTRACT(...)) ou en PHP avec json_decode.
+5. Si non disponibles : remplacer le TODO par un commentaire // Non disponible dans BODACC,
+   source Pappers/Infogreffe requise et documenter dans CLAUDE.md.
+```
+
+---
+
+### T-P3-04 · Enrichissement batch bloquant (`usleep` en boucle synchrone)
+
+**Fichier :** `app/Services/PappersService.php` (et services similaires)
+
+**Problème :** Les commandes batch comme `opportunities:enrich` utilisent `usleep()` en boucle synchrone. 500 entreprises × 500ms = ~4 minutes de processus bloqué. Si le process est tué, aucune reprise possible.
+
+**Prompt de résolution :**
+```
+Court terme (sans refonte Queue) :
+1. Dans app/Console/Commands/EnrichTopOpportunities.php :
+   a. Vérifier que DB::reconnect() est appelé entre chaque chunk de 200
+   b. Ajouter un mécanisme de reprise : avant chaque entreprise traitée, écrire son SIREN
+      dans storage/app/enrich_progress.txt ; au démarrage, lire ce fichier pour skip
+      les SIRENs déjà traités (option --resume)
+   c. Ajouter --resume flag à la signature de la commande
+
+Long terme (option recommandée) :
+1. Créer app/Jobs/EnrichCompanyPappersJob.php qui traite une seule entreprise
+2. Utiliser le Queue worker avec rate limiting natif Laravel (RateLimited middleware)
+3. Dans EnrichTopOpportunities command, dispatchier les jobs au lieu de boucler en synchrone
+```
+
+---
+
+### T-P3-05 · Réponses d'erreur API inconsistantes entre controllers
+
+**Problème :** Mix de formats `['error' => '...']` et `['success' => false, 'message' => '...']` selon les controllers. Le frontend doit gérer les deux formats.
+
+**Prompt de résolution :**
+```
+1. Créer app/Http/Controllers/Concerns/ApiResponds.php (trait) :
+   trait ApiResponds {
+       protected function apiSuccess(array $data = [], string $message = ''): JsonResponse {
+           return response()->json(['success' => true, 'message' => $message] + $data);
+       }
+       protected function apiError(string $message, int $status = 400, ?string $code = null): JsonResponse {
+           return response()->json(['success' => false, 'message' => $message, 'code' => $code], $status);
+       }
+   }
+
+2. Appliquer ce trait dans MesDonneesController et OpportunitiesController en premier.
+3. Remplacer les réponses existantes pour qu'elles utilisent apiSuccess() / apiError().
+4. Mettre à jour types/index.ts avec l'interface ApiResponse<T> standardisée.
+```
+
+---
+
+## Notes Transversales
+
+Ces points ne méritent pas de ticket isolé mais sont à garder en tête :
+
+| Point | Détail | Action |
+|-------|--------|--------|
+| `.gitignore` | Vérifier que `.env` est listé et non versionné — les credentials INSEE/PAPPERS/INPI/DILA sont sensibles | `git check-ignore -v .env` |
+| `tsconfig.json` | Activer `strict: true` (voir T-P2-04) | Prioritaire avant toute nouvelle feature TS |
+| Tests | Aucun test automatisé — PHPUnit pour `ValuationCalculator` et `OpportunityScorer` en priorité | Créer `tests/Unit/ValuationCalculatorTest.php` |
+| `config/naf.php` ↔ `nafUtils.ts` | Synchronisation manuelle — risque de divergence à chaque ajout de famille NAF | Envisager génération automatique via commande Artisan |
+| Route `inpi.php` commentée | `web.php:64` : `// require __DIR__ . '/inpi.php';` — intentionnel ? | Clarifier et documenter ou supprimer |
+| `level` filter dans `OpportunityFilterRequest` | `'level' => 'sometimes|array'` sans `max:10` — ajouter une borne max pour cohérence avec `sectors` et `departments` | Petite correction dans `OpportunityFilterRequest.php` |
