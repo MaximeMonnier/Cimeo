@@ -327,7 +327,7 @@ function TabSuivies({
                 }
                 onEnrich(siren, type);
             } else {
-                setFeedbacks((f) => ({ ...f, [siren]: { ok: false, msg: data.error ?? 'Erreur.' } }));
+                setFeedbacks((f) => ({ ...f, [siren]: { ok: false, msg: data.message ?? data.error ?? 'Erreur.' } }));
             }
         } catch {
             setFeedbacks((f) => ({ ...f, [siren]: { ok: false, msg: 'Erreur réseau.' } }));

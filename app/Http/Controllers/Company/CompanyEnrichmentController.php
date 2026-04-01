@@ -38,16 +38,19 @@ class CompanyEnrichmentController extends Controller
                 'detected_date' => $reason->detected_date,
             ]);
 
+        $courtName  = $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null;
+        $caseNumber = $bodaccText ? $this->timelineService->extractCaseNumber($bodaccText) : null;
+
         $procedureTimeline = $company->procedureTimeline()
             ->orderBy('event_date', 'desc')
             ->get()
             ->map(fn($event) => [
-                'id' => $event->id,
-                'event_type' => $event->event_type,
-                'event_date' => $event->event_date,
+                'id'          => $event->id,
+                'event_type'  => $event->event_type,
+                'event_date'  => $event->event_date,
                 'description' => $event->details, // mappé depuis 'details'
-                'court_name'  => $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null,
-                'case_number' => $bodaccText ? $this->timelineService->extractCaseNumber($bodaccText) : null,
+                'court_name'  => $courtName,
+                'case_number' => $caseNumber,
             ]);
 
         $financialData = $company->financialData()

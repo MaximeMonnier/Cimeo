@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Vérifie que l'index n'existe pas déjà avant de le créer
+        // Ajoute un index pour optimiser les requêtes sur company_id et source_type
         Schema::table('enrichment_logs', function (Blueprint $table) {
             $table->index(['company_id', 'source_type'], 'idx_enrichment_company_source');
         });

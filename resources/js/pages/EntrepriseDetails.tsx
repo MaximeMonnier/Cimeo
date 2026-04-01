@@ -67,7 +67,7 @@ interface CompanyDocument {
     description: string | null;
     document_date: string | null;
     url: string | null;
-    file_path: string | null;
+    file_path?: string | null;
     source: string | null;
 }
 
@@ -146,7 +146,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 setEnrichFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' });
                 loadEnrichment();
             } else {
-                setEnrichFeedback({ ok: false, msg: data.error ?? 'Erreur lors de l\'enrichissement.' });
+                setEnrichFeedback({ ok: false, msg: data.message ?? data.error ?? 'Erreur lors de l\'enrichissement.' });
             }
         } catch {
             setEnrichFeedback({ ok: false, msg: 'Erreur réseau.' });

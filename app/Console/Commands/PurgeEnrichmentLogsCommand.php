@@ -18,6 +18,11 @@ class PurgeEnrichmentLogsCommand extends Command
         $days    = (int) $this->option('days');
         $execute = $this->option('execute');
 
+        if ($days <= 0) {
+            $this->error('L\'option --days doit être un entier strictement positif.');
+            return Command::FAILURE;
+        }
+
         // Compte les lignes qui seraient supprimées
         $count = DB::select("
             SELECT COUNT(*) as cnt
@@ -30,8 +35,8 @@ class PurgeEnrichmentLogsCommand extends Command
                 ON el.source_type = latest.source_type
                AND el.company_id  = latest.company_id
                AND el.id < latest.max_id
-            WHERE el.created_at < DATE_SUB(NOW(), INTERVAL {$days} DAY)
-        ");
+            WHERE el.created_at < DATE_SUB(NOW(), INTERVAL ? DAY)
+        ", [$days]);
 
         $toDelete = (int) ($count[0]->cnt ?? 0);
 
@@ -57,8 +62,8 @@ class PurgeEnrichmentLogsCommand extends Command
                 ON el.source_type = latest.source_type
                AND el.company_id  = latest.company_id
                AND el.id < latest.max_id
-            WHERE el.created_at < DATE_SUB(NOW(), INTERVAL {$days} DAY)
-        ");
+            WHERE el.created_at < DATE_SUB(NOW(), INTERVAL ? DAY)
+        ", [$days]);
 
         $this->info("✅ {$toDelete} lignes supprimées.");
 
