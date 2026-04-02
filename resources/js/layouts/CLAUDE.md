@@ -1,0 +1,99 @@
+# CLAUDE.md — `js/layouts/` : Layout Principal
+
+> Un seul fichier : `app-sidebar-layout.tsx` (834 lignes).
+> Toutes les pages l'utilisent. Lire ce fichier avant de toucher à la navigation.
+
+## Usage dans une page
+
+```typescript
+import AppLayout from '@/layouts/app-sidebar-layout'
+
+export default function MaPage() {
+    return (
+        <AppLayout title="Titre affiché dans l'onglet">
+            {/* contenu */}
+        </AppLayout>
+    )
+}
+```
+
+---
+
+## Architecture de la sidebar
+
+```
+┌──────┬────────────────────────┐
+│ Rail │  Nav panel (collapse)  │
+│ 4rem │  160-400px (resize)    │
+│      │                        │
+│  🔵  │  ● Module Opportunités │
+│  🔵  │    - Dashboard         │
+│  🔵  │    - Entreprises       │
+│  🔵  │    - ...               │
+└──────┴────────────────────────┘
+```
+
+- **Rail gauche (4rem fixe)** : bulles de modules, logo, avatar utilisateur
+- **Panel nav (redimensionnable)** : items du module actif, min 160px / max 400px / défaut 240px
+- **État persisté** dans `localStorage` : module actif, largeur sidebar, ouvert/fermé
+
+---
+
+## Les 4 modules (`MODULES` array)
+
+| Id | Label | État | Items |
+|----|-------|------|-------|
+| `opportunites` | Opportunités | ✅ Actif | Dashboard, Entreprises, Opportunités M&A, Analytics, Mes Données, Guide |
+| `analyse` | Analyse | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
+| `vendeur` | Vendeur | 🔜 `soon: true` | Mes Cessions, Documents, Contacts Acheteurs |
+| `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
+
+Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite, badge "Bientôt").
+
+---
+
+## Ajouter une page dans la nav
+
+```typescript
+// Dans le tableau correspondant (opportunitesItems ou analyseItems) :
+{
+    title: 'Ma Nouvelle Page',
+    url: route('ma-route.nommee'),   // ← utiliser Ziggy route(), pas de string hardcodée
+    icon: MonIcone,                  // ← icône lucide-react
+    exact: true,                     // ← optionnel : correspondance exacte d'URL (pas de startsWith)
+}
+```
+
+⚠️ Ajouter la route nommée dans `routes/` PHP **avant** de l'utiliser ici.
+
+---
+
+## Ajouter un nouveau module (Phase 3+)
+
+1. Créer le tableau d'items : `const monModuleItems: MenuItem[] = [...]`
+2. Ajouter une entrée dans `MODULES` avec `id`, `label`, `icon`, `groupLabel`, `items`
+3. Si le module n'est pas prêt : tous les items avec `soon: true` et `url: '#'`
+4. La bulle apparaît automatiquement dans le rail gauche
+
+---
+
+## Détection du module actif
+
+Automatique par correspondance d'URL au chargement :
+```typescript
+// isItemActive() utilise pathname matching
+// item.exact=true → égalité stricte
+// item.exact=false (défaut) → startsWith (pour les sous-pages)
+// '/' → toujours exact
+```
+
+Le module actif est stocké dans `localStorage('activeModule')` et restauré au rechargement.
+
+---
+
+## Ce que Claude NE doit PAS faire ici
+
+- Hardcoder des URLs (`'/entreprise'`) — toujours utiliser `route('nom.route')` de Ziggy
+- Ajouter de la logique métier dans ce fichier — uniquement navigation et layout
+- Modifier `SIDEBAR_MIN_WIDTH` / `SIDEBAR_MAX_WIDTH` sans tester sur mobile
+- Créer un deuxième fichier layout — tout passe par `app-sidebar-layout.tsx`

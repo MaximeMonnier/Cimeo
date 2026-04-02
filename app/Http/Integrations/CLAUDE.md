@@ -1,0 +1,122 @@
+# CLAUDE.md — `app/Http/Integrations/` : Connecteurs Saloon
+
+> Un connecteur par API externe. Chaque dossier = une source de données.
+> Les Services appellent les connecteurs — jamais directement depuis les Controllers.
+
+## Structure
+
+```
+Integrations/
+├── Bodacc/          BodaccConnector, BodaccScanConnector + 2 Requests
+├── Insee/           InseeConnector + GetInseeSirene
+├── AnnuaireEntreprises/  AnnuaireEntreprisesConnector + Requests/GetCompanyRequest
+├── Pappers/         PappersConnector + Requests/GetCompanyRequest
+├── Inpi/            InpiConnector + Requests/(GetCompanyRequest, CheckBilansRequest)
+├── Ban/             BanConnector + Requests/GetGeocodeRequest
+├── Infogreffe/      InfogreffeConnector + Requests/GetComptesAnnuelsRequest
+└── Dila/            DilaConnector + Requests/(ConsultArticle, ConsultLegiPart,
+                                               SearchLegifrance, SearchJorf)
+```
+
+---
+
+## Anatomie d'un connecteur Saloon
+
+```php
+// Connector : URL de base, auth, timeouts
+class XxxConnector extends Connector {
+    public function resolveBaseUrl(): string { return 'https://...'; }
+    protected function defaultHeaders(): array { return ['Authorization' => '...']; }
+    protected function defaultConfig(): array { return ['timeout' => 30, 'connect_timeout' => 10]; }
+}
+
+// Request : un fichier par endpoint
+class GetXxxRequest extends Request {
+    protected Method $method = Method::GET;
+    public function resolveEndpoint(): string { return '/path/{id}'; }
+    protected function defaultQuery(): array { return ['param' => $this->value]; }
+}
+```
+
+**Règle :** `defaultConfig()` avec `timeout`/`connect_timeout` est **obligatoire** sur tout nouveau connecteur.
+
+---
+
+## Mécanismes d'authentification (3 patterns)
+
+### 1. Clé API statique — INSEE, BODACC, BAN, AnnuaireEntreprises
+```php
+// Dans defaultHeaders() :
+'X-INSEE-Api-Key-Integration' => env('INSEE_API_KEY')
+// BODACC et AnnuaireEntreprises : pas d'auth (APIs publiques)
+// Pappers : clé dans defaultQuery() : ['api_token' => config('services.pappers.api_key')]
+```
+
+### 2. JWT login — INPI
+```php
+// POST /api/sso/login → token JWT, mis en cache 23h (TTL réel 24h, marge 1h)
+// Sur 401 : appeler InpiConnector::invalidateToken() puis réessayer
+// Quota : 10 000 appels/jour (API + IHM confondus) — surveiller en production
+```
+Lance `InpiAuthException` (dans `app/Exceptions/`) si le login échoue.
+
+### 3. OAuth2 client_credentials — DILA/Piste (Legifrance)
+```php
+// POST oauth.piste.gouv.fr/api/oauth/token → access_token, mis en cache 55 min (TTL réel 1h)
+// Sur 401 : appeler DilaConnector::invalidateToken() puis réessayer
+// Config requise : services.dila.client_id, services.dila.client_secret
+```
+⚠️ **DilaConnector** lance `\RuntimeException` sur échec auth — pas de custom exception comme INPI. À uniformiser si DilaConnector est activé en production.
+
+---
+
+## Cache des réponses (Saloon `HasCaching`)
+
+Certains connecteurs cachent les **réponses** (pas seulement les tokens) :
+
+| Connecteur | Cache réponses | TTL |
+|-----------|---------------|-----|
+| `InseeConnector` | ✅ `HasCaching` | 24h |
+| `BodaccConnector` | ✅ `HasCaching` | 24h |
+| `PappersConnector` | ❌ | — (payant — ne pas cacher sans vouloir économiser) |
+| `InpiConnector` | ❌ | — |
+| `DilaConnector` | ❌ | — |
+| `BanConnector` | ❌ | — |
+
+---
+
+## Rate limits par source
+
+| Source | Délai entre appels | Comportement sur 429 |
+|--------|-------------------|----------------------|
+| SIRENE (INSEE) | 500ms | Pause 60s automatique dans `InseeService` |
+| BODACC | 200ms | — |
+| Annuaire Entreprises | 300ms | — |
+| INPI | 300ms | — |
+| Pappers | 1 000ms | — |
+| BAN (géocodage) | 300ms | — |
+| Infogreffe | 1 000ms | — |
+| DILA/Legifrance | 1 000ms | Invalider token si 401 |
+
+⚠️ **Les rate limits sont gérés dans les Services** (`usleep()`), pas dans les connecteurs.
+
+---
+
+## Deux connecteurs BODACC
+
+| Connecteur | Usage | Endpoint |
+|-----------|-------|---------|
+| `BodaccConnector` | Lecture d'annonces par SIREN | `bodacc-datadila.opendatasoft.com/api/` |
+| `BodaccScanConnector` | Scan paginé (stratégie de scan différente) | idem, paramètres différents |
+
+Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination différentes.
+
+---
+
+## Ce que Claude NE doit PAS faire ici
+
+- Ajouter de la logique métier dans un connecteur ou une Request Saloon
+- Oublier `defaultConfig()` avec les timeouts sur un nouveau connecteur
+- Utiliser `Http::` facade dans un connecteur (sauf pour le login OAuth2/JWT initial — pattern établi)
+- Stocker des credentials en dur — toujours via `config('services.xxx.key')`
+- Appeler un connecteur directement depuis un Controller — toujours passer par un Service

@@ -4,6 +4,7 @@ namespace App\Services\Company;
 
 use App\Models\Company;
 use App\DTO\Bodacc\BodaccDto;
+use Carbon\Carbon;
 
 class CompanyQualifier
 {
@@ -51,7 +52,19 @@ class CompanyQualifier
             return $qualification;
         }
 
-        foreach ($bodaccDto->announcements as $announcement) {
+        // Trier par date décroissante : l'annonce la plus récente détermine l'état actuel
+        // Filtrer les annonces sans date valide, puis trier par timestamp Carbon
+        $announcements = collect($bodaccDto->announcements)
+            ->sortByDesc(function ($a) {
+                try {
+                    return $a->date && $a->date !== 'N/A' ? Carbon::parse($a->date)->timestamp : 0;
+                } catch (\Throwable) {
+                    return 0;
+                }
+            })
+            ->values();
+
+        foreach ($announcements as $announcement) {
             $type = strtolower($announcement->type);
             $typeLib = strtolower($announcement->typeLib ?? '');
             $famille = strtolower($announcement->famille ?? '');
@@ -71,12 +84,12 @@ class CompanyQualifier
                 continue;
             }
 
-            if (self::PRIORITY[$detected] > self::PRIORITY[$qualification['health_status']]) {
-                $qualification['health_status'] = $detected;
-                $qualification['procedure_type'] = $announcement->typeLib ?? $announcement->type;
-                $qualification['procedure_date'] = $announcement->date;
-                $qualification['is_target'] = true;
-            }
+            // Premier match dans la liste triée = annonce la plus récente = état actuel
+            $qualification['health_status'] = $detected;
+            $qualification['procedure_type'] = $announcement->typeLib ?? $announcement->type;
+            $qualification['procedure_date'] = $announcement->date;
+            $qualification['is_target'] = true;
+            break;
         }
 
         return $qualification;

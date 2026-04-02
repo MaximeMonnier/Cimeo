@@ -10,12 +10,17 @@ use App\Http\Requests\OpportunityFilterRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
+use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Concerns\HandlesVisitorCookie;
+use App\Http\Controllers\Concerns\SanitizesCsvOutput;
+use App\Support\CacheKeys;
 use Inertia\Response;
 
 class OpportunitiesController extends Controller
 {
+    use HandlesVisitorCookie, SanitizesCsvOutput, ApiResponds;
+
     public function __construct(
         protected CompanyRepository $repository
     ) {
@@ -110,12 +115,7 @@ class OpportunitiesController extends Controller
 
         if ($favorite) {
             $favorite->delete();
-            return response()->json([
-                'success'       => true,
-                'is_favorite'   => false,
-                'favorite_note' => null,
-                'message'       => 'Retiré des favoris',
-            ]);
+            return $this->apiSuccess(['is_favorite' => false, 'favorite_note' => null], 'Retiré des favoris');
         } else {
             Favorite::create([
                 'company_id' => $validated['company_id'],
@@ -123,12 +123,10 @@ class OpportunitiesController extends Controller
                 'notes'      => $validated['notes'] ?? null,
             ]);
 
-            return response()->json([
-                'success'       => true,
-                'is_favorite'   => true,
-                'favorite_note' => $validated['notes'] ?? null,
-                'message'       => 'Ajouté aux favoris',
-            ]);
+            return $this->apiSuccess(
+                ['is_favorite' => true, 'favorite_note' => $validated['notes'] ?? null],
+                'Ajouté aux favoris',
+            );
         }
     }
 
@@ -149,16 +147,12 @@ class OpportunitiesController extends Controller
             ->first();
 
         if (!$favorite) {
-            return response()->json(['success' => false, 'message' => 'Favori introuvable'], 404);
+            return $this->apiError('Favori introuvable', 404);
         }
 
         $favorite->update(['notes' => $request->input('notes')]);
 
-        return response()->json([
-            'success'       => true,
-            'favorite_note' => $favorite->notes,
-            'message'       => 'Note mise à jour',
-        ]);
+        return $this->apiSuccess(['favorite_note' => $favorite->notes], 'Note mise à jour');
     }
 
     /**
@@ -243,37 +237,13 @@ class OpportunitiesController extends Controller
      * Protège un champ CSV contre l'injection de formule Excel.
      * Préfixe avec une apostrophe si la valeur commence par =, +, -, @, TAB ou CR.
      */
-    private function sanitizeCsvField(string $value): string
-    {
-        if ($value !== '' && in_array(ltrim($value)[0] ?? '', ['=', '+', '-', '@', "\t", "\r"], true)) {
-            return "'" . $value;
-        }
-        return $value;
-    }
-
-    /**
-     * Retourne un identifiant visiteur persistant via cookie (90 jours).
-     * TODO: remplacer par auth utilisateur (Phase 3 - voir CLAUDE.md section 9)
-     */
-    private function getVisitorId(): string
-    {
-        $cookieName = 'ma_visitor_id';
-
-        if ($visitorId = request()->cookie($cookieName)) {
-            return $visitorId;
-        }
-
-        $visitorId = Str::uuid()->toString();
-        cookie()->queue($cookieName, $visitorId, 60 * 24 * 90);
-        return $visitorId;
-    }
 
     /**
      * KPIs globaux pour la page Opportunités (mis en cache 30 min)
      */
     private function computeStats(): array
     {
-        return Cache::remember('opportunities.stats', 1800, function () {
+        return Cache::remember(CacheKeys::OPPORTUNITIES_STATS, CacheKeys::TTL_SHORT, function () {
             $byLevel = DB::table('opportunity_scores')
                 ->select('level', DB::raw('count(*) as count'))
                 ->groupBy('level')
@@ -410,6 +380,7 @@ class OpportunitiesController extends Controller
         if ($request->filled('search')) {
             $search = trim((string) $request->search);
             if ($search !== '') {
+                $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
                 $query->where(function ($q) use ($search) {
                     $q->where('name', 'LIKE', "%{$search}%")
                       ->orWhere('siren', 'LIKE', "%{$search}%")

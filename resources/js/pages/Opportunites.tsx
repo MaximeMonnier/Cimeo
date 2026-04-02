@@ -75,10 +75,23 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
         { perPage: 20 },
     );
 
-    const [companies, setCompanies] = useState<Company[]>([]);
+    const [favoriteOverrides, setFavoriteOverrides] = useState<
+        Map<number, { is_favorite: boolean; favorite_note: string | null }>
+    >(new Map());
+    const [actionError, setActionError] = useState<string | null>(null);
+
+    // Réinitialiser les overrides locaux quand on change de page
     useEffect(() => {
-        setCompanies(pagedData);
-    }, [pagedData]);
+        setFavoriteOverrides(new Map());
+    }, [pagination.currentPage]);
+
+    // Fusionner les données paginées avec les mutations optimistes
+    const companies = pagedData.map((c) => ({ ...c, ...(favoriteOverrides.get(c.id) ?? {}) }));
+
+    const showActionError = (msg: string) => {
+        setActionError(msg);
+        setTimeout(() => setActionError(null), 4000);
+    };
 
     const toggleFavorite = async (companyId: number) => {
         try {
@@ -89,18 +102,23 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
                     'X-CSRF-TOKEN': csrfToken,
                 },
             });
+            if (!response.ok) {
+                showActionError('Impossible de modifier le favori. Réessayez.');
+                return;
+            }
             const result = await response.json();
             if (result.success) {
-                setCompanies((prev) =>
-                    prev.map((c) =>
-                        c.id === companyId
-                            ? { ...c, is_favorite: result.is_favorite, favorite_note: result.favorite_note }
-                            : c,
-                    ),
-                );
+                setFavoriteOverrides((prev) => {
+                    const next = new Map(prev);
+                    next.set(companyId, {
+                        is_favorite: result.is_favorite,
+                        favorite_note: result.favorite_note,
+                    });
+                    return next;
+                });
             }
         } catch (err) {
-            console.error('Erreur toggle favori:', err);
+            showActionError('Impossible de modifier le favori. Réessayez.');
         }
     };
 
@@ -114,16 +132,27 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
                 },
                 body: JSON.stringify({ notes: note }),
             });
+            if (!response.ok) {
+                showActionError('Impossible de sauvegarder la note. Réessayez.');
+                return;
+            }
             const result = await response.json();
             if (result.success) {
-                setCompanies((prev) =>
-                    prev.map((c) =>
-                        c.id === companyId ? { ...c, favorite_note: result.favorite_note } : c,
-                    ),
-                );
+                setFavoriteOverrides((prev) => {
+                    const next = new Map(prev);
+                    const existing = next.get(companyId);
+                    next.set(companyId, {
+                        is_favorite:
+                            existing?.is_favorite ??
+                            pagedData.find((c) => c.id === companyId)?.is_favorite ??
+                            false,
+                        favorite_note: result.favorite_note,
+                    });
+                    return next;
+                });
             }
         } catch (err) {
-            console.error('Erreur sauvegarde note:', err);
+            showActionError('Impossible de sauvegarder la note. Réessayez.');
         }
     };
 
@@ -195,10 +224,17 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
                     />
                 )}
 
-                {/* Erreur */}
+                {/* Erreur chargement */}
                 {error && (
                     <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                         {error}
+                    </div>
+                )}
+
+                {/* Erreur action (favori / note) */}
+                {actionError && (
+                    <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        {actionError}
                     </div>
                 )}
 

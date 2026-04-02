@@ -7,6 +7,7 @@ use App\Models\Favorite;
 use App\Models\OpportunityScore;
 use App\Models\BodaccAnnouncement;
 use App\Repository\CompanyRepository;
+use App\Support\CacheKeys;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -26,7 +27,7 @@ class AnalyticsController extends Controller
      */
     public function index(): Response
     {
-        $data = Cache::remember('analytics.index', 3600, function () {
+        $data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, function () {
             // ──────────────────────────────────────────────────────────────
             // NOTE : topOpportunities est mis en cache séparément et enrichi
             // avec is_favorite HORS du cache (donnée per-user).
@@ -161,7 +162,7 @@ class AnalyticsController extends Controller
         });
 
         // Top 10 mis en cache séparément (sans is_favorite, donnée globale) — v2: plain array
-        $topOpportunities = Cache::remember('analytics.top_opportunities_v2', 3600, function () {
+        $topOpportunities = Cache::remember(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES, CacheKeys::TTL_MEDIUM, function () {
             return $this->repository->getTopOpportunities(10)
                 ->map(fn($company) => [
                     'id'               => $company->id,

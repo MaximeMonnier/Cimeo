@@ -1,0 +1,121 @@
+# CLAUDE.md — `app/Models/` : Modèles Eloquent
+
+> `Company` est le hub central. Toutes les relations en partent.
+> Lire ce fichier avant toute requête impliquant des entreprises.
+
+## Les deux familles de modèles
+
+### Module Reprise (pipeline M&A)
+| Modèle | Table | Rôle |
+|--------|-------|------|
+| `Company` | `companies` | Hub — identité légale + health_status + is_target |
+| `OpportunityScore` | `opportunity_scores` | Score 0-100 (**relation HasOne**, pas colonne) |
+| `CompanyValuation` | `company_valuations` | Fourchette de valorisation |
+| `FinancialData` | `financial_data` | Données Pappers (CA, résultat, bilans) |
+| `CompanyOfficer` | `company_officers` | Dirigeants et mandataires |
+| `BodaccAnnouncement` | `bodacc_announcements` | Annonces brutes BODACC |
+| `DifficultyReason` | `difficulty_reasons` | Raisons de difficulté (source BODACC local) |
+| `ProcedureTimeline` | `procedure_timelines` | Événements procédure (source BODACC local) |
+| `CompanyDocument` | `company_documents` | Documents liés |
+| `EnrichmentLog` | `enrichment_logs` | Historique des enrichissements |
+| `Favorite` | `favorites` | Favoris par cookie visiteur |
+
+### Module Cessions (RCS)
+| Modèle | Table | Rôle |
+|--------|-------|------|
+| `BodaccScan` | `bodacc_scan` | Cessions multi-années — **pas de global scope** |
+| `BodaccScan2025` | `bodacc_scan` | Cessions 2025 uniquement — **global scope `scan_year=2025`** |
+| `RcsChange2025` | `rcs_changes_2025` | Changements RCS (direction, capital, siège) |
+| `CsvImport` | `csv_imports` | Métadonnées d'un import CSV |
+
+### Infrastructure
+`BodaccScanJob`, `ScanHistory`, `DataCoverageStat`, `User`
+
+---
+
+## Pièges critiques
+
+### 1. `opportunityScore` est une RELATION, pas une colonne
+```php
+// ✅ Correct
+$company->opportunityScore->score
+$company->opportunityScore->level
+
+// ❌ Faux — company n'a pas de colonne opportunity_score
+$company->opportunity_score
+Company::select('opportunity_score')  // erreur SQL
+```
+
+### 2. Soft deletes — cascade partielle intentionnelle
+`Company` a `SoftDeletes`. Sur `delete()` :
+- **Cascadé** : `difficultyReasons`, `procedureTimeline` (supprimés avec l'entreprise)
+- **Non cascadé** : `financialData`, `officers`, `bodaccAnnouncements` (conservés pour audit)
+
+Sur `restore()` : `difficultyReasons` et `procedureTimeline` sont restaurés automatiquement.
+
+### 3. Upsert — toujours `withTrashed()`
+```php
+// Dans CompanyRepository::upsertFromDto() — ne jamais changer ce pattern :
+Company::withTrashed()->updateOrCreate(['siren' => $siren], [...]);
+// puis : if ($company->trashed()) { $company->restore(); }
+```
+
+### 4. `DB::table('companies')` — ajouter le filtre soft-delete manuellement
+```php
+// Eloquent l'exclut automatiquement. DB::table() ne le fait PAS :
+DB::table('companies')->whereNull('deleted_at')->...
+```
+
+### 5. `BodaccScan` vs `BodaccScan2025` — même table, scopes différents
+```php
+BodaccScan::query()      // toutes les années — pour comparaisons N vs N-1
+BodaccScan2025::query()  // WHERE scan_year = 2025 automatique — pour stats courantes
+```
+⚠️ **Ne pas utiliser `BodaccScan` pour les stats 2025** : le global scope de `BodaccScan2025` est là pour éviter des oublis de filtre.
+
+---
+
+## Champs clés de `Company`
+
+| Champ | Type PHP | Valeurs possibles |
+|-------|----------|------------------|
+| `siren` | string(9) | Identifiant unique légal |
+| `health_status` | string | `liquidation` `judicial_recovery` `collective_procedure` `in_difficulty` `healthy` `unknown` |
+| `is_target` | bool | `true` = procédure collective → éligible au scoring |
+| `naf_code` | string | Format `"47.11Z"` (avec point — source SIRENE) |
+| `inpi_raw` | array | JSON brut INPI — cast automatique |
+
+---
+
+## Scopes disponibles sur `OpportunityScore`
+
+```php
+OpportunityScore::byLevel('excellent')->get()
+OpportunityScore::minScore(60)->get()
+// Accesseurs : $score->level_label, $score->confidence_label (en français)
+```
+
+---
+
+## Eager loading recommandé
+
+```php
+// Page opportunités
+Company::with(['opportunityScore', 'valuation'])->...
+
+// Fiche entreprise complète
+Company::with([
+    'opportunityScore', 'valuation', 'financialData',
+    'officers', 'difficultyReasons', 'procedureTimeline',
+    'bodaccAnnouncements'
+])->findOrFail($id)
+```
+
+---
+
+## Ce que Claude NE doit PAS faire ici
+
+- Ajouter une colonne `opportunity_score` ou `valuation` sur `companies` — ce sont des relations
+- Mettre de la logique métier dans un modèle — utiliser les Services
+- Oublier `withTrashed()` dans `upsertFromDto()` (réactive les soft-deleted au lieu de créer un doublon)
+- Utiliser `BodaccScan` pour des requêtes 2025 seules sans ajouter `where('scan_year', 2025)`

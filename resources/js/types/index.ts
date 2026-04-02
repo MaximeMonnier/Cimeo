@@ -10,6 +10,14 @@ declare module '@inertiajs/core' {
     }
 }
 
+// ─── Réponses API standardisées (trait ApiResponds côté PHP) ─────────────────
+export type ApiResponse<T extends Record<string, unknown> = Record<string, never>> = {
+    success: boolean;
+    message: string;
+    code?: string | null;
+    // Les propriétés additionnelles de T sont fusionnées dans la réponse
+} & T;
+
 export type ScoreLevel = 'excellent' | 'good' | 'medium' | 'low';
 
 export type HealthStatus =

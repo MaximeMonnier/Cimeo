@@ -207,7 +207,33 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 
 ---
 
-## 6. Commandes Artisan
+## 6. Documentation Interne
+
+> Chaque dossier important possède son propre `CLAUDE.md` avec les conventions locales.
+> Lire le fichier correspondant **avant** de modifier du code dans ce dossier.
+
+| Fichier | Couvre |
+|---------|--------|
+| [`app/CLAUDE.md`](app/CLAUDE.md) | Architecture `app/` — patterns Repository, DTO, Service, Criteria, Strategy ; conventions globales backend |
+| [`app/Services/CLAUDE.md`](app/Services/CLAUDE.md) | 36 services — pipeline scoring/valorisation, NafService singleton, trait `EnrichesCompaniesBatch`, DI partielle |
+| [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
+| [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
+| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 19 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 20 commandes Artisan — 6 catégories, `set_time_limit(0)`, `--resume` Pappers, crons dans `routes/console.php` |
+| [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
+| [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
+| [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 44 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4 |
+| [`config/CLAUDE.md`](config/CLAUDE.md) | `naf.php` (ordre familles = priorité matching), `services.php`, alertes Fortify + SSR Inertia désactivés |
+| [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
+| [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
+| [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ⚠️ pattern fetch client-side (pas de props Inertia), types locaux |
+| [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
+| [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
+| [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | ⚠️ Wayfinder installé mais plugin Vite commenté — fichiers générés inutilisés, activation documentée |
+
+---
+
+## 7. Commandes Artisan
 
 ```bash
 # Lancer l'app
@@ -260,7 +286,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 7. État Actuel (1 avr 2026 — v1.6.0)
+## 8. État Actuel (1 avr 2026 — v1.6.0)
 
 | Métrique | Valeur |
 |----------|--------|
@@ -276,7 +302,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 8. Dette Technique & Problèmes Connus (Audit 16 mar 2026 — mis à jour v1.4.0)
+## 9. Dette Technique & Problèmes Connus (Audit 16 mar 2026 — mis à jour v1.4.0)
 
 > Résultat d'un audit complet du code. Les items ~~barrés~~ ont été résolus.
 
@@ -319,7 +345,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 9 (ex-8). Ce Qui Reste à Faire (par priorité)
+## 10. Ce Qui Reste à Faire (par priorité)
 
 ### Réalisé depuis v1.3.1
 - [x] **Module Cessions** — 5 pages (Dashboard/Vue d'ensemble, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide) + Synthèse fusionnée dans Dashboard
@@ -375,7 +401,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 10 (ex-9). Sources de Données
+## 11. Sources de Données
 
 | Source | Usage | Coût | Statut |
 |--------|-------|------|--------|
@@ -395,7 +421,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 11 (ex-10). Conventions du Projet
+## 12. Conventions du Projet
 
 ### Backend (Laravel)
 - **Pattern Repository** : `CompanyRepository` pour les requêtes complexes
@@ -419,7 +445,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 12 (ex-11). Variables d'Environnement Requises
+## 13. Variables d'Environnement Requises
 
 ```env
 DB_CONNECTION=mysql
