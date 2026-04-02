@@ -1,0 +1,64 @@
+# CLAUDE.md — `database/migrations/` : Migrations
+
+> 44 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
+
+## Chronologie des tables principales
+
+| Période | Tables créées |
+|---------|--------------|
+| Nov 2025 | `companies`, `bodacc_announcements`, `scan_histories` |
+| Déc 2025 | `financial_data`, `company_officers`, `difficulty_reasons`, `procedure_timelines`, `company_documents`, `opportunity_scores`, `company_valuations`, `enrichment_logs`, `favorites` |
+| Fév 2026 | `bodacc_scan_jobs`, `data_coverage_stats` |
+| Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
+| Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
+
+---
+
+## Conventions observées
+
+**Nommage des fichiers :**
+```
+YYYY_MM_DD_HHMMSS_description_action_table.php
+```
+- `create_{table}` pour les créations
+- `add_{colonnes}_to_{table}` pour les ajouts de colonnes
+- `drop_{table}` ou `drop_{colonnes}_from_{table}` pour les suppressions
+
+**Toujours implémenter `down()`** — même pour les migrations d'index ou de colonnes optionnelles.
+
+**Classes anonymes** (`return new class extends Migration`) — pattern Laravel 10+ utilisé dans tout le projet.
+
+---
+
+## Points d'attention
+
+**`bodacc_scan`** — table multi-années depuis mars 2026. Avant : `bodacc_scan_2025` (table séparée renommée via `rename_bodacc_scan_2025_add_scan_year`). La colonne `scan_year` discrimine les années. Voir `app/Models/CLAUDE.md` pour les modèles associés.
+
+**Soft-deletes** — ajoutés en deux temps :
+- `companies` : migration `2026_03_16_000001_add_soft_deletes_to_companies`
+- `difficulty_reasons` + `procedure_timelines` : migration `2026_04_01_000000_add_soft_deletes_to_...`
+
+**UTF8MB4** — migration `2026_03_25_000000_fix_utf8mb4_text_columns` corrige les colonnes `TEXT` pour supporter les emojis/caractères spéciaux BODACC. Toutes les nouvelles colonnes `TEXT`/`VARCHAR` doivent utiliser le charset par défaut du projet (utf8mb4).
+
+**`valuation_inputs`** — table supprimée (`2026_03_06_000001_drop_valuation_inputs_table`). Ne pas la recréer — la valorisation est calculée à la volée par `ValuationCalculator`.
+
+---
+
+## Commandes utiles
+
+```bash
+php artisan migrate                    # Appliquer les migrations en attente
+php artisan migrate:status             # État de toutes les migrations
+php artisan migrate:rollback           # Annuler la dernière migration
+php artisan migrate --pretend          # Afficher le SQL sans exécuter
+php artisan make:migration add_x_to_y  # Créer une nouvelle migration
+```
+
+---
+
+## Ce que Claude NE doit PAS faire ici
+
+- Modifier une migration déjà exécutée — toujours créer une nouvelle migration
+- Créer une colonne `opportunity_score` sur `companies` — c'est une relation (table séparée)
+- Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
+- Créer une migration sans `down()` implémenté
