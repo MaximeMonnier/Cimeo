@@ -86,7 +86,7 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
     }, [pagination.currentPage]);
 
     // Fusionner les données paginées avec les mutations optimistes
-    const companies = pagedData.map((c) => ({ ...c, ...favoriteOverrides.get(c.id) }));
+    const companies = pagedData.map((c) => ({ ...c, ...(favoriteOverrides.get(c.id) ?? {}) }));
 
     const showActionError = (msg: string) => {
         setActionError(msg);
@@ -142,7 +142,10 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
                     const next = new Map(prev);
                     const existing = next.get(companyId);
                     next.set(companyId, {
-                        is_favorite: existing?.is_favorite ?? false,
+                        is_favorite:
+                            existing?.is_favorite ??
+                            pagedData.find((c) => c.id === companyId)?.is_favorite ??
+                            false,
                         favorite_note: result.favorite_note,
                     });
                     return next;

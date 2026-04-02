@@ -4,6 +4,7 @@ namespace App\Services\Company;
 
 use App\Models\Company;
 use App\DTO\Bodacc\BodaccDto;
+use Carbon\Carbon;
 
 class CompanyQualifier
 {
@@ -52,7 +53,16 @@ class CompanyQualifier
         }
 
         // Trier par date décroissante : l'annonce la plus récente détermine l'état actuel
-        $announcements = collect($bodaccDto->announcements)->sortByDesc('date')->values();
+        // Filtrer les annonces sans date valide, puis trier par timestamp Carbon
+        $announcements = collect($bodaccDto->announcements)
+            ->sortByDesc(function ($a) {
+                try {
+                    return $a->date && $a->date !== 'N/A' ? Carbon::parse($a->date)->timestamp : 0;
+                } catch (\Throwable) {
+                    return 0;
+                }
+            })
+            ->values();
 
         foreach ($announcements as $announcement) {
             $type = strtolower($announcement->type);

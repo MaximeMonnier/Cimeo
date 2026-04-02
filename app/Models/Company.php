@@ -15,8 +15,15 @@ class Company extends Model
         static::deleting(function (Company $company) {
             // Cascade soft-delete sur les relations liées à la procédure
             // Ne pas cascader : financialData, officers, bodaccAnnouncements (garder pour audit)
-            $company->difficultyReasons()->delete();
-            $company->procedureTimeline()->delete();
+            if ($company->isForceDeleting()) {
+                // En cas de purge (forceDelete), supprimer définitivement les relations
+                $company->difficultyReasons()->withTrashed()->forceDelete();
+                $company->procedureTimeline()->withTrashed()->forceDelete();
+            } else {
+                // Cas standard : soft delete en cascade
+                $company->difficultyReasons()->delete();
+                $company->procedureTimeline()->delete();
+            }
         });
 
         static::restoring(function (Company $company) {

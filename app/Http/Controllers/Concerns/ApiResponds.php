@@ -6,13 +6,20 @@ use Illuminate\Http\JsonResponse;
 
 trait ApiResponds
 {
+    protected function apiResult(bool $success, array $data = [], string $message = '', int $status = 200): JsonResponse
+    {
+        $payload = array_merge(['success' => $success, 'message' => $message], $data);
+
+        return response()->json($payload, $status);
+    }
+
     protected function apiSuccess(array $data = [], string $message = ''): JsonResponse
     {
-        return response()->json(['success' => true, 'message' => $message] + $data);
+        return $this->apiResult(true, $data, $message);
     }
 
     protected function apiError(string $message, int $status = 400, ?string $code = null): JsonResponse
     {
-        return response()->json(['success' => false, 'message' => $message, 'code' => $code], $status);
+        return $this->apiResult(false, ['code' => $code], $message, $status);
     }
 }

@@ -82,7 +82,8 @@ class MesDonneesController extends Controller
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
 
-        return $this->apiSuccess(
+        return $this->apiResult(
+            $success,
             ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
             $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée.',
         );
