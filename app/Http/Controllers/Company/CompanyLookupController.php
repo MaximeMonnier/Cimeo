@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Company;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncCompanyJob;
 use App\Models\Company;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\RateLimiter;
 
 class CompanyLookupController extends Controller
 {
+    use ApiResponds;
     /**
      * Recherche une entreprise par SIREN (9 chiffres) ou nom (2-60 caractères).
      *
@@ -40,9 +42,7 @@ class CompanyLookupController extends Controller
         $key = 'lookup:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 30)) {
             $seconds = RateLimiter::availableIn($key);
-            return response()->json([
-                'error' => "Trop de recherches. Réessayez dans {$seconds} secondes.",
-            ], 429);
+            return $this->apiError("Trop de recherches. Réessayez dans {$seconds} secondes.", 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -79,9 +79,7 @@ class CompanyLookupController extends Controller
         $key = 'lookup_add:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {
             $seconds = RateLimiter::availableIn($key);
-            return response()->json([
-                'error' => "Trop de requêtes. Réessayez dans {$seconds} secondes.",
-            ], 429);
+            return $this->apiError("Trop de requêtes. Réessayez dans {$seconds} secondes.", 429);
         }
         RateLimiter::hit($key, 60);
 
@@ -94,7 +92,7 @@ class CompanyLookupController extends Controller
             if ($existing->source !== 'manual') {
                 $existing->update(['source' => 'manual']);
             }
-            return response()->json([
+            return $this->apiSuccess([
                 'already_exists' => true,
                 'company'        => $this->formatCompany($existing),
             ]);
@@ -113,13 +111,12 @@ class CompanyLookupController extends Controller
         // Synchronisation complète depuis SIRENE + BODACC (job asynchrone)
         SyncCompanyJob::dispatch($siren);
 
-        return response()->json([
+        return $this->apiSuccess([
             'queued'  => true,
             'in_db'   => true,
-            'message' => 'Entreprise ajoutée au suivi. Elle sera disponible dans quelques instants.',
             'siren'   => $siren,
             'company' => $this->formatCompany($company),
-        ]);
+        ], 'Entreprise ajoutée au suivi. Elle sera disponible dans quelques instants.');
     }
 
     // -------------------------------------------------------------------------
@@ -132,7 +129,7 @@ class CompanyLookupController extends Controller
             ->first();
 
         if ($company) {
-            return response()->json([
+            return $this->apiSuccess([
                 'type'    => 'siren',
                 'source'  => 'local',
                 'results' => [$this->formatCompany($company)],
@@ -143,19 +140,18 @@ class CompanyLookupController extends Controller
         $apiData = $this->fetchFromAnnuaire($siren);
 
         if ($apiData) {
-            return response()->json([
+            return $this->apiSuccess([
                 'type'    => 'siren',
                 'source'  => 'annuaire',
                 'results' => [$apiData],
             ]);
         }
 
-        return response()->json([
-            'type'     => 'siren',
-            'source'   => 'not_found',
-            'results'  => [],
-            'message'  => "Aucune entreprise trouvée pour le SIREN {$siren}.",
-        ]);
+        return $this->apiSuccess([
+            'type'    => 'siren',
+            'source'  => 'not_found',
+            'results' => [],
+        ], "Aucune entreprise trouvée pour le SIREN {$siren}.");
     }
 
     private function searchByName(string $name): JsonResponse
@@ -166,7 +162,7 @@ class CompanyLookupController extends Controller
             ->limit(8)
             ->get();
 
-        return response()->json([
+        return $this->apiSuccess([
             'type'    => 'name',
             'source'  => 'local',
             'results' => $companies->map(fn($c) => $this->formatCompany($c))->values(),

@@ -90,9 +90,18 @@ export default function AnalyseSectorielle() {
     const [loadingNafCodes, setLoadingNafCodes] = useState(false);
     const [loadingAcquereurs, setLoadingAcquereurs] = useState(false);
 
+    const [errorSecteurs, setErrorSecteurs] = useState<string | null>(null);
+    const [errorMensuel, setErrorMensuel] = useState<string | null>(null);
+    const [errorCarte, setErrorCarte] = useState<string | null>(null);
+    const [errorNafCodes, setErrorNafCodes] = useState<string | null>(null);
+    const [errorAcquereurs, setErrorAcquereurs] = useState<string | null>(null);
+    const [errorSignaux, setErrorSignaux] = useState<string | null>(null);
+    const [errorAge, setErrorAge] = useState<string | null>(null);
+
     // ── Fetch secteurs ────────────────────────────────────────────────────
     const fetchSecteurs = useCallback(() => {
         setLoadingSecteurs(true);
+        setErrorSecteurs(null);
         const params = new URLSearchParams({ year: String(year) });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
@@ -102,13 +111,14 @@ export default function AnalyseSectorielle() {
         fetch(`/api/module-cessions/analyse/secteurs?${params}`)
             .then(r => r.json())
             .then(setSecteursData)
-            .catch(console.error)
+            .catch(() => setErrorSecteurs('Impossible de charger les secteurs'))
             .finally(() => setLoadingSecteurs(false));
     }, [year, dateMin, dateMax, selectedDept, typeActe]);
 
     // ── Fetch mensuel ─────────────────────────────────────────────────────
     const fetchMensuel = useCallback(() => {
         setLoadingMensuel(true);
+        setErrorMensuel(null);
         const params = new URLSearchParams({ year: String(year) });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
@@ -117,26 +127,28 @@ export default function AnalyseSectorielle() {
         fetch(`/api/module-cessions/analyse/mensuel?${params}`)
             .then(r => r.json())
             .then(setMensuelData)
-            .catch(console.error)
+            .catch(() => setErrorMensuel('Impossible de charger l\'évolution mensuelle'))
             .finally(() => setLoadingMensuel(false));
     }, [year, dateMin, dateMax, typeActe]);
 
     // ── Fetch âge à la cession ────────────────────────────────────────────
     const fetchAge = useCallback(() => {
         setLoadingAge(true);
+        setErrorAge(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
         fetch(`/api/module-cessions/analyse/age-distribution?${params}`)
             .then(r => r.json())
             .then(setAgeData)
-            .catch(console.error)
+            .catch(() => setErrorAge('Impossible de charger la distribution par âge'))
             .finally(() => setLoadingAge(false));
     }, [year, selectedFamille]);
 
     // ── Fetch signaux pré-cession ─────────────────────────────────────────
     const fetchSignaux = useCallback(() => {
         setLoadingSignaux(true);
+        setErrorSignaux(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
@@ -146,39 +158,42 @@ export default function AnalyseSectorielle() {
                 setSignauxStats(data.stats ?? null);
                 setSignauxActifs(data.signaux_actifs ?? []);
             })
-            .catch(console.error)
+            .catch(() => setErrorSignaux('Impossible de charger les signaux pré-cession'))
             .finally(() => setLoadingSignaux(false));
     }, [year, selectedFamille]);
 
     // ── Fetch acquereurs ──────────────────────────────────────────────────
     const fetchAcquereurs = useCallback(() => {
         setLoadingAcquereurs(true);
+        setErrorAcquereurs(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
         fetch(`/api/module-cessions/analyse/acquereurs?${params}`)
             .then(r => r.json())
             .then(setAcqueureursData)
-            .catch(console.error)
+            .catch(() => setErrorAcquereurs('Impossible de charger les acquéreurs'))
             .finally(() => setLoadingAcquereurs(false));
     }, [year, selectedFamille]);
 
     // ── Fetch codes NAF détaillés ─────────────────────────────────────────
     const fetchNafCodes = useCallback(() => {
         setLoadingNafCodes(true);
+        setErrorNafCodes(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
         fetch(`/api/module-cessions/analyse/naf-codes?${params}`)
             .then(r => r.json())
             .then(setNafCodesData)
-            .catch(console.error)
+            .catch(() => setErrorNafCodes('Impossible de charger les codes NAF'))
             .finally(() => setLoadingNafCodes(false));
     }, [year, selectedFamille]);
 
     // ── Fetch carte ───────────────────────────────────────────────────────
     const fetchCarte = useCallback(() => {
         setLoadingCarte(true);
+        setErrorCarte(null);
         const params = new URLSearchParams({ year: String(year) });
         if (dateMin) params.set('date_min', dateMin);
         if (dateMax) params.set('date_max', dateMax);
@@ -188,7 +203,7 @@ export default function AnalyseSectorielle() {
         fetch(`/api/module-cessions/analyse/carte?${params}`)
             .then(r => r.json())
             .then(setCarteData)
-            .catch(console.error)
+            .catch(() => setErrorCarte('Impossible de charger la carte'))
             .finally(() => setLoadingCarte(false));
     }, [year, dateMin, dateMax, selectedFamille, typeActe]);
 
@@ -355,7 +370,9 @@ export default function AnalyseSectorielle() {
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-0">
-                        {secteursData.length > 0 ? (
+                        {errorSecteurs ? (
+                            <div className="h-80 flex items-center justify-center text-sm text-red-500">{errorSecteurs}</div>
+                        ) : secteursData.length > 0 ? (
                             <SecteurBarChart
                                 data={secteursData}
                                 selectedFamille={selectedFamille}
@@ -389,12 +406,16 @@ export default function AnalyseSectorielle() {
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-0">
-                        <DepartementMapCessions
-                            data={carteData}
-                            selectedFamille={selectedFamille}
-                            selectedDept={selectedDept}
-                            onSelectDept={handleSelectDept}
-                        />
+                        {errorCarte ? (
+                            <div className="h-80 flex items-center justify-center text-sm text-red-500">{errorCarte}</div>
+                        ) : (
+                            <DepartementMapCessions
+                                data={carteData}
+                                selectedFamille={selectedFamille}
+                                selectedDept={selectedDept}
+                                onSelectDept={handleSelectDept}
+                            />
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -413,7 +434,9 @@ export default function AnalyseSectorielle() {
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {mensuelData.length > 0 ? (
+                    {errorMensuel ? (
+                        <div className="h-64 flex items-center justify-center text-sm text-red-500">{errorMensuel}</div>
+                    ) : mensuelData.length > 0 ? (
                         <SecteurLineChart
                             data={mensuelData}
                             selectedFamille={selectedFamille}
@@ -443,7 +466,9 @@ export default function AnalyseSectorielle() {
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {secteursData.length === 0 && !loadingSecteurs ? (
+                    {errorSecteurs ? (
+                        <div className="py-8 text-center text-sm text-red-500">{errorSecteurs}</div>
+                    ) : secteursData.length === 0 && !loadingSecteurs ? (
                         <div className="py-8 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -609,7 +634,9 @@ export default function AnalyseSectorielle() {
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {nafCodesData.length === 0 && !loadingNafCodes ? (
+                    {errorNafCodes ? (
+                        <div className="py-6 text-center text-sm text-red-500">{errorNafCodes}</div>
+                    ) : nafCodesData.length === 0 && !loadingNafCodes ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -706,7 +733,9 @@ export default function AnalyseSectorielle() {
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {acqueureursData.length === 0 && !loadingAcquereurs ? (
+                    {errorAcquereurs ? (
+                        <div className="py-6 text-center text-sm text-red-500">{errorAcquereurs}</div>
+                    ) : acqueureursData.length === 0 && !loadingAcquereurs ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -789,8 +818,11 @@ export default function AnalyseSectorielle() {
                     </p>
                 </CardHeader>
                 <CardContent className="pt-0 space-y-5">
+                    {errorSignaux && (
+                        <div className="py-6 text-center text-sm text-red-500">{errorSignaux}</div>
+                    )}
                     {/* Stats historiques */}
-                    {signauxStats && (
+                    {!errorSignaux && signauxStats && (
                         <div>
                             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                                 Analyse historique — cessions {year}
@@ -902,7 +934,9 @@ export default function AnalyseSectorielle() {
                     </p>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {ageData.length === 0 && !loadingAge ? (
+                    {errorAge ? (
+                        <div className="py-6 text-center text-sm text-red-500">{errorAge}</div>
+                    ) : ageData.length === 0 && !loadingAge ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <>

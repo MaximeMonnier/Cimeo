@@ -39,6 +39,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function secteurs(Request $request): JsonResponse
     {
+        $this->validateFilters($request);
         $base = $this->baseQuery($request);
 
         $total = (clone $base)->count();
@@ -135,6 +136,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function mensuel(Request $request): JsonResponse
     {
+        $this->validateFilters($request, ['familles' => ['array', 'max:100']]);
         $base = $this->baseQuery($request, withDept: false);
 
         $familles = (array) $request->input('familles', []);
@@ -179,6 +181,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function carte(Request $request): JsonResponse
     {
+        $this->validateFilters($request);
         $base = $this->baseQuery($request, withDept: false);
 
         $familleFilter = $request->get('famille');
@@ -224,6 +227,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function nafCodes(Request $request): JsonResponse
     {
+        $this->validateFilters($request, ['top' => ['integer', 'min:5', 'max:100']]);
         $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
         $famille = $request->get('famille');
         $top     = min(100, max(5, (int) $request->get('top', 30)));
@@ -276,6 +280,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function ageDistribution(Request $request): JsonResponse
     {
+        $this->validateFilters($request);
         $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
         $famille = $request->get('famille', '');
 
@@ -331,6 +336,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function signauxPrecession(Request $request): JsonResponse
     {
+        $this->validateFilters($request);
         $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
         $famille = $request->get('famille', '');
 
@@ -459,6 +465,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function acquereurs(Request $request): JsonResponse
     {
+        $this->validateFilters($request, ['top' => ['integer', 'min:5', 'max:50']]);
         $year    = in_array((int) $request->get('year', 2025), [2024, 2025]) ? (int) $request->get('year', 2025) : 2025;
         $famille = $request->get('famille', '');
         $top     = min(50, max(5, (int) $request->get('top', 20)));
@@ -548,6 +555,21 @@ class AnalyseSectorielleController extends Controller
     // =========================================================================
     // Private
     // =========================================================================
+
+    /**
+     * Validation centralisée des filtres communs + règles supplémentaires par endpoint.
+     */
+    private function validateFilters(Request $request, array $extra = []): void
+    {
+        $request->validate(array_merge([
+            'year'       => ['nullable', 'integer', 'in:2024,2025'],
+            'type_acte'  => ['nullable', 'string', 'in:vente,location_gerance,apport,'],
+            'famille'    => ['nullable', 'string', 'max:100'],
+            'departement'=> ['nullable', 'string', 'max:3'],
+            'date_min'   => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+            'date_max'   => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+        ], $extra));
+    }
 
     /**
      * Query de base restreinte à type_annonce = 'cession_fonds' + filtres communs.

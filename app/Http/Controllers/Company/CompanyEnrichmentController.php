@@ -21,6 +21,8 @@ class CompanyEnrichmentController extends Controller
      */
     public function show(Company $company): JsonResponse
     {
+        abort_unless(auth()->check(), 403);
+
         // Texte brut des annonces BODACC pour extraction de tribunal/numéro
         $bodaccText = $company->bodaccAnnouncements()
             ->whereNotNull('content')
