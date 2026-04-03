@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\BodaccScan;
 use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 class StatsController extends Controller
 {
+    use ApiResponds;
     /**
      * KPIs globaux du module Détection Cessions — multi-années.
      * Une seule requête agrégée + cache 5 min.
@@ -65,7 +67,7 @@ class StatsController extends Controller
             ];
         });
 
-        return response()->json($data);
+        return $this->apiSuccess($data);
     }
 
     /**
@@ -147,7 +149,7 @@ class StatsController extends Controller
             ];
         });
 
-        return response()->json($data);
+        return $this->apiSuccess($data);
     }
 
     /**
@@ -247,7 +249,7 @@ class StatsController extends Controller
             ];
         });
 
-        return response()->json($data);
+        return $this->apiSuccess($data);
     }
 
     /**
@@ -266,6 +268,6 @@ class StatsController extends Controller
                 'started_at', 'completed_at', 'error_message', 'updated_at',
             ]);
 
-        return response()->json($jobs);
+        return $this->apiSuccess(['data' => $jobs]);
     }
 }

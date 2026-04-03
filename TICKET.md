@@ -428,11 +428,11 @@ Lis la doc Wayfinder dans composer.json / package.json pour la version installé
 | QW-3 | `[x]` | Immédiat | `validateFilters()` centralisé sur 6 méthodes publiques |
 | QW-4 | `[x]` | Immédiat | 7 états d'erreur + affichage `text-red-500` dans chaque panel |
 | QW-5 | `[x]` | Immédiat | `ApiResponds` sur 2 controllers, frontend lit `json.message` |
-| MT-1 | `[ ]` | Sprint 1 | Prérequis de MT-5 |
-| MT-2 | `[ ]` | Sprint 1 | |
-| MT-3 | `[ ]` | Sprint 1 | Après QW-4 |
-| MT-4 | `[ ]` | Sprint 2 | |
-| MT-5 | `[ ]` | Sprint 2 | Après MT-1 |
+| MT-1 | `[x]` | Sprint 1 | `AnalyticsRepository` créé + 7 méthodes AnalyseSectorielle dans `CessionsRepository` (avec NafService injecté) ; `AnalyseSectorielleController` et `AnalyticsController` refactorisés |
+| MT-2 | `[x]` | Sprint 1 | `CessionAnalyseRequest` (7 filtres + familles/top) + `CessionEntreprisesRequest` (pagination, filtres) ; injectés dans `AnalyseSectorielleController` et `EntreprisesController.index()` |
+| MT-3 | `[x]` | Sprint 1 | `AbortController` sur les 7 `fetchXxx` (signal passé en paramètre, cleanup `useEffect`, AbortError ignoré) |
+| MT-4 | `[x]` | Sprint 2 | `CacheKeys::ALL_SCORE_DEPENDENT` invalidé dans `RecalculateScoresWithFinancials` (manquait, les 2 autres commandes l'avaient déjà) |
+| MT-5 | `[x]` | Sprint 2 | `ApiResponds` sur `AnalyseSectorielleController`, `StatsController`, `EntreprisesController`, `CsvImportController` ; frontend `AnalyseSectorielle.tsx` lit `r.data` pour les 6 endpoints array (signaux conserve ses clés nommées) |
 | LT-1 | `[ ]` | Discussion | |
 | LT-2 | `[ ]` | Discussion | |
 | LT-3 | `[ ]` | Discussion | |

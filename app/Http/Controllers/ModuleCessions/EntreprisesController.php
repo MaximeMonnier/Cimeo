@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\SanitizesCsvOutput;
+use App\Http\Requests\CessionEntreprisesRequest;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class EntreprisesController extends Controller
 {
-    use SanitizesCsvOutput;
+    use ApiResponds, SanitizesCsvOutput;
 
     public function __construct(private CessionsRepository $repository)
     {
@@ -23,7 +25,7 @@ class EntreprisesController extends Controller
      *
      * GET /api/module-cessions/entreprises
      */
-    public function index(Request $request): JsonResponse
+    public function index(CessionEntreprisesRequest $request): JsonResponse
     {
         $perPage        = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25)
@@ -68,7 +70,7 @@ class EntreprisesController extends Controller
         // Enrichissement M&A : une seule requête pour tous les SIRENs de la page
         $rows = $this->repository->attachOpportunityData($rows);
 
-        return response()->json([
+        return $this->apiSuccess([
             'data'         => $rows,
             'total'        => $total,
             'per_page'     => $perPage,

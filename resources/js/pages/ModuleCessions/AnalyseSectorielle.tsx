@@ -99,7 +99,7 @@ export default function AnalyseSectorielle() {
     const [errorAge, setErrorAge] = useState<string | null>(null);
 
     // ── Fetch secteurs ────────────────────────────────────────────────────
-    const fetchSecteurs = useCallback(() => {
+    const fetchSecteurs = useCallback((signal?: AbortSignal) => {
         setLoadingSecteurs(true);
         setErrorSecteurs(null);
         const params = new URLSearchParams({ year: String(year) });
@@ -108,15 +108,15 @@ export default function AnalyseSectorielle() {
         if (selectedDept) params.set('departement', selectedDept);
         if (typeActe) params.set('type_acte', typeActe);
 
-        fetch(`/api/module-cessions/analyse/secteurs?${params}`)
+        fetch(`/api/module-cessions/analyse/secteurs?${params}`, { signal })
             .then(r => r.json())
-            .then(setSecteursData)
-            .catch(() => setErrorSecteurs('Impossible de charger les secteurs'))
+            .then(r => setSecteursData(r.data))
+            .catch(e => { if (e.name !== 'AbortError') setErrorSecteurs('Impossible de charger les secteurs'); })
             .finally(() => setLoadingSecteurs(false));
     }, [year, dateMin, dateMax, selectedDept, typeActe]);
 
     // ── Fetch mensuel ─────────────────────────────────────────────────────
-    const fetchMensuel = useCallback(() => {
+    const fetchMensuel = useCallback((signal?: AbortSignal) => {
         setLoadingMensuel(true);
         setErrorMensuel(null);
         const params = new URLSearchParams({ year: String(year) });
@@ -124,74 +124,74 @@ export default function AnalyseSectorielle() {
         if (dateMax) params.set('date_max', dateMax);
         if (typeActe) params.set('type_acte', typeActe);
 
-        fetch(`/api/module-cessions/analyse/mensuel?${params}`)
+        fetch(`/api/module-cessions/analyse/mensuel?${params}`, { signal })
             .then(r => r.json())
-            .then(setMensuelData)
-            .catch(() => setErrorMensuel('Impossible de charger l\'évolution mensuelle'))
+            .then(r => setMensuelData(r.data))
+            .catch(e => { if (e.name !== 'AbortError') setErrorMensuel('Impossible de charger l\'évolution mensuelle'); })
             .finally(() => setLoadingMensuel(false));
     }, [year, dateMin, dateMax, typeActe]);
 
     // ── Fetch âge à la cession ────────────────────────────────────────────
-    const fetchAge = useCallback(() => {
+    const fetchAge = useCallback((signal?: AbortSignal) => {
         setLoadingAge(true);
         setErrorAge(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
-        fetch(`/api/module-cessions/analyse/age-distribution?${params}`)
+        fetch(`/api/module-cessions/analyse/age-distribution?${params}`, { signal })
             .then(r => r.json())
-            .then(setAgeData)
-            .catch(() => setErrorAge('Impossible de charger la distribution par âge'))
+            .then(r => setAgeData(r.data))
+            .catch(e => { if (e.name !== 'AbortError') setErrorAge('Impossible de charger la distribution par âge'); })
             .finally(() => setLoadingAge(false));
     }, [year, selectedFamille]);
 
     // ── Fetch signaux pré-cession ─────────────────────────────────────────
-    const fetchSignaux = useCallback(() => {
+    const fetchSignaux = useCallback((signal?: AbortSignal) => {
         setLoadingSignaux(true);
         setErrorSignaux(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
-        fetch(`/api/module-cessions/analyse/signaux-precession?${params}`)
+        fetch(`/api/module-cessions/analyse/signaux-precession?${params}`, { signal })
             .then(r => r.json())
             .then(data => {
                 setSignauxStats(data.stats ?? null);
                 setSignauxActifs(data.signaux_actifs ?? []);
             })
-            .catch(() => setErrorSignaux('Impossible de charger les signaux pré-cession'))
+            .catch(e => { if (e.name !== 'AbortError') setErrorSignaux('Impossible de charger les signaux pré-cession'); })
             .finally(() => setLoadingSignaux(false));
     }, [year, selectedFamille]);
 
     // ── Fetch acquereurs ──────────────────────────────────────────────────
-    const fetchAcquereurs = useCallback(() => {
+    const fetchAcquereurs = useCallback((signal?: AbortSignal) => {
         setLoadingAcquereurs(true);
         setErrorAcquereurs(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
-        fetch(`/api/module-cessions/analyse/acquereurs?${params}`)
+        fetch(`/api/module-cessions/analyse/acquereurs?${params}`, { signal })
             .then(r => r.json())
-            .then(setAcqueureursData)
-            .catch(() => setErrorAcquereurs('Impossible de charger les acquéreurs'))
+            .then(r => setAcqueureursData(r.data))
+            .catch(e => { if (e.name !== 'AbortError') setErrorAcquereurs('Impossible de charger les acquéreurs'); })
             .finally(() => setLoadingAcquereurs(false));
     }, [year, selectedFamille]);
 
     // ── Fetch codes NAF détaillés ─────────────────────────────────────────
-    const fetchNafCodes = useCallback(() => {
+    const fetchNafCodes = useCallback((signal?: AbortSignal) => {
         setLoadingNafCodes(true);
         setErrorNafCodes(null);
         const params = new URLSearchParams({ year: String(year) });
         if (selectedFamille) params.set('famille', selectedFamille);
 
-        fetch(`/api/module-cessions/analyse/naf-codes?${params}`)
+        fetch(`/api/module-cessions/analyse/naf-codes?${params}`, { signal })
             .then(r => r.json())
-            .then(setNafCodesData)
-            .catch(() => setErrorNafCodes('Impossible de charger les codes NAF'))
+            .then(r => setNafCodesData(r.data))
+            .catch(e => { if (e.name !== 'AbortError') setErrorNafCodes('Impossible de charger les codes NAF'); })
             .finally(() => setLoadingNafCodes(false));
     }, [year, selectedFamille]);
 
     // ── Fetch carte ───────────────────────────────────────────────────────
-    const fetchCarte = useCallback(() => {
+    const fetchCarte = useCallback((signal?: AbortSignal) => {
         setLoadingCarte(true);
         setErrorCarte(null);
         const params = new URLSearchParams({ year: String(year) });
@@ -200,10 +200,10 @@ export default function AnalyseSectorielle() {
         if (selectedFamille) params.set('famille', selectedFamille);
         if (typeActe) params.set('type_acte', typeActe);
 
-        fetch(`/api/module-cessions/analyse/carte?${params}`)
+        fetch(`/api/module-cessions/analyse/carte?${params}`, { signal })
             .then(r => r.json())
-            .then(setCarteData)
-            .catch(() => setErrorCarte('Impossible de charger la carte'))
+            .then(r => setCarteData(r.data))
+            .catch(e => { if (e.name !== 'AbortError') setErrorCarte('Impossible de charger la carte'); })
             .finally(() => setLoadingCarte(false));
     }, [year, dateMin, dateMax, selectedFamille, typeActe]);
 
@@ -216,13 +216,13 @@ export default function AnalyseSectorielle() {
         setTypeActe('');
     }, [year]);
 
-    useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
-    useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
-    useEffect(() => { fetchCarte(); }, [fetchCarte]);
-    useEffect(() => { fetchNafCodes(); }, [fetchNafCodes]);
-    useEffect(() => { fetchAcquereurs(); }, [fetchAcquereurs]);
-    useEffect(() => { fetchSignaux(); }, [fetchSignaux]);
-    useEffect(() => { fetchAge(); }, [fetchAge]);
+    useEffect(() => { const c = new AbortController(); fetchSecteurs(c.signal); return () => c.abort(); }, [fetchSecteurs]);
+    useEffect(() => { const c = new AbortController(); fetchMensuel(c.signal); return () => c.abort(); }, [fetchMensuel]);
+    useEffect(() => { const c = new AbortController(); fetchCarte(c.signal); return () => c.abort(); }, [fetchCarte]);
+    useEffect(() => { const c = new AbortController(); fetchNafCodes(c.signal); return () => c.abort(); }, [fetchNafCodes]);
+    useEffect(() => { const c = new AbortController(); fetchAcquereurs(c.signal); return () => c.abort(); }, [fetchAcquereurs]);
+    useEffect(() => { const c = new AbortController(); fetchSignaux(c.signal); return () => c.abort(); }, [fetchSignaux]);
+    useEffect(() => { const c = new AbortController(); fetchAge(c.signal); return () => c.abort(); }, [fetchAge]);
 
     // ── Handlers ──────────────────────────────────────────────────────────
     const handleSelectFamille = (famille: string | null) => {
