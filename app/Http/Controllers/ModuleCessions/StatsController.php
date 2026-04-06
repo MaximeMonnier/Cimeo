@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\ModuleCessions\SyntheseController;
 use App\Models\BodaccScan;
 use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
@@ -14,6 +15,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class StatsController extends Controller
 {
@@ -153,6 +156,23 @@ class StatsController extends Controller
     }
 
     /**
+     * Page Inertia du Dashboard Module Cessions.
+     *
+     * GET /module-cessions
+     */
+    public function page(Request $request): Response
+    {
+        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
+            ? (int) $request->get('year', 2025) : 2025;
+
+        return Inertia::render('ModuleCessions/Dashboard', [
+            'vue_ensemble' => $this->buildVueEnsembleData(),
+            'synthese'     => app(SyntheseController::class)->computeStats($year),
+            'year'         => $year,
+        ]);
+    }
+
+    /**
      * Vue d'ensemble cross-module — KPIs Module Reprise + Module Cessions + intersection.
      * Cache 10 minutes.
      *
@@ -160,7 +180,12 @@ class StatsController extends Controller
      */
     public function vueEnsemble(): JsonResponse
     {
-        $data = Cache::remember('module_cessions_vue_ensemble', 600, function () {
+        return $this->apiSuccess($this->buildVueEnsembleData());
+    }
+
+    private function buildVueEnsembleData(): array
+    {
+        return Cache::remember('module_cessions_vue_ensemble', 600, function () {
             // --- Module Reprise ---
             $totalCompanies = Company::whereNull('deleted_at')->count();
             $isTarget       = Company::whereNull('deleted_at')->where('is_target', true)->count();
@@ -248,8 +273,6 @@ class StatsController extends Controller
                 'scan_status' => $scanStatus,
             ];
         });
-
-        return $this->apiSuccess($data);
     }
 
     /**

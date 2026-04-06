@@ -7,6 +7,8 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Requests\CessionAnalyseRequest;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
+use Inertia\Inertia;
+use Inertia\Response;
 
 /**
  * Endpoints d'analyse sectorielle des cessions BODACC.
@@ -23,6 +25,27 @@ class AnalyseSectorielleController extends Controller
     public function __construct(private CessionsRepository $repository) {}
 
     // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Page Inertia de l'analyse sectorielle — charge les 7 panels en une passe.
+     *
+     * GET /module-cessions/analyse-sectorielle
+     */
+    public function page(CessionAnalyseRequest $request): Response
+    {
+        $filters = $this->extractFilters($request);
+
+        return Inertia::render('ModuleCessions/AnalyseSectorielle', [
+            'secteurs'   => $this->repository->getSecteurs($filters),
+            'mensuel'    => $this->repository->getMensuel($filters, []),
+            'carte'      => $this->repository->getCarte($filters),
+            'naf_codes'  => $this->repository->getNafCodes(array_merge($filters, ['top' => 30])),
+            'acquereurs' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20])),
+            'signaux'    => $this->repository->getSignaux($filters),
+            'age'        => $this->repository->getAgeDistribution($filters),
+            'filters'    => $filters,
+        ]);
+    }
 
     /**
      * Top secteurs avec variation vs mois précédent.

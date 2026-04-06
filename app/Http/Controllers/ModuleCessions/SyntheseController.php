@@ -54,18 +54,11 @@ class SyntheseController extends Controller
     }
 
     /**
-     * KPIs de synthèse : cessions, procédures, intersection, valeur marché, top secteurs.
-     *
-     * GET /api/module-cessions/synthese?year=2025
+     * Données brutes de synthèse — utilisé par stats() et StatsController::page().
      */
-    public function stats(Request $request): JsonResponse
+    public function computeStats(int $year): array
     {
-        $year     = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025)
-            : 2025;
-        $cacheKey = "module_cessions_synthese_{$year}";
-
-        $data = Cache::remember($cacheKey, 3600, function () use ($year) {
+        return Cache::remember("module_cessions_synthese_{$year}", 3600, function () use ($year) {
             $prevYear = $year - 1;
 
             // ── 1. Cessions de fonds détectées (BODACC A) ────────────────────
@@ -206,7 +199,19 @@ class SyntheseController extends Controller
                 'evolution_procedures'  => $evolutionProcedures,
             ];
         });
+    }
 
-        return response()->json($data);
+    /**
+     * KPIs de synthèse : cessions, procédures, intersection, valeur marché, top secteurs.
+     *
+     * GET /api/module-cessions/synthese?year=2025
+     */
+    public function stats(Request $request): JsonResponse
+    {
+        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
+            ? (int) $request->get('year', 2025)
+            : 2025;
+
+        return response()->json($this->computeStats($year));
     }
 }

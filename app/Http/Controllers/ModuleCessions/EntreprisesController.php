@@ -10,6 +10,8 @@ use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class EntreprisesController extends Controller
 {
@@ -20,12 +22,29 @@ class EntreprisesController extends Controller
     }
 
     /**
+     * Page Inertia de la liste des entreprises détectées.
+     *
+     * GET /module-cessions/entreprises
+     */
+    public function page(CessionEntreprisesRequest $request): Response
+    {
+        return Inertia::render('ModuleCessions/Entreprises', [
+            'entreprises' => $this->buildPageData($request),
+        ]);
+    }
+
+    /**
      * Liste paginée des entreprises détectées.
      * Fusionne bodacc_scan_2025 (BODACC A+B) et rcs_changes_2025 (DataInfogreffe).
      *
      * GET /api/module-cessions/entreprises
      */
     public function index(CessionEntreprisesRequest $request): JsonResponse
+    {
+        return $this->apiSuccess($this->buildPageData($request));
+    }
+
+    private function buildPageData(CessionEntreprisesRequest $request): array
     {
         $perPage        = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25)
@@ -70,13 +89,13 @@ class EntreprisesController extends Controller
         // Enrichissement M&A : une seule requête pour tous les SIRENs de la page
         $rows = $this->repository->attachOpportunityData($rows);
 
-        return $this->apiSuccess([
+        return [
             'data'         => $rows,
             'total'        => $total,
             'per_page'     => $perPage,
             'current_page' => $page,
             'last_page'    => max(1, (int) ceil($total / $perPage)),
-        ]);
+        ];
     }
 
     /**

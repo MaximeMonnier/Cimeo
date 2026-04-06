@@ -1,82 +1,106 @@
 # CLAUDE.md — `js/pages/ModuleCessions/` : Pages Module Cessions
 
-> ⚠️ Pattern différent du Module Reprise : aucune prop Inertia — tout est fetché côté client.
+> ✅ Pattern identique au Module Reprise : données via props Inertia + `router.visit()` pour les recharges partielles.
 
 ## Les 7 pages
 
 | Fichier | Route | Description |
 |---------|-------|-------------|
-| `Dashboard.tsx` | `/module-cessions` | KPIs cross-module + Synthèse Marché (sélecteur d'année, auto-refresh 30s) |
-| `Entreprises.tsx` | `/module-cessions/entreprises` | Table des cessions avec filtres |
-| `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison annuelle N vs N-1 (avec refs marché Altares/METI) |
-| `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Page la plus complexe — 7 panels, 7 endpoints |
+| `Dashboard.tsx` | `/module-cessions` | KPIs cross-module + Synthèse Marché (sélecteur d'année, partial reload `only: ['synthese']`) |
+| `Entreprises.tsx` | `/module-cessions/entreprises` | Table des cessions avec filtres (partial reload `only: ['entreprises']`) |
+| `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison annuelle N vs N-1 (lazy props pour le mode compare) |
+| `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Page la plus complexe — 7 panels, props Inertia, `only: [tous les panels]` |
 | `Synthese.tsx` | `/module-cessions/synthese` | Redirige vers Dashboard (301) — page fusionnée |
 | `CsvImport.tsx` | `/module-cessions/import` | Import CSV DataInfogreffe (drag & drop, progress polling) |
 | `Guide.tsx` | `/module-cessions/guide` | Documentation module Cessions |
 
 ---
 
-## Pattern de données : tout via fetch (pas de props Inertia)
+## Pattern de données : props Inertia + `router.visit()` pour les recharges
 
 ```typescript
-// ❌ Module Reprise : données en props
-export default function Dashboard({ stats, topOpportunities }: Props) { ... }
+// ✅ Module Cessions : données via props Inertia (comme Module Reprise)
+export default function Dashboard({ vue_ensemble, synthese, year: initialYear }: DashboardPageProps) {
+    const [selectedYear, setSelectedYear] = useState(initialYear);
 
-// ✅ Module Cessions : données via fetch client-side
-export default function AnalyseSectorielle() {
-    const [secteursData, setSecteursData] = useState<SecteurData[]>([]);
-    const [loading, setLoading] = useState(false);
-
-    const fetchSecteurs = useCallback(() => {
-        const params = new URLSearchParams({ year: String(year), ... });
-        fetch(`/api/module-cessions/analyse/secteurs?${params}`)
-            .then(r => r.json())
-            .then(data => setSecteursData(data));
-    }, [year, typeActe, ...]);
-
-    useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
+    const handleYearChange = (newYear: number) => {
+        setSelectedYear(newYear);
+        router.visit('/module-cessions?year=' + newYear, {
+            only: ['synthese'],      // ← recharge uniquement la synthèse
+            preserveState: true,
+        });
+    };
 }
 ```
 
 ---
 
-## Endpoints API appelés par page
+## Props Inertia par page
 
 ### `Dashboard.tsx`
-- `GET /api/module-cessions/stats/vue-ensemble?year=` — KPIs cross-module
-
-### `AnalyseSectorielle.tsx` (7 endpoints, tous avec `?year=&type_acte=&famille=&departement=&date_min=&date_max=`)
-| Endpoint | Panel |
-|---------|-------|
-| `/api/module-cessions/analyse/secteurs` | Répartition par famille NAF |
-| `/api/module-cessions/analyse/mensuel` | Évolution mensuelle |
-| `/api/module-cessions/analyse/carte` | Carte France par département |
-| `/api/module-cessions/analyse/naf-codes` | Drilldown codes NAF |
-| `/api/module-cessions/analyse/acquereurs` | Top acquéreurs BODACC |
-| `/api/module-cessions/analyse/signaux-precession` | Signaux pré-cession |
-| `/api/module-cessions/analyse/age-distribution` | Âge à la cession |
+```typescript
+interface DashboardPageProps {
+    vue_ensemble: VueEnsembleData;   // KPIs cross-module, scan_status
+    synthese: SyntheseData;          // Synthèse Marché (rechargeable via year)
+    year: number;
+}
+```
 
 ### `Entreprises.tsx`
-- `GET /api/module-cessions/entreprises` — liste paginée avec filtres
+```typescript
+interface EntreprisesPageProps {
+    entreprises: {
+        data: EntrepriseRow[];
+        total: number; per_page: number; current_page: number; last_page: number;
+    };
+}
+// Filtres en local state → router.visit avec only: ['entreprises']
+```
 
-### `CsvImport.tsx`
-- `POST /api/module-cessions/import/upload` — upload CSV
-- `GET /api/module-cessions/import/status/{id}` — polling progression du job
+### `Comparaison.tsx`
+```typescript
+interface ComparaisonPageProps {
+    sous_types:       SousTypeItem[];         // Pour l'année courante
+    stats:            StatsData | null;        // Stats réconciliation
+    kpis?:            KpisData | null;         // Lazy — chargé en mode compare
+    mensuel_compare?: MensuelRow[] | null;     // Lazy
+    secteurs_compare?: SecteurRow[] | null;    // Lazy
+    year:             number;
+}
+```
+- Changement d'année → `only: ['sous_types', 'stats']`
+- Changement de filtres → `only: ['stats']` (débounce 300ms)
+- Mode compare → `only: ['kpis', 'mensuel_compare', 'secteurs_compare']`
+
+### `AnalyseSectorielle.tsx`
+```typescript
+interface AnalyseSectoriellePage {
+    secteurs:   { data: SecteurData[] };
+    mensuel:    { data: MensuelData[] };
+    carte:      { data: CarteData[] };
+    naf_codes:  { data: NafCodeRow[] };
+    acquereurs: { data: AcquereurRow[] };
+    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] };
+    age:        { data: AgeBucket[] };
+    filters: { year: number; type_acte: TypeActe; famille: string | null; departement: string | null; date_min: string; date_max: string };
+}
+// Tout changement de filtre → router.visit avec only: [tous les 7 panels + 'filters']
+```
 
 ---
 
-## Filtres communs dans AnalyseSectorielle
+## Partial reloads — règles
 
-```typescript
-const [year, setYear] = useState<2024 | 2025>(2025);
-const [typeActe, setTypeActe] = useState<TypeActe>('');   // '' | 'vente' | 'location_gerance' | 'apport'
-const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
-const [selectedDept, setSelectedDept] = useState<string | null>(null);
-const [dateMin, setDateMin] = useState('');
-const [dateMax, setDateMax] = useState('');
-```
+| Page | Déclencheur | `only:` |
+|------|-------------|---------|
+| Dashboard | Changement d'année | `['synthese']` |
+| Entreprises | Tout filtre/pagination | `['entreprises']` |
+| Comparaison (réconciliation) | Filtre (débounce 300ms) | `['stats']` |
+| Comparaison (année) | Changement année | `['sous_types', 'stats']` |
+| Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
+| AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters']` |
 
-Tous les 7 `fetchXxx` dépendent de ces 6 états — un changement de filtre déclenche refetch de tous les panels.
+Toujours passer `preserveState: true` pour ne pas remounter le composant React.
 
 ---
 
@@ -86,18 +110,12 @@ Tous les 7 `fetchXxx` dépendent de ces 6 états — un changement de filtre dé
 C'est intentionnel : les structures de données cessions sont distinctes des structures M&A.
 Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
-Exemple :
-```typescript
-// Défini localement dans AnalyseSectorielle.tsx :
-type AcquereurRow = { nom, siren, type_personne, count, top_departement, nb_departements }
-type NafCodeRow = { code, label, famille, count, pct }
-```
-
 ---
 
 ## Ce que Claude NE doit PAS faire ici
 
-- Ajouter des props Inertia à ces pages — le pattern est fetch client-side
-- Importer les types cessions dans `types/index.ts` (sauf si utilisés dans plusieurs pages)
+- Utiliser `fetch()` dans ces pages — toutes les données viennent via props Inertia
+- Ajouter des props Inertia à `CsvImport.tsx` (le polling de job garde son `fetch`)
+- Oublier `preserveState: true` sur les `router.visit` — sinon le composant est remounté
 - Oublier le sélecteur d'année `2024 | 2025` — toutes les requêtes doivent l'inclure
 - Créer une 8ème page sans l'ajouter dans `layouts/app-sidebar-layout.tsx` (menu `analyseItems`)
