@@ -177,28 +177,28 @@ atteignait ~75 MB avant qu'un seul sync commence, puis la charge Eloquent s'y aj
 ## ADR-004 · Wayfinder — activer ou désinstaller
 
 **Date** : 2026-04-06
-**Statut** : ⏳ En attente de décision
+**Statut** : ✅ Décidé et implémenté
 **Ticket** : LT-4
 
-**Contexte** :
-`laravel/wayfinder` installé, plugin Vite commenté dans `vite.config.ts`,
-~50 fichiers générés stales dans `resources/js/wayfinder/`, zéro usage dans le codebase.
-Crée de la confusion pour tout nouveau développeur.
+**Décision** : suppression de Wayfinder du projet.
 
-**Options** :
+**Contexte** :
+`laravel/wayfinder` était présent mais non utilisé, avec plugin Vite commenté dans
+`vite.config.ts` et ~50 fichiers générés stales dans `resources/js/wayfinder/`.
+Ce PR supprime Wayfinder (composer/package/vite) pour aligner la base de code avec
+ADR-001 et éviter une documentation contradictoire.
+
+**Options considérées** :
 
 | Option | Effort | Impact |
 |--------|--------|--------|
 | Activation | 2–3h | Navigation typée, refactor progressif fetch→Wayfinder |
 | Suppression | 30 min | Codebase plus propre, on reste sur les URLs en dur |
 
-**Arguments pour la suppression** :
+**Arguments ayant conduit à la suppression** :
 - Zéro usage actuel → dette sans bénéfice
 - ADR-001 a standardisé `router.visit()` avec URLs en dur — Wayfinder n'apporterait qu'un typage supplémentaire, pas de changement de pattern
 - 30 min de nettoyage vs 2–3h d'activation + maintenance ongoing
 
-**Arguments pour l'activation** :
-- Protège contre les fautes de frappe dans les URLs de routes
-- Génération automatique à chaque `php artisan wayfinder:generate`
-
-**Ne pas modifier `vite.config.ts`** (ni dans un sens ni dans l'autre) avant que la décision soit prise.
+**Conséquence** :
+le dépôt ne référence plus Wayfinder ; aucune consigne de gel sur `vite.config.ts` ne s'applique désormais pour ce sujet.

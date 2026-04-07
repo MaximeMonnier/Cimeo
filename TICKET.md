@@ -31,36 +31,9 @@ Ne code rien.
 ### LT-4 · Wayfinder : activer ou désinstaller
 
 **Priorité** : 🔵 Décision DX  
-**Effort si activation** : 2–3h | **Effort si suppression** : 30 min  
-**Statut** : `[ ]` Décision requise
+**Statut** : `[x]` ✅ Décidé et implémenté — **Wayfinder supprimé**
 
-**Contexte** : Package `laravel/wayfinder` installé, plugin Vite commenté dans
-`vite.config.ts`, ~50 fichiers générés stales dans `resources/js/wayfinder/`,
-zéro usage dans le codebase. Crée de la confusion pour tout nouveau développeur.
+**Décision** : suppression choisie. `laravel/wayfinder`, `@laravel/vite-plugin-wayfinder`
+et le dossier `resources/js/wayfinder/` ont été retirés du projet. Voir ADR-004 dans
+`DECISIONS.md` pour le raisonnement complet.
 
-**Prompt si activation** :
-
-```
-Lis vite.config.ts, resources/js/wayfinder/ (structure), resources/js/app.tsx.
-Lis la doc Wayfinder dans composer.json / package.json pour la version installée.
-
-1. Décommente le plugin Wayfinder dans vite.config.ts
-2. Lance php artisan wayfinder:generate --with-form (ne pas exécuter toi-même,
-   donne la commande à lancer)
-3. Choisis 2 pages (une Module Reprise, une Module Cessions) et montre comment
-   migrer leurs fetch/route() vers les bindings Wayfinder générés
-4. Liste les controllers non encore couverts par les fichiers générés stales
-```
-
-**Prompt si suppression** :
-
-```
-1. Supprime resources/js/wayfinder/ (dossier entier)
-2. Dans vite.config.ts, supprime le bloc commenté du plugin wayfinder (pas juste
-   le décommenter — le supprimer complètement)
-3. Dans package.json, supprime @laravel/vite-plugin-wayfinder
-4. Dans composer.json, supprime laravel/wayfinder
-5. Vérifie qu'aucun fichier dans resources/js/ n'importe depuis '@/wayfinder' ou
-   'js/wayfinder'
-6. Mets à jour resources/js/wayfinder/CLAUDE.md en conséquence
-```

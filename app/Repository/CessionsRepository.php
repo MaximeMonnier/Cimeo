@@ -57,31 +57,49 @@ class CessionsRepository
             ->groupBy('famille')
             ->map(fn($g) => $g->first()->dept);
 
-        $year      = $filters['year'] ?? 2025;
-        $lastMonths = DB::table('bodacc_scan')->where('scan_year', $year)
-            ->where('type_annonce', 'cession_fonds')
+        $lastMonths = (clone $base)
             ->whereNotNull('date_publication')
             ->selectRaw('YEAR(date_publication) AS annee, MONTH(date_publication) AS mois')
             ->groupBy('annee', 'mois')
-            ->orderByDesc('annee')->orderByDesc('mois')
+            ->orderByDesc('annee')
+            ->orderByDesc('mois')
             ->limit(2)
             ->get()
-            ->map(fn($r) => (int) $r->mois)
             ->values();
 
         $variationMap = [];
         if ($lastMonths->count() === 2) {
-            [$curMois, $prevMois] = [$lastMonths[0], $lastMonths[1]];
+            $currentPeriod  = $lastMonths[0];
+            $previousPeriod = $lastMonths[1];
+
             $monthData = (clone $base)
-                ->whereIn(DB::raw('MONTH(date_publication)'), [$curMois, $prevMois])
-                ->selectRaw($this->familleSql . ' AS famille, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
-                ->groupBy('famille', 'mois')
+                ->where(function ($query) use ($currentPeriod, $previousPeriod) {
+                    $query
+                        ->where(function ($q) use ($currentPeriod) {
+                            $q->whereYear('date_publication', $currentPeriod->annee)
+                                ->whereMonth('date_publication', $currentPeriod->mois);
+                        })
+                        ->orWhere(function ($q) use ($previousPeriod) {
+                            $q->whereYear('date_publication', $previousPeriod->annee)
+                                ->whereMonth('date_publication', $previousPeriod->mois);
+                        });
+                })
+                ->selectRaw($this->familleSql . ' AS famille, YEAR(date_publication) AS annee, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
+                ->groupBy('famille', 'annee', 'mois')
                 ->get()
                 ->groupBy('famille');
 
             foreach ($monthData as $famille => $months) {
-                $cur  = $months->firstWhere('mois', $curMois)?->cnt  ?? 0;
-                $prev = $months->firstWhere('mois', $prevMois)?->cnt ?? 0;
+                $cur = $months->first(function ($row) use ($currentPeriod) {
+                    return (int) $row->annee === (int) $currentPeriod->annee
+                        && (int) $row->mois === (int) $currentPeriod->mois;
+                })?->cnt ?? 0;
+
+                $prev = $months->first(function ($row) use ($previousPeriod) {
+                    return (int) $row->annee === (int) $previousPeriod->annee
+                        && (int) $row->mois === (int) $previousPeriod->mois;
+                })?->cnt ?? 0;
+
                 $variationMap[$famille] = $prev > 0 ? round(($cur - $prev) / $prev * 100, 1) : null;
             }
         }
@@ -489,10 +507,10 @@ class CessionsRepository
             ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
 
         if ($dateMin = ($filters['date_min'] ?? null)) {
-            $query->where('date_publication', '>=', $dateMin . '-01');
+            $query->where('date_publication', '>=', Carbon::createFromFormat('Y-m', $dateMin)->startOfMonth()->toDateString());
         }
         if ($dateMax = ($filters['date_max'] ?? null)) {
-            $query->where('date_publication', '<=', $dateMax . '-31');
+            $query->where('date_publication', '<=', Carbon::createFromFormat('Y-m', $dateMax)->endOfMonth()->toDateString());
         }
 
         $typeActe = $filters['type_acte'] ?? null;

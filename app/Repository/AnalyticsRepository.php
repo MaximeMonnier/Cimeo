@@ -54,20 +54,6 @@ class AnalyticsRepository
             ->mapWithKeys(fn($item) => [$item->confidence => $item->count]);
     }
 
-    public function getStats(Collection $scoreDistribution): array
-    {
-        return [
-            'total_companies'       => Company::where('is_target', true)->count(),
-            'total_scored'          => OpportunityScore::count(),
-            'excellent_count'       => $scoreDistribution['excellent'] ?? 0,
-            'good_count'            => $scoreDistribution['good'] ?? 0,
-            'medium_count'          => $scoreDistribution['medium'] ?? 0,
-            'low_count'             => $scoreDistribution['low'] ?? 0,
-            'avg_score'             => round(OpportunityScore::avg('score'), 1),
-            'high_confidence_count' => 0, // sera rempli après getConfidenceDistribution()
-        ];
-    }
-
     public function getTopSectors(): Collection
     {
         return DB::table('companies')

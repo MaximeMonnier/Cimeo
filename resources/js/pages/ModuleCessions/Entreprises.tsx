@@ -361,10 +361,12 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
         setSearchInput(value);
         if (searchTimer.current) clearTimeout(searchTimer.current);
         searchTimer.current = setTimeout(() => {
-            const newFilters = { ...filters, search: value };
-            setFilters(newFilters);
-            setPage(1);
-            doVisit(newFilters, 1);
+            setFilters(prev => {
+                const newFilters = { ...prev, search: value };
+                setPage(1);
+                doVisit(newFilters, 1);
+                return newFilters;
+            });
         }, 400);
     };
 
