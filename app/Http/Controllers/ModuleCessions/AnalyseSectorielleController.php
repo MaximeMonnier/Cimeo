@@ -36,13 +36,13 @@ class AnalyseSectorielleController extends Controller
         $filters = $this->extractFilters($request);
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-            'secteurs'   => $this->repository->getSecteurs($filters),
-            'mensuel'    => $this->repository->getMensuel($filters, []),
-            'carte'      => $this->repository->getCarte($filters),
-            'naf_codes'  => $this->repository->getNafCodes(array_merge($filters, ['top' => 30])),
-            'acquereurs' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20])),
+            'secteurs'   => ['data' => $this->repository->getSecteurs($filters)],
+            'mensuel'    => ['data' => $this->repository->getMensuel($filters, [])],
+            'carte'      => ['data' => $this->repository->getCarte($filters)],
+            'naf_codes'  => ['data' => $this->repository->getNafCodes(array_merge($filters, ['top' => 30]))],
+            'acquereurs' => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))],
             'signaux'    => $this->repository->getSignaux($filters),
-            'age'        => $this->repository->getAgeDistribution($filters),
+            'age'        => ['data' => $this->repository->getAgeDistribution($filters)],
             'filters'    => $filters,
         ]);
     }

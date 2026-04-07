@@ -353,7 +353,7 @@ class CessionsRepository
             $signauxActifsQuery = DB::table('bodacc_scan AS m')
                 ->select([
                     'm.siren',
-                    DB::raw('MAX(m.commercant) AS commercant'),
+                    DB::raw('MAX(m.raison_sociale) AS commercant'),
                     DB::raw('MAX(m.date_publication) AS derniere_modification'),
                     DB::raw('MAX(m.code_naf) AS code_naf'),
                     DB::raw("LEFT(MAX(m.code_postal), 2) AS departement"),

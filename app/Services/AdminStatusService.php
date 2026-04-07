@@ -65,7 +65,6 @@ class AdminStatusService
                 'value' => DB::table('companies')->whereNull('deleted_at')
                     ->where('is_target', true)
                     ->whereExists(fn ($q) => $q->from('difficulty_reasons')
-                        ->whereNull('difficulty_reasons.deleted_at')
                         ->whereColumn('difficulty_reasons.company_id', 'companies.id'))
                     ->count(),
                 'total' => $totalTargets,
@@ -75,8 +74,7 @@ class AdminStatusService
                 'value' => DB::table('companies')->whereNull('deleted_at')
                     ->where('is_target', true)
                     ->whereExists(fn ($q) => $q->from('procedure_timeline')
-                        ->whereColumn('procedure_timeline.company_id', 'companies.id')
-                        ->whereNull('procedure_timeline.deleted_at'))
+                        ->whereColumn('procedure_timeline.company_id', 'companies.id'))
                     ->count(),
                 'total' => $totalTargets,
             ],
@@ -241,8 +239,8 @@ class AdminStatusService
             ['label' => 'Score M&A calculé',  'value' => $scored, 'total' => $isTarget, 'color' => 'green'],
             ['label' => 'Valorisation calculée', 'value' => DB::table('company_valuations')->count(), 'total' => $scored > 0 ? $scored : 1, 'color' => 'emerald'],
             ['label' => 'Enrichi INPI',       'value' => DB::table('companies')->whereNull('deleted_at')->whereNotNull('inpi_enriched_at')->count(), 'total' => $total, 'color' => 'purple'],
-            ['label' => 'Raisons de difficulté (Legifrance)', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('difficulty_reasons')->whereColumn('difficulty_reasons.company_id', 'companies.id')->whereNull('difficulty_reasons.deleted_at'))->count(), 'total' => $isTarget, 'color' => 'cyan'],
-            ['label' => 'Timeline procédure', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('procedure_timeline')->whereColumn('procedure_timeline.company_id', 'companies.id')->whereNull('procedure_timeline.deleted_at'))->count(), 'total' => $isTarget, 'color' => 'blue'],
+            ['label' => 'Raisons de difficulté (Legifrance)', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('difficulty_reasons')->whereColumn('difficulty_reasons.company_id', 'companies.id'))->count(), 'total' => $isTarget, 'color' => 'cyan'],
+            ['label' => 'Timeline procédure', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('procedure_timeline')->whereColumn('procedure_timeline.company_id', 'companies.id'))->count(), 'total' => $isTarget, 'color' => 'blue'],
             ['label' => 'Données financières (Pappers)', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('financial_data')->whereColumn('financial_data.company_id', 'companies.id'))->count(), 'total' => $isTarget, 'color' => 'emerald'],
         ] : [];
 
