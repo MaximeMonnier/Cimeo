@@ -23,10 +23,7 @@ Route::get('/module-cessions/import', function () {
     return Inertia::render('ModuleCessions/CsvImport');
 })->name('module-cessions.import');
 
-// Synthèse fusionnée dans Vue d'ensemble — redirection permanente
-Route::get('/module-cessions/synthese', function () {
-    return redirect()->route('module-cessions.dashboard', [], 301);
-})->name('module-cessions.synthese');
+Route::get('/module-cessions/synthese', [SyntheseController::class, 'index'])->name('module-cessions.synthese');
 
 // API endpoints
 Route::prefix('api/module-cessions')->group(function () {

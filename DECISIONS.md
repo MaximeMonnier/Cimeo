@@ -177,28 +177,39 @@ atteignait ~75 MB avant qu'un seul sync commence, puis la charge Eloquent s'y aj
 ## ADR-004 · Wayfinder — activer ou désinstaller
 
 **Date** : 2026-04-06
+**Mis à jour** : 2026-04-07
 **Statut** : ✅ Décidé et implémenté
 **Ticket** : LT-4
 
-**Décision** : suppression de Wayfinder du projet.
+**Décision** : suppression complète de Wayfinder du projet.
 
 **Contexte** :
-`laravel/wayfinder` était présent mais non utilisé, avec plugin Vite commenté dans
-`vite.config.ts` et ~50 fichiers générés stales dans `resources/js/wayfinder/`.
-Ce PR supprime Wayfinder (composer/package/vite) pour aligner la base de code avec
-ADR-001 et éviter une documentation contradictoire.
+`laravel/wayfinder` était installé mais jamais utilisé — plugin Vite commenté dans
+`vite.config.ts`, fichiers générés stales dans `resources/js/actions/` et `resources/js/routes/`,
+zéro import dans le code applicatif.
 
 **Options considérées** :
 
 | Option | Effort | Impact |
 |--------|--------|--------|
-| Activation | 2–3h | Navigation typée, refactor progressif fetch→Wayfinder |
-| Suppression | 30 min | Codebase plus propre, on reste sur les URLs en dur |
+| Activation | 2–3h | Navigation typée, refactor progressif fetch → Wayfinder |
+| Suppression | 30 min | Codebase plus propre, on reste sur URLs en dur |
 
 **Arguments ayant conduit à la suppression** :
 - Zéro usage actuel → dette sans bénéfice
 - ADR-001 a standardisé `router.visit()` avec URLs en dur — Wayfinder n'apporterait qu'un typage supplémentaire, pas de changement de pattern
+- Plugin Vite incompatible avec l'environnement Docker (dépendance `php artisan` au build node)
+- 17 controllers non couverts par les fichiers générés (périmés dès le départ)
 - 30 min de nettoyage vs 2–3h d'activation + maintenance ongoing
 
+**Ce qui a été fait (2026-04-07)** :
+- `laravel/wayfinder` retiré de `composer.json`
+- `@laravel/vite-plugin-wayfinder` retiré de `package.json`
+- Import et bloc plugin supprimés de `vite.config.ts`
+- `resources/js/wayfinder/index.ts` supprimé
+- `resources/js/actions/` et `resources/js/routes/` à supprimer manuellement (`sudo rm -rf`) — fichiers appartenant à root (créés par Docker)
+- `resources/js/wayfinder/CLAUDE.md` mis à jour
+
 **Conséquence** :
-le dépôt ne référence plus Wayfinder ; aucune consigne de gel sur `vite.config.ts` ne s'applique désormais pour ce sujet.
+Le prochain build prod (Dockerfile.prod : `npm ci` + `composer install`) n'installera plus ces packages.
+Aucune commande manuelle requise en déploiement.

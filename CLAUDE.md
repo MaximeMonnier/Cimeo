@@ -3,6 +3,9 @@
 > Ce fichier est le point d'entrée unique pour comprendre ce projet et continuer son développement.
 > Il s'adresse aussi bien à une IA (Claude Code, GPT, etc.) qu'à un développeur humain.
 
+## Patterns
+Patterns à respecter sur tout nouveau code : @PATTERNS.md
+
 ---
 
 ## 1. Vision & Problème Résolu
