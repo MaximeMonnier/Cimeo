@@ -3,38 +3,10 @@
 > Ces tickets ne peuvent pas être exécutés sans une décision préalable.
 > Chaque prompt est un prompt de **discussion** pour aligner sur l'approche avant de coder.
 
----
-
-### LT-1 · Décider du pattern data frontend : fetch client-side vs Inertia props
-
-**Priorité** : 🔵 Décision architecture  
-**Statut** : `[ ]` Discussion requise
-
-**Contexte** : Module Reprise = props Inertia au chargement. Module Cessions = fetch
-client-side. Deux patterns dans le même projet. Justifié pour `AnalyseSectorielle`
-(7 panels dynamiques), moins évident pour `Dashboard` et `Entreprises` Cessions.
-
-**Prompt de discussion** :
-
-```
-Lis resources/js/pages/ModuleCessions/Dashboard.tsx,
-resources/js/pages/ModuleCessions/Entreprises.tsx,
-resources/js/pages/Dashboard.tsx (Module Reprise),
-resources/js/pages/Entreprises.tsx (Module Reprise).
-
-Analyse pour chaque page Cessions : est-ce que les données sont filtrables dynamiquement
-côté client, ou est-ce un chargement one-shot ?
-Propose un tableau : pour chaque page Cessions, recommande "Inertia props" ou
-"fetch client-side" en justifiant par le comportement réel de la page.
-Ne code rien — c'est une aide à la décision.
-```
-
----
-
 ### LT-2 · Activer l'authentification multi-utilisateurs (Fortify/Breeze)
 
 **Priorité** : 🔵 Décision produit  
-**Statut** : `[ ]` Discussion requise
+**Statut** : `[x]` Analyse complète — décision produit requise (voir ADR-002 dans DECISIONS.md)
 
 **Contexte** : Fortify installé mais toutes les features commentées (inscription, reset,
 2FA). Les favoris tournent sur un cookie anonyme 90j. Dès qu'un 2ème utilisateur
