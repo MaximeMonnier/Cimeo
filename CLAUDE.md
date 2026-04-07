@@ -126,6 +126,20 @@ Résultat = moyenne pondérée des méthodes applicables → fourchette Min/Méd
 
 ---
 
+## Décisions d'architecture
+
+Toutes les décisions techniques structurantes sont documentées dans [`DECISIONS.md`](DECISIONS.md).
+**Lire ce fichier avant de proposer un pattern ou une alternative technique.**
+
+| ADR | Sujet | Statut |
+|-----|-------|--------|
+| ADR-001 | Pattern data frontend : Inertia `router.visit()` vs `fetch` | ✅ Décidé |
+| ADR-002 | Authentification multi-utilisateurs (Fortify/Breeze) | ⏳ En attente |
+| ADR-003 | BodaccScanner chunking mémoire (scans 50k+) | ✅ Décidé et implémenté |
+| ADR-004 | Wayfinder : activer ou désinstaller | ✅ Décidé et implémenté (supprimé) |
+
+---
+
 ## 5. Architecture Fichiers Clés
 
 ```

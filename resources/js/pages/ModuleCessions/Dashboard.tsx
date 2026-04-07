@@ -21,7 +21,8 @@ import {
     XCircle,
     Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useState } from 'react';
 import {
     Bar,
     BarChart,
@@ -215,70 +216,31 @@ function ScoreBlock({ label, count, total, bgClass, textClass, borderClass, barC
 // Page principale
 // =============================================================================
 
-export default function ModuleCessionsDashboard() {
-    const [selectedYear,  setSelectedYear]  = useState(2025);
-    const [ensemble,      setEnsemble]      = useState<VueEnsembleData | null>(null);
-    const [synthese,      setSynthese]      = useState<SyntheseData | null>(null);
-    const [loadingInit,   setLoadingInit]   = useState(true);
-    const [loadingSynth,  setLoadingSynth]  = useState(false);
-    const [loadedAt]                        = useState(new Date());
+interface DashboardPageProps {
+    vue_ensemble: VueEnsembleData;
+    synthese: SyntheseData;
+    year: number;
+}
 
-    // Chargement de la synthèse (dépend de l'année)
-    const fetchSynthese = useCallback(async (year: number) => {
+export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: initialYear }: DashboardPageProps) {
+    const [selectedYear,  setSelectedYear] = useState(initialYear);
+    const [loadingSynth,  setLoadingSynth] = useState(false);
+    const [loadedAt]                       = useState(new Date());
+
+    const handleYearChange = (newYear: number) => {
+        setSelectedYear(newYear);
         setLoadingSynth(true);
-        try {
-            const res = await fetch(`/api/module-cessions/synthese?year=${year}`);
-            if (res.ok) setSynthese(await res.json());
-        } catch (err) {
-            console.error('Erreur synthèse:', err);
-        } finally {
-            setLoadingSynth(false);
-        }
-    }, []);
+        router.visit('/module-cessions?year=' + newYear, {
+            only: ['synthese'],
+            preserveState: true,
+            onFinish: () => setLoadingSynth(false),
+        });
+    };
 
-    // Chargement initial : vue-ensemble (cross-module, fixe) + synthèse 2025
-    useEffect(() => {
-        Promise.all([
-            fetch('/api/module-cessions/vue-ensemble').then(r => r.ok ? r.json() : null),
-            fetch('/api/module-cessions/synthese?year=2025').then(r => r.ok ? r.json() : null),
-        ]).then(([ens, synth]) => {
-            if (ens)   setEnsemble(ens);
-            if (synth) setSynthese(synth);
-        }).finally(() => setLoadingInit(false));
-    }, []);
-
-    // Re-fetch synthèse quand l'année change (après init)
-    useEffect(() => {
-        if (!loadingInit) fetchSynthese(selectedYear);
-    }, [selectedYear]);
-
-    if (loadingInit) {
-        return (
-            <AppSidebarLayout>
-                <div className="flex h-96 items-center justify-center">
-                    <div className="text-center">
-                        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
-                        <p className="text-muted-foreground">Chargement du tableau de bord…</p>
-                    </div>
-                </div>
-            </AppSidebarLayout>
-        );
-    }
-
-    if (!ensemble) {
-        return (
-            <AppSidebarLayout>
-                <div className="flex h-96 items-center justify-center">
-                    <p className="text-muted-foreground">Impossible de charger les données.</p>
-                </div>
-            </AppSidebarLayout>
-        );
-    }
-
-    const mr            = ensemble.module_reprise;
-    const mc            = ensemble.module_cessions;
-    const signaux       = ensemble.signaux_recents;
-    const scan_status   = ensemble.scan_status;
+    const mr          = vue_ensemble.module_reprise;
+    const mc          = vue_ensemble.module_cessions;
+    const signaux     = vue_ensemble.signaux_recents;
+    const scan_status = vue_ensemble.scan_status;
     const totalScored   = mr.excellent + mr.good + mr.medium + mr.low;
     const funnelMax     = mc.cessions_total + mc.modifications + mc.radiations;
     const goodPlusExc   = mr.good + mr.excellent;
@@ -300,7 +262,7 @@ export default function ModuleCessionsDashboard() {
                             <Clock className="h-3 w-3" />
                             {loadedAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                         </div>
-                        <YearSelector selected={selectedYear} onChange={setSelectedYear} />
+                        <YearSelector selected={selectedYear} onChange={handleYearChange} />
                     </div>
                 </div>
 

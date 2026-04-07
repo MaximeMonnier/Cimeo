@@ -42,7 +42,8 @@ import {
     Star,
     X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useCallback, useRef, useState } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -71,12 +72,6 @@ interface EntrepriseRow {
     opportunity_level: string | null;
 }
 
-interface PaginationMeta {
-    total: number;
-    per_page: number;
-    current_page: number;
-    last_page: number;
-}
 
 interface Filters {
     scan_year: number;
@@ -276,81 +271,78 @@ function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortD
         : <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-primary" />;
 }
 
+// ─── Types page ──────────────────────────────────────────────────────────────
+
+interface EntreprisesPageProps {
+    entreprises: {
+        data: EntrepriseRow[];
+        total: number;
+        per_page: number;
+        current_page: number;
+        last_page: number;
+    };
+}
+
 // ─── Composant principal ──────────────────────────────────────────────────────
 
-export default function EntreprisesDetectees() {
-    const [filters,    setFilters]    = useState<Filters>(parseInitialFilters);
-    const [page,       setPage]       = useState<number>(() => {
+export default function EntreprisesDetectees({ entreprises }: EntreprisesPageProps) {
+    const [filters,     setFilters]     = useState<Filters>(parseInitialFilters);
+    const [page,        setPage]        = useState<number>(() => {
         const p = parseInt(new URLSearchParams(window.location.search).get('page') ?? '1', 10);
         return isNaN(p) ? 1 : p;
     });
-    const [data,       setData]       = useState<EntrepriseRow[]>([]);
-    const [meta,       setMeta]       = useState<PaginationMeta | null>(null);
-    const [loading,    setLoading]    = useState(true);
+    const [isLoading,   setIsLoading]   = useState(false);
     const [filtersOpen, setFiltersOpen] = useState(true);
     const [searchInput, setSearchInput] = useState(filters.search);
 
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Charge les données
-    const fetchData = useCallback(async (f: Filters, p: number) => {
-        setLoading(true);
+    const doVisit = useCallback((f: Filters, p: number) => {
         const params = filtersToParams(f, p);
-        window.history.pushState(null, '', '?' + params.toString());
-        try {
-            const res  = await fetch('/api/module-cessions/entreprises?' + params.toString(), {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            });
-            const json = await res.json();
-            setData(json.data ?? []);
-            setMeta({
-                total:        json.total        ?? 0,
-                per_page:     json.per_page     ?? 25,
-                current_page: json.current_page ?? 1,
-                last_page:    json.last_page    ?? 1,
-            });
-        } catch {
-            setData([]);
-            setMeta(null);
-        } finally {
-            setLoading(false);
-        }
+        router.visit('/module-cessions/entreprises?' + params.toString(), {
+            only: ['entreprises'],
+            preserveState: true,
+            preserveScroll: true,
+            onStart:  () => setIsLoading(true),
+            onFinish: () => setIsLoading(false),
+        });
     }, []);
-
-    useEffect(() => {
-        fetchData(filters, page);
-    }, [filters, page]);
 
     // Helpers de mise à jour des filtres
     const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
-        setFilters(prev => ({ ...prev, [key]: value }));
+        const newFilters = { ...filters, [key]: value };
+        setFilters(newFilters);
         setPage(1);
+        doVisit(newFilters, 1);
     };
 
     const toggleMulti = (key: 'type_annonce' | 'sous_type', value: string) => {
-        setFilters(prev => {
-            const arr = prev[key];
-            return {
-                ...prev,
-                [key]: arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value],
-            };
-        });
+        const arr = filters[key] as string[];
+        const newFilters = {
+            ...filters,
+            [key]: arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value],
+        };
+        setFilters(newFilters);
         setPage(1);
+        doVisit(newFilters, 1);
     };
 
     const toggleSort = (col: string) => {
-        setFilters(prev => ({
-            ...prev,
+        const newFilters = {
+            ...filters,
             sort_by:  col,
-            sort_dir: prev.sort_by === col && prev.sort_dir === 'desc' ? 'asc' : 'desc',
-        }));
+            sort_dir: (filters.sort_by === col && filters.sort_dir === 'desc' ? 'asc' : 'desc') as 'asc' | 'desc',
+        };
+        setFilters(newFilters);
         setPage(1);
+        doVisit(newFilters, 1);
     };
 
     const resetFilters = () => {
         setFilters(DEFAULT_FILTERS);
         setSearchInput('');
         setPage(1);
+        doVisit(DEFAULT_FILTERS, 1);
     };
 
     const hasActiveFilters = (
@@ -369,8 +361,18 @@ export default function EntreprisesDetectees() {
         setSearchInput(value);
         if (searchTimer.current) clearTimeout(searchTimer.current);
         searchTimer.current = setTimeout(() => {
-            setFilter('search', value);
+            setFilters(prev => {
+                const newFilters = { ...prev, search: value };
+                setPage(1);
+                doVisit(newFilters, 1);
+                return newFilters;
+            });
         }, 400);
+    };
+
+    const goToPage = (p: number) => {
+        setPage(p);
+        doVisit(filters, p);
     };
 
     const exportUrl = '/api/module-cessions/entreprises/export?' + filtersToParams(filters, 1).toString();
@@ -382,8 +384,7 @@ export default function EntreprisesDetectees() {
 
     // Pages à afficher dans la pagination
     const renderPageLinks = () => {
-        if (!meta) return null;
-        const { current_page: cur, last_page: last } = meta;
+        const { current_page: cur, last_page: last } = entreprises;
         const pages: (number | 'ellipsis')[] = [];
         if (last <= 7) {
             for (let i = 1; i <= last; i++) pages.push(i);
@@ -399,7 +400,7 @@ export default function EntreprisesDetectees() {
                 <PaginationItem key={`e${i}`}><PaginationEllipsis /></PaginationItem>
             ) : (
                 <PaginationItem key={p}>
-                    <PaginationLink isActive={p === cur} onClick={() => setPage(p)} className="cursor-pointer">
+                    <PaginationLink isActive={p === cur} onClick={() => goToPage(p)} className="cursor-pointer">
                         {p}
                     </PaginationLink>
                 </PaginationItem>
@@ -421,11 +422,9 @@ export default function EntreprisesDetectees() {
                             <Building2 className="h-6 w-6 text-primary" />
                             Entreprises détectées — {filters.scan_year}
                         </h1>
-                        {meta && (
-                            <p className="text-sm text-muted-foreground mt-1">
-                                {meta.total.toLocaleString('fr-FR')} entreprise{meta.total > 1 ? 's' : ''} trouvée{meta.total > 1 ? 's' : ''}
-                            </p>
-                        )}
+                        <p className="text-sm text-muted-foreground mt-1">
+                            {entreprises.total.toLocaleString('fr-FR')} entreprise{entreprises.total > 1 ? 's' : ''} trouvée{entreprises.total > 1 ? 's' : ''}
+                        </p>
                     </div>
                     <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={() => window.location.href = exportUrl}>
@@ -739,7 +738,7 @@ export default function EntreprisesDetectees() {
                         </TableHeader>
 
                         <TableBody>
-                            {loading ? (
+                            {isLoading ? (
                                 <TableRow>
                                     <TableCell colSpan={13} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
@@ -748,7 +747,7 @@ export default function EntreprisesDetectees() {
                                         </div>
                                     </TableCell>
                                 </TableRow>
-                            ) : data.length === 0 ? (
+                            ) : entreprises.data.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={13} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
@@ -766,7 +765,7 @@ export default function EntreprisesDetectees() {
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                data.map((row, idx) => (
+                                entreprises.data.map((row, idx) => (
                                     <TableRow key={`${row.siren}-${row.type_signal}-${idx}`} className="hover:bg-muted/30">
                                         {/* SIREN */}
                                         <TableCell className="font-mono text-xs">
@@ -871,25 +870,25 @@ export default function EntreprisesDetectees() {
                 </div>
 
                 {/* Pagination */}
-                {meta && meta.last_page > 1 && (
+                {entreprises.last_page > 1 && (
                     <div className="flex items-center justify-between">
                         <span className="text-xs text-muted-foreground">
-                            Page {meta.current_page} / {meta.last_page}
-                            {' '}({meta.total.toLocaleString('fr-FR')} résultats)
+                            Page {entreprises.current_page} / {entreprises.last_page}
+                            {' '}({entreprises.total.toLocaleString('fr-FR')} résultats)
                         </span>
                         <Pagination>
                             <PaginationContent>
                                 <PaginationItem>
                                     <PaginationPrevious
-                                        onClick={() => setPage(p => Math.max(1, p - 1))}
-                                        className={meta.current_page === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                        onClick={() => goToPage(Math.max(1, entreprises.current_page - 1))}
+                                        className={entreprises.current_page === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
                                     />
                                 </PaginationItem>
                                 {renderPageLinks()}
                                 <PaginationItem>
                                     <PaginationNext
-                                        onClick={() => setPage(p => Math.min(meta.last_page, p + 1))}
-                                        className={meta.current_page === meta.last_page ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                        onClick={() => goToPage(Math.min(entreprises.last_page, entreprises.current_page + 1))}
+                                        className={entreprises.current_page === entreprises.last_page ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
                                     />
                                 </PaginationItem>
                             </PaginationContent>

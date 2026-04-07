@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
@@ -45,182 +46,85 @@ function VariationBadge({ value }: { value: number | null }) {
     );
 }
 
-export default function AnalyseSectorielle() {
-    const [year, setYear] = useState<2024 | 2025>(2025);
-    const [typeActe, setTypeActe] = useState<TypeActe>('');
-    const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
-    const [selectedDept, setSelectedDept] = useState<string | null>(null);
-    const [dateMin, setDateMin] = useState('');
-    const [dateMax, setDateMax] = useState('');
+// ─── Types locaux ─────────────────────────────────────────────────────────────
 
-    const [secteursData, setSecteursData] = useState<SecteurData[]>([]);
-    const [mensuelData, setMensuelData] = useState<MensuelData[]>([]);
-    const [carteData, setCarteData] = useState<CarteData[]>([]);
-    const [nafCodesData, setNafCodesData] = useState<NafCodeRow[]>([]);
-    const [acqueureursData, setAcqueureursData] = useState<AcquereurRow[]>([]);
+type SignauxStats = {
+    total_cessions: number;
+    avec_signal: number; pct_avec_signal: number;
+    signal_admin: number; pct_admin: number;
+    signal_capital: number; pct_capital: number;
+    signal_siege: number; pct_siege: number;
+};
+type SignalActif = {
+    siren: string; nom: string; derniere_modification: string;
+    code_naf: string | null; famille: string | null;
+    departement: string | null; nb_modifications: number;
+};
+type AgeBucket = { bucket: number; label: string; count: number };
 
-    type SignauxStats = {
-        total_cessions: number;
-        avec_signal: number;
-        pct_avec_signal: number;
-        signal_admin: number; pct_admin: number;
-        signal_capital: number; pct_capital: number;
-        signal_siege: number; pct_siege: number;
+// ─── Types page ──────────────────────────────────────────────────────────────
+
+interface AnalyseSectoriellePage {
+    secteurs:   { data: SecteurData[] };
+    mensuel:    { data: MensuelData[] };
+    carte:      { data: CarteData[] };
+    naf_codes:  { data: NafCodeRow[] };
+    acquereurs: { data: AcquereurRow[] };
+    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] };
+    age:        { data: AgeBucket[] };
+    filters: {
+        year: number; type_acte: TypeActe;
+        famille: string | null; departement: string | null;
+        date_min: string; date_max: string;
     };
-    type SignalActif = {
-        siren: string;
-        nom: string;
-        derniere_modification: string;
-        code_naf: string | null;
-        famille: string | null;
-        departement: string | null;
-        nb_modifications: number;
+}
+
+export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, acquereurs, signaux, age, filters: initialFilters }: AnalyseSectoriellePage) {
+    const [year,            setYear]           = useState<2024 | 2025>(initialFilters.year as 2024 | 2025);
+    const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
+    const [selectedFamille, setSelectedFamille] = useState<string | null>(initialFilters.famille);
+    const [selectedDept,    setSelectedDept]   = useState<string | null>(initialFilters.departement);
+    const [dateMin,         setDateMin]        = useState(initialFilters.date_min);
+    const [dateMax,         setDateMax]        = useState(initialFilters.date_max);
+    const [isLoading,       setIsLoading]      = useState(false);
+
+    const doVisit = (updates?: { year?: number; typeActe?: TypeActe; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
+        const y    = updates?.year     ?? year;
+        const ta   = updates?.typeActe ?? typeActe;
+        const fam  = updates?.famille  ?? selectedFamille;
+        const dept = updates?.dept     ?? selectedDept;
+        const dMin = updates?.dateMin  ?? dateMin;
+        const dMax = updates?.dateMax  ?? dateMax;
+
+        const params = new URLSearchParams({ year: String(y) });
+        if (ta)   params.set('type_acte',   ta);
+        if (fam)  params.set('famille',     fam);
+        if (dept) params.set('departement', dept);
+        if (dMin) params.set('date_min',    dMin);
+        if (dMax) params.set('date_max',    dMax);
+
+        router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters'],
+            preserveState: true,
+            onStart:  () => setIsLoading(true),
+            onFinish: () => setIsLoading(false),
+        });
     };
-    const [signauxStats, setSignauxStats] = useState<SignauxStats | null>(null);
-    const [signauxActifs, setSignauxActifs] = useState<SignalActif[]>([]);
-    const [loadingSignaux, setLoadingSignaux] = useState(false);
-
-    type AgeBucket = { bucket: number; label: string; count: number };
-    const [ageData, setAgeData] = useState<AgeBucket[]>([]);
-    const [loadingAge, setLoadingAge] = useState(false);
-
-    const [loadingSecteurs, setLoadingSecteurs] = useState(false);
-    const [loadingMensuel, setLoadingMensuel] = useState(false);
-    const [loadingCarte, setLoadingCarte] = useState(false);
-    const [loadingNafCodes, setLoadingNafCodes] = useState(false);
-    const [loadingAcquereurs, setLoadingAcquereurs] = useState(false);
-
-    // ── Fetch secteurs ────────────────────────────────────────────────────
-    const fetchSecteurs = useCallback(() => {
-        setLoadingSecteurs(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (dateMin) params.set('date_min', dateMin);
-        if (dateMax) params.set('date_max', dateMax);
-        if (selectedDept) params.set('departement', selectedDept);
-        if (typeActe) params.set('type_acte', typeActe);
-
-        fetch(`/api/module-cessions/analyse/secteurs?${params}`)
-            .then(r => r.json())
-            .then(setSecteursData)
-            .catch(console.error)
-            .finally(() => setLoadingSecteurs(false));
-    }, [year, dateMin, dateMax, selectedDept, typeActe]);
-
-    // ── Fetch mensuel ─────────────────────────────────────────────────────
-    const fetchMensuel = useCallback(() => {
-        setLoadingMensuel(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (dateMin) params.set('date_min', dateMin);
-        if (dateMax) params.set('date_max', dateMax);
-        if (typeActe) params.set('type_acte', typeActe);
-
-        fetch(`/api/module-cessions/analyse/mensuel?${params}`)
-            .then(r => r.json())
-            .then(setMensuelData)
-            .catch(console.error)
-            .finally(() => setLoadingMensuel(false));
-    }, [year, dateMin, dateMax, typeActe]);
-
-    // ── Fetch âge à la cession ────────────────────────────────────────────
-    const fetchAge = useCallback(() => {
-        setLoadingAge(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (selectedFamille) params.set('famille', selectedFamille);
-
-        fetch(`/api/module-cessions/analyse/age-distribution?${params}`)
-            .then(r => r.json())
-            .then(setAgeData)
-            .catch(console.error)
-            .finally(() => setLoadingAge(false));
-    }, [year, selectedFamille]);
-
-    // ── Fetch signaux pré-cession ─────────────────────────────────────────
-    const fetchSignaux = useCallback(() => {
-        setLoadingSignaux(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (selectedFamille) params.set('famille', selectedFamille);
-
-        fetch(`/api/module-cessions/analyse/signaux-precession?${params}`)
-            .then(r => r.json())
-            .then(data => {
-                setSignauxStats(data.stats ?? null);
-                setSignauxActifs(data.signaux_actifs ?? []);
-            })
-            .catch(console.error)
-            .finally(() => setLoadingSignaux(false));
-    }, [year, selectedFamille]);
-
-    // ── Fetch acquereurs ──────────────────────────────────────────────────
-    const fetchAcquereurs = useCallback(() => {
-        setLoadingAcquereurs(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (selectedFamille) params.set('famille', selectedFamille);
-
-        fetch(`/api/module-cessions/analyse/acquereurs?${params}`)
-            .then(r => r.json())
-            .then(setAcqueureursData)
-            .catch(console.error)
-            .finally(() => setLoadingAcquereurs(false));
-    }, [year, selectedFamille]);
-
-    // ── Fetch codes NAF détaillés ─────────────────────────────────────────
-    const fetchNafCodes = useCallback(() => {
-        setLoadingNafCodes(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (selectedFamille) params.set('famille', selectedFamille);
-
-        fetch(`/api/module-cessions/analyse/naf-codes?${params}`)
-            .then(r => r.json())
-            .then(setNafCodesData)
-            .catch(console.error)
-            .finally(() => setLoadingNafCodes(false));
-    }, [year, selectedFamille]);
-
-    // ── Fetch carte ───────────────────────────────────────────────────────
-    const fetchCarte = useCallback(() => {
-        setLoadingCarte(true);
-        const params = new URLSearchParams({ year: String(year) });
-        if (dateMin) params.set('date_min', dateMin);
-        if (dateMax) params.set('date_max', dateMax);
-        if (selectedFamille) params.set('famille', selectedFamille);
-        if (typeActe) params.set('type_acte', typeActe);
-
-        fetch(`/api/module-cessions/analyse/carte?${params}`)
-            .then(r => r.json())
-            .then(setCarteData)
-            .catch(console.error)
-            .finally(() => setLoadingCarte(false));
-    }, [year, dateMin, dateMax, selectedFamille, typeActe]);
-
-    // Reset sélections interactives lors du changement d'année
-    useEffect(() => {
-        setSelectedFamille(null);
-        setSelectedDept(null);
-        setDateMin('');
-        setDateMax('');
-        setTypeActe('');
-    }, [year]);
-
-    useEffect(() => { fetchSecteurs(); }, [fetchSecteurs]);
-    useEffect(() => { fetchMensuel(); }, [fetchMensuel]);
-    useEffect(() => { fetchCarte(); }, [fetchCarte]);
-    useEffect(() => { fetchNafCodes(); }, [fetchNafCodes]);
-    useEffect(() => { fetchAcquereurs(); }, [fetchAcquereurs]);
-    useEffect(() => { fetchSignaux(); }, [fetchSignaux]);
-    useEffect(() => { fetchAge(); }, [fetchAge]);
 
     // ── Handlers ──────────────────────────────────────────────────────────
     const handleSelectFamille = (famille: string | null) => {
+        const newDept = famille !== selectedFamille ? null : selectedDept;
         setSelectedFamille(famille);
-        // Réinitialise le dept si on change de secteur (cross-filter)
         if (famille !== selectedFamille) setSelectedDept(null);
+        doVisit({ famille, dept: newDept });
     };
 
     const handleSelectDept = (dept: string | null) => {
         setSelectedDept(dept);
+        doVisit({ dept });
     };
 
-    const total = secteursData.reduce((s, d) => s + d.count, 0);
+    const total = (secteurs.data ?? []).reduce((s, d) => s + d.count, 0);
 
     return (
         <AppSidebarLayout>
@@ -242,7 +146,7 @@ export default function AnalyseSectorielle() {
                     {([2025, 2024] as const).map(y => (
                         <button
                             key={y}
-                            onClick={() => { setYear(y); setSelectedFamille(null); setSelectedDept(null); }}
+                            onClick={() => { setYear(y); setSelectedFamille(null); setSelectedDept(null); doVisit({ year: y, famille: null, dept: null }); }}
                             className={`px-3 py-1.5 text-sm font-medium transition-colors ${
                                 year === y
                                     ? 'bg-primary text-primary-foreground'
@@ -272,7 +176,7 @@ export default function AnalyseSectorielle() {
                                 name="type_acte"
                                 value={opt.value}
                                 checked={typeActe === opt.value}
-                                onChange={() => setTypeActe(opt.value)}
+                                onChange={() => { setTypeActe(opt.value); doVisit({ typeActe: opt.value }); }}
                                 className="sr-only"
                             />
                             {opt.label}
@@ -286,7 +190,7 @@ export default function AnalyseSectorielle() {
                     <input
                         type="month"
                         value={dateMin}
-                        onChange={e => setDateMin(e.target.value)}
+                        onChange={e => { setDateMin(e.target.value); doVisit({ dateMin: e.target.value }); }}
                         className="text-xs border rounded px-2 py-1 bg-background h-8"
                         placeholder="Début"
                     />
@@ -294,13 +198,13 @@ export default function AnalyseSectorielle() {
                     <input
                         type="month"
                         value={dateMax}
-                        onChange={e => setDateMax(e.target.value)}
+                        onChange={e => { setDateMax(e.target.value); doVisit({ dateMax: e.target.value }); }}
                         className="text-xs border rounded px-2 py-1 bg-background h-8"
                         placeholder="Fin"
                     />
                     {(dateMin || dateMax) && (
                         <button
-                            onClick={() => { setDateMin(''); setDateMax(''); }}
+                            onClick={() => { setDateMin(''); setDateMax(''); doVisit({ dateMin: '', dateMax: '' }); }}
                             className="text-xs text-muted-foreground hover:text-foreground underline"
                         >
                             Effacer
@@ -316,7 +220,7 @@ export default function AnalyseSectorielle() {
                         <Badge
                             variant="secondary"
                             className="gap-1 cursor-pointer"
-                            onClick={() => setSelectedFamille(null)}
+                            onClick={() => handleSelectFamille(null)}
                         >
                             <span
                                 className="inline-block w-2 h-2 rounded-full"
@@ -330,14 +234,14 @@ export default function AnalyseSectorielle() {
                         <Badge
                             variant="secondary"
                             className="gap-1 cursor-pointer"
-                            onClick={() => setSelectedDept(null)}
+                            onClick={() => handleSelectDept(null)}
                         >
                             Dép. {selectedDept}
                             <span className="ml-1 opacity-60">×</span>
                         </Badge>
                     )}
                     <button
-                        onClick={() => { setSelectedFamille(null); setSelectedDept(null); }}
+                        onClick={() => { setSelectedFamille(null); setSelectedDept(null); doVisit({ famille: null, dept: null }); }}
                         className="text-xs text-muted-foreground hover:text-foreground underline"
                     >
                         Réinitialiser les filtres
@@ -351,18 +255,18 @@ export default function AnalyseSectorielle() {
                     <CardHeader className="pb-2">
                         <CardTitle className="text-sm font-medium">
                             Top secteurs
-                            {loadingSecteurs && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
+                            {isLoading && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-0">
-                        {secteursData.length > 0 ? (
+                        {(secteurs.data ?? []).length > 0 ? (
                             <SecteurBarChart
-                                data={secteursData}
+                                data={secteurs.data}
                                 selectedFamille={selectedFamille}
                                 onSelect={handleSelectFamille}
                             />
                         ) : (
-                            !loadingSecteurs && (
+                            !isLoading && (
                                 <div className="h-80 flex items-center justify-center text-sm text-muted-foreground">
                                     Aucune donnée
                                 </div>
@@ -385,12 +289,12 @@ export default function AnalyseSectorielle() {
                                     Dép. {selectedDept} sélectionné
                                 </Badge>
                             )}
-                            {loadingCarte && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
+                            {isLoading && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="pt-0">
                         <DepartementMapCessions
-                            data={carteData}
+                            data={carte.data ?? []}
                             selectedFamille={selectedFamille}
                             selectedDept={selectedDept}
                             onSelectDept={handleSelectDept}
@@ -409,17 +313,17 @@ export default function AnalyseSectorielle() {
                                 — {selectedFamille}
                             </span>
                         )}
-                        {loadingMensuel && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
+                        {isLoading && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {mensuelData.length > 0 ? (
+                    {(mensuel.data ?? []).length > 0 ? (
                         <SecteurLineChart
-                            data={mensuelData}
+                            data={mensuel.data}
                             selectedFamille={selectedFamille}
                         />
                     ) : (
-                        !loadingMensuel && (
+                        !isLoading && (
                             <div className="h-64 flex items-center justify-center text-sm text-muted-foreground">
                                 Aucune donnée
                             </div>
@@ -443,7 +347,7 @@ export default function AnalyseSectorielle() {
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {secteursData.length === 0 && !loadingSecteurs ? (
+                    {(secteurs.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-8 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -462,7 +366,7 @@ export default function AnalyseSectorielle() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {[...secteursData]
+                                    {[...(secteurs.data ?? [])]
                                         .sort((a, b) => b.count - a.count)
                                         .map(row => {
                                             const isSelected = selectedFamille === row.famille;
@@ -597,7 +501,7 @@ export default function AnalyseSectorielle() {
                             ) : (
                                 'Top codes NAF (toutes familles)'
                             )}
-                            {loadingNafCodes && (
+                            {isLoading && (
                                 <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>
                             )}
                         </CardTitle>
@@ -609,7 +513,7 @@ export default function AnalyseSectorielle() {
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {nafCodesData.length === 0 && !loadingNafCodes ? (
+                    {(naf_codes.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -626,7 +530,7 @@ export default function AnalyseSectorielle() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {nafCodesData.map((row) => {
+                                    {(naf_codes.data ?? []).map((row) => {
                                         const color = familleColor(row.famille);
                                         const barWidth = Math.min(100, row.pct * (selectedFamille ? 2 : 5));
                                         return (
@@ -689,7 +593,7 @@ export default function AnalyseSectorielle() {
                         <div>
                             <CardTitle className="text-sm font-medium flex items-center gap-2">
                                 Acheteurs actifs identifiés
-                                {loadingAcquereurs && (
+                                {isLoading && (
                                     <span className="text-xs text-muted-foreground font-normal">Chargement…</span>
                                 )}
                             </CardTitle>
@@ -698,15 +602,15 @@ export default function AnalyseSectorielle() {
                                 {selectedFamille && ` · filtrés sur ${selectedFamille}`}
                             </p>
                         </div>
-                        {acqueureursData.length > 0 && (
+                        {(acquereurs.data ?? []).length > 0 && (
                             <span className="text-xs text-muted-foreground">
-                                {acqueureursData.length} acheteurs identifiés
+                                {(acquereurs.data ?? []).length} acheteurs identifiés
                             </span>
                         )}
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {acqueureursData.length === 0 && !loadingAcquereurs ? (
+                    {(acquereurs.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -721,7 +625,7 @@ export default function AnalyseSectorielle() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {acqueureursData.map((row, idx) => (
+                                    {(acquereurs.data ?? []).map((row, idx) => (
                                         <tr key={row.siren || row.nom} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                                             <td className="py-2.5 pr-4">
                                                 <div className="flex items-center gap-2">
@@ -781,7 +685,7 @@ export default function AnalyseSectorielle() {
                 <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-medium flex items-center gap-2">
                         Signaux pré-cession
-                        {loadingSignaux && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
                     </CardTitle>
                     <p className="text-xs text-muted-foreground">
                         Modifications BODACC (changement de direction, capital, siège) survenues dans les 12 mois avant une cession
@@ -790,17 +694,17 @@ export default function AnalyseSectorielle() {
                 </CardHeader>
                 <CardContent className="pt-0 space-y-5">
                     {/* Stats historiques */}
-                    {signauxStats && (
+                    {signaux.stats && (
                         <div>
                             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                                 Analyse historique — cessions {year}
                             </p>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 {[
-                                    { label: 'Au moins 1 signal', value: signauxStats.avec_signal, pct: signauxStats.pct_avec_signal, color: '#3b82f6' },
-                                    { label: 'Changement direction', value: signauxStats.signal_admin, pct: signauxStats.pct_admin, color: '#f59e0b' },
-                                    { label: 'Modif. capital', value: signauxStats.signal_capital, pct: signauxStats.pct_capital, color: '#8b5cf6' },
-                                    { label: 'Transfert siège', value: signauxStats.signal_siege, pct: signauxStats.pct_siege, color: '#06b6d4' },
+                                    { label: 'Au moins 1 signal', value: signaux.stats.avec_signal, pct: signaux.stats.pct_avec_signal, color: '#3b82f6' },
+                                    { label: 'Changement direction', value: signaux.stats.signal_admin, pct: signaux.stats.pct_admin, color: '#f59e0b' },
+                                    { label: 'Modif. capital', value: signaux.stats.signal_capital, pct: signaux.stats.pct_capital, color: '#8b5cf6' },
+                                    { label: 'Transfert siège', value: signaux.stats.signal_siege, pct: signaux.stats.pct_siege, color: '#06b6d4' },
                                 ].map(s => (
                                     <div key={s.label} className="bg-muted/40 rounded-lg p-3">
                                         <div className="flex items-end justify-between mb-1.5">
@@ -813,7 +717,7 @@ export default function AnalyseSectorielle() {
                                             <div className="h-full rounded-full" style={{ width: `${s.pct}%`, background: s.color }} />
                                         </div>
                                         <p className="text-xs text-muted-foreground mt-1 tabular-nums">
-                                            {s.value.toLocaleString('fr-FR')} / {signauxStats.total_cessions.toLocaleString('fr-FR')} cessions
+                                            {s.value.toLocaleString('fr-FR')} / {signaux.stats.total_cessions.toLocaleString('fr-FR')} cessions
                                         </p>
                                     </div>
                                 ))}
@@ -826,7 +730,7 @@ export default function AnalyseSectorielle() {
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                             Vendeurs potentiels — modifications récentes sans cession enregistrée
                         </p>
-                        {signauxActifs.length === 0 && !loadingSignaux ? (
+                        {signaux.signaux_actifs.length === 0 && !isLoading ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">Aucun signal actif trouvé</p>
                         ) : (
                             <div className="overflow-x-auto">
@@ -842,7 +746,7 @@ export default function AnalyseSectorielle() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {signauxActifs.map(row => (
+                                        {signaux.signaux_actifs.map(row => (
                                             <tr key={row.siren} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                                                 <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
                                                 <td className="py-2.5 pr-4">
@@ -894,7 +798,7 @@ export default function AnalyseSectorielle() {
                 <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-medium flex items-center gap-2">
                         Âge de l'entreprise au moment de la cession
-                        {loadingAge && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
                     </CardTitle>
                     <p className="text-xs text-muted-foreground">
                         Durée entre la création (SIRENE) et la date de cession publiée au BODACC
@@ -902,12 +806,12 @@ export default function AnalyseSectorielle() {
                     </p>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {ageData.length === 0 && !loadingAge ? (
+                    {(age.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <>
                             <ResponsiveContainer width="100%" height={220}>
-                                <BarChart data={ageData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                                <BarChart data={age.data ?? []} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
                                     <XAxis
                                         dataKey="label"
                                         tick={{ fontSize: 11 }}
@@ -922,7 +826,7 @@ export default function AnalyseSectorielle() {
                                         labelFormatter={(label) => `Tranche : ${label}`}
                                     />
                                     <Bar dataKey="count" radius={[3, 3, 0, 0]}>
-                                        {ageData.map((entry) => (
+                                        {(age.data ?? []).map((entry) => (
                                             <Cell
                                                 key={entry.bucket}
                                                 fill={entry.bucket <= 4 ? '#3b82f6' : entry.bucket <= 14 ? '#6366f1' : '#94a3b8'}
@@ -931,7 +835,7 @@ export default function AnalyseSectorielle() {
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
-                            {ageData.length > 0 && (
+                            {(age.data ?? []).length > 0 && (
                                 <p className="text-xs text-muted-foreground mt-2 text-center">
                                     La tranche 0–4 ans concentre généralement la majorité des cessions — beaucoup d'entreprises créées pour être revendues rapidement.
                                 </p>

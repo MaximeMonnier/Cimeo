@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 // Pages Inertia
-Route::get('/module-cessions', function () {
-    return Inertia::render('ModuleCessions/Dashboard');
-})->name('module-cessions.dashboard');
+Route::get('/module-cessions',                     [StatsController::class,              'page'])->name('module-cessions.dashboard');
+Route::get('/module-cessions/entreprises',         [EntreprisesController::class,        'page'])->name('module-cessions.entreprises');
+Route::get('/module-cessions/comparaison',         [ComparaisonController::class,        'page'])->name('module-cessions.comparaison');
+Route::get('/module-cessions/analyse-sectorielle', [AnalyseSectorielleController::class, 'page'])->name('module-cessions.analyse-sectorielle');
 
 Route::get('/module-cessions/guide', function () {
     return Inertia::render('ModuleCessions/Guide');
@@ -21,18 +22,6 @@ Route::get('/module-cessions/guide', function () {
 Route::get('/module-cessions/import', function () {
     return Inertia::render('ModuleCessions/CsvImport');
 })->name('module-cessions.import');
-
-Route::get('/module-cessions/entreprises', function () {
-    return Inertia::render('ModuleCessions/Entreprises');
-})->name('module-cessions.entreprises');
-
-Route::get('/module-cessions/comparaison', function () {
-    return Inertia::render('ModuleCessions/Comparaison');
-})->name('module-cessions.comparaison');
-
-Route::get('/module-cessions/analyse-sectorielle', function () {
-    return Inertia::render('ModuleCessions/AnalyseSectorielle');
-})->name('module-cessions.analyse-sectorielle');
 
 // Synthèse fusionnée dans Vue d'ensemble — redirection permanente
 Route::get('/module-cessions/synthese', function () {

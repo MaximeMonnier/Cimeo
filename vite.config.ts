@@ -1,4 +1,3 @@
-import { wayfinder } from '@laravel/vite-plugin-wayfinder';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
@@ -18,11 +17,6 @@ export default defineConfig({
             },
         }),
         tailwindcss(),
-        // Wayfinder plugin désactivé temporairement pour Docker
-        // Pour générer les types, exécutez: docker exec laravel-inertia-app php artisan wayfinder:generate --with-form
-        // wayfinder({
-        //     formVariants: true,
-        // }),
     ],
     resolve: {
         alias: {

@@ -8,6 +8,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 /**
  * Comparaison & Réconciliation BODACC vs Altares — multi-années.
@@ -55,6 +57,29 @@ class ComparaisonController extends Controller
     ";
 
     // =========================================================================
+    // Page Inertia
+    // =========================================================================
+
+    /**
+     * Page Inertia de comparaison / réconciliation.
+     *
+     * GET /module-cessions/comparaison
+     */
+    public function page(Request $request): InertiaResponse
+    {
+        $year = $this->resolveYear($request);
+
+        return Inertia::render('ModuleCessions/Comparaison', [
+            'sous_types'       => $this->computeSousTypes($year),
+            'stats'            => $this->computeStats($request, $year),
+            'kpis'             => Inertia::lazy(fn() => $this->computeKpis()),
+            'mensuel_compare'  => Inertia::lazy(fn() => $this->computeMensuel()),
+            'secteurs_compare' => Inertia::lazy(fn() => $this->computeSecteurs()),
+            'year'             => $year,
+        ]);
+    }
+
+    // =========================================================================
     // Réconciliation par année (ex-ReconciliationController)
     // =========================================================================
 
@@ -65,8 +90,11 @@ class ComparaisonController extends Controller
      */
     public function stats(Request $request): JsonResponse
     {
-        $year = $this->resolveYear($request);
+        return response()->json($this->computeStats($request, $this->resolveYear($request)));
+    }
 
+    private function computeStats(Request $request, int $year): array
+    {
         $brutTotal   = BodaccScan::where('scan_year', $year)
             ->where('type_annonce', 'cession_fonds')
             ->count();
@@ -97,7 +125,7 @@ class ComparaisonController extends Controller
             ? round(abs($brutTotal - $ajusteTotal) / $brutTotal * 100, 1)
             : 0.0;
 
-        return response()->json([
+        return [
             'year'          => $year,
             'brut_total'    => $brutTotal,
             'ajuste_total'  => $ajusteTotal,
@@ -107,7 +135,7 @@ class ComparaisonController extends Controller
             'decomposition' => $decomposition,
             'inpi_enriched' => $inpiEnriched,
             'inpi_pct'      => $inpiPct,
-        ]);
+        ];
     }
 
     /**
@@ -117,12 +145,16 @@ class ComparaisonController extends Controller
      */
     public function sousTypes(Request $request): JsonResponse
     {
-        $year  = $this->resolveYear($request);
+        return response()->json($this->computeSousTypes($this->resolveYear($request)));
+    }
+
+    private function computeSousTypes(int $year): array
+    {
         $total = BodaccScan::where('scan_year', $year)
             ->where('type_annonce', 'cession_fonds')
             ->count();
 
-        $rows = BodaccScan::where('scan_year', $year)
+        return BodaccScan::where('scan_year', $year)
             ->where('type_annonce', 'cession_fonds')
             ->selectRaw('sous_type, COUNT(*) AS count')
             ->groupBy('sous_type')
@@ -135,9 +167,7 @@ class ComparaisonController extends Controller
                 'pct'       => $total > 0
                     ? round($r->count / $total * 100, 1)
                     : 0.0,
-            ]);
-
-        return response()->json($rows);
+            ])->all();
     }
 
     /**
@@ -199,6 +229,11 @@ class ComparaisonController extends Controller
      */
     public function kpis(): JsonResponse
     {
+        return response()->json($this->computeKpis());
+    }
+
+    private function computeKpis(): array
+    {
         $years = [2025, 2024];
 
         $rows = BodaccScan::whereIn('scan_year', $years)
@@ -229,13 +264,13 @@ class ComparaisonController extends Controller
         $n1  = $data[2024]['total'];
         $evo = ($n1 > 0) ? round(($n - $n1) / $n1 * 100, 1) : null;
 
-        return response()->json([
+        return [
             'years'        => $data,
             'evolution'    => $evo,
             'note_partiel' => ($data[2025]['is_partial'] || $data[2024]['is_partial'])
                 ? 'Une ou plusieurs années sont partiellement scannées — les totaux sont provisoires.'
                 : null,
-        ]);
+        ];
     }
 
     /**
@@ -244,6 +279,11 @@ class ComparaisonController extends Controller
      * GET /api/module-cessions/comparaison/mensuel
      */
     public function mensuel(): JsonResponse
+    {
+        return response()->json($this->computeMensuel());
+    }
+
+    private function computeMensuel(): array
     {
         $years = [2024, 2025];
 
@@ -272,7 +312,7 @@ class ComparaisonController extends Controller
 
         ksort($pivot);
 
-        return response()->json(array_values($pivot));
+        return array_values($pivot);
     }
 
     /**
@@ -281,6 +321,11 @@ class ComparaisonController extends Controller
      * GET /api/module-cessions/comparaison/secteurs
      */
     public function secteurs(): JsonResponse
+    {
+        return response()->json($this->computeSecteurs());
+    }
+
+    private function computeSecteurs(): array
     {
         $years = [2024, 2025];
 
@@ -309,7 +354,7 @@ class ComparaisonController extends Controller
         }
         unset($row);
 
-        return response()->json(array_values($pivot));
+        return array_values($pivot);
     }
 
     // =========================================================================
