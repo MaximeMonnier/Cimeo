@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Requests\CessionAnalyseRequest;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,11 +35,19 @@ class AnalyseSectorielleController extends Controller
     public function page(CessionAnalyseRequest $request): Response
     {
         $filters = $this->extractFilters($request);
+        $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
+
+        [$secteurs, $carte] = Cache::remember($cacheKey, 600, function () use ($filters) {
+            return [
+                $this->repository->getSecteurs($filters),
+                $this->repository->getCarte($filters),
+            ];
+        });
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-            'secteurs'   => ['data' => $this->repository->getSecteurs($filters)],
+            'secteurs'   => ['data' => $secteurs],
             'mensuel'    => ['data' => $this->repository->getMensuel($filters, [])],
-            'carte'      => ['data' => $this->repository->getCarte($filters)],
+            'carte'      => ['data' => $carte],
             'naf_codes'  => ['data' => $this->repository->getNafCodes(array_merge($filters, ['top' => 30]))],
             'acquereurs' => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))],
             'signaux'    => $this->repository->getSignaux($filters),

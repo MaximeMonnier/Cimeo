@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BodaccScanJob;
 use App\Models\EnrichmentLog;
 use App\Models\ScanHistory;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AdminStatusService
@@ -229,6 +230,7 @@ class AdminStatusService
 
     private function buildCoverage(): array
     {
+        return Cache::remember('admin.coverage', 300, function () {
         $total    = DB::table('companies')->whereNull('deleted_at')->count();
         $isTarget = DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->count();
         $scored   = DB::table('opportunity_scores')->count();
@@ -263,6 +265,7 @@ class AdminStatusService
             'module_reprise'  => ['total' => $total,      'items' => $reprise],
             'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
         ];
+        }); // Cache::remember
     }
 
     private function buildSystem(): array
