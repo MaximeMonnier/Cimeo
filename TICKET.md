@@ -28,35 +28,6 @@ Produis une checklist de migration vers auth multi-users :
 Ne code rien.
 ```
 
----
-
-### LT-3 · BodaccScanner : chunking mémoire pour les scans volumétriques
-
-**Priorité** : 🔵 Décision scaling  
-**Statut** : `[ ]` Discussion requise
-
-**Contexte** : Le scanner accumule les SIRENs en mémoire. Sur 10k annonces ça passe.
-Pour un backfill annuel ou un passage à 50k+ records, c'est un risque OOM.
-Trois approches possibles (chunking, table staging, queue-based).
-
-**Prompt de discussion** :
-
-```
-Lis app/Services/Bodacc/BodaccScanner.php en entier.
-Lis app/Console/Commands/BodaccScanCommand.php.
-Lis app/Jobs/ProcessCsvImportJob.php pour voir comment le streaming est fait pour CSV.
-
-Analyse la structure actuelle du scanner :
-1. À quel moment les SIRENs s'accumulent-ils en mémoire ?
-2. Quel est le pic mémoire estimé pour 10k, 30k, 50k annonces ?
-3. Propose les 3 options de refactoring (chunking yield, table staging, queue jobs)
-   avec pour chacune : complexité d'implémentation, changements nécessaires,
-   impact sur les crons existants.
-Ne code rien.
-```
-
----
-
 ### LT-4 · Wayfinder : activer ou désinstaller
 
 **Priorité** : 🔵 Décision DX  
