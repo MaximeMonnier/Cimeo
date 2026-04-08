@@ -144,7 +144,9 @@ class MesDonneesController extends Controller
         $company = Company::where('siren', $siren)->firstOrFail();
         $result  = $service->enrichCompany($company);
 
-        $this->forgetCompanyCache();
+        if (!empty($result['patents']) || !empty($result['trademarks'])) {
+            $this->forgetCompanyCache();
+        }
 
         return $this->apiSuccess([
             'brevets' => count($result['patents'] ?? []),

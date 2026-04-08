@@ -302,6 +302,10 @@ Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `sectors[
 `effectifs_min`, `effectifs_max`, `health_status[]`, `valuation_min`, `valuation_max`,
 `has_valuation`, `has_financial_data`, `procedure_freshness`, `favorites_only`, `search`, `_visitor_id`.
 
+**`hasValidNumericFilter(array $filters, string $key): bool`** — helper privé utilisé pour tester les filtres numériques. Contrairement à `empty()`, retourne `true` pour la valeur `0` (cas : score_min=0, effectifs_min=0). Toujours utiliser ce helper à la place de `!empty()` sur les filtres numériques.
+
+**Favoris scopés à la page courante** — dans `getPaginatedOpportunities()`, les favoris sont chargés avec un `whereIn('company_id', $currentPageCompanyIds)` avant le `keyBy`. Évite de charger tous les favoris du visiteur en mémoire quand la collection est grande.
+
 ### `AnalyticsRepository` — données page Analytics
 
 ```php
@@ -330,7 +334,7 @@ getAgeDistribution(array $filters): Collection
 Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
 
-> Dernière mise à jour : 2026-04-08
+> Dernière mise à jour : 2026-04-08 — Ajout `hasValidNumericFilter()` et scoping favoris page-courante dans `CompanyRepository`.
 
 ---
 

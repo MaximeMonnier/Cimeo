@@ -88,7 +88,31 @@ foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : streaming Doctri
 
 **Règle** : `->get()` sans `->select()` sur une relation `HasMany` est interdit si la collection peut dépasser ~50 enregistrements. Utiliser `->select()` quand on n'a besoin que de certaines colonnes, `->cursor()` quand on n'itère qu'une fois.
 
-### 5. NafService — Singleton
+### 5. Timeout per-request Saloon — `AnnuaireEntreprisesService`
+
+`getFirstResultBySiren()` surcharge le timeout du connecteur pour cet appel unique (8s au lieu du défaut) via l'API de config Saloon :
+
+```php
+$request = new GetCompanyRequest($siren);
+$request->config()->merge(['timeout' => 8]);
+$response = $this->connector->send($request);
+```
+
+À utiliser quand un endpoint spécifique nécessite un timeout différent du connecteur global, sans modifier `defaultConfig()`. Ne pas l'utiliser pour tous les appels — réserver aux cas où la latence est variable et justifiée.
+
+### 6. `relationLoaded()` avant requête supplémentaire — `ValuationCalculator`
+
+Dans `buildExplanation()`, avant de charger `financialData` pour l'explication textuelle :
+
+```php
+$latestFinancial = $company->relationLoaded('financialData')
+    ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+    : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
+```
+
+Pattern à appliquer dès qu'un Service accède à une relation qui peut déjà être eager-loadée par le caller. Évite une requête SQL inutile sans forcer le caller à toujours charger la relation.
+
+### 7. NafService — Singleton
 Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats NAF :
 - `"47.11Z"` (table `companies.naf_code`, source SIRENE)
 - `"4711Z"` (table `bodacc_scan.code_naf`)
@@ -128,4 +152,4 @@ php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
 
-> Dernière mise à jour : 2026-04-08 — Ajout pattern 4 (mémoire relations volumineuses) : `->select()` sur `LegifranceService`, `->cursor()` sur `ProcedureTimelineService`.
+> Dernière mise à jour : 2026-04-08 — Ajout pattern 4 (mémoire relations volumineuses) : `->select()` sur `LegifranceService`, `->cursor()` sur `ProcedureTimelineService`. Ajout pattern 5 (timeout per-request Saloon) et pattern 6 (`relationLoaded()` avant requête supplémentaire). Renumérotation : NafService devient §7.

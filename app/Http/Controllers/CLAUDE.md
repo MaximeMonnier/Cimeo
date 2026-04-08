@@ -118,6 +118,8 @@ return Inertia::render('ModuleCessions/Synthese', [
 ```
 Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. `NafService` génère `$familleSql` et `$familleSqlJoin` — les constantes hardcodées ont été supprimées (avr 2026).
 
+`ComparaisonController` injecte `NafService` en constructeur et génère `$familleSql = buildFamilleSQL('code_naf', withDot: false)` — utilisé dans `computeSecteurs()`. La constante `FAMILLE_CASE` hardcodée a été supprimée (avr 2026). Le trait `ApiResponds` a également été ajouté — tous les `response()->json()` (`stats()`, `sousTypes()`, `kpis()`, `mensuel()`, `secteurs()`) migrent vers `apiSuccess()` / `apiSuccess(['data' => ...])` selon le shape retourné.
+
 ---
 
 ## Cache — `AnalyseSectorielleController`
@@ -172,4 +174,4 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 
 ---
 
-> Dernière mise à jour : 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue.
+> Dernière mise à jour : 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).
