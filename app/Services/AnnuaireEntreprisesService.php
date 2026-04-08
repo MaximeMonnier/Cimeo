@@ -47,7 +47,9 @@ class AnnuaireEntreprisesService
     public function getFirstResultBySiren(string $siren): ?array
     {
         try {
-            $response = $this->connector->send(new GetCompanyRequest($siren));
+            $request = new GetCompanyRequest($siren);
+            $request->config()->merge(['timeout' => 8]);
+            $response = $this->connector->send($request);
 
             if (! $response->successful()) {
                 return null;
