@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\Company;
 use App\Services\ProcedureTimelineService;
 use Illuminate\Http\JsonResponse;
@@ -12,6 +13,8 @@ use Illuminate\Http\JsonResponse;
  */
 class CompanyEnrichmentController extends Controller
 {
+    use ApiResponds;
+
     public function __construct(
         protected ProcedureTimelineService $timelineService
     ) {}
@@ -101,7 +104,7 @@ class CompanyEnrichmentController extends Controller
 
         $valuation = $company->valuation;
 
-        return response()->json([
+        return $this->apiSuccess([
             'difficulty_reasons' => $difficultyReasons,
             'procedure_timeline' => $procedureTimeline,
             'financial_data'     => $financialData,

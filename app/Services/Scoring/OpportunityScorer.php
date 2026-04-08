@@ -121,6 +121,7 @@ class OpportunityScorer
         // Points positifs
         $strengths = [];
         foreach ($criteria as $name => $result) {
+            if (($result['max'] ?? 0) === 0) continue;
             $percentage = ($result['score'] / $result['max']) * 100;
             if ($percentage >= 80) {
                 $strengths[] = strtolower($name);
@@ -134,6 +135,7 @@ class OpportunityScorer
         // Points d'attention
         $weaknesses = [];
         foreach ($criteria as $name => $result) {
+            if (($result['max'] ?? 0) === 0) continue;
             $percentage = ($result['score'] / $result['max']) * 100;
             if ($percentage < 40) {
                 $weaknesses[] = strtolower($name);

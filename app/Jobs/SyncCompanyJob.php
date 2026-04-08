@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 
 class SyncCompanyJob implements ShouldQueue
 {
@@ -17,8 +18,16 @@ class SyncCompanyJob implements ShouldQueue
     {
     }
 
-    public function handle(CompanySynchronizer $syncer)
+    public function handle(CompanySynchronizer $syncer): void
     {
-        $syncer->sync($this->siren);
+        try {
+            $syncer->sync($this->siren);
+        } catch (\Throwable $e) {
+            Log::error("SyncCompanyJob: erreur sync SIREN {$this->siren}", [
+                'siren'     => $this->siren,
+                'exception' => $e,
+            ]);
+            throw $e;
+        }
     }
 }

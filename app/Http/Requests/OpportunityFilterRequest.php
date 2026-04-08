@@ -13,7 +13,7 @@ class OpportunityFilterRequest extends FormRequest
         return [
             'score_min'       => 'sometimes|integer|min:0|max:100',
             'score_max'       => 'sometimes|integer|min:0|max:100',
-            'level'           => 'sometimes|array',
+            'level'           => 'sometimes|array|max:4',
             'level.*'         => 'in:excellent,good,medium,low',
             'sectors'         => 'sometimes|array|max:50',
             'sectors.*'       => 'string|max:10',
@@ -21,7 +21,7 @@ class OpportunityFilterRequest extends FormRequest
             'departments.*'   => 'string|max:5',
             'effectifs_min'   => 'sometimes|integer|min:0',
             'effectifs_max'   => 'sometimes|integer|min:0',
-            'health_status'   => 'sometimes|array',
+            'health_status'   => 'sometimes|array|max:6',
             'health_status.*' => 'in:liquidation,judicial_recovery,collective_procedure,in_difficulty,healthy,unknown',
             'valuation_min'   => 'sometimes|integer|min:0',
             'valuation_max'   => 'sometimes|integer|min:0',

@@ -48,6 +48,7 @@ class MesDonneesController extends Controller
                 'opportunityScore:id,company_id,score,level,confidence',
                 'valuation:id,company_id,valuation_median,confidence',
             ])
+            ->withCount(['financialData', 'officers', 'difficultyReasons'])
             ->get()
             ->map(function ($c) use ($visitorId, $favoritesMap) {
                 $fav  = $favoritesMap->get($c->id);

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\BodaccScan;
 use App\Repository\CessionsRepository;
+use App\Services\NafService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -14,38 +16,17 @@ use Inertia\Response;
 
 class SyntheseController extends Controller
 {
-    public function __construct(private CessionsRepository $repository) {}
-    // Même mapping secteur que AnalyseSectorielleController (bodacc_scan.code_naf)
-    private const FAMILLE_SQL = "CASE
-        WHEN code_naf IS NULL OR code_naf = ''        THEN 'Autres / Non classé'
-        WHEN LEFT(code_naf, 2) IN ('55', '56')        THEN 'Restauration & CHR'
-        WHEN LEFT(code_naf, 4) IN ('4711','4712','4721','4722','4723','4724','4725','4726','4727','4728','4729')
-                                                      THEN 'Commerce alimentaire'
-        WHEN LEFT(code_naf, 2) = '47'                 THEN 'Commerce non alimentaire'
-        WHEN LEFT(code_naf, 2) IN ('81','95','96')    THEN 'Artisanat & Services'
-        WHEN LEFT(code_naf, 2) IN ('41','42','43')    THEN 'BTP & Construction'
-        WHEN LEFT(code_naf, 4) = '4773'
-          OR LEFT(code_naf, 2) = '86'                 THEN 'Santé & Pharmacie'
-        WHEN LEFT(code_naf, 2) IN ('49','52')         THEN 'Transport & Logistique'
-        WHEN LEFT(code_naf, 2) = '68'                 THEN 'Immobilier'
-        ELSE 'Autres / Non classé'
-    END";
+    use ApiResponds;
 
-    // Version qualifiée pour les requêtes JOIN (évite l'ambiguïté sur code_naf)
-    private const FAMILLE_SQL_JOIN = "CASE
-        WHEN bodacc_scan.code_naf IS NULL OR bodacc_scan.code_naf = '' THEN 'Autres / Non classé'
-        WHEN LEFT(bodacc_scan.code_naf, 2) IN ('55', '56')             THEN 'Restauration & CHR'
-        WHEN LEFT(bodacc_scan.code_naf, 4) IN ('4711','4712','4721','4722','4723','4724','4725','4726','4727','4728','4729')
-                                                                        THEN 'Commerce alimentaire'
-        WHEN LEFT(bodacc_scan.code_naf, 2) = '47'                      THEN 'Commerce non alimentaire'
-        WHEN LEFT(bodacc_scan.code_naf, 2) IN ('81','95','96')          THEN 'Artisanat & Services'
-        WHEN LEFT(bodacc_scan.code_naf, 2) IN ('41','42','43')          THEN 'BTP & Construction'
-        WHEN LEFT(bodacc_scan.code_naf, 4) = '4773'
-          OR LEFT(bodacc_scan.code_naf, 2) = '86'                       THEN 'Santé & Pharmacie'
-        WHEN LEFT(bodacc_scan.code_naf, 2) IN ('49','52')               THEN 'Transport & Logistique'
-        WHEN LEFT(bodacc_scan.code_naf, 2) = '68'                       THEN 'Immobilier'
-        ELSE 'Autres / Non classé'
-    END";
+    private string $familleSql;
+    private string $familleSqlJoin;
+
+    public function __construct(private CessionsRepository $repository, NafService $nafService)
+    {
+        // Généré depuis config/naf.php — source de vérité partagée avec AnalyseSectorielleController
+        $this->familleSql     = $nafService->buildFamilleSQL('code_naf', withDot: false);
+        $this->familleSqlJoin = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false);
+    }
 
     /**
      * Page Inertia "Synthèse Marché".
@@ -146,7 +127,7 @@ class SyntheseController extends Controller
                 ->whereNotIn('bodacc_scan.sous_type', ['rectificatif', 'annulation'])
                 ->where('companies.is_target', true)
                 ->selectRaw(
-                    self::FAMILLE_SQL_JOIN . ' AS famille,
+                    $this->familleSqlJoin . ' AS famille,
                     SUM(company_valuations.valuation_min)    AS valeur_min,
                     SUM(company_valuations.valuation_median) AS valeur_median,
                     SUM(company_valuations.valuation_max)    AS valeur_max,
@@ -168,7 +149,7 @@ class SyntheseController extends Controller
             $topSecteurs = BodaccScan::where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                ->selectRaw(self::FAMILLE_SQL . ' AS famille, COUNT(*) AS cnt')
+                ->selectRaw($this->familleSql . ' AS famille, COUNT(*) AS cnt')
                 ->groupBy('famille')
                 ->orderByDesc('cnt')
                 ->limit(10)
@@ -222,6 +203,6 @@ class SyntheseController extends Controller
             ? (int) $request->get('year', 2025)
             : 2025;
 
-        return response()->json($this->computeStats($year));
+        return $this->apiSuccess($this->computeStats($year));
     }
 }

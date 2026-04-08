@@ -148,7 +148,9 @@ class ValuationCalculator
         }
 
         // Ajouter info financière si disponible
-        $latestFinancial = $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
+        $latestFinancial = $company->relationLoaded('financialData')
+            ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+            : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
         if ($latestFinancial && $latestFinancial->revenue > 0) {
             $ca = number_format($latestFinancial->revenue, 0, ',', ' ') . ' €';
             $explanation .= "Chiffre d'affaires : {$ca}. ";

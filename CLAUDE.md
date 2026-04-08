@@ -320,97 +320,29 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 9. Dette Technique & Problèmes Connus (Audit 16 mar 2026 — mis à jour v1.4.0)
+## 9. Dette Technique Ouverte
 
-> Résultat d'un audit complet du code. Les items ~~barrés~~ ont été résolus.
+> Items non encore résolus. Historique des dettes résolues → [`HISTORY.md`](HISTORY.md)
 
 ### Sécurité — Critique / Haute priorité
 - **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
-- ~~**Validation manquante sur `{siren}`** dans les routes `/bodacc/{siren}`, `/insee/{siren}` — ajouter `->where('siren', '\d{9}')`~~ ✅ Résolu (T-07)
-- ~~**CSV injection** dans l'export CSV~~ ✅ Résolu — `sanitizeCsvField()` ajouté dans `exportCsv()` (T-07)
-- ~~**Rate limiting absent** sur tous les endpoints API~~ ✅ Résolu — `throttle:60,1` sur `/api/*`, `throttle:10,1` sur enrichissements (T-07)
-- ~~**En-têtes sécurité nginx manquants**~~ ✅ Résolu — `Referrer-Policy`, `Content-Security-Policy` ajoutés dans `nginx.conf` (T-07)
-- ~~**Cookie favoris expirant 1 an**~~ ✅ Résolu — réduit à 90 jours (T-08)
-- ~~**Notes favoris non validées**~~ ✅ Résolu — `max:1000` + `exists:companies,id` dans `toggleFavorite()` (T-08)
 - **Pas de vérification d'autorisation** dans `CompanyEnrichmentController::show()` — n'importe quelle session peut lire les détails d'enrichissement
 
 ### Sécurité — Moyenne priorité
 - **Paramètre `search` non trimmé** avant LIKE query (espaces parasites, comportement inconsistant)
-- **Taille des filtres array non bornée** (`sectors[]`, `departments[]`) — risque de DoS ; ajouter `max:100`
-
-### Performance & Base de Données
-- **N+1 potentiel** dans `AnalyticsController::topOpportunities()` si `opportunityScore` n'est pas eager-loadé
-- ~~**Index manquants** : colonne `confidence` sur `opportunity_scores`, index composite `(created_at, is_target)` sur `companies`~~ ✅ Résolu — migration `2026_03_16_000000_add_missing_indexes.php` (T-10)
-- ~~**Pas de timeout sur les appels Saloon**~~ ✅ Résolu — `defaultConfig()` avec `timeout`/`connect_timeout` dans tous les connecteurs (T-10)
-- ~~**Limite BODACC hardcodée** à 10 000~~ ✅ Résolu — `config('services.bodacc.max_records_per_scan', 10000)` + `BODACC_MAX_RECORDS` env (T-10)
-
-### Frontend / React
-- ~~**Pas d'Error Boundary**~~ ✅ Résolu — `ErrorBoundary.tsx` créé dans `components/` (T-09)
-- ~~**UI d'erreur absente** dans `EntrepriseDetails.tsx`~~ ✅ Résolu — Alert + bouton "Réessayer" (T-09)
-- ~~**Pas de feedback utilisateur** si `toggleFavorite`/`saveNote` échoue~~ ✅ Résolu — toast/alert inline (T-09)
-- ~~**Token CSRF dupliqué**~~ ✅ Résolu — hook `useCsrfToken.ts` extrait et utilisé (T-09)
-- ~~**Modal `FavoriteNoteModal` toujours rendu**~~ ✅ Résolu — conditionné `{noteTarget && <Modal/>}` (T-09)
 
 ### Logique Métier
-- ~~**Limite pagination BODACC hardcodée** à 10 000~~ ✅ Résolu (T-10, voir ci-dessus)
 - **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
-- ~~**Soft delete absent** sur `Company`~~ ✅ Résolu — `SoftDeletes` activé + migration + `companies:purge` (T-11)
 
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
-- ~~**Réponses d'erreur inconsistantes** entre contrôleurs (`{error: '...'}` vs `{success: false, message: '...'}`~~ ✅ Résolu — `ApiResponds` unifié sur `BodaccController`, `AdminController`, `AnalyticsController`, `CompanyController` (P-3)
 - **TypeScript strict mode** non vérifié dans `tsconfig.json` — activer `strict: true`, `noImplicitAny`, `strictNullChecks`
 
 ---
 
-## 10. Ce Qui Reste à Faire (par priorité)
+## 10. Ce Qui Reste à Faire
 
-### Réalisé depuis v1.3.1
-- [x] **Module Cessions** — 5 pages (Dashboard/Vue d'ensemble, Entreprises, Comparaison, AnalyseSectorielle, CsvImport, Guide) + Synthèse fusionnée dans Dashboard
-- [x] **Migration TypeScript** — toutes les pages en `.tsx`
-- [x] **Enrichissement INPI** — brevets et marques (service + commandes + routes)
-- [x] **Architecture composants** — refacto complète (analytics/, company/, dashboard/, etc.)
-- [x] **Hooks personnalisés** — useDebounce, usePaginatedFetch, useIsMobile
-- [x] **Sidebar dual-module** — Module Reprise + Module Cession
-
-### Réalisé depuis v1.4.1
-- [x] **Popup carte enrichie** — `GeographicMap` : header photo de fond (picsum seed SIREN), score badge coloré, gradient overlay, nom/ville sur image, fallback `onError`. Remplaçable par Google Street View Static API (lat/lng déjà disponibles, nécessite `GOOGLE_MAPS_API_KEY`).
-
-### Réalisé depuis v1.5.0
-- [x] **Vue d'ensemble Module Cessions** — Dashboard refondu : KPIs cross-module (Module Reprise + Cessions), aperçu sectoriel compact (top 5 + lien vers Analyse Sectorielle), signaux récents, scan monitoring. Synthèse Marché fusionnée (sélecteur d'année). Carte et graphique volume déplacés dans Analyse Sectorielle.
-- [x] **Comparaison annuelle enrichie** — Section "Références de marché" (Altares expliqué, METI/Bpifrance, BODACC source primaire), tooltips contextuels, badge "data B2B" sur chaque mention Altares.
-- [x] **Page Administration** (`/admin`) — Vue dev accessible depuis le bouton Settings : état de tous les services (clés env ✓/✗, dernier appel, erreurs), jobs BODACC avec progression, historique scans Module Reprise, erreurs enrichissement, stats DB, crons, infos système PHP/Laravel.
-- [x] **Renommage BoampService → ProcedureTimelineService** — clarification : ce service ne touche pas l'API BOAMP, il parse les annonces BODACC locales. Commande Artisan `enrich:boamp` conservée pour compat cron.
-- [x] **Fix `enrich:legifrance`** — le service ne fait plus aucun appel API externe. Il analyse directement le contenu de `bodacc_announcements.content` (déjà en base) pour détecter les raisons de difficulté par correspondance de mots-clés. Le fond `BODACC` n'existe pas sur le endpoint `/search` de Légifrance — BODACC a sa propre API DILA distincte. `source_type` passé de `'dila'` à `'bodacc_local'`. L'API DILA/PISTE (OAuth2, connecteur `DilaConnector`) reste disponible pour `getArticle`, `searchCode`, `searchJurisprudence`, etc.
-
-### Réalisé depuis v1.3.2 (audit sécurité + dette technique)
-- [x] **T-07 Sécurité critique** — CSV injection, validation SIREN routes, rate limiting `throttle`, headers nginx (CSP, Referrer-Policy)
-- [x] **T-08 Favoris sécurisé** — cookie réduit à 90j, validation `company_id` (exists) + notes (max:1000) dans `toggleFavorite()`
-- [x] **T-09 Robustesse frontend** — `ErrorBoundary.tsx`, `useCsrfToken.ts`, Alert erreur dans `EntrepriseDetails`, feedback toast dans `Entreprises`, modal conditionnel
-- [x] **T-10 Performance backend** — `defaultConfig()` timeouts sur tous les connecteurs Saloon, index BDD (`confidence`, `[created_at, is_target]`), `BODACC_MAX_RECORDS` configurable
-- [x] **T-11 Soft deletes** — `SoftDeletes` sur `Company`, restauration auto dans `CompanyRepository::upsertFromDto()`, `whereNull(deleted_at)` sur toutes les requêtes `DB::table('companies')`, commande `companies:purge {--days=90} {--dry-run}` planifiée mensuellement
-
-### Réalisé depuis v1.6.0 (intelligence Module Cessions)
-- [x] **Extension familles NAF** — 5 nouvelles familles (`Tech & Numérique`, `Conseil & Services B2B`, `Commerce & Distribution`, `Industrie & Fabrication`, `Finance & Assurance`) + extension `Transport & Logistique` (50, 51, 53) + bug corrigé (`Santé & Pharmacie` préfixe `4773` déplacé avant `47`). Miroir exact dans `nafUtils.ts`.
-- [x] **bodacc:fix-naf** — commande `bodacc:fix-naf` : 4 passes (bodacc_raw, SIRENE 10 périodes, INPI, Annuaire API). 81.6% des codes manquants récupérés (passe B = SIRENE multi-périodes).
-- [x] **Acheteurs actifs** — endpoint `GET /api/module-cessions/analyse/acquereurs` extrayant `listepersonnes` (double-JSON BODACC). Top 20 acquéreurs avec SIREN, nb acquisitions, département principal. Panel dans Analyse Sectorielle.
-- [x] **Signaux pré-cession** — endpoint `GET /api/module-cessions/analyse/signaux-precession` : % de cessions précédées d'un changement de direction/capital/siège dans les 12 mois. Liste "vendeurs potentiels" (modifications récentes sans cession enregistrée). Panel dans Analyse Sectorielle.
-- [x] **Âge à la cession** — endpoint `GET /api/module-cessions/analyse/age-distribution` (100% de couverture via `dateCreationUniteLegale` SIRENE). Histogramme par tranches de 5 ans avec recharts. Panel dans Analyse Sectorielle.
-- [x] **Couverture NAF dans Admin** — barres de progression `Code NAF renseigné (2025)` et `Code NAF renseigné (2024)` dans la page `/admin`.
-- [x] **VISION2.md** — document de vision alternative créé à la racine : positionnement "Bloomberg du M&A de PME", roadmap en 4 phases, critique de l'UX Tinder, recommandations stratégiques.
-
-### Réalisé depuis v1.6.1 (architecture + mémoire + Wayfinder)
-- [x] **ADR-003 : BodaccScanner staging table** — `bodacc_sync_queue` table + modèle `BodaccSyncQueue` + `scanAndQueue()` dans `BodaccScanner`. `ScanBodaccCommand` refactorisé en 2 phases : scan BODACC → staging (mémoire constante), puis sync SIRENE via `chunkById(50)`. Reprise sur erreur native via les entrées `failed`.
-- [x] **ADR-004 : Wayfinder supprimé** — `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder` désinstallés. `resources/js/actions/` et `resources/js/routes/` supprimés. `vite.config.ts` nettoyé. `resources/js/wayfinder/CLAUDE.md` conservé pour historique.
-- [x] **Cache `AnalyseSectorielleController`** — cache 10 min sur `page()` avec clé dynamique `md5(serialize($filters))` — invalide automatiquement si les filtres changent.
-- [x] **Indexes `bodacc_scan`** — migration `2026_04_07_000002` : index `(scan_year, code_naf)`, `enriched_at`, `capital_social`, `nom_dirigeant`.
-- [x] **SoftDeletes sur `DifficultyReason` + `ProcedureTimeline`** — migration `2026_04_01` (cascade depuis `Company`).
-
-### Réalisé depuis v1.6.2 (refacto architecture — tickets PATTERNS)
-- [x] **P-1 : `Synthese.tsx` migré vers Inertia** — suppression du `useEffect+fetch` sur la carte et les stats. `SyntheseController::index()` injecte `CessionsRepository` et passe `stats`, `carte`, `year` en props. Route `/module-cessions/synthese` restaurée (n'est plus une redirection). Changement d'année via `router.visit()` + `only: ['stats', 'carte', 'year']`.
-- [x] **P-2 : `OpportunitiesController` entièrement refactorisé** — 80 lignes de query builder + méthode privée `applyFilters()` déplacées dans `CompanyRepository` (`buildOpportunityQuery`, `getPaginatedOpportunities`, `getOpportunitiesForExport`, `getOpportunitiesStats`). Décoration favoris dupliquée supprimée du controller. Controller réduit à 3 responsabilités : valider, déléguer, répondre.
-- [x] **P-3 : `ApiResponds` unifié sur tous les controllers JSON** — `BodaccController`, `AdminController`, `AnalyticsController`, `CompanyController::showApi/sync` migrent vers `apiSuccess()`. `CompanyController::index()` et `OpportunitiesController::list()` documentés comme exceptions paginators légitimes. `GeographicMap.tsx` mis à jour pour lire `json.data`.
-- [x] **P-4 : `CompanyLookupController` — violation Service Layer corrigée** — `fetchFromAnnuaire()` n'utilise plus `Http::` directement. `AnnuaireEntreprisesService::getFirstResultBySiren(string $siren): ?array` ajouté ; le controller injecte le service via le constructeur et délègue l'appel HTTP au connecteur Saloon existant (`AnnuaireEntreprisesConnector` + `GetCompanyRequest`).
+> Historique des features réalisées → [`HISTORY.md`](HISTORY.md)
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
