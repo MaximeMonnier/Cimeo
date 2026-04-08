@@ -10,8 +10,10 @@ use App\Services\InpiEnrichmentService;
 use App\Services\PappersService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Support\CacheKeys;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -83,6 +85,10 @@ class MesDonneesController extends Controller
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
 
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
         return $this->apiResult(
             $success,
             ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
@@ -109,6 +115,10 @@ class MesDonneesController extends Controller
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
 
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
         return $this->apiSuccess(
             ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
             $success ? 'Données financières et dirigeants mis à jour.' : 'Enrichissement Pappers échoué.',
@@ -134,6 +144,14 @@ class MesDonneesController extends Controller
         $company = Company::where('siren', $siren)->firstOrFail();
         $result  = $service->enrichCompany($company);
 
+        $success = ! ($result['skipped'] ?? false)
+            && ! ($result['not_found'] ?? false)
+            && (($result['error'] ?? null) === null);
+
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
         return $this->apiSuccess([
             'brevets' => count($result['patents'] ?? []),
             'marques' => count($result['trademarks'] ?? []),
@@ -158,6 +176,10 @@ class MesDonneesController extends Controller
 
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
+
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
 
         return $this->apiSuccess(
             ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
@@ -227,6 +249,12 @@ class MesDonneesController extends Controller
                 'confidence'       => $company->valuation->confidence,
             ] : null,
         ];
+    }
+
+    private function forgetCompanyCache(): void
+    {
+        Cache::forget(CacheKeys::DASHBOARD_TOP_OPPORTUNITIES);
+        Cache::forget(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES);
     }
 
 }

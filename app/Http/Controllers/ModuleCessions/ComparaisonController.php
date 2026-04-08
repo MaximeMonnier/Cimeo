@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ModuleCessions;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\BodaccScan;
+use App\Services\NafService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -44,20 +45,12 @@ class ComparaisonController extends Controller
         '+250'   => ['32', '41', '42', '51', '52', '53'],
     ];
 
-    /** SQL CASE WHEN NAF → famille sectorielle */
-    private const FAMILLE_CASE = "
-        CASE
-          WHEN code_naf REGEXP '^(45|46|47)' THEN 'Commerce'
-          WHEN code_naf REGEXP '^(55|56)'    THEN 'Hôtellerie-Restauration'
-          WHEN code_naf REGEXP '^(41|42|43)' THEN 'Construction-BTP'
-          WHEN code_naf REGEXP '^(10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33)' THEN 'Industrie'
-          WHEN code_naf REGEXP '^(62|63)'    THEN 'Tech-IT'
-          WHEN code_naf REGEXP '^(69|70|71|72|73|74|75)' THEN 'Services pro.'
-          WHEN code_naf REGEXP '^(85|86|87|88)' THEN 'Éducation-Santé'
-          WHEN code_naf REGEXP '^(49|50|51|52|53)' THEN 'Transport-Logistique'
-          ELSE 'Autres'
-        END
-    ";
+    private string $familleSql;
+
+    public function __construct(NafService $nafService)
+    {
+        $this->familleSql = $nafService->buildFamilleSQL('code_naf', withDot: false);
+    }
 
     // =========================================================================
     // Page Inertia
@@ -334,8 +327,8 @@ class ComparaisonController extends Controller
 
         $rows = BodaccScan::whereIn('scan_year', $years)
             ->where('type_annonce', 'cession_fonds')
-            ->selectRaw('scan_year, (' . self::FAMILLE_CASE . ') AS famille, COUNT(*) AS count')
-            ->groupBy('scan_year', DB::raw('(' . self::FAMILLE_CASE . ')'))
+            ->selectRaw('scan_year, (' . $this->familleSql . ') AS famille, COUNT(*) AS count')
+            ->groupBy('scan_year', DB::raw('(' . $this->familleSql . ')'))
             ->orderByDesc('count')
             ->get();
 

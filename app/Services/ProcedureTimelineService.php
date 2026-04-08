@@ -90,13 +90,13 @@ class ProcedureTimelineService
     protected function extractTimelineFromBodacc(Company $company): array
     {
         $events   = [];
-        $annonces = $company->bodaccAnnouncements()->orderBy('date')->get();
+        $query    = $company->bodaccAnnouncements()->orderBy('date');
 
-        if ($annonces->isEmpty()) {
+        if (! $query->exists()) {
             return $events;
         }
 
-        foreach ($annonces as $annonce) {
+        foreach ($query->cursor() as $annonce) {
             $category    = $annonce->category ?? '';
             $content     = strtolower($annonce->content ?? '');
             $dateAnnonce = $annonce->date ? Carbon::parse($annonce->date) : now();

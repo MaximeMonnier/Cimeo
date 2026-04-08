@@ -32,6 +32,8 @@
 **Exceptions légitimes (fetch autorisé)** :
 - `CsvImport.tsx` — polling progression job (`GET /csv/import/{id}/status`) : pas d'équivalent Inertia pour du polling toutes les 2s
 - `Guide.tsx` — widget stats sidebar : impact négligeable, pas de state complexe
+- `Admin.tsx` — page dev uniquement, chargement initial + refresh manuel du statut des services (`GET /api/admin/status`) : données volatiles non incluses dans les props Inertia pour ne pas bloquer le rendu de la page
+- Actions de mutation ponctuelles (favoris, enrichissement à la demande, untrack) — `POST`/`DELETE` déclenchés par l'utilisateur, hors scope ADR-001 (l'ADR vise le chargement de données de page, pas les mutations)
 
 **Options écartées** :
 - fetch client-side généralisé → race conditions, pas de SSR, gestion CSRF manuelle, state loading/error dupliqué

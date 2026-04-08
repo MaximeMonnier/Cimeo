@@ -65,7 +65,54 @@ abstract protected function getRateDelayMs(): int; // ex: 300 pour 300ms
 ```
 Le trait gère : comptage succès/échecs, rate limit (`usleep`), reconnexion MySQL toutes les 100 entrées.
 
-### 4. NafService — Singleton
+### 4. Patterns mémoire sur les relations volumineuses
+
+Quand un service charge `bodaccAnnouncements` (ou toute relation potentiellement large) pour itération ou extraction de texte :
+
+```php
+// ✅ Extraction de texte — ne charger que les colonnes nécessaires
+$announcements = $company->bodaccAnnouncements()
+    ->whereNotNull('content')
+    ->select(['content', 'title'])   // ← PAS ->get() sans select : charge ~15 colonnes inutiles
+    ->get();
+
+// ✅ Itération simple — cursor() pour ne jamais tout charger en mémoire
+$query = $company->bodaccAnnouncements()->orderBy('date');
+if (! $query->exists()) {
+    return [];
+}
+foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : itération lazy Eloquent via cursor()
+    // ...
+}
+```
+
+**Règle** : `->get()` sans `->select()` sur une relation `HasMany` est interdit si la collection peut dépasser ~50 enregistrements. Utiliser `->select()` quand on n'a besoin que de certaines colonnes, `->cursor()` quand on n'itère qu'une fois.
+
+### 5. Timeout per-request Saloon — `AnnuaireEntreprisesService`
+
+`getFirstResultBySiren()` surcharge le timeout du connecteur pour cet appel unique (8s au lieu du défaut) via l'API de config Saloon :
+
+```php
+$request = new GetCompanyRequest($siren);
+$request->config()->merge(['timeout' => 8]);
+$response = $this->connector->send($request);
+```
+
+À utiliser quand un endpoint spécifique nécessite un timeout différent du connecteur global, sans modifier `defaultConfig()`. Ne pas l'utiliser pour tous les appels — réserver aux cas où la latence est variable et justifiée.
+
+### 6. `relationLoaded()` avant requête supplémentaire — `ValuationCalculator`
+
+Dans `buildExplanation()`, avant de charger `financialData` pour l'explication textuelle :
+
+```php
+$latestFinancial = $company->relationLoaded('financialData')
+    ? $company->financialData->sortByDesc('fiscal_year_end')->first()
+    : $company->financialData()->orderBy('fiscal_year_end', 'desc')->first();
+```
+
+Pattern à appliquer dès qu'un Service accède à une relation qui peut déjà être eager-loadée par le caller. Évite une requête SQL inutile sans forcer le caller à toujours charger la relation.
+
+### 7. NafService — Singleton
 Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats NAF :
 - `"47.11Z"` (table `companies.naf_code`, source SIRENE)
 - `"4711Z"` (table `bodacc_scan.code_naf`)
@@ -91,6 +138,7 @@ Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats 
 - Hardcoder des codes NAF ou des familles NAF — utiliser `NafService` ou `config/naf.php`
 - Instancier un connecteur Saloon directement dans un Service — l'injecter via le constructeur
 - Modifier les coefficients de scoring sans mettre à jour `CLAUDE.md` racine (section 4.2)
+- Appeler `->get()` sans `->select()` sur `bodaccAnnouncements()` ou toute relation HasMany volumineuse — utiliser `->select()` ou `->cursor()`
 
 ---
 
@@ -103,3 +151,5 @@ php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
+
+> Dernière mise à jour : 2026-04-08 — Ajout pattern 4 (mémoire relations volumineuses) : `->select()` sur `LegifranceService`, `->cursor()` sur `ProcedureTimelineService`. Ajout pattern 5 (timeout per-request Saloon) et pattern 6 (`relationLoaded()` avant requête supplémentaire). Renumérotation : NafService devient §7.
