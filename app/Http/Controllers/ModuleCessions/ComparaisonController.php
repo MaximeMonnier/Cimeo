@@ -148,7 +148,7 @@ class ComparaisonController extends Controller
      */
     public function sousTypes(Request $request): JsonResponse
     {
-        return $this->apiSuccess($this->computeSousTypes($this->resolveYear($request)));
+        return $this->apiSuccess(['data' => $this->computeSousTypes($this->resolveYear($request))]);
     }
 
     private function computeSousTypes(int $year): array
@@ -283,7 +283,7 @@ class ComparaisonController extends Controller
      */
     public function mensuel(): JsonResponse
     {
-        return $this->apiSuccess($this->computeMensuel());
+        return $this->apiSuccess(['data' => $this->computeMensuel()]);
     }
 
     private function computeMensuel(): array
@@ -325,7 +325,7 @@ class ComparaisonController extends Controller
      */
     public function secteurs(): JsonResponse
     {
-        return $this->apiSuccess($this->computeSecteurs());
+        return $this->apiSuccess(['data' => $this->computeSecteurs()]);
     }
 
     private function computeSecteurs(): array

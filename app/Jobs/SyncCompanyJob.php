@@ -24,7 +24,8 @@ class SyncCompanyJob implements ShouldQueue
             $syncer->sync($this->siren);
         } catch (\Throwable $e) {
             Log::error("SyncCompanyJob: erreur sync SIREN {$this->siren}", [
-                'error' => $e->getMessage(),
+                'siren'     => $this->siren,
+                'exception' => $e,
             ]);
             throw $e;
         }
