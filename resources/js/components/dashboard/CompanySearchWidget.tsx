@@ -141,7 +141,7 @@ export default function CompanySearchWidget() {
 
             if (res.status === 429) {
                 const json = await res.json();
-                setApiError(json.error ?? 'Trop de recherches. Réessayez dans un instant.');
+                setApiError(json.message ?? 'Trop de recherches. Réessayez dans un instant.');
                 return;
             }
 
@@ -149,7 +149,7 @@ export default function CompanySearchWidget() {
                 // Extraire les erreurs de validation Laravel
                 const json = await res.json();
                 const firstError = Object.values(json.errors ?? {})[0];
-                setApiError(Array.isArray(firstError) ? firstError[0] : 'Erreur de recherche.');
+                setApiError(Array.isArray(firstError) ? firstError[0] : (json.message ?? 'Erreur de recherche.'));
                 return;
             }
 
@@ -188,14 +188,14 @@ export default function CompanySearchWidget() {
 
             if (res.status === 429) {
                 const json = await res.json();
-                setApiError(json.error ?? 'Trop de requêtes.');
+                setApiError(json.message ?? 'Trop de requêtes.');
                 setAddingStates(s => ({ ...s, [siren]: 'idle' }));
                 return;
             }
 
             if (!res.ok) {
                 const json = await res.json().catch(() => ({}));
-                setApiError(json.error ?? 'Erreur lors de l\'ajout.');
+                setApiError(json.message ?? 'Erreur lors de l\'ajout.');
                 setAddingStates(s => ({ ...s, [siren]: 'idle' }));
                 return;
             }

@@ -160,20 +160,34 @@ return [
     //   - 2 chars → match sur LEFT(code, 2)
     //   - 3 chars → match sur LEFT(code_sans_point, 3)
     //   - 4 chars → match sur LEFT(code_sans_point, 4)
+    // IMPORTANT : les préfixes spécifiques (4773, 471…) doivent précéder les
+    // préfixes généraux (47) pour que le premier match gagne correctement.
     // 'Autres / Non classé' avec [] = catch-all (toujours en dernier).
     // ─────────────────────────────────────────────────────────────────────────
     'familles' => [
         'Restauration & CHR'       => ['55', '56'],
-        // Note : '471' et '472' couvrent respectivement tous les sous-codes 471x* et 472x*
-        // (commerce alimentaire au sens large : supermarchés, épiceries, boulangeries…).
-        // Pour une granularité 4 chiffres (ex: 4711, 4721…), lister les préfixes explicitement.
-        'Commerce alimentaire'     => ['471', '472'],
-        'Commerce non alimentaire' => ['47'],
+
+        // Commerce — du plus spécifique au plus général (ordre obligatoire)
+        'Santé & Pharmacie'        => ['4773', '86', '87', '88'],   // 4773 avant 47 !
+        'Commerce alimentaire'     => ['471', '472'],               // 471x avant 47
+        'Commerce non alimentaire' => ['47'],                       // catch-all 47
+        'Commerce & Distribution'  => ['45', '46'],                 // auto + gros
+
         'Artisanat & Services'     => ['81', '95', '96'],
         'BTP & Construction'       => ['41', '42', '43'],
-        'Santé & Pharmacie'        => ['4773', '86'],
-        'Transport & Logistique'   => ['49', '52'],
+        'Transport & Logistique'   => ['49', '50', '51', '52', '53'],
         'Immobilier'               => ['68'],
+
+        // Secteurs ajoutés pour réduire "Autres / Non classé"
+        'Tech & Numérique'         => ['58', '59', '60', '61', '62', '63'],
+        'Conseil & Services B2B'   => ['69', '70', '71', '72', '73', '74', '75'],
+        'Industrie & Fabrication'  => [
+            '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+            '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+            '30', '31', '32', '33',
+        ],
+        'Finance & Assurance'      => ['64', '65', '66'],
+
         'Autres / Non classé'      => [],  // catch-all + NULL
     ],
 
@@ -182,13 +196,18 @@ return [
     // ─────────────────────────────────────────────────────────────────────────
     'couleurs' => [
         'Restauration & CHR'       => '#f59e0b',  // amber
+        'Santé & Pharmacie'        => '#ec4899',  // pink
         'Commerce alimentaire'     => '#0ea5e9',  // sky
         'Commerce non alimentaire' => '#6366f1',  // indigo
+        'Commerce & Distribution'  => '#a855f7',  // purple
         'Artisanat & Services'     => '#8b5cf6',  // violet
         'BTP & Construction'       => '#f97316',  // orange
-        'Santé & Pharmacie'        => '#ec4899',  // pink
         'Transport & Logistique'   => '#06b6d4',  // cyan
         'Immobilier'               => '#eab308',  // yellow
+        'Tech & Numérique'         => '#3b82f6',  // blue
+        'Conseil & Services B2B'   => '#14b8a6',  // teal
+        'Industrie & Fabrication'  => '#78716c',  // stone
+        'Finance & Assurance'      => '#22c55e',  // green
         'Autres / Non classé'      => '#94a3b8',  // slate
     ],
 
@@ -229,13 +248,18 @@ return [
     // ─────────────────────────────────────────────────────────────────────────
     'famille_naf_filter' => [
         'Restauration & CHR'       => '55',
+        'Santé & Pharmacie'        => '86',
         'Commerce alimentaire'     => '47',
         'Commerce non alimentaire' => '47',
+        'Commerce & Distribution'  => '45',
         'Artisanat & Services'     => '81',
         'BTP & Construction'       => '41',
-        'Santé & Pharmacie'        => '86',
         'Transport & Logistique'   => '49',
         'Immobilier'               => '68',
+        'Tech & Numérique'         => '62',
+        'Conseil & Services B2B'   => '70',
+        'Industrie & Fabrication'  => '25',
+        'Finance & Assurance'      => '64',
         'Autres / Non classé'      => '',
     ],
 

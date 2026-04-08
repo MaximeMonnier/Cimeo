@@ -36,6 +36,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Note : rollback best-effort — ne restaure pas explicitement l'ancien charset/collation.
+        // Les colonnes seront modifiées sans CHARACTER SET explicite et hériteront du
+        // charset/collation par défaut de la table au moment du rollback.
+        // Si un rollback fiable est requis, capturez l'état précédent avant d'appliquer up().
         DB::statement("ALTER TABLE `difficulty_reasons`
             MODIFY COLUMN `source_excerpt` TEXT NULL");
 

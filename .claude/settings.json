@@ -1,7 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(grep -r \"withoutMiddleware\\\\|skipAuth\\\\|disable.*auth\" /home/master/business/Cimeo --include=*.php)"
-    ]
-  }
-}

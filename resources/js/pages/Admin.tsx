@@ -50,7 +50,8 @@ interface Service {
     free: boolean;
     cost?: string;
     rate_limit: string;
-    base_url: string;
+    base_url: string | null;
+    base_label?: string;
     note: string | null;
     coverage: ServiceCoverage | null;
     last_call: LastCall | null;
@@ -423,18 +424,25 @@ export default function Admin() {
                                                 </div>
                                             </div>
 
-                                            <a
-                                                href={svc.base_url}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
-                                            >
-                                                <ExternalLink className="h-3 w-3" />
-                                                {svc.base_url.replace(
-                                                    'https://',
-                                                    '',
-                                                )}
-                                            </a>
+                                            {svc.base_url ? (
+                                                <a
+                                                    href={svc.base_url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <ExternalLink className="h-3 w-3" />
+                                                    {svc.base_url.replace(
+                                                        'https://',
+                                                        '',
+                                                    )}
+                                                </a>
+                                            ) : svc.base_label ? (
+                                                <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+                                                    <ExternalLink className="h-3 w-3" />
+                                                    {svc.base_label}
+                                                </span>
+                                            ) : null}
                                         </div>
 
                                         <div className="mt-3 flex flex-wrap gap-4 text-xs">

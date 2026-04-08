@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Jobs\ProcessCsvImportJob;
 use App\Models\CsvImport;
 use App\Models\RcsChange2025;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 class CsvImportController extends Controller
 {
+    use ApiResponds;
     // Types de changement retenus comme signaux de cession
     private const SIGNAL_TYPES = [
         'changement_gerant',
@@ -49,7 +51,7 @@ class CsvImportController extends Controller
         $handle = fopen($file->getRealPath(), 'r');
 
         if (!$handle) {
-            return response()->json(['error' => 'Impossible de lire le fichier.'], 422);
+            return $this->apiError('Impossible de lire le fichier.', 422);
         }
 
         // Détection du séparateur
@@ -61,7 +63,7 @@ class CsvImportController extends Controller
         $rawHeader = fgetcsv($handle, 0, $sep);
         if (!$rawHeader) {
             fclose($handle);
-            return response()->json(['error' => 'CSV vide ou en-tête manquant.'], 422);
+            return $this->apiError('CSV vide ou en-tête manquant.', 422);
         }
 
         $header  = array_map('trim', $rawHeader);
@@ -69,16 +71,18 @@ class CsvImportController extends Controller
 
         if ($mapping['siren'] === null) {
             fclose($handle);
-            return response()->json([
-                'error' => 'Colonne SIREN introuvable. Colonnes trouvées dans le fichier : ' . implode(', ', $header) . '. Colonnes acceptées : siren, numero_siren.',
-            ], 422);
+            return $this->apiError(
+                'Colonne SIREN introuvable. Colonnes trouvées : ' . implode(', ', $header) . '. Colonnes acceptées : siren, numero_siren.',
+                422
+            );
         }
 
         if ($mapping['date_changement'] === null) {
             fclose($handle);
-            return response()->json([
-                'error' => 'Colonne date introuvable. Colonnes trouvées dans le fichier : ' . implode(', ', $header) . '. Colonnes acceptées : date, date_effet, date_changement, date_acte, date_depot.',
-            ], 422);
+            return $this->apiError(
+                'Colonne date introuvable. Colonnes trouvées : ' . implode(', ', $header) . '. Colonnes acceptées : date, date_effet, date_changement, date_acte, date_depot.',
+                422
+            );
         }
 
         // Parcours streaming du CSV
@@ -120,7 +124,7 @@ class CsvImportController extends Controller
 
         $duplicateRows = $this->countDuplicates($toCheckDups);
 
-        return response()->json([
+        return $this->apiSuccess([
             'total_rows'       => $totalRows,
             'detected_rows'    => $detectedRows,
             'ignored_rows'     => $ignoredRows,
@@ -165,10 +169,10 @@ class CsvImportController extends Controller
             $request->input('column_mapping')
         );
 
-        return response()->json([
+        return $this->apiSuccess([
             'id'     => $csvImport->id,
             'status' => 'pending',
-        ], 201);
+        ]);
     }
 
     // =========================================================================
@@ -183,7 +187,7 @@ class CsvImportController extends Controller
             ? round(($import->processed_rows + $import->skipped_rows + $import->error_rows) / $import->total_rows * 100)
             : 0;
 
-        return response()->json([
+        return $this->apiSuccess([
             'id'             => $import->id,
             'status'         => $import->status,
             'total_rows'     => $import->total_rows,
@@ -206,7 +210,7 @@ class CsvImportController extends Controller
         $import = CsvImport::findOrFail($id);
 
         if (!in_array($import->status, ['done', 'failed'], true)) {
-            return response()->json(['error' => 'Seuls les imports terminés (done/failed) peuvent être annulés.'], 422);
+            return $this->apiError('Seuls les imports terminés (done/failed) peuvent être annulés.', 422);
         }
 
         DB::transaction(function () use ($import) {
@@ -214,7 +218,7 @@ class CsvImportController extends Controller
             $import->update(['status' => 'rolled_back']);
         });
 
-        return response()->json(['message' => 'Import annulé. Les données ont été supprimées.']);
+        return $this->apiSuccess([], 'Import annulé. Les données ont été supprimées.');
     }
 
     // =========================================================================
@@ -230,7 +234,7 @@ class CsvImportController extends Controller
                 'imported_at', 'created_at',
             ]);
 
-        return response()->json($imports);
+        return $this->apiSuccess(['data' => $imports]);
     }
 
     // =========================================================================

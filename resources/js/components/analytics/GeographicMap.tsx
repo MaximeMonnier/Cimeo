@@ -336,7 +336,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
                 const res = await fetch(`/api/analytics/companies-map?${params}`);
                 if (res.ok) {
                     const json = await res.json();
-                    setCompanies(json);
+                    setCompanies(json.data ?? []);
                 }
             } catch {
                 // silently ignore fetch errors

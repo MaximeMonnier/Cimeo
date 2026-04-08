@@ -4,7 +4,10 @@ namespace App\Repository;
 
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
+use App\Models\Favorite;
 use App\Services\Company\CompanyQualifier;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -29,20 +32,19 @@ class CompanyRepository
 
     public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
+        $nafDivisions = config('naf.divisions', []);
+
         return Company::query()
             ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
             ->whereNotNull('naf_code')
-            ->select('naf_code', 'ape_label')
+            ->selectRaw('SUBSTRING(naf_code, 1, 2) as division')
             ->distinct()
-            ->orderBy('naf_code')
+            ->orderBy('division')
             ->get()
             ->map(fn($c) => [
-                'value' => substr($c->naf_code, 0, 2),
-                'label' => substr($c->naf_code, 0, 2) . ' - ' . ($c->ape_label
-                    ? substr($c->ape_label, 0, 40)
-                    : 'Secteur inconnu'),
+                'value' => $c->division,
+                'label' => $c->division . ' - ' . ($nafDivisions[$c->division] ?? 'Secteur ' . $c->division),
             ])
-            ->unique('value')
             ->values();
     }
 
@@ -59,6 +61,196 @@ class CompanyRepository
             ->filter()
             ->values();
     }
+
+    // ─── Opportunités ─────────────────────────────────────────────────────────
+
+    /**
+     * Vérifie si un filtre numérique est présent et non vide.
+     * Contrairement à empty(), renvoie true pour la valeur 0.
+     */
+    private function hasValidNumericFilter(array $filters, string $key): bool
+    {
+        return array_key_exists($key, $filters)
+            && $filters[$key] !== null
+            && $filters[$key] !== '';
+    }
+
+    /**
+     * Query de base avec les 13 filtres appliqués.
+     * Prend un tableau de filtres validés (pas de Request HTTP).
+     */
+    private function buildOpportunityQuery(array $filters): Builder
+    {
+        $query = Company::query()
+            ->whereHas('opportunityScore')
+            ->with(['opportunityScore', 'valuation'])
+            ->withCount('financialData');
+
+        if ($this->hasValidNumericFilter($filters, 'score_min')) {
+            $query->whereHas('opportunityScore', fn($q) => $q->where('score', '>=', $filters['score_min']));
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'score_max')) {
+            $query->whereHas('opportunityScore', fn($q) => $q->where('score', '<=', $filters['score_max']));
+        }
+
+        if (!empty($filters['level'])) {
+            $levels = (array) $filters['level'];
+            $query->whereHas('opportunityScore', fn($q) => $q->whereIn('level', $levels));
+        }
+
+        if (!empty($filters['sectors'])) {
+            $sectors = (array) $filters['sectors'];
+            $query->where(function ($q) use ($sectors) {
+                foreach ($sectors as $sector) {
+                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
+                }
+            });
+        }
+
+        if (!empty($filters['departments'])) {
+            $depts = (array) $filters['departments'];
+            $query->where(function ($q) use ($depts) {
+                foreach ($depts as $dept) {
+                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
+                }
+            });
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'effectifs_min')) {
+            $query->where('effectifs', '>=', $filters['effectifs_min']);
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'effectifs_max')) {
+            $query->where('effectifs', '<=', $filters['effectifs_max']);
+        }
+
+        if (!empty($filters['health_status'])) {
+            $query->whereIn('health_status', (array) $filters['health_status']);
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'valuation_min')) {
+            $query->whereHas('valuation', fn($q) => $q->where('valuation_median', '>=', $filters['valuation_min']));
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'valuation_max')) {
+            $query->whereHas('valuation', fn($q) => $q->where('valuation_median', '<=', $filters['valuation_max']));
+        }
+
+        if (($filters['has_valuation'] ?? null) === 'true') {
+            $query->whereHas('valuation');
+        }
+
+        if (($filters['has_financial_data'] ?? null) === 'true') {
+            $query->whereHas('financialData');
+        }
+
+        if (!empty($filters['procedure_freshness'])) {
+            $cutoff = match ($filters['procedure_freshness']) {
+                '3months' => now()->subMonths(3),
+                '6months' => now()->subMonths(6),
+                '1year'   => now()->subYear(),
+                default   => null,
+            };
+            if ($cutoff) {
+                $query->where('procedure_date', '>=', $cutoff);
+            }
+        }
+
+        if (!empty($filters['favorites_only']) && $filters['favorites_only'] === 'true' && !empty($filters['_visitor_id'])) {
+            $visitorId = $filters['_visitor_id'];
+            $query->whereHas('favorites', fn($q) => $q->where('session_id', $visitorId));
+        }
+
+        if (!empty($filters['search'])) {
+            $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
+            if ($search !== '') {
+                $query->where(fn($q) => $q
+                    ->where('name', 'LIKE', "%{$search}%")
+                    ->orWhere('siren', 'LIKE', "%{$search}%")
+                    ->orWhere('city', 'LIKE', "%{$search}%")
+                );
+            }
+        }
+
+        return $query;
+    }
+
+    /**
+     * Liste paginée des opportunités avec tri.
+     */
+    public function getPaginatedOpportunities(array $filters, string $sortBy = 'score', string $sortOrder = 'desc', int $perPage = 20): LengthAwarePaginator
+    {
+        $query = $this->buildOpportunityQuery($filters);
+
+        match ($sortBy) {
+            'score'      => $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                                   ->orderBy('opportunity_scores.score', $sortOrder)
+                                   ->select('companies.*'),
+            'valuation'  => $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                                   ->orderBy('company_valuations.valuation_median', $sortOrder)
+                                   ->select('companies.*'),
+            default      => $query->orderBy($sortBy, $sortOrder),
+        };
+
+        $companies = $query->paginate($perPage);
+
+        if (!empty($filters['_visitor_id'])) {
+            $currentPageCompanyIds = $companies->getCollection()->pluck('id');
+
+            $favorites = Favorite::where('session_id', $filters['_visitor_id'])
+                ->whereIn('company_id', $currentPageCompanyIds)
+                ->get()
+                ->keyBy('company_id');
+
+            $companies->getCollection()->transform(function ($company) use ($favorites) {
+                $fav = $favorites->get($company->id);
+                $company->is_favorite = !is_null($fav);
+                $company->favorite_note = $fav?->notes;
+                return $company;
+            });
+        }
+
+        return $companies;
+    }
+
+    /**
+     * Builder prêt pour le streaming CSV (sans pagination).
+     */
+    public function getOpportunitiesForExport(array $filters): Builder
+    {
+        return $this->buildOpportunityQuery($filters);
+    }
+
+    /**
+     * KPIs globaux pour la page Opportunités.
+     */
+    public function getOpportunitiesStats(): array
+    {
+        $byLevel = DB::table('opportunity_scores')
+            ->select('level', DB::raw('count(*) as count'))
+            ->groupBy('level')
+            ->pluck('count', 'level')
+            ->toArray();
+
+        $scored = Company::query()->whereHas('opportunityScore');
+
+        return [
+            'total'               => (clone $scored)->count(),
+            'by_level'            => [
+                'excellent' => $byLevel['excellent'] ?? 0,
+                'good'      => $byLevel['good'] ?? 0,
+                'medium'    => $byLevel['medium'] ?? 0,
+                'low'       => $byLevel['low'] ?? 0,
+            ],
+            'with_valuation'      => (clone $scored)->whereHas('valuation')->count(),
+            'with_financial_data' => (clone $scored)->whereHas('financialData')->count(),
+            'avg_score'           => round(DB::table('opportunity_scores')->avg('score') ?? 0, 1),
+            'recent_3months'      => (clone $scored)->where('procedure_date', '>=', now()->subMonths(3))->count(),
+        ];
+    }
+
+    // ─── Pipeline BODACC ──────────────────────────────────────────────────────
 
     public function upsertFromDto(CompanyDto $dto): Company
     {

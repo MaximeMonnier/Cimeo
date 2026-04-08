@@ -15,7 +15,7 @@ use Saloon\Traits\Body\HasJsonBody;
  * (BODACC n'est pas un fond valide sur le endpoint /search — les décisions de procédure
  *  collective sont publiées au JORF via les jugements des tribunaux de commerce)
  */
-class SearchBodaccRequest extends Request implements HasBody
+class SearchJorfRequest extends Request implements HasBody
 {
     use HasJsonBody;
 

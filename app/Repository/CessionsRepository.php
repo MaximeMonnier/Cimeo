@@ -1,0 +1,720 @@
+<?php
+
+namespace App\Repository;
+
+use App\Models\BodaccScan;
+use App\Services\NafService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+class CessionsRepository
+{
+    private string $familleSql;
+    private string $companyFamilleSql;
+
+    public function __construct(private NafService $nafService)
+    {
+        $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: false);
+        $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code', withDot: true);
+    }
+
+    // =========================================================================
+    // Méthodes AnalyseSectorielle
+    // =========================================================================
+
+    /**
+     * Top secteurs avec variation vs mois précédent.
+     *
+     * @param array $filters keys: year, type_acte, famille, departement, date_min, date_max
+     */
+    public function getSecteurs(array $filters): Collection
+    {
+        $base  = $this->buildBaseQuery($filters);
+        $total = (clone $base)->count();
+
+        if ($total === 0) {
+            return collect();
+        }
+
+        $rows = (clone $base)
+            ->selectRaw($this->familleSql . " AS famille, COUNT(*) AS cnt,
+                SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS inpi_cnt,
+                ROUND(AVG(CASE WHEN capital_social > 0 THEN capital_social END)) AS capital_moyen")
+            ->groupBy('famille')
+            ->orderByDesc('cnt')
+            ->get();
+
+        $deptByFamille = (clone $base)
+            ->whereNotNull('code_postal')
+            ->where('code_postal', '!=', '')
+            ->selectRaw($this->familleSql . " AS famille, LEFT(code_postal,2) AS dept, COUNT(*) AS cnt")
+            ->groupBy('famille', 'dept')
+            ->orderByDesc('cnt')
+            ->get()
+            ->groupBy('famille')
+            ->map(fn($g) => $g->first()->dept);
+
+        $lastMonths = (clone $base)
+            ->whereNotNull('date_publication')
+            ->selectRaw('YEAR(date_publication) AS annee, MONTH(date_publication) AS mois')
+            ->groupBy('annee', 'mois')
+            ->orderByDesc('annee')
+            ->orderByDesc('mois')
+            ->limit(2)
+            ->get()
+            ->values();
+
+        $variationMap = [];
+        if ($lastMonths->count() === 2) {
+            $currentPeriod  = $lastMonths[0];
+            $previousPeriod = $lastMonths[1];
+
+            $monthData = (clone $base)
+                ->where(function ($query) use ($currentPeriod, $previousPeriod) {
+                    $query
+                        ->where(function ($q) use ($currentPeriod) {
+                            $q->whereYear('date_publication', $currentPeriod->annee)
+                                ->whereMonth('date_publication', $currentPeriod->mois);
+                        })
+                        ->orWhere(function ($q) use ($previousPeriod) {
+                            $q->whereYear('date_publication', $previousPeriod->annee)
+                                ->whereMonth('date_publication', $previousPeriod->mois);
+                        });
+                })
+                ->selectRaw($this->familleSql . ' AS famille, YEAR(date_publication) AS annee, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
+                ->groupBy('famille', 'annee', 'mois')
+                ->get()
+                ->groupBy('famille');
+
+            foreach ($monthData as $famille => $months) {
+                $cur = $months->first(function ($row) use ($currentPeriod) {
+                    return (int) $row->annee === (int) $currentPeriod->annee
+                        && (int) $row->mois === (int) $currentPeriod->mois;
+                })?->cnt ?? 0;
+
+                $prev = $months->first(function ($row) use ($previousPeriod) {
+                    return (int) $row->annee === (int) $previousPeriod->annee
+                        && (int) $row->mois === (int) $previousPeriod->mois;
+                })?->cnt ?? 0;
+
+                $variationMap[$famille] = $prev > 0 ? round(($cur - $prev) / $prev * 100, 1) : null;
+            }
+        }
+
+        $repriseData = DB::table('companies')
+            ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->whereNull('companies.deleted_at')
+            ->where('companies.is_target', true)
+            ->selectRaw($this->companyFamilleSql . ' AS famille, COUNT(*) AS reprise_count, ROUND(AVG(opportunity_scores.score), 1) AS avg_score')
+            ->groupBy('famille')
+            ->get()
+            ->keyBy('famille');
+
+        return $rows->map(fn($r) => [
+            'famille'               => $r->famille,
+            'count'                 => (int) $r->cnt,
+            'pct'                   => round($r->cnt / $total * 100, 1),
+            'top_departement'       => $deptByFamille[$r->famille] ?? null,
+            'variation_mensuelle'   => $variationMap[$r->famille] ?? null,
+            'inpi_pct'              => $r->cnt > 0 ? round((int) $r->inpi_cnt / $r->cnt * 100, 1) : 0.0,
+            'capital_moyen'         => $r->capital_moyen !== null ? (int) $r->capital_moyen : null,
+            'reprise_count'         => (int) ($repriseData[$r->famille]?->reprise_count ?? 0),
+            'reprise_avg_score'     => isset($repriseData[$r->famille]?->avg_score)
+                                        ? (float) $repriseData[$r->famille]->avg_score
+                                        : null,
+            'reprise_sector_filter' => $this->nafService->familleToNafFilter($r->famille),
+        ]);
+    }
+
+    /**
+     * Évolution mensuelle par famille.
+     *
+     * @param array $filters  keys: year, type_acte, date_min, date_max
+     * @param array $familles Filtrer sur ces familles (optionnel)
+     */
+    public function getMensuel(array $filters, array $familles = []): array
+    {
+        $base = $this->buildBaseQuery($filters, withDept: false);
+
+        $query = (clone $base)
+            ->selectRaw($this->familleSql . ' AS famille, MONTH(date_publication) AS mois, COUNT(*) AS cnt')
+            ->whereNotNull('date_publication')
+            ->groupBy('famille', 'mois')
+            ->orderBy('mois')
+            ->orderByDesc('cnt');
+
+        $raw = $query->get();
+
+        if (!empty($familles)) {
+            $raw = $raw->filter(fn($r) => in_array($r->famille, $familles, true))->values();
+        }
+
+        $families  = $raw->pluck('famille')->unique()->values();
+        $byFamille = $raw->groupBy('famille');
+
+        $result = [];
+        foreach ($families as $fam) {
+            $monthMap = $byFamille[$fam]?->keyBy('mois') ?? collect();
+            for ($m = 1; $m <= 12; $m++) {
+                $result[] = [
+                    'famille' => $fam,
+                    'mois'    => $m,
+                    'count'   => (int) ($monthMap[$m]?->cnt ?? 0),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Données par département pour la carte de chaleur.
+     *
+     * @param array $filters keys: year, type_acte, date_min, date_max, famille
+     */
+    public function getCarte(array $filters): Collection
+    {
+        $base = $this->buildBaseQuery($filters, withDept: false);
+
+        $familleFilter = $filters['famille'] ?? null;
+        if ($familleFilter) {
+            $base->whereRaw($this->familleSql . ' = ?', [$familleFilter]);
+        }
+
+        $counts = (clone $base)
+            ->whereNotNull('code_postal')
+            ->where('code_postal', '!=', '')
+            ->selectRaw("LEFT(code_postal, 2) AS dept, COUNT(*) AS cnt")
+            ->groupBy('dept')
+            ->orderByDesc('cnt')
+            ->pluck('cnt', 'dept');
+
+        $topFamilles = (clone $base)
+            ->whereNotNull('code_postal')
+            ->where('code_postal', '!=', '')
+            ->selectRaw("LEFT(code_postal, 2) AS dept, " . $this->familleSql . " AS famille, COUNT(*) AS cnt")
+            ->groupBy('dept', 'famille')
+            ->orderByDesc('cnt')
+            ->get()
+            ->groupBy('dept')
+            ->map(fn($g) => $g->first()->famille);
+
+        return $counts->map(fn($cnt, $dept) => [
+            'departement' => $dept,
+            'count'       => (int) $cnt,
+            'top_famille' => $topFamilles[$dept] ?? null,
+        ])->values();
+    }
+
+    /**
+     * Distribution par code NAF individuel (sous-classe 5 caractères).
+     *
+     * @param array $filters keys: year, famille, top
+     */
+    public function getNafCodes(array $filters): Collection
+    {
+        $year    = $filters['year'] ?? 2025;
+        $famille = $filters['famille'] ?? null;
+        $top     = min(100, max(5, (int) ($filters['top'] ?? 30)));
+
+        $cacheKey = "naf_codes_{$year}_" . md5((string) $famille) . "_{$top}";
+
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('code_naf')
+                ->where('code_naf', '!=', '');
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $total = (clone $query)->count();
+
+            return $query
+                ->selectRaw('code_naf, COUNT(*) as cnt')
+                ->groupBy('code_naf')
+                ->orderByDesc('cnt')
+                ->limit($top)
+                ->get()
+                ->map(fn($r) => [
+                    'code'    => $r->code_naf,
+                    'label'   => $this->nafService->getLibelle($r->code_naf),
+                    'famille' => $this->nafService->famille($r->code_naf),
+                    'count'   => (int) $r->cnt,
+                    'pct'     => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
+                ])->values();
+        });
+    }
+
+    /**
+     * Distribution de l'âge des entreprises au moment de la cession.
+     *
+     * @param array $filters keys: year, famille
+     */
+    public function getAgeDistribution(array $filters): Collection
+    {
+        $year    = $filters['year'] ?? 2025;
+        $famille = $filters['famille'] ?? '';
+
+        $cacheKey = "age_distribution_{$year}_" . md5((string) $famille);
+
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('date_publication')
+                ->whereRaw("JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale') IS NOT NULL")
+                ->selectRaw("
+                    FLOOR(
+                        DATEDIFF(date_publication, STR_TO_DATE(
+                            JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale')),
+                            '%Y-%m-%d'
+                        )) / 365.25 / 5
+                    ) * 5 AS bucket,
+                    COUNT(*) AS cnt
+                ")
+                ->groupBy('bucket')
+                ->orderBy('bucket');
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            return $query->get()
+                ->filter(fn($r) => $r->bucket >= 0 && $r->bucket <= 100)
+                ->map(fn($r) => [
+                    'bucket' => (int) $r->bucket,
+                    'label'  => ((int) $r->bucket) . '–' . ((int) $r->bucket + 4) . ' ans',
+                    'count'  => (int) $r->cnt,
+                ])
+                ->values();
+        });
+    }
+
+    /**
+     * Signaux pré-cession : stats historiques + vendeurs potentiels.
+     *
+     * @param array $filters keys: year, famille
+     * @return array{stats: array, signaux_actifs: Collection}
+     */
+    public function getSignaux(array $filters): array
+    {
+        $year    = $filters['year'] ?? 2025;
+        $famille = $filters['famille'] ?? '';
+
+        $cacheKey = "signaux_precession_{$year}_" . md5((string) $famille);
+
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
+            $cessionQuery = "
+                SELECT c.siren, c.date_publication as date_cession
+                FROM bodacc_scan c
+                WHERE c.type_annonce = 'cession_fonds'
+                  AND c.scan_year = {$year}
+                  AND c.date_publication IS NOT NULL
+            ";
+            if ($famille) {
+                $sqlFamille    = $this->familleSql;
+                $cessionQuery .= " AND ({$sqlFamille}) = " . DB::getPdo()->quote($famille);
+            }
+
+            $statsRow = DB::selectOne("
+                SELECT
+                    COUNT(DISTINCT c.siren)                                                         AS total_cessions,
+                    COUNT(DISTINCT CASE WHEN m.siren IS NOT NULL THEN c.siren END)                  AS avec_signal,
+                    COUNT(DISTINCT CASE WHEN m_admin.siren IS NOT NULL THEN c.siren END)            AS signal_admin,
+                    COUNT(DISTINCT CASE WHEN m_capital.siren IS NOT NULL THEN c.siren END)          AS signal_capital,
+                    COUNT(DISTINCT CASE WHEN m_siege.siren IS NOT NULL THEN c.siren END)            AS signal_siege
+                FROM ({$cessionQuery}) c
+                LEFT JOIN bodacc_scan m
+                    ON  m.siren = c.siren
+                    AND m.type_annonce = 'modification'
+                    AND m.date_publication < c.date_cession
+                    AND m.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+                LEFT JOIN bodacc_scan m_admin
+                    ON  m_admin.siren = c.siren
+                    AND m_admin.type_annonce = 'modification'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(m_admin.bodacc_raw, '$.fields.modificationsgenerales')) LIKE '%administrat%'
+                    AND m_admin.date_publication < c.date_cession
+                    AND m_admin.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+                LEFT JOIN bodacc_scan m_capital
+                    ON  m_capital.siren = c.siren
+                    AND m_capital.type_annonce = 'modification'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(m_capital.bodacc_raw, '$.fields.modificationsgenerales')) LIKE '%capital%'
+                    AND m_capital.date_publication < c.date_cession
+                    AND m_capital.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+                LEFT JOIN bodacc_scan m_siege
+                    ON  m_siege.siren = c.siren
+                    AND m_siege.type_annonce = 'modification'
+                    AND JSON_UNQUOTE(JSON_EXTRACT(m_siege.bodacc_raw, '$.fields.modificationsgenerales')) LIKE '%siège%'
+                    AND m_siege.date_publication < c.date_cession
+                    AND m_siege.date_publication >= DATE_SUB(c.date_cession, INTERVAL 12 MONTH)
+            ");
+
+            $total = (int) ($statsRow->total_cessions ?? 0);
+            $stats = [
+                'total_cessions'  => $total,
+                'avec_signal'     => (int) ($statsRow->avec_signal ?? 0),
+                'pct_avec_signal' => $total > 0 ? round(($statsRow->avec_signal / $total) * 100, 1) : 0,
+                'signal_admin'    => (int) ($statsRow->signal_admin ?? 0),
+                'pct_admin'       => $total > 0 ? round(($statsRow->signal_admin / $total) * 100, 1) : 0,
+                'signal_capital'  => (int) ($statsRow->signal_capital ?? 0),
+                'pct_capital'     => $total > 0 ? round(($statsRow->signal_capital / $total) * 100, 1) : 0,
+                'signal_siege'    => (int) ($statsRow->signal_siege ?? 0),
+                'pct_siege'       => $total > 0 ? round(($statsRow->signal_siege / $total) * 100, 1) : 0,
+            ];
+
+            $signauxActifsQuery = DB::table('bodacc_scan AS m')
+                ->select([
+                    'm.siren',
+                    DB::raw('MAX(m.raison_sociale) AS commercant'),
+                    DB::raw('MAX(m.date_publication) AS derniere_modification'),
+                    DB::raw('MAX(m.code_naf) AS code_naf'),
+                    DB::raw("LEFT(MAX(m.code_postal), 2) AS departement"),
+                    DB::raw('COUNT(*) AS nb_modifications'),
+                ])
+                ->where('m.type_annonce', 'modification')
+                ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 12 MONTH)'))
+                ->whereNotIn('m.siren', function($sub) {
+                    $sub->select('siren')
+                        ->from('bodacc_scan')
+                        ->where('type_annonce', 'cession_fonds')
+                        ->whereIn('scan_year', [2024, 2025]);
+                })
+                ->whereNotNull('m.siren')
+                ->where('m.siren', '!=', '');
+
+            if ($famille) {
+                $signauxActifsQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $signauxActifs = $signauxActifsQuery
+                ->groupBy('m.siren')
+                ->orderByDesc('nb_modifications')
+                ->orderByDesc('derniere_modification')
+                ->limit(30)
+                ->get()
+                ->map(fn($r) => [
+                    'siren'                  => $r->siren,
+                    'nom'                    => $r->commercant,
+                    'derniere_modification'  => $r->derniere_modification,
+                    'code_naf'               => $r->code_naf,
+                    'famille'                => $r->code_naf ? $this->nafService->famille($r->code_naf) : null,
+                    'departement'            => $r->departement,
+                    'nb_modifications'       => (int) $r->nb_modifications,
+                ]);
+
+            return ['stats' => $stats, 'signaux_actifs' => $signauxActifs];
+        });
+    }
+
+    /**
+     * Top acquéreurs actifs identifiés dans les annonces BODACC cession_fonds.
+     *
+     * @param array $filters keys: year, famille, top
+     */
+    public function getAcquereurs(array $filters): array
+    {
+        $year    = $filters['year'] ?? 2025;
+        $famille = $filters['famille'] ?? '';
+        $top     = min(50, max(5, (int) ($filters['top'] ?? 20)));
+
+        $cacheKey = "acquereurs_{$year}_" . md5((string) $famille) . "_{$top}";
+
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+            $query = BodaccScan::where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->whereNotNull('bodacc_raw')
+                ->selectRaw("
+                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) AS lp_str,
+                    code_naf,
+                    LEFT(code_postal, 2) AS dept
+                ");
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+
+            $acquereurs = [];
+
+            $query->chunk(2000, function($rows) use (&$acquereurs) {
+                foreach ($rows as $row) {
+                    $lp = json_decode($row->lp_str ?? '', true);
+                    if (!is_array($lp)) {
+                        continue;
+                    }
+                    $personne = $lp['personne'] ?? null;
+                    if (!$personne) {
+                        continue;
+                    }
+                    $denom = trim($personne['denomination'] ?? '');
+                    if ($denom === '') {
+                        continue;
+                    }
+                    $siren        = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
+                    $typePersonne = $personne['typePersonne'] ?? 'pm';
+
+                    if ($siren !== '') {
+                        $key = 'siren:' . $siren;
+                    } else {
+                        $normalizedDenom = mb_strtolower(trim(preg_replace('/\s+/', ' ', $denom)));
+                        $key             = 'type:' . $typePersonne . '|denom:' . $normalizedDenom;
+                    }
+
+                    if (!isset($acquereurs[$key])) {
+                        $acquereurs[$key] = ['nom' => $denom, 'siren' => $siren, 'type_personne' => $typePersonne, 'count' => 0, 'depts' => []];
+                    }
+                    $acquereurs[$key]['count']++;
+                    if ($row->dept) {
+                        $acquereurs[$key]['depts'][$row->dept] = ($acquereurs[$key]['depts'][$row->dept] ?? 0) + 1;
+                    }
+                }
+            });
+
+            usort($acquereurs, fn($a, $b) => $b['count'] - $a['count']);
+
+            return array_values(array_map(function($a) {
+                arsort($a['depts']);
+                $a['top_departement'] = array_key_first($a['depts']) ?? null;
+                $a['nb_departements'] = count($a['depts']);
+                unset($a['depts']);
+                return $a;
+            }, array_slice($acquereurs, 0, $top)));
+        });
+    }
+
+    // =========================================================================
+    // Helpers privés
+    // =========================================================================
+
+    /**
+     * Construit la requête de base pour AnalyseSectorielle
+     * (type_annonce = cession_fonds + filtres communs).
+     */
+    private function buildBaseQuery(array $filters, bool $withDept = true)
+    {
+        $year = in_array((int) ($filters['year'] ?? 2025), [2024, 2025])
+            ? (int) ($filters['year'] ?? 2025)
+            : 2025;
+
+        $query = BodaccScan::where('scan_year', $year)
+            ->where('type_annonce', 'cession_fonds')
+            ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
+
+        if ($dateMin = ($filters['date_min'] ?? null)) {
+            $query->where('date_publication', '>=', Carbon::createFromFormat('Y-m', $dateMin)->startOfMonth()->toDateString());
+        }
+        if ($dateMax = ($filters['date_max'] ?? null)) {
+            $query->where('date_publication', '<=', Carbon::createFromFormat('Y-m', $dateMax)->endOfMonth()->toDateString());
+        }
+
+        $typeActe = $filters['type_acte'] ?? null;
+        $acteExpr = "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.acte'))";
+        if ($typeActe === 'apport') {
+            $query->whereRaw("{$acteExpr} LIKE '%pport%'");
+        } elseif ($typeActe === 'location_gerance') {
+            $query->whereRaw("{$acteExpr} LIKE '%locataire%'");
+        } elseif ($typeActe === 'vente') {
+            $query->whereRaw("{$acteExpr} NOT LIKE '%pport%'")
+                  ->whereRaw("{$acteExpr} NOT LIKE '%locataire%'");
+        }
+
+        if ($withDept && ($dept = ($filters['departement'] ?? null))) {
+            $query->where('code_postal', 'LIKE', substr($dept, 0, 2) . '%');
+        }
+
+        return $query;
+    }
+    /**
+     * Construit les deux sous-requêtes BODACC et RCS selon les filtres.
+     * Retourne [bodaccQuery|null, rcsQuery|null].
+     */
+    public function buildFilteredQuery(Request $request): array
+    {
+        $year      = in_array((int) $request->get('scan_year', 2025), [2024, 2025])
+            ? (int) $request->get('scan_year', 2025)
+            : 2025;
+        $types     = (array) $request->input('type_annonce', []);
+        $sousTypes = (array) $request->input('sous_type', []);
+        $search    = trim((string) $request->get('search', ''));
+        if ($search !== '') {
+            $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+        }
+        $dateMin  = $request->get('date_min');
+        $dateMax  = $request->get('date_max');
+        $cp       = $request->get('code_postal');
+        $naf      = $request->get('code_naf');
+        $effectif = $request->get('tranche_effectif');
+        $hasInpi  = filter_var($request->get('has_inpi', false), FILTER_VALIDATE_BOOLEAN);
+
+        $hasRcsType    = in_array('rcs', $types, true);
+        $hasBodacTypes = !empty(array_diff($types, ['rcs']));
+        $typesFiltered = !empty($types);
+
+        $includeBodacc = !$typesFiltered || $hasBodacTypes;
+        $includeRcs    = $year === 2025 && (!$typesFiltered || $hasRcsType);
+
+        if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes) || $hasInpi) {
+            $includeRcs = false;
+        }
+
+        $bodaccQuery = null;
+        $rcsQuery    = null;
+
+        // ─── BODACC query ──────────────────────────────────────────────────────
+        if ($includeBodacc) {
+            $bodaccQuery = DB::table('bodacc_scan')
+                ->where('scan_year', $year)
+                ->select([
+                    'siren',
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(raison_sociale), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination')),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.nomprenom')),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].denominationUniteLegale')),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].nomUniteLegale'))
+                    ) AS raison_sociale"),
+                    DB::raw('type_annonce AS type_signal'),
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(sous_type), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.typeavis'))
+                    ) AS sous_type"),
+                    DB::raw('date_publication AS date_signal'),
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(code_naf), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.activiteprincipaleetablissement')),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.periodesUniteLegale[0].activitePrincipaleUniteLegale'))
+                    ) AS code_naf"),
+                    DB::raw("COALESCE(
+                        NULLIF(TRIM(tranche_effectif), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.trancheEffectifsUniteLegale'))
+                    ) AS tranche_effectif"),
+                    'code_postal',
+                    'forme_juridique',
+                    DB::raw('CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_enriched'),
+                    DB::raw("'BODACC' AS source"),
+                    'capital_social',
+                    'nom_dirigeant',
+                    'fonction_dirigeant',
+                    'nb_etablissements',
+                    DB::raw('COALESCE(inpi_has_bilans_pdf, 0) AS inpi_has_bilans_pdf'),
+                    DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
+                ]);
+
+            if ($hasBodacTypes) {
+                $bodaccQuery->whereIn('type_annonce', array_values(array_diff($types, ['rcs'])));
+            }
+            if (!empty($sousTypes)) {
+                $bodaccQuery->whereIn('sous_type', $sousTypes);
+            }
+            if ($search !== '') {
+                $bodaccQuery->where(function ($q) use ($search) {
+                    $q->where('raison_sociale', 'LIKE', "%{$search}%")
+                      ->orWhere('siren', 'LIKE', "%{$search}%");
+                });
+            }
+            if ($dateMin) {
+                $bodaccQuery->where('date_publication', '>=', $dateMin . '-01');
+            }
+            if ($dateMax) {
+                $bodaccQuery->where('date_publication', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
+            }
+            if ($cp) {
+                $bodaccQuery->where('code_postal', 'LIKE', substr($cp, 0, 2) . '%');
+            }
+            if ($naf) {
+                $bodaccQuery->where('code_naf', 'LIKE', '%' . $naf . '%');
+            }
+            if ($effectif) {
+                $bodaccQuery->where('tranche_effectif', $effectif);
+            }
+            if ($hasInpi) {
+                $bodaccQuery->whereNotNull('inpi_enriched_at');
+            }
+        }
+
+        // ─── RCS query (2025 uniquement) ────────────────────────────────────────
+        if ($includeRcs) {
+            $rcsQuery = DB::table('rcs_changes_2025')
+                ->select([
+                    'siren',
+                    'raison_sociale',
+                    DB::raw('type_changement AS type_signal'),
+                    DB::raw('NULL AS sous_type'),
+                    DB::raw('date_changement AS date_signal'),
+                    DB::raw('NULL AS code_naf'),
+                    DB::raw('NULL AS tranche_effectif'),
+                    DB::raw('NULL AS code_postal'),
+                    DB::raw('NULL AS forme_juridique'),
+                    DB::raw('0 AS is_enriched'),
+                    DB::raw("'DataInfogreffe' AS source"),
+                    DB::raw('NULL AS capital_social'),
+                    DB::raw('NULL AS nom_dirigeant'),
+                    DB::raw('NULL AS fonction_dirigeant'),
+                    DB::raw('NULL AS nb_etablissements'),
+                    DB::raw('0 AS inpi_has_bilans_pdf'),
+                    DB::raw('0 AS is_inpi_enriched'),
+                ]);
+
+            if ($search !== '') {
+                $rcsQuery->where(function ($q) use ($search) {
+                    $q->where('raison_sociale', 'LIKE', "%{$search}%")
+                      ->orWhere('siren', 'LIKE', "%{$search}%");
+                });
+            }
+            if ($dateMin) {
+                $rcsQuery->where('date_changement', '>=', $dateMin . '-01');
+            }
+            if ($dateMax) {
+                $rcsQuery->where('date_changement', '<=', Carbon::parse($dateMax . '-01')->endOfMonth()->toDateString());
+            }
+        }
+
+        return [$bodaccQuery, $rcsQuery];
+    }
+
+    /**
+     * Enrichit une collection de lignes avec les données d'opportunité M&A.
+     * Une seule requête pour tous les SIRENs de la collection.
+     */
+    public function attachOpportunityData(Collection $rows): Collection
+    {
+        $sirens = $rows->pluck('siren')->filter()->unique()->values()->toArray();
+
+        if (empty($sirens)) {
+            return $rows->map(function ($row) {
+                $row->company_id        = null;
+                $row->opportunity_score = null;
+                $row->opportunity_level = null;
+                return $row;
+            });
+        }
+
+        $oppMap = DB::table('companies')
+            ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+            ->whereNull('companies.deleted_at')
+            ->where('companies.is_target', true)
+            ->whereIn('companies.siren', $sirens)
+            ->select([
+                'companies.siren',
+                'companies.id as company_id',
+                'opportunity_scores.score as opportunity_score',
+                'opportunity_scores.level as opportunity_level',
+            ])
+            ->get()
+            ->keyBy('siren');
+
+        return $rows->map(function ($row) use ($oppMap) {
+            $opp = $oppMap[$row->siren] ?? null;
+            $row->company_id        = $opp?->company_id;
+            $row->opportunity_score = $opp?->opportunity_score;
+            $row->opportunity_level = $opp?->opportunity_level;
+            return $row;
+        });
+    }
+}

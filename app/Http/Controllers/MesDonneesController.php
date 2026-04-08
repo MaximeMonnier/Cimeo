@@ -10,15 +10,21 @@ use App\Services\InpiEnrichmentService;
 use App\Services\PappersService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
+use App\Http\Controllers\Concerns\ApiResponds;
+use App\Support\CacheKeys;
+use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class MesDonneesController extends Controller
 {
+    use HandlesVisitorCookie, ApiResponds;
+
     public function index(Request $request): Response
     {
-        $visitorId = $this->getVisitorId($request);
+        $visitorId = $this->getVisitorId();
 
         // Entreprises ajoutées manuellement
         $suivies = Company::where('source', 'manual')
@@ -33,19 +39,21 @@ class MesDonneesController extends Controller
             ->map(fn($c) => $this->formatCompany($c, $visitorId));
 
         // Favoris de ce visiteur
-        $favoriteIds = Favorite::where('session_id', $visitorId)
-            ->pluck('company_id');
+        $favoritesMap = Favorite::where('session_id', $visitorId)
+            ->get()
+            ->keyBy('company_id');
+
+        $favoriteIds = $favoritesMap->keys();
 
         $favoris = Company::whereIn('id', $favoriteIds)
             ->with([
                 'opportunityScore:id,company_id,score,level,confidence',
                 'valuation:id,company_id,valuation_median,confidence',
             ])
+            ->withCount(['financialData', 'officers', 'difficultyReasons'])
             ->get()
-            ->map(function ($c) use ($visitorId) {
-                $fav = Favorite::where('company_id', $c->id)
-                    ->where('session_id', $visitorId)
-                    ->first();
+            ->map(function ($c) use ($visitorId, $favoritesMap) {
+                $fav  = $favoritesMap->get($c->id);
                 $data = $this->formatCompany($c, $visitorId);
                 $data['favorite_note'] = $fav?->notes;
                 $data['is_favorite']   = true;
@@ -65,23 +73,27 @@ class MesDonneesController extends Controller
     public function enrichAnnuaire(Request $request, string $siren, AnnuaireEntreprisesService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return $this->apiError('SIREN invalide.', 422);
         }
 
         $key = 'enrich_annuaire:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
-            return response()->json(['error' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
+            return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
         }
         RateLimiter::hit($key, 60);
 
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
 
-        return response()->json([
-            'success' => $success,
-            'message' => $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée.',
-            'company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), ''),
-        ]);
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
+        return $this->apiResult(
+            $success,
+            ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
+            $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée.',
+        );
     }
 
     /**
@@ -91,23 +103,26 @@ class MesDonneesController extends Controller
     public function enrichPappers(Request $request, string $siren, PappersService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return $this->apiError('SIREN invalide.', 422);
         }
 
         $key = 'enrich_pappers:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            return response()->json(['error' => 'Trop de requêtes Pappers. Réessayez dans un instant.'], 429);
+            return $this->apiError('Trop de requêtes Pappers. Réessayez dans un instant.', 429);
         }
         RateLimiter::hit($key, 60);
 
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
 
-        return response()->json([
-            'success' => $success,
-            'message' => $success ? 'Données financières et dirigeants mis à jour.' : 'Enrichissement Pappers échoué.',
-            'company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), ''),
-        ]);
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
+        return $this->apiSuccess(
+            ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
+            $success ? 'Données financières et dirigeants mis à jour.' : 'Enrichissement Pappers échoué.',
+        );
     }
 
     /**
@@ -117,24 +132,30 @@ class MesDonneesController extends Controller
     public function enrichInpi(Request $request, string $siren, InpiEnrichmentService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return $this->apiError('SIREN invalide.', 422);
         }
 
         $key = 'enrich_inpi:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {
-            return response()->json(['error' => 'Trop de requêtes INPI. Réessayez dans un instant.'], 429);
+            return $this->apiError('Trop de requêtes INPI. Réessayez dans un instant.', 429);
         }
         RateLimiter::hit($key, 60);
 
         $company = Company::where('siren', $siren)->firstOrFail();
         $result  = $service->enrichCompany($company);
 
-        return response()->json([
-            'success' => ! empty($result['patents']) || ! empty($result['trademarks']),
-            'message' => 'Données INPI (brevets/marques) mises à jour.',
-            'brevets'  => count($result['patents'] ?? []),
-            'marques'  => count($result['trademarks'] ?? []),
-        ]);
+        $success = ! ($result['skipped'] ?? false)
+            && ! ($result['not_found'] ?? false)
+            && (($result['error'] ?? null) === null);
+
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
+        return $this->apiSuccess([
+            'brevets' => count($result['patents'] ?? []),
+            'marques' => count($result['trademarks'] ?? []),
+        ], 'Données INPI (brevets/marques) mises à jour.');
     }
 
     /**
@@ -144,23 +165,26 @@ class MesDonneesController extends Controller
     public function enrichInfogreffe(Request $request, string $siren, InfogreffeService $service): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return $this->apiError('SIREN invalide.', 422);
         }
 
         $key = 'enrich_infogreffe:' . $request->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
-            return response()->json(['error' => 'Trop de requêtes. Réessayez dans un instant.'], 429);
+            return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
         }
         RateLimiter::hit($key, 60);
 
         $company = Company::where('siren', $siren)->firstOrFail();
         $success = $service->enrichCompany($company);
 
-        return response()->json([
-            'success' => $success,
-            'message' => $success ? 'Comptes annuels Infogreffe mis à jour.' : 'Aucune donnée trouvée sur Infogreffe.',
-            'company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), ''),
-        ]);
+        if ($success) {
+            $this->forgetCompanyCache();
+        }
+
+        return $this->apiSuccess(
+            ['company' => $this->formatCompany($company->fresh(['opportunityScore', 'valuation']), '')],
+            $success ? 'Comptes annuels Infogreffe mis à jour.' : 'Aucune donnée trouvée sur Infogreffe.',
+        );
     }
 
     /**
@@ -170,7 +194,7 @@ class MesDonneesController extends Controller
     public function untrack(string $siren): JsonResponse
     {
         if (! preg_match('/^\d{9}$/', $siren)) {
-            return response()->json(['error' => 'SIREN invalide.'], 422);
+            return $this->apiError('SIREN invalide.', 422);
         }
 
         $company = Company::where('siren', $siren)->where('source', 'manual')->firstOrFail();
@@ -183,17 +207,19 @@ class MesDonneesController extends Controller
             $company->delete();
         }
 
-        return response()->json(['success' => true]);
+        return $this->apiSuccess();
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
     private function formatCompany(Company $company, string $visitorId): array
     {
-        $hasFinancials = $company->financial_data_count > 0
-            ?? $company->financialData()->exists();
-        $hasOfficers   = $company->officers_count > 0
-            ?? $company->officers()->exists();
+        $hasFinancials = isset($company->financial_data_count)
+            ? $company->financial_data_count > 0
+            : $company->financialData()->exists();
+        $hasOfficers = isset($company->officers_count)
+            ? $company->officers_count > 0
+            : $company->officers()->exists();
         $hasInpi       = (bool) $company->inpi_enriched_at;
 
         return [
@@ -225,14 +251,10 @@ class MesDonneesController extends Controller
         ];
     }
 
-    private function getVisitorId(Request $request): string
+    private function forgetCompanyCache(): void
     {
-        $cookieName = 'ma_visitor_id';
-        if ($visitorId = $request->cookie($cookieName)) {
-            return $visitorId;
-        }
-        $visitorId = \Illuminate\Support\Str::uuid()->toString();
-        cookie()->queue($cookieName, $visitorId, 60 * 24 * 365);
-        return $visitorId;
+        Cache::forget(CacheKeys::DASHBOARD_TOP_OPPORTUNITIES);
+        Cache::forget(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES);
     }
+
 }

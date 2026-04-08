@@ -93,7 +93,7 @@ class BodaccDataParser
                     return $extracted;
                 }
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Continuer si JSON invalide
         }
 

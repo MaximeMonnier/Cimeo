@@ -24,7 +24,8 @@ import {
     TrendingDown,
     TrendingUp,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
 import {
     Bar,
     BarChart,
@@ -281,14 +282,24 @@ function ReferencesMarche() {
     );
 }
 
+// ─── Types page ──────────────────────────────────────────────────────────────
+
+interface ComparaisonPageProps {
+    sous_types:       SousTypeItem[];
+    stats:            StatsData | null;
+    kpis?:            KpisData | null;
+    mensuel_compare?: MensuelRow[] | null;
+    secteurs_compare?: SecteurRow[] | null;
+    year:             number;
+}
+
 // ─── Composant principal ──────────────────────────────────────────────────────
 
-export default function Comparaison() {
-    const [mode, setMode] = useState<ViewMode>('2025');
+export default function Comparaison({ sous_types, stats, kpis, mensuel_compare, secteurs_compare, year: initialYear }: ComparaisonPageProps) {
+    const [mode, setMode] = useState<ViewMode>(String(initialYear) as ViewMode);
+    const [isLoading, setIsLoading] = useState(false);
 
-    // ── État réconciliation (modes 2025 et 2024) ──────────────────────────────
-    const [allSousTypes, setAllSousTypes] = useState<SousTypeItem[]>([]);
-    const [sousTypesLoading, setSousTypesLoading] = useState(true);
+    // ── État réconciliation ───────────────────────────────────────────────────
     const [categories, setCategories] = useState<Record<CategoryKey, boolean>>({
         cession: true, location: true, apport: true, rectificatif: true,
     });
@@ -296,133 +307,127 @@ export default function Comparaison() {
     const [dateMax, setDateMax] = useState('');
     const [formes, setFormes]   = useState<string[]>([]);
     const [tranches, setTranches] = useState<string[]>([]);
-    const [includedKeys, setIncludedKeys] = useState<Set<string>>(new Set());
-    const [stats, setStats]       = useState<StatsData | null>(null);
-    const [statsLoading, setStatsLoading] = useState(false);
+    const [includedKeys, setIncludedKeys] = useState<Set<string>>(
+        () => new Set(sous_types.map(d => toKey(d.sous_type)))
+    );
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // ── État comparaison ──────────────────────────────────────────────────────
-    const [kpis, setKpis]       = useState<KpisData | null>(null);
-    const [mensuel, setMensuel] = useState<MensuelRow[]>([]);
-    const [secteurs, setSecteurs] = useState<SecteurRow[]>([]);
-    const [compareLoading, setCompareLoading] = useState(false);
-
-    // ── Chargement sous-types selon l'année ───────────────────────────────────
+    // Réinitialise les clés incluses quand sous_types change (changement d'année)
     useEffect(() => {
-        if (mode === 'compare') return;
-        setSousTypesLoading(true);
-        setAllSousTypes([]);
-        fetch(`/api/module-cessions/comparaison/sous-types?year=${mode}`, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        })
-            .then(r => r.json())
-            .then((data: SousTypeItem[]) => {
-                setAllSousTypes(data);
-                setIncludedKeys(new Set(data.map(d => toKey(d.sous_type))));
-            })
-            .finally(() => setSousTypesLoading(false));
-        // Reset filtres lors du changement d'année
+        setIncludedKeys(new Set(sous_types.map(d => toKey(d.sous_type))));
         setCategories({ cession: true, location: true, apport: true, rectificatif: true });
         setDateMin(''); setDateMax('');
         setFormes([]); setTranches([]);
-    }, [mode]);
+    }, [sous_types]);
 
-    // ── Chargement stats réconciliation ──────────────────────────────────────
-    const fetchStats = useCallback(() => {
-        if (mode === 'compare' || sousTypesLoading) return;
-        setStatsLoading(true);
+    // ── Visiteur Inertia pour les stats (débounce 300ms) ─────────────────────
 
-        const params = new URLSearchParams({ year: mode });
+    const scheduleStatsVisit = (updates?: {
+        categories?: Record<CategoryKey, boolean>;
+        includedKeys?: Set<string>;
+        dateMin?: string;
+        dateMax?: string;
+        formes?: string[];
+        tranches?: string[];
+    }) => {
+        const cats    = updates?.categories   ?? categories;
+        const keys    = updates?.includedKeys ?? includedKeys;
+        const dMin    = updates?.dateMin      ?? dateMin;
+        const dMax    = updates?.dateMax      ?? dateMax;
+        const frm     = updates?.formes       ?? formes;
+        const trnch   = updates?.tranches     ?? tranches;
 
-        const allKeys = new Set(allSousTypes.map(d => toKey(d.sous_type)));
-        const isAllIncluded = [...allKeys].every(k => includedKeys.has(k));
-        if (!isAllIncluded) {
-            for (const k of includedKeys) params.append('sous_types[]', k);
-        }
-
+        const params = new URLSearchParams({ year: mode === 'compare' ? '2025' : mode });
+        const allKeys = new Set(sous_types.map(d => toKey(d.sous_type)));
+        const isAllIncluded = [...allKeys].every(k => keys.has(k));
+        if (!isAllIncluded) { for (const k of keys) params.append('sous_types[]', k); }
         const actTypes: string[] = [];
-        if (categories.cession) actTypes.push('cession');
-        if (categories.location) actTypes.push('location');
-        if (categories.apport) actTypes.push('apport');
-        if (actTypes.length < 3) {
-            actTypes.forEach(t => params.append('type_acte[]', t));
-        }
+        if (cats.cession)  actTypes.push('cession');
+        if (cats.location) actTypes.push('location');
+        if (cats.apport)   actTypes.push('apport');
+        if (actTypes.length < 3) actTypes.forEach(t => params.append('type_acte[]', t));
+        if (dMin) params.set('date_min', dMin);
+        if (dMax) params.set('date_max', dMax);
+        frm.forEach(f   => params.append('formes_juridiques[]', f));
+        trnch.forEach(t => params.append('tranches_effectif[]', t));
 
-        if (dateMin) params.set('date_min', dateMin);
-        if (dateMax) params.set('date_max', dateMax);
-        formes.forEach(f   => params.append('formes_juridiques[]', f));
-        tranches.forEach(t => params.append('tranches_effectif[]', t));
-
-        fetch(`/api/module-cessions/comparaison/stats?${params}`, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        })
-            .then(r => r.json())
-            .then(setStats)
-            .finally(() => setStatsLoading(false));
-    }, [mode, sousTypesLoading, allSousTypes, includedKeys, categories, dateMin, dateMax, formes, tranches]);
-
-    useEffect(() => {
-        if (mode === 'compare') return;
         if (debounceTimer.current) clearTimeout(debounceTimer.current);
-        debounceTimer.current = setTimeout(fetchStats, 300);
-        return () => { if (debounceTimer.current) clearTimeout(debounceTimer.current); };
-    }, [fetchStats, mode]);
+        debounceTimer.current = setTimeout(() => {
+            router.visit('/module-cessions/comparaison?' + params.toString(), {
+                only: ['stats'],
+                preserveState: true,
+                onStart:  () => setIsLoading(true),
+                onFinish: () => setIsLoading(false),
+            });
+        }, 300);
+    };
 
-    // ── Chargement données comparaison ────────────────────────────────────────
-    useEffect(() => {
-        if (mode !== 'compare') return;
-        setCompareLoading(true);
-        Promise.all([
-            fetch('/api/module-cessions/comparaison/kpis').then(r => r.json()),
-            fetch('/api/module-cessions/comparaison/mensuel').then(r => r.json()),
-            fetch('/api/module-cessions/comparaison/secteurs').then(r => r.json()),
-        ])
-            .then(([k, m, s]) => {
-                setKpis(k);
-                setMensuel(m);
-                setSecteurs(s);
-            })
-            .catch(e => console.error('Erreur comparaison', e))
-            .finally(() => setCompareLoading(false));
-    }, [mode]);
+    const handleModeChange = (m: ViewMode) => {
+        setMode(m);
+        if (m === 'compare') {
+            router.visit('/module-cessions/comparaison', {
+                only: ['kpis', 'mensuel_compare', 'secteurs_compare'],
+                preserveState: true,
+                onStart:  () => setIsLoading(true),
+                onFinish: () => setIsLoading(false),
+            });
+        } else {
+            router.visit(`/module-cessions/comparaison?year=${m}`, {
+                only: ['sous_types', 'stats'],
+                preserveState: true,
+                onStart:  () => setIsLoading(true),
+                onFinish: () => setIsLoading(false),
+            });
+        }
+    };
 
     // ── Helpers filtres ───────────────────────────────────────────────────────
 
     const toggleCategory = (cat: CategoryKey) => {
         const nextEnabled = !categories[cat];
-        setCategories(prev => ({ ...prev, [cat]: nextEnabled }));
-        const keysInCat = allSousTypes
+        const newCategories = { ...categories, [cat]: nextEnabled };
+        setCategories(newCategories);
+        const keysInCat = sous_types
             .filter(d => getSousTypeCategory(d.sous_type) === cat)
             .map(d => toKey(d.sous_type));
-        setIncludedKeys(prev => {
-            const next = new Set(prev);
-            if (nextEnabled) { keysInCat.forEach(k => next.add(k)); }
-            else             { keysInCat.forEach(k => next.delete(k)); }
-            return next;
-        });
+        const newKeys = new Set(includedKeys);
+        if (nextEnabled) { keysInCat.forEach(k => newKeys.add(k)); }
+        else             { keysInCat.forEach(k => newKeys.delete(k)); }
+        setIncludedKeys(newKeys);
+        scheduleStatsVisit({ categories: newCategories, includedKeys: newKeys });
     };
 
     const toggleSousType = (key: string) => {
-        setIncludedKeys(prev => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key); else next.add(key);
-            return next;
-        });
+        const newKeys = new Set(includedKeys);
+        if (newKeys.has(key)) newKeys.delete(key); else newKeys.add(key);
+        setIncludedKeys(newKeys);
+        scheduleStatsVisit({ includedKeys: newKeys });
     };
 
-    const toggleMulti = (arr: string[], val: string, setter: (v: string[]) => void) => {
-        setter(arr.includes(val) ? arr.filter(v => v !== val) : [...arr, val]);
+    const handleFormeToggle = (f: string) => {
+        const newFormes = formes.includes(f) ? formes.filter(v => v !== f) : [...formes, f];
+        setFormes(newFormes);
+        scheduleStatsVisit({ formes: newFormes });
+    };
+
+    const handleTrancheToggle = (t: string) => {
+        const newTranches = tranches.includes(t) ? tranches.filter(v => v !== t) : [...tranches, t];
+        setTranches(newTranches);
+        scheduleStatsVisit({ tranches: newTranches });
     };
 
     const resetAll = () => {
-        setCategories({ cession: true, location: true, apport: true, rectificatif: true });
-        setIncludedKeys(new Set(allSousTypes.map(d => toKey(d.sous_type))));
+        const newCats = { cession: true, location: true, apport: true, rectificatif: true };
+        const newKeys = new Set(sous_types.map(d => toKey(d.sous_type)));
+        setCategories(newCats);
+        setIncludedKeys(newKeys);
         setDateMin(''); setDateMax('');
         setFormes([]); setTranches([]);
+        scheduleStatsVisit({ categories: newCats, includedKeys: newKeys, dateMin: '', dateMax: '', formes: [], tranches: [] });
     };
 
     const getCategoryState = (cat: CategoryKey): 'all' | 'none' | 'partial' => {
-        const keysInCat = allSousTypes
+        const keysInCat = sous_types
             .filter(d => getSousTypeCategory(d.sous_type) === cat)
             .map(d => toKey(d.sous_type));
         if (keysInCat.length === 0) return categories[cat] ? 'all' : 'none';
@@ -476,7 +481,7 @@ export default function Comparaison() {
                             {(['2025', '2024', 'compare'] as ViewMode[]).map((m) => (
                                 <button
                                     key={m}
-                                    onClick={() => setMode(m)}
+                                    onClick={() => handleModeChange(m)}
                                     className={`px-3 py-1.5 text-sm font-medium transition-colors ${
                                         mode === m
                                             ? 'bg-primary text-primary-foreground'
@@ -551,13 +556,13 @@ export default function Comparaison() {
                                             <input
                                                 type="month"
                                                 value={dateMin}
-                                                onChange={e => setDateMin(e.target.value)}
+                                                onChange={e => { setDateMin(e.target.value); scheduleStatsVisit({ dateMin: e.target.value }); }}
                                                 className="w-full px-2.5 py-1.5 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                                             />
                                             <input
                                                 type="month"
                                                 value={dateMax}
-                                                onChange={e => setDateMax(e.target.value)}
+                                                onChange={e => { setDateMax(e.target.value); scheduleStatsVisit({ dateMax: e.target.value }); }}
                                                 className="w-full px-2.5 py-1.5 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                                             />
                                         </div>
@@ -571,7 +576,7 @@ export default function Comparaison() {
                                             {FORMES_OPTIONS.map(f => (
                                                 <button
                                                     key={f}
-                                                    onClick={() => toggleMulti(formes, f, setFormes)}
+                                                    onClick={() => handleFormeToggle(f)}
                                                     className={`text-xs px-2 py-1 rounded-md border transition-colors ${
                                                         formes.includes(f)
                                                             ? 'bg-primary text-primary-foreground border-primary'
@@ -595,7 +600,7 @@ export default function Comparaison() {
                                                         type="checkbox"
                                                         className="h-4 w-4 rounded border-border accent-primary"
                                                         checked={tranches.includes(t.value)}
-                                                        onChange={() => toggleMulti(tranches, t.value, setTranches)}
+                                                        onChange={() => handleTrancheToggle(t.value)}
                                                     />
                                                     <span className="text-sm">{t.label} salariés</span>
                                                 </label>
@@ -625,7 +630,7 @@ export default function Comparaison() {
                                                 : <Badge variant="outline" className="text-xs">Périmètre personnalisé</Badge>
                                             }
                                         </div>
-                                        {stats && !statsLoading && (
+                                        {stats && !isLoading && (
                                             <span className="text-xs text-muted-foreground">
                                                 Données brutes BODACC : <span className="font-semibold tabular-nums">{fmtN(stats.brut_total)}</span> annonces
                                             </span>
@@ -633,7 +638,7 @@ export default function Comparaison() {
                                     </div>
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-3">
-                                    {statsLoading ? (
+                                    {isLoading ? (
                                         <div className="flex items-center gap-2 text-muted-foreground py-4">
                                             <Loader2 className="h-5 w-5 animate-spin" />
                                             <span className="text-sm">Calcul en cours…</span>
@@ -712,7 +717,7 @@ export default function Comparaison() {
                                     </div>
                                 </CardHeader>
                                 <CardContent className="p-0">
-                                    {sousTypesLoading ? (
+                                    {isLoading ? (
                                         <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
                                             <Loader2 className="h-5 w-5 animate-spin" />
                                             <span className="text-sm">Chargement…</span>
@@ -730,7 +735,7 @@ export default function Comparaison() {
                                                 </TableRow>
                                             </TableHeader>
                                             <TableBody>
-                                                {allSousTypes.map(item => {
+                                                {sous_types.map(item => {
                                                     const key      = toKey(item.sous_type);
                                                     const included = includedKeys.has(key);
                                                     const cat      = getSousTypeCategory(item.sous_type);
@@ -785,7 +790,7 @@ export default function Comparaison() {
                 {/* ============================================================ */}
                 {mode === 'compare' && (
                     <>
-                        {compareLoading ? (
+                        {isLoading ? (
                             <div className="flex h-64 items-center justify-center text-muted-foreground">
                                 <Loader2 className="h-6 w-6 animate-spin mr-2" />
                                 Chargement…
@@ -882,7 +887,7 @@ export default function Comparaison() {
                                         <CardTitle>Évolution mensuelle — 2024 vs 2025</CardTitle>
                                     </CardHeader>
                                     <CardContent>
-                                        {mensuel.every(r => r[2024] === 0) ? (
+                                        {(mensuel_compare ?? []).every(r => r[2024] === 0) ? (
                                             <div className="flex h-48 items-center justify-center text-center text-sm text-muted-foreground">
                                                 Données 2024 non disponibles.<br />
                                                 Lancez : <code className="ml-1 rounded bg-muted px-1 py-0.5 font-mono text-xs">
@@ -891,7 +896,7 @@ export default function Comparaison() {
                                             </div>
                                         ) : (
                                             <ResponsiveContainer width="100%" height={300}>
-                                                <LineChart data={mensuel.map(r => ({ ...r, label: MONTH_LABELS[r.mois] ?? r.mois }))}>
+                                                <LineChart data={(mensuel_compare ?? []).map(r => ({ ...r, label: MONTH_LABELS[r.mois] ?? r.mois }))}>
                                                     <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                                                     <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                                                     <YAxis tick={{ fontSize: 12 }} />
@@ -912,7 +917,7 @@ export default function Comparaison() {
                                     </CardHeader>
                                     <CardContent>
                                         <ResponsiveContainer width="100%" height={260} className="mb-6">
-                                            <BarChart data={secteurs} layout="vertical" margin={{ left: 120, right: 30, top: 4, bottom: 4 }}>
+                                            <BarChart data={secteurs_compare ?? []} layout="vertical" margin={{ left: 120, right: 30, top: 4, bottom: 4 }}>
                                                 <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                                                 <XAxis type="number" tick={{ fontSize: 11 }} />
                                                 <YAxis type="category" dataKey="famille" tick={{ fontSize: 11 }} width={120} />
@@ -933,7 +938,7 @@ export default function Comparaison() {
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    {secteurs.map(row => (
+                                                    {(secteurs_compare ?? []).map(row => (
                                                         <tr key={row.famille} className="border-b last:border-0 hover:bg-muted/40">
                                                             <td className="py-2 pr-4 font-medium">{row.famille}</td>
                                                             <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN(row[2024])}</td>

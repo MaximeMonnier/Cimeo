@@ -101,14 +101,14 @@ class EnrichFromBoampCommand extends Command
                         $bar->advance();
 
                         // Pas de rate limit nécessaire (données locales)
-                    } catch (\Exception $e) {
+                    } catch (\Throwable $e) {
                         $this->error("Error processing SIREN {$company->siren}: " . $e->getMessage());
                         $stats['failed']++;
                         $bar->advance();
                     }
                 }
             });
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->error("Fatal error during chunk processing: " . $e->getMessage());
             $this->error($e->getTraceAsString());
         }

@@ -74,7 +74,7 @@ class ProcedureTimelineService
 
             return true;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("BODACC timeline extraction failed for {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);
@@ -90,13 +90,13 @@ class ProcedureTimelineService
     protected function extractTimelineFromBodacc(Company $company): array
     {
         $events   = [];
-        $annonces = $company->bodaccAnnouncements()->orderBy('date')->get();
+        $query    = $company->bodaccAnnouncements()->orderBy('date');
 
-        if ($annonces->isEmpty()) {
+        if (! $query->exists()) {
             return $events;
         }
 
-        foreach ($annonces as $annonce) {
+        foreach ($query->cursor() as $annonce) {
             $category    = $annonce->category ?? '';
             $content     = strtolower($annonce->content ?? '');
             $dateAnnonce = $annonce->date ? Carbon::parse($annonce->date) : now();
@@ -193,7 +193,7 @@ class ProcedureTimelineService
         return $description;
     }
 
-    protected function extractCourtName(string $text): ?string
+    public function extractCourtName(string $text): ?string
     {
         $patterns = [
             '/tribunal\s+(?:de\s+)?(?:commerce|judiciaire|grande\s+instance)\s+(?:de\s+)?([a-zàâçéèêëîïôûùüÿñæœ\s\-]+)/i',
@@ -209,7 +209,7 @@ class ProcedureTimelineService
         return null;
     }
 
-    protected function extractCaseNumber(string $text): ?string
+    public function extractCaseNumber(string $text): ?string
     {
         if (preg_match('/(?:rg\s*[:\s]?\s*)?(\d{4}\/\d+)/i', $text, $matches)) {
             return $matches[1];

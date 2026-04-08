@@ -96,7 +96,7 @@ class PappersService
                     }
 
                     DB::commit();
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     DB::rollBack();
                     throw $e;
                 }
@@ -105,7 +105,7 @@ class PappersService
 
                 return true;
 
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $lastError = $e->getMessage();
 
                 if ($this->isNetworkError($e) && $attempt < $maxRetries) {

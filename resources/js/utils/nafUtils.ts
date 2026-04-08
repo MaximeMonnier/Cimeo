@@ -125,27 +125,44 @@ export const NAF_DIVISIONS: Record<string, string> = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const FAMILLE_COLORS: Record<string, string> = {
-    'Restauration & CHR':       '#f59e0b',
-    'Commerce alimentaire':     '#0ea5e9',
-    'Commerce non alimentaire': '#6366f1',
-    'Artisanat & Services':     '#8b5cf6',
-    'BTP & Construction':       '#f97316',
-    'Santé & Pharmacie':        '#ec4899',
-    'Transport & Logistique':   '#06b6d4',
-    'Immobilier':               '#eab308',
-    'Autres / Non classé':      '#94a3b8',
+    'Restauration & CHR':       '#f59e0b',  // amber
+    'Santé & Pharmacie':        '#ec4899',  // pink
+    'Commerce alimentaire':     '#0ea5e9',  // sky
+    'Commerce non alimentaire': '#6366f1',  // indigo
+    'Commerce & Distribution':  '#a855f7',  // purple
+    'Artisanat & Services':     '#8b5cf6',  // violet
+    'BTP & Construction':       '#f97316',  // orange
+    'Transport & Logistique':   '#06b6d4',  // cyan
+    'Immobilier':               '#eab308',  // yellow
+    'Tech & Numérique':         '#3b82f6',  // blue
+    'Conseil & Services B2B':   '#14b8a6',  // teal
+    'Industrie & Fabrication':  '#78716c',  // stone
+    'Finance & Assurance':      '#22c55e',  // green
+    'Autres / Non classé':      '#94a3b8',  // slate
 };
 
-/** Mapping préfixe NAF → famille (ordre de priorité : du plus spécifique au plus général) */
+/**
+ * Mapping préfixe NAF → famille.
+ * IMPORTANT : ordre de priorité, du plus spécifique au plus général.
+ * Les préfixes à 3-4 chars (4773, 471…) doivent précéder les préfixes à 2 chars (47).
+ */
 const FAMILLE_RULES: Array<{ prefixes: string[]; famille: string }> = [
-    { prefixes: ['55', '56'],                                famille: 'Restauration & CHR' },
-    { prefixes: ['471', '472'],                              famille: 'Commerce alimentaire' },
-    { prefixes: ['47'],                                      famille: 'Commerce non alimentaire' },
-    { prefixes: ['81', '95', '96'],                          famille: 'Artisanat & Services' },
-    { prefixes: ['41', '42', '43'],                          famille: 'BTP & Construction' },
-    { prefixes: ['4773', '86'],                              famille: 'Santé & Pharmacie' },
-    { prefixes: ['49', '52'],                                famille: 'Transport & Logistique' },
-    { prefixes: ['68'],                                      famille: 'Immobilier' },
+    { prefixes: ['55', '56'],                                                        famille: 'Restauration & CHR' },
+    // Commerce — spécifique avant générique
+    { prefixes: ['4773', '86', '87', '88'],                                          famille: 'Santé & Pharmacie' },
+    { prefixes: ['471', '472'],                                                      famille: 'Commerce alimentaire' },
+    { prefixes: ['47'],                                                              famille: 'Commerce non alimentaire' },
+    { prefixes: ['45', '46'],                                                        famille: 'Commerce & Distribution' },
+    { prefixes: ['81', '95', '96'],                                                  famille: 'Artisanat & Services' },
+    { prefixes: ['41', '42', '43'],                                                  famille: 'BTP & Construction' },
+    { prefixes: ['49', '50', '51', '52', '53'],                                      famille: 'Transport & Logistique' },
+    { prefixes: ['68'],                                                              famille: 'Immobilier' },
+    { prefixes: ['58', '59', '60', '61', '62', '63'],                                famille: 'Tech & Numérique' },
+    { prefixes: ['69', '70', '71', '72', '73', '74', '75'],                          famille: 'Conseil & Services B2B' },
+    { prefixes: ['10','11','12','13','14','15','16','17','18','19',
+                 '20','21','22','23','24','25','26','27','28','29',
+                 '30','31','32','33'],                                                famille: 'Industrie & Fabrication' },
+    { prefixes: ['64', '65', '66'],                                                  famille: 'Finance & Assurance' },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

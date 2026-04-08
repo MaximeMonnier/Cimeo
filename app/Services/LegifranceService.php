@@ -142,7 +142,10 @@ class LegifranceService
         }
 
         try {
-            $announcements = $company->bodaccAnnouncements()->whereNotNull('content')->get();
+            $announcements = $company->bodaccAnnouncements()
+                ->whereNotNull('content')
+                ->select(['content', 'title'])
+                ->get();
 
             if ($announcements->isEmpty()) {
                 $this->logEnrichment(
@@ -193,7 +196,7 @@ class LegifranceService
             $this->logEnrichment($company, 'success', $added, $updated, 0, null, $startTime);
             return true;
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("LegifranceService::enrichCompany failed for {$company->siren}", [
                 'error' => $e->getMessage(),
             ]);
@@ -305,7 +308,7 @@ class LegifranceService
             }
 
             return $response->successful() ? $response->json() : null;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("LegifranceService::getArticle failed for id={$id}", ['error' => $e->getMessage()]);
             return null;
         }
@@ -329,7 +332,7 @@ class LegifranceService
             }
 
             return $response->successful() ? $response->json() : null;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("LegifranceService::getTexteComplet failed for textId={$textId}", ['error' => $e->getMessage()]);
             return null;
         }
@@ -446,7 +449,7 @@ class LegifranceService
             }
 
             return $response->json();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("LegifranceService::search exception", ['fond' => $fond, 'error' => $e->getMessage()]);
             return null;
         }

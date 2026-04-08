@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Company;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\Company;
+use App\Services\ProcedureTimelineService;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -11,11 +13,24 @@ use Illuminate\Http\JsonResponse;
  */
 class CompanyEnrichmentController extends Controller
 {
+    use ApiResponds;
+
+    public function __construct(
+        protected ProcedureTimelineService $timelineService
+    ) {}
+
     /**
      * Récupère toutes les données enrichies d'une entreprise
      */
     public function show(Company $company): JsonResponse
     {
+        abort_unless(auth()->check(), 403);
+
+        // Texte brut des annonces BODACC pour extraction de tribunal/numéro
+        $bodaccText = $company->bodaccAnnouncements()
+            ->whereNotNull('content')
+            ->orderBy('date', 'desc')
+            ->value('content') ?? '';
         $difficultyReasons = $company->difficultyReasons()
             ->orderBy('confidence', 'desc')
             ->get()
@@ -28,16 +43,19 @@ class CompanyEnrichmentController extends Controller
                 'detected_date' => $reason->detected_date,
             ]);
 
+        $courtName  = $bodaccText ? $this->timelineService->extractCourtName($bodaccText) : null;
+        $caseNumber = $bodaccText ? $this->timelineService->extractCaseNumber($bodaccText) : null;
+
         $procedureTimeline = $company->procedureTimeline()
             ->orderBy('event_date', 'desc')
             ->get()
             ->map(fn($event) => [
-                'id' => $event->id,
-                'event_type' => $event->event_type,
-                'event_date' => $event->event_date,
+                'id'          => $event->id,
+                'event_type'  => $event->event_type,
+                'event_date'  => $event->event_date,
                 'description' => $event->details, // mappé depuis 'details'
-                'court_name' => null, // TODO: ajouter depuis BODACC si disponible
-                'case_number' => null, // TODO: ajouter depuis BODACC si disponible
+                'court_name'  => $courtName,
+                'case_number' => $caseNumber,
             ]);
 
         $financialData = $company->financialData()
@@ -86,7 +104,7 @@ class CompanyEnrichmentController extends Controller
 
         $valuation = $company->valuation;
 
-        return response()->json([
+        return $this->apiSuccess([
             'difficulty_reasons' => $difficultyReasons,
             'procedure_timeline' => $procedureTimeline,
             'financial_data'     => $financialData,

@@ -60,13 +60,36 @@ interface Officer {
     appointment_date: string | null;
 }
 
+interface CompanyDocument {
+    id: number;
+    document_type: 'financial_statement' | 'judgment' | 'notice' | 'act' | 'other';
+    title: string;
+    description: string | null;
+    document_date: string | null;
+    url: string | null;
+    file_path?: string | null;
+    source: string | null;
+}
+
+interface CompanyValuation {
+    id: number;
+    valuation_min: number;
+    valuation_median: number;
+    valuation_max: number;
+    confidence: string;
+    methods_used: string[];
+    explanation: string | null;
+    details: Record<string, unknown> | null;
+    calculated_at: string;
+}
+
 interface EnrichmentData {
     difficulty_reasons: DifficultyReason[];
     procedure_timeline: ProcedureEvent[];
     financial_data: FinancialEntry[];
     officers: Officer[];
-    documents: any[];
-    valuation: any;
+    documents: CompanyDocument[];
+    valuation: CompanyValuation | null;
     enrichment_stats: {
         has_difficulty_reasons: boolean;
         has_timeline: boolean;
@@ -123,7 +146,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 setEnrichFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' });
                 loadEnrichment();
             } else {
-                setEnrichFeedback({ ok: false, msg: data.error ?? 'Erreur lors de l\'enrichissement.' });
+                setEnrichFeedback({ ok: false, msg: data.message ?? data.error ?? 'Erreur lors de l\'enrichissement.' });
             }
         } catch {
             setEnrichFeedback({ ok: false, msg: 'Erreur réseau.' });

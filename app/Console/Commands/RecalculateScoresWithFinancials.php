@@ -4,7 +4,9 @@ namespace App\Console\Commands;
 
 use App\Models\Company;
 use App\Models\OpportunityScore;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 
 class RecalculateScoresWithFinancials extends Command
 {
@@ -107,6 +109,9 @@ class RecalculateScoresWithFinancials extends Command
             $this->newLine();
             $this->warn("🔍 Mode DRY-RUN - Aucun score n'a été modifié");
         } else {
+            foreach (CacheKeys::ALL_SCORE_DEPENDENT as $key) {
+                Cache::forget($key);
+            }
             $this->newLine();
             $this->info("✅ Scores mis à jour!");
         }

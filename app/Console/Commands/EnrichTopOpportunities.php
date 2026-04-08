@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Services\PappersService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class EnrichTopOpportunities extends Command
 {
@@ -20,7 +21,10 @@ class EnrichTopOpportunities extends Command
                             {--delay=500 : Delay between API calls in milliseconds}
                             {--force : Re-enrich companies already enriched by Pappers}
                             {--skip-closed : Skip closed/inactive companies}
-                            {--dry-run : Show companies that would be enriched without actually enriching}';
+                            {--dry-run : Show companies that would be enriched without actually enriching}
+                            {--resume : Reprendre depuis la dernière interruption (lit storage/app/enrich_progress.txt)}';
+
+    private const PROGRESS_FILE = 'enrich_progress.txt';
 
     /**
      * The console command description.
@@ -48,9 +52,17 @@ class EnrichTopOpportunities extends Command
         $force = $this->option('force');
         $skipClosed = $this->option('skip-closed');
         $dryRun = $this->option('dry-run');
+        $resume = $this->option('resume');
 
         $this->info("🎯 Enrichissement Pappers des Top {$limit} Opportunités (score >= {$minScore})");
         $this->newLine();
+
+        // Reprise depuis progression sauvegardée
+        $processedSirens = [];
+        if ($resume && Storage::exists(self::PROGRESS_FILE)) {
+            $processedSirens = array_filter(explode("\n", trim(Storage::get(self::PROGRESS_FILE))));
+            $this->info("⏩ Reprise : " . count($processedSirens) . " SIRENs déjà traités ignorés.");
+        }
 
         // Récupérer les top entreprises par score
         $query = Company::query()
@@ -72,6 +84,11 @@ class EnrichTopOpportunities extends Command
             $query->whereDoesntHave('officers', function($q) {
                 $q->where('source', 'pappers');
             });
+        }
+
+        // Exclure les SIRENs déjà traités lors d'une reprise
+        if (!empty($processedSirens)) {
+            $query->whereNotIn('companies.siren', $processedSirens);
         }
 
         $companies = $query
@@ -173,42 +190,63 @@ class EnrichTopOpportunities extends Command
         $startTime = microtime(true);
 
         // Enrichissement
-        foreach ($companies as $index => $company) {
-            $progressBar->setMessage("Enrichissement de {$company->name}");
+        $chunks = $companies->chunk(200);
+        $totalProcessed = 0;
+        $totalCompanies = $companies->count();
 
-            try {
-                $success = $this->pappersService->enrichCompany($company);
+        foreach ($chunks as $chunkIndex => $chunk) {
+            // Reconnecter la BDD entre chaque chunk pour éviter les timeouts sur les longs batches
+            if ($chunkIndex > 0) {
+                DB::reconnect();
+            }
 
-                if ($success) {
-                    $stats['success']++;
-                } else {
+            foreach ($chunk as $company) {
+                $progressBar->setMessage("Enrichissement de {$company->name}");
+                $totalProcessed++;
+
+                try {
+                    $success = $this->pappersService->enrichCompany($company);
+
+                    if ($success) {
+                        $stats['success']++;
+                    } else {
+                        $stats['failed']++;
+                        $stats['errors'][] = [
+                            'siren' => $company->siren,
+                            'name' => $company->name,
+                            'error' => 'Enrichment failed',
+                        ];
+                    }
+
+                    // Sauvegarder la progression (permet --resume si interruption)
+                    Storage::append(self::PROGRESS_FILE, $company->siren);
+
+                    $progressBar->advance();
+
+                    // Respect du délai entre les requêtes (sauf dernier)
+                    if ($totalProcessed < $totalCompanies) {
+                        usleep($delay * 1000);
+                    }
+                } catch (\Throwable $e) {
                     $stats['failed']++;
                     $stats['errors'][] = [
                         'siren' => $company->siren,
                         'name' => $company->name,
-                        'error' => 'Enrichment failed',
+                        'error' => $e->getMessage(),
                     ];
+                    Storage::append(self::PROGRESS_FILE, $company->siren);
+                    $progressBar->advance();
                 }
-
-                $progressBar->advance();
-
-                // Respect du délai entre les requêtes
-                if ($index < $companies->count() - 1) {
-                    usleep($delay * 1000);
-                }
-            } catch (\Exception $e) {
-                $stats['failed']++;
-                $stats['errors'][] = [
-                    'siren' => $company->siren,
-                    'name' => $company->name,
-                    'error' => $e->getMessage(),
-                ];
-                $progressBar->advance();
             }
         }
 
         $progressBar->finish();
         $this->newLine(2);
+
+        // Supprimer le fichier de progression — enrichissement terminé avec succès
+        if (Storage::exists(self::PROGRESS_FILE)) {
+            Storage::delete(self::PROGRESS_FILE);
+        }
 
         // Durée totale
         $duration = round(microtime(true) - $startTime, 2);
