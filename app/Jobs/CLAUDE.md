@@ -45,7 +45,7 @@ public function handle(CompanySynchronizer $syncer): void
     try {
         $syncer->sync($this->siren);
     } catch (\Throwable $e) {
-        Log::error("SyncCompanyJob: erreur sync SIREN {$this->siren}", ['error' => $e->getMessage()]);
+        Log::error("SyncCompanyJob: erreur sync SIREN {$this->siren}", ['exception' => $e]);
         throw $e;  // re-throw → mécanisme de retry/failed_jobs Laravel préservé
     }
 }
@@ -61,4 +61,4 @@ Le `throw $e` est intentionnel : il permet à Laravel de gérer les retries selo
 - Appeler des Services qui font des appels API **sans** gérer les exceptions — toujours wraper dans try/catch + `Log::error` + re-throw
 - Mettre de la logique de présentation (Inertia, response()) dans un Job
 
-> Dernière mise à jour : 2026-04-08 — Ajout pattern exception handling sur `SyncCompanyJob` (try/catch + Log::error + re-throw).
+> Dernière mise à jour : 2026-04-08 — Ajout pattern exception handling sur `SyncCompanyJob` (try/catch + Log::error + re-throw). Snippet corrigé : `['exception' => $e]` au lieu de `['error' => $e->getMessage()]` pour logguer le stack trace complet.

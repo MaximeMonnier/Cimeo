@@ -142,7 +142,10 @@ class LegifranceService
         }
 
         try {
-            $announcements = $company->bodaccAnnouncements()->whereNotNull('content')->get();
+            $announcements = $company->bodaccAnnouncements()
+                ->whereNotNull('content')
+                ->select(['content', 'title'])
+                ->get();
 
             if ($announcements->isEmpty()) {
                 $this->logEnrichment(

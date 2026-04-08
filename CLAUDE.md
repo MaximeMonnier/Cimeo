@@ -328,9 +328,6 @@ docker-compose logs -f                                   # Logs Docker
 - **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
 - **Pas de vérification d'autorisation** dans `CompanyEnrichmentController::show()` — n'importe quelle session peut lire les détails d'enrichissement
 
-### Sécurité — Moyenne priorité
-- **Paramètre `search` non trimmé** avant LIKE query (espaces parasites, comportement inconsistant)
-
 ### Logique Métier
 - **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
 

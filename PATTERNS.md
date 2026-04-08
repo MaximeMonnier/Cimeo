@@ -447,4 +447,4 @@ const fetchStats = useCallback(async (year: number) => {
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.
 
-> Dernière mise à jour : 2026-04-08 — P-4 terminé (Service Layer : `Http::` supprimé de `CompanyLookupController`, `getFirstResultBySiren()` ajouté dans `AnnuaireEntreprisesService`)
+> Dernière mise à jour : 2026-04-08 — Codebase review : aucun nouveau pattern. Violations ApiResponds corrigées (5 controllers). Patterns existants confirmés cohérents sur l'ensemble du projet.

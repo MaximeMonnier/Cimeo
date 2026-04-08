@@ -73,6 +73,26 @@ Après un `scoring:calculate` ou `valuation:calculate`, invalider manuellement :
 Cache::forget(CacheKeys::DASHBOARD_STATS);
 ```
 
+**Invalidation après enrichissement à la demande (`MesDonneesController`) :**
+Après chaque enrichissement réussi (annuaire, Pappers, INPI, Infogreffe), invalider les caches top opportunités via un helper privé :
+```php
+private function forgetCompanyCache(): void
+{
+    Cache::forget(CacheKeys::DASHBOARD_TOP_OPPORTUNITIES);
+    Cache::forget(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES);
+}
+```
+Appeler `$this->forgetCompanyCache()` dans chaque méthode d'enrichissement après `$success === true`.
+
+**Accès relation dans `Cache::remember` — toujours utiliser `?->` :**
+Dans une closure `Cache::remember`, un crash null n'est pas immédiatement visible. Même si `getTopOpportunities` filtre avec `whereHas`, toujours utiliser l'opérateur null-safe :
+```php
+// ✅ Défensif — ne crashe pas en cache si la relation manque
+'score' => $company->opportunityScore?->score,
+// ❌ Crash silencieux dans le cache si opportunityScore est null
+'score' => $company->opportunityScore->score,
+```
+
 ---
 
 ## Module Cessions — Pattern SQL dynamique
@@ -119,8 +139,6 @@ $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
 
 ⚠️ **`CompanyEnrichmentController::show()`** : vérifie l'authentification (`abort_unless(auth()->check(), 403)`) mais pas l'**autorisation par ressource** — tout utilisateur connecté peut lire l'enrichissement de n'importe quelle entreprise. À corriger lors de la migration multi-users (ADR-002).
 
-⚠️ **`CompanyController::index()`** : le paramètre `search` n'est pas `trim()`é avant le LIKE — peut produire des résultats incohérents avec des espaces parasites.
-
 ---
 
 ## `OpportunitiesController` — P-2 terminé (2026-04-08)
@@ -149,7 +167,9 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 - Accéder à `$company->opportunity_score` comme colonne — c'est une relation (`opportunityScore`)
 - Oublier `with(['opportunityScore', 'valuation'])` sur les requêtes Company (N+1)
 - Créer un nouveau controller ModuleCessions sans l'enregistrer dans `routes/module_cessions.php`
+- Passer `$search` brut dans un LIKE sans escaper les wildcards SQL — toujours : `str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search)`
+- Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 
 ---
 
-> Dernière mise à jour : 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` (FAMILLE_SQL hardcodées supprimées) ; `ApiResponds` désormais sur tous les controllers JSON (`CompanyEnrichmentController`, `InseeController`, `ComparaisonController`, `StatsController::monthly()`) ; dettes "filtres non bornés" et "N+1 Analytics" résolues.
+> Dernière mise à jour : 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue.

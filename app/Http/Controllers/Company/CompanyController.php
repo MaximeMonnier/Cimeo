@@ -23,7 +23,9 @@ class CompanyController extends Controller
 
     public function index(Request $request)
     {
-        $search = trim($request->query('search', '')) ?: null;
+        $rawSearch = trim($request->query('search', ''));
+        $search    = $rawSearch ?: null;
+        $searchLike = $search ? str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search) : null;
         $healthStatus = $request->query('health_status');
         $isTarget = $request->query('is_target');
         $hasAnnouncements = $request->query('has_announcements');
@@ -31,14 +33,14 @@ class CompanyController extends Controller
         $query = Company::with(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
 
         // Appliquer la recherche si présente
-        if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('siren', 'like', "%{$search}%")
-                  ->orWhere('activity', 'like', "%{$search}%")
-                  ->orWhere('ape_label', 'like', "%{$search}%")
-                  ->orWhere('address', 'like', "%{$search}%")
-                  ->orWhere('category', 'like', "%{$search}%");
+        if ($searchLike) {
+            $query->where(function ($q) use ($searchLike) {
+                $q->where('name', 'like', "%{$searchLike}%")
+                  ->orWhere('siren', 'like', "%{$searchLike}%")
+                  ->orWhere('activity', 'like', "%{$searchLike}%")
+                  ->orWhere('ape_label', 'like', "%{$searchLike}%")
+                  ->orWhere('address', 'like', "%{$searchLike}%")
+                  ->orWhere('category', 'like', "%{$searchLike}%");
             });
         }
 
