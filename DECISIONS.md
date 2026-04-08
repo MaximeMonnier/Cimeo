@@ -5,6 +5,7 @@
 >
 > Format : ADR (Architecture Decision Record) — une décision par section.
 > Statuts : ✅ Décidé et implémenté | ⏳ En attente de décision | ❌ Écarté
+> ok
 
 ---
 
@@ -20,22 +21,24 @@
 
 **Ce qui a été migré** :
 
-| Page | Avant | Après |
-|------|-------|-------|
-| `ModuleCessions/Dashboard.tsx` | fetch `vue-ensemble` + fetch `synthese` | props Inertia + `router.visit` `only: ['synthese']` au changement d'année |
-| `ModuleCessions/Entreprises.tsx` | fetch paginé + `window.history.pushState` | props Inertia + `router.visit` `only: ['entreprises']` sur tout filtre |
-| `ModuleCessions/Comparaison.tsx` | 3 blocs `useEffect` + 5 fetch | props Inertia + `Inertia::lazy()` pour le mode compare + `router.visit` `only` adaptés |
-| `ModuleCessions/AnalyseSectorielle.tsx` | 7 `useCallback` + 7 `useEffect` + 7 fetch parallèles | props Inertia + `router.visit` unique `only: [7 panels + 'filters']` |
+| Page                                    | Avant                                                | Après                                                                                  |
+| --------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `ModuleCessions/Dashboard.tsx`          | fetch `vue-ensemble` + fetch `synthese`              | props Inertia + `router.visit` `only: ['synthese']` au changement d'année              |
+| `ModuleCessions/Entreprises.tsx`        | fetch paginé + `window.history.pushState`            | props Inertia + `router.visit` `only: ['entreprises']` sur tout filtre                 |
+| `ModuleCessions/Comparaison.tsx`        | 3 blocs `useEffect` + 5 fetch                        | props Inertia + `Inertia::lazy()` pour le mode compare + `router.visit` `only` adaptés |
+| `ModuleCessions/AnalyseSectorielle.tsx` | 7 `useCallback` + 7 `useEffect` + 7 fetch parallèles | props Inertia + `router.visit` unique `only: [7 panels + 'filters']`                   |
 
 **Backend** : 4 controllers enrichis avec `page()` + méthodes privées `buildXxx()`/`computeXxx()` réutilisées par l'API et l'Inertia render. `Inertia::lazy()` utilisé dans `ComparaisonController::page()` pour `kpis`, `mensuel_compare`, `secteurs_compare`.
 
 **Exceptions légitimes (fetch autorisé)** :
+
 - `CsvImport.tsx` — polling progression job (`GET /csv/import/{id}/status`) : pas d'équivalent Inertia pour du polling toutes les 2s
 - `Guide.tsx` — widget stats sidebar : impact négligeable, pas de state complexe
 - `Admin.tsx` — page dev uniquement, chargement initial + refresh manuel du statut des services (`GET /api/admin/status`) : données volatiles non incluses dans les props Inertia pour ne pas bloquer le rendu de la page
 - Actions de mutation ponctuelles (favoris, enrichissement à la demande, untrack) — `POST`/`DELETE` déclenchés par l'utilisateur, hors scope ADR-001 (l'ADR vise le chargement de données de page, pas les mutations)
 
 **Options écartées** :
+
 - fetch client-side généralisé → race conditions, pas de SSR, gestion CSRF manuelle, state loading/error dupliqué
 - Inertia full reload sans `only[]` → recharge tous les datasets à chaque filtre, trop lourd
 
@@ -66,32 +69,33 @@ favoris se mélangent entre utilisateurs.
 
 #### 1. Features Fortify à activer (ordre recommandé)
 
-| Ordre | Feature | Commentaire |
-|-------|---------|-------------|
-| 0 | `login` / `logout` | Déjà actif — rien à faire |
-| 1 | `resetPasswords()` | Dès le 2e utilisateur — page React à créer |
-| 2 | `emailVerification()` | Si comptes sur invitation avec confirmation email |
-| 3 | `registration()` | Garder commenté — accès sur invitation, comptes créés via `artisan tinker` |
-| 4 | `twoFactorAuthentication()` | Phase 3 uniquement |
+| Ordre | Feature                     | Commentaire                                                                |
+| ----- | --------------------------- | -------------------------------------------------------------------------- |
+| 0     | `login` / `logout`          | Déjà actif — rien à faire                                                  |
+| 1     | `resetPasswords()`          | Dès le 2e utilisateur — page React à créer                                 |
+| 2     | `emailVerification()`       | Si comptes sur invitation avec confirmation email                          |
+| 3     | `registration()`            | Garder commenté — accès sur invitation, comptes créés via `artisan tinker` |
+| 4     | `twoFactorAuthentication()` | Phase 3 uniquement                                                         |
 
 **Règle :** Chaque feature décommentée exige une page React dans `resources/js/pages/auth/` — Fortify crash sans la view correspondante.
 
 #### 2. Pages React auth existantes vs à créer
 
-| Page | Fichier | Statut |
-|------|---------|--------|
-| Login | `auth/login.tsx` | ✅ Existe — bien implémentée |
-| Mot de passe oublié | `auth/forgot-password.tsx` | ❌ À créer |
-| Reset password | `auth/reset-password.tsx` | ❌ À créer |
-| Vérification email | `auth/verify-email.tsx` | ❌ À créer si `emailVerification` activé |
-| Inscription | `auth/register.tsx` | ❌ Seulement si `registration()` décommenté |
-| 2FA challenge | `auth/two-factor-challenge.tsx` | ❌ Phase 3 |
+| Page                | Fichier                         | Statut                                      |
+| ------------------- | ------------------------------- | ------------------------------------------- |
+| Login               | `auth/login.tsx`                | ✅ Existe — bien implémentée                |
+| Mot de passe oublié | `auth/forgot-password.tsx`      | ❌ À créer                                  |
+| Reset password      | `auth/reset-password.tsx`       | ❌ À créer                                  |
+| Vérification email  | `auth/verify-email.tsx`         | ❌ À créer si `emailVerification` activé    |
+| Inscription         | `auth/register.tsx`             | ❌ Seulement si `registration()` décommenté |
+| 2FA challenge       | `auth/two-factor-challenge.tsx` | ❌ Phase 3                                  |
 
 #### 3. Migration favoris cookie → user_id
 
 **État actuel :** table `favorites` — colonnes `company_id`, `session_id` (UUID cookie 90j), `notes`.
 
 Étapes de migration :
+
 1. Migration BDD : ajouter colonne `user_id` (nullable FK → `users.id`) sur `favorites`
 2. Modifier `HandlesVisitorCookie::getVisitorId()` pour retourner `Auth::id()` si authentifié
 3. Remplacer `Favorite::where('session_id', $sessionId)` → `where('user_id', Auth::id())` dans les 2 controllers
@@ -102,10 +106,10 @@ favoris se mélangent entre utilisateurs.
 
 #### 4. Controllers avec données "par visiteur" à isoler
 
-| Controller | Méthode | Donnée visiteur | Migration |
-|-----------|---------|----------------|----------|
-| `OpportunitiesController` | `list()`, `toggleFavorite()`, `updateFavoriteNote()`, `exportCsv()` | Favoris via `session_id` | `session_id` → `user_id` |
-| `MesDonneesController` | `index()` | Favoris via `session_id` + suivies globales (`source='manual'`) | Favoris : idem ; Suivies : ajouter table pivot `user_tracked_companies` ou `added_by_user_id` sur `companies` |
+| Controller                | Méthode                                                             | Donnée visiteur                                                 | Migration                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `OpportunitiesController` | `list()`, `toggleFavorite()`, `updateFavoriteNote()`, `exportCsv()` | Favoris via `session_id`                                        | `session_id` → `user_id`                                                                                      |
+| `MesDonneesController`    | `index()`                                                           | Favoris via `session_id` + suivies globales (`source='manual'`) | Favoris : idem ; Suivies : ajouter table pivot `user_tracked_companies` ou `added_by_user_id` sur `companies` |
 
 **Point d'attention :** Les entreprises "suivies" (`source='manual'`) sont actuellement globales — tous les utilisateurs voient les mêmes. Avec multi-user, il faudra soit un `added_by_user_id` sur `companies`, soit une table pivot `user_tracked_companies`.
 
@@ -113,17 +117,18 @@ favoris se mélangent entre utilisateurs.
 
 Actuellement **toutes les routes sont sous `middleware('auth')`**, y compris `/guide` et `/presentation`.
 
-| Route | Actuel | Cible |
-|-------|--------|-------|
-| `/login` | Public (Fortify) | Public ✅ |
-| `/` Dashboard, `/opportunites`, etc. | `auth` | `auth` ✅ |
-| `/presentation` | `auth` → redirect `/guide` | Public (landing marketing) |
-| `/guide` | `auth` | Public ou `auth` selon stratégie produit |
-| `/admin` | `auth` | `auth` + middleware `isAdmin` à créer |
+| Route                                | Actuel                     | Cible                                    |
+| ------------------------------------ | -------------------------- | ---------------------------------------- |
+| `/login`                             | Public (Fortify)           | Public ✅                                |
+| `/` Dashboard, `/opportunites`, etc. | `auth`                     | `auth` ✅                                |
+| `/presentation`                      | `auth` → redirect `/guide` | Public (landing marketing)               |
+| `/guide`                             | `auth`                     | Public ou `auth` selon stratégie produit |
+| `/admin`                             | `auth`                     | `auth` + middleware `isAdmin` à créer    |
 
 ---
 
 **Options de décision** :
+
 - **A. Auth minimaliste** : login/logout + reset password. Inscription désactivée, comptes créés manuellement. Favoris migrés vers `user_id`. Effort : ~1 jour.
 - **B. Auth complète** : inscription + email verification + reset. Accès ouvert. Effort : ~2-3 jours.
 - **C. OAuth tierce** : Google/Azure via Socialite. Pas d'inscription formulaire. Effort : ~2 jours + config OAuth app.
@@ -150,27 +155,31 @@ atteignait ~75 MB avant qu'un seul sync commence, puis la charge Eloquent s'y aj
 
 **Ce qui a été implémenté** :
 
-| Fichier | Changement |
-|---------|-----------|
-| `database/migrations/2026_04_07_000001_create_bodacc_sync_queue_table.php` | Table `bodacc_sync_queue` — FK `scan_history_id`, unique `(scan_history_id, siren)`, index `(scan_history_id, status)` |
-| `app/Models/BodaccSyncQueue.php` | Modèle Eloquent + scopes `pending()` / `forScan()` |
-| `app/Services/Bodacc/BodaccScanner.php` | Nouvelle méthode publique `scanAndQueue(int $days, int $scanHistoryId): int` + méthode privée `searchByKeywordAndQueue()` — les méthodes existantes (`scanRecentProcedures`, `searchByKeyword`) restent intactes pour le Job async |
-| `app/Console/Commands/ScanBodaccCommand.php` | Refactorisé en deux phases : Phase 1 appelle `scanAndQueue()` (I/O réseau → BDD, mémoire constante), Phase 2 lit la staging table par `chunkById(50)` et marque chaque entrée `processed`/`failed` |
+| Fichier                                                                    | Changement                                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database/migrations/2026_04_07_000001_create_bodacc_sync_queue_table.php` | Table `bodacc_sync_queue` — FK `scan_history_id`, unique `(scan_history_id, siren)`, index `(scan_history_id, status)`                                                                                                             |
+| `app/Models/BodaccSyncQueue.php`                                           | Modèle Eloquent + scopes `pending()` / `forScan()`                                                                                                                                                                                 |
+| `app/Services/Bodacc/BodaccScanner.php`                                    | Nouvelle méthode publique `scanAndQueue(int $days, int $scanHistoryId): int` + méthode privée `searchByKeywordAndQueue()` — les méthodes existantes (`scanRecentProcedures`, `searchByKeyword`) restent intactes pour le Job async |
+| `app/Console/Commands/ScanBodaccCommand.php`                               | Refactorisé en deux phases : Phase 1 appelle `scanAndQueue()` (I/O réseau → BDD, mémoire constante), Phase 2 lit la staging table par `chunkById(50)` et marque chaque entrée `processed`/`failed`                                 |
 
 **Fonctionnement en deux phases** :
+
 1. **Phase 1 — scan BODACC** : `searchByKeywordAndQueue()` pagine l'API (100 records/page), extrait les SIRENs et fait un `upsert` immédiat dans `bodacc_sync_queue`. Seule la page courante est en RAM. La déduplication inter-keywords est garantie par la contrainte unique `(scan_history_id, siren)` — pas de Collection globale.
 2. **Phase 2 — sync SIRENE** : `chunkById(50)` lit la staging table, appelle `CompanySynchronizer::sync()`, marque chaque entrée `processed` ou `failed` avec message d'erreur.
 
 **Bénéfices** :
+
 - Mémoire constante quelle que soit la taille du scan (10k ou 500k SIRENs)
 - Reprise sur erreur : les SIRENs `failed` restent dans la table, consultables post-mortem
 - Progression réelle visible dans la staging table : `SELECT status, COUNT(*) FROM bodacc_sync_queue WHERE scan_history_id = X GROUP BY status`
 
 **Ce qui ne change pas** :
+
 - `ScanBodaccProceduresJob` (Job async utilisé par le cron quotidien, petit volume) continue d'utiliser `scanRecentProcedures()` → Collection. Pas de migration de ce Job : le volume quotidien (~500 SIRENs) ne justifie pas la complexité.
 - L'option `--limit` fonctionne identiquement — elle s'applique en Phase 2 avant le `chunkById`.
 
 **Options écartées** :
+
 - A. **Chunking yield** : la déduplication inter-keywords oblige à maintenir un `$seen[]` en RAM → ne résout qu'une partie du problème. Gain faible pour la complexité apportée.
 - C. **Queue jobs** : rate limiting distribué sur SIRENE (2 req/s) non trivial à coordonner entre workers. Nécessite un driver queue non-sync. Overkill pour le cas d'usage actuel.
 
@@ -192,12 +201,13 @@ zéro import dans le code applicatif.
 
 **Options considérées** :
 
-| Option | Effort | Impact |
-|--------|--------|--------|
-| Activation | 2–3h | Navigation typée, refactor progressif fetch → Wayfinder |
-| Suppression | 30 min | Codebase plus propre, on reste sur URLs en dur |
+| Option      | Effort | Impact                                                  |
+| ----------- | ------ | ------------------------------------------------------- |
+| Activation  | 2–3h   | Navigation typée, refactor progressif fetch → Wayfinder |
+| Suppression | 30 min | Codebase plus propre, on reste sur URLs en dur          |
 
 **Arguments ayant conduit à la suppression** :
+
 - Zéro usage actuel → dette sans bénéfice
 - ADR-001 a standardisé `router.visit()` avec URLs en dur — Wayfinder n'apporterait qu'un typage supplémentaire, pas de changement de pattern
 - Plugin Vite incompatible avec l'environnement Docker (dépendance `php artisan` au build node)
@@ -205,6 +215,7 @@ zéro import dans le code applicatif.
 - 30 min de nettoyage vs 2–3h d'activation + maintenance ongoing
 
 **Ce qui a été fait (2026-04-07)** :
+
 - `laravel/wayfinder` retiré de `composer.json`
 - `@laravel/vite-plugin-wayfinder` retiré de `package.json`
 - Import et bloc plugin supprimés de `vite.config.ts`
