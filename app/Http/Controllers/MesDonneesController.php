@@ -144,7 +144,11 @@ class MesDonneesController extends Controller
         $company = Company::where('siren', $siren)->firstOrFail();
         $result  = $service->enrichCompany($company);
 
-        if (!empty($result['patents']) || !empty($result['trademarks'])) {
+        $success = ! ($result['skipped'] ?? false)
+            && ! ($result['not_found'] ?? false)
+            && (($result['error'] ?? null) === null);
+
+        if ($success) {
             $this->forgetCompanyCache();
         }
 

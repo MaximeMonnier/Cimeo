@@ -447,4 +447,4 @@ const fetchStats = useCallback(async (year: number) => {
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.
 
-> Dernière mise à jour : 2026-04-08 — Codebase review : aucun nouveau pattern. Violations ApiResponds corrigées (5 controllers). Patterns existants confirmés cohérents sur l'ensemble du projet.
+> Dernière mise à jour : 2026-04-08 — Codebase review. Violations ApiResponds corrigées (5 controllers). Patterns documentés confirmés cohérents sur l'ensemble du projet.

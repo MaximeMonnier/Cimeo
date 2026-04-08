@@ -81,7 +81,7 @@ $query = $company->bodaccAnnouncements()->orderBy('date');
 if (! $query->exists()) {
     return [];
 }
-foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : streaming Doctrine
+foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : itération lazy Eloquent via cursor()
     // ...
 }
 ```
