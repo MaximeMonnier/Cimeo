@@ -64,6 +64,8 @@ class CompanyController extends Controller
         $companies = $query->orderBy('created_at', 'desc')
             ->paginate(10);
 
+        // Exception intentionnelle — paginator brut requis par usePaginatedFetch (même raison
+        // que OpportunitiesController::list()). Voir PATTERNS.md section 4.
         return response()->json($companies);
     }
 
@@ -101,13 +103,13 @@ class CompanyController extends Controller
     {
         $company = app(CompanyAggregator::class)->fetch($siren);
 
-        return response()->json($company);
+        return $this->apiSuccess(['company' => $company]);
     }
 
     public function sync(string $siren)
     {
         dispatch(new SyncCompanyJob($siren));
-        return response()->json(['message' => 'Synchronisation lancée']);
+        return $this->apiSuccess([], 'Synchronisation lancée');
     }
 
     public function search(Request $request)

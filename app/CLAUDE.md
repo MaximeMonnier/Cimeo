@@ -30,7 +30,10 @@ app/
 ├── Jobs/                       # Jobs asynchrones (Queue)
 ├── Models/                     # Modèles Eloquent (19 modèles)
 ├── Providers/                  # AppServiceProvider, FortifyServiceProvider
-├── Repository/                 # Requêtes BDD complexes (CompanyRepository)
+├── Repository/                 # Requêtes BDD complexes (3 repositories)
+│   ├── CompanyRepository.php   # Entreprises M&A — pipeline BODACC, opportunités filtrées, stats
+│   ├── AnalyticsRepository.php # Données Analytics — scores, carte géo, timeline BODACC
+│   └── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, signaux
 ├── Services/                   # Logique métier pure
 │   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
 │   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
@@ -274,18 +277,60 @@ Toutes les commandes batch utilisent `chunk(200)` + reconnexion BDD + gestion d'
 
 ---
 
-## 9. Repository — CompanyRepository
+## 9. Repository — 3 Repositories
 
-Méthodes principales :
+Toute requête complexe (multi-join, sous-requête, tri par relation) doit être dans le Repository correspondant, jamais dans les Controllers.
+
+### `CompanyRepository` — pipeline BODACC + opportunités M&A
 
 ```php
-upsertFromDto(CompanyDto $dto): Company              // Créer/MàJ + qualifier
-getTopOpportunities(int $limit = 10): Collection     // Top N par score (eager loaded)
-getDistinctSectors(bool $onlyScoredCompanies): array // Codes NAF uniques
-getDistinctDepartments(bool $scored): array          // Préfixes codes postaux
+// Pipeline BODACC
+upsertFromDto(CompanyDto $dto): Company
+
+// Filtres UI
+getTopOpportunities(int $limit = 10): Collection
+getDistinctSectors(bool $onlyScoredCompanies): Collection
+getDistinctDepartments(bool $onlyScoredCompanies): Collection
+
+// Opportunités filtrées (P-2) — $filters extrait depuis OpportunityFilterRequest
+getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int $perPage): LengthAwarePaginator
+getOpportunitiesForExport(array $filters): Builder   // prêt pour ->chunk(500)
+getOpportunitiesStats(): array                       // KPIs (total, by_level, avg_score…)
 ```
 
-Toute requête complexe (multi-join, sous-requête, tri par relation) doit être dans le Repository, pas dans les Controllers.
+Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `sectors[]`, `departments[]`,
+`effectifs_min`, `effectifs_max`, `health_status[]`, `valuation_min`, `valuation_max`,
+`has_valuation`, `has_financial_data`, `procedure_freshness`, `favorites_only`, `search`, `_visitor_id`.
+
+### `AnalyticsRepository` — données page Analytics
+
+```php
+getScoreDistribution(): Collection      // Répartition par niveau
+getScoreRanges(): array                 // Histogramme par tranches de 10 pts
+getConfidenceDistribution(): Collection
+getTopSectors(): Collection             // Top 10 secteurs (score ≥ 60)
+getTopRegions(): Collection             // Top 10 départements (score ≥ 60)
+getGeographicData(): Collection         // Données carte par département
+getTimelineData(): Collection           // Évolution 6 derniers mois (annonces BODACC)
+getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
+```
+
+### `CessionsRepository` — données Module Cessions
+
+```php
+getSecteurs(array $filters): Collection
+getMensuel(array $filters, array $options): Collection
+getCarte(array $filters): array
+getNafCodes(array $filters): Collection
+getAcquereurs(array $filters): Collection
+getSignaux(array $filters): array
+getAgeDistribution(array $filters): Collection
+```
+
+Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
+générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
+
+> Dernière mise à jour : 2026-04-08
 
 ---
 
@@ -327,7 +372,7 @@ Cache::forget('dashboard.stats');
 Cache::forget('analytics.index');
 ```
 
-Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`.
+Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.coverage` (TTL 300s — `AdminStatusService::buildCoverage()`).
 
 ---
 

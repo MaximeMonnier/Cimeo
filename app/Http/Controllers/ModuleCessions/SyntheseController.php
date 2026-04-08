@@ -4,6 +4,7 @@ namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
+use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -13,6 +14,7 @@ use Inertia\Response;
 
 class SyntheseController extends Controller
 {
+    public function __construct(private CessionsRepository $repository) {}
     // Même mapping secteur que AnalyseSectorielleController (bodacc_scan.code_naf)
     private const FAMILLE_SQL = "CASE
         WHEN code_naf IS NULL OR code_naf = ''        THEN 'Autres / Non classé'
@@ -48,9 +50,17 @@ class SyntheseController extends Controller
     /**
      * Page Inertia "Synthèse Marché".
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        return Inertia::render('ModuleCessions/Synthese');
+        $year = \in_array((int) $request->get('year', 2025), [2024, 2025])
+            ? (int) $request->get('year', 2025)
+            : 2025;
+
+        return Inertia::render('ModuleCessions/Synthese', [
+            'stats' => $this->computeStats($year),
+            'carte' => $this->repository->getCarte(['year' => $year]),
+            'year'  => $year,
+        ]);
     }
 
     /**

@@ -29,7 +29,12 @@
 | `CsvImport` | `csv_imports` | Métadonnées d'un import CSV |
 
 ### Infrastructure
-`BodaccScanJob`, `ScanHistory`, `DataCoverageStat`, `User`
+`BodaccScanJob`, `ScanHistory`, `DataCoverageStat`, `User`, `BodaccSyncQueue`
+
+> `BodaccSyncQueue` — table de staging entre le scan BODACC (phase 1) et la sync SIRENE (phase 2).
+> Colonnes clés : `scan_history_id` (FK), `siren`, `status` (pending/processed/failed), `error_message`.
+> Unique sur `(scan_history_id, siren)` — déduplication inter-keywords garantie par la BDD.
+> Scopes disponibles : `pending()`, `forScan(int $id)`.
 
 ---
 
@@ -47,8 +52,8 @@ Company::select('opportunity_score')  // erreur SQL
 ```
 
 ### 2. Soft deletes — cascade partielle intentionnelle
-`Company` a `SoftDeletes`. Sur `delete()` :
-- **Cascadé** : `difficultyReasons`, `procedureTimeline` (supprimés avec l'entreprise)
+`Company`, `DifficultyReason` et `ProcedureTimeline` ont `SoftDeletes`. Sur `Company::delete()` :
+- **Cascadé** : `difficultyReasons`, `procedureTimeline` (soft-deleted avec l'entreprise)
 - **Non cascadé** : `financialData`, `officers`, `bodaccAnnouncements` (conservés pour audit)
 
 Sur `restore()` : `difficultyReasons` et `procedureTimeline` sont restaurés automatiquement.

@@ -6,14 +6,17 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Jobs\SyncCompanyJob;
 use App\Models\Company;
+use App\Services\AnnuaireEntreprisesService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 
 class CompanyLookupController extends Controller
 {
     use ApiResponds;
+
+    public function __construct(protected AnnuaireEntreprisesService $annuaireService) {}
+
     /**
      * Recherche une entreprise par SIREN (9 chiffres) ou nom (2-60 caractères).
      *
@@ -171,45 +174,27 @@ class CompanyLookupController extends Controller
 
     private function fetchFromAnnuaire(string $siren): ?array
     {
-        try {
-            $response = Http::timeout(8)
-                ->withHeaders(['User-Agent' => 'M&A-Platform/1.0 (Laravel)'])
-                ->get('https://recherche-entreprises.api.gouv.fr/search', [
-                    'q'        => $siren,
-                    'per_page' => 1,
-                    'page'     => 1,
-                ]);
+        $r = $this->annuaireService->getFirstResultBySiren($siren);
 
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $data    = $response->json();
-            $results = $data['results'] ?? [];
-
-            if (empty($results)) {
-                return null;
-            }
-
-            $r    = $results[0];
-            $siege = $r['siege'] ?? [];
-
-            return [
-                'siren'         => $siren,
-                'name'          => $r['nom_complet'] ?? $r['nom_raison_sociale'] ?? 'Nom inconnu',
-                'naf_code'      => $siege['activite_principale'] ?? $r['activite_principale'] ?? null,
-                'city'          => $siege['libelle_commune'] ?? null,
-                'health_status' => $r['etat_administratif'] === 'A' ? 'healthy' : 'unknown',
-                'is_target'     => false,
-                'source'        => 'annuaire',
-                'in_db'         => false,
-                'effectifs'     => $this->trancheToEffectifs($r['tranche_effectif_salarie'] ?? null),
-                'opportunity_score' => null,
-                'valuation'     => null,
-            ];
-        } catch (\Exception) {
+        if ($r === null) {
             return null;
         }
+
+        $siege = $r['siege'] ?? [];
+
+        return [
+            'siren'             => $siren,
+            'name'              => $r['nom_complet'] ?? $r['nom_raison_sociale'] ?? 'Nom inconnu',
+            'naf_code'          => $siege['activite_principale'] ?? $r['activite_principale'] ?? null,
+            'city'              => $siege['libelle_commune'] ?? null,
+            'health_status'     => $r['etat_administratif'] === 'A' ? 'healthy' : 'unknown',
+            'is_target'         => false,
+            'source'            => 'annuaire',
+            'in_db'             => false,
+            'effectifs'         => $this->trancheToEffectifs($r['tranche_effectif_salarie'] ?? null),
+            'opportunity_score' => null,
+            'valuation'         => null,
+        ];
     }
 
     /**

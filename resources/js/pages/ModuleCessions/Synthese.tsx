@@ -1,4 +1,3 @@
-import { StatsCard } from '@/components/common/StatsCard';
 import DepartementMapCessions, { type CarteData } from '@/components/module-cessions/DepartementMapCessions';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -14,7 +13,8 @@ import {
     Layers,
     TrendingUp,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { router } from '@inertiajs/react';
+import { useState } from 'react';
 import {
     Bar,
     BarChart,
@@ -332,19 +332,8 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
 // Composant — Carte par département
 // =============================================================================
 
-function CarteSection({ year }: { year: number }) {
-    const [carteData, setCarteData] = useState<CarteData[]>([]);
+function CarteSection({ carteData, year }: { carteData: CarteData[]; year: number }) {
     const [selectedDept, setSelectedDept] = useState<string | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        setLoading(true);
-        fetch(`/api/module-cessions/analyse/carte?year=${year}`)
-            .then((r) => (r.ok ? r.json() : []))
-            .then((d) => setCarteData(d))
-            .catch(() => setCarteData([]))
-            .finally(() => setLoading(false));
-    }, [year]);
 
     return (
         <Card>
@@ -358,18 +347,12 @@ function CarteSection({ year }: { year: number }) {
                 </p>
             </CardHeader>
             <CardContent>
-                {loading ? (
-                    <div className="flex h-80 items-center justify-center text-sm text-muted-foreground">
-                        Chargement de la carte…
-                    </div>
-                ) : (
-                    <DepartementMapCessions
-                        data={carteData}
-                        selectedFamille={null}
-                        selectedDept={selectedDept}
-                        onSelectDept={setSelectedDept}
-                    />
-                )}
+                <DepartementMapCessions
+                    data={carteData}
+                    selectedFamille={null}
+                    selectedDept={selectedDept}
+                    onSelectDept={setSelectedDept}
+                />
             </CardContent>
         </Card>
     );
@@ -457,39 +440,30 @@ function MethodologieBlock({ stats }: { stats: SyntheseStats }) {
 }
 
 // =============================================================================
+// Types — Props Inertia
+// =============================================================================
+
+interface PageProps {
+    stats: SyntheseStats;
+    carte: CarteData[];
+    year: number;
+}
+
+// =============================================================================
 // Page principale
 // =============================================================================
 
-export default function SyntheseMarche() {
-    const [selectedYear, setSelectedYear] = useState<number>(2025);
-    const [stats, setStats]               = useState<SyntheseStats | null>(null);
-    const [loading, setLoading]           = useState(true);
+export default function SyntheseMarche({ stats, carte, year: initialYear }: PageProps) {
+    const [selectedYear, setSelectedYear] = useState<number>(initialYear);
 
-    const fetchStats = useCallback(async (year: number) => {
-        setLoading(true);
-        try {
-            const res = await fetch(`/api/module-cessions/synthese?year=${year}`);
-            if (res.ok) setStats(await res.json());
-        } catch (err) {
-            console.error('Erreur chargement synthèse:', err);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => { fetchStats(selectedYear); }, [selectedYear]);
-
-    if (loading) {
-        return (
-            <AppSidebarLayout>
-                <div className="flex h-96 items-center justify-center">
-                    <div className="text-center">
-                        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-primary" />
-                        <p className="text-muted-foreground">Chargement de la synthèse…</p>
-                    </div>
-                </div>
-            </AppSidebarLayout>
-        );
+    function handleYearChange(year: number) {
+        setSelectedYear(year);
+        router.visit('/module-cessions/synthese', {
+            data: { year },
+            only: ['stats', 'carte', 'year'],
+            preserveState: true,
+            preserveScroll: true,
+        });
     }
 
     return (
@@ -505,120 +479,116 @@ export default function SyntheseMarche() {
                             Volume de cessions, procédures collectives et estimation de la valeur du marché M&A
                         </p>
                     </div>
-                    <YearSelector selected={selectedYear} onChange={setSelectedYear} />
+                    <YearSelector selected={selectedYear} onChange={handleYearChange} />
                 </div>
 
-                {stats && (
-                    <>
-                        {/* ── Row 1 — KPI cards ── */}
-                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                            <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-blue-500/10 p-3">
-                                        <TrendingUp className="h-6 w-6 text-blue-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Cessions détectées
-                                        </p>
-                                        <p className="text-3xl font-bold text-blue-500">
-                                            {stats.cessions_total.toLocaleString('fr-FR')}
-                                        </p>
-                                    </div>
-                                </div>
-                                {stats.evolution_cessions !== null && (
-                                    <div className="mt-3">
-                                        <EvolutionBadge value={stats.evolution_cessions} />
-                                        <span className="ml-2 text-xs text-muted-foreground">
-                                            vs {stats.cessions_prev_year.toLocaleString('fr-FR')} en {selectedYear - 1}
-                                        </span>
-                                    </div>
-                                )}
+                {/* ── Row 1 — KPI cards ── */}
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-lg border bg-card p-6 shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-full bg-blue-500/10 p-3">
+                                <TrendingUp className="h-6 w-6 text-blue-500" />
                             </div>
-
-                            <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-orange-500/10 p-3">
-                                        <Building2 className="h-6 w-6 text-orange-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Procédures collectives
-                                        </p>
-                                        <p className="text-3xl font-bold text-orange-500">
-                                            {stats.procedures_total.toLocaleString('fr-FR')}
-                                        </p>
-                                    </div>
-                                </div>
-                                {stats.evolution_procedures !== null && (
-                                    <div className="mt-3">
-                                        <EvolutionBadge value={stats.evolution_procedures} />
-                                        <span className="ml-2 text-xs text-muted-foreground">
-                                            vs {stats.procedures_prev_year.toLocaleString('fr-FR')} en {selectedYear - 1}
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-purple-500/10 p-3">
-                                        <GitMerge className="h-6 w-6 text-purple-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Reprises judiciaires
-                                        </p>
-                                        <p className="text-3xl font-bold text-purple-500">
-                                            {stats.intersection_count.toLocaleString('fr-FR')}
-                                        </p>
-                                    </div>
-                                </div>
-                                <p className="mt-2 text-xs text-muted-foreground">
-                                    entreprises dans les deux modules
+                            <div>
+                                <p className="text-sm font-medium text-muted-foreground">
+                                    Cessions détectées
                                 </p>
-                            </div>
-
-                            <div className="rounded-lg border bg-card p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <div className="rounded-full bg-orange-500/10 p-3">
-                                        <BarChart2 className="h-6 w-6 text-orange-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-medium text-muted-foreground">
-                                            Valeur marché estimée
-                                        </p>
-                                        <p className="text-3xl font-bold text-orange-500">
-                                            {formatValeur(stats.valeur_marche_median)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <p className="mt-2 text-xs text-muted-foreground">
-                                    médiane · fourchette{' '}
-                                    {formatValeur(stats.valeur_marche_min)} – {formatValeur(stats.valeur_marche_max)}
-                                </p>
-                                <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
-                                    <AlertCircle className="h-3 w-3" />
-                                    Estimation — {stats.taux_couverture ?? 0}% couverture
+                                <p className="text-3xl font-bold text-blue-500">
+                                    {stats.cessions_total.toLocaleString('fr-FR')}
                                 </p>
                             </div>
                         </div>
-
-                        {/* ── Row 2 — Valeur de marché ── */}
-                        <ValeurMarcheSection stats={stats} />
-
-                        {/* ── Row 3 — Top secteurs ── */}
-                        {(stats.top_secteurs ?? []).length > 0 && (
-                            <TopSecteursChart data={stats.top_secteurs} />
+                        {stats.evolution_cessions !== null && (
+                            <div className="mt-3">
+                                <EvolutionBadge value={stats.evolution_cessions} />
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                    vs {stats.cessions_prev_year.toLocaleString('fr-FR')} en {selectedYear - 1}
+                                </span>
+                            </div>
                         )}
+                    </div>
 
-                        {/* ── Row 4 — Carte ── */}
-                        <CarteSection year={selectedYear} />
+                    <div className="rounded-lg border bg-card p-6 shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-full bg-orange-500/10 p-3">
+                                <Building2 className="h-6 w-6 text-orange-500" />
+                            </div>
+                            <div>
+                                <p className="text-sm font-medium text-muted-foreground">
+                                    Procédures collectives
+                                </p>
+                                <p className="text-3xl font-bold text-orange-500">
+                                    {stats.procedures_total.toLocaleString('fr-FR')}
+                                </p>
+                            </div>
+                        </div>
+                        {stats.evolution_procedures !== null && (
+                            <div className="mt-3">
+                                <EvolutionBadge value={stats.evolution_procedures} />
+                                <span className="ml-2 text-xs text-muted-foreground">
+                                    vs {stats.procedures_prev_year.toLocaleString('fr-FR')} en {selectedYear - 1}
+                                </span>
+                            </div>
+                        )}
+                    </div>
 
-                        {/* ── Row 5 — Méthodologie ── */}
-                        <MethodologieBlock stats={stats} />
-                    </>
+                    <div className="rounded-lg border bg-card p-6 shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-full bg-purple-500/10 p-3">
+                                <GitMerge className="h-6 w-6 text-purple-500" />
+                            </div>
+                            <div>
+                                <p className="text-sm font-medium text-muted-foreground">
+                                    Reprises judiciaires
+                                </p>
+                                <p className="text-3xl font-bold text-purple-500">
+                                    {stats.intersection_count.toLocaleString('fr-FR')}
+                                </p>
+                            </div>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            entreprises dans les deux modules
+                        </p>
+                    </div>
+
+                    <div className="rounded-lg border bg-card p-6 shadow-sm">
+                        <div className="flex items-center gap-3">
+                            <div className="rounded-full bg-orange-500/10 p-3">
+                                <BarChart2 className="h-6 w-6 text-orange-500" />
+                            </div>
+                            <div>
+                                <p className="text-sm font-medium text-muted-foreground">
+                                    Valeur marché estimée
+                                </p>
+                                <p className="text-3xl font-bold text-orange-500">
+                                    {formatValeur(stats.valeur_marche_median)}
+                                </p>
+                            </div>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            médiane · fourchette{' '}
+                            {formatValeur(stats.valeur_marche_min)} – {formatValeur(stats.valeur_marche_max)}
+                        </p>
+                        <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
+                            <AlertCircle className="h-3 w-3" />
+                            Estimation — {stats.taux_couverture ?? 0}% couverture
+                        </p>
+                    </div>
+                </div>
+
+                {/* ── Row 2 — Valeur de marché ── */}
+                <ValeurMarcheSection stats={stats} />
+
+                {/* ── Row 3 — Top secteurs ── */}
+                {(stats.top_secteurs ?? []).length > 0 && (
+                    <TopSecteursChart data={stats.top_secteurs} />
                 )}
+
+                {/* ── Row 4 — Carte ── */}
+                <CarteSection carteData={carte} year={selectedYear} />
+
+                {/* ── Row 5 — Méthodologie ── */}
+                <MethodologieBlock stats={stats} />
             </div>
         </AppSidebarLayout>
     );
