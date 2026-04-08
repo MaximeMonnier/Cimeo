@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Services\AdminStatusService;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
@@ -9,6 +10,8 @@ use Inertia\Response;
 
 class AdminController extends Controller
 {
+    use ApiResponds;
+
     public function index(): Response
     {
         return Inertia::render('Admin');
@@ -16,6 +19,6 @@ class AdminController extends Controller
 
     public function status(AdminStatusService $service): JsonResponse
     {
-        return response()->json($service->getStatus());
+        return $this->apiSuccess($service->getStatus());
     }
 }

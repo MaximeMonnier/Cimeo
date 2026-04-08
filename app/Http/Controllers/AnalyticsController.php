@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\Company;
 use App\Models\Favorite;
 use App\Repository\AnalyticsRepository;
@@ -15,6 +16,7 @@ use Inertia\Response;
 
 class AnalyticsController extends Controller
 {
+    use ApiResponds;
     public function __construct(
         protected CompanyRepository $repository,
         protected AnalyticsRepository $analyticsRepository,
@@ -115,7 +117,7 @@ class AnalyticsController extends Controller
         $departments = array_slice($request->input('departments', []), 0, 10);
 
         if (empty($departments)) {
-            return response()->json([]);
+            return $this->apiSuccess(['data' => []]);
         }
 
         $cacheKey = 'analytics.companies_map.' . md5(implode(',', $departments));
@@ -124,6 +126,6 @@ class AnalyticsController extends Controller
             return $this->analyticsRepository->getCompaniesMap($departments);
         });
 
-        return response()->json($companies);
+        return $this->apiSuccess(['data' => $companies]);
     }
 }

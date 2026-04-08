@@ -41,6 +41,27 @@ class AnnuaireEntreprisesService
     }
 
     /**
+     * Retourne le premier résultat brut de l'API pour un SIREN donné, ou null.
+     * Utilisé pour la recherche ponctuelle sans modèle Company (ex: CompanyLookupController).
+     */
+    public function getFirstResultBySiren(string $siren): ?array
+    {
+        try {
+            $response = $this->connector->send(new GetCompanyRequest($siren));
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $results = $response->json('results') ?? [];
+
+            return $results[0] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * Enrichit une entreprise avec les données de l'Annuaire
      */
     public function enrichCompany(Company $company, int $maxRetries = 3): bool

@@ -53,15 +53,13 @@ class DashboardController extends Controller
 
 ### Anti-patterns (exemples réels)
 
-> ✅ **P-2 session 1 (2026-04-08) :** `getPaginatedOpportunities()`, `getOpportunitiesForExport()`,
-> `getOpportunitiesStats()` et le helper privé `buildOpportunityQuery()` ont été créés dans
-> `CompanyRepository`. **Le Controller n'a pas encore été refactorisé** (P-2 session 2 à faire) —
-> les violations ci-dessous existent toujours dans `OpportunitiesController.php`.
-
-**`OpportunitiesController::list()` (lignes 51–96)** — query builder directement dans le controller, avec join manuel sur `opportunity_scores` et tri conditionnel. La même logique est dupliquée dans `exportCsv()` (lignes 163–233).
+> ✅ **P-2 terminé (2026-04-08) :** `OpportunitiesController` entièrement refactorisé.
+> `buildOpportunityQuery()`, `getPaginatedOpportunities()`, `getOpportunitiesForExport()` et
+> `getOpportunitiesStats()` sont dans `CompanyRepository`. Le controller ne contient plus aucun
+> query builder ni logique métier — conservé ci-dessous comme référence de ce qu'il ne faut pas reproduire.
 
 ```php
-// ❌ Toujours présent — sera supprimé en P-2 session 2
+// ❌ Ancien anti-pattern supprimé — ne pas reproduire
 public function list(OpportunityFilterRequest $request)
 {
     $query = Company::query()
@@ -70,12 +68,23 @@ public function list(OpportunityFilterRequest $request)
         ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
         ->orderBy('opportunity_scores.score', $sortOrder)
         ->select('companies.*');
-    // ...
+    // [...80 lignes de filtres inline + duplication dans exportCsv()...]
     return response()->json($query->paginate(20));
 }
-```
 
-**`OpportunitiesController::computeStats()` (lignes 244–284)** — `DB::table('opportunity_scores')` appelé directement dans le controller. À remplacer par `$this->repository->getOpportunitiesStats()`.
+// ✅ Remplacé par
+public function list(OpportunityFilterRequest $request)
+{
+    $filters = array_merge($request->validated(), ['_visitor_id' => $this->getVisitorId()]);
+    $companies = $this->repository->getPaginatedOpportunities(
+        $filters,
+        $request->get('sort_by', 'score'),
+        $request->get('sort_order', 'desc'),
+        $request->get('per_page', 20),
+    );
+    return response()->json($companies); // Exception documentée — voir section 4
+}
+```
 
 ### Exceptions
 
@@ -121,19 +130,40 @@ class MesDonneesController extends Controller
 
 ### Anti-patterns (exemples réels)
 
-**`CompanyLookupController::fetchFromAnnuaire()` (lignes 172–213)** — appel HTTP brut via le facade `Http::` directement dans le Controller, au lieu de passer par `AnnuaireEntreprisesConnector`.
+> ✅ **P-4 terminé (2026-04-08) :** `CompanyLookupController::fetchFromAnnuaire()` corrigé.
+> `AnnuaireEntreprisesService::getFirstResultBySiren()` ajouté — le connecteur Saloon est utilisé.
+> Conservé ci-dessous comme référence de ce qu'il ne faut pas reproduire.
 
 ```php
-// ❌ À ne pas reproduire (CompanyLookupController.php, l.172)
+// ❌ Ancien anti-pattern supprimé — ne pas reproduire (CompanyLookupController.php)
 private function fetchFromAnnuaire(string $siren): ?array
 {
     $response = Http::timeout(8)
+        ->withHeaders(['User-Agent' => 'M&A-Platform/1.0 (Laravel)'])
         ->get('https://recherche-entreprises.api.gouv.fr/search', [...]);
-    // logique HTTP dans le Controller
+    // appel HTTP brut dans le Controller
+}
+
+// ✅ Remplacé par — AnnuaireEntreprisesService::getFirstResultBySiren()
+public function getFirstResultBySiren(string $siren): ?array
+{
+    $response = $this->connector->send(new GetCompanyRequest($siren));
+    $results  = $response->json('results') ?? [];
+    return $results[0] ?? null;
+}
+
+// ✅ Controller — injecte le service et délègue
+class CompanyLookupController extends Controller
+{
+    public function __construct(protected AnnuaireEntreprisesService $annuaireService) {}
+
+    private function fetchFromAnnuaire(string $siren): ?array
+    {
+        $r = $this->annuaireService->getFirstResultBySiren($siren);
+        // formatage du résultat uniquement, zéro HTTP
+    }
 }
 ```
-
-Ce code devrait être dans `AnnuaireEntreprisesService` ou une méthode dédiée du connecteur.
 
 ### Exceptions
 
@@ -292,28 +322,43 @@ class AnalyseSectorielleController extends Controller
 
 ### Anti-patterns (exemples réels à ne pas reproduire)
 
+> ✅ **P-3 terminé (2026-04-08) :** les 5 violations ci-dessous sont corrigées.
+> Conservées comme référence de ce qu'il ne faut pas reproduire.
+
 ```php
-// ❌ response()->json() direct — shape incohérente avec le reste de l'API
-// OpportunitiesController.php, l.96
-return response()->json($companies);   // Paginator brut Laravel
-
-// ❌ BodaccController.php, l.14
+// ❌ Ancien — BodaccController.php
 return response()->json($dto);         // DTO brut sans wrapper success/message
+// ✅ Remplacé par
+return $this->apiSuccess(['data' => $dto]);
 
-// ❌ AdminController.php, l.19
-return response()->json([...]);        // Tableau brut
+// ❌ Ancien — AdminController.php
+return response()->json($service->getStatus());  // tableau brut
+// ✅ Remplacé par (transparent : apiSuccess spread à la racine, frontend lit d.services etc.)
+return $this->apiSuccess($service->getStatus());
 
-// ❌ AnalyticsController.php, l.118 et 127
-return response()->json([...]);        // Tableaux bruts
+// ❌ Ancien — AnalyticsController.php
+return response()->json($companies);   // tableau brut
+// ✅ Remplacé par (GeographicMap.tsx mis à jour : setCompanies(json.data ?? []))
+return $this->apiSuccess(['data' => $companies]);
+
+// ❌ Ancien — CompanyController.php (showApi / sync)
+return response()->json($company);
+return response()->json(['message' => 'Synchronisation lancée']);
+// ✅ Remplacés par
+return $this->apiSuccess(['company' => $company]);
+return $this->apiSuccess([], 'Synchronisation lancée');
 ```
-
-Ces 7 occurrences (dans 5 fichiers) produisent des shapes différentes selon l'endpoint
-— c'est la source d'incohérence documentée dans l'audit.
 
 ### Exceptions
 
 Les réponses de pages Inertia (`Inertia::render()`) n'utilisent pas le trait —
 elles ne sont pas des réponses JSON.
+
+`OpportunitiesController::list()` et `CompanyController::index()` retournent
+`response()->json($paginator)` (paginator brut) — exception intentionnelle : le hook frontend
+`usePaginatedFetch` attend le shape natif Laravel `{ data, current_page, last_page, per_page, total }`
+directement à la racine. Wrapper dans `apiSuccess` casserait le contrat du hook.
+Même logique que `response()->stream()` pour `exportCsv()`.
 
 ---
 
@@ -402,4 +447,4 @@ const fetchStats = useCallback(async (year: number) => {
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.
 
-> Dernière mise à jour : 2026-04-08
+> Dernière mise à jour : 2026-04-08 — P-4 terminé (Service Layer : `Http::` supprimé de `CompanyLookupController`, `getFirstResultBySiren()` ajouté dans `AnnuaireEntreprisesService`)

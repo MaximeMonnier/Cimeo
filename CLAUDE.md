@@ -244,7 +244,7 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`config/CLAUDE.md`](config/CLAUDE.md) | `naf.php` (ordre familles = priorité matching), `services.php`, alertes Fortify + SSR Inertia désactivés |
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
-| [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ⚠️ pattern fetch client-side (pas de props Inertia), types locaux |
+| [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
 | [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
@@ -358,7 +358,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
-- **Réponses d'erreur inconsistantes** entre contrôleurs (`{error: '...'}` vs `{success: false, message: '...'}`)
+- ~~**Réponses d'erreur inconsistantes** entre contrôleurs (`{error: '...'}` vs `{success: false, message: '...'}`~~ ✅ Résolu — `ApiResponds` unifié sur `BodaccController`, `AdminController`, `AnalyticsController`, `CompanyController` (P-3)
 - **TypeScript strict mode** non vérifié dans `tsconfig.json` — activer `strict: true`, `noImplicitAny`, `strictNullChecks`
 
 ---
@@ -405,6 +405,12 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **Cache `AnalyseSectorielleController`** — cache 10 min sur `page()` avec clé dynamique `md5(serialize($filters))` — invalide automatiquement si les filtres changent.
 - [x] **Indexes `bodacc_scan`** — migration `2026_04_07_000002` : index `(scan_year, code_naf)`, `enriched_at`, `capital_social`, `nom_dirigeant`.
 - [x] **SoftDeletes sur `DifficultyReason` + `ProcedureTimeline`** — migration `2026_04_01` (cascade depuis `Company`).
+
+### Réalisé depuis v1.6.2 (refacto architecture — tickets PATTERNS)
+- [x] **P-1 : `Synthese.tsx` migré vers Inertia** — suppression du `useEffect+fetch` sur la carte et les stats. `SyntheseController::index()` injecte `CessionsRepository` et passe `stats`, `carte`, `year` en props. Route `/module-cessions/synthese` restaurée (n'est plus une redirection). Changement d'année via `router.visit()` + `only: ['stats', 'carte', 'year']`.
+- [x] **P-2 : `OpportunitiesController` entièrement refactorisé** — 80 lignes de query builder + méthode privée `applyFilters()` déplacées dans `CompanyRepository` (`buildOpportunityQuery`, `getPaginatedOpportunities`, `getOpportunitiesForExport`, `getOpportunitiesStats`). Décoration favoris dupliquée supprimée du controller. Controller réduit à 3 responsabilités : valider, déléguer, répondre.
+- [x] **P-3 : `ApiResponds` unifié sur tous les controllers JSON** — `BodaccController`, `AdminController`, `AnalyticsController`, `CompanyController::showApi/sync` migrent vers `apiSuccess()`. `CompanyController::index()` et `OpportunitiesController::list()` documentés comme exceptions paginators légitimes. `GeographicMap.tsx` mis à jour pour lire `json.data`.
+- [x] **P-4 : `CompanyLookupController` — violation Service Layer corrigée** — `fetchFromAnnuaire()` n'utilise plus `Http::` directement. `AnnuaireEntreprisesService::getFirstResultBySiren(string $siren): ?array` ajouté ; le controller injecte le service via le constructeur et délègue l'appel HTTP au connecteur Saloon existant (`AnnuaireEntreprisesConnector` + `GetCompanyRequest`).
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)

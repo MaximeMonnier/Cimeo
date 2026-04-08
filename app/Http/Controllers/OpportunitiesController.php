@@ -45,8 +45,7 @@ class OpportunitiesController extends Controller
      */
     public function list(OpportunityFilterRequest $request)
     {
-        $sessionId = $this->getVisitorId();
-        $filters   = array_merge($request->validated(), ['_visitor_id' => $sessionId]);
+        $filters = array_merge($request->validated(), ['_visitor_id' => $this->getVisitorId()]);
 
         $companies = $this->repository->getPaginatedOpportunities(
             $filters,
@@ -55,15 +54,8 @@ class OpportunitiesController extends Controller
             $request->get('per_page', 20),
         );
 
-        $favorites = Favorite::where('session_id', $sessionId)->get()->keyBy('company_id');
-
-        $companies->getCollection()->transform(function ($company) use ($favorites) {
-            $fav = $favorites->get($company->id);
-            $company->is_favorite   = !is_null($fav);
-            $company->favorite_note = $fav?->notes;
-            return $company;
-        });
-
+        // La décoration is_favorite / favorite_note est gérée dans getPaginatedOpportunities()
+        // via _visitor_id — réponse brute requise par le hook usePaginatedFetch côté frontend
         return response()->json($companies);
     }
 

@@ -43,6 +43,8 @@ return $this->apiError('Message erreur', 404);
 // Format : {success: bool, message: string, ...data}
 ```
 
+**Exception — paginator brut :** `OpportunitiesController::list()` et `CompanyController::index()` retournent `response()->json($paginator)` sans passer par `ApiResponds`. C'est intentionnel : le hook `usePaginatedFetch` attend le shape natif Laravel `{ data, current_page, last_page, per_page, total }` directement à la racine. Wrapper dans `apiSuccess` casserait le hook. Même logique que `response()->stream()` pour `exportCsv()`. Voir PATTERNS.md section 4 pour la justification complète.
+
 ⚠️ **Dette** : certains controllers anciens retournent `{error: '...'}` au lieu de passer par `ApiResponds`. Ne pas reproduire ce pattern — toujours utiliser le trait.
 
 ---
@@ -124,6 +126,25 @@ $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
 
 ---
 
+## `OpportunitiesController` — P-2 terminé (2026-04-08)
+
+`OpportunitiesController` est désormais un controller conforme : zéro query builder, zéro `applyFilters()`. Toute la logique de filtrage et de tri des opportunités est dans `CompanyRepository` (`buildOpportunityQuery`, `getPaginatedOpportunities`, `getOpportunitiesForExport`, `getOpportunitiesStats`). Voir PATTERNS.md section 1 pour le détail du refactoring.
+
+---
+
+## `CompanyLookupController` — P-4 terminé (2026-04-08)
+
+`CompanyLookupController` n'utilise plus `Http::` directement. La méthode privée `fetchFromAnnuaire()` délègue désormais à `AnnuaireEntreprisesService::getFirstResultBySiren()`, qui passe par `AnnuaireEntreprisesConnector` + `GetCompanyRequest`.
+
+Le controller injecte le service via le constructeur :
+```php
+public function __construct(protected AnnuaireEntreprisesService $annuaireService) {}
+```
+
+`fetchFromAnnuaire()` se limite au formatage du résultat — zéro HTTP. Voir PATTERNS.md section 2 pour le détail.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Écrire des requêtes Eloquent complexes dans un controller — les déplacer dans `CompanyRepository`
@@ -134,4 +155,4 @@ $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
 
 ---
 
-> Dernière mise à jour : 2026-04-08
+> Dernière mise à jour : 2026-04-08 — P-4 terminé : `CompanyLookupController` injecte `AnnuaireEntreprisesService` via constructeur, `Http::` supprimé, appel HTTP délégué au connecteur Saloon.
