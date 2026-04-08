@@ -53,10 +53,15 @@ class DashboardController extends Controller
 
 ### Anti-patterns (exemples réels)
 
+> ✅ **P-2 session 1 (2026-04-08) :** `getPaginatedOpportunities()`, `getOpportunitiesForExport()`,
+> `getOpportunitiesStats()` et le helper privé `buildOpportunityQuery()` ont été créés dans
+> `CompanyRepository`. **Le Controller n'a pas encore été refactorisé** (P-2 session 2 à faire) —
+> les violations ci-dessous existent toujours dans `OpportunitiesController.php`.
+
 **`OpportunitiesController::list()` (lignes 51–96)** — query builder directement dans le controller, avec join manuel sur `opportunity_scores` et tri conditionnel. La même logique est dupliquée dans `exportCsv()` (lignes 163–233).
 
 ```php
-// ❌ À ne pas reproduire (OpportunitiesController.php, l.51)
+// ❌ Toujours présent — sera supprimé en P-2 session 2
 public function list(OpportunityFilterRequest $request)
 {
     $query = Company::query()
@@ -70,7 +75,7 @@ public function list(OpportunityFilterRequest $request)
 }
 ```
 
-**`OpportunitiesController::computeStats()` (lignes 244–284)** — `DB::table('opportunity_scores')` appelé directement dans le controller.
+**`OpportunitiesController::computeStats()` (lignes 244–284)** — `DB::table('opportunity_scores')` appelé directement dans le controller. À remplacer par `$this->repository->getOpportunitiesStats()`.
 
 ### Exceptions
 
@@ -368,26 +373,23 @@ function handleYearChange(year: number) {
 
 ### Anti-patterns (exemples réels)
 
-**`resources/js/pages/ModuleCessions/Synthese.tsx`** — deux `useEffect` + `fetch()` sans
-justification dans DECISIONS.md, alors que la page Comparaison (même cas d'usage : sélecteur
-d'année) est implémentée correctement avec `router.visit()`.
+> ✅ **Résolu (2026-04-08) :** `Synthese.tsx` a été migré vers le pattern Inertia. Les deux blocs
+> ci-dessous n'existent plus dans le fichier — conservés ici comme référence de ce qu'il ne faut
+> pas reproduire.
 
 ```tsx
-// ❌ À ne pas reproduire (Synthese.tsx, l.342)
+// ❌ Ancien anti-pattern supprimé — ne pas reproduire
 useEffect(() => {
-    setLoading(true)
     fetch(`/api/module-cessions/analyse/carte?year=${year}`)
         .then(r => r.json())
         .then(d => setCarteData(d))
-        .finally(() => setLoading(false))
 }, [year])
 
-// ❌ Synthese.tsx, l.468
+// ❌ Remplacé par router.visit() avec only: ['stats', 'carte', 'year']
 const fetchStats = useCallback(async (year: number) => {
     const res = await fetch(`/api/module-cessions/synthese?year=${year}`)
     if (res.ok) setStats(await res.json())
 }, [])
-useEffect(() => { fetchStats(selectedYear) }, [selectedYear])
 ```
 
 ### Exceptions documentées (ADR-001)
@@ -399,3 +401,5 @@ useEffect(() => { fetchStats(selectedYear) }, [selectedYear])
 | `EntrepriseDetails.tsx` | Données d'enrichissement chargées à la demande | Documenté dans CLAUDE.md racine — `/api/companies/{id}/enrichment` |
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.
+
+> Dernière mise à jour : 2026-04-08

@@ -28,9 +28,7 @@ resources/
     │   └── useCsrfToken.ts             # Lecture token CSRF (évite la duplication)
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
-    ├── actions/                         # Types auto-générés depuis les Controllers Laravel (Wayfinder)
-    ├── routes/                          # Types de routes auto-générés (Wayfinder)
-    ├── wayfinder/                       # Utilitaire de navigation typée
+    ├── wayfinder/                       # ⚠️ Wayfinder supprimé (avr 2026) — dossier contient uniquement CLAUDE.md historique
     ├── utils/
     │   └── nafUtils.ts                  # Miroir frontend de config/naf.php (14 familles, divisions, couleurs)
     ├── components/
@@ -109,7 +107,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle (avec références de marché Altares/METI/Bpifrance) |
 | `AnalyseSectorielle.tsx` | Analyse sectorielle — 8 sections : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, **acheteurs actifs** (top acquéreurs BODACC), **signaux pré-cession** (stats historiques + vendeurs potentiels), **histogramme âge à la cession** |
-| `Synthese.tsx` | Synthèse Marché détaillée — page dédiée (fusionnée dans Dashboard ; `/module-cessions/synthese` redirige en 301 vers la Vue d'ensemble) |
+| `Synthese.tsx` | Synthèse Marché — page Inertia avec props `stats`, `carte`, `year`. Changement d'année via `router.visit()` + `only: ['stats', 'carte', 'year']` |
 | `CsvImport.tsx` | Import CSV RCS |
 | `Guide.tsx` | Documentation module Cessions |
 

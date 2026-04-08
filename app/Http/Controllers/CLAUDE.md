@@ -13,6 +13,7 @@ Controllers/
 ├── Inpi/              InpiController      ← proxy API INPI
 ├── Insee/             InseeController     ← proxy API SIRENE
 ├── ModuleCessions/    Analyse, Comparaison, CsvImport, Entreprises, Stats, Synthese
+│                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
 ├── DashboardController.php
@@ -82,6 +83,35 @@ $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',  withDot: tr
 ```
 Ne jamais hardcoder les familles NAF dans un controller — toujours passer par `NafService`.
 
+## `SyntheseController` — props Inertia + CessionsRepository
+
+`SyntheseController::index()` passe désormais 3 props Inertia (migration P-1, avr 2026) :
+```php
+return Inertia::render('ModuleCessions/Synthese', [
+    'stats' => $this->computeStats($year),          // agrégations cessions/procédures/valeur
+    'carte' => $this->repository->getCarte([...]),  // délégué à CessionsRepository
+    'year'  => $year,
+]);
+```
+Le controller injecte `CessionsRepository` en constructeur pour accéder à `getCarte()`.
+
+⚠️ **Dette** : `SyntheseController` contient deux constantes `FAMILLE_SQL` et `FAMILLE_SQL_JOIN` hardcodées, qui dupliquent la logique de `NafService::buildFamilleSQL()` utilisée dans `AnalyseSectorielleController`. Toute modification des familles NAF dans `config/naf.php` doit aussi être répercutée manuellement dans `SyntheseController`.
+
+---
+
+## Cache — `AnalyseSectorielleController`
+
+`page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
+```php
+$cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
+[$secteurs, $carte] = Cache::remember($cacheKey, 600, fn() => [...]);
+```
+- TTL : 600s (10 min) — plus court que les autres pages (3 600s) car les données changent avec l'année et les filtres
+- Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
+- Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — ils bénéficient du cache de `page()` si la page Inertia est appelée en premier
+
+⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
+
 ---
 
 ## Dettes connues à ne pas reproduire
@@ -101,3 +131,7 @@ Ne jamais hardcoder les familles NAF dans un controller — toujours passer par 
 - Accéder à `$company->opportunity_score` comme colonne — c'est une relation (`opportunityScore`)
 - Oublier `with(['opportunityScore', 'valuation'])` sur les requêtes Company (N+1)
 - Créer un nouveau controller ModuleCessions sans l'enregistrer dans `routes/module_cessions.php`
+
+---
+
+> Dernière mise à jour : 2026-04-08

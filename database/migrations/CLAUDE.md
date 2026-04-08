@@ -1,6 +1,6 @@
 # CLAUDE.md — `database/migrations/` : Migrations
 
-> 44 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
+> 48 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
 
 ## Chronologie des tables principales
 
@@ -11,6 +11,7 @@
 | Fév 2026 | `bodacc_scan_jobs`, `data_coverage_stats` |
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
+| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`) |
 
 ---
 
@@ -36,7 +37,9 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 
 **Soft-deletes** — ajoutés en deux temps :
 - `companies` : migration `2026_03_16_000001_add_soft_deletes_to_companies`
-- `difficulty_reasons` + `procedure_timelines` : migration `2026_04_01_000000_add_soft_deletes_to_...`
+- `difficulty_reasons` + `procedure_timelines` : migration `2026_04_01_000000_add_soft_deletes_to_difficulty_reasons_and_procedure_timeline`
+
+**`bodacc_sync_queue`** — table de staging créée en avr 2026 (ADR-003). Contrainte unique `(scan_history_id, siren)`. FK cascade vers `scan_histories`. Voir `app/Models/BodaccSyncQueue.php`.
 
 **UTF8MB4** — migration `2026_03_25_000000_fix_utf8mb4_text_columns` corrige les colonnes `TEXT` pour supporter les emojis/caractères spéciaux BODACC. Toutes les nouvelles colonnes `TEXT`/`VARCHAR` doivent utiliser le charset par défaut du projet (utf8mb4).
 

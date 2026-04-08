@@ -10,7 +10,7 @@
 | `Entreprises.tsx` | `/module-cessions/entreprises` | Table des cessions avec filtres (partial reload `only: ['entreprises']`) |
 | `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison annuelle N vs N-1 (lazy props pour le mode compare) |
 | `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Page la plus complexe — 7 panels, props Inertia, `only: [tous les panels]` |
-| `Synthese.tsx` | `/module-cessions/synthese` | Redirige vers Dashboard (301) — page fusionnée |
+| `Synthese.tsx` | `/module-cessions/synthese` | Synthèse Marché — page Inertia complète (stats KPIs, carte, top secteurs, valeur marché) avec sélecteur d'année |
 | `CsvImport.tsx` | `/module-cessions/import` | Import CSV DataInfogreffe (drag & drop, progress polling) |
 | `Guide.tsx` | `/module-cessions/guide` | Documentation module Cessions |
 
@@ -72,6 +72,18 @@ interface ComparaisonPageProps {
 - Changement de filtres → `only: ['stats']` (débounce 300ms)
 - Mode compare → `only: ['kpis', 'mensuel_compare', 'secteurs_compare']`
 
+### `Synthese.tsx`
+```typescript
+interface PageProps {
+    stats: SyntheseStats;   // KPIs cessions, procédures, intersection, valeur marché, top secteurs
+    carte: CarteData[];     // Volume par département (via CessionsRepository::getCarte)
+    year: number;           // Année sélectionnée (2024 | 2025)
+}
+```
+- Changement d'année → `only: ['stats', 'carte', 'year']`
+- `CarteSection` est props-driven — ne fait plus de fetch interne
+- Backend : `SyntheseController::index()` injecte `CessionsRepository` pour la carte
+
 ### `AnalyseSectorielle.tsx`
 ```typescript
 interface AnalyseSectoriellePage {
@@ -99,6 +111,7 @@ interface AnalyseSectoriellePage {
 | Comparaison (année) | Changement année | `['sous_types', 'stats']` |
 | Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
 | AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters']` |
+| Synthese | Changement d'année | `['stats', 'carte', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
 
@@ -114,8 +127,12 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ## Ce que Claude NE doit PAS faire ici
 
-- Utiliser `fetch()` dans ces pages — toutes les données viennent via props Inertia
+- Utiliser `fetch()` dans ces pages — toutes les données viennent via props Inertia (y compris `Synthese.tsx` depuis la migration P-1)
 - Ajouter des props Inertia à `CsvImport.tsx` (le polling de job garde son `fetch`)
 - Oublier `preserveState: true` sur les `router.visit` — sinon le composant est remounté
 - Oublier le sélecteur d'année `2024 | 2025` — toutes les requêtes doivent l'inclure
 - Créer une 8ème page sans l'ajouter dans `layouts/app-sidebar-layout.tsx` (menu `analyseItems`)
+
+---
+
+> Dernière mise à jour : 2026-04-08

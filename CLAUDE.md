@@ -173,8 +173,9 @@ app/
 │   ├── BodaccAnnouncement.php
 │   ├── FinancialData.php              # Données Pappers
 │   ├── CompanyOfficer.php             # Dirigeants
-│   ├── DifficultyReason.php           # Raisons difficulté (Legifrance)
-│   └── ProcedureTimeline.php          # Timeline événements procédure (source: BODACC local)
+│   ├── DifficultyReason.php           # Raisons difficulté (Legifrance) — SoftDeletes
+│   ├── ProcedureTimeline.php          # Timeline événements procédure (source: BODACC local) — SoftDeletes
+│   └── BodaccSyncQueue.php            # File de staging scan BODACC → sync SIRENE (ADR-003)
 
 resources/js/pages/
 ├── Dashboard.tsx                      # KPIs globaux + top opportunités
@@ -192,7 +193,7 @@ resources/js/pages/
     ├── Entreprises.tsx                # Table entreprises cessions
     ├── Comparaison.tsx                # Comparaison annuelle
     ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF (acheteurs, signaux pré-cession, âge)
-    ├── Synthese.tsx                   # Synthèse Marché détaillée (page dédiée)
+    ├── Synthese.tsx                   # Synthèse Marché — props Inertia : stats, carte, year (sélecteur d'année + router.visit)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
 
@@ -220,7 +221,7 @@ favorites()           → HasMany Favorite             // Favoris utilisateur
 enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 ```
 
-**Autres modèles :** `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`
+**Autres modèles :** `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`, `BodaccSyncQueue`
 
 ---
 
@@ -235,18 +236,18 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`app/Services/CLAUDE.md`](app/Services/CLAUDE.md) | 36 services — pipeline scoring/valorisation, NafService singleton, trait `EnrichesCompaniesBatch`, DI partielle |
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
 | [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
-| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 19 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
+| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 20 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
 | [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 20 commandes Artisan — 6 catégories, `set_time_limit(0)`, `--resume` Pappers, crons dans `routes/console.php` |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
-| [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 44 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4 |
+| [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 46+ migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
 | [`config/CLAUDE.md`](config/CLAUDE.md) | `naf.php` (ordre familles = priorité matching), `services.php`, alertes Fortify + SSR Inertia désactivés |
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ⚠️ pattern fetch client-side (pas de props Inertia), types locaux |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
-| [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | ⚠️ Wayfinder installé mais plugin Vite commenté — fichiers générés inutilisés, activation documentée |
+| [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
 
 ---
 
@@ -397,6 +398,13 @@ docker-compose logs -f                                   # Logs Docker
 - [x] **Âge à la cession** — endpoint `GET /api/module-cessions/analyse/age-distribution` (100% de couverture via `dateCreationUniteLegale` SIRENE). Histogramme par tranches de 5 ans avec recharts. Panel dans Analyse Sectorielle.
 - [x] **Couverture NAF dans Admin** — barres de progression `Code NAF renseigné (2025)` et `Code NAF renseigné (2024)` dans la page `/admin`.
 - [x] **VISION2.md** — document de vision alternative créé à la racine : positionnement "Bloomberg du M&A de PME", roadmap en 4 phases, critique de l'UX Tinder, recommandations stratégiques.
+
+### Réalisé depuis v1.6.1 (architecture + mémoire + Wayfinder)
+- [x] **ADR-003 : BodaccScanner staging table** — `bodacc_sync_queue` table + modèle `BodaccSyncQueue` + `scanAndQueue()` dans `BodaccScanner`. `ScanBodaccCommand` refactorisé en 2 phases : scan BODACC → staging (mémoire constante), puis sync SIRENE via `chunkById(50)`. Reprise sur erreur native via les entrées `failed`.
+- [x] **ADR-004 : Wayfinder supprimé** — `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder` désinstallés. `resources/js/actions/` et `resources/js/routes/` supprimés. `vite.config.ts` nettoyé. `resources/js/wayfinder/CLAUDE.md` conservé pour historique.
+- [x] **Cache `AnalyseSectorielleController`** — cache 10 min sur `page()` avec clé dynamique `md5(serialize($filters))` — invalide automatiquement si les filtres changent.
+- [x] **Indexes `bodacc_scan`** — migration `2026_04_07_000002` : index `(scan_year, code_naf)`, `enriched_at`, `capital_social`, `nom_dirigeant`.
+- [x] **SoftDeletes sur `DifficultyReason` + `ProcedureTimeline`** — migration `2026_04_01` (cascade depuis `Company`).
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
