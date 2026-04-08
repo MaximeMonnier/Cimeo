@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\BodaccScan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,8 @@ use Inertia\Response as InertiaResponse;
  */
 class ComparaisonController extends Controller
 {
+    use ApiResponds;
+
     /** Référence Altares par année */
     private const ALTARES_REF = [
         2025 => 31700,
@@ -90,7 +93,7 @@ class ComparaisonController extends Controller
      */
     public function stats(Request $request): JsonResponse
     {
-        return response()->json($this->computeStats($request, $this->resolveYear($request)));
+        return $this->apiSuccess($this->computeStats($request, $this->resolveYear($request)));
     }
 
     private function computeStats(Request $request, int $year): array
@@ -145,7 +148,7 @@ class ComparaisonController extends Controller
      */
     public function sousTypes(Request $request): JsonResponse
     {
-        return response()->json($this->computeSousTypes($this->resolveYear($request)));
+        return $this->apiSuccess($this->computeSousTypes($this->resolveYear($request)));
     }
 
     private function computeSousTypes(int $year): array
@@ -229,7 +232,7 @@ class ComparaisonController extends Controller
      */
     public function kpis(): JsonResponse
     {
-        return response()->json($this->computeKpis());
+        return $this->apiSuccess($this->computeKpis());
     }
 
     private function computeKpis(): array
@@ -280,7 +283,7 @@ class ComparaisonController extends Controller
      */
     public function mensuel(): JsonResponse
     {
-        return response()->json($this->computeMensuel());
+        return $this->apiSuccess($this->computeMensuel());
     }
 
     private function computeMensuel(): array
@@ -322,7 +325,7 @@ class ComparaisonController extends Controller
      */
     public function secteurs(): JsonResponse
     {
-        return response()->json($this->computeSecteurs());
+        return $this->apiSuccess($this->computeSecteurs());
     }
 
     private function computeSecteurs(): array

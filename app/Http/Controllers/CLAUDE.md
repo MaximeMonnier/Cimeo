@@ -53,7 +53,7 @@ return $this->apiError('Message erreur', 404);
 
 | Trait | Usage | Utilisé dans |
 |-------|-------|-------------|
-| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, ModuleCessions/* |
+| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, ModuleCessions/* |
 | `HandlesVisitorCookie` | Cookie visiteur `ma_visitor_id` (90j) pour les favoris (sans auth) | OpportunitiesController, MesDonneesController |
 | `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection CSV sur export | OpportunitiesController |
 
@@ -77,17 +77,18 @@ Cache::forget(CacheKeys::DASHBOARD_STATS);
 
 ## Module Cessions — Pattern SQL dynamique
 
-`AnalyseSectorielleController` génère les `CASE WHEN` SQL via `NafService::buildFamilleSQL()` :
+`AnalyseSectorielleController` et `SyntheseController` génèrent les `CASE WHEN` SQL via `NafService::buildFamilleSQL()` :
 ```php
-// Dans __construct() :
-$this->familleSql        = $nafService->buildFamilleSQL('code_naf',  withDot: false); // bodacc_scan
-$this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',  withDot: true);  // companies
+// Dans __construct() — pattern commun aux deux controllers :
+$this->familleSql     = $nafService->buildFamilleSQL('code_naf',             withDot: false); // bodacc_scan (non qualifié)
+$this->familleSqlJoin = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false); // bodacc_scan (qualifié, JOIN)
+$this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',          withDot: true);  // companies (AnalyseSectorielle uniquement)
 ```
 Ne jamais hardcoder les familles NAF dans un controller — toujours passer par `NafService`.
 
-## `SyntheseController` — props Inertia + CessionsRepository
+## `SyntheseController` — props Inertia + CessionsRepository + NafService
 
-`SyntheseController::index()` passe désormais 3 props Inertia (migration P-1, avr 2026) :
+`SyntheseController::index()` passe 3 props Inertia (migration P-1, avr 2026) :
 ```php
 return Inertia::render('ModuleCessions/Synthese', [
     'stats' => $this->computeStats($year),          // agrégations cessions/procédures/valeur
@@ -95,9 +96,7 @@ return Inertia::render('ModuleCessions/Synthese', [
     'year'  => $year,
 ]);
 ```
-Le controller injecte `CessionsRepository` en constructeur pour accéder à `getCarte()`.
-
-⚠️ **Dette** : `SyntheseController` contient deux constantes `FAMILLE_SQL` et `FAMILLE_SQL_JOIN` hardcodées, qui dupliquent la logique de `NafService::buildFamilleSQL()` utilisée dans `AnalyseSectorielleController`. Toute modification des familles NAF dans `config/naf.php` doit aussi être répercutée manuellement dans `SyntheseController`.
+Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. `NafService` génère `$familleSql` et `$familleSqlJoin` — les constantes hardcodées ont été supprimées (avr 2026).
 
 ---
 
@@ -118,11 +117,9 @@ $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
 
 ## Dettes connues à ne pas reproduire
 
-⚠️ **`CompanyEnrichmentController::show()`** : aucune vérification d'autorisation — n'importe quelle session peut lire les détails d'enrichissement d'une entreprise (audit sécurité, non corrigé).
+⚠️ **`CompanyEnrichmentController::show()`** : vérifie l'authentification (`abort_unless(auth()->check(), 403)`) mais pas l'**autorisation par ressource** — tout utilisateur connecté peut lire l'enrichissement de n'importe quelle entreprise. À corriger lors de la migration multi-users (ADR-002).
 
 ⚠️ **`CompanyController::index()`** : le paramètre `search` n'est pas `trim()`é avant le LIKE — peut produire des résultats incohérents avec des espaces parasites.
-
-⚠️ **Taille des filtres array non bornée** (`sectors[]`, `departments[]`) dans les filtres — risque DoS.
 
 ---
 
@@ -155,4 +152,4 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 
 ---
 
-> Dernière mise à jour : 2026-04-08 — P-4 terminé : `CompanyLookupController` injecte `AnnuaireEntreprisesService` via constructeur, `Http::` supprimé, appel HTTP délégué au connecteur Saloon.
+> Dernière mise à jour : 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` (FAMILLE_SQL hardcodées supprimées) ; `ApiResponds` désormais sur tous les controllers JSON (`CompanyEnrichmentController`, `InseeController`, `ComparaisonController`, `StatsController::monthly()`) ; dettes "filtres non bornés" et "N+1 Analytics" résolues.

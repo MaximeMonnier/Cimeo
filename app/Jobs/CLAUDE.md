@@ -35,8 +35,30 @@ php artisan queue:failed        # Lister les jobs en échec
 
 ---
 
+## Pattern `SyncCompanyJob` — Exception handling
+
+`SyncCompanyJob` wrape l'appel au service dans un try/catch qui logue l'erreur puis **re-throw** :
+
+```php
+public function handle(CompanySynchronizer $syncer): void
+{
+    try {
+        $syncer->sync($this->siren);
+    } catch (\Throwable $e) {
+        Log::error("SyncCompanyJob: erreur sync SIREN {$this->siren}", ['error' => $e->getMessage()]);
+        throw $e;  // re-throw → mécanisme de retry/failed_jobs Laravel préservé
+    }
+}
+```
+
+Le `throw $e` est intentionnel : il permet à Laravel de gérer les retries selon `$tries` et de placer le job dans `failed_jobs` si tous les essais échouent. Ne pas avaler l'exception silencieusement.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Injecter `Request` dans un Job (pas de contexte HTTP dans la queue)
-- Appeler des Services qui font des appels API sans gérer les exceptions (un job raté = retry ou `failed_jobs`)
+- Appeler des Services qui font des appels API **sans** gérer les exceptions — toujours wraper dans try/catch + `Log::error` + re-throw
 - Mettre de la logique de présentation (Inertia, response()) dans un Job
+
+> Dernière mise à jour : 2026-04-08 — Ajout pattern exception handling sur `SyncCompanyJob` (try/catch + Log::error + re-throw).

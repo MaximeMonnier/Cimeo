@@ -125,7 +125,7 @@ class StatsController extends Controller
             return $out;
         });
 
-        return response()->json($result);
+        return $this->apiSuccess($result);
     }
 
     /**
