@@ -65,6 +65,17 @@ class CompanyRepository
     // ─── Opportunités ─────────────────────────────────────────────────────────
 
     /**
+     * Vérifie si un filtre numérique est présent et non vide.
+     * Contrairement à empty(), renvoie true pour la valeur 0.
+     */
+    private function hasValidNumericFilter(array $filters, string $key): bool
+    {
+        return array_key_exists($key, $filters)
+            && $filters[$key] !== null
+            && $filters[$key] !== '';
+    }
+
+    /**
      * Query de base avec les 13 filtres appliqués.
      * Prend un tableau de filtres validés (pas de Request HTTP).
      */
@@ -75,11 +86,11 @@ class CompanyRepository
             ->with(['opportunityScore', 'valuation'])
             ->withCount('financialData');
 
-        if (array_key_exists('score_min', $filters) && $filters['score_min'] !== null && $filters['score_min'] !== '') {
+        if ($this->hasValidNumericFilter($filters, 'score_min')) {
             $query->whereHas('opportunityScore', fn($q) => $q->where('score', '>=', $filters['score_min']));
         }
 
-        if (array_key_exists('score_max', $filters) && $filters['score_max'] !== null && $filters['score_max'] !== '') {
+        if ($this->hasValidNumericFilter($filters, 'score_max')) {
             $query->whereHas('opportunityScore', fn($q) => $q->where('score', '<=', $filters['score_max']));
         }
 
@@ -106,11 +117,11 @@ class CompanyRepository
             });
         }
 
-        if (array_key_exists('effectifs_min', $filters) && $filters['effectifs_min'] !== null && $filters['effectifs_min'] !== '') {
+        if ($this->hasValidNumericFilter($filters, 'effectifs_min')) {
             $query->where('effectifs', '>=', $filters['effectifs_min']);
         }
 
-        if (array_key_exists('effectifs_max', $filters) && $filters['effectifs_max'] !== null && $filters['effectifs_max'] !== '') {
+        if ($this->hasValidNumericFilter($filters, 'effectifs_max')) {
             $query->where('effectifs', '<=', $filters['effectifs_max']);
         }
 
@@ -118,11 +129,11 @@ class CompanyRepository
             $query->whereIn('health_status', (array) $filters['health_status']);
         }
 
-        if (array_key_exists('valuation_min', $filters) && $filters['valuation_min'] !== null && $filters['valuation_min'] !== '') {
+        if ($this->hasValidNumericFilter($filters, 'valuation_min')) {
             $query->whereHas('valuation', fn($q) => $q->where('valuation_median', '>=', $filters['valuation_min']));
         }
 
-        if (array_key_exists('valuation_max', $filters) && $filters['valuation_max'] !== null && $filters['valuation_max'] !== '') {
+        if ($this->hasValidNumericFilter($filters, 'valuation_max')) {
             $query->whereHas('valuation', fn($q) => $q->where('valuation_median', '<=', $filters['valuation_max']));
         }
 
@@ -185,10 +196,10 @@ class CompanyRepository
         $companies = $query->paginate($perPage);
 
         if (!empty($filters['_visitor_id'])) {
-            $pageIds = $companies->getCollection()->pluck('id');
+            $currentPageCompanyIds = $companies->getCollection()->pluck('id');
 
             $favorites = Favorite::where('session_id', $filters['_visitor_id'])
-                ->whereIn('company_id', $pageIds)
+                ->whereIn('company_id', $currentPageCompanyIds)
                 ->get()
                 ->keyBy('company_id');
 
