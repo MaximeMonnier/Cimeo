@@ -149,23 +149,62 @@ class InpiEnrichmentService
     // =========================================================================
 
     /**
+     * Résout le nœud "content" quelle que soit la version de l'API INPI.
+     *
+     * Historique des structures connues :
+     *   v3 : { content: { personneMorale: … } }
+     *   v4 : { formality: { content: { personneMorale: … } }, nombreRepresentantsActifs: … }
+     *
+     * Si aucun chemin ne correspond, on loggue la structure racine pour détecter
+     * rapidement un prochain changement d'API sans attendre des 0 silencieux.
+     */
+    private function extractContent(array $raw): ?array
+    {
+        // v4 — chemin actuel
+        $content = data_get($raw, 'formality.content');
+        if (is_array($content) && !empty($content)) {
+            return $content;
+        }
+
+        // v3 — chemin historique
+        $content = data_get($raw, 'content');
+        if (is_array($content) && !empty($content)) {
+            Log::warning('INPI: structure v3 détectée (content à la racine) — vérifier si l\'API a changé', [
+                'root_keys' => array_keys($raw),
+            ]);
+            return $content;
+        }
+
+        Log::error('INPI: structure de réponse inconnue — aucun chemin vers content trouvé', [
+            'root_keys' => array_keys($raw),
+        ]);
+
+        return null;
+    }
+
+    /**
      * Transforme le payload brut INPI en tableau normalisé.
      * Utilise data_get() pour tous les accès imbriqués (évite les exceptions sur null).
      */
     public function parseCompanyData(array $raw): array
     {
+        $content = $this->extractContent($raw);
+
         $parsed = [
-            'capital_social'       => data_get($raw, 'content.personneMorale.identite.description.montantCapital'),
-            'devise_capital'       => data_get($raw, 'content.personneMorale.identite.description.deviseCapital', 'EUR'),
-            'forme_juridique_inpi' => data_get($raw, 'content.natureCreation.formeJuridique'),
-            'nb_etablissements'    => null, // Supprimé dans l'API v4
-            'nb_representants'     => null, // Supprimé dans l'API v4
+            'capital_social'       => data_get($content, 'personneMorale.identite.description.montantCapital'),
+            'devise_capital'       => data_get($content, 'personneMorale.identite.description.deviseCapital', 'EUR'),
+            'forme_juridique_inpi' => data_get($content, 'natureCreation.formeJuridique'),
+            // nb_* : v4 = racine, v3 = à l'intérieur de content selon la version
+            'nb_etablissements'    => data_get($raw, 'nombreEtablissementsOuverts')
+                                   ?? data_get($content, 'nombreEtablissementsOuverts'),
+            'nb_representants'     => data_get($raw, 'nombreRepresentantsActifs')
+                                   ?? data_get($content, 'nombreRepresentantsActifs'),
             'nom_dirigeant'        => null,
             'fonction_dirigeant'   => null,
         ];
 
         // Dirigeant : chercher dans personneMorale d'abord, puis personnePhysique
-        $pouvoirs = data_get($raw, 'content.personneMorale.composition.pouvoirs', []);
+        $pouvoirs = data_get($content, 'personneMorale.composition.pouvoirs', []);
 
         if (!empty($pouvoirs) && is_array($pouvoirs)) {
             foreach ($pouvoirs as $pouvoir) {
@@ -191,7 +230,7 @@ class InpiEnrichmentService
 
         // Fallback personnePhysique (entrepreneur individuel)
         if ($parsed['nom_dirigeant'] === null) {
-            $entrepreneur = data_get($raw, 'content.personnePhysique.identite.entrepreneur.descriptionPersonne');
+            $entrepreneur = data_get($content, 'personnePhysique.identite.entrepreneur.descriptionPersonne');
             if ($entrepreneur) {
                 $nom     = data_get($entrepreneur, 'nom');
                 $prenoms = data_get($entrepreneur, 'prenoms', []);
@@ -290,7 +329,7 @@ class InpiEnrichmentService
             DB::table('bodacc_scan')
                 ->where('siren', $siren)
                 ->update(array_merge($parsed, [
-                    'inpi_raw'         => json_encode(data_get($raw, 'content')),
+                    'inpi_raw'         => json_encode($this->extractContent($raw)),
                     'inpi_enriched_at' => now(),
                 ]));
 
@@ -372,7 +411,7 @@ class InpiEnrichmentService
             $company->nb_etablissements   = $parsed['nb_etablissements'];
             $company->nb_representants    = $parsed['nb_representants'];
             $company->inpi_has_bilans_pdf = $hasBilans;
-            $company->inpi_raw            = data_get($raw, 'content');
+            $company->inpi_raw            = $this->extractContent($raw);
             $company->inpi_enriched_at    = now();
             $company->save();
 
