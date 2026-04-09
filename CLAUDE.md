@@ -281,7 +281,7 @@ docker-compose exec app php artisan cessions:classify        # Classifie les ces
 # Scoring & Valorisation
 docker-compose exec app php artisan scoring:calculate
 docker-compose exec app php artisan scoring:calculate --limit=100 --force
-docker-compose exec app php artisan valuation:calculate
+docker-compose exec app php artisan valuation:calculate --no-interaction
 docker-compose exec app php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 
 # Debug
@@ -371,7 +371,7 @@ docker-compose logs -f                                   # Logs Docker
 | Légifrance (enrich:legifrance) | Raisons de difficulté — analyse `bodacc_announcements.content` en base, aucun appel API | Gratuit | ✅ Production |
 | API DILA/PISTE (DilaConnector) | getArticle, searchCode, searchJurisprudence… — OAuth2 PISTE | Gratuit | ✅ Disponible (non utilisé en enrichissement) |
 | ~~BOAMP~~ | ~~Timeline événements procédure~~ | — | ❌ Non intégré — `ProcedureTimelineService` utilise les annonces BODACC locales (pas l'API BOAMP) |
-| INPI | Brevets, marques | Gratuit | ✅ Production |
+| INPI | Capital social, dirigeant, forme juridique, bilans PDF — `companies:enrich-inpi` (table companies) + `bodacc:enrich-inpi` (table bodacc_scan) | Gratuit | ✅ Production |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
 
 **Rate limits à respecter :**

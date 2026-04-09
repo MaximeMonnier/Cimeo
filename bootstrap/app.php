@@ -88,7 +88,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // ENRICHISSEMENT INPI — 05:00
         // ========================
-        $schedule->command('companies:enrich-inpi --limit=4000')
+        $schedule->command('companies:enrich-inpi --limit=4000 --older-than=30')
             ->dailyAt('05:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(7200)
