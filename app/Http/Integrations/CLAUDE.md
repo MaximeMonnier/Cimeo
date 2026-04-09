@@ -60,6 +60,12 @@ class GetXxxRequest extends Request {
 ```
 Lance `InpiAuthException` (dans `app/Exceptions/`) si le login échoue.
 
+⚠️ **Structure de réponse instable** — l'API INPI a changé sa structure entre versions :
+- v3 : `{ content: { personneMorale: … } }`
+- v4 (actuelle) : `{ formality: { content: { … } }, nombreRepresentantsActifs: … }`
+
+Ne jamais accéder à `content` directement depuis le payload brut. Toujours passer par `InpiEnrichmentService::extractContent()` qui détecte la version et loggue en cas de structure inconnue.
+
 ### 3. OAuth2 client_credentials — DILA/Piste (Legifrance)
 ```php
 // POST oauth.piste.gouv.fr/api/oauth/token → access_token, mis en cache 55 min (TTL réel 1h)
@@ -120,3 +126,5 @@ Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination 
 - Utiliser `Http::` facade dans un connecteur (sauf pour le login OAuth2/JWT initial — pattern établi)
 - Stocker des credentials en dur — toujours via `config('services.xxx.key')`
 - Appeler un connecteur directement depuis un Controller — toujours passer par un Service
+
+> Dernière mise à jour : 2026-04-09 — Ajout avertissement structure instable API INPI (v3/v4) dans §2 JWT login. Référence à `extractContent()`.

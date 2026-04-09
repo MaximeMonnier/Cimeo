@@ -30,6 +30,7 @@ class EnrichCompaniesInpiCommand extends Command
                             {--offset=0     : Point de départ dans la liste des entreprises non enrichies}
                             {--limit=999999 : Nombre maximum d\'entreprises à traiter}
                             {--force        : Re-enrichit même si inpi_enriched_at est déjà renseigné}
+                            {--older-than=  : Re-enrichit les companies dont inpi_enriched_at est plus vieux que N jours}
                             {--dry-run      : Affiche les données sans écrire en base}
                             {--all          : Traite toutes les companies (pas seulement is_target=true)}';
 
@@ -40,11 +41,12 @@ class EnrichCompaniesInpiCommand extends Command
 
     public function handle(InpiEnrichmentService $service): int
     {
-        $offset  = max(0, (int) $this->option('offset'));
-        $limit   = max(1, (int) $this->option('limit'));
-        $force   = (bool) $this->option('force');
-        $dryRun  = (bool) $this->option('dry-run');
-        $all     = (bool) $this->option('all');
+        $offset   = max(0, (int) $this->option('offset'));
+        $limit    = max(1, (int) $this->option('limit'));
+        $force    = (bool) $this->option('force');
+        $olderThan = $this->option('older-than') !== null ? max(1, (int) $this->option('older-than')) : null;
+        $dryRun   = (bool) $this->option('dry-run');
+        $all      = (bool) $this->option('all');
 
         if ($dryRun) {
             $this->info('[DRY-RUN] Aucune écriture en base.');
@@ -60,7 +62,13 @@ class EnrichCompaniesInpiCommand extends Command
             $query->where('is_target', true);
         }
 
-        if (!$force) {
+        if ($olderThan !== null) {
+            // Re-enrichit les companies enrichies il y a plus de N jours (ou jamais enrichies)
+            $query->where(fn ($q) => $q
+                ->whereNull('inpi_enriched_at')
+                ->orWhere('inpi_enriched_at', '<', now()->subDays($olderThan))
+            );
+        } elseif (!$force) {
             $query->whereNull('inpi_enriched_at');
         }
 

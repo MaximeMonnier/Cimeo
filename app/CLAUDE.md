@@ -171,7 +171,7 @@ Services racine (`Services/`) et sous-dossier (`Services/Enrichment/`) :
 | `LegifranceService` | Services/ | Legifrance | Gratuit | Raisons difficulté (texte) |
 | `ProcedureTimelineService` | Services/ | BODACC local | Gratuit | Reconstitue la timeline procédure depuis les annonces BODACC en base — aucun appel API BOAMP |
 | `PappersService` | Services/ | Pappers | 0.10€/appel | Financiers + dirigeants |
-| `InpiEnrichmentService` | Services/ | INPI | Gratuit | Brevets, marques |
+| `InpiEnrichmentService` | Services/ | INPI | Gratuit | Capital social, forme juridique, dirigeant principal, bilans PDF — `enrichCompany()` (table companies) et `enrichSiren()` (table bodacc_scan) |
 | `InfogreffeService` | Services/ | Infogreffe | Gratuit | Données judiciaires complémentaires |
 | `BanGeocoderService` | Services/ | API BAN (adresse.data.gouv.fr) | Gratuit | Géocodage lat/lng des adresses |
 | `NafService` | Services/ | config/naf.php | — | Labels NAF, familles M&A, scores sectoriels |
@@ -351,7 +351,7 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 | `enrich:boamp` | `EnrichFromBoampCommand.php` | Timeline procédures (ProcedureTimelineService — BODACC local, pas API BOAMP) |
 | `enrich:bodacc-sirene` | `EnrichBodaccSireneCommand.php` | Enrichissement BODACC+SIRENE |
 | `enrich:bodacc-inpi` | `EnrichBodaccInpiCommand.php` | Enrichissement BODACC+INPI |
-| `enrich:inpi` | `EnrichCompaniesInpiCommand.php` | Enrichissement INPI (brevets, marques) |
+| `enrich:inpi` | `EnrichCompaniesInpiCommand.php` | Enrichissement INPI — capital, dirigeant, forme juridique, bilans PDF (is_target) |
 | `enrich:infogreffe` | `EnrichFromInfogreffeCommand.php` | Enrichissement Infogreffe |
 | `enrich:geocode` | `EnrichGeocodeCommand.php` | Géocodage adresses via API BAN |
 | `opportunities:enrich` | `EnrichTopOpportunities.php` | Enrichissement Pappers top opportunités |
@@ -432,3 +432,5 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | SELECT sans filtre `is_target` sur Opportunités | `->where('is_target', true)` |
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
+
+> Dernière mise à jour : 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.

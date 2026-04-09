@@ -129,6 +129,37 @@ Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats 
 - **Rate limits** : gérer dans le Service avec `usleep()`, pas dans les connecteurs
 - **`CompanyQualifier::qualifyFromBodacc()`** trie les annonces par date DESC avant de chercher le premier match — l'annonce la plus récente détermine `health_status`
 
+### 8. `extractContent()` — Détection de version API INPI
+
+L'API INPI a changé sa structure de réponse entre versions :
+
+| Version | Chemin vers content | `nb_etablissements` / `nb_representants` |
+|---------|--------------------|-----------------------------------------|
+| v3 | `$raw['content']` | dans `content` |
+| v4 (actuelle) | `$raw['formality']['content']` | à la racine de `$raw` |
+
+`InpiEnrichmentService::extractContent(array $raw): ?array` résout ce chemin dynamiquement :
+
+```php
+// Essaie v4 en premier, fallback v4, log si structure inconnue
+private function extractContent(array $raw): ?array
+{
+    $content = data_get($raw, 'formality.content'); // v4
+    if (is_array($content) && !empty($content)) return $content;
+
+    $content = data_get($raw, 'content');           // v3 fallback
+    if (is_array($content) && !empty($content)) {
+        Log::warning('INPI: structure v3 détectée — vérifier si l\'API a changé', [...]);
+        return $content;
+    }
+
+    Log::error('INPI: structure inconnue — root_keys loggués', [...]);
+    return null;
+}
+```
+
+**Règle :** Toujours passer par `extractContent()` dans `InpiEnrichmentService` — ne jamais hardcoder `formality.content` ou `content` directement. Si l'API change encore, un `Log::error` apparaîtra immédiatement dans `/admin` (Erreurs récentes) sans attendre des 0 silencieux.
+
 ---
 
 ## Ce que Claude NE doit PAS faire ici
@@ -139,6 +170,7 @@ Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats 
 - Instancier un connecteur Saloon directement dans un Service — l'injecter via le constructeur
 - Modifier les coefficients de scoring sans mettre à jour `CLAUDE.md` racine (section 4.2)
 - Appeler `->get()` sans `->select()` sur `bodaccAnnouncements()` ou toute relation HasMany volumineuse — utiliser `->select()` ou `->cursor()`
+- Hardcoder `formality.content` ou `content` dans `InpiEnrichmentService` — utiliser `extractContent()`
 
 ---
 
@@ -152,4 +184,4 @@ php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
 
-> Dernière mise à jour : 2026-04-08 — Ajout pattern 4 (mémoire relations volumineuses) : `->select()` sur `LegifranceService`, `->cursor()` sur `ProcedureTimelineService`. Ajout pattern 5 (timeout per-request Saloon) et pattern 6 (`relationLoaded()` avant requête supplémentaire). Renumérotation : NafService devient §7.
+> Dernière mise à jour : 2026-04-09 — Ajout pattern 8 : `extractContent()` dans `InpiEnrichmentService` pour absorber les changements de structure API INPI (v3 → v4). Anti-pattern ajouté dans "Ce que Claude NE doit PAS faire".
