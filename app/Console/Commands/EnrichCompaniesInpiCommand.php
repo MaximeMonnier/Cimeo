@@ -17,10 +17,13 @@ use Illuminate\Support\Facades\Log;
  *
  * Quota INPI : 10 000 appels/jour (2 appels/SIREN = ~4 000 SIREN/jour max)
  *
+ * La commande trie par inpi_enriched_at ASC (NULLs en premier) : elle traite
+ * toujours les jamais-enrichies d'abord, puis tourne sur les plus anciennes.
+ * Pour repartir de zéro : UPDATE companies SET inpi_enriched_at = NULL WHERE is_target = 1
+ *
  * Usage :
  *   php artisan companies:enrich-inpi
  *   php artisan companies:enrich-inpi --limit=4000
- *   php artisan companies:enrich-inpi --offset=4000 --limit=4000
  *   php artisan companies:enrich-inpi --force
  *   php artisan companies:enrich-inpi --dry-run
  */
@@ -30,7 +33,6 @@ class EnrichCompaniesInpiCommand extends Command
                             {--offset=0     : Point de départ dans la liste des entreprises non enrichies}
                             {--limit=999999 : Nombre maximum d\'entreprises à traiter}
                             {--force        : Re-enrichit même si inpi_enriched_at est déjà renseigné}
-                            {--older-than=  : Re-enrichit les companies dont inpi_enriched_at est plus vieux que N jours}
                             {--dry-run      : Affiche les données sans écrire en base}
                             {--all          : Traite toutes les companies (pas seulement is_target=true)}';
 
@@ -41,34 +43,29 @@ class EnrichCompaniesInpiCommand extends Command
 
     public function handle(InpiEnrichmentService $service): int
     {
-        $offset   = max(0, (int) $this->option('offset'));
-        $limit    = max(1, (int) $this->option('limit'));
-        $force    = (bool) $this->option('force');
-        $olderThan = $this->option('older-than') !== null ? max(1, (int) $this->option('older-than')) : null;
-        $dryRun   = (bool) $this->option('dry-run');
-        $all      = (bool) $this->option('all');
+        $offset = max(0, (int) $this->option('offset'));
+        $limit  = max(1, (int) $this->option('limit'));
+        $force  = (bool) $this->option('force');
+        $dryRun = (bool) $this->option('dry-run');
+        $all    = (bool) $this->option('all');
 
         if ($dryRun) {
             $this->info('[DRY-RUN] Aucune écriture en base.');
         }
 
-        // --- Requête de départ ---
+        // Tri par inpi_enriched_at ASC : NULLs en premier (MySQL), puis les plus anciens.
+        // Sans flag, traite les jamais-enrichies d'abord, puis tourne naturellement.
+        // Pour tout reprendre depuis zéro : remettre inpi_enriched_at = NULL en base.
         $query = Company::query()
             ->whereNotNull('siren')
             ->whereRaw('LENGTH(siren) = 9')
-            ->orderBy('id');
+            ->orderByRaw('inpi_enriched_at ASC');
 
         if (!$all) {
             $query->where('is_target', true);
         }
 
-        if ($olderThan !== null) {
-            // Re-enrichit les companies enrichies il y a plus de N jours (ou jamais enrichies)
-            $query->where(fn ($q) => $q
-                ->whereNull('inpi_enriched_at')
-                ->orWhere('inpi_enriched_at', '<', now()->subDays($olderThan))
-            );
-        } elseif (!$force) {
+        if (!$force) {
             $query->whereNull('inpi_enriched_at');
         }
 
@@ -101,15 +98,11 @@ class EnrichCompaniesInpiCommand extends Command
             'not_found' => 0,
         ];
 
-        // --older-than implique force=true : le filtre SQL a déjà sélectionné les bonnes
-        // companies, le service ne doit pas les re-skipper sur inpi_enriched_at
-        $forceEnrich = $force || $olderThan !== null;
-
         $query->skip($offset)->take($limit)->chunk(100, function ($companies) use (
-            $service, $forceEnrich, $dryRun, $bar, &$stats
+            $service, $force, $dryRun, $bar, &$stats
         ) {
             foreach ($companies as $company) {
-                $result = $service->enrichCompany($company, $forceEnrich, $dryRun);
+                $result = $service->enrichCompany($company, $force, $dryRun);
 
                 $stats['processed']++;
 

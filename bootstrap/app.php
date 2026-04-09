@@ -88,7 +88,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // ENRICHISSEMENT INPI — 05:00
         // ========================
-        $schedule->command('companies:enrich-inpi --limit=4000 --older-than=30')
+        $schedule->command('companies:enrich-inpi --limit=5000')
             ->dailyAt('05:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(7200)
@@ -159,7 +159,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ logs:purge COMPLETED at ' . now()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->respond(function (mixed $response, \Throwable $exception, Request $request) {
+        $exceptions->respond(function (mixed $response, \Throwable $_exception, Request $request) {
             if (!$response instanceof SymfonyResponse) {
                 return $response;
             }
