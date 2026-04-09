@@ -45,6 +45,8 @@ class InpiConnector extends Connector
         return [
             'timeout'         => 30,
             'connect_timeout' => 10,
+            // INPI bloque les connexions IPv6 — forcer IPv4
+            'force_ip_resolve' => 'v4',
         ];
     }
 
@@ -57,6 +59,7 @@ class InpiConnector extends Connector
     {
         return Cache::remember(self::TOKEN_CACHE_KEY, self::TOKEN_TTL_SECONDS, function () {
             $response = Http::timeout(15)
+                ->withOptions(['force_ip_resolve' => 'v4'])
                 ->post(self::BASE_URL . '/api/sso/login', [
                     'username' => config('services.inpi.username'),
                     'password' => config('services.inpi.password'),
