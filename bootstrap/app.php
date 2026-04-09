@@ -44,7 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // VALORISATION — 01:00
         // ========================
-        $schedule->command('valuation:calculate --only-targets')
+        $schedule->command('valuation:calculate --only-targets --no-interaction')
             ->dailyAt('01:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
