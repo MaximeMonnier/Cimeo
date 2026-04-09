@@ -101,11 +101,15 @@ class EnrichCompaniesInpiCommand extends Command
             'not_found' => 0,
         ];
 
+        // --older-than implique force=true : le filtre SQL a déjà sélectionné les bonnes
+        // companies, le service ne doit pas les re-skipper sur inpi_enriched_at
+        $forceEnrich = $force || $olderThan !== null;
+
         $query->skip($offset)->take($limit)->chunk(100, function ($companies) use (
-            $service, $force, $dryRun, $bar, &$stats
+            $service, $forceEnrich, $dryRun, $bar, &$stats
         ) {
             foreach ($companies as $company) {
-                $result = $service->enrichCompany($company, $force, $dryRun);
+                $result = $service->enrichCompany($company, $forceEnrich, $dryRun);
 
                 $stats['processed']++;
 
