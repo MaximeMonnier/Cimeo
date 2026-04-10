@@ -49,7 +49,7 @@ class EntreprisesController extends Controller
         $perPage        = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25)
             : 25;
-        $page           = max(1, (int) $request->get('page', 1));
+        $page           = max(1, min((int) $request->get('page', 1), 2000));
         $sortBy         = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
             ? $request->get('sort_by')
             : 'date_signal';
@@ -58,33 +58,62 @@ class EntreprisesController extends Controller
 
         [$bodaccQuery, $rcsQuery] = $this->repository->buildFilteredQuery($request);
 
-        $union = $bodaccQuery !== null
-            ? ($rcsQuery !== null ? $bodaccQuery->unionAll($rcsQuery) : $bodaccQuery)
-            : ($rcsQuery ?? DB::table('bodacc_scan')->whereRaw('0=1'));
-
-        $sql      = $union->toSql();
-        $bindings = $union->getBindings();
-
-        $wrapper = DB::table(DB::raw("({$sql}) as combined"))
-            ->addBinding($bindings, 'where');
-
-        // Filtre "Avec opportunité M&A uniquement" — filtre sur le résultat de l'union
+        // Filtre "Avec opportunité M&A" — appliqué à chaque source directement
+        // (évite le whereIn sur la derived table, qui ne peut pas utiliser les index)
         if ($hasOpportunity) {
-            $wrapper->whereIn('siren', function ($sub) {
-                $sub->select('companies.siren')
-                    ->from('companies')
-                    ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                    ->where('companies.is_target', true);
-            });
+            $oppSub = fn ($sub) => $sub->select('companies.siren')
+                ->from('companies')
+                ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->where('companies.is_target', true);
+            if ($bodaccQuery) {
+                $bodaccQuery->whereIn('siren', $oppSub);
+            }
+            if ($rcsQuery) {
+                $rcsQuery->whereIn('siren', $oppSub);
+            }
         }
 
-        $total = (clone $wrapper)->count();
+        // ── COUNT séparés — évite de matérialiser la derived table (279k lignes → ~4s) ──
+        $total = ($bodaccQuery ? (clone $bodaccQuery)->count() : 0)
+               + ($rcsQuery   ? (clone $rcsQuery)->count()    : 0);
 
-        $rows = (clone $wrapper)
-            ->orderBy($sortBy, $sortDir)
-            ->offset(($page - 1) * $perPage)
-            ->limit($perPage)
-            ->get();
+        // ── Fetch : ORDER BY + LIMIT sur chaque source, fusion PHP ──────────────
+        // Chaque source est triée directement — MySQL utilise les index de partition
+        // (ex: bodacc_scan_year_date_idx → backward scan, 1ms) plutôt de trier 280k lignes.
+        // PHP fusionne au plus 2 × (offset + perPage) lignes — négligeable.
+        $offset = ($page - 1) * $perPage;
+        $need   = $offset + $perPage;
+
+        // Mapping alias → colonnes réelles (les SELECT dans buildFilteredQuery utilisent des aliases).
+        // ⚠️ Pour raison_sociale : le SELECT définit COALESCE(...) AS raison_sociale.
+        //    On utilise l'alias directement (sans qualificateur de table) afin que l'ORDER BY et le
+        //    tri PHP final soient cohérents. Utiliser `bodacc_scan`.`raison_sociale` (colonne brute)
+        //    causerait des résultats manquants si la colonne est NULL mais que COALESCE produit une valeur.
+        $bodaccSortRaw = match ($sortBy) {
+            'date_signal'    => '`bodacc_scan`.`date_publication`',
+            'type_signal'    => '`bodacc_scan`.`type_annonce`',
+            'raison_sociale' => 'raison_sociale',
+            'capital_social' => '`bodacc_scan`.`capital_social`',
+            default          => '`bodacc_scan`.`date_publication`',
+        };
+        $rcsSortCol = match ($sortBy) {
+            'date_signal'    => 'date_changement',
+            'type_signal'    => 'type_changement',
+            'raison_sociale' => 'raison_sociale',
+            default          => 'date_changement',
+        };
+
+        $bodaccRows = $bodaccQuery
+            ? (clone $bodaccQuery)->orderByRaw("{$bodaccSortRaw} {$sortDir}")->limit($need)->get()
+            : collect();
+        $rcsRows = $rcsQuery
+            ? (clone $rcsQuery)->orderBy($rcsSortCol, $sortDir)->limit($need)->get()
+            : collect();
+
+        $rows = $bodaccRows->concat($rcsRows)
+            ->sortBy($sortBy, SORT_REGULAR, $sortDir === 'desc')
+            ->slice($offset, $perPage)
+            ->values();
 
         // Enrichissement M&A : une seule requête pour tous les SIRENs de la page
         $rows = $this->repository->attachOpportunityData($rows);
