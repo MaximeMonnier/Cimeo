@@ -210,27 +210,27 @@ class StatsController extends Controller
 
             $valorisees = DB::table('company_valuations')->count();
 
-            // --- 3a. BodaccScan 2025 : données cessions année courante (WHERE scan_year → index utilisé) ---
-            $b = DB::selectOne("
-                SELECT
-                    SUM(type_annonce = 'cession_fonds')                                  AS cessions_total,
-                    SUM(type_annonce = 'cession_fonds' AND cession_type = 'judiciaire')  AS cessions_judiciaires,
-                    SUM(type_annonce = 'cession_fonds' AND cession_type = 'amiable')     AS cessions_amiables,
-                    SUM(type_annonce = 'modification')                                   AS modifications,
-                    SUM(type_annonce = 'radiation')                                      AS radiations,
-                    MAX(date_publication)                                                 AS derniere_maj
-                FROM bodacc_scan
-                WHERE scan_year = 2025
+            // --- 3a. BodaccScan 2025 : UNION ALL par (scan_year + type_annonce) — force bodacc_scan_year_type_idx ---
+            // ⚠️ SUM(type_annonce = ...) avec WHERE scan_year = 2025 → full scan 279k lignes (~2.3s).
+            //    UNION ALL avec WHERE scan_year = 2025 AND type_annonce = '...' → index ref (~10ms/type).
+            $bRows = DB::select("
+                SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds'
+                UNION ALL SELECT 'judiciaire',   COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds' AND cession_type = 'judiciaire'
+                UNION ALL SELECT 'amiable',      COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds' AND cession_type = 'amiable'
+                UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'modification'
+                UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'radiation'
             ");
+            $bCounts     = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
+            $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = 2025")->m;
 
-            // --- 3b. Signaux récents toutes années (requête séparée — filtre created_at, pas scan_year) ---
+            // --- 3b. Signaux récents — filtre created_at (index bodacc_scan_created_at_idx requis) ---
             $bRecent = DB::selectOne("
                 SELECT COUNT(*) AS nouvelles_cessions_7j
                 FROM bodacc_scan
                 WHERE type_annonce = 'cession_fonds' AND created_at >= ?
             ", [$sevenDaysAgo]);
 
-            $cessionsTotal = (int) ($b->cessions_total ?? 0);
+            $cessionsTotal = $bCounts['cession_fonds'] ?? 0;
 
             // --- 4. Intersection : pluck(SIRENs)+whereIn → INNER JOIN (zéro mémoire PHP) ---
             $intersectionCount = DB::table('bodacc_scan as bs')
@@ -264,10 +264,10 @@ class StatsController extends Controller
                 'module_cessions' => [
                     'year'                 => 2025,
                     'cessions_total'       => $cessionsTotal,
-                    'cessions_judiciaires' => (int) ($b->cessions_judiciaires ?? 0),
-                    'cessions_amiables'    => (int) ($b->cessions_amiables    ?? 0),
-                    'modifications'        => (int) ($b->modifications        ?? 0),
-                    'radiations'           => (int) ($b->radiations           ?? 0),
+                    'cessions_judiciaires' => $bCounts['judiciaire']   ?? 0,
+                    'cessions_amiables'    => $bCounts['amiable']      ?? 0,
+                    'modifications'        => $bCounts['modification'] ?? 0,
+                    'radiations'           => $bCounts['radiation']    ?? 0,
                 ],
                 'intersection' => [
                     'count'        => $intersectionCount,
@@ -276,10 +276,10 @@ class StatsController extends Controller
                         : 0,
                 ],
                 'signaux_recents' => [
-                    'nouvelles_opportunites_7j' => (int) ($c->nouvelles_opp_7j              ?? 0),
-                    'nouvelles_cessions_7j'     => (int) ($bRecent->nouvelles_cessions_7j   ?? 0),
-                    'derniere_maj_bodacc'        => $b->derniere_maj
-                        ? date('Y-m-d', strtotime((string) $b->derniere_maj))
+                    'nouvelles_opportunites_7j' => (int) ($c->nouvelles_opp_7j            ?? 0),
+                    'nouvelles_cessions_7j'     => (int) ($bRecent->nouvelles_cessions_7j ?? 0),
+                    'derniere_maj_bodacc'        => $derniereMAJ
+                        ? date('Y-m-d', strtotime((string) $derniereMAJ))
                         : null,
                 ],
                 'scan_status' => $scanStatus,

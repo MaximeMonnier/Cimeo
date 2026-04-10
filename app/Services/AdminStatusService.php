@@ -87,24 +87,44 @@ class AdminStatusService
     }
 
     /**
-     * Une seule agrégation remplace 6 COUNT séparés sur bodacc_scan
-     * (anciennement dans buildCoverage, non cachés avant le premier appel).
+     * UNION ALL sur des sous-requêtes index-friendly remplace le COUNT(DISTINCT IF(...)) sans WHERE
+     * qui forçait un full scan de 556k lignes (~5.7s → ~0.9s).
+     *
+     * Règle : COUNT(DISTINCT col) sans WHERE = full scan. Remplacer par :
+     *   - WHERE scan_year = ?     → bodacc_scan_year_type_idx  (~140 ms / année)
+     *   - WHERE enriched_at IS NULL → bodacc_scan_enriched_at_idx (~3 ms, petit subset)
+     *     puis enriched_sirene = total_sirens - not_enriched_sirens
+     *   - WHERE inpi/capital/dirigeant IS NOT NULL → index respectifs (~120–310 ms chacun)
      */
     private function fetchBodaccScanAggregates(): \stdClass
     {
-        return DB::selectOne("
-            SELECT
-                COUNT(DISTINCT siren)                                                    AS total_sirens,
-                SUM(scan_year = 2025)                                                    AS total_2025,
-                SUM(scan_year = 2025 AND code_naf IS NOT NULL AND code_naf != '')        AS naf_2025,
-                SUM(scan_year = 2024)                                                    AS total_2024,
-                SUM(scan_year = 2024 AND code_naf IS NOT NULL AND code_naf != '')        AS naf_2024,
-                COUNT(DISTINCT IF(enriched_at      IS NOT NULL, siren, NULL))            AS enriched_sirene,
-                COUNT(DISTINCT IF(inpi_enriched_at IS NOT NULL, siren, NULL))            AS enriched_inpi,
-                COUNT(DISTINCT IF(capital_social   IS NOT NULL, siren, NULL))            AS with_capital,
-                COUNT(DISTINCT IF(nom_dirigeant    IS NOT NULL, siren, NULL))            AS with_dirigeant
-            FROM bodacc_scan
+        $rows = DB::select("
+            SELECT 'total_sirens'       AS k, COUNT(DISTINCT siren) AS v FROM bodacc_scan
+            UNION ALL SELECT 'total_2025',     COUNT(*)              FROM bodacc_scan WHERE scan_year = 2025
+            UNION ALL SELECT 'naf_2025',       COUNT(*)              FROM bodacc_scan WHERE scan_year = 2025 AND code_naf IS NOT NULL AND code_naf != ''
+            UNION ALL SELECT 'total_2024',     COUNT(*)              FROM bodacc_scan WHERE scan_year = 2024
+            UNION ALL SELECT 'naf_2024',       COUNT(*)              FROM bodacc_scan WHERE scan_year = 2024 AND code_naf IS NOT NULL AND code_naf != ''
+            UNION ALL SELECT 'not_enriched',   COUNT(DISTINCT siren) FROM bodacc_scan WHERE enriched_at IS NULL
+            UNION ALL SELECT 'enriched_inpi',  COUNT(DISTINCT siren) FROM bodacc_scan WHERE inpi_enriched_at IS NOT NULL
+            UNION ALL SELECT 'with_capital',   COUNT(DISTINCT siren) FROM bodacc_scan WHERE capital_social IS NOT NULL
+            UNION ALL SELECT 'with_dirigeant', COUNT(DISTINCT siren) FROM bodacc_scan WHERE nom_dirigeant IS NOT NULL
         ");
+
+        $m = collect($rows)->pluck('v', 'k')->map(fn ($v) => (int) $v)->all();
+
+        $result             = new \stdClass();
+        $result->total_sirens   = $m['total_sirens']   ?? 0;
+        $result->total_2025     = $m['total_2025']     ?? 0;
+        $result->naf_2025       = $m['naf_2025']       ?? 0;
+        $result->total_2024     = $m['total_2024']     ?? 0;
+        $result->naf_2024       = $m['naf_2024']       ?? 0;
+        // enriched_sirene = total - not_enriched (IS NULL est petit → index rapide)
+        $result->enriched_sirene = $result->total_sirens - ($m['not_enriched'] ?? 0);
+        $result->enriched_inpi  = $m['enriched_inpi']  ?? 0;
+        $result->with_capital   = $m['with_capital']   ?? 0;
+        $result->with_dirigeant = $m['with_dirigeant'] ?? 0;
+
+        return $result;
     }
 
     /**
