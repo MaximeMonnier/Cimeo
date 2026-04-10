@@ -64,6 +64,14 @@ public function handle(MonService $service): int
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
+**`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
+```php
+if (!$this->option('no-interaction') && !$this->confirm('Continuer ?', true)) {
+    // annulation
+}
+```
+⚠️ **Ne jamais utiliser `$this->confirm()` dans une commande appelée par un cron** sans cette garde. En mode non-interactif, `confirm()` ignore le défaut et retourne toujours `false`.
+
 ---
 
 ## Enregistrement des crons (`routes/console.php`)
@@ -81,3 +89,5 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Oublier `set_time_limit(0)` sur les commandes qui traitent plus de 500 éléments
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
+
+> Dernière mise à jour : 2026-04-10 — Ajout piège confirm() en mode non-interactif (valuation:calculate).
