@@ -49,7 +49,7 @@ class EntreprisesController extends Controller
         $perPage        = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25)
             : 25;
-        $page           = max(1, (int) $request->get('page', 1));
+        $page           = max(1, min((int) $request->get('page', 1), 2000));
         $sortBy         = in_array($request->get('sort_by'), ['date_signal', 'raison_sociale', 'type_signal', 'capital_social'])
             ? $request->get('sort_by')
             : 'date_signal';
@@ -85,14 +85,14 @@ class EntreprisesController extends Controller
         $need   = $offset + $perPage;
 
         // Mapping alias → colonnes réelles (les SELECT dans buildFilteredQuery utilisent des aliases).
-        // ⚠️ Pour raison_sociale : le SELECT définit COALESCE(...) AS raison_sociale, ce qui crée
-        //    un alias qui masque la colonne réelle dans ORDER BY. MySQL trie l'expression COALESCE
-        //    et ne peut pas utiliser l'index. Qualifier avec `bodacc_scan`.`raison_sociale` force
-        //    l'index composite (scan_year, raison_sociale) → ~50ms au lieu de ~7s.
+        // ⚠️ Pour raison_sociale : le SELECT définit COALESCE(...) AS raison_sociale.
+        //    On utilise l'alias directement (sans qualificateur de table) afin que l'ORDER BY et le
+        //    tri PHP final soient cohérents. Utiliser `bodacc_scan`.`raison_sociale` (colonne brute)
+        //    causerait des résultats manquants si la colonne est NULL mais que COALESCE produit une valeur.
         $bodaccSortRaw = match ($sortBy) {
             'date_signal'    => '`bodacc_scan`.`date_publication`',
             'type_signal'    => '`bodacc_scan`.`type_annonce`',
-            'raison_sociale' => '`bodacc_scan`.`raison_sociale`',
+            'raison_sociale' => 'raison_sociale',
             'capital_social' => '`bodacc_scan`.`capital_social`',
             default          => '`bodacc_scan`.`date_publication`',
         };

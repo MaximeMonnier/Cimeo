@@ -55,8 +55,9 @@ class AnalyseSectorielleController extends Controller
             'naf_codes'  => ['data' => $nafCodes],
             'age'        => ['data' => $age],
             'filters'    => $filters,
-            // Panels lents (~3-5s) — lazy : ne bloquent pas le rendu initial
-            // Chargés automatiquement par Inertia après le premier rendu (requête séparée).
+            // Panels lents (~3-5s) — lazy : ne bloquent pas le rendu initial.
+            // Ils ne sont résolus que lors d'un partial reload explicitement déclenché par le client
+            // via router.visit/reload({ only: ['acquereurs', 'signaux'] }) — jamais automatiquement.
             // Cache de 1800s côté repository — rapides sur les appels suivants.
             'acquereurs' => Inertia::lazy(fn () => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))]),
             'signaux'    => Inertia::lazy(fn () => $this->repository->getSignaux($filters)),
