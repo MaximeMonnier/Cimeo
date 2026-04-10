@@ -34,25 +34,33 @@ class AnalyseSectorielleController extends Controller
      */
     public function page(CessionAnalyseRequest $request): Response
     {
-        $filters = $this->extractFilters($request);
+        $filters  = $this->extractFilters($request);
         $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
 
-        [$secteurs, $carte] = Cache::remember($cacheKey, 600, function () use ($filters) {
+        // Panels rapides (<300ms chacun) — chargés immédiatement
+        [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, function () use ($filters) {
             return [
                 $this->repository->getSecteurs($filters),
                 $this->repository->getCarte($filters),
+                $this->repository->getMensuel($filters, []),
+                $this->repository->getNafCodes(array_merge($filters, ['top' => 30])),
+                $this->repository->getAgeDistribution($filters),
             ];
         });
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [
             'secteurs'   => ['data' => $secteurs],
-            'mensuel'    => ['data' => $this->repository->getMensuel($filters, [])],
+            'mensuel'    => ['data' => $mensuel],
             'carte'      => ['data' => $carte],
-            'naf_codes'  => ['data' => $this->repository->getNafCodes(array_merge($filters, ['top' => 30]))],
-            'acquereurs' => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))],
-            'signaux'    => $this->repository->getSignaux($filters),
-            'age'        => ['data' => $this->repository->getAgeDistribution($filters)],
+            'naf_codes'  => ['data' => $nafCodes],
+            'age'        => ['data' => $age],
             'filters'    => $filters,
+            // Panels lents (~3-5s) — lazy : ne bloquent pas le rendu initial.
+            // Ils ne sont résolus que lors d'un partial reload explicitement déclenché par le client
+            // via router.visit/reload({ only: ['acquereurs', 'signaux'] }) — jamais automatiquement.
+            // Cache de 1800s côté repository — rapides sur les appels suivants.
+            'acquereurs' => Inertia::lazy(fn () => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))]),
+            'signaux'    => Inertia::lazy(fn () => $this->repository->getSignaux($filters)),
         ]);
     }
 

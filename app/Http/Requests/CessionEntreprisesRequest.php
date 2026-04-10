@@ -18,7 +18,7 @@ class CessionEntreprisesRequest extends FormRequest
     {
         return [
             'search'        => ['sometimes', 'nullable', 'string', 'max:255'],
-            'page'          => ['sometimes', 'integer', 'min:1'],
+            'page'          => ['sometimes', 'integer', 'min:1', 'max:2000'],
             'per_page'      => ['sometimes', 'integer', 'in:25,50,100'],
             'sort_by'       => ['sometimes', 'nullable', 'string', 'in:date_signal,raison_sociale,type_signal,capital_social'],
             'sort_dir'      => ['sometimes', 'in:asc,desc'],

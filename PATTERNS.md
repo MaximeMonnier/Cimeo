@@ -447,4 +447,142 @@ const fetchStats = useCallback(async (year: number) => {
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.
 
-> Dernière mise à jour : 2026-04-08 — Codebase review. Violations ApiResponds corrigées (5 controllers). Patterns documentés confirmés cohérents sur l'ensemble du projet.
+---
+
+## 6. Optimisation des Requêtes SQL — Agrégation en une passe
+
+### Règle
+
+Tout Service ou Repository qui doit calculer **plusieurs comptages sur la même table** (ou plusieurs tables en une seule réponse) doit le faire en **une seule requête SQL** par domaine, pas en N requêtes séquentielles.
+
+L'agrégation conditionnelle (`SUM(condition)`) et les `LEFT JOIN` avec sous-requêtes `DISTINCT` sont les deux outils principaux. Les comptages sur tables différentes se consolident avec `UNION ALL`.
+
+Les résultats de ces requêtes lourdes doivent **toujours** être mis en cache (`Cache::remember`).
+
+**Pourquoi c'est critique :** chaque requête SQL séquentielle ajoute une latence réseau + temps d'exécution. 30 requêtes séquentielles à 500 ms chacune = 15 s de chargement. Une seule requête bien construite sur le même périmètre = 1-2 s.
+
+### Fichier de référence
+
+- [`app/Services/AdminStatusService.php`](app/Services/AdminStatusService.php) — `fetchCompaniesAggregates()`, `fetchBodaccScanAggregates()`, `fetchTableCounts()`
+
+### Technique 1 — Agrégation conditionnelle (même table, conditions multiples)
+
+Remplace N `SELECT COUNT(*) FROM t WHERE condition_x` par une seule passe.
+
+```php
+// ❌ Anti-pattern — 5 requêtes séquentielles sur la même table
+$total    = DB::table('companies')->whereNull('deleted_at')->count();
+$targets  = DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->count();
+$withAddr = DB::table('companies')->whereNull('deleted_at')->whereNotNull('address')->count();
+$withInpi = DB::table('companies')->whereNull('deleted_at')->whereNotNull('inpi_enriched_at')->count();
+// ...
+
+// ✅ Pattern — une seule passe, MySQL lit la table une fois
+$row = DB::selectOne("
+    SELECT
+        SUM(deleted_at IS NULL)                                          AS active,
+        SUM(deleted_at IS NULL AND is_target = 1)                        AS targets,
+        SUM(deleted_at IS NULL AND address IS NOT NULL AND address != '') AS with_address,
+        SUM(deleted_at IS NULL AND inpi_enriched_at IS NOT NULL)         AS with_inpi
+    FROM companies
+");
+$total   = (int) $row->active;
+$targets = (int) $row->targets;
+```
+
+> En MySQL, `SUM(boolean_expression)` est équivalent à `SUM(CASE WHEN ... THEN 1 ELSE 0 END)` — plus concis.
+
+### Technique 2 — LEFT JOIN avec DISTINCT pour les tests d'existence (relations)
+
+Remplace les `whereExists` corrélés (un sous-SELECT par ligne) par un JOIN fait une seule fois.
+
+```php
+// ❌ Anti-pattern — whereExists corrélé = sous-SELECT par ligne de companies
+$withLegi = DB::table('companies')
+    ->whereNull('deleted_at')->where('is_target', true)
+    ->whereExists(fn ($q) => $q->from('difficulty_reasons')
+        ->whereColumn('difficulty_reasons.company_id', 'companies.id')
+        ->whereNull('difficulty_reasons.deleted_at'))
+    ->count();
+
+// ✅ Pattern — JOIN fait une fois, SUM conditionnel sur le résultat
+$row = DB::selectOne("
+    SELECT
+        SUM(c.deleted_at IS NULL AND c.is_target = 1 AND dr.company_id IS NOT NULL) AS with_legifrance,
+        SUM(c.deleted_at IS NULL AND c.is_target = 1 AND pt.company_id IS NOT NULL) AS with_timeline,
+        SUM(c.deleted_at IS NULL AND c.is_target = 1 AND fd.company_id IS NOT NULL) AS with_pappers
+    FROM companies c
+    LEFT JOIN (SELECT DISTINCT company_id FROM difficulty_reasons WHERE deleted_at IS NULL) dr ON dr.company_id = c.id
+    LEFT JOIN (SELECT DISTINCT company_id FROM procedure_timeline  WHERE deleted_at IS NULL) pt ON pt.company_id = c.id
+    LEFT JOIN (SELECT DISTINCT company_id FROM financial_data)                              fd ON fd.company_id = c.id
+");
+```
+
+> Le `SELECT DISTINCT company_id` dans chaque sous-requête garantit qu'une entreprise n'apparaît qu'une seule fois dans le JOIN — condition indispensable pour que les `SUM` soient exacts.
+
+### Technique 3 — UNION ALL pour comptages multi-tables
+
+Remplace N `COUNT(*)` sur des tables différentes par un seul aller-retour MySQL.
+
+```php
+// ❌ Anti-pattern — 8 requêtes séquentielles sur 8 tables différentes
+$bodaccCount      = DB::table('bodacc_scan')->count();
+$scoresCount      = DB::table('opportunity_scores')->count();
+$valuationsCount  = DB::table('company_valuations')->count();
+// ...
+
+// ✅ Pattern — un seul UNION ALL
+$rows = DB::select("
+    SELECT 'bodacc_scan'       AS tbl, COUNT(*) AS cnt FROM bodacc_scan
+    UNION ALL SELECT 'opportunity_scores', COUNT(*) FROM opportunity_scores
+    UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
+    UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
+    UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
+");
+$counts = collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
+
+$bodaccCount     = $counts['bodacc_scan'] ?? 0;
+$scoresCount     = $counts['opportunity_scores'] ?? 0;
+```
+
+### Technique 4 — Agrégation DISTINCT conditionnelle (COUNT DISTINCT par condition)
+
+Pour les tables avec des doublons à dédupliquer selon une condition :
+
+```php
+// ❌ Anti-pattern — 4 COUNT(DISTINCT) séparés sur la même grande table
+$totalSirens    = DB::table('bodacc_scan')->distinct()->count('siren');
+$enrichedSirene = DB::table('bodacc_scan')->whereNotNull('enriched_at')->distinct()->count('siren');
+$enrichedInpi   = DB::table('bodacc_scan')->whereNotNull('inpi_enriched_at')->distinct()->count('siren');
+
+// ✅ Pattern — une seule passe sur la table
+$row = DB::selectOne("
+    SELECT
+        COUNT(DISTINCT siren)                                             AS total_sirens,
+        COUNT(DISTINCT IF(enriched_at      IS NOT NULL, siren, NULL))    AS enriched_sirene,
+        COUNT(DISTINCT IF(inpi_enriched_at IS NOT NULL, siren, NULL))    AS enriched_inpi,
+        COUNT(DISTINCT IF(capital_social   IS NOT NULL, siren, NULL))    AS with_capital
+    FROM bodacc_scan
+");
+```
+
+> `COUNT(DISTINCT IF(condition, siren, NULL))` : MySQL ignore les `NULL` dans `COUNT DISTINCT` — le `IF` retourne `NULL` quand la condition est fausse, ce qui exclut la ligne du comptage.
+
+### Règle de cache — obligatoire après agrégation lourde
+
+Toute agrégation coûteuse doit être mise en cache. Utiliser `CacheKeys` pour la clé.
+
+```php
+// ✅ Cache obligatoire — les agrégats lourds ne tournent pas à chaque requête
+[$companies, $bodacc, $tableCounts] = Cache::remember(CacheKeys::ADMIN_STATUS_AGGREGATES, 300, fn () => [
+    $this->fetchCompaniesAggregates(),   // 1 requête JOIN — remplace 9 COUNT séparés
+    $this->fetchBodaccScanAggregates(),  // 1 requête agrégation — remplace 6 COUNT séparés
+    $this->fetchTableCounts(),           // 1 UNION ALL — remplace 8 COUNT séparés
+]);
+```
+
+### Exceptions
+
+Les `COUNT(*)` simples sans `WHERE` sur des petites tables (< 10 000 lignes) sont acceptables en dehors du cache — MySQL les résout en O(1) via les statistiques InnoDB. La règle s'applique dès qu'il y a un `WHERE`, un `JOIN`, ou plus de 3 comptages sur la même table.
+
+> Dernière mise à jour : 2026-04-10 — Pattern 6 ajouté suite à l'optimisation de `AdminStatusService` (31 requêtes → 8, temps de chargement 15s → ~3s).
