@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
@@ -69,8 +69,8 @@ interface AnalyseSectoriellePage {
     mensuel:    { data: MensuelData[] };
     carte:      { data: CarteData[] };
     naf_codes:  { data: NafCodeRow[] };
-    acquereurs: { data: AcquereurRow[] };
-    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] };
+    acquereurs: { data: AcquereurRow[] } | null;  // lazy — null au chargement initial
+    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
     age:        { data: AgeBucket[] };
     filters: {
         year: number; type_acte: TypeActe;
@@ -87,6 +87,24 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     const [dateMin,         setDateMin]        = useState(initialFilters.date_min);
     const [dateMax,         setDateMax]        = useState(initialFilters.date_max);
     const [isLoading,       setIsLoading]      = useState(false);
+
+    // Chargement différé des panels lents (acquereurs + signaux sont lazy côté backend).
+    // Au premier rendu ils arrivent null — on les demande après l'affichage initial.
+    useEffect(() => {
+        if (acquereurs === null || signaux === null) {
+            const params = new URLSearchParams({ year: String(year) });
+            if (typeActe)        params.set('type_acte',   typeActe);
+            if (selectedFamille) params.set('famille',     selectedFamille);
+            if (selectedDept)    params.set('departement', selectedDept);
+            if (dateMin)         params.set('date_min',    dateMin ?? '');
+            if (dateMax)         params.set('date_max',    dateMax ?? '');
+            router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
+                only: ['acquereurs', 'signaux'],
+                preserveState: true,
+            });
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const doVisit = (updates?: { year?: number; typeActe?: TypeActe; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
         const y    = updates?.year     ?? year;
@@ -602,15 +620,17 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                 {selectedFamille && ` · filtrés sur ${selectedFamille}`}
                             </p>
                         </div>
-                        {(acquereurs.data ?? []).length > 0 && (
+                        {(acquereurs?.data ?? []).length > 0 && (
                             <span className="text-xs text-muted-foreground">
-                                {(acquereurs.data ?? []).length} acheteurs identifiés
+                                {(acquereurs?.data ?? []).length} acheteurs identifiés
                             </span>
                         )}
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {(acquereurs.data ?? []).length === 0 && !isLoading ? (
+                    {acquereurs === null ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
+                    ) : (acquereurs.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -625,7 +645,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {(acquereurs.data ?? []).map((row, idx) => (
+                                    {(acquereurs?.data ?? []).map((row, idx) => (
                                         <tr key={row.siren || row.nom} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                                             <td className="py-2.5 pr-4">
                                                 <div className="flex items-center gap-2">
@@ -694,17 +714,17 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                 </CardHeader>
                 <CardContent className="pt-0 space-y-5">
                     {/* Stats historiques */}
-                    {signaux.stats && (
+                    {signaux?.stats && (
                         <div>
                             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                                 Analyse historique — cessions {year}
                             </p>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                 {[
-                                    { label: 'Au moins 1 signal', value: signaux.stats.avec_signal, pct: signaux.stats.pct_avec_signal, color: '#3b82f6' },
-                                    { label: 'Changement direction', value: signaux.stats.signal_admin, pct: signaux.stats.pct_admin, color: '#f59e0b' },
-                                    { label: 'Modif. capital', value: signaux.stats.signal_capital, pct: signaux.stats.pct_capital, color: '#8b5cf6' },
-                                    { label: 'Transfert siège', value: signaux.stats.signal_siege, pct: signaux.stats.pct_siege, color: '#06b6d4' },
+                                    { label: 'Au moins 1 signal', value: signaux!.stats!.avec_signal, pct: signaux!.stats!.pct_avec_signal, color: '#3b82f6' },
+                                    { label: 'Changement direction', value: signaux!.stats!.signal_admin, pct: signaux!.stats!.pct_admin, color: '#f59e0b' },
+                                    { label: 'Modif. capital', value: signaux!.stats!.signal_capital, pct: signaux!.stats!.pct_capital, color: '#8b5cf6' },
+                                    { label: 'Transfert siège', value: signaux!.stats!.signal_siege, pct: signaux!.stats!.pct_siege, color: '#06b6d4' },
                                 ].map(s => (
                                     <div key={s.label} className="bg-muted/40 rounded-lg p-3">
                                         <div className="flex items-end justify-between mb-1.5">
@@ -717,7 +737,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             <div className="h-full rounded-full" style={{ width: `${s.pct}%`, background: s.color }} />
                                         </div>
                                         <p className="text-xs text-muted-foreground mt-1 tabular-nums">
-                                            {s.value.toLocaleString('fr-FR')} / {signaux.stats.total_cessions.toLocaleString('fr-FR')} cessions
+                                            {s.value.toLocaleString('fr-FR')} / {signaux!.stats!.total_cessions.toLocaleString('fr-FR')} cessions
                                         </p>
                                     </div>
                                 ))}
@@ -730,7 +750,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                             Vendeurs potentiels — modifications récentes sans cession enregistrée
                         </p>
-                        {signaux.signaux_actifs.length === 0 && !isLoading ? (
+                        {(signaux?.signaux_actifs ?? []).length === 0 && !isLoading ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">Aucun signal actif trouvé</p>
                         ) : (
                             <div className="overflow-x-auto">
@@ -746,7 +766,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {signaux.signaux_actifs.map(row => (
+                                        {(signaux?.signaux_actifs ?? []).map(row => (
                                             <tr key={row.siren} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                                                 <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
                                                 <td className="py-2.5 pr-4">
