@@ -45,7 +45,14 @@ class CalculateValuationsCommand extends Command
 
         // Build query
         $query = $this->buildQuery();
-        $totalCompanies = $query->count();
+
+        // Stocker la limite séparément — chunk() est incompatible avec ->limit()
+        $limit = $this->option('limit') ? (int) $this->option('limit') : null;
+
+        $totalCompanies = (clone $query)->count();
+        if ($limit !== null) {
+            $totalCompanies = min($totalCompanies, $limit);
+        }
 
         if ($totalCompanies === 0) {
             $this->warn('Aucune entreprise à valoriser.');
@@ -61,13 +68,13 @@ class CalculateValuationsCommand extends Command
         }
 
         // Confirmation (ignorée en mode non-interactif — crons)
-        if (!$this->option('no-interaction') && !$this->confirm('Continuer ?', true)) {
+        if ($this->input->isInteractive() && !$this->confirm('Continuer ?', true)) {
             $this->warn('Opération annulée.');
             return 0;
         }
 
         // Process companies
-        $stats = $this->processCompanies($query->get());
+        $stats = $this->processCompanies($query, $totalCompanies, $limit);
 
         foreach (CacheKeys::ALL_SCORE_DEPENDENT as $key) {
             Cache::forget($key);
@@ -108,11 +115,6 @@ class CalculateValuationsCommand extends Command
             $query->doesntHave('valuation');
         }
 
-        // Limit
-        if ($limit = $this->option('limit')) {
-            $query->limit((int) $limit);
-        }
-
         // Eager load relations
         $query->with(['financialData', 'difficultyReasons', 'opportunityScore']);
 
@@ -140,12 +142,12 @@ class CalculateValuationsCommand extends Command
     }
 
     /**
-     * Process companies avec barre de progression
+     * Process companies avec barre de progression (chunk pour éviter OOM)
      */
-    protected function processCompanies($companies)
+    protected function processCompanies($query, int $total, ?int $limit = null)
     {
         $stats = [
-            'total' => $companies->count(),
+            'total' => $total,
             'valued' => 0,
             'skipped' => 0,
             'errors' => 0,
@@ -156,43 +158,49 @@ class CalculateValuationsCommand extends Command
             ],
         ];
 
-        $bar = $this->output->createProgressBar($stats['total']);
+        $bar = $this->output->createProgressBar($total);
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% - %message%');
         $bar->setMessage('Démarrage...');
         $bar->start();
 
-        foreach ($companies as $company) {
-            $bar->setMessage("Valorisation de {$company->name}");
+        $query->chunk(200, function ($companies) use (&$stats, $bar, $limit) {
+            DB::reconnect();
 
-            try {
-                // Check if applicable
-                if (!$this->calculator->canCalculate($company)) {
-                    $stats['skipped']++;
-                    $bar->advance();
-                    continue;
+            foreach ($companies as $company) {
+                // Arrêter si la limite est atteinte
+                if ($limit !== null && ($stats['valued'] + $stats['skipped'] + $stats['errors']) >= $limit) {
+                    return false;
                 }
 
-                // Calculate
-                $result = $this->calculator->calculate($company);
+                $bar->setMessage("Valorisation de {$company->name}");
 
-                // Save (unless dry-run)
-                if (!$this->option('dry-run')) {
-                    $company->valuation()->updateOrCreate(
-                        ['company_id' => $company->id],
-                        $result->toArray()
-                    );
+                try {
+                    if (!$this->calculator->canCalculate($company)) {
+                        $stats['skipped']++;
+                        $bar->advance();
+                        continue;
+                    }
+
+                    $result = $this->calculator->calculate($company);
+
+                    if (!$this->option('dry-run')) {
+                        $company->valuation()->updateOrCreate(
+                            ['company_id' => $company->id],
+                            $result->toArray()
+                        );
+                    }
+
+                    $stats['valued']++;
+                    $stats['by_confidence'][$result->confidence]++;
+
+                } catch (\Throwable $e) {
+                    $stats['errors']++;
+                    $this->error("\n❌ Erreur pour {$company->name}: " . $e->getMessage());
                 }
 
-                $stats['valued']++;
-                $stats['by_confidence'][$result->confidence]++;
-
-            } catch (\Throwable $e) {
-                $stats['errors']++;
-                $this->error("\n❌ Erreur pour {$company->name}: " . $e->getMessage());
+                $bar->advance();
             }
-
-            $bar->advance();
-        }
+        });
 
         $bar->setMessage('Terminé!');
         $bar->finish();

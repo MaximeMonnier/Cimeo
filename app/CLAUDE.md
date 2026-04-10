@@ -376,7 +376,7 @@ Cache::forget('dashboard.stats');
 Cache::forget('analytics.index');
 ```
 
-Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.coverage` (TTL 300s — `AdminStatusService::buildCoverage()`).
+Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + table counts).
 
 ---
 

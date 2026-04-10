@@ -4,11 +4,9 @@ namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
-use App\Http\Controllers\ModuleCessions\SyntheseController;
 use App\Models\BodaccScan;
 use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
-use App\Models\Company;
 use App\Models\RcsChange2025;
 use App\Models\ScanHistory;
 use Illuminate\Http\JsonResponse;
@@ -186,88 +184,102 @@ class StatsController extends Controller
     private function buildVueEnsembleData(): array
     {
         return Cache::remember('module_cessions_vue_ensemble', 600, function () {
-            // --- Module Reprise ---
-            $totalCompanies = Company::whereNull('deleted_at')->count();
-            $isTarget       = Company::whereNull('deleted_at')->where('is_target', true)->count();
-            $scored         = DB::table('opportunity_scores')->count();
-            $valorisees     = DB::table('company_valuations')->count();
-            $scoreMoyen     = round((float) DB::table('opportunity_scores')->avg('score'), 1);
-            $excellent      = DB::table('opportunity_scores')->where('score', '>=', 75)->count();
-            $good           = DB::table('opportunity_scores')->whereBetween('score', [60, 74])->count();
-            $medium         = DB::table('opportunity_scores')->whereBetween('score', [40, 59])->count();
-            $low            = DB::table('opportunity_scores')->where('score', '<', 40)->count();
-            $lastScanDate   = ScanHistory::latest()->value('created_at');
+            $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
 
-            // --- Module Cessions 2025 ---
-            $cessionsRow = BodaccScan::selectRaw("
-                SUM(CASE WHEN type_annonce = 'cession_fonds' THEN 1 ELSE 0 END) AS cessions_total,
-                SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'judiciaire' THEN 1 ELSE 0 END) AS cessions_judiciaires,
-                SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'amiable'    THEN 1 ELSE 0 END) AS cessions_amiables,
-                SUM(CASE WHEN type_annonce = 'modification'  THEN 1 ELSE 0 END) AS modifications,
-                SUM(CASE WHEN type_annonce = 'radiation'     THEN 1 ELSE 0 END) AS radiations
-            ")->where('scan_year', 2025)->first();
+            // --- 1. Companies : 3 requêtes séparées → 1 agrégation conditionnelle ---
+            $c = DB::selectOne("
+                SELECT
+                    SUM(deleted_at IS NULL)                                              AS total,
+                    SUM(deleted_at IS NULL AND is_target = 1)                            AS targets,
+                    SUM(deleted_at IS NULL AND inpi_enriched_at IS NOT NULL)             AS inpi_enriched,
+                    SUM(deleted_at IS NULL AND is_target = 1 AND created_at >= ?)        AS nouvelles_opp_7j
+                FROM companies
+            ", [$sevenDaysAgo]);
 
-            $cessionsTotal = (int) ($cessionsRow->cessions_total ?? 0);
+            // --- 2. Opportunity scores : 6 requêtes séparées → 1 agrégation ---
+            $s = DB::selectOne("
+                SELECT
+                    COUNT(*)                     AS total,
+                    ROUND(AVG(score), 1)         AS avg_score,
+                    SUM(score >= 75)             AS excellent,
+                    SUM(score BETWEEN 60 AND 74) AS good,
+                    SUM(score BETWEEN 40 AND 59) AS medium,
+                    SUM(score < 40)              AS low
+                FROM opportunity_scores
+            ");
 
-            // --- Intersection : SIRENs présents dans les 2 modules ---
-            $targetSirens      = DB::table('companies')
-                ->where('is_target', true)
-                ->whereNull('deleted_at')
-                ->pluck('siren');
-            $intersectionCount = DB::table('bodacc_scan')
-                ->where('type_annonce', 'cession_fonds')
-                ->where('scan_year', 2025)
-                ->whereIn('siren', $targetSirens)
+            $valorisees = DB::table('company_valuations')->count();
+
+            // --- 3a. BodaccScan 2025 : UNION ALL par (scan_year + type_annonce) — force bodacc_scan_year_type_idx ---
+            // ⚠️ SUM(type_annonce = ...) avec WHERE scan_year = 2025 → full scan 279k lignes (~2.3s).
+            //    UNION ALL avec WHERE scan_year = 2025 AND type_annonce = '...' → index ref (~10ms/type).
+            $bRows = DB::select("
+                SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds'
+                UNION ALL SELECT 'judiciaire',   COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds' AND cession_type = 'judiciaire'
+                UNION ALL SELECT 'amiable',      COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds' AND cession_type = 'amiable'
+                UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'modification'
+                UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'radiation'
+            ");
+            $bCounts     = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
+            $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = 2025")->m;
+
+            // --- 3b. Signaux récents — filtre created_at (index bodacc_scan_created_at_idx requis) ---
+            $bRecent = DB::selectOne("
+                SELECT COUNT(*) AS nouvelles_cessions_7j
+                FROM bodacc_scan
+                WHERE type_annonce = 'cession_fonds' AND created_at >= ?
+            ", [$sevenDaysAgo]);
+
+            $cessionsTotal = $bCounts['cession_fonds'] ?? 0;
+
+            // --- 4. Intersection : pluck(SIRENs)+whereIn → INNER JOIN (zéro mémoire PHP) ---
+            $intersectionCount = DB::table('bodacc_scan as bs')
+                ->join('companies as c', 'c.siren', '=', 'bs.siren')
+                ->where('bs.type_annonce', 'cession_fonds')
+                ->where('bs.scan_year', 2025)
+                ->where('c.is_target', true)
+                ->whereNull('c.deleted_at')
                 ->count();
 
-            // --- Signaux récents ---
-            $nouvellesOpportunites = Company::where('is_target', true)
-                ->whereNull('deleted_at')
-                ->where('created_at', '>=', now()->subDays(7))
-                ->count();
-            $nouvellesCessions = BodaccScan::where('type_annonce', 'cession_fonds')
-                ->where('created_at', '>=', now()->subDays(7))
-                ->count();
-            $derniereMajBodacc = BodaccScan::max('date_publication');
-
-            // --- Scan status 2025 ---
-            $scanStatus = BodaccScanJob::where('scan_year', 2025)
+            // --- 5. Scan history & status (inchangé — données fraîches) ---
+            $lastScanDate = ScanHistory::latest()->value('created_at');
+            $scanStatus   = BodaccScanJob::where('scan_year', 2025)
                 ->orderBy('type_annonce')
                 ->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
 
             return [
                 'module_reprise' => [
-                    'total_companies' => $totalCompanies,
-                    'is_target'       => $isTarget,
-                    'scored'          => $scored,
+                    'total_companies' => (int) ($c->total       ?? 0),
+                    'is_target'       => (int) ($c->targets     ?? 0),
+                    'scored'          => (int) ($s->total       ?? 0),
                     'valorisees'      => $valorisees,
-                    'score_moyen'     => $scoreMoyen,
-                    'excellent'       => $excellent,
-                    'good'            => $good,
-                    'medium'          => $medium,
-                    'low'             => $low,
+                    'score_moyen'     => (float) ($s->avg_score ?? 0),
+                    'excellent'       => (int) ($s->excellent   ?? 0),
+                    'good'            => (int) ($s->good        ?? 0),
+                    'medium'          => (int) ($s->medium      ?? 0),
+                    'low'             => (int) ($s->low         ?? 0),
                     'last_scan_date'  => $lastScanDate ? (string) $lastScanDate : null,
-                    'inpi_enriched'   => DB::table('companies')->whereNull('deleted_at')->whereNotNull('inpi_enriched_at')->count(),
+                    'inpi_enriched'   => (int) ($c->inpi_enriched ?? 0),
                 ],
                 'module_cessions' => [
                     'year'                 => 2025,
                     'cessions_total'       => $cessionsTotal,
-                    'cessions_judiciaires' => (int) ($cessionsRow->cessions_judiciaires ?? 0),
-                    'cessions_amiables'    => (int) ($cessionsRow->cessions_amiables ?? 0),
-                    'modifications'        => (int) ($cessionsRow->modifications ?? 0),
-                    'radiations'           => (int) ($cessionsRow->radiations ?? 0),
+                    'cessions_judiciaires' => $bCounts['judiciaire']   ?? 0,
+                    'cessions_amiables'    => $bCounts['amiable']      ?? 0,
+                    'modifications'        => $bCounts['modification'] ?? 0,
+                    'radiations'           => $bCounts['radiation']    ?? 0,
                 ],
                 'intersection' => [
-                    'count'         => $intersectionCount,
-                    'pct_cessions'  => $cessionsTotal > 0
+                    'count'        => $intersectionCount,
+                    'pct_cessions' => $cessionsTotal > 0
                         ? round($intersectionCount / $cessionsTotal * 100, 1)
                         : 0,
                 ],
                 'signaux_recents' => [
-                    'nouvelles_opportunites_7j' => $nouvellesOpportunites,
-                    'nouvelles_cessions_7j'     => $nouvellesCessions,
-                    'derniere_maj_bodacc'        => $derniereMajBodacc
-                        ? date('Y-m-d', strtotime((string) $derniereMajBodacc))
+                    'nouvelles_opportunites_7j' => (int) ($c->nouvelles_opp_7j            ?? 0),
+                    'nouvelles_cessions_7j'     => (int) ($bRecent->nouvelles_cessions_7j ?? 0),
+                    'derniere_maj_bodacc'        => $derniereMAJ
+                        ? date('Y-m-d', strtotime((string) $derniereMAJ))
                         : null,
                 ],
                 'scan_status' => $scanStatus,
