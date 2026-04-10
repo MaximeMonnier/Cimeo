@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\BodaccScanJob;
 use App\Models\EnrichmentLog;
 use App\Models\ScanHistory;
+use App\Support\CacheKeys;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -12,8 +13,15 @@ class AdminStatusService
 {
     public function getStatus(): array
     {
-        $coverage = $this->buildServiceCoverage();
+        // Les 3 agrégations lourdes sont calculées en une seule passe chacune, puis mises en cache 5 min.
+        // Sur cache miss : ~3 requêtes au lieu de ~31. Sur cache hit : 0 requête d'agrégation.
+        [$companies, $bodacc, $tableCounts] = Cache::remember(CacheKeys::ADMIN_STATUS_AGGREGATES, 300, fn () => [
+            $this->fetchCompaniesAggregates(),
+            $this->fetchBodaccScanAggregates(),
+            $this->fetchTableCounts(),
+        ]);
 
+        // Données fraîches (logs récents, jobs en cours) — toujours live, pas de cache
         $lastEnrichmentIds = EnrichmentLog::select('source_type', DB::raw('MAX(id) as last_id'))
             ->groupBy('source_type')
             ->pluck('last_id', 'source_type');
@@ -38,65 +46,157 @@ class AdminStatusService
         $scanHistory = ScanHistory::orderByDesc('id')->limit(5)->get();
 
         return [
-            'services'      => $this->buildServices($lastEnrichments, $coverage),
+            'services'      => $this->buildServices($lastEnrichments, $this->buildServiceCoverageFromAgg($companies)),
             'recent_errors' => $recentErrors,
             'scan_jobs'     => $scanJobs,
             'scan_history'  => $scanHistory,
-            'db_stats'      => $this->buildDbStats(),
-            'coverage'      => $this->buildCoverage(),
+            'db_stats'      => $this->buildDbStatsFromAgg($companies, $tableCounts),
+            'coverage'      => $this->buildCoverageFromAgg($companies, $bodacc, $tableCounts),
             'system'        => $this->buildSystem(),
             'crons'         => $this->buildCrons(),
         ];
     }
 
-    private function buildServiceCoverage(): array
+    // =========================================================================
+    // Agrégations SQL — une requête par domaine (remplace ~31 requêtes séparées)
+    // =========================================================================
+
+    /**
+     * Une seule requête JOIN remplace 9 COUNT séparés sur la table companies
+     * (anciennement : buildServiceCoverage × 7 + buildCoverage × 9 — tous non cachés).
+     */
+    private function fetchCompaniesAggregates(): \stdClass
     {
-        $totalCompanies = DB::table('companies')->whereNull('deleted_at')->count();
-        $totalTargets   = DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->count();
+        return DB::selectOne("
+            SELECT
+                SUM(c.deleted_at IS NULL)                                                           AS active,
+                SUM(c.deleted_at IS NOT NULL)                                                       AS deleted,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1)                                       AS targets,
+                SUM(c.deleted_at IS NULL AND c.address IS NOT NULL AND c.address != '')             AS with_address,
+                SUM(c.deleted_at IS NULL AND c.inpi_enriched_at IS NOT NULL)                        AS with_inpi,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND dr.company_id IS NOT NULL)         AS with_legifrance,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND pt.company_id IS NOT NULL)         AS with_timeline,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND fd.company_id IS NOT NULL)         AS with_pappers,
+                SUM(c.deleted_at IS NULL AND c.is_target = 1 AND co.company_id IS NOT NULL)         AS with_officer
+            FROM companies c
+            LEFT JOIN (SELECT DISTINCT company_id FROM difficulty_reasons WHERE deleted_at IS NULL) dr ON dr.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM procedure_timeline  WHERE deleted_at IS NULL) pt ON pt.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM financial_data)                              fd ON fd.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM company_officers)                            co ON co.company_id = c.id
+        ");
+    }
+
+    /**
+     * Une seule agrégation remplace 6 COUNT séparés sur bodacc_scan
+     * (anciennement dans buildCoverage, non cachés avant le premier appel).
+     */
+    private function fetchBodaccScanAggregates(): \stdClass
+    {
+        return DB::selectOne("
+            SELECT
+                COUNT(DISTINCT siren)                                                    AS total_sirens,
+                SUM(scan_year = 2025)                                                    AS total_2025,
+                SUM(scan_year = 2025 AND code_naf IS NOT NULL AND code_naf != '')        AS naf_2025,
+                SUM(scan_year = 2024)                                                    AS total_2024,
+                SUM(scan_year = 2024 AND code_naf IS NOT NULL AND code_naf != '')        AS naf_2024,
+                COUNT(DISTINCT IF(enriched_at      IS NOT NULL, siren, NULL))            AS enriched_sirene,
+                COUNT(DISTINCT IF(inpi_enriched_at IS NOT NULL, siren, NULL))            AS enriched_inpi,
+                COUNT(DISTINCT IF(capital_social   IS NOT NULL, siren, NULL))            AS with_capital,
+                COUNT(DISTINCT IF(nom_dirigeant    IS NOT NULL, siren, NULL))            AS with_dirigeant
+            FROM bodacc_scan
+        ");
+    }
+
+    /**
+     * Un UNION remplace 8 COUNT séparés sur des tables différentes.
+     */
+    private function fetchTableCounts(): array
+    {
+        $rows = DB::select("
+            SELECT 'bodacc_scan'       AS tbl, COUNT(*) AS cnt FROM bodacc_scan
+            UNION ALL SELECT 'opportunity_scores', COUNT(*) FROM opportunity_scores
+            UNION ALL SELECT 'company_valuations',  COUNT(*) FROM company_valuations
+            UNION ALL SELECT 'enrichment_logs',     COUNT(*) FROM enrichment_logs
+            UNION ALL SELECT 'enrichment_errors',   COUNT(*) FROM enrichment_logs WHERE status = 'error'
+            UNION ALL SELECT 'rcs_changes_2025',    COUNT(*) FROM rcs_changes_2025
+            UNION ALL SELECT 'csv_imports',         COUNT(*) FROM csv_imports
+            UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
+        ");
+
+        return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
+    }
+
+    // =========================================================================
+    // Builders — utilisent les agrégats pré-calculés
+    // =========================================================================
+
+    private function buildServiceCoverageFromAgg(\stdClass $c): array
+    {
+        $total   = (int) $c->active;
+        $targets = (int) $c->targets;
 
         return [
-            'annuaire' => [
-                'label' => 'entreprises avec adresse',
-                'value' => DB::table('companies')->whereNull('deleted_at')
-                    ->whereNotNull('address')->where('address', '!=', '')->count(),
-                'total' => $totalCompanies,
-            ],
-            'legifrance' => [
-                'label' => 'cibles analysées (raisons de difficulté)',
-                'value' => DB::table('companies')->whereNull('deleted_at')
-                    ->where('is_target', true)
-                    ->whereExists(fn ($q) => $q->from('difficulty_reasons')
-                        ->whereColumn('difficulty_reasons.company_id', 'companies.id')
-                        ->whereNull('difficulty_reasons.deleted_at'))
-                    ->count(),
-                'total' => $totalTargets,
-            ],
-            'procedure_timeline' => [
-                'label' => 'cibles avec timeline procédure',
-                'value' => DB::table('companies')->whereNull('deleted_at')
-                    ->where('is_target', true)
-                    ->whereExists(fn ($q) => $q->from('procedure_timeline')
-                        ->whereColumn('procedure_timeline.company_id', 'companies.id')
-                        ->whereNull('procedure_timeline.deleted_at'))
-                    ->count(),
-                'total' => $totalTargets,
-            ],
-            'pappers' => [
-                'label' => 'cibles enrichies (données financières)',
-                'value' => DB::table('companies')->whereNull('deleted_at')
-                    ->where('is_target', true)
-                    ->whereExists(fn ($q) => $q->from('financial_data')->whereColumn('financial_data.company_id', 'companies.id'))
-                    ->count(),
-                'total' => $totalTargets,
-            ],
-            'inpi' => [
-                'label' => 'entreprises enrichies INPI',
-                'value' => DB::table('companies')->whereNull('deleted_at')
-                    ->whereNotNull('inpi_enriched_at')->count(),
-                'total' => $totalCompanies,
-            ],
+            'annuaire'           => ['label' => 'entreprises avec adresse',                 'value' => (int) $c->with_address,   'total' => $total],
+            'legifrance'         => ['label' => 'cibles analysées (raisons de difficulté)', 'value' => (int) $c->with_legifrance, 'total' => $targets],
+            'procedure_timeline' => ['label' => 'cibles avec timeline procédure',            'value' => (int) $c->with_timeline,   'total' => $targets],
+            'pappers'            => ['label' => 'cibles enrichies (données financières)',    'value' => (int) $c->with_pappers,    'total' => $targets],
+            'inpi'               => ['label' => 'entreprises enrichies INPI',                'value' => (int) $c->with_inpi,       'total' => $total],
         ];
     }
+
+    private function buildDbStatsFromAgg(\stdClass $c, array $tableCounts): array
+    {
+        return [
+            ['table' => 'companies',          'label' => 'Entreprises (actives)',      'count' => (int) $c->active],
+            ['table' => 'companies',          'label' => 'Entreprises (soft-deleted)', 'count' => (int) $c->deleted],
+            ['table' => 'bodacc_scan',        'label' => 'Annonces BODACC scannées',   'count' => $tableCounts['bodacc_scan'] ?? 0],
+            ['table' => 'opportunity_scores', 'label' => 'Scores M&A calculés',        'count' => $tableCounts['opportunity_scores'] ?? 0],
+            ['table' => 'company_valuations', 'label' => 'Valorisations calculées',    'count' => $tableCounts['company_valuations'] ?? 0],
+            ['table' => 'enrichment_logs',    'label' => 'Logs enrichissement',         'count' => $tableCounts['enrichment_logs'] ?? 0],
+            ['table' => 'enrichment_logs',    'label' => "Erreurs d'enrichissement",    'count' => $tableCounts['enrichment_errors'] ?? 0],
+            ['table' => 'rcs_changes_2025',   'label' => 'Changements RCS 2025',       'count' => $tableCounts['rcs_changes_2025'] ?? 0],
+            ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
+            ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
+        ];
+    }
+
+    private function buildCoverageFromAgg(\stdClass $c, \stdClass $bodacc, array $tableCounts): array
+    {
+        $total    = (int) $c->active;
+        $isTarget = (int) $c->targets;
+        $scored   = $tableCounts['opportunity_scores'] ?? 0;
+
+        $reprise = $total > 0 ? [
+            ['label' => 'Adresse renseignée',                  'value' => (int) $c->with_address,                          'total' => $total,             'color' => 'blue'],
+            ['label' => 'Dirigeant connu',                     'value' => (int) $c->with_officer,                          'total' => $isTarget,          'color' => 'indigo'],
+            ['label' => 'Score M&A calculé',                   'value' => $scored,                                         'total' => $isTarget,          'color' => 'green'],
+            ['label' => 'Valorisation calculée',               'value' => $tableCounts['company_valuations'] ?? 0,         'total' => max(1, $scored),    'color' => 'emerald'],
+            ['label' => 'Enrichi INPI',                        'value' => (int) $c->with_inpi,                             'total' => $total,             'color' => 'purple'],
+            ['label' => 'Raisons de difficulté (Legifrance)',  'value' => (int) $c->with_legifrance,                       'total' => $isTarget,          'color' => 'cyan'],
+            ['label' => 'Timeline procédure',                  'value' => (int) $c->with_timeline,                         'total' => $isTarget,          'color' => 'blue'],
+            ['label' => 'Données financières (Pappers)',       'value' => (int) $c->with_pappers,                          'total' => $isTarget,          'color' => 'emerald'],
+        ] : [];
+
+        $scanSirens = (int) $bodacc->total_sirens;
+
+        $cessions = $scanSirens > 0 ? [
+            ['label' => 'Code NAF renseigné (2025)', 'value' => (int) $bodacc->naf_2025,        'total' => max(1, (int) $bodacc->total_2025), 'color' => 'emerald'],
+            ['label' => 'Code NAF renseigné (2024)', 'value' => (int) $bodacc->naf_2024,        'total' => max(1, (int) $bodacc->total_2024), 'color' => 'green'],
+            ['label' => 'Enrichi SIRENE',            'value' => (int) $bodacc->enriched_sirene, 'total' => $scanSirens,                       'color' => 'blue'],
+            ['label' => 'Enrichi INPI',              'value' => (int) $bodacc->enriched_inpi,   'total' => $scanSirens,                       'color' => 'purple'],
+            ['label' => 'Capital social',            'value' => (int) $bodacc->with_capital,    'total' => $scanSirens,                       'color' => 'cyan'],
+            ['label' => 'Dirigeant',                 'value' => (int) $bodacc->with_dirigeant,  'total' => $scanSirens,                       'color' => 'indigo'],
+        ] : [];
+
+        return [
+            'module_reprise'  => ['total' => $total,      'items' => $reprise],
+            'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
+        ];
+    }
+
+    // =========================================================================
+    // Méthodes inchangées
+    // =========================================================================
 
     private function buildServices(\Illuminate\Support\Collection $lastEnrichments, array $coverage = []): array
     {
@@ -184,7 +284,7 @@ class AdminStatusService
                 $envStatus[$k] = !empty(env($k));
             }
             $configured = empty($def['env_keys'])
-                || collect($envStatus)->every(fn($v) => $v === true);
+                || collect($envStatus)->every(fn ($v) => $v === true);
 
             $lastLog = isset($def['log_source'])
                 ? ($lastEnrichments->get($def['log_source']) ?? null)
@@ -214,62 +314,6 @@ class AdminStatusService
         }, $defs);
     }
 
-    private function buildDbStats(): array
-    {
-        return [
-            ['table' => 'companies',          'label' => 'Entreprises (actives)',     'count' => DB::table('companies')->whereNull('deleted_at')->count()],
-            ['table' => 'companies',          'label' => 'Entreprises (soft-deleted)', 'count' => DB::table('companies')->whereNotNull('deleted_at')->count()],
-            ['table' => 'bodacc_scan',        'label' => 'Annonces BODACC scannées',  'count' => DB::table('bodacc_scan')->count()],
-            ['table' => 'opportunity_scores', 'label' => 'Scores M&A calculés',       'count' => DB::table('opportunity_scores')->count()],
-            ['table' => 'company_valuations', 'label' => 'Valorisations calculées',   'count' => DB::table('company_valuations')->count()],
-            ['table' => 'enrichment_logs',    'label' => 'Logs enrichissement',        'count' => DB::table('enrichment_logs')->count()],
-            ['table' => 'enrichment_logs',    'label' => 'Erreurs d\'enrichissement',  'count' => DB::table('enrichment_logs')->where('status', 'error')->count()],
-            ['table' => 'rcs_changes_2025',   'label' => 'Changements RCS 2025',      'count' => DB::table('rcs_changes_2025')->count()],
-            ['table' => 'csv_imports',        'label' => 'Imports CSV',                'count' => DB::table('csv_imports')->count()],
-            ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',        'count' => DB::table('bodacc_scan_jobs')->count()],
-        ];
-    }
-
-    private function buildCoverage(): array
-    {
-        return Cache::remember('admin.coverage', 300, function () {
-        $total    = DB::table('companies')->whereNull('deleted_at')->count();
-        $isTarget = DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->count();
-        $scored   = DB::table('opportunity_scores')->count();
-
-        $reprise = $total > 0 ? [
-            ['label' => 'Adresse renseignée', 'value' => DB::table('companies')->whereNull('deleted_at')->whereNotNull('address')->where('address', '!=', '')->count(), 'total' => $total,    'color' => 'blue'],
-            ['label' => 'Dirigeant connu',    'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('company_officers')->whereColumn('company_officers.company_id', 'companies.id'))->count(), 'total' => $isTarget, 'color' => 'indigo'],
-            ['label' => 'Score M&A calculé',  'value' => $scored, 'total' => $isTarget, 'color' => 'green'],
-            ['label' => 'Valorisation calculée', 'value' => DB::table('company_valuations')->count(), 'total' => $scored > 0 ? $scored : 1, 'color' => 'emerald'],
-            ['label' => 'Enrichi INPI',       'value' => DB::table('companies')->whereNull('deleted_at')->whereNotNull('inpi_enriched_at')->count(), 'total' => $total, 'color' => 'purple'],
-            ['label' => 'Raisons de difficulté (Legifrance)', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('difficulty_reasons')->whereColumn('difficulty_reasons.company_id', 'companies.id')->whereNull('difficulty_reasons.deleted_at'))->count(), 'total' => $isTarget, 'color' => 'cyan'],
-            ['label' => 'Timeline procédure', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('procedure_timeline')->whereColumn('procedure_timeline.company_id', 'companies.id')->whereNull('procedure_timeline.deleted_at'))->count(), 'total' => $isTarget, 'color' => 'blue'],
-            ['label' => 'Données financières (Pappers)', 'value' => DB::table('companies')->whereNull('deleted_at')->where('is_target', true)->whereExists(fn ($q) => $q->from('financial_data')->whereColumn('financial_data.company_id', 'companies.id'))->count(), 'total' => $isTarget, 'color' => 'emerald'],
-        ] : [];
-
-        $scanSirens    = DB::table('bodacc_scan')->distinct()->count('siren');
-        $naf2025Total  = DB::table('bodacc_scan')->where('scan_year', 2025)->count();
-        $naf2025WithNaf = DB::table('bodacc_scan')->where('scan_year', 2025)->whereNotNull('code_naf')->where('code_naf', '!=', '')->count();
-        $naf2024Total  = DB::table('bodacc_scan')->where('scan_year', 2024)->count();
-        $naf2024WithNaf = DB::table('bodacc_scan')->where('scan_year', 2024)->whereNotNull('code_naf')->where('code_naf', '!=', '')->count();
-
-        $cessions = $scanSirens > 0 ? [
-            ['label' => 'Code NAF renseigné (2025)', 'value' => $naf2025WithNaf, 'total' => max(1, $naf2025Total), 'color' => 'emerald'],
-            ['label' => 'Code NAF renseigné (2024)', 'value' => $naf2024WithNaf, 'total' => max(1, $naf2024Total), 'color' => 'green'],
-            ['label' => 'Enrichi SIRENE',  'value' => DB::table('bodacc_scan')->whereNotNull('enriched_at')->distinct()->count('siren'), 'total' => $scanSirens, 'color' => 'blue'],
-            ['label' => 'Enrichi INPI',    'value' => DB::table('bodacc_scan')->whereNotNull('inpi_enriched_at')->distinct()->count('siren'), 'total' => $scanSirens, 'color' => 'purple'],
-            ['label' => 'Capital social',  'value' => DB::table('bodacc_scan')->whereNotNull('capital_social')->distinct()->count('siren'), 'total' => $scanSirens, 'color' => 'cyan'],
-            ['label' => 'Dirigeant',       'value' => DB::table('bodacc_scan')->whereNotNull('nom_dirigeant')->distinct()->count('siren'), 'total' => $scanSirens, 'color' => 'indigo'],
-        ] : [];
-
-        return [
-            'module_reprise'  => ['total' => $total,      'items' => $reprise],
-            'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
-        ];
-        }); // Cache::remember
-    }
-
     private function buildSystem(): array
     {
         return [
@@ -288,17 +332,17 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',    'command' => 'scoring:calculate',                                        'description' => 'Score M&A 0-100'],
-            ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',    'command' => 'valuation:calculate --only-targets',                        'description' => 'Fourchette de prix'],
-            ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',    'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
-            ['name' => 'SIRENE BODACC 2024',        'schedule' => 'Quotidien à 03h',    'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],
-            ['name' => 'Géocodage adresses',        'schedule' => 'Quotidien à 04h',    'command' => 'enrich:geocode --limit=500',                                'description' => 'Coordonnées GPS des entreprises'],
-            ['name' => 'Enrichissement INPI',       'schedule' => 'Quotidien à 05h',    'command' => 'companies:enrich-inpi --limit=4000',                        'description' => 'Capital, dirigeant, bilans PDF (is_target)'],
-            ['name' => 'Scan BODACC',               'schedule' => 'Quotidien à 11h',    'command' => 'bodacc:scan',                                               'description' => '7 derniers jours — Module Reprise'],
-            ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',    'command' => 'enrich:annuaire',                                           'description' => 'Adresse, effectifs, NAF, dirigeants'],
-            ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',    'command' => 'enrich:boamp',                                              'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
-            ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',    'command' => 'enrich:legifrance',                                         'description' => 'Raisons de difficulté'],
-            ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30', 'command' => 'companies:purge --days=90',                                'description' => 'Suppression définitive des soft-deleted'],
+            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',     'command' => 'scoring:calculate',                                        'description' => 'Score M&A 0-100'],
+            ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',     'command' => 'valuation:calculate --only-targets',                        'description' => 'Fourchette de prix'],
+            ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',     'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
+            ['name' => 'SIRENE BODACC 2024',        'schedule' => 'Quotidien à 03h',     'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],
+            ['name' => 'Géocodage adresses',        'schedule' => 'Quotidien à 04h',     'command' => 'enrich:geocode --limit=500',                                'description' => 'Coordonnées GPS des entreprises'],
+            ['name' => 'Enrichissement INPI',       'schedule' => 'Quotidien à 05h',     'command' => 'companies:enrich-inpi --limit=4000',                        'description' => 'Capital, dirigeant, bilans PDF (is_target)'],
+            ['name' => 'Scan BODACC',               'schedule' => 'Quotidien à 11h',     'command' => 'bodacc:scan',                                               'description' => '7 derniers jours — Module Reprise'],
+            ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',     'command' => 'enrich:annuaire',                                           'description' => 'Adresse, effectifs, NAF, dirigeants'],
+            ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',     'command' => 'enrich:boamp',                                              'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
+            ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',     'command' => 'enrich:legifrance',                                         'description' => 'Raisons de difficulté'],
+            ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30', 'command' => 'companies:purge --days=90',                                 'description' => 'Suppression définitive des soft-deleted'],
         ];
     }
 }
