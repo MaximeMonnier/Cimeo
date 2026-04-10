@@ -69,8 +69,8 @@ interface AnalyseSectoriellePage {
     mensuel:    { data: MensuelData[] };
     carte:      { data: CarteData[] };
     naf_codes:  { data: NafCodeRow[] };
-    acquereurs: { data: AcquereurRow[] } | null;  // lazy — null au chargement initial
-    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
+    acquereurs?: { data: AcquereurRow[] } | null;  // lazy — undefined/null au chargement initial
+    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
     age:        { data: AgeBucket[] };
     filters: {
         year: number; type_acte: TypeActe;
@@ -91,7 +91,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     // Chargement différé des panels lents (acquereurs + signaux sont lazy côté backend).
     // Au premier rendu ils arrivent null — on les demande après l'affichage initial.
     useEffect(() => {
-        if (acquereurs === null || signaux === null) {
+        if (acquereurs == null || signaux == null) {
             const params = new URLSearchParams({ year: String(year) });
             if (typeActe)        params.set('type_acte',   typeActe);
             if (selectedFamille) params.set('famille',     selectedFamille);
@@ -628,7 +628,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {acquereurs === null ? (
+                    {acquereurs == null ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
                     ) : (acquereurs.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
