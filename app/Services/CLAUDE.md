@@ -171,6 +171,7 @@ private function extractContent(array $raw): ?array
 - Modifier les coefficients de scoring sans mettre à jour `CLAUDE.md` racine (section 4.2)
 - Appeler `->get()` sans `->select()` sur `bodaccAnnouncements()` ou toute relation HasMany volumineuse — utiliser `->select()` ou `->cursor()`
 - Hardcoder `formality.content` ou `content` dans `InpiEnrichmentService` — utiliser `extractContent()`
+- **Écrire N requêtes COUNT séquentielles sur la même table** — utiliser l'agrégation conditionnelle (`SUM(condition)`) en une seule passe. Voir **PATTERNS.md section 6** pour les 4 techniques (agrégation, LEFT JOIN DISTINCT, UNION ALL, COUNT DISTINCT conditionnel)
 
 ---
 
@@ -184,4 +185,4 @@ php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
 
-> Dernière mise à jour : 2026-04-09 — Ajout pattern 8 : `extractContent()` dans `InpiEnrichmentService` pour absorber les changements de structure API INPI (v3 → v4). Anti-pattern ajouté dans "Ce que Claude NE doit PAS faire".
+> Dernière mise à jour : 2026-04-10 — Anti-pattern ajouté : N requêtes COUNT séquentielles interdites → agrégation conditionnelle obligatoire (PATTERNS.md section 6). Référence : optimisation `AdminStatusService` (31 requêtes → 8).

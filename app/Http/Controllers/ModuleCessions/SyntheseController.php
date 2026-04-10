@@ -52,66 +52,61 @@ class SyntheseController extends Controller
         return Cache::remember("module_cessions_synthese_{$year}", 3600, function () use ($year) {
             $prevYear = $year - 1;
 
-            // ── 1. Cessions de fonds détectées (BODACC A) ────────────────────
-            $cessionsTotal = BodaccScan::where('scan_year', $year)
-                ->where('type_annonce', 'cession_fonds')
-                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                ->count();
+            // ── 1. Cessions : 2 requêtes — WHERE scan_year = ? AND type_annonce = ? pour forcer bodacc_scan_year_type_idx ──
+            // ⚠️ WHERE scan_year IN (?,?) → full scan (556k rows). WHERE scan_year = ? → index ref (81k rows).
+            $cessionsTotal = (int) DB::selectOne("
+                SELECT COUNT(*) AS cnt FROM bodacc_scan
+                WHERE scan_year = ? AND type_annonce = 'cession_fonds'
+                  AND sous_type NOT IN ('rectificatif', 'annulation')
+            ", [$year])->cnt;
 
-            $cessionsPrevYear = BodaccScan::where('scan_year', $prevYear)
-                ->where('type_annonce', 'cession_fonds')
-                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                ->count();
+            $cessionsPrevYear = (int) DB::selectOne("
+                SELECT COUNT(*) AS cnt FROM bodacc_scan
+                WHERE scan_year = ? AND type_annonce = 'cession_fonds'
+                  AND sous_type NOT IN ('rectificatif', 'annulation')
+            ", [$prevYear])->cnt;
 
-            // ── 2. Entreprises en procédure collective ────────────────────────
-            $proceduresTotal = DB::table('companies')
-                ->whereNull('deleted_at')
-                ->where('is_target', true)
-                ->whereYear('procedure_date', $year)
-                ->count();
+            // ── 2. Procédures : 2 requêtes → 1 agrégation — WHERE restreint pour garder les index ─────
+            $proceduresRow = DB::selectOne("
+                SELECT
+                    SUM(YEAR(procedure_date) = ?) AS current_year,
+                    SUM(YEAR(procedure_date) = ?) AS prev_year
+                FROM companies
+                WHERE deleted_at IS NULL AND is_target = 1
+            ", [$year, $prevYear]);
 
-            $proceduresPrevYear = DB::table('companies')
-                ->whereNull('deleted_at')
-                ->where('is_target', true)
-                ->whereYear('procedure_date', $prevYear)
-                ->count();
+            $proceduresTotal    = (int) ($proceduresRow->current_year ?? 0);
+            $proceduresPrevYear = (int) ($proceduresRow->prev_year   ?? 0);
 
-            // ── 3. Intersection (SIREN dans cessions ET dans procédures) ─────
-            $intersectionCount = DB::table('companies')
-                ->whereNull('companies.deleted_at')
-                ->where('companies.is_target', true)
-                ->whereIn('companies.siren', function ($sub) use ($year) {
-                    $sub->select('siren')
-                        ->from('bodacc_scan')
-                        ->where('scan_year', $year)
-                        ->where('type_annonce', 'cession_fonds')
-                        ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                        ->whereNotNull('siren')
-                        ->where('siren', '!=', '');
-                })
-                ->count();
+            // ── 3+4. Intersection + Valorisations ────────────────────────────────────────────────────────
+            // La derived table (SELECT DISTINCT siren FROM bodacc_scan WHERE scan_year = ?) est
+            // matérialisée une seule fois par MySQL (index scan_year utilisé), puis JOINée à companies.
+            // Pas de sous-SELECT corrélé, pas de doublon (DISTINCT), pas de pluck en PHP.
+            // COUNT(*) = intersection ; COUNT(cv.id) = nb valorisées ; SUM = totaux marché.
+            $combined = DB::selectOne("
+                SELECT
+                    COUNT(*)              AS intersection_count,
+                    SUM(cv.valuation_min)    AS valeur_min,
+                    SUM(cv.valuation_median) AS valeur_median,
+                    SUM(cv.valuation_max)    AS valeur_max,
+                    COUNT(cv.id)          AS nb_valorisees
+                FROM companies c
+                INNER JOIN (
+                    SELECT DISTINCT siren
+                    FROM bodacc_scan
+                    WHERE scan_year = ?
+                      AND type_annonce = 'cession_fonds'
+                      AND sous_type NOT IN ('rectificatif', 'annulation')
+                      AND siren IS NOT NULL
+                      AND siren != ''
+                ) bs ON bs.siren = c.siren
+                LEFT JOIN company_valuations cv ON cv.company_id = c.id
+                WHERE c.deleted_at IS NULL
+                  AND c.is_target = 1
+            ", [$year]);
 
-            // ── 4. Valeur de marché estimée (somme des valorisations) ─────────
-            $valeurs = DB::table('companies')
-                ->join('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
-                ->whereNull('companies.deleted_at')
-                ->where('companies.is_target', true)
-                ->whereIn('companies.siren', function ($sub) use ($year) {
-                    $sub->select('siren')
-                        ->from('bodacc_scan')
-                        ->where('scan_year', $year)
-                        ->where('type_annonce', 'cession_fonds')
-                        ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                        ->whereNotNull('siren')
-                        ->where('siren', '!=', '');
-                })
-                ->selectRaw('
-                    SUM(company_valuations.valuation_min)    AS valeur_min,
-                    SUM(company_valuations.valuation_median) AS valeur_median,
-                    SUM(company_valuations.valuation_max)    AS valeur_max,
-                    COUNT(*)                                 AS nb_valorisees
-                ')
-                ->first();
+            $intersectionCount = (int) ($combined->intersection_count ?? 0);
+            $valeurs           = $combined;
 
             $nbValorisees    = (int) ($valeurs->nb_valorisees ?? 0);
             $tauxCouverture  = $intersectionCount > 0
