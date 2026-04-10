@@ -750,9 +750,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                             Vendeurs potentiels — modifications récentes sans cession enregistrée
                         </p>
-                        {signaux === null ? (
+                        {signaux == null ? (
                             <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
-                        ) : (signaux.signaux_actifs ?? []).length === 0 && !isLoading ? (
+                        ) : (signaux?.signaux_actifs ?? []).length === 0 && !isLoading ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">Aucun signal actif trouvé</p>
                         ) : (
                             <div className="overflow-x-auto">
