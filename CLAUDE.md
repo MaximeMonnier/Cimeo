@@ -296,11 +296,18 @@ docker-compose logs -f                                   # Logs Docker
 ```
 
 ### Crons configurés
-- **Scan BODACC** : quotidien à 11h
-- **Enrichissement Annuaire** : quotidien à 12h
+- **Scoring M&A** (`scoring:calculate`) : quotidien à 00h
+- **Valorisation** (`valuation:calculate --only-targets --no-interaction`) : quotidien à 01h
+- **Enrichissement SIRENE BODACC 2025** (`bodacc:enrich-sirene --year=2025`) : quotidien à 02h
+- **Enrichissement SIRENE BODACC 2024** (`bodacc:enrich-sirene --year=2024`) : quotidien à 03h
+- **Géocodage adresses** (`enrich:geocode --limit=500`) : quotidien à 04h
+- **Enrichissement INPI** (`companies:enrich-inpi --limit=5000`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max
+- **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
+- **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
 - **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
-- **Purge soft-deletes** : mensuel le 1er du mois à 2h (`companies:purge --days=90`)
+- **Purge soft-deletes** : mensuel le 1er du mois à 03h30 (`companies:purge --days=90`)
+- **Purge logs enrichissement** : hebdomadaire dimanche à 04h30 (`logs:purge --days=30 --execute`)
 
 ---
 

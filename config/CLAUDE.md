@@ -40,8 +40,8 @@ Utilisé par `NafService::getLibelle()` en priorité sur `naf.divisions`.
 | `services.bodacc.key` | `BODACC_API_KEY` | Non (API publique) | BODACC |
 | `services.bodacc.max_records_per_scan` | `BODACC_MAX_RECORDS` | Non (défaut 10 000) | Scan BODACC |
 | `services.pappers.api_key` | `PAPPERS_API_KEY` | Oui (payant) | Financiers + dirigeants |
-| `services.inpi.username` | `INPI_USERNAME` | Oui | Brevets, marques |
-| `services.inpi.password` | `INPI_PASSWORD` | Oui | Brevets, marques |
+| `services.inpi.username` | `INPI_USERNAME` | Oui | Capital social, dirigeant, forme juridique, bilans PDF |
+| `services.inpi.password` | `INPI_PASSWORD` | Oui | Capital social, dirigeant, forme juridique, bilans PDF |
 | `services.dila.client_id` | `DILA_CLIENT_ID` | Non (non utilisé en prod) | Légifrance OAuth2 |
 | `services.dila.client_secret` | `DILA_CLIENT_SECRET` | Non (non utilisé en prod) | Légifrance OAuth2 |
 | `services.infogreffe.api_key` | `INFOGREFFE_API_KEY` | Oui | Données judiciaires |
@@ -49,6 +49,15 @@ Utilisé par `NafService::getLibelle()` en priorité sur `naf.divisions`.
 **APIs sans clé** (publiques, pas de `.env` requis) : SIRENE/INSEE utilise `INSEE_API_KEY` dans `defaultHeaders()` du connecteur directement — non référencée dans `services.php`. API BAN (géocodage) : aucune clé.
 
 Pour ajouter une nouvelle API : ajouter son entrée ici, puis y accéder via `config('services.xxx.key')` dans le connecteur Saloon.
+
+⚠️ **`docker-compose.prod.yml` — déclarer chaque variable explicitement**
+
+En prod, les containers reçoivent leurs variables via la section `environment:` de `docker-compose.prod.yml` (pas via un fichier `.env` monté). Toute variable présente dans `.env` du host mais absente de `docker-compose.prod.yml` sera `null` dans `config()` malgré `php artisan optimize`.
+
+Checklist à chaque nouvelle clé API :
+1. Ajouter dans `.env` du host (prod)
+2. Ajouter dans `docker-compose.prod.yml` → `environment:` des services `app` **et** `scheduler`
+3. Rebuilder : `./deploy.sh` (ou `docker compose -f docker-compose.prod.yml up -d --force-recreate app scheduler`)
 
 ---
 
@@ -99,3 +108,5 @@ Aucune modification nécessaire sauf changement d'infrastructure HTTP.
 - Modifier `naf_libelles.php` — données officielles INSEE, lecture seule
 - Hardcoder des clés API dans les connecteurs — toujours via `config('services.xxx')`
 - Décommenter des features Fortify sans vérifier les pages React et routes associées
+
+> Dernière mise à jour : 2026-04-10 — Correction description INPI (capital/dirigeant/forme juridique). Ajout alerte docker-compose.prod.yml : variables env à déclarer explicitement.
