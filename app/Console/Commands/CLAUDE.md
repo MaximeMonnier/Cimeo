@@ -66,11 +66,11 @@ public function handle(MonService $service): int
 
 **`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
 ```php
-if (!$this->option('no-interaction') && !$this->confirm('Continuer ?', true)) {
+if ($this->input->isInteractive() && !$this->confirm('Continuer ?', true)) {
     // annulation
 }
 ```
-⚠️ **Ne jamais utiliser `$this->confirm()` dans une commande appelée par un cron** sans cette garde. En mode non-interactif, `confirm()` ignore le défaut et retourne toujours `false`.
+⚠️ **Ne jamais utiliser `$this->confirm()` dans une commande appelée par un cron** sans cette garde. En mode non-interactif, `confirm()` ignore le défaut et retourne toujours `false`. Ne pas utiliser `$this->option('no-interaction')` — ce flag natif Laravel n'est pas accessible via `option()`, utiliser `$this->input->isInteractive()` à la place.
 
 ---
 

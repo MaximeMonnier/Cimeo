@@ -61,7 +61,7 @@ class CalculateValuationsCommand extends Command
         }
 
         // Confirmation (ignorée en mode non-interactif — crons)
-        if (!$this->option('no-interaction') && !$this->confirm('Continuer ?', true)) {
+        if ($this->input->isInteractive() && !$this->confirm('Continuer ?', true)) {
             $this->warn('Opération annulée.');
             return 0;
         }
