@@ -35,7 +35,7 @@ class AnalyseSectorielleController extends Controller
     public function page(CessionAnalyseRequest $request): Response
     {
         $filters  = $this->extractFilters($request);
-        $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
+        $cacheKey = 'analyse_sectorielle.v2.' . md5(serialize($filters));
 
         // Panels rapides (<300ms chacun) — chargés immédiatement
         [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, function () use ($filters) {
