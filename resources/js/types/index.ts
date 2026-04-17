@@ -99,6 +99,34 @@ export interface Company {
     financial_data_count?: number;
 }
 
+// ─── Analytics ───────────────────────────────────────────────────────────────
+
+export interface AnalyticsStats {
+    total_companies: number;     // is_target=true (cibles)
+    total_scored: number;
+    excellent_count: number;
+    good_count: number;
+    medium_count: number;
+    low_count: number;
+    avg_score: number;
+    high_confidence_count: number;
+}
+
+export interface GeographicDataPoint {
+    department: string;
+    count: number;
+    excellent: number;
+    good: number;
+    avg_score: number;
+}
+
+export interface TimelineDataPoint {
+    month: string;
+    count: number;
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+
 export interface DashboardStats {
     total_companies: number;
     total_targets: number;

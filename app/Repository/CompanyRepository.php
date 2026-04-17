@@ -289,30 +289,48 @@ class CompanyRepository
     }
 
     /**
-     * KPIs globaux pour la page Opportunités.
+     * KPIs globaux pour la page Opportunités — Pattern 6 : 2 requêtes au lieu de 6.
      */
     public function getOpportunitiesStats(): array
     {
-        $byLevel = DB::table('opportunity_scores')
-            ->select('level', DB::raw('count(*) as count'))
-            ->groupBy('level')
-            ->pluck('count', 'level')
-            ->toArray();
+        // Requête 1 — companies scorées + relations (une seule passe avec LEFT JOINs DISTINCT)
+        $cutoff = now()->subMonths(3)->toDateString();
+        $row = DB::selectOne("
+            SELECT
+                COUNT(*)                                                       AS total,
+                SUM(cv.company_id IS NOT NULL)                                 AS with_valuation,
+                SUM(fd.company_id IS NOT NULL)                                 AS with_financial_data,
+                SUM(c.procedure_date >= :cutoff)                               AS recent_3months
+            FROM companies c
+            INNER JOIN opportunity_scores os ON os.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations) cv  ON cv.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM financial_data)     fd  ON fd.company_id = c.id
+            WHERE c.deleted_at IS NULL
+        ", ['cutoff' => $cutoff]);
 
-        $scored = Company::query()->whereHas('opportunityScore');
+        // Requête 2 — score moyen + répartition par niveau (table légère)
+        $scoreRow = DB::selectOne("
+            SELECT
+                AVG(score)               AS avg_score,
+                SUM(level = 'excellent') AS excellent,
+                SUM(level = 'good')      AS good,
+                SUM(level = 'medium')    AS medium,
+                SUM(level = 'low')       AS low
+            FROM opportunity_scores
+        ");
 
         return [
-            'total'               => (clone $scored)->count(),
+            'total'               => (int) ($row->total ?? 0),
             'by_level'            => [
-                'excellent' => $byLevel['excellent'] ?? 0,
-                'good'      => $byLevel['good'] ?? 0,
-                'medium'    => $byLevel['medium'] ?? 0,
-                'low'       => $byLevel['low'] ?? 0,
+                'excellent' => (int) ($scoreRow->excellent ?? 0),
+                'good'      => (int) ($scoreRow->good ?? 0),
+                'medium'    => (int) ($scoreRow->medium ?? 0),
+                'low'       => (int) ($scoreRow->low ?? 0),
             ],
-            'with_valuation'      => (clone $scored)->whereHas('valuation')->count(),
-            'with_financial_data' => (clone $scored)->whereHas('financialData')->count(),
-            'avg_score'           => round(DB::table('opportunity_scores')->avg('score') ?? 0, 1),
-            'recent_3months'      => (clone $scored)->where('procedure_date', '>=', now()->subMonths(3))->count(),
+            'with_valuation'      => (int) ($row->with_valuation ?? 0),
+            'with_financial_data' => (int) ($row->with_financial_data ?? 0),
+            'avg_score'           => round((float) ($scoreRow->avg_score ?? 0), 1),
+            'recent_3months'      => (int) ($row->recent_3months ?? 0),
         ];
     }
 

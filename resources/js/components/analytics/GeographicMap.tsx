@@ -5,15 +5,10 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { MapContainer, Marker, Popup, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LeafletMap } from 'leaflet';
+import type { GeographicDataPoint } from '@/types';
 
 interface GeographicMapProps {
-    data: Array<{
-        department: string;
-        count: number;
-        excellent: number;
-        good: number;
-        avg_score: number;
-    }>;
+    data: GeographicDataPoint[];
 }
 
 interface CompanyMapData {
