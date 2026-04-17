@@ -91,13 +91,28 @@ interface AnalyseSectoriellePage {
     mensuel:    { data: MensuelData[] };
     carte:      { data: CarteData[] };
     naf_codes:  { data: NafCodeRow[] };
-    acquereurs: { data: AcquereurRow[] };
-    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] };
+    acquereurs?: { data: AcquereurRow[] } | null;  // lazy — undefined au chargement initial
+    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
     age:        { data: AgeBucket[] };
     filters: { year: number; type_acte: TypeActe; famille: string | null; departement: string | null; date_min: string; date_max: string };
 }
-// Tout changement de filtre → router.visit avec only: [tous les 7 panels + 'filters']
 ```
+
+⚠️ **Lazy props (`acquereurs`, `signaux`)** — chargées via `Inertia::lazy()` côté backend.
+Au chargement initial, ces props sont `undefined` (Inertia ne les inclut pas dans la réponse).
+Elles sont demandées après le rendu via un `useEffect` :
+```typescript
+useEffect(() => {
+    if (acquereurs == null || signaux == null) {  // == null capture undefined ET null
+        router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
+            only: ['acquereurs', 'signaux'],
+            preserveState: true,
+        });
+    }
+}, []);
+```
+**Piège :** utiliser `== null` (loose) et non `=== null` (strict) — Inertia retourne `undefined`,
+pas `null`. `=== null` serait `false` pour `undefined` et provoquerait un crash.
 
 ---
 
@@ -111,6 +126,7 @@ interface AnalyseSectoriellePage {
 | Comparaison (année) | Changement année | `['sous_types', 'stats']` |
 | Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
 | AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters']` |
+| AnalyseSectorielle | Chargement initial lazy | `['acquereurs', 'signaux']` (déclenché par `useEffect` au montage) |
 | Synthese | Changement d'année | `['stats', 'carte', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
@@ -135,4 +151,4 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-08
+> Dernière mise à jour : 2026-04-17 — `AnalyseSectorielle.tsx` : `acquereurs` et `signaux` migrent vers `Inertia::lazy()` (undefined au chargement initial, chargés par `useEffect`). `== null` obligatoire sur les lazy props. Table partial reloads complétée.

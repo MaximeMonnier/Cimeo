@@ -62,6 +62,72 @@ class CompanyRepository
             ->values();
     }
 
+    // ─── Liste générale d'entreprises ────────────────────────────────────────
+
+    /**
+     * Liste paginée de toutes les entreprises (vue "Toutes les entreprises").
+     * Filtres supportés : search, health_status, is_target, sectors[], departments[],
+     *                     effectifs_min, effectifs_max, sort_by, sort_order, per_page.
+     */
+    public function getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
+    {
+        $query = Company::query();
+
+        if (!empty($filters['search'])) {
+            $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
+            if ($search !== '') {
+                $query->where(fn($q) => $q
+                    ->where('name', 'LIKE', "%{$search}%")
+                    ->orWhere('siren', 'LIKE', "%{$search}%")
+                    ->orWhere('activity', 'LIKE', "%{$search}%")
+                    ->orWhere('ape_label', 'LIKE', "%{$search}%")
+                    ->orWhere('address', 'LIKE', "%{$search}%")
+                    ->orWhere('category', 'LIKE', "%{$search}%")
+                );
+            }
+        }
+
+        if (!empty($filters['health_status'])) {
+            $query->whereIn('health_status', (array) $filters['health_status']);
+        }
+
+        if (isset($filters['is_target']) && $filters['is_target'] !== '') {
+            $query->where('is_target', $filters['is_target'] === 'true' || $filters['is_target'] === '1');
+        }
+
+        if (!empty($filters['sectors'])) {
+            $sectors = (array) $filters['sectors'];
+            $query->where(function ($q) use ($sectors) {
+                foreach ($sectors as $sector) {
+                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
+                }
+            });
+        }
+
+        if (!empty($filters['departments'])) {
+            $depts = (array) $filters['departments'];
+            $query->where(function ($q) use ($depts) {
+                foreach ($depts as $dept) {
+                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
+                }
+            });
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'effectifs_min')) {
+            $query->where('effectifs', '>=', $filters['effectifs_min']);
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'effectifs_max')) {
+            $query->where('effectifs', '<=', $filters['effectifs_max']);
+        }
+
+        $allowedSort = ['name', 'city', 'effectifs', 'created_at'];
+        $sortBy      = in_array($sortBy, $allowedSort, true) ? $sortBy : 'name';
+        $sortOrder   = $sortOrder === 'desc' ? 'desc' : 'asc';
+
+        return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);
+    }
+
     // ─── Opportunités ─────────────────────────────────────────────────────────
 
     /**
