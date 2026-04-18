@@ -148,10 +148,11 @@ Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. 
 
 `page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
 ```php
-$cacheKey = 'analyse_sectorielle.v2.' . md5(serialize($filters));
+$cacheKey = 'analyse_sectorielle.v3.' . md5(serialize($filters));
 [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, fn() => [...]);
 ```
-- **Préfixe `v2`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale)
+- **Préfixe `v3`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type` dans les filtres — avr 2026)
+- `set_time_limit(0)` en tête de `page()` — obligatoire car les panels lazy (`acquereurs`, `signaux`) peuvent prendre ~8s sur cache froid
 - TTL : 1800s (30 min) — couvre les 5 panels rapides uniquement
 - **Panels lents non cachés dans le controller** : `acquereurs` et `signaux` sont `Inertia::lazy()` — ils ne font pas partie du `Cache::remember`. Le repository les cache indépendamment
 - Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
@@ -160,6 +161,8 @@ $cacheKey = 'analyse_sectorielle.v2.' . md5(serialize($filters));
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
 
 ## `Inertia::lazy()` — Pattern panels lents
+
+⚠️ **`Inertia::lazy()` est deprecated en Inertia v2** (paquet `inertiajs/inertia-laravel ^2.0.10`). L'alternative v2 est `Inertia::defer()` (auto-fetché par le client) ou `Inertia::optional()` (manuel). `lazy()` continue de fonctionner mais ne pas l'utiliser sur du nouveau code.
 
 `AnalyseSectorielleController::page()` utilise `Inertia::lazy()` pour les panels dont le calcul dépasse ~1s :
 ```php
@@ -243,6 +246,6 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 
 ---
 
-> Dernière mise à jour : 2026-04-17 — `EntreprisesController` : stratégie pagination par fusion PHP (deux queries séparées par source + merge, alias `raison_sociale`, `attachOpportunityData()`). `AnalyseSectorielleController` : cache `v2` (1800s, 5 panels rapides), `Inertia::lazy()` pour `acquereurs` et `signaux`, `== null` obligatoire côté React.
+> Dernière mise à jour : 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `Inertia::lazy()` deprecated en v2 (alternative : `defer()` / `optional()`). `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 
 > 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).

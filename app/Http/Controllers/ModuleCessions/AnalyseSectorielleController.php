@@ -34,8 +34,10 @@ class AnalyseSectorielleController extends Controller
      */
     public function page(CessionAnalyseRequest $request): Response
     {
+        set_time_limit(0);
+
         $filters  = $this->extractFilters($request);
-        $cacheKey = 'analyse_sectorielle.v2.' . md5(serialize($filters));
+        $cacheKey = 'analyse_sectorielle.v3.' . md5(serialize($filters));
 
         // Panels rapides (<300ms chacun) — chargés immédiatement
         [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, function () use ($filters) {
@@ -55,12 +57,10 @@ class AnalyseSectorielleController extends Controller
             'naf_codes'  => ['data' => $nafCodes],
             'age'        => ['data' => $age],
             'filters'    => $filters,
-            // Panels lents (~3-5s) — lazy : ne bloquent pas le rendu initial.
-            // Ils ne sont résolus que lors d'un partial reload explicitement déclenché par le client
-            // via router.visit/reload({ only: ['acquereurs', 'signaux'] }) — jamais automatiquement.
-            // Cache de 1800s côté repository — rapides sur les appels suivants.
-            'acquereurs' => Inertia::lazy(fn () => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))]),
-            'signaux'    => Inertia::lazy(fn () => $this->repository->getSignaux($filters)),
+            // Panels lents (~3-5s) — defer : fetché automatiquement par le client Inertia v2 après
+            // le rendu initial. Cache de 1800s côté repository — rapides sur les appels suivants.
+            'acquereurs' => Inertia::defer(fn () => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))]),
+            'signaux'    => Inertia::defer(fn () => $this->repository->getSignaux($filters)),
         ]);
     }
 
@@ -167,13 +167,16 @@ class AnalyseSectorielleController extends Controller
     private function extractFilters(CessionAnalyseRequest $request): array
     {
         return [
-            'year'        => in_array((int) $request->get('year', 2025), [2024, 2025])
-                                ? (int) $request->get('year', 2025) : 2025,
-            'type_acte'   => $request->get('type_acte'),
-            'famille'     => $request->get('famille', ''),
-            'departement' => $request->get('departement'),
-            'date_min'    => $request->get('date_min'),
-            'date_max'    => $request->get('date_max'),
+            'year'         => in_array((int) $request->get('year', 2025), [2024, 2025])
+                                 ? (int) $request->get('year', 2025) : 2025,
+            'type_acte'    => $request->get('type_acte'),
+            'famille'      => $request->get('famille', ''),
+            'departement'  => $request->get('departement'),
+            'date_min'     => $request->get('date_min'),
+            'date_max'     => $request->get('date_max'),
+            'cession_type' => in_array($request->get('cession_type'), ['judiciaire', 'amiable'], true)
+                                 ? $request->get('cession_type')
+                                 : null,
         ];
     }
 }

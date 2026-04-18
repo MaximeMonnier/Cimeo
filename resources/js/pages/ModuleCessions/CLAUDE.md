@@ -55,6 +55,9 @@ interface EntreprisesPageProps {
     };
 }
 // Filtres en local state → router.visit avec only: ['entreprises']
+// Filtre cession_type : 'judiciaire' | 'amiable' | '' (vide = toutes)
+// Chaque ligne affiche des badges d'enrichissement (SIR=SIRENE, RNE=INPI, PDF=bilans) via EnrichmentBadge
+// CSV export inclut cession_type + score M&A + level
 ```
 
 ### `Comparaison.tsx`
@@ -94,25 +97,37 @@ interface AnalyseSectoriellePage {
     acquereurs?: { data: AcquereurRow[] } | null;  // lazy — undefined au chargement initial
     signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
     age:        { data: AgeBucket[] };
-    filters: { year: number; type_acte: TypeActe; famille: string | null; departement: string | null; date_min: string; date_max: string };
+    filters: {
+        year: number; type_acte: TypeActe; famille: string | null;
+        departement: string | null; date_min: string; date_max: string;
+        cession_type: 'judiciaire' | 'amiable' | null;  // filtre ajouté avr 2026
+    };
 }
 ```
 
 ⚠️ **Lazy props (`acquereurs`, `signaux`)** — chargées via `Inertia::lazy()` côté backend.
 Au chargement initial, ces props sont `undefined` (Inertia ne les inclut pas dans la réponse).
-Elles sont demandées après le rendu via un `useEffect` :
+Elles sont demandées après le rendu via un `useEffect` **en deux temps** :
 ```typescript
-useEffect(() => {
-    if (acquereurs == null || signaux == null) {  // == null capture undefined ET null
-        router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
+// Étape 1 — panels rapides (URL commune aux deux étapes)
+const url = '/module-cessions/analyse-sectorielle?' + params.toString();
+router.visit(url, {
+    only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters'],
+    preserveState: true,
+    preserveScroll: true,
+    onFinish: () => {
+        // Étape 2 — panels lents (~8s sur cache froid), déclenchés après que les rapides sont rendus
+        router.visit(url, {
             only: ['acquereurs', 'signaux'],
             preserveState: true,
+            preserveScroll: true,
         });
-    }
-}, []);
+    },
+});
 ```
-**Piège :** utiliser `== null` (loose) et non `=== null` (strict) — Inertia retourne `undefined`,
-pas `null`. `=== null` serait `false` pour `undefined` et provoquerait un crash.
+**Pourquoi deux temps ?** Les panels lents (`acquereurs`, `signaux`) prennent ~8s. Les lancer en même temps que les panels rapides bloquerait Inertia jusqu'à la fin des queries lentes avant d'afficher quoi que ce soit.
+
+**Piège :** utiliser `== null` (loose) et non `=== null` (strict) pour tester si une lazy prop est chargée — Inertia retourne `undefined`, pas `null`. `=== null` serait `false` pour `undefined`.
 
 ---
 
@@ -125,8 +140,9 @@ pas `null`. `=== null` serait `false` pour `undefined` et provoquerait un crash.
 | Comparaison (réconciliation) | Filtre (débounce 300ms) | `['stats']` |
 | Comparaison (année) | Changement année | `['sous_types', 'stats']` |
 | Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
-| AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters']` |
-| AnalyseSectorielle | Chargement initial lazy | `['acquereurs', 'signaux']` (déclenché par `useEffect` au montage) |
+| AnalyseSectorielle | Tout filtre (étape 1) | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters']` |
+| AnalyseSectorielle | Tout filtre (étape 2, dans `onFinish`) | `['acquereurs', 'signaux']` |
+| AnalyseSectorielle | Chargement initial lazy | `['acquereurs', 'signaux']` (déclenché par `useEffect` au montage, même 2-step pattern) |
 | Synthese | Changement d'année | `['stats', 'carte', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
@@ -151,4 +167,4 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-17 — `AnalyseSectorielle.tsx` : `acquereurs` et `signaux` migrent vers `Inertia::lazy()` (undefined au chargement initial, chargés par `useEffect`). `== null` obligatoire sur les lazy props. Table partial reloads complétée.
+> Dernière mise à jour : 2026-04-18 — `AnalyseSectorielle.tsx` : `doVisit` 2-step (panels rapides → lazy panels dans `onFinish`) ; filtre `cession_type` ajouté aux props et à l'UI. `Entreprises.tsx` : filtre `cession_type` + badges `EnrichmentBadge` (SIR/RNE/PDF) dans la table, `cession_type`+score/level dans le CSV.

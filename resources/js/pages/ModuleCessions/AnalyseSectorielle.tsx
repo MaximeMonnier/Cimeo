@@ -25,6 +25,7 @@ type AcquereurRow = {
     count: number;
     top_departement: string | null;
     nb_departements: number;
+    in_db?: boolean;
 };
 
 type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
@@ -59,6 +60,7 @@ type SignalActif = {
     siren: string; nom: string; derniere_modification: string;
     code_naf: string | null; famille: string | null;
     departement: string | null; nb_modifications: number;
+    in_db?: boolean;
 };
 type AgeBucket = { bucket: number; label: string; count: number };
 
@@ -76,56 +78,70 @@ interface AnalyseSectoriellePage {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
         date_min: string; date_max: string;
+        cession_type: string | null;
     };
 }
 
 export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, acquereurs, signaux, age, filters: initialFilters }: AnalyseSectoriellePage) {
     const [year,            setYear]           = useState<2024 | 2025>(initialFilters.year as 2024 | 2025);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
+    const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
     const [selectedFamille, setSelectedFamille] = useState<string | null>(initialFilters.famille);
     const [selectedDept,    setSelectedDept]   = useState<string | null>(initialFilters.departement);
     const [dateMin,         setDateMin]        = useState(initialFilters.date_min);
     const [dateMax,         setDateMax]        = useState(initialFilters.date_max);
     const [isLoading,       setIsLoading]      = useState(false);
 
-    // Chargement différé des panels lents (acquereurs + signaux sont lazy côté backend).
-    // Au premier rendu, ces props peuvent être absentes (`undefined`) ou null ; on les demande après l'affichage initial.
+    // Fallback : si defer() n'a pas livré les panels lents après le montage, les recharger manuellement
     useEffect(() => {
         if (acquereurs == null || signaux == null) {
-            const params = new URLSearchParams({ year: String(year) });
-            if (typeActe)        params.set('type_acte',   typeActe);
-            if (selectedFamille) params.set('famille',     selectedFamille);
-            if (selectedDept)    params.set('departement', selectedDept);
-            if (dateMin)         params.set('date_min',    dateMin ?? '');
-            if (dateMax)         params.set('date_max',    dateMax ?? '');
-            router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
-                only: ['acquereurs', 'signaux'],
-                preserveState: true,
-            });
+            router.reload({ only: ['acquereurs', 'signaux'] });
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const doVisit = (updates?: { year?: number; typeActe?: TypeActe; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
-        const y    = updates?.year     ?? year;
-        const ta   = updates?.typeActe ?? typeActe;
-        const fam  = updates?.famille  ?? selectedFamille;
-        const dept = updates?.dept     ?? selectedDept;
-        const dMin = updates?.dateMin  ?? dateMin;
-        const dMax = updates?.dateMax  ?? dateMax;
+    const navigateToCompany = (siren: string, inDb?: boolean) => {
+        if (inDb) {
+            window.location.href = `/entreprise/${siren}`;
+        } else {
+            window.open(`https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`, '_blank', 'noopener,noreferrer');
+        }
+    };
+
+    const doVisit = (updates?: { year?: number; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
+        const y    = updates?.year        ?? year;
+        const ta   = updates?.typeActe    ?? typeActe;
+        const ct   = updates?.cessionType !== undefined ? updates.cessionType : cessionType;
+        const fam  = updates?.famille     ?? selectedFamille;
+        const dept = updates?.dept        ?? selectedDept;
+        const dMin = updates?.dateMin     ?? dateMin;
+        const dMax = updates?.dateMax     ?? dateMax;
 
         const params = new URLSearchParams({ year: String(y) });
-        if (ta)   params.set('type_acte',   ta);
-        if (fam)  params.set('famille',     fam);
-        if (dept) params.set('departement', dept);
-        if (dMin) params.set('date_min',    dMin);
-        if (dMax) params.set('date_max',    dMax);
+        if (ta)   params.set('type_acte',    ta);
+        if (ct)   params.set('cession_type', ct);
+        if (fam)  params.set('famille',      fam);
+        if (dept) params.set('departement',  dept);
+        if (dMin) params.set('date_min',     dMin);
+        if (dMax) params.set('date_max',     dMax);
 
-        router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
-            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters'],
+        const url = '/module-cessions/analyse-sectorielle?' + params.toString();
+
+        // Étape 1 : recharge les panels rapides immédiatement
+        router.visit(url, {
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters'],
             preserveState: true,
+            preserveScroll: true,
             onStart:  () => setIsLoading(true),
-            onFinish: () => setIsLoading(false),
+            onFinish: () => {
+                setIsLoading(false);
+                // Étape 2 : recharge les panels lents en arrière-plan
+                router.visit(url, {
+                    only: ['acquereurs', 'signaux'],
+                    preserveState: true,
+                    preserveScroll: true,
+                });
+            },
         });
     };
 
@@ -195,6 +211,35 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                 value={opt.value}
                                 checked={typeActe === opt.value}
                                 onChange={() => { setTypeActe(opt.value); doVisit({ typeActe: opt.value }); }}
+                                className="sr-only"
+                            />
+                            {opt.label}
+                        </label>
+                    ))}
+                </div>
+
+                {/* Filtre cession_type */}
+                <div className="flex items-center gap-1 flex-wrap">
+                    <span className="text-xs text-muted-foreground mr-1">Cession :</span>
+                    {([
+                        { value: '' as const,           label: 'Toutes' },
+                        { value: 'judiciaire' as const, label: 'Judiciaire' },
+                        { value: 'amiable' as const,    label: 'Amiable' },
+                    ] as const).map(opt => (
+                        <label
+                            key={opt.value}
+                            className={`flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border cursor-pointer transition-colors select-none ${
+                                cessionType === opt.value
+                                    ? 'bg-primary text-primary-foreground border-primary'
+                                    : 'border-border text-muted-foreground hover:text-foreground hover:border-foreground/40'
+                            }`}
+                        >
+                            <input
+                                type="radio"
+                                name="cession_type_analyse"
+                                value={opt.value}
+                                checked={cessionType === opt.value}
+                                onChange={() => { setCessionType(opt.value); doVisit({ cessionType: opt.value }); }}
                                 className="sr-only"
                             />
                             {opt.label}
@@ -417,6 +462,16 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                     </td>
                                                     <td className="py-2.5 text-right pr-4 tabular-nums">
                                                         {row.count.toLocaleString('fr-FR')}
+                                                        {((row.judiciaire_cnt ?? 0) > 0 || (row.amiable_cnt ?? 0) > 0) && (
+                                                            <div className="flex gap-1 justify-end mt-0.5">
+                                                                {(row.judiciaire_cnt ?? 0) > 0 && (
+                                                                    <span className="text-xs text-red-600 tabular-nums">{row.judiciaire_cnt}J</span>
+                                                                )}
+                                                                {(row.amiable_cnt ?? 0) > 0 && (
+                                                                    <span className="text-xs text-green-600 tabular-nums">{row.amiable_cnt}A</span>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                     <td className="py-2.5 text-right pr-4 tabular-nums text-muted-foreground">
                                                         {row.pct}%
@@ -646,7 +701,11 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                 </thead>
                                 <tbody>
                                     {(acquereurs?.data ?? []).map((row, idx) => (
-                                        <tr key={row.siren || row.nom} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                        <tr
+                                            key={row.siren || row.nom}
+                                            className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
+                                            onClick={() => row.siren && navigateToCompany(row.siren, row.in_db)}
+                                        >
                                             <td className="py-2.5 pr-4">
                                                 <div className="flex items-center gap-2">
                                                     <span className="text-xs text-muted-foreground w-5 text-right tabular-nums">
@@ -663,7 +722,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             <td className="py-2.5 pr-4">
                                                 {row.siren ? (
                                                     <a
-                                                        href={`/entreprise/${row.siren}`}
+                                                        href={row.in_db ? `/entreprise/${row.siren}` : `https://annuaire-entreprises.data.gouv.fr/entreprise/${row.siren}`}
+                                                        target={row.in_db ? undefined : '_blank'}
+                                                        rel={row.in_db ? undefined : 'noopener noreferrer'}
                                                         className="text-xs font-mono text-primary hover:underline"
                                                         onClick={e => e.stopPropagation()}
                                                     >
@@ -769,27 +830,42 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                     </thead>
                                     <tbody>
                                         {(signaux?.signaux_actifs ?? []).map(row => (
-                                            <tr key={row.siren} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                            <tr
+                                                key={row.siren}
+                                                className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
+                                                onClick={() => row.siren && navigateToCompany(row.siren, row.in_db)}
+                                            >
                                                 <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
                                                 <td className="py-2.5 pr-4">
                                                     {row.siren ? (
-                                                        <a href={`/entreprise/${row.siren}`} className="text-xs font-mono text-primary hover:underline">
+                                                        <a
+                                                            href={row.in_db ? `/entreprise/${row.siren}` : `https://annuaire-entreprises.data.gouv.fr/entreprise/${row.siren}`}
+                                                            target={row.in_db ? undefined : '_blank'}
+                                                            rel={row.in_db ? undefined : 'noopener noreferrer'}
+                                                            className="text-xs font-mono text-primary hover:underline"
+                                                            onClick={e => e.stopPropagation()}
+                                                        >
                                                             {row.siren}
                                                         </a>
                                                     ) : <span className="text-muted-foreground text-xs">—</span>}
                                                 </td>
                                                 <td className="py-2.5 pr-4">
                                                     {row.famille ? (
-                                                        <button
-                                                            className="flex items-center gap-1.5 text-xs hover:underline"
-                                                            onClick={() => handleSelectFamille(row.famille)}
-                                                        >
-                                                            <span
-                                                                className="inline-block w-2 h-2 rounded-full flex-shrink-0"
-                                                                style={{ background: familleColor(row.famille!) }}
-                                                            />
-                                                            {row.famille}
-                                                        </button>
+                                                        <div className="flex flex-col gap-0.5">
+                                                            <button
+                                                                className="flex items-center gap-1.5 text-xs hover:underline"
+                                                                onClick={e => { e.stopPropagation(); handleSelectFamille(row.famille); }}
+                                                            >
+                                                                <span
+                                                                    className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                                                                    style={{ background: familleColor(row.famille!) }}
+                                                                />
+                                                                {row.famille}
+                                                            </button>
+                                                            {row.code_naf && (
+                                                                <code className="text-xs text-muted-foreground font-mono pl-3.5">{row.code_naf}</code>
+                                                            )}
+                                                        </div>
                                                     ) : <span className="text-muted-foreground text-xs">—</span>}
                                                 </td>
                                                 <td className="py-2.5 text-right pr-4 text-xs text-muted-foreground tabular-nums">

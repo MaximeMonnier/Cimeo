@@ -21,6 +21,8 @@ export interface SecteurData {
     reprise_count?: number;
     reprise_avg_score?: number | null;
     reprise_sector_filter?: string;
+    judiciaire_cnt?: number;
+    amiable_cnt?: number;
 }
 
 // Ré-exportés pour compatibilité avec les composants qui les importent depuis ici

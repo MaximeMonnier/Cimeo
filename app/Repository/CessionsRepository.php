@@ -42,7 +42,9 @@ class CessionsRepository
         $rows = (clone $base)
             ->selectRaw($this->familleSql . " AS famille, COUNT(*) AS cnt,
                 SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS inpi_cnt,
-                ROUND(AVG(CASE WHEN capital_social > 0 THEN capital_social END)) AS capital_moyen")
+                ROUND(AVG(CASE WHEN capital_social > 0 THEN capital_social END)) AS capital_moyen,
+                SUM(CASE WHEN cession_type = 'judiciaire' THEN 1 ELSE 0 END) AS judiciaire_cnt,
+                SUM(CASE WHEN cession_type = 'amiable' THEN 1 ELSE 0 END) AS amiable_cnt")
             ->groupBy('famille')
             ->orderByDesc('cnt')
             ->get();
@@ -126,6 +128,8 @@ class CessionsRepository
                                         ? (float) $repriseData[$r->famille]->avg_score
                                         : null,
             'reprise_sector_filter' => $this->nafService->familleToNafFilter($r->famille),
+            'judiciaire_cnt'        => (int) ($r->judiciaire_cnt ?? 0),
+            'amiable_cnt'           => (int) ($r->amiable_cnt ?? 0),
         ]);
     }
 
@@ -216,13 +220,14 @@ class CessionsRepository
      */
     public function getNafCodes(array $filters): Collection
     {
-        $year    = $filters['year'] ?? 2025;
-        $famille = $filters['famille'] ?? null;
-        $top     = min(100, max(5, (int) ($filters['top'] ?? 30)));
+        $year        = $filters['year'] ?? 2025;
+        $famille     = $filters['famille'] ?? null;
+        $top         = min(100, max(5, (int) ($filters['top'] ?? 30)));
+        $cessionType = $filters['cession_type'] ?? null;
 
-        $cacheKey = "naf_codes_{$year}_" . md5((string) $famille) . "_{$top}";
+        $cacheKey = "naf_codes_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
 
-        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
             $query = BodaccScan::where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
@@ -231,6 +236,9 @@ class CessionsRepository
 
             if ($famille) {
                 $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $query->where('cession_type', $cessionType);
             }
 
             $total = (clone $query)->count();
@@ -258,12 +266,13 @@ class CessionsRepository
      */
     public function getAgeDistribution(array $filters): Collection
     {
-        $year    = $filters['year'] ?? 2025;
-        $famille = $filters['famille'] ?? '';
+        $year        = $filters['year'] ?? 2025;
+        $famille     = $filters['famille'] ?? '';
+        $cessionType = $filters['cession_type'] ?? null;
 
-        $cacheKey = "age_distribution_{$year}_" . md5((string) $famille);
+        $cacheKey = "age_distribution_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : ''));
 
-        return Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
             $query = BodaccScan::where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
@@ -283,6 +292,9 @@ class CessionsRepository
 
             if ($famille) {
                 $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $query->where('cession_type', $cessionType);
             }
 
             return $query->get()
@@ -307,7 +319,8 @@ class CessionsRepository
         $year    = $filters['year'] ?? 2025;
         $famille = $filters['famille'] ?? '';
 
-        $cacheKey = "signaux_precession_{$year}_" . md5((string) $famille);
+        // v4 : ajout in_db (check companies table pour le lien fiche)
+        $cacheKey = "signaux_precession_v4_{$year}_" . md5((string) $famille);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
             $cessionQuery = "
@@ -371,7 +384,11 @@ class CessionsRepository
             $signauxActifsQuery = DB::table('bodacc_scan AS m')
                 ->select([
                     'm.siren',
-                    DB::raw('MAX(m.raison_sociale) AS commercant'),
+                    DB::raw("MAX(COALESCE(
+                        NULLIF(TRIM(m.raison_sociale), ''),
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
+                    )) AS commercant"),
                     DB::raw('MAX(m.date_publication) AS derniere_modification'),
                     DB::raw('MAX(m.code_naf) AS code_naf'),
                     DB::raw("LEFT(MAX(m.code_postal), 2) AS departement"),
@@ -392,21 +409,28 @@ class CessionsRepository
                 $signauxActifsQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
             }
 
-            $signauxActifs = $signauxActifsQuery
+            $rawRows = $signauxActifsQuery
                 ->groupBy('m.siren')
                 ->orderByDesc('nb_modifications')
                 ->orderByDesc('derniere_modification')
                 ->limit(30)
-                ->get()
-                ->map(fn($r) => [
-                    'siren'                  => $r->siren,
-                    'nom'                    => $r->commercant,
-                    'derniere_modification'  => $r->derniere_modification,
-                    'code_naf'               => $r->code_naf,
-                    'famille'                => $r->code_naf ? $this->nafService->famille($r->code_naf) : null,
-                    'departement'            => $r->departement,
-                    'nb_modifications'       => (int) $r->nb_modifications,
-                ]);
+                ->get();
+
+            $sirensActifs = $rawRows->pluck('siren')->filter()->values()->all();
+            $inDbActifs   = $sirensActifs
+                ? DB::table('companies')->whereIn('siren', $sirensActifs)->whereNull('deleted_at')->pluck('siren')->flip()->all()
+                : [];
+
+            $signauxActifs = $rawRows->map(fn($r) => [
+                'siren'                  => $r->siren,
+                'nom'                    => $r->commercant,
+                'derniere_modification'  => $r->derniere_modification,
+                'code_naf'               => $r->code_naf,
+                'famille'                => $r->code_naf ? $this->nafService->famille($r->code_naf) : null,
+                'departement'            => $r->departement,
+                'nb_modifications'       => (int) $r->nb_modifications,
+                'in_db'                  => isset($inDbActifs[$r->siren]),
+            ]);
 
             return ['stats' => $stats, 'signaux_actifs' => $signauxActifs];
         });
@@ -419,13 +443,14 @@ class CessionsRepository
      */
     public function getAcquereurs(array $filters): array
     {
-        $year    = $filters['year'] ?? 2025;
-        $famille = $filters['famille'] ?? '';
-        $top     = min(50, max(5, (int) ($filters['top'] ?? 20)));
+        $year        = $filters['year'] ?? 2025;
+        $famille     = $filters['famille'] ?? '';
+        $top         = min(50, max(5, (int) ($filters['top'] ?? 20)));
+        $cessionType = $filters['cession_type'] ?? null;
 
-        $cacheKey = "acquereurs_{$year}_" . md5((string) $famille) . "_{$top}";
+        $cacheKey = "acquereurs_v2_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
 
-        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top) {
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
             $query = BodaccScan::where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
@@ -438,6 +463,9 @@ class CessionsRepository
 
             if ($famille) {
                 $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $query->where('cession_type', $cessionType);
             }
 
             $acquereurs = [];
@@ -478,13 +506,24 @@ class CessionsRepository
 
             usort($acquereurs, fn($a, $b) => $b['count'] - $a['count']);
 
-            return array_values(array_map(function($a) {
+            $result = array_values(array_map(function($a) {
                 arsort($a['depts']);
                 $a['top_departement'] = array_key_first($a['depts']) ?? null;
                 $a['nb_departements'] = count($a['depts']);
                 unset($a['depts']);
                 return $a;
             }, array_slice($acquereurs, 0, $top)));
+
+            $sirensAcq = array_filter(array_column($result, 'siren'));
+            $inDbAcq   = $sirensAcq
+                ? DB::table('companies')->whereIn('siren', array_values($sirensAcq))->whereNull('deleted_at')->pluck('siren')->flip()->all()
+                : [];
+            foreach ($result as &$row) {
+                $row['in_db'] = $row['siren'] !== '' && isset($inDbAcq[$row['siren']]);
+            }
+            unset($row);
+
+            return $result;
         });
     }
 
@@ -526,6 +565,10 @@ class CessionsRepository
 
         if ($withDept && ($dept = ($filters['departement'] ?? null))) {
             $query->where('code_postal', 'LIKE', substr($dept, 0, 2) . '%');
+        }
+
+        if ($cessionType = ($filters['cession_type'] ?? null)) {
+            $query->where('cession_type', $cessionType);
         }
 
         return $query;
