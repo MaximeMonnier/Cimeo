@@ -158,6 +158,7 @@ class EntreprisesController extends Controller
         }
 
         $rows = $wrapper->orderBy('date_signal', 'desc')->get();
+        $rows = $this->repository->attachOpportunityData($rows);
 
         $filename = 'entreprises_cessions_' . date('Y-m-d_His') . '.csv';
         $headers  = [
@@ -170,11 +171,12 @@ class EntreprisesController extends Controller
             // BOM UTF-8 pour Excel
             fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
             fputcsv($file, [
-                'SIREN', 'Raison sociale', 'Type signal', 'Sous-type',
+                'SIREN', 'Raison sociale', 'Type signal', 'Sous-type', 'Type cession',
                 'Date', 'Code NAF', 'Tranche effectif', 'Code postal',
                 'Forme juridique', 'SIRENE enrichi', 'Source',
                 'Capital social (€)', 'Dirigeant', 'Fonction dirigeant',
                 'Nb établissements', 'Bilans PDF INPI', 'INPI enrichi',
+                'Score M&A', 'Niveau M&A',
             ], ';');
             foreach ($rows as $row) {
                 fputcsv($file, [
@@ -182,6 +184,7 @@ class EntreprisesController extends Controller
                     $this->sanitizeCsvField((string) ($row->raison_sociale ?? '')),
                     $this->sanitizeCsvField((string) ($row->type_signal ?? '')),
                     $this->sanitizeCsvField((string) ($row->sous_type ?? '')),
+                    $this->sanitizeCsvField((string) ($row->cession_type ?? '')),
                     $row->date_signal,
                     $row->code_naf,
                     $row->tranche_effectif,
@@ -195,6 +198,8 @@ class EntreprisesController extends Controller
                     $row->nb_etablissements ?? '',
                     ($row->inpi_has_bilans_pdf ?? 0) ? 'Oui' : 'Non',
                     ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
+                    $row->opportunity_score ?? '',
+                    $this->sanitizeCsvField((string) ($row->opportunity_level ?? '')),
                 ], ';');
             }
             fclose($file);

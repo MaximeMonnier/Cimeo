@@ -84,6 +84,28 @@ private function forgetCompanyCache(): void
 ```
 Appeler `$this->forgetCompanyCache()` dans chaque méthode d'enrichissement après `$success === true`.
 
+**Détection Infogreffe dans `MesDonneesController::formatCompany()` :**
+Infogreffe n'a pas de colonne dédiée dans `companies` (pas d'`infogreffe_enriched_at`). La détection passe par un `withCount` scopé sur `financial_data` :
+```php
+// Dans index() — sur les deux queries (suivies + favoris)
+->withCount([
+    'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
+])
+
+// Dans formatCompany()
+$hasInfogreffe = isset($company->infogreffe_data_count)
+    ? $company->infogreffe_data_count > 0
+    : $company->financialData()->where('source', 'infogreffe')->exists();
+
+'enrichments' => [
+    'annuaire'   => (bool) $company->city,
+    'pappers'    => $hasFinancials || $hasOfficers,
+    'inpi'       => $hasInpi,
+    'infogreffe' => $hasInfogreffe,
+],
+```
+Ne pas ajouter de colonne `infogreffe_enriched_at` sur `companies` — le `withCount` scopé est suffisant et évite une migration.
+
 **Accès relation dans `Cache::remember` — toujours utiliser `?->` :**
 Dans une closure `Cache::remember`, un crash null n'est pas immédiatement visible. Même si `getTopOpportunities` filtre avec `whereHas`, toujours utiliser l'opérateur null-safe :
 ```php

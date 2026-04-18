@@ -552,6 +552,11 @@ class CessionsRepository
         $effectif = $request->get('tranche_effectif');
         $hasInpi  = filter_var($request->get('has_inpi', false), FILTER_VALIDATE_BOOLEAN);
 
+        $cessionType   = $request->get('cession_type');
+        if (!in_array($cessionType, ['judiciaire', 'amiable'], true)) {
+            $cessionType = null;
+        }
+
         $hasRcsType    = in_array('rcs', $types, true);
         $hasBodacTypes = !empty(array_diff($types, ['rcs']));
         $typesFiltered = !empty($types);
@@ -598,6 +603,7 @@ class CessionsRepository
                     'forme_juridique',
                     DB::raw('CASE WHEN enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_enriched'),
                     DB::raw("'BODACC' AS source"),
+                    'cession_type',
                     'capital_social',
                     'nom_dirigeant',
                     'fonction_dirigeant',
@@ -636,6 +642,9 @@ class CessionsRepository
             if ($hasInpi) {
                 $bodaccQuery->whereNotNull('inpi_enriched_at');
             }
+            if ($cessionType) {
+                $bodaccQuery->where('cession_type', $cessionType);
+            }
         }
 
         // ─── RCS query (2025 uniquement) ────────────────────────────────────────
@@ -653,6 +662,7 @@ class CessionsRepository
                     DB::raw('NULL AS forme_juridique'),
                     DB::raw('0 AS is_enriched'),
                     DB::raw("'DataInfogreffe' AS source"),
+                    DB::raw('NULL AS cession_type'),
                     DB::raw('NULL AS capital_social'),
                     DB::raw('NULL AS nom_dirigeant'),
                     DB::raw('NULL AS fonction_dirigeant'),

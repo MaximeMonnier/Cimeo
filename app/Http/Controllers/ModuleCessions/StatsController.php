@@ -164,7 +164,7 @@ class StatsController extends Controller
             ? (int) $request->get('year', 2025) : 2025;
 
         return Inertia::render('ModuleCessions/Dashboard', [
-            'vue_ensemble' => $this->buildVueEnsembleData(),
+            'vue_ensemble' => $this->buildVueEnsembleData($year),
             'synthese'     => app(SyntheseController::class)->computeStats($year),
             'year'         => $year,
         ]);
@@ -174,16 +174,18 @@ class StatsController extends Controller
      * Vue d'ensemble cross-module — KPIs Module Reprise + Module Cessions + intersection.
      * Cache 10 minutes.
      *
-     * GET /api/module-cessions/vue-ensemble
+     * GET /api/module-cessions/vue-ensemble?year=2025
      */
-    public function vueEnsemble(): JsonResponse
+    public function vueEnsemble(Request $request): JsonResponse
     {
-        return $this->apiSuccess($this->buildVueEnsembleData());
+        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
+            ? (int) $request->get('year', 2025) : 2025;
+        return $this->apiSuccess($this->buildVueEnsembleData($year));
     }
 
-    private function buildVueEnsembleData(): array
+    private function buildVueEnsembleData(int $year = 2025): array
     {
-        return Cache::remember('module_cessions_vue_ensemble', 600, function () {
+        return Cache::remember("module_cessions_vue_ensemble_{$year}", 600, function () use ($year) {
             $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
 
             // --- 1. Companies : 3 requêtes séparées → 1 agrégation conditionnelle ---
@@ -210,40 +212,40 @@ class StatsController extends Controller
 
             $valorisees = DB::table('company_valuations')->count();
 
-            // --- 3a. BodaccScan 2025 : UNION ALL par (scan_year + type_annonce) — force bodacc_scan_year_type_idx ---
-            // ⚠️ SUM(type_annonce = ...) avec WHERE scan_year = 2025 → full scan 279k lignes (~2.3s).
-            //    UNION ALL avec WHERE scan_year = 2025 AND type_annonce = '...' → index ref (~10ms/type).
+            // --- 3a. BodaccScan : UNION ALL par (scan_year + type_annonce) — force bodacc_scan_year_type_idx ---
+            // ⚠️ SUM(type_annonce = ...) avec WHERE scan_year = ? → full scan ~280k lignes (~2.3s).
+            //    UNION ALL avec WHERE scan_year = ? AND type_annonce = '...' → index ref (~10ms/type).
             $bRows = DB::select("
-                SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds'
-                UNION ALL SELECT 'judiciaire',   COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds' AND cession_type = 'judiciaire'
-                UNION ALL SELECT 'amiable',      COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'cession_fonds' AND cession_type = 'amiable'
-                UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'modification'
-                UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = 2025 AND type_annonce = 'radiation'
-            ");
+                SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds'
+                UNION ALL SELECT 'judiciaire',   COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND cession_type = 'judiciaire'
+                UNION ALL SELECT 'amiable',      COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND cession_type = 'amiable'
+                UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'modification'
+                UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'radiation'
+            ", [$year, $year, $year, $year, $year]);
             $bCounts     = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
-            $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = 2025")->m;
+            $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = ?", [$year])->m;
 
-            // --- 3b. Signaux récents — filtre created_at (index bodacc_scan_created_at_idx requis) ---
+            // --- 3b. Signaux récents — filtre scan_year + created_at ---
             $bRecent = DB::selectOne("
                 SELECT COUNT(*) AS nouvelles_cessions_7j
                 FROM bodacc_scan
-                WHERE type_annonce = 'cession_fonds' AND created_at >= ?
-            ", [$sevenDaysAgo]);
+                WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND created_at >= ?
+            ", [$year, $sevenDaysAgo]);
 
             $cessionsTotal = $bCounts['cession_fonds'] ?? 0;
 
-            // --- 4. Intersection : pluck(SIRENs)+whereIn → INNER JOIN (zéro mémoire PHP) ---
+            // --- 4. Intersection : INNER JOIN (zéro mémoire PHP) ---
             $intersectionCount = DB::table('bodacc_scan as bs')
                 ->join('companies as c', 'c.siren', '=', 'bs.siren')
                 ->where('bs.type_annonce', 'cession_fonds')
-                ->where('bs.scan_year', 2025)
+                ->where('bs.scan_year', $year)
                 ->where('c.is_target', true)
                 ->whereNull('c.deleted_at')
                 ->count();
 
-            // --- 5. Scan history & status (inchangé — données fraîches) ---
+            // --- 5. Scan history & status ---
             $lastScanDate = ScanHistory::latest()->value('created_at');
-            $scanStatus   = BodaccScanJob::where('scan_year', 2025)
+            $scanStatus   = BodaccScanJob::where('scan_year', $year)
                 ->orderBy('type_annonce')
                 ->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
 
@@ -262,7 +264,7 @@ class StatsController extends Controller
                     'inpi_enriched'   => (int) ($c->inpi_enriched ?? 0),
                 ],
                 'module_cessions' => [
-                    'year'                 => 2025,
+                    'year'                 => $year,
                     'cessions_total'       => $cessionsTotal,
                     'cessions_judiciaires' => $bCounts['judiciaire']   ?? 0,
                     'cessions_amiables'    => $bCounts['amiable']      ?? 0,

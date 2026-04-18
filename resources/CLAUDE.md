@@ -162,6 +162,15 @@ interface PaginatedResponse<T> {
   per_page: number
   total: number
 }
+
+// Analytics — partagés entre Analytics.tsx, GeographicMap.tsx, TimelineChart.tsx
+interface AnalyticsStats { total_companies, total_scored, excellent_count, good_count, medium_count, low_count, avg_score, high_confidence_count }
+interface GeographicDataPoint { department: string; count: number; excellent: number; good: number; avg_score: number }
+interface TimelineDataPoint { month: string; count: number }
+
+// Dashboard — partagés entre Dashboard.tsx et ses composants
+interface DashboardStats { total_companies, total_targets, total_scored, total_valuations, avg_score, excellent_count, good_count, liquidations, recent_scans[] }
+interface DashboardOpportunity { id, siren, name, city, effectifs, is_favorite, opportunity_score? }
 ```
 
 ---

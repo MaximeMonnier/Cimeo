@@ -292,10 +292,13 @@ getTopOpportunities(int $limit = 10): Collection
 getDistinctSectors(bool $onlyScoredCompanies): Collection
 getDistinctDepartments(bool $onlyScoredCompanies): Collection
 
+// Liste entreprises (page Entreprises) — filtres search/health_status/is_target/sectors/departments/effectifs
+getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
+
 // Opportunités filtrées (P-2) — $filters extrait depuis OpportunityFilterRequest
 getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int $perPage): LengthAwarePaginator
 getOpportunitiesForExport(array $filters): Builder   // prêt pour ->chunk(500)
-getOpportunitiesStats(): array                       // KPIs (total, by_level, avg_score…)
+getOpportunitiesStats(): array                       // KPIs — Pattern 6 : LEFT JOIN DISTINCT (1 requête au lieu de 6)
 ```
 
 Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `sectors[]`, `departments[]`,
@@ -334,7 +337,7 @@ getAgeDistribution(array $filters): Collection
 Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
 
-> Dernière mise à jour : 2026-04-08 — Ajout `hasValidNumericFilter()` et scoping favoris page-courante dans `CompanyRepository`.
+> Dernière mise à jour : 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
 
 ---
 

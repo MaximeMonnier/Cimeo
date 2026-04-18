@@ -52,6 +52,7 @@ interface EntrepriseRow {
     raison_sociale: string | null;
     type_signal: string;
     sous_type: string | null;
+    cession_type: 'judiciaire' | 'amiable' | null;
     date_signal: string | null;
     code_naf: string | null;
     tranche_effectif: string | null;
@@ -78,6 +79,7 @@ interface Filters {
     search: string;
     type_annonce: string[];
     sous_type: string[];
+    cession_type: string;
     date_min: string;
     date_max: string;
     code_postal: string;
@@ -137,6 +139,7 @@ const DEFAULT_FILTERS: Filters = {
     search: '',
     type_annonce: [],
     sous_type: [],
+    cession_type: '',
     date_min: '',
     date_max: '',
     code_postal: '',
@@ -154,11 +157,13 @@ const DEFAULT_FILTERS: Filters = {
 function parseInitialFilters(): Filters {
     const params = new URLSearchParams(window.location.search);
     const year = parseInt(params.get('scan_year') ?? '2025', 10);
+    const ct = params.get('cession_type') ?? '';
     return {
         scan_year:        [2024, 2025].includes(year) ? year : 2025,
         search:           params.get('search') ?? '',
         type_annonce:     params.getAll('type_annonce[]'),
         sous_type:        params.getAll('sous_type[]'),
+        cession_type:     ['judiciaire', 'amiable'].includes(ct) ? ct : '',
         date_min:         params.get('date_min') ?? '',
         date_max:         params.get('date_max') ?? '',
         code_postal:      params.get('code_postal') ?? '',
@@ -178,6 +183,7 @@ function filtersToParams(filters: Filters, page: number): URLSearchParams {
     if (filters.search)           params.set('search',           filters.search);
     filters.type_annonce.forEach(t  => params.append('type_annonce[]', t));
     filters.sous_type.forEach(s     => params.append('sous_type[]',    s));
+    if (filters.cession_type)     params.set('cession_type',     filters.cession_type);
     if (filters.date_min)         params.set('date_min',         filters.date_min);
     if (filters.date_max)         params.set('date_max',         filters.date_max);
     if (filters.code_postal)      params.set('code_postal',      filters.code_postal);
@@ -206,21 +212,38 @@ function formatCapital(capital: number | null): string {
     return capital.toLocaleString('fr-FR') + ' €';
 }
 
-function InpiBadge({ enriched, hasBilans }: { enriched: 0 | 1; hasBilans: 0 | 1 }) {
-    if (!enriched) {
+function EnrichmentBadge({ sireneEnriched, inpiEnriched, hasBilans, nbEtablissements }: {
+    sireneEnriched: 0 | 1;
+    inpiEnriched: 0 | 1;
+    hasBilans: 0 | 1;
+    nbEtablissements: number | null;
+}) {
+    if (!sireneEnriched && !inpiEnriched) {
         return <span className="text-xs text-muted-foreground/50">—</span>;
     }
     return (
-        <div className="flex items-center gap-1">
-            <span className="inline-flex items-center gap-0.5 rounded-full border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700">
-                <Fingerprint className="h-2.5 w-2.5" />
-                RNE
-            </span>
-            {!!hasBilans && (
-                <span className="inline-flex items-center gap-0.5 rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
-                    <FileText className="h-2.5 w-2.5" />
-                    PDF
-                </span>
+        <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1 flex-wrap">
+                {!!sireneEnriched && (
+                    <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                        SIR
+                    </span>
+                )}
+                {!!inpiEnriched && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700">
+                        <Fingerprint className="h-2.5 w-2.5" />
+                        RNE
+                    </span>
+                )}
+                {!!hasBilans && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
+                        <FileText className="h-2.5 w-2.5" />
+                        PDF
+                    </span>
+                )}
+            </div>
+            {nbEtablissements != null && nbEtablissements > 1 && (
+                <span className="text-[10px] text-muted-foreground">{nbEtablissements} ét.</span>
             )}
         </div>
     );
@@ -345,11 +368,12 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
         doVisit(DEFAULT_FILTERS, 1);
     };
 
-    const hasActiveFilters = (
+    const hasActiveFilters: boolean = !!(
         filters.scan_year !== 2025 ||
         filters.search ||
         filters.type_annonce.length > 0 ||
         filters.sous_type.length > 0 ||
+        filters.cession_type ||
         filters.date_min || filters.date_max ||
         filters.code_postal || filters.code_naf ||
         filters.tranche_effectif ||
@@ -549,6 +573,32 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     </div>
                                 )}
 
+                                {/* Type de cession */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Type de cession
+                                    </label>
+                                    <div className="flex gap-1.5">
+                                        {[
+                                            { value: '',           label: 'Tous' },
+                                            { value: 'judiciaire', label: 'Judiciaire' },
+                                            { value: 'amiable',    label: 'Amiable' },
+                                        ].map(opt => (
+                                            <button
+                                                key={opt.value}
+                                                onClick={() => setFilter('cession_type', opt.value)}
+                                                className={`text-xs px-2 py-1 rounded-md border transition-colors ${
+                                                    filters.cession_type === opt.value
+                                                        ? 'bg-primary text-primary-foreground border-primary'
+                                                        : 'bg-background hover:bg-muted border-border'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
                                 {/* Période */}
                                 <div>
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -731,7 +781,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     </button>
                                 </TableHead>
                                 <TableHead>Dirigeant</TableHead>
-                                <TableHead>INPI</TableHead>
+                                <TableHead>Enrichissement</TableHead>
                                 <TableHead>Opportunité M&A</TableHead>
                                 <TableHead>Source</TableHead>
                             </TableRow>
@@ -795,7 +845,15 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
 
                                         {/* Type signal */}
                                         <TableCell>
-                                            <TypeBadge type={row.type_signal} source={row.source} />
+                                            <div className="flex flex-col gap-0.5">
+                                                <TypeBadge type={row.type_signal} source={row.source} />
+                                                {row.cession_type === 'judiciaire' && (
+                                                    <span className="text-[10px] font-medium text-red-600">Judiciaire</span>
+                                                )}
+                                                {row.cession_type === 'amiable' && (
+                                                    <span className="text-[10px] font-medium text-green-600">Amiable</span>
+                                                )}
+                                            </div>
                                         </TableCell>
 
                                         {/* Sous-type */}
@@ -844,9 +902,14 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                             )}
                                         </TableCell>
 
-                                        {/* INPI */}
+                                        {/* Enrichissement */}
                                         <TableCell>
-                                            <InpiBadge enriched={row.is_inpi_enriched} hasBilans={row.inpi_has_bilans_pdf} />
+                                            <EnrichmentBadge
+                                                sireneEnriched={row.is_enriched}
+                                                inpiEnriched={row.is_inpi_enriched}
+                                                hasBilans={row.inpi_has_bilans_pdf}
+                                                nbEtablissements={row.nb_etablissements}
+                                            />
                                         </TableCell>
 
                                         {/* Opportunité M&A */}

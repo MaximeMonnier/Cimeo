@@ -231,7 +231,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
         setSelectedYear(newYear);
         setLoadingSynth(true);
         router.visit('/module-cessions?year=' + newYear, {
-            only: ['synthese'],
+            only: ['synthese', 'vue_ensemble'],
             preserveState: true,
             onFinish: () => setLoadingSynth(false),
         });
@@ -330,6 +330,11 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                             </p>
                             <p className="mt-2 text-xs text-muted-foreground">
                                 entreprises en cession <strong>ET</strong> en procédure collective
+                                {vue_ensemble.intersection.pct_cessions > 0 && (
+                                    <span className="ml-1 font-medium text-purple-700">
+                                        — {vue_ensemble.intersection.pct_cessions}% des cessions
+                                    </span>
+                                )}
                             </p>
                         </div>
 
@@ -476,11 +481,11 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                             Entonnoir de qualification
                         </CardTitle>
                         <p className="text-sm text-muted-foreground">
-                            De la détection BODACC jusqu'aux opportunités M&A exploitables
+                            Annonces BODACC {selectedYear} → opportunités M&A (Module Reprise, cumulées toutes années)
                         </p>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                        <FunnelBar label="Annonces BODACC scannées"  value={funnelMax}           max={funnelMax} color="bg-slate-400" />
+                        <FunnelBar label={`Annonces BODACC ${selectedYear}`} value={funnelMax}   max={funnelMax} color="bg-slate-400" />
                         <FunnelBar label="Entreprises identifiées"   value={mr.total_companies}  max={funnelMax} color="bg-blue-400" />
                         <FunnelBar label="Cibles M&A (is_target)"   value={mr.is_target}         max={funnelMax} color="bg-blue-500" />
                         <FunnelBar label="Scorées"                   value={mr.scored}            max={funnelMax} color="bg-indigo-500" />
@@ -766,12 +771,12 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                     <CardHeader className="pb-3">
                         <CardTitle className="flex items-center gap-2 text-base">
                             <FileSearch className="h-5 w-5" />
-                            État des scans BODACC 2025
+                            État des scans BODACC {selectedYear}
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
                         {scan_status.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">Aucun scan enregistré pour 2025.</p>
+                            <p className="text-sm text-muted-foreground">Aucun scan enregistré pour {selectedYear}.</p>
                         ) : (
                             <div className="divide-y">
                                 {scan_status.map((job, i) => (
