@@ -9,12 +9,10 @@ import {
     ResponsiveContainer,
 } from 'recharts';
 import { TrendingUp } from 'lucide-react';
+import type { TimelineDataPoint } from '@/types';
 
 interface TimelineChartProps {
-    data: Array<{
-        month: string;
-        count: number;
-    }>;
+    data: TimelineDataPoint[];
 }
 
 interface TooltipPayload {

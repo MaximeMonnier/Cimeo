@@ -89,7 +89,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     const [isLoading,       setIsLoading]      = useState(false);
 
     // Chargement différé des panels lents (acquereurs + signaux sont lazy côté backend).
-    // Au premier rendu ils arrivent null — on les demande après l'affichage initial.
+    // Au premier rendu, ces props peuvent être absentes (`undefined`) ou null ; on les demande après l'affichage initial.
     useEffect(() => {
         if (acquereurs == null || signaux == null) {
             const params = new URLSearchParams({ year: String(year) });

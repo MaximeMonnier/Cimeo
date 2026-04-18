@@ -92,7 +92,7 @@ export default function Guide() {
                                     et l'évaluation d'opportunités d'acquisition
                                     parmi les entreprises françaises en procédure
                                     collective. Elle scanne quotidiennement le
-                                    BODACC, enrichit les données via 5 sources
+                                    BODACC, enrichit les données via 6 sources
                                     officielles, calcule un score M&A et estime
                                     la valorisation.
                                 </p>
@@ -103,9 +103,10 @@ export default function Guide() {
                                             Données actuelles
                                         </h3>
                                         <ul className="text-sm space-y-1 text-muted-foreground">
-                                            <li>• 6,889 entreprises analysées</li>
-                                            <li>• 4,588 scores M&A calculés</li>
-                                            <li>• 2,347 valorisations</li>
+                                            <li>• 6 889 entreprises analysées</li>
+                                            <li>• 4 588 scores M&A calculés (66.6%)</li>
+                                            <li>• 2 347 valorisations (51%)</li>
+                                            <li>• 430 opportunités excellentes (≥75)</li>
                                             <li>• 96 départements couverts</li>
                                         </ul>
                                     </div>
@@ -115,17 +116,17 @@ export default function Guide() {
                                             Automatisation
                                         </h3>
                                         <ul className="text-sm space-y-1 text-muted-foreground">
-                                            <li>• Scan BODACC quotidien</li>
-                                            <li>• Enrichissement automatique</li>
-                                            <li>• Scoring en temps réel</li>
-                                            <li>• Mise à jour continue</li>
+                                            <li>• Scan BODACC quotidien (11h)</li>
+                                            <li>• Enrichissement multi-sources (12h–14h)</li>
+                                            <li>• Scoring M&A quotidien (00h)</li>
+                                            <li>• Valorisation quotidienne (01h)</li>
                                         </ul>
                                     </div>
                                 </div>
                             </CardContent>
                         </Card>
 
-                        {/* Nouvelles fonctionnalités */}
+                        {/* Fonctionnalités récentes */}
                         <Card>
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2">
@@ -142,11 +143,10 @@ export default function Guide() {
                                         </h3>
                                         <p className="text-sm text-muted-foreground mb-2">
                                             Recherche SIREN, SIRET ou nom directement depuis le Dashboard.
-                                            Validation stricte côté client et serveur.
                                         </p>
                                         <ul className="text-xs space-y-1 text-muted-foreground">
                                             <li>• SIREN (9 chiffres) → BDD locale + Annuaire public</li>
-                                            <li>• SIRET (14 chiffres) → extrait le SIREN automatiquement</li>
+                                            <li>• SIRET (14 chiffres) → extrait le SIREN</li>
                                             <li>• Nom → recherche dans la BDD locale</li>
                                             <li>• Rate limit : 30 req/min par IP</li>
                                         </ul>
@@ -157,7 +157,7 @@ export default function Guide() {
                                             Page "Mes Données"
                                         </h3>
                                         <p className="text-sm text-muted-foreground mb-2">
-                                            Espace centralisé groupant les entreprises ajoutées manuellement, les favoris et l'historique de recherches.
+                                            Espace centralisé pour les entreprises suivies manuellement, favoris et historique de recherches.
                                         </p>
                                         <ul className="text-xs space-y-1 text-muted-foreground">
                                             <li>• Entreprises suivies (source="manual")</li>
@@ -171,12 +171,13 @@ export default function Guide() {
                                             Enrichissement à la demande
                                         </h3>
                                         <p className="text-sm text-muted-foreground mb-2">
-                                            Depuis "Mes Données", enrichissez chaque entreprise suivie via les 3 services disponibles.
+                                            Depuis "Mes Données", enrichissez chaque entreprise suivie via les 4 services disponibles.
                                         </p>
                                         <ul className="text-xs space-y-1 text-muted-foreground">
                                             <li>• <strong>Annuaire</strong> — adresse, effectifs (gratuit)</li>
                                             <li>• <strong>Pappers</strong> — financiers + dirigeants (~0.10€)</li>
-                                            <li>• <strong>INPI</strong> — brevets + marques (gratuit)</li>
+                                            <li>• <strong>INPI</strong> — capital social, forme juridique (gratuit)</li>
+                                            <li>• <strong>Infogreffe</strong> — comptes annuels (gratuit)</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -187,7 +188,7 @@ export default function Guide() {
                                         Carte Analytics interactive
                                     </h4>
                                     <p className="text-sm text-muted-foreground">
-                                        La carte sur la page Analytics est désormais zoomable : au zoom ≥ 8, elle charge les entreprises individuelles du département visible et affiche leurs scores. Un clic ouvre la fiche entreprise.
+                                        La carte sur la page Analytics est zoomable : au zoom ≥ 8, elle charge les entreprises géocodées du département visible et affiche leurs scores individuels. Un clic ouvre la fiche entreprise.
                                     </p>
                                 </div>
                             </CardContent>
@@ -210,13 +211,9 @@ export default function Guide() {
                                             </div>
                                         </div>
                                         <div className="flex-1">
-                                            <h3 className="font-semibold mb-2">
-                                                Scan BODACC
-                                            </h3>
+                                            <h3 className="font-semibold mb-1">Scan BODACC</h3>
                                             <p className="text-sm text-muted-foreground mb-2">
-                                                Téléchargement et parsing des
-                                                fichiers XML du BODACC publiés
-                                                quotidiennement sur data.gouv.fr
+                                                Scan des annonces BODACC (liquidations, redressements, sauvegardes). Extraction des numéros SIREN.
                                             </p>
                                             <code className="text-xs bg-muted px-2 py-1 rounded">
                                                 php artisan bodacc:scan --days=7
@@ -235,15 +232,9 @@ export default function Guide() {
                                             </div>
                                         </div>
                                         <div className="flex-1">
-                                            <h3 className="font-semibold mb-2">
-                                                Extraction SIREN
-                                            </h3>
+                                            <h3 className="font-semibold mb-1">Synchronisation SIRENE</h3>
                                             <p className="text-sm text-muted-foreground">
-                                                Détection des numéros SIREN dans
-                                                les annonces de procédures
-                                                collectives (jugements
-                                                d'ouverture, redressement,
-                                                liquidation)
+                                                Chaque SIREN est enrichi via l'API INSEE/SIRENE : raison sociale, adresse, code NAF, effectifs, forme juridique.
                                             </p>
                                         </div>
                                     </div>
@@ -259,31 +250,17 @@ export default function Guide() {
                                             </div>
                                         </div>
                                         <div className="flex-1">
-                                            <h3 className="font-semibold mb-2">
-                                                Enrichissement Multi-Sources
-                                            </h3>
+                                            <h3 className="font-semibold mb-1">Enrichissement Multi-Sources</h3>
                                             <p className="text-sm text-muted-foreground mb-2">
-                                                Chaque SIREN est enrichi via plusieurs
-                                                sources officielles pour collecter données
-                                                légales, financières, administratives et
-                                                raisons de difficulté
+                                                Sources complémentaires pour les données légales, financières et raisons de difficulté.
                                             </p>
                                             <div className="flex flex-wrap gap-2 mt-2">
-                                                <Badge variant="outline">
-                                                    Annuaire Entreprises
-                                                </Badge>
-                                                <Badge variant="outline">
-                                                    Pappers
-                                                </Badge>
-                                                <Badge variant="outline">
-                                                    INPI
-                                                </Badge>
-                                                <Badge variant="outline">
-                                                    Timeline BODACC
-                                                </Badge>
-                                                <Badge variant="outline">
-                                                    Raisons difficulté (BODACC local)
-                                                </Badge>
+                                                <Badge variant="outline">Annuaire Entreprises</Badge>
+                                                <Badge variant="outline">INPI</Badge>
+                                                <Badge variant="outline">Infogreffe</Badge>
+                                                <Badge variant="outline">Pappers (payant)</Badge>
+                                                <Badge variant="outline">Timeline BODACC</Badge>
+                                                <Badge variant="outline">Raisons difficulté (BODACC local)</Badge>
                                             </div>
                                         </div>
                                     </div>
@@ -299,13 +276,9 @@ export default function Guide() {
                                             </div>
                                         </div>
                                         <div className="flex-1">
-                                            <h3 className="font-semibold mb-2">
-                                                Calcul du Score M&A
-                                            </h3>
+                                            <h3 className="font-semibold mb-1">Calcul du Score M&A</h3>
                                             <p className="text-sm text-muted-foreground">
-                                                Algorithme de notation 0-100 basé
-                                                sur 5 critères pondérés + bonus
-                                                financiers (CA, résultat, liquidité)
+                                                Algorithme de notation 0-100 basé sur 5 critères pondérés : secteur NAF, statut de santé, taille, fraîcheur de la procédure et raisons de difficulté.
                                             </p>
                                         </div>
                                     </div>
@@ -321,13 +294,9 @@ export default function Guide() {
                                             </div>
                                         </div>
                                         <div className="flex-1">
-                                            <h3 className="font-semibold mb-2">
-                                                Valorisation
-                                            </h3>
+                                            <h3 className="font-semibold mb-1">Valorisation</h3>
                                             <p className="text-sm text-muted-foreground">
-                                                Estimation de valeur via 3 méthodes
-                                                complémentaires (multiples de CA,
-                                                multiples d'effectifs, patrimoniale)
+                                                Estimation de valeur via 3 méthodes complémentaires. La méthode "multiples d'effectifs" s'applique toujours ; les méthodes CA et patrimoniale nécessitent des données financières Pappers.
                                             </p>
                                         </div>
                                     </div>
@@ -344,70 +313,30 @@ export default function Guide() {
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <Accordion
-                                    type="single"
-                                    collapsible
-                                    className="w-full"
-                                >
+                                <Accordion type="single" collapsible className="w-full">
                                     <AccordionItem value="bodacc">
                                         <AccordionTrigger>
                                             <div className="flex items-center gap-2">
                                                 <Database className="h-5 w-5 text-primary" />
-                                                <span className="font-semibold">
-                                                    BODACC (Source primaire)
-                                                </span>
-                                                <Badge variant="outline">
-                                                    Gratuit
-                                                </Badge>
+                                                <span className="font-semibold">BODACC (Source primaire)</span>
+                                                <Badge variant="outline">Gratuit</Badge>
                                             </div>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    <strong>
-                                                        Bulletin Officiel des
-                                                        Annonces Civiles et
-                                                        Commerciales
-                                                    </strong>{' '}
-                                                    - Source gouvernementale
-                                                    officielle publiée quotidiennement
+                                                    <strong>Bulletin Officiel des Annonces Civiles et Commerciales</strong> — source gouvernementale officielle publiée quotidiennement sur data.gouv.fr.
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        URL :
-                                                    </h4>
-                                                    <code className="text-xs">
-                                                        https://www.data.gouv.fr/fr/datasets/bodacc/
-                                                    </code>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Données extraites :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Données extraites :</h4>
                                                     <ul className="list-disc space-y-1 pl-5 text-sm">
-                                                        <li>
-                                                            Numéros SIREN des
-                                                            entreprises
-                                                        </li>
-                                                        <li>
-                                                            Type de procédure
-                                                            (liquidation,
-                                                            redressement, sauvegarde)
-                                                        </li>
-                                                        <li>
-                                                            Date du jugement
-                                                        </li>
+                                                        <li>Type de procédure (liquidation, redressement, sauvegarde)</li>
+                                                        <li>Numéros SIREN des entreprises</li>
+                                                        <li>Date du jugement</li>
                                                         <li>Tribunal compétent</li>
-                                                        <li>
-                                                            Numéro RCS / RM
-                                                        </li>
                                                     </ul>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Fréquence :
-                                                    </h4>
-                                                    <p className="text-sm">
-                                                        Publication quotidienne (du
-                                                        lundi au vendredi) - Scan
-                                                        automatique configuré via CRON
-                                                    </p>
+                                                    <h4 className="font-semibold mt-3 mb-2">Fréquence :</h4>
+                                                    <p className="text-sm">Publication quotidienne (lundi–vendredi) — scan automatique à 11h.</p>
                                                 </div>
                                             </div>
                                         </AccordionContent>
@@ -417,56 +346,84 @@ export default function Guide() {
                                         <AccordionTrigger>
                                             <div className="flex items-center gap-2">
                                                 <CheckCircle2 className="h-5 w-5 text-green-500" />
-                                                <span className="font-semibold">
-                                                    Annuaire Entreprises (INSEE)
-                                                </span>
-                                                <Badge variant="outline">
-                                                    Gratuit
-                                                </Badge>
+                                                <span className="font-semibold">Annuaire Entreprises</span>
+                                                <Badge variant="outline">Gratuit</Badge>
                                             </div>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    API officielle de l'INSEE pour
-                                                    les données d'immatriculation
+                                                    API publique de recherche-entreprises.api.gouv.fr — première source d'enrichissement pour toutes les entreprises.
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        URL :
-                                                    </h4>
-                                                    <code className="text-xs">
-                                                        https://api.gouv.fr/les-api/api-entreprise
-                                                    </code>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Données collectées :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
                                                     <ul className="list-disc space-y-1 pl-5 text-sm">
-                                                        <li>
-                                                            Raison sociale complète
-                                                        </li>
                                                         <li>Adresse du siège social</li>
-                                                        <li>
-                                                            Code NAF/APE (secteur
-                                                            d'activité)
-                                                        </li>
-                                                        <li>Forme juridique</li>
-                                                        <li>
-                                                            Effectifs (tranche INSEE)
-                                                        </li>
+                                                        <li>Code NAF/APE (secteur d'activité)</li>
+                                                        <li>Effectifs (tranche INSEE)</li>
                                                         <li>Date de création</li>
-                                                        <li>
-                                                            Statut actif/radié
-                                                        </li>
+                                                        <li>Statut actif/radié</li>
                                                     </ul>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Utilisation :
-                                                    </h4>
+                                                    <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
+                                                    <code className="text-xs">php artisan enrich:annuaire</code>
+                                                    <p className="text-sm text-muted-foreground mt-1">Cron quotidien à 12h.</p>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+
+                                    <AccordionItem value="inpi">
+                                        <AccordionTrigger>
+                                            <div className="flex items-center gap-2">
+                                                <Award className="h-5 w-5 text-blue-500" />
+                                                <span className="font-semibold">INPI</span>
+                                                <Badge variant="outline">Gratuit</Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Institut National de la Propriété Industrielle — fournit les données légales et structurelles de l'entreprise via l'API RNCS.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4">
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
+                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                        <li><strong>Capital social</strong></li>
+                                                        <li><strong>Forme juridique</strong> (SAS, SARL, SA…)</li>
+                                                        <li><strong>Dirigeant principal</strong></li>
+                                                        <li><strong>Bilans PDF</strong> déposés au greffe</li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
+                                                    <code className="text-xs">php artisan enrich:inpi</code>
+                                                    <p className="text-sm text-muted-foreground mt-1">Cron quotidien à 05h — quota 10k appels/jour (max 5k SIREN).</p>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+
+                                    <AccordionItem value="infogreffe">
+                                        <AccordionTrigger>
+                                            <div className="flex items-center gap-2">
+                                                <Server className="h-5 w-5 text-cyan-600" />
+                                                <span className="font-semibold">Infogreffe</span>
+                                                <Badge variant="outline">Gratuit</Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Infogreffe Open Data — comptes annuels déposés au greffe du tribunal de commerce. Source gratuite complémentaire à Pappers.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4">
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
+                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                        <li>Chiffre d'affaires par exercice</li>
+                                                        <li>Résultat net</li>
+                                                        <li>Total bilan</li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">Intérêt :</h4>
                                                     <p className="text-sm">
-                                                        Première source
-                                                        d'enrichissement pour toutes
-                                                        les entreprises. Gratuit,
-                                                        fiable, exhaustif.
+                                                        Augmente le taux de valorisation (méthode CA) sans coût. Ne remplace pas Pappers (moins de données) mais utile quand Pappers n'est pas activé.
                                                     </p>
                                                 </div>
                                             </div>
@@ -477,119 +434,27 @@ export default function Guide() {
                                         <AccordionTrigger>
                                             <div className="flex items-center gap-2">
                                                 <Euro className="h-5 w-5 text-orange-500" />
-                                                <span className="font-semibold">
-                                                    Pappers API
-                                                </span>
-                                                <Badge variant="outline">
-                                                    Premium - 0.10€/appel
-                                                </Badge>
+                                                <span className="font-semibold">Pappers API</span>
+                                                <Badge variant="outline">Premium — 0.10€/appel</Badge>
                                             </div>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    Source premium pour données
-                                                    financières et juridiques
-                                                    détaillées
+                                                    Source premium pour données financières et dirigeants détaillés.
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        URL :
-                                                    </h4>
-                                                    <code className="text-xs">
-                                                        https://www.pappers.fr/api
-                                                    </code>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Données collectées :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
                                                     <ul className="list-disc space-y-1 pl-5 text-sm">
-                                                        <li>
-                                                            <strong>
-                                                                Bilans financiers
-                                                            </strong>{' '}
-                                                            : CA, résultat net,
-                                                            EBITDA, actifs, passifs
-                                                        </li>
-                                                        <li>
-                                                            <strong>
-                                                                Dirigeants
-                                                            </strong>{' '}
-                                                            : Nom, fonction, date de
-                                                            nomination
-                                                        </li>
-                                                        <li>
-                                                            <strong>
-                                                                Procédures
-                                                                collectives
-                                                            </strong>{' '}
-                                                            : Historique complet des
-                                                            jugements
-                                                        </li>
-                                                        <li>
-                                                            <strong>
-                                                                Bénéficiaires
-                                                                effectifs
-                                                            </strong>
-                                                        </li>
-                                                        <li>
-                                                            <strong>Capital social</strong>
-                                                        </li>
+                                                        <li><strong>Bilans financiers</strong> : CA, résultat net, EBITDA, actifs, passifs</li>
+                                                        <li><strong>Dirigeants</strong> : Nom, fonction, date de nomination</li>
+                                                        <li><strong>Procédures collectives</strong> : Historique complet</li>
+                                                        <li><strong>Bénéficiaires effectifs</strong></li>
+                                                        <li><strong>Capital social</strong></li>
                                                     </ul>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Coût actuel :
-                                                    </h4>
-                                                    <p className="text-sm">
-                                                        ~1,370 entreprises enrichies
-                                                        = 137€ dépensés
-                                                    </p>
-                                                    <p className="text-sm text-amber-600 mt-1">
-                                                        Service payant — non activé actuellement.
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </AccordionContent>
-                                    </AccordionItem>
-
-                                    <AccordionItem value="inpi">
-                                        <AccordionTrigger>
-                                            <div className="flex items-center gap-2">
-                                                <Award className="h-5 w-5 text-blue-500" />
-                                                <span className="font-semibold">
-                                                    INPI
-                                                </span>
-                                                <Badge variant="outline">
-                                                    Gratuit
-                                                </Badge>
-                                            </div>
-                                        </AccordionTrigger>
-                                        <AccordionContent>
-                                            <div className="space-y-3 pt-2">
-                                                <p className="text-sm">
-                                                    Institut National de la
-                                                    Propriété Industrielle - Marques
-                                                    et brevets
-                                                </p>
-                                                <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        Données collectées :
-                                                    </h4>
-                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
-                                                        <li>
-                                                            Marques déposées (nombre
-                                                            et détails)
-                                                        </li>
-                                                        <li>Brevets actifs</li>
-                                                        <li>
-                                                            Dessins et modèles
-                                                        </li>
-                                                    </ul>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Impact scoring :
-                                                    </h4>
-                                                    <p className="text-sm">
-                                                        Les marques et brevets
-                                                        augmentent l'attractivité
-                                                        (actif immatériel valorisable)
+                                                    <h4 className="font-semibold mt-3 mb-2">Statut :</h4>
+                                                    <p className="text-sm text-amber-600">
+                                                        Service payant — partiellement activé (482 entreprises enrichies). Commande : <code>php artisan opportunities:enrich --limit=500 --min-score=60</code>
                                                     </p>
                                                 </div>
                                             </div>
@@ -600,26 +465,17 @@ export default function Guide() {
                                         <AccordionTrigger>
                                             <div className="flex items-center gap-2">
                                                 <BookMarked className="h-5 w-5 text-purple-500" />
-                                                <span className="font-semibold">
-                                                    Raisons de difficulté
-                                                </span>
-                                                <Badge variant="outline">
-                                                    Gratuit — BODACC local
-                                                </Badge>
+                                                <span className="font-semibold">Raisons de difficulté</span>
+                                                <Badge variant="outline">Gratuit — BODACC local</Badge>
                                             </div>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    Détection automatique des raisons de
-                                                    difficulté par analyse textuelle des
-                                                    annonces BODACC déjà stockées en base.
-                                                    Aucun appel API externe — lecture locale uniquement.
+                                                    Détection automatique des raisons de difficulté par analyse textuelle des annonces BODACC déjà stockées en base. <strong>Aucun appel API externe.</strong>
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        Raisons détectées :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Raisons détectées :</h4>
                                                     <ul className="list-disc space-y-1 pl-5 text-sm">
                                                         <li><strong>Insolvabilité</strong> — cessation des paiements</li>
                                                         <li><strong>Crise de liquidité</strong> — difficultés de trésorerie</li>
@@ -628,22 +484,13 @@ export default function Guide() {
                                                         <li><strong>Perte de marchés</strong> — baisse du CA</li>
                                                         <li><strong>Fraude</strong> — abus de biens sociaux, détournement</li>
                                                     </ul>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Score de confiance :
-                                                    </h4>
+                                                    <h4 className="font-semibold mt-3 mb-2">Impact scoring :</h4>
                                                     <p className="text-sm">
-                                                        0.95 si phrase exacte détectée — 0.75 si mot-clé partiel.
-                                                        Impact sur le score M&A : critère "Difficultés" (max 10 pts).
+                                                        0 raison = 10 pts (max) — pénalité si insolvabilité ou fraude détectée. Confiance : 0.95 si phrase exacte, 0.75 si mot-clé partiel.
                                                     </p>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Commande :
-                                                    </h4>
-                                                    <code className="text-xs">
-                                                        php artisan enrich:legifrance
-                                                    </code>
-                                                    <p className="text-sm text-muted-foreground mt-1">
-                                                        Cron quotidien à 14h — traite uniquement les entreprises non encore enrichies.
-                                                    </p>
+                                                    <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
+                                                    <code className="text-xs">php artisan enrich:legifrance</code>
+                                                    <p className="text-sm text-muted-foreground mt-1">Cron quotidien à 14h.</p>
                                                 </div>
                                             </div>
                                         </AccordionContent>
@@ -662,57 +509,34 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-sm">
-                                    Une entreprise devient une{' '}
-                                    <strong>"cible M&A"</strong> si elle répond
-                                    aux critères suivants :
+                                    Une entreprise devient une <strong>"cible M&A"</strong> ({' '}
+                                    <code className="text-xs bg-muted px-1 py-0.5 rounded">is_target = true</code>
+                                    ) dès qu'une procédure collective est détectée dans le BODACC :
                                 </p>
-                                <div className="space-y-3">
-                                    <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/50">
-                                        <CheckCircle2 className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                                        <div>
-                                            <h4 className="font-semibold text-sm">
-                                                Procédure collective active
-                                            </h4>
-                                            <p className="text-sm text-muted-foreground">
-                                                Entreprise en redressement
-                                                judiciaire, liquidation ou
-                                                sauvegarde (détectée via BODACC)
-                                            </p>
+                                <div className="space-y-2">
+                                    {[
+                                        { label: 'Liquidation judiciaire', color: 'bg-red-50 border-red-200 text-red-700' },
+                                        { label: 'Redressement judiciaire', color: 'bg-orange-50 border-orange-200 text-orange-700' },
+                                        { label: 'Sauvegarde / procédure collective générique', color: 'bg-yellow-50 border-yellow-200 text-yellow-700' },
+                                        { label: 'Difficultés détectées (in_difficulty)', color: 'bg-amber-50 border-amber-200 text-amber-700' },
+                                    ].map((item) => (
+                                        <div key={item.label} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${item.color}`}>
+                                            <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
+                                            {item.label}
                                         </div>
-                                    </div>
-                                    <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/50">
-                                        <CheckCircle2 className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                                        <div>
-                                            <h4 className="font-semibold text-sm">
-                                                Données enrichies suffisantes
-                                            </h4>
-                                            <p className="text-sm text-muted-foreground">
-                                                Au minimum : raison sociale,
-                                                secteur NAF, effectifs, adresse
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/50">
-                                        <CheckCircle2 className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                                        <div>
-                                            <h4 className="font-semibold text-sm">
-                                                Statut actif ou récent
-                                            </h4>
-                                            <p className="text-sm text-muted-foreground">
-                                                Entreprise non radiée au RCS
-                                                (procédure en cours)
-                                            </p>
-                                        </div>
-                                    </div>
+                                    ))}
                                 </div>
-                                <div className="rounded-lg border-2 border-primary/20 bg-primary/5 p-4 mt-4">
+                                <p className="text-xs text-muted-foreground">
+                                    Priorité de détection : Liquidation {'>'} Redressement {'>'} Sauvegarde (premier match gagne, annonce la plus récente prioritaire).
+                                </p>
+                                <div className="rounded-lg border-2 border-primary/20 bg-primary/5 p-4 mt-2">
                                     <h4 className="font-semibold mb-2 flex items-center gap-2">
                                         <BarChart3 className="h-4 w-4 text-primary" />
                                         Résultat actuel
                                     </h4>
                                     <p className="text-sm">
-                                        Sur 6,889 entreprises analysées,{' '}
-                                        <strong>4,588 sont identifiées comme cibles M&A</strong>{' '}
+                                        Sur 6 889 entreprises analysées,{' '}
+                                        <strong>4 588 sont identifiées comme cibles M&A</strong>{' '}
                                         (66.6% de taux de qualification)
                                     </p>
                                 </div>
@@ -729,198 +553,98 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-sm">
-                                    Le score M&A (0-100) évalue l'attractivité
-                                    d'une entreprise pour une acquisition. Il
-                                    combine 5 critères de base pondérés + des
-                                    bonus financiers.
+                                    Le score M&A (0-100) évalue l'attractivité d'une entreprise pour une acquisition. Il combine 5 critères pondérés.
                                 </p>
 
-                                <h3 className="font-semibold mt-4">
-                                    Critères de base (100 points max)
-                                </h3>
+                                <h3 className="font-semibold mt-4">5 critères (100 points max)</h3>
                                 <div className="space-y-3">
                                     <div className="p-3 rounded-lg bg-blue-50 border border-blue-200">
                                         <div className="flex items-center justify-between mb-2">
-                                            <h4 className="font-semibold text-sm">
-                                                1. Attractivité du secteur
-                                            </h4>
+                                            <h4 className="font-semibold text-sm">1. Attractivité du secteur (NAF)</h4>
                                             <Badge variant="outline">30 pts</Badge>
                                         </div>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Notation du code NAF selon son potentiel
-                                        </p>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>
-                                                • <strong>30 pts</strong> : Tech
-                                                (62, 63), Conseil (70, 71), Santé
-                                                (86, 87)
-                                            </li>
-                                            <li>
-                                                • <strong>25 pts</strong> : Services
-                                                B2B (69, 73, 74)
-                                            </li>
-                                            <li>
-                                                • <strong>20 pts</strong> :
-                                                Industrie innovante (26, 27, 28)
-                                            </li>
-                                            <li>
-                                                • <strong>15 pts</strong> :
-                                                Commerce (46, 47)
-                                            </li>
-                                            <li>
-                                                • <strong>10 pts</strong> :
-                                                Restauration, BTP traditionnel
-                                            </li>
+                                            <li>• <strong>28–30 pts</strong> : Tech/IT (62, 63)</li>
+                                            <li>• <strong>26–28 pts</strong> : Conseil, Santé (70, 71, 86, 87)</li>
+                                            <li>• <strong>22–25 pts</strong> : Services B2B (69, 73, 74)</li>
+                                            <li>• <strong>18–20 pts</strong> : Commerce (46, 47)</li>
+                                            <li>• <strong>10–15 pts</strong> : Restauration, BTP traditionnel</li>
                                         </ul>
                                     </div>
 
                                     <div className="p-3 rounded-lg bg-green-50 border border-green-200">
                                         <div className="flex items-center justify-between mb-2">
-                                            <h4 className="font-semibold text-sm">
-                                                2. Taille de l'entreprise
-                                            </h4>
+                                            <h4 className="font-semibold text-sm">2. Statut de santé</h4>
                                             <Badge variant="outline">25 pts</Badge>
                                         </div>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Effectifs optimaux pour M&A
-                                        </p>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>
-                                                • <strong>25 pts</strong> : 20-200
-                                                employés (sweet spot)
-                                            </li>
-                                            <li>
-                                                • <strong>20 pts</strong> : 10-20
-                                                ou 200-500 employés
-                                            </li>
-                                            <li>
-                                                • <strong>15 pts</strong> : 5-10
-                                                employés
-                                            </li>
-                                            <li>
-                                                • <strong>10 pts</strong> : {'<'}5 ou {'>'}500
-                                                employés
-                                            </li>
+                                            <li>• <strong>25 pts</strong> : Redressement judiciaire (meilleure opportunité d'acquisition)</li>
+                                            <li>• <strong>20 pts</strong> : Sauvegarde</li>
+                                            <li>• <strong>12 pts</strong> : Liquidation (actifs récupérables, décote forte)</li>
+                                            <li>• <strong>8 pts</strong> : En difficulté</li>
                                         </ul>
                                     </div>
 
                                     <div className="p-3 rounded-lg bg-purple-50 border border-purple-200">
                                         <div className="flex items-center justify-between mb-2">
-                                            <h4 className="font-semibold text-sm">
-                                                3. Stade de la procédure
-                                            </h4>
+                                            <h4 className="font-semibold text-sm">3. Taille (effectifs)</h4>
                                             <Badge variant="outline">20 pts</Badge>
                                         </div>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>
-                                                • <strong>20 pts</strong> :
-                                                Redressement judiciaire (meilleure
-                                                opportunité)
-                                            </li>
-                                            <li>
-                                                • <strong>15 pts</strong> :
-                                                Liquidation (actifs récupérables)
-                                            </li>
-                                            <li>
-                                                • <strong>10 pts</strong> :
-                                                Sauvegarde (moins urgent)
-                                            </li>
+                                            <li>• <strong>20 pts</strong> : 10–20 employés (sweet spot M&A)</li>
+                                            <li>• <strong>17 pts</strong> : 20–50 employés</li>
+                                            <li>• <strong>14 pts</strong> : 50–200 employés</li>
+                                            <li>• <strong>10 pts</strong> : 5–10 ou 200–500 employés</li>
+                                            <li>• <strong>5 pts</strong> : {'<'}5 ou {'>'}500 employés</li>
                                         </ul>
                                     </div>
 
                                     <div className="p-3 rounded-lg bg-orange-50 border border-orange-200">
                                         <div className="flex items-center justify-between mb-2">
-                                            <h4 className="font-semibold text-sm">
-                                                4. Localisation géographique
-                                            </h4>
+                                            <h4 className="font-semibold text-sm">4. Fraîcheur de la procédure</h4>
                                             <Badge variant="outline">15 pts</Badge>
                                         </div>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>
-                                                • <strong>15 pts</strong> : Île-de-France,
-                                                Lyon, Marseille
-                                            </li>
-                                            <li>
-                                                • <strong>12 pts</strong> : Grandes
-                                                métropoles régionales
-                                            </li>
-                                            <li>
-                                                • <strong>8 pts</strong> : Villes
-                                                moyennes
-                                            </li>
+                                            <li>• <strong>15 pts</strong> : {'<'} 3 mois (fenêtre d'action optimale)</li>
+                                            <li>• <strong>12 pts</strong> : 3–6 mois</li>
+                                            <li>• <strong>8 pts</strong> : 6–12 mois</li>
+                                            <li>• <strong>5 pts</strong> : 1–3 ans</li>
+                                            <li>• <strong>4 pts</strong> : {'>'} 3 ans (procédure ancienne)</li>
                                         </ul>
                                     </div>
 
                                     <div className="p-3 rounded-lg bg-pink-50 border border-pink-200">
                                         <div className="flex items-center justify-between mb-2">
-                                            <h4 className="font-semibold text-sm">
-                                                5. Âge de l'entreprise
-                                            </h4>
+                                            <h4 className="font-semibold text-sm">5. Raisons de difficulté</h4>
                                             <Badge variant="outline">10 pts</Badge>
                                         </div>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>
-                                                • <strong>10 pts</strong> : 5-15
-                                                ans (maturité idéale)
-                                            </li>
-                                            <li>
-                                                • <strong>7 pts</strong> : 15-30
-                                                ans
-                                            </li>
-                                            <li>
-                                                • <strong>5 pts</strong> : {'<'}5 ou {'>'}30
-                                                ans
-                                            </li>
+                                            <li>• <strong>10 pts</strong> : Aucune raison détectée</li>
+                                            <li>• <strong>7 pts</strong> : Raisons détectées (perte de marchés, déficit…)</li>
+                                            <li>• <strong>3 pts</strong> : Insolvabilité ou endettement excessif</li>
+                                            <li>• <strong>0 pt</strong> : Fraude ou abus détectés</li>
                                         </ul>
                                     </div>
                                 </div>
 
-                                <h3 className="font-semibold mt-6">
-                                    Bonus financiers (si données Pappers disponibles)
-                                </h3>
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between p-2 rounded bg-muted/50 text-sm">
-                                        <span>Chiffre d'affaires {'>'}1M€</span>
-                                        <Badge>+5 pts</Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between p-2 rounded bg-muted/50 text-sm">
-                                        <span>Résultat net positif</span>
-                                        <Badge>+5 pts</Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between p-2 rounded bg-muted/50 text-sm">
-                                        <span>Ratio de liquidité {'>'}1.5</span>
-                                        <Badge>+5 pts</Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between p-2 rounded bg-muted/50 text-sm">
-                                        <span>Marques ou brevets INPI</span>
-                                        <Badge>+3 pts</Badge>
-                                    </div>
-                                </div>
-
                                 <div className="rounded-lg border-2 border-primary/20 bg-primary/5 p-4 mt-4">
-                                    <h4 className="font-semibold mb-2">
-                                        Classification des scores
-                                    </h4>
+                                    <h4 className="font-semibold mb-3">Classification des scores</h4>
                                     <div className="grid grid-cols-2 gap-2 text-sm">
                                         <div className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full bg-green-500"></div>
-                                            <span>
-                                                Excellent : 80-100 (430 entreprises)
-                                            </span>
+                                            <span><strong>Excellent</strong> : ≥ 75 pts (430 entreprises)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full bg-blue-500"></div>
-                                            <span>
-                                                Good : 60-79 (1,546 entreprises)
-                                            </span>
+                                            <span><strong>Good</strong> : 60–74 pts (1 546 entreprises)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
-                                            <span>Medium : 40-59</span>
+                                            <span><strong>Medium</strong> : 40–59 pts</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full bg-red-500"></div>
-                                            <span>Low : 0-39</span>
+                                            <span><strong>Low</strong> : {'<'} 40 pts</span>
                                         </div>
                                     </div>
                                 </div>
@@ -937,107 +661,61 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-sm">
-                                    La valorisation est calculée uniquement si
-                                    l'entreprise possède des données financières
-                                    (via Pappers). 3 méthodes complémentaires sont
-                                    appliquées :
+                                    3 méthodes complémentaires sont appliquées selon les données disponibles. La méthode "multiples d'effectifs" s'applique dès qu'un effectif est renseigné. Les méthodes CA et patrimoniale nécessitent des données financières (Pappers ou Infogreffe).
                                 </p>
 
-                                <Accordion
-                                    type="single"
-                                    collapsible
-                                    className="w-full"
-                                >
-                                    <AccordionItem value="revenue">
+                                <Accordion type="single" collapsible className="w-full">
+                                    <AccordionItem value="employees">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                1. Multiples de Chiffre d'Affaires
-                                            </span>
+                                            <span className="font-semibold">1. Multiples d'Effectifs (toujours disponible)</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    Valorisation = CA × Multiple
-                                                    sectoriel × Coefficient santé
+                                                    Valorisation = Effectifs × Valeur par employé × Coefficient santé
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        Multiples par secteur :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Valeur par employé :</h4>
                                                     <ul className="text-sm space-y-1">
-                                                        <li>
-                                                            • Tech/IT (62, 63) :{' '}
-                                                            <strong>1.5x</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Services (70, 71) :{' '}
-                                                            <strong>1.3x</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Industrie : <strong>0.8x</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Commerce : <strong>0.3x</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Défaut : <strong>0.6x</strong>
-                                                        </li>
+                                                        <li>• Tech/Conseil : <strong>100 k€</strong></li>
+                                                        <li>• Services B2B : <strong>75 k€</strong></li>
+                                                        <li>• Industrie : <strong>50 k€</strong></li>
+                                                        <li>• Commerce/Restauration : <strong>30 k€</strong></li>
                                                     </ul>
-                                                    <h4 className="font-semibold mt-3 mb-2">
-                                                        Coefficient santé :
-                                                    </h4>
+                                                    <h4 className="font-semibold mt-3 mb-2">Coefficient santé :</h4>
                                                     <ul className="text-sm space-y-1">
-                                                        <li>
-                                                            • Liquidation :{' '}
-                                                            <strong>0.3x</strong> (décote forte)
-                                                        </li>
-                                                        <li>
-                                                            • Redressement :{' '}
-                                                            <strong>0.65x</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Saine : <strong>1.0x</strong>
-                                                        </li>
+                                                        <li>• Liquidation : <strong>0.20×</strong></li>
+                                                        <li>• Redressement : <strong>0.50×</strong></li>
+                                                        <li>• Saine : <strong>1.0×</strong></li>
                                                     </ul>
                                                 </div>
                                             </div>
                                         </AccordionContent>
                                     </AccordionItem>
 
-                                    <AccordionItem value="employees">
+                                    <AccordionItem value="revenue">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                2. Multiples d'Effectifs
-                                            </span>
+                                            <span className="font-semibold">2. Multiples de Chiffre d'Affaires (si données financières)</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    Valorisation = Effectifs ×
-                                                    Valeur par employé × Coefficient
-                                                    santé
+                                                    Valorisation = CA × Multiple sectoriel × Coefficient santé
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        Valeur par employé :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Multiples par secteur :</h4>
                                                     <ul className="text-sm space-y-1">
-                                                        <li>
-                                                            • Tech/Conseil :{' '}
-                                                            <strong>100k€</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Services B2B :{' '}
-                                                            <strong>75k€</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Industrie :{' '}
-                                                            <strong>50k€</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Commerce/Resto :{' '}
-                                                            <strong>30k€</strong>
-                                                        </li>
+                                                        <li>• Tech/IT (62, 63) : <strong>1.5×</strong></li>
+                                                        <li>• Services (70, 71) : <strong>1.3×</strong></li>
+                                                        <li>• Industrie : <strong>0.8×</strong></li>
+                                                        <li>• Commerce : <strong>0.3×</strong></li>
+                                                        <li>• Défaut : <strong>0.6×</strong></li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">Coefficient santé :</h4>
+                                                    <ul className="text-sm space-y-1">
+                                                        <li>• Liquidation : <strong>0.30×</strong></li>
+                                                        <li>• Redressement : <strong>0.50×</strong></li>
+                                                        <li>• Saine : <strong>1.0×</strong></li>
                                                     </ul>
                                                 </div>
                                             </div>
@@ -1046,35 +724,19 @@ export default function Guide() {
 
                                     <AccordionItem value="patrimonial">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                3. Méthode Patrimoniale
-                                            </span>
+                                            <span className="font-semibold">3. Méthode Patrimoniale (si bilan complet)</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-3 pt-2">
                                                 <p className="text-sm">
-                                                    Valorisation = (Actifs -
-                                                    Passifs) × Coefficient de
-                                                    réalisation
+                                                    Valorisation = (Actifs − Passifs) × Coefficient de réalisation
                                                 </p>
                                                 <div className="rounded-md bg-muted/50 p-4">
-                                                    <h4 className="font-semibold mb-2">
-                                                        Coefficient de réalisation :
-                                                    </h4>
+                                                    <h4 className="font-semibold mb-2">Coefficient de réalisation :</h4>
                                                     <ul className="text-sm space-y-1">
-                                                        <li>
-                                                            • Liquidation :{' '}
-                                                            <strong>30%</strong> (vente
-                                                            forcée)
-                                                        </li>
-                                                        <li>
-                                                            • Redressement :{' '}
-                                                            <strong>65%</strong>
-                                                        </li>
-                                                        <li>
-                                                            • Saine :{' '}
-                                                            <strong>100%</strong>
-                                                        </li>
+                                                        <li>• Liquidation : <strong>30%</strong> (vente forcée)</li>
+                                                        <li>• Redressement : <strong>65%</strong></li>
+                                                        <li>• Saine : <strong>100%</strong></li>
                                                     </ul>
                                                 </div>
                                             </div>
@@ -1083,18 +745,13 @@ export default function Guide() {
                                 </Accordion>
 
                                 <div className="rounded-lg border-2 border-primary/20 bg-primary/5 p-4 mt-4">
-                                    <h4 className="font-semibold mb-2">
-                                        Résultat final
-                                    </h4>
+                                    <h4 className="font-semibold mb-2">Résultat final</h4>
                                     <p className="text-sm mb-2">
-                                        La plateforme affiche les 3 valorisations
-                                        + une <strong>valorisation moyenne</strong>{' '}
-                                        pour donner une fourchette d'estimation.
+                                        Résultat = moyenne pondérée des méthodes applicables → fourchette Min/Médiane/Max + niveau de confiance.
                                     </p>
                                     <p className="text-sm text-amber-600">
                                         <AlertCircle className="h-4 w-4 inline mr-1" />
-                                        2,347/4,588 entreprises valorisées (51%) -
-                                        Limité par disponibilité données Pappers
+                                        2 347/4 588 entreprises valorisées (51%) — principalement limité par les effectifs = 0 (données SIRENE indisponibles).
                                     </p>
                                 </div>
                             </CardContent>
@@ -1116,28 +773,31 @@ export default function Guide() {
                             <CardContent className="space-y-4">
                                 <div className="grid gap-4 md:grid-cols-2">
                                     <div className="rounded-lg border bg-muted/50 p-4">
-                                        <h3 className="font-semibold mb-2">
-                                            Backend
-                                        </h3>
+                                        <h3 className="font-semibold mb-2">Backend</h3>
                                         <ul className="text-sm space-y-1 text-muted-foreground">
-                                            <li>• Laravel 12</li>
-                                            <li>• PHP 8.3</li>
-                                            <li>• MySQL 8.0</li>
-                                            <li>• Docker + Docker Compose</li>
+                                            <li>• Laravel 12, PHP 8.3</li>
+                                            <li>• MySQL 5.7</li>
+                                            <li>• Saloon (client HTTP)</li>
+                                            <li>• Docker + Docker Compose + Nginx</li>
                                         </ul>
                                     </div>
                                     <div className="rounded-lg border bg-muted/50 p-4">
-                                        <h3 className="font-semibold mb-2">
-                                            Frontend
-                                        </h3>
+                                        <h3 className="font-semibold mb-2">Frontend</h3>
                                         <ul className="text-sm space-y-1 text-muted-foreground">
-                                            <li>• React 19</li>
-                                            <li>• TypeScript</li>
-                                            <li>• Inertia.js (SSR)</li>
-                                            <li>• Tailwind CSS</li>
-                                            <li>• shadcn/ui</li>
+                                            <li>• React 19, TypeScript</li>
+                                            <li>• Inertia.js (SPA sans API séparée)</li>
+                                            <li>• Tailwind CSS v4 + shadcn/ui</li>
+                                            <li>• Recharts + React-Leaflet</li>
                                         </ul>
                                     </div>
+                                </div>
+                                <div className="rounded-lg border bg-muted/50 p-4">
+                                    <h3 className="font-semibold mb-2">Ports locaux</h3>
+                                    <ul className="text-sm space-y-1 text-muted-foreground font-mono">
+                                        <li>• http://localhost:8080 → Application</li>
+                                        <li>• http://localhost:8081 → phpMyAdmin</li>
+                                        <li>• http://localhost:5173 → Vite dev server (HMR)</li>
+                                    </ul>
                                 </div>
                             </CardContent>
                         </Card>
@@ -1158,90 +818,52 @@ export default function Guide() {
                                             bodacc:scan
                                         </h3>
                                         <code className="block bg-muted p-3 rounded text-sm mb-2 font-mono">
-                                            php artisan bodacc:scan [--days=7]
-                                            [--force]
+                                            php artisan bodacc:scan [--days=7] [--deep]
                                         </code>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Télécharge et parse les fichiers XML du
-                                            BODACC, extrait les SIREN et crée les
-                                            enregistrements Company.
+                                        <p className="text-sm text-muted-foreground">
+                                            Scan BODACC et extraction des SIREN en procédure collective. <code>--deep</code> = 30 jours.
                                         </p>
-                                        <div className="text-xs space-y-1 mt-2">
-                                            <div>
-                                                <code>--days=N</code> : Nombre de
-                                                jours à scanner (défaut: 7)
-                                            </div>
-                                            <div>
-                                                <code>--force</code> : Ignore le
-                                                cache et force le re-téléchargement
-                                            </div>
-                                        </div>
                                     </div>
 
                                     <div className="rounded-lg border p-4">
                                         <h3 className="font-semibold mb-2 flex items-center gap-2">
                                             <Server className="h-4 w-4 text-primary" />
-                                            company:enrich
+                                            Enrichissements
                                         </h3>
-                                        <code className="block bg-muted p-3 rounded text-sm mb-2 font-mono">
-                                            php artisan company:enrich
-                                            [--service=annuaire] [--limit=100]
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Enrichit les entreprises via les services
-                                            d'API externes (Annuaire, Pappers, INPI).
-                                        </p>
-                                        <div className="text-xs space-y-1 mt-2">
-                                            <div>
-                                                <code>--service=annuaire</code> :
-                                                Choisir le service (annuaire,
-                                                pappers, inpi)
-                                            </div>
-                                            <div>
-                                                <code>--limit=N</code> : Limiter le
-                                                nombre d'entreprises
-                                            </div>
+                                        <div className="space-y-2">
+                                            {[
+                                                { cmd: 'php artisan enrich:annuaire', desc: 'Adresse, effectifs, NAF via Annuaire Entreprises (gratuit)' },
+                                                { cmd: 'php artisan enrich:inpi', desc: 'Capital social, dirigeant, forme juridique (gratuit, quota 5k/j)' },
+                                                { cmd: 'php artisan enrich:legifrance', desc: 'Raisons de difficulté — analyse BODACC local (0 appel API)' },
+                                                { cmd: 'php artisan enrich:boamp', desc: 'Timeline procédures depuis BODACC local' },
+                                                { cmd: 'php artisan enrich:geocode --limit=500', desc: 'Géocodage lat/lng via API BAN' },
+                                                { cmd: 'php artisan opportunities:enrich --limit=500 --min-score=60', desc: 'Enrichissement Pappers top opportunités (~0.10€/appel)' },
+                                            ].map(({ cmd, desc }) => (
+                                                <div key={cmd} className="rounded-md bg-muted/50 p-3">
+                                                    <code className="text-xs font-mono">{cmd}</code>
+                                                    <p className="text-xs text-muted-foreground mt-1">{desc}</p>
+                                                </div>
+                                            ))}
                                         </div>
                                     </div>
 
                                     <div className="rounded-lg border p-4">
                                         <h3 className="font-semibold mb-2 flex items-center gap-2">
                                             <Award className="h-4 w-4 text-primary" />
-                                            scores:calculate
+                                            Scoring & Valorisation
                                         </h3>
-                                        <code className="block bg-muted p-3 rounded text-sm mb-2 font-mono">
-                                            php artisan scores:calculate [--siren=XXX]
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Calcule ou recalcule les scores M&A pour
-                                            toutes les entreprises cibles.
-                                        </p>
-                                        <div className="text-xs space-y-1 mt-2">
-                                            <div>
-                                                <code>--siren=XXX</code> : Calculer
-                                                pour un SIREN spécifique uniquement
+                                        <div className="space-y-2">
+                                            <div className="rounded-md bg-muted/50 p-3">
+                                                <code className="text-xs font-mono">php artisan scoring:calculate [--limit=100] [--force]</code>
+                                                <p className="text-xs text-muted-foreground mt-1">Calcule les scores M&A pour toutes les cibles (<code>is_target=true</code>).</p>
                                             </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="rounded-lg border p-4">
-                                        <h3 className="font-semibold mb-2 flex items-center gap-2">
-                                            <Euro className="h-4 w-4 text-primary" />
-                                            valuation:calculate
-                                        </h3>
-                                        <code className="block bg-muted p-3 rounded text-sm mb-2 font-mono">
-                                            php artisan valuation:calculate
-                                            [--siren=XXX]
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Calcule les valorisations pour les
-                                            entreprises ayant des données
-                                            financières.
-                                        </p>
-                                        <div className="text-xs space-y-1 mt-2">
-                                            <div>
-                                                <code>--siren=XXX</code> : Valoriser
-                                                une entreprise spécifique
+                                            <div className="rounded-md bg-muted/50 p-3">
+                                                <code className="text-xs font-mono">php artisan valuation:calculate --no-interaction</code>
+                                                <p className="text-xs text-muted-foreground mt-1">Calcule les valorisations (3 méthodes).</p>
+                                            </div>
+                                            <div className="rounded-md bg-muted/50 p-3">
+                                                <code className="text-xs font-mono">php artisan scores:recalculate-with-financials</code>
+                                                <p className="text-xs text-muted-foreground mt-1">Recalcul des scores après enrichissement Pappers.</p>
                                             </div>
                                         </div>
                                     </div>
@@ -1249,27 +871,11 @@ export default function Guide() {
                                     <div className="rounded-lg border p-4">
                                         <h3 className="font-semibold mb-2 flex items-center gap-2">
                                             <Database className="h-4 w-4 text-destructive" />
-                                            companies:purge
+                                            Maintenance
                                         </h3>
-                                        <code className="block bg-muted p-3 rounded text-sm mb-2 font-mono">
-                                            php artisan companies:purge [--days=90]
-                                            [--dry-run]
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mb-2">
-                                            Supprime définitivement les entreprises
-                                            soft-deleted depuis plus de N jours.
-                                            Planifié automatiquement le 1er du mois.
-                                        </p>
-                                        <div className="text-xs space-y-1 mt-2">
-                                            <div>
-                                                <code>--days=N</code> : Seuil en
-                                                jours (défaut: 90)
-                                            </div>
-                                            <div>
-                                                <code>--dry-run</code> : Affiche le
-                                                nombre d'entreprises concernées sans
-                                                supprimer
-                                            </div>
+                                        <div className="rounded-md bg-muted/50 p-3">
+                                            <code className="text-xs font-mono">php artisan companies:purge [--days=90] [--dry-run]</code>
+                                            <p className="text-xs text-muted-foreground mt-1">Suppression définitive des entreprises soft-deleted. Planifié le 1er du mois à 03h30.</p>
                                         </div>
                                     </div>
                                 </div>
@@ -1285,82 +891,43 @@ export default function Guide() {
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <Accordion
-                                    type="single"
-                                    collapsible
-                                    className="w-full"
-                                >
+                                <Accordion type="single" collapsible className="w-full">
                                     <AccordionItem value="companies">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                Table: companies
-                                            </span>
+                                            <span className="font-semibold">Table: companies</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-2 pt-2">
-                                                <p className="text-sm mb-2">
-                                                    Stocke toutes les entreprises
-                                                    détectées dans le BODACC
-                                                </p>
-                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs">
-                                                    <div>
-                                                        id, siren, name, activity,
-                                                        category
-                                                    </div>
-                                                    <div>
-                                                        effectifs, creation_date,
-                                                        address
-                                                    </div>
-                                                    <div>
-                                                        postal_code, city, status
-                                                    </div>
-                                                    <div>
-                                                        health_status,
-                                                        procedure_date,
-                                                        procedure_type
-                                                    </div>
-                                                    <div>
-                                                        is_target, last_synced_at
-                                                    </div>
-                                                    <div>
-                                                        ape_label, naf_code,
-                                                        legal_form, capital
-                                                    </div>
-                                                    <div>
-                                                        deleted_at (soft delete)
-                                                    </div>
+                                                <p className="text-sm mb-2">Table principale — toutes les entreprises détectées dans le BODACC. Clé d'unicité : <code>siren</code>.</p>
+                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs space-y-1">
+                                                    <div>id, siren, name, activity, category</div>
+                                                    <div>effectifs, creation_date, address</div>
+                                                    <div>postal_code, city, naf_code, ape_label</div>
+                                                    <div>health_status, procedure_date, procedure_type</div>
+                                                    <div>is_target, source, last_synced_at</div>
+                                                    <div>inpi_enriched_at, legal_form, capital_social</div>
+                                                    <div>latitude, longitude (géocodage BAN)</div>
+                                                    <div>deleted_at (soft delete)</div>
                                                 </div>
+                                                <p className="text-xs text-muted-foreground">
+                                                    ⚠️ <code>opportunity_score</code> est une <strong>relation HasOne</strong>, pas une colonne. Ne jamais faire <code>SELECT companies.opportunity_score</code>.
+                                                </p>
                                             </div>
                                         </AccordionContent>
                                     </AccordionItem>
 
                                     <AccordionItem value="scores">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                Table: opportunity_scores
-                                            </span>
+                                            <span className="font-semibold">Table: opportunity_scores</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-2 pt-2">
-                                                <p className="text-sm mb-2">
-                                                    Scores M&A calculés pour chaque
-                                                    cible
-                                                </p>
-                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs">
-                                                    <div>
-                                                        id, company_id, score, level
-                                                    </div>
-                                                    <div>
-                                                        sector_score, size_score,
-                                                        procedure_score
-                                                    </div>
-                                                    <div>
-                                                        location_score, age_score
-                                                    </div>
-                                                    <div>
-                                                        financial_bonus, details
-                                                        (JSON)
-                                                    </div>
+                                                <p className="text-sm mb-2">Scores M&A calculés — relation HasOne depuis Company.</p>
+                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs space-y-1">
+                                                    <div>id, company_id, score (0-100), level</div>
+                                                    <div>confidence (high/medium/low)</div>
+                                                    <div>criteria_details (JSON — détail des 5 critères)</div>
+                                                    <div>recommendation, calculated_at</div>
                                                 </div>
                                             </div>
                                         </AccordionContent>
@@ -1368,28 +935,15 @@ export default function Guide() {
 
                                     <AccordionItem value="valuations">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                Table: valuations
-                                            </span>
+                                            <span className="font-semibold">Table: company_valuations</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-2 pt-2">
-                                                <p className="text-sm mb-2">
-                                                    Valorisations calculées
-                                                </p>
-                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs">
-                                                    <div>
-                                                        id, company_id,
-                                                        revenue_method_value
-                                                    </div>
-                                                    <div>
-                                                        employee_method_value,
-                                                        patrimonial_method_value
-                                                    </div>
-                                                    <div>
-                                                        average_value, method_details
-                                                        (JSON)
-                                                    </div>
+                                                <p className="text-sm mb-2">Valorisations calculées — relation HasOne depuis Company.</p>
+                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs space-y-1">
+                                                    <div>id, company_id</div>
+                                                    <div>valuation_min, valuation_median, valuation_max</div>
+                                                    <div>confidence, methods_used (JSON)</div>
                                                     <div>calculated_at</div>
                                                 </div>
                                             </div>
@@ -1398,26 +952,41 @@ export default function Guide() {
 
                                     <AccordionItem value="financials">
                                         <AccordionTrigger>
-                                            <span className="font-semibold">
-                                                Table: financials
-                                            </span>
+                                            <span className="font-semibold">Table: financial_data</span>
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-2 pt-2">
-                                                <p className="text-sm mb-2">
-                                                    Données financières annuelles
-                                                    (Pappers)
-                                                </p>
-                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs">
-                                                    <div>
-                                                        id, company_id, year,
-                                                        revenue
-                                                    </div>
-                                                    <div>
-                                                        net_income, ebitda, assets,
-                                                        liabilities
-                                                    </div>
-                                                    <div>equity, cash_flow</div>
+                                                <p className="text-sm mb-2">Données financières annuelles — relation HasMany depuis Company. Source : Pappers ou Infogreffe.</p>
+                                                <div className="rounded-md bg-muted/50 p-3 font-mono text-xs space-y-1">
+                                                    <div>id, company_id, fiscal_year_end</div>
+                                                    <div>revenue, net_income, ebitda</div>
+                                                    <div>total_assets, total_liabilities, equity</div>
+                                                    <div>source ('pappers' | 'infogreffe')</div>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+
+                                    <AccordionItem value="bodacc">
+                                        <AccordionTrigger>
+                                            <span className="font-semibold">Autres tables clés</span>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-2 pt-2 text-sm">
+                                                <div className="rounded-md bg-muted/50 p-3 space-y-2">
+                                                    {[
+                                                        ['bodacc_announcements', 'Annonces BODACC brutes — HasMany depuis Company'],
+                                                        ['difficulty_reasons', 'Raisons de difficulté (SoftDeletes) — source : analyse BODACC local'],
+                                                        ['procedure_timeline', 'Timeline événements procédure (SoftDeletes) — source : BODACC local'],
+                                                        ['company_officers', 'Dirigeants — source : Pappers/INPI'],
+                                                        ['scan_history', 'Historique des scans BODACC (started_at, sirens_detected, companies_synced, status)'],
+                                                        ['favorites', 'Favoris par cookie visiteur (session_id)'],
+                                                    ].map(([table, desc]) => (
+                                                        <div key={table}>
+                                                            <code className="text-xs font-semibold">{table}</code>
+                                                            <p className="text-xs text-muted-foreground">{desc}</p>
+                                                        </div>
+                                                    ))}
                                                 </div>
                                             </div>
                                         </AccordionContent>
@@ -1436,49 +1005,24 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent>
                                 <div className="space-y-3">
-                                    <div className="rounded-lg border p-3">
-                                        <code className="text-sm font-semibold">
-                                            App\Services\Bodacc\BodaccScanner
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mt-1">
-                                            Service de scan et parsing des fichiers
-                                            BODACC XML
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border p-3">
-                                        <code className="text-sm font-semibold">
-                                            App\Services\Enrichment\AnnuaireService
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mt-1">
-                                            Enrichissement via API Annuaire
-                                            Entreprises
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border p-3">
-                                        <code className="text-sm font-semibold">
-                                            App\Services\Enrichment\PappersService
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mt-1">
-                                            Enrichissement données financières via
-                                            Pappers API
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border p-3">
-                                        <code className="text-sm font-semibold">
-                                            App\Services\Scoring\OpportunityScoreCalculator
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mt-1">
-                                            Calcul du score M&A (0-100)
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border p-3">
-                                        <code className="text-sm font-semibold">
-                                            App\Services\Valuation\ValuationCalculator
-                                        </code>
-                                        <p className="text-sm text-muted-foreground mt-1">
-                                            Calcul des valorisations (3 méthodes)
-                                        </p>
-                                    </div>
+                                    {[
+                                        { cls: 'App\\Services\\Bodacc\\BodaccScanner', desc: 'Scan BODACC + extraction SIREN' },
+                                        { cls: 'App\\Services\\AnnuaireEntreprisesService', desc: 'Enrichissement adresse, effectifs, NAF' },
+                                        { cls: 'App\\Services\\PappersService', desc: 'Données financières + dirigeants (payant)' },
+                                        { cls: 'App\\Services\\InpiEnrichmentService', desc: 'Capital social, dirigeant, forme juridique, bilans PDF' },
+                                        { cls: 'App\\Services\\InfogreffeService', desc: 'Comptes annuels (CA, résultat, bilan) depuis Infogreffe Open Data' },
+                                        { cls: 'App\\Services\\Scoring\\OpportunityScorer', desc: 'Calcul du score M&A (0-100) — 5 critères pondérés' },
+                                        { cls: 'App\\Services\\Valuation\\ValuationCalculator', desc: 'Calcul des valorisations (3 méthodes + moyenne pondérée)' },
+                                        { cls: 'App\\Services\\NafService', desc: 'Logique NAF centralisée — familles, scores, labels (singleton)' },
+                                        { cls: 'App\\Services\\BanGeocoderService', desc: 'Géocodage lat/lng via API BAN (adresse.data.gouv.fr)' },
+                                        { cls: 'App\\Repository\\CompanyRepository', desc: 'Requêtes complexes — opportunités filtrées, stats, pipeline BODACC' },
+                                        { cls: 'App\\Repository\\AnalyticsRepository', desc: 'Données page Analytics — scores, carte, timeline' },
+                                    ].map(({ cls, desc }) => (
+                                        <div key={cls} className="rounded-lg border p-3">
+                                            <code className="text-xs font-semibold">{cls}</code>
+                                            <p className="text-sm text-muted-foreground mt-1">{desc}</p>
+                                        </div>
+                                    ))}
                                 </div>
                             </CardContent>
                         </Card>
@@ -1493,39 +1037,29 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent>
                                 <p className="text-sm mb-4">
-                                    Configuration recommandée pour automatiser le
-                                    pipeline :
+                                    Les tâches sont planifiées via <code>routes/console.php</code> (Laravel Scheduler). Un seul cron système suffit : <code>* * * * * php artisan schedule:run</code>.
                                 </p>
-                                <div className="rounded-lg bg-muted p-4 font-mono text-sm space-y-2">
-                                    <div># Scan BODACC quotidien (6h du matin)</div>
-                                    <div>
-                                        0 6 * * * cd /path/to/app && php artisan
-                                        bodacc:scan --days=1
-                                    </div>
-                                    <div className="mt-4">
-                                        # Enrichissement Annuaire (tous les jours à
-                                        7h)
-                                    </div>
-                                    <div>
-                                        0 7 * * * cd /path/to/app && php artisan
-                                        company:enrich --service=annuaire
-                                        --limit=100
-                                    </div>
-                                    <div className="mt-4">
-                                        # Calcul des scores (tous les jours à 8h)
-                                    </div>
-                                    <div>
-                                        0 8 * * * cd /path/to/app && php artisan
-                                        scores:calculate
-                                    </div>
-                                    <div className="mt-4">
-                                        # Calcul valorisations (tous les jours à
-                                        9h)
-                                    </div>
-                                    <div>
-                                        0 9 * * * cd /path/to/app && php artisan
-                                        valuation:calculate
-                                    </div>
+                                <div className="space-y-2 text-sm">
+                                    {[
+                                        ['00h', 'scoring:calculate', 'Calcul des scores M&A'],
+                                        ['01h', 'valuation:calculate --only-targets --no-interaction', 'Calcul des valorisations'],
+                                        ['02h', 'bodacc:enrich-sirene --year=2025', 'Enrichissement SIRENE BODACC 2025'],
+                                        ['03h', 'bodacc:enrich-sirene --year=2024', 'Enrichissement SIRENE BODACC 2024'],
+                                        ['04h', 'enrich:geocode --limit=500', 'Géocodage adresses (API BAN)'],
+                                        ['05h', 'enrich:inpi --limit=5000', 'Enrichissement INPI (quota 10k/j)'],
+                                        ['11h', 'bodacc:scan', 'Scan BODACC quotidien'],
+                                        ['12h', 'enrich:annuaire', 'Enrichissement Annuaire Entreprises'],
+                                        ['13h', 'enrich:boamp', 'Timeline procédures (BODACC local)'],
+                                        ['14h', 'enrich:legifrance', 'Raisons de difficulté (BODACC local)'],
+                                    ].map(([time, cmd, desc]) => (
+                                        <div key={cmd} className="flex items-start gap-3 rounded-md border px-3 py-2">
+                                            <span className="w-10 shrink-0 font-mono text-xs font-bold text-muted-foreground">{time}</span>
+                                            <div>
+                                                <code className="text-xs">{cmd}</code>
+                                                <p className="text-xs text-muted-foreground">{desc}</p>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </CardContent>
                         </Card>
@@ -1534,9 +1068,9 @@ export default function Guide() {
 
                 {/* Footer */}
                 <div className="text-center text-sm text-muted-foreground pb-8 pt-4">
-                    <p>Plateforme M&A • Version 1.4.0 • Mars 2026</p>
+                    <p>Plateforme M&A • Version 1.6.0 • Avril 2026</p>
                     <p className="text-xs mt-1">
-                        Laravel 12 • React 19 • TypeScript • Inertia.js
+                        Laravel 12 • React 19 • TypeScript • Inertia.js • Tailwind CSS v4
                     </p>
                 </div>
             </div>

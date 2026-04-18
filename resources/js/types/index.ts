@@ -99,6 +99,68 @@ export interface Company {
     financial_data_count?: number;
 }
 
+// ─── Analytics ───────────────────────────────────────────────────────────────
+
+export interface AnalyticsStats {
+    total_companies: number;     // is_target=true (cibles)
+    total_scored: number;
+    excellent_count: number;
+    good_count: number;
+    medium_count: number;
+    low_count: number;
+    avg_score: number;
+    high_confidence_count: number;
+}
+
+export interface GeographicDataPoint {
+    department: string;
+    count: number;
+    excellent: number;
+    good: number;
+    avg_score: number;
+}
+
+export interface TimelineDataPoint {
+    month: string;
+    count: number;
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+
+export interface DashboardStats {
+    total_companies: number;
+    total_targets: number;
+    total_scored: number;
+    total_valuations: number;
+    avg_score: number;
+    excellent_count: number;
+    good_count: number;
+    liquidations: number;
+    recent_scans: Array<{
+        id: number;
+        created_at: string;
+        total_siren_detected: number;
+        companies_synchronized: number;
+        status: 'success' | 'partial' | 'failed';
+    }>;
+}
+
+export interface DashboardOpportunity {
+    id: number;
+    siren: string;
+    name: string;
+    city: string;
+    naf_code: string;
+    ape_label: string;
+    effectifs: number;
+    is_favorite: boolean;
+    opportunity_score?: {
+        score: number;
+        level: string;
+        level_label: string;
+    };
+}
+
 export interface OpportunityStats {
     total: number;
     by_level: {

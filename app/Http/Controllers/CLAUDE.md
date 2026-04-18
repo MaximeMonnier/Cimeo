@@ -126,14 +126,32 @@ Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. 
 
 `page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
 ```php
-$cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
-[$secteurs, $carte] = Cache::remember($cacheKey, 600, fn() => [...]);
+$cacheKey = 'analyse_sectorielle.v2.' . md5(serialize($filters));
+[$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, fn() => [...]);
 ```
-- TTL : 600s (10 min) — plus court que les autres pages (3 600s) car les données changent avec l'année et les filtres
+- **Préfixe `v2`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale)
+- TTL : 1800s (30 min) — couvre les 5 panels rapides uniquement
+- **Panels lents non cachés dans le controller** : `acquereurs` et `signaux` sont `Inertia::lazy()` — ils ne font pas partie du `Cache::remember`. Le repository les cache indépendamment
 - Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
 - Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — ils bénéficient du cache de `page()` si la page Inertia est appelée en premier
 
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
+
+## `Inertia::lazy()` — Pattern panels lents
+
+`AnalyseSectorielleController::page()` utilise `Inertia::lazy()` pour les panels dont le calcul dépasse ~1s :
+```php
+return Inertia::render('ModuleCessions/AnalyseSectorielle', [
+    'secteurs' => [...],  // chargé immédiatement
+    // Lazy : résolus UNIQUEMENT lors d'un partial reload explicite (jamais automatiquement)
+    'acquereurs' => Inertia::lazy(fn () => ['data' => $this->repository->getAcquereurs(...)]),
+    'signaux'    => Inertia::lazy(fn () => $this->repository->getSignaux($filters)),
+]);
+```
+- Les props lazy sont **absentes** de la réponse initiale (Inertia ne les inclut pas dans le JSON)
+- Côté React, elles arrivent comme `undefined` — **jamais `null`**
+- Le client les demande via `router.visit(..., { only: ['acquereurs', 'signaux'], preserveState: true })`
+- Toujours utiliser `== null` (loose equality) côté React pour tester une prop lazy — `=== null` rate `undefined`
 
 ---
 
@@ -142,6 +160,35 @@ $cacheKey = 'analyse_sectorielle.' . md5(serialize($filters));
 ⚠️ **`CompanyEnrichmentController::show()`** : vérifie l'authentification (`abort_unless(auth()->check(), 403)`) mais pas l'**autorisation par ressource** — tout utilisateur connecté peut lire l'enrichissement de n'importe quelle entreprise. À corriger lors de la migration multi-users (ADR-002).
 
 ---
+
+## `EntreprisesController` (Module Cessions) — Stratégie pagination par fusion PHP
+
+`EntreprisesController` pagine sur **deux sources hétérogènes** (`bodacc_scan` + `rcs_changes_2025`) sans SQL UNION sur la derived table, pour éviter la matérialisation d'une table dérivée de 279k lignes (~4s).
+
+**Stratégie :**
+1. `CessionsRepository::buildFilteredQuery()` retourne `[$bodaccQuery, $rcsQuery]` — deux Builders distincts
+2. **COUNT séparés** par source (pas `UNION ALL` pour le total) — chaque COUNT bénéficie de ses propres index
+3. **ORDER BY + LIMIT sur chaque source** — MySQL utilise les index de partition (`bodacc_scan_year_date_idx` → backward scan ~1ms) plutôt de trier 280k lignes
+4. **Merge PHP** — fusion, tri et slice finaux en mémoire (au plus `2 × (offset + perPage)` lignes — négligeable)
+5. **`attachOpportunityData()`** — une seule requête SQL pour enrichir les SIRENs de la page avec les données M&A
+
+```php
+// ✅ Pattern correct — deux COUNTs séparés + ORDER BY par source + merge PHP
+$total = ($bodaccQuery ? (clone $bodaccQuery)->count() : 0)
+       + ($rcsQuery   ? (clone $rcsQuery)->count()    : 0);
+
+$bodaccRows = (clone $bodaccQuery)->orderByRaw("{$bodaccSortRaw} {$sortDir}")->limit($need)->get();
+$rcsRows    = (clone $rcsQuery)->orderBy($rcsSortCol, $sortDir)->limit($need)->get();
+
+$rows = $bodaccRows->concat($rcsRows)
+    ->sortBy($sortBy, SORT_REGULAR, $sortDir === 'desc')
+    ->slice($offset, $perPage)
+    ->values();
+
+$rows = $this->repository->attachOpportunityData($rows);
+```
+
+⚠️ **Alias `raison_sociale`** — le SELECT utilise `COALESCE(...) AS raison_sociale`. Pour ORDER BY et le tri PHP, toujours utiliser l'alias (pas la colonne brute `bodacc_scan.raison_sociale`) — sinon les lignes où la colonne brute est NULL mais le COALESCE produit une valeur seraient mal classées.
 
 ## `OpportunitiesController` — P-2 terminé (2026-04-08)
 
@@ -174,4 +221,6 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 
 ---
 
-> Dernière mise à jour : 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).
+> Dernière mise à jour : 2026-04-17 — `EntreprisesController` : stratégie pagination par fusion PHP (deux queries séparées par source + merge, alias `raison_sociale`, `attachOpportunityData()`). `AnalyseSectorielleController` : cache `v2` (1800s, 5 panels rapides), `Inertia::lazy()` pour `acquereurs` et `signaux`, `== null` obligatoire côté React.
+
+> 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).

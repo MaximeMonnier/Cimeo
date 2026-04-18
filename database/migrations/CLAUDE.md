@@ -11,7 +11,7 @@
 | Fév 2026 | `bodacc_scan_jobs`, `data_coverage_stats` |
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
-| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`) |
+| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`) |
 
 ---
 
@@ -41,6 +41,12 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 
 **`bodacc_sync_queue`** — table de staging créée en avr 2026 (ADR-003). Contrainte unique `(scan_history_id, siren)`. FK cascade vers `scan_histories`. Voir `app/Models/BodaccSyncQueue.php`.
 
+**Index de performance `bodacc_scan` (avr 2026) :**
+| Index | Colonnes | Utilisé par |
+|-------|----------|-------------|
+| `bodacc_scan_created_at_idx` | `created_at` | `StatsController::buildVueEnsembleData()` — requête "nouvelles cessions des 7 derniers jours" (évite full scan ~556k lignes) |
+| `bodacc_scan_year_raison_idx` | `(scan_year, raison_sociale)` | `EntreprisesController` — ORDER BY `raison_sociale` sur la page Entreprises Module Cessions (évite filesort ~157k lignes → ~50ms) |
+
 **UTF8MB4** — migration `2026_03_25_000000_fix_utf8mb4_text_columns` corrige les colonnes `TEXT` pour supporter les emojis/caractères spéciaux BODACC. Toutes les nouvelles colonnes `TEXT`/`VARCHAR` doivent utiliser le charset par défaut du projet (utf8mb4).
 
 **`valuation_inputs`** — table supprimée (`2026_03_06_000001_drop_valuation_inputs_table`). Ne pas la recréer — la valorisation est calculée à la volée par `ValuationCalculator`.
@@ -65,3 +71,5 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Créer une colonne `opportunity_score` sur `companies` — c'est une relation (table séparée)
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
+
+> Dernière mise à jour : 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).

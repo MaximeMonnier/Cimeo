@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Company;
 use App\Models\Favorite;
-use App\Models\OpportunityScore;
+use App\Models\ScanHistory;
 use App\Repository\CompanyRepository;
 use App\Support\CacheKeys;
 use Illuminate\Support\Facades\Cache;
@@ -21,45 +20,51 @@ class DashboardController extends Controller
     public function index(): Response
     {
         $stats = Cache::remember(CacheKeys::DASHBOARD_STATS, CacheKeys::TTL_SHORT, function () {
-            // Stats globales
-            $totalScored = Company::whereHas('opportunityScore')->count();
-            $totalValuations = Company::whereHas('valuation')->count();
+            // Agrégation companies + relations en une seule passe — Pattern 6
+            $row = DB::selectOne("
+                SELECT
+                    SUM(c.deleted_at IS NULL)                                        AS total_companies,
+                    SUM(c.deleted_at IS NULL AND c.is_target = 1)                    AS total_targets,
+                    SUM(c.deleted_at IS NULL AND c.health_status = 'liquidation')    AS liquidations,
+                    SUM(c.deleted_at IS NULL AND os.company_id IS NOT NULL)          AS total_scored,
+                    SUM(c.deleted_at IS NULL AND cv.company_id IS NOT NULL)          AS total_valuations
+                FROM companies c
+                LEFT JOIN (SELECT DISTINCT company_id FROM opportunity_scores) os ON os.company_id = c.id
+                LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations)  cv ON cv.company_id = c.id
+            ");
 
-            $scoreStats = OpportunityScore::selectRaw('
-                AVG(score) as avg_score,
-                SUM(CASE WHEN level = "excellent" THEN 1 ELSE 0 END) as excellent_count,
-                SUM(CASE WHEN level = "good" THEN 1 ELSE 0 END) as good_count
-            ')->first();
+            // Stats de score — table légère, passe séparée
+            $scoreRow = DB::selectOne("
+                SELECT
+                    AVG(os.score)               AS avg_score,
+                    SUM(os.level = 'excellent') AS excellent_count,
+                    SUM(os.level = 'good')      AS good_count
+                FROM opportunity_scores os
+                INNER JOIN companies c ON c.id = os.company_id
+                WHERE c.deleted_at IS NULL
+            ");
 
-            $recentScans = Company::selectRaw('
-                DATE(last_synced_at) as created_at,
-                COUNT(*) as companies_synchronized,
-                COUNT(*) as total_siren_detected
-            ')
-            ->whereNotNull('last_synced_at')
-            ->groupBy(DB::raw('DATE(last_synced_at)'))
-            ->orderBy('created_at', 'desc')
-            ->take(5)
-            ->get()
-            ->map(function ($scan, $index) {
-                return [
-                    'id' => $index + 1,
-                    'created_at' => $scan->created_at,
-                    'total_siren_detected' => $scan->total_siren_detected,
-                    'companies_synchronized' => $scan->companies_synchronized,
-                ];
-            });
+            $recentScans = ScanHistory::latest('started_at')
+                ->take(5)
+                ->get(['id', 'started_at', 'sirens_detected', 'companies_synced', 'status'])
+                ->map(fn ($scan) => [
+                    'id'                     => $scan->id,
+                    'created_at'             => $scan->started_at,
+                    'total_siren_detected'   => $scan->sirens_detected,
+                    'companies_synchronized' => $scan->companies_synced,
+                    'status'                 => $scan->status,
+                ]);
 
             return [
-                'total_companies' => Company::count(),
-                'total_targets' => Company::where('is_target', true)->count(),
-                'total_scored' => $totalScored,
-                'total_valuations' => $totalValuations,
-                'avg_score' => $scoreStats->avg_score ?? 0,
-                'excellent_count' => $scoreStats->excellent_count ?? 0,
-                'good_count' => $scoreStats->good_count ?? 0,
-                'liquidations' => Company::where('health_status', 'liquidation')->count(),
-                'recent_scans' => $recentScans,
+                'total_companies'  => (int) ($row->total_companies ?? 0),
+                'total_targets'    => (int) ($row->total_targets ?? 0),
+                'total_scored'     => (int) ($row->total_scored ?? 0),
+                'total_valuations' => (int) ($row->total_valuations ?? 0),
+                'avg_score'        => $scoreRow->avg_score ?? 0,
+                'excellent_count'  => (int) ($scoreRow->excellent_count ?? 0),
+                'good_count'       => (int) ($scoreRow->good_count ?? 0),
+                'liquidations'     => (int) ($row->liquidations ?? 0),
+                'recent_scans'     => $recentScans,
             ];
         });
 

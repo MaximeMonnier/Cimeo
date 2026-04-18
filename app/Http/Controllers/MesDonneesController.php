@@ -32,7 +32,14 @@ class MesDonneesController extends Controller
                 'opportunityScore:id,company_id,score,level,confidence',
                 'valuation:id,company_id,valuation_median,confidence',
             ])
-            ->withCount(['financialData', 'officers', 'difficultyReasons'])
+            ->withCount([
+                'financialData',
+                'officers',
+                'difficultyReasons',
+                'financialData as pappers_financial_data_count' => fn ($q) => $q->where('source', 'pappers'),
+                'officers as pappers_officers_count' => fn ($q) => $q->where('source', 'pappers'),
+                'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
+            ])
             ->orderByDesc('created_at')
             ->limit(100)
             ->get()
@@ -50,7 +57,14 @@ class MesDonneesController extends Controller
                 'opportunityScore:id,company_id,score,level,confidence',
                 'valuation:id,company_id,valuation_median,confidence',
             ])
-            ->withCount(['financialData', 'officers', 'difficultyReasons'])
+            ->withCount([
+                'financialData',
+                'officers',
+                'difficultyReasons',
+                'financialData as pappers_financial_data_count' => fn ($q) => $q->where('source', 'pappers'),
+                'officers as pappers_officers_count' => fn ($q) => $q->where('source', 'pappers'),
+                'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
+            ])
             ->get()
             ->map(function ($c) use ($visitorId, $favoritesMap) {
                 $fav  = $favoritesMap->get($c->id);
@@ -214,13 +228,16 @@ class MesDonneesController extends Controller
 
     private function formatCompany(Company $company, string $visitorId): array
     {
-        $hasFinancials = isset($company->financial_data_count)
-            ? $company->financial_data_count > 0
-            : $company->financialData()->exists();
-        $hasOfficers = isset($company->officers_count)
-            ? $company->officers_count > 0
-            : $company->officers()->exists();
-        $hasInpi       = (bool) $company->inpi_enriched_at;
+        $hasPappersFinancials = isset($company->pappers_financial_data_count)
+            ? $company->pappers_financial_data_count > 0
+            : $company->financialData()->where('source', 'pappers')->exists();
+        $hasPappersOfficers   = isset($company->pappers_officers_count)
+            ? $company->pappers_officers_count > 0
+            : $company->officers()->where('source', 'pappers')->exists();
+        $hasInpi              = (bool) $company->inpi_enriched_at;
+        $hasInfogreffe        = isset($company->infogreffe_data_count)
+            ? $company->infogreffe_data_count > 0
+            : $company->financialData()->where('source', 'infogreffe')->exists();
 
         return [
             'id'            => $company->id,
@@ -235,9 +252,10 @@ class MesDonneesController extends Controller
             'source'        => $company->source,
             'created_at'    => $company->created_at?->toDateString(),
             'enrichments'   => [
-                'annuaire' => (bool) $company->city,
-                'pappers'  => $hasFinancials || $hasOfficers,
-                'inpi'     => $hasInpi,
+                'annuaire'   => (bool) $company->city,
+                'pappers'    => $hasPappersFinancials || $hasPappersOfficers,
+                'inpi'       => $hasInpi,
+                'infogreffe' => $hasInfogreffe,
             ],
             'opportunity_score' => $company->opportunityScore ? [
                 'score'      => $company->opportunityScore->score,

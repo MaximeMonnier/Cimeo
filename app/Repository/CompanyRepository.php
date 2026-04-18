@@ -62,6 +62,72 @@ class CompanyRepository
             ->values();
     }
 
+    // ─── Liste générale d'entreprises ────────────────────────────────────────
+
+    /**
+     * Liste paginée de toutes les entreprises (vue "Toutes les entreprises").
+     * Filtres supportés : search, health_status, is_target, sectors[], departments[],
+     *                     effectifs_min, effectifs_max, sort_by, sort_order, per_page.
+     */
+    public function getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
+    {
+        $query = Company::query();
+
+        if (!empty($filters['search'])) {
+            $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
+            if ($search !== '') {
+                $query->where(fn($q) => $q
+                    ->where('name', 'LIKE', "%{$search}%")
+                    ->orWhere('siren', 'LIKE', "%{$search}%")
+                    ->orWhere('activity', 'LIKE', "%{$search}%")
+                    ->orWhere('ape_label', 'LIKE', "%{$search}%")
+                    ->orWhere('address', 'LIKE', "%{$search}%")
+                    ->orWhere('category', 'LIKE', "%{$search}%")
+                );
+            }
+        }
+
+        if (!empty($filters['health_status'])) {
+            $query->whereIn('health_status', (array) $filters['health_status']);
+        }
+
+        if (isset($filters['is_target']) && $filters['is_target'] !== '') {
+            $query->where('is_target', $filters['is_target'] === 'true' || $filters['is_target'] === '1');
+        }
+
+        if (!empty($filters['sectors'])) {
+            $sectors = (array) $filters['sectors'];
+            $query->where(function ($q) use ($sectors) {
+                foreach ($sectors as $sector) {
+                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
+                }
+            });
+        }
+
+        if (!empty($filters['departments'])) {
+            $depts = (array) $filters['departments'];
+            $query->where(function ($q) use ($depts) {
+                foreach ($depts as $dept) {
+                    $q->orWhere('postal_code', 'LIKE', $dept . '%');
+                }
+            });
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'effectifs_min')) {
+            $query->where('effectifs', '>=', $filters['effectifs_min']);
+        }
+
+        if ($this->hasValidNumericFilter($filters, 'effectifs_max')) {
+            $query->where('effectifs', '<=', $filters['effectifs_max']);
+        }
+
+        $allowedSort = ['name', 'city', 'effectifs', 'created_at'];
+        $sortBy      = in_array($sortBy, $allowedSort, true) ? $sortBy : 'name';
+        $sortOrder   = $sortOrder === 'desc' ? 'desc' : 'asc';
+
+        return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);
+    }
+
     // ─── Opportunités ─────────────────────────────────────────────────────────
 
     /**
@@ -223,30 +289,50 @@ class CompanyRepository
     }
 
     /**
-     * KPIs globaux pour la page Opportunités.
+     * KPIs globaux pour la page Opportunités — Pattern 6 : 2 requêtes au lieu de 6.
      */
     public function getOpportunitiesStats(): array
     {
-        $byLevel = DB::table('opportunity_scores')
-            ->select('level', DB::raw('count(*) as count'))
-            ->groupBy('level')
-            ->pluck('count', 'level')
-            ->toArray();
+        // Requête 1 — companies scorées + relations (une seule passe avec LEFT JOINs DISTINCT)
+        $cutoff = now()->subMonths(3)->toDateString();
+        $row = DB::selectOne("
+            SELECT
+                COUNT(*)                                                       AS total,
+                SUM(cv.company_id IS NOT NULL)                                 AS with_valuation,
+                SUM(fd.company_id IS NOT NULL)                                 AS with_financial_data,
+                SUM(c.procedure_date >= :cutoff)                               AS recent_3months
+            FROM companies c
+            INNER JOIN opportunity_scores os ON os.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations) cv  ON cv.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM financial_data WHERE source = 'pappers') fd ON fd.company_id = c.id
+            WHERE c.deleted_at IS NULL
+        ", ['cutoff' => $cutoff]);
 
-        $scored = Company::query()->whereHas('opportunityScore');
+        // Requête 2 — score moyen + répartition par niveau (table légère)
+        $scoreRow = DB::selectOne("
+            SELECT
+                AVG(os.score)               AS avg_score,
+                SUM(os.level = 'excellent') AS excellent,
+                SUM(os.level = 'good')      AS good,
+                SUM(os.level = 'medium')    AS medium,
+                SUM(os.level = 'low')       AS low
+            FROM opportunity_scores os
+            INNER JOIN companies c ON c.id = os.company_id
+            WHERE c.deleted_at IS NULL
+        ");
 
         return [
-            'total'               => (clone $scored)->count(),
+            'total'               => (int) ($row->total ?? 0),
             'by_level'            => [
-                'excellent' => $byLevel['excellent'] ?? 0,
-                'good'      => $byLevel['good'] ?? 0,
-                'medium'    => $byLevel['medium'] ?? 0,
-                'low'       => $byLevel['low'] ?? 0,
+                'excellent' => (int) ($scoreRow->excellent ?? 0),
+                'good'      => (int) ($scoreRow->good ?? 0),
+                'medium'    => (int) ($scoreRow->medium ?? 0),
+                'low'       => (int) ($scoreRow->low ?? 0),
             ],
-            'with_valuation'      => (clone $scored)->whereHas('valuation')->count(),
-            'with_financial_data' => (clone $scored)->whereHas('financialData')->count(),
-            'avg_score'           => round(DB::table('opportunity_scores')->avg('score') ?? 0, 1),
-            'recent_3months'      => (clone $scored)->where('procedure_date', '>=', now()->subMonths(3))->count(),
+            'with_valuation'      => (int) ($row->with_valuation ?? 0),
+            'with_financial_data' => (int) ($row->with_financial_data ?? 0),
+            'avg_score'           => round((float) ($scoreRow->avg_score ?? 0), 1),
+            'recent_3months'      => (int) ($row->recent_3months ?? 0),
         ];
     }
 

@@ -1,5 +1,5 @@
 import type { OpportunityStats } from '@/types';
-import { BarChart3, Clock, Database, Star, TrendingUp } from 'lucide-react';
+import { BarChart3, Clock, Database, Euro, Star, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -19,7 +19,7 @@ export function OpportunitiesStatsBar({ stats }: Props) {
     return (
         <div className="space-y-3">
             {/* Ligne 1 : KPIs globaux */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
                     <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary/10">
                         <TrendingUp className="h-4 w-4 text-primary" />
@@ -60,6 +60,19 @@ export function OpportunitiesStatsBar({ stats }: Props) {
                     <div>
                         <p className="text-xs text-muted-foreground">Récentes (3 mois)</p>
                         <p className="text-xl font-bold">{stats.recent_3months.toLocaleString('fr-FR')}</p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
+                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-purple-50">
+                        <Euro className="h-4 w-4 text-purple-600" />
+                    </div>
+                    <div>
+                        <p className="text-xs text-muted-foreground">Valorisées</p>
+                        <p className="text-xl font-bold">{stats.with_valuation.toLocaleString('fr-FR')}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                            {Math.round((stats.with_valuation / total) * 100)}% du total
+                        </p>
                     </div>
                 </div>
             </div>
