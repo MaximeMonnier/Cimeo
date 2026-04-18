@@ -7,53 +7,31 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import CompanySearchWidget from '@/components/dashboard/CompanySearchWidget';
 import { getLevelBadgeClass } from '@/lib/utils';
+import type { DashboardStats, DashboardOpportunity } from '@/types';
 import {
     AlertCircle,
     ArrowRight,
     Building2,
     Calendar,
+    CheckCircle,
+    AlertTriangle,
+    XCircle,
     Euro,
     Star,
     Target,
     TrendingUp,
 } from 'lucide-react';
-interface DashboardStats {
-    total_companies: number;
-    total_targets: number;
-    total_scored: number;
-    total_valuations: number;
-    avg_score: number;
-    excellent_count: number;
-    good_count: number;
-    liquidations: number;
-    recent_scans: Array<{
-        id: number;
-        created_at: string;
-        total_siren_detected: number;
-        companies_synchronized: number;
-    }>;
-}
-
-interface TopOpportunity {
-    id: number;
-    siren: string;
-    name: string;
-    city: string;
-    naf_code: string;
-    ape_label: string;
-    effectifs: number;
-    is_favorite: boolean;
-    opportunity_score?: {
-        score: number;
-        level: string;
-        level_label: string;
-    };
-}
 
 interface DashboardProps {
     stats: DashboardStats;
-    topOpportunities: TopOpportunity[];
+    topOpportunities: DashboardOpportunity[];
 }
+
+const SCAN_STATUS = {
+    success: { icon: CheckCircle, label: 'Succès', className: 'text-green-600' },
+    partial: { icon: AlertTriangle, label: 'Partiel', className: 'text-yellow-600' },
+    failed:  { icon: XCircle,      label: 'Échec',   className: 'text-red-600' },
+} as const;
 
 function Dashboard({ stats, topOpportunities }: DashboardProps) {
     const [favorites, setFavorites] = useState<Record<number, boolean>>(
@@ -110,7 +88,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                 {(stats?.total_companies ?? 0).toLocaleString()}
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                En procédure collective
+                                Référencées dans la plateforme
                             </p>
                         </CardContent>
                     </Card>
@@ -313,14 +291,21 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                                 <p className="text-sm text-muted-foreground">
                                                     {scan.total_siren_detected}{' '}
                                                     SIREN détectés •{' '}
-                                                    {
-                                                        scan.companies_synchronized
-                                                    }{' '}
+                                                    {scan.companies_synchronized}{' '}
                                                     entreprises synchronisées
                                                 </p>
                                             </div>
                                         </div>
-                                        <Badge variant="outline">Terminé</Badge>
+                                        {(() => {
+                                            const s = SCAN_STATUS[scan.status] ?? SCAN_STATUS.success;
+                                            const Icon = s.icon;
+                                            return (
+                                                <span className={`flex items-center gap-1 text-xs font-medium ${s.className}`}>
+                                                    <Icon className="h-4 w-4" />
+                                                    {s.label}
+                                                </span>
+                                            );
+                                        })()}
                                     </div>
                                 ))}
                             </div>
@@ -329,7 +314,23 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                 )}
 
                 {/* Stats Breakdown */}
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm font-medium text-muted-foreground">
+                                Cibles M&A
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold text-primary">
+                                {(stats?.total_targets ?? 0).toLocaleString()}
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Entreprises en procédure collective
+                            </p>
+                        </CardContent>
+                    </Card>
+
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -338,7 +339,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold text-red-600">
-                                {stats?.liquidations ?? 0}
+                                {(stats?.liquidations ?? 0).toLocaleString()}
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Entreprises en liquidation judiciaire
@@ -354,17 +355,17 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold text-green-600">
-                                {stats?.total_companies && stats?.total_scored
+                                {stats?.total_targets && stats?.total_scored
                                     ? (
                                           (stats.total_scored /
-                                              stats.total_companies) *
+                                              stats.total_targets) *
                                           100
                                       ).toFixed(1)
                                     : 0}
                                 %
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Entreprises avec score calculé
+                                Cibles avec score calculé
                             </p>
                         </CardContent>
                     </Card>

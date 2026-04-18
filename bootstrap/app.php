@@ -86,15 +86,28 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:geocode COMPLETED at ' . now()));
 
         // ========================
-        // ENRICHISSEMENT INPI — 05:00
+        // ENRICHISSEMENT INPI BODACC (Module Cessions) — 05:00
+        // Tout le quota INPI (10k appels/j = ~5000 SIRENs) est alloué au Module Cessions.
+        // Pour le Module Reprise, lancer manuellement :
+        //   php artisan companies:enrich-inpi --limit=5000
         // ========================
-        $schedule->command('companies:enrich-inpi --limit=5000')
+        $schedule->command('bodacc:enrich-inpi --limit=5000')
             ->dailyAt('05:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(7200)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 companies:enrich-inpi FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-inpi FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-inpi COMPLETED at ' . now()));
+
+        // DÉSACTIVÉ — Module Reprise INPI (quota basculé sur Module Cessions)
+        // Réactiver quand Module Cessions sera suffisamment enrichi (~96 jours à 5000/j)
+        // $schedule->command('companies:enrich-inpi --limit=5000')
+        //     ->dailyAt('05:00')
+        //     ->timezone('Europe/Paris')
+        //     ->withoutOverlapping(7200)
+        //     ->runInBackground()
+        //     ->onFailure(fn() => \Log::error('🔴 companies:enrich-inpi FAILED at ' . now()))
+        //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
 
         // ========================
         // SCAN BODACC — 11:00

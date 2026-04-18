@@ -4,8 +4,8 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getLevelBadgeClass } from '@/lib/utils';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 import {
-    AlertCircle,
     ArrowRight,
     BookMarked,
     Building2,
@@ -29,6 +29,7 @@ interface EnrichmentStatus {
     annuaire: boolean;
     pappers: boolean;
     inpi: boolean;
+    infogreffe: boolean;
 }
 
 interface OpportunityScore {
@@ -131,7 +132,7 @@ function CompanyRow({
     enrichingState,
 }: {
     company: SuivieCompany;
-    onEnrich: (siren: string, type: 'annuaire' | 'pappers' | 'inpi') => void;
+    onEnrich: (siren: string, type: 'annuaire' | 'pappers' | 'inpi' | 'infogreffe') => void;
     onUntrack: (siren: string) => void;
     enrichingState: Record<string, string | null>;
 }) {
@@ -205,6 +206,7 @@ function CompanyRow({
                         <EnrichmentBadge done={company.enrichments.annuaire} label="Annuaire" />
                         <EnrichmentBadge done={company.enrichments.pappers} label="Pappers" />
                         <EnrichmentBadge done={company.enrichments.inpi} label="INPI" />
+                        <EnrichmentBadge done={company.enrichments.infogreffe} label="Infogreffe" />
                     </div>
                 </div>
 
@@ -245,7 +247,7 @@ function CompanyRow({
                     <button
                         onClick={() => onEnrich(company.siren, 'inpi')}
                         disabled={!!currentEnriching}
-                        title="Enrichir depuis INPI (brevets et marques, gratuit)"
+                        title="Enrichir depuis INPI (capital social, dirigeant, forme juridique — gratuit)"
                         className="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         {currentEnriching === 'inpi' ? (
@@ -254,6 +256,21 @@ function CompanyRow({
                             <BookMarked className="h-3 w-3" />
                         )}
                         INPI
+                    </button>
+
+                    {/* Enrichissement Infogreffe */}
+                    <button
+                        onClick={() => onEnrich(company.siren, 'infogreffe')}
+                        disabled={!!currentEnriching}
+                        title="Enrichir depuis Infogreffe (comptes annuels — gratuit)"
+                        className="flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-cyan-50 hover:text-cyan-700 hover:border-cyan-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        {currentEnriching === 'infogreffe' ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                            <Database className="h-3 w-3" />
+                        )}
+                        Infogreffe
                     </button>
 
                     {/* Voir fiche */}
@@ -287,14 +304,15 @@ function TabSuivies({
     onUntrack,
 }: {
     companies: SuivieCompany[];
-    onEnrich: (siren: string, type: 'annuaire' | 'pappers' | 'inpi') => void;
+    onEnrich: (siren: string, type: 'annuaire' | 'pappers' | 'inpi' | 'infogreffe') => void;
     onUntrack: (siren: string) => void;
 }) {
+    const csrfToken = useCsrfToken();
     const [enrichingState, setEnrichingState] = useState<Record<string, string | null>>({});
     const [feedbacks, setFeedbacks] = useState<Record<string, { ok: boolean; msg: string }>>({});
     const [localCompanies, setLocalCompanies] = useState(companies);
 
-    const handleEnrich = async (siren: string, type: 'annuaire' | 'pappers' | 'inpi') => {
+    const handleEnrich = async (siren: string, type: 'annuaire' | 'pappers' | 'inpi' | 'infogreffe') => {
         setEnrichingState((s) => ({ ...s, [siren]: type }));
         setFeedbacks((f) => {
             const next = { ...f };
@@ -306,8 +324,7 @@ function TabSuivies({
             const resp = await fetch(`/api/companies/${siren}/enrich/${type}`, {
                 method: 'POST',
                 headers: {
-                    'X-CSRF-TOKEN':
-                        (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
+                    'X-CSRF-TOKEN': csrfToken,
                     'Content-Type': 'application/json',
                 },
             });
@@ -315,12 +332,21 @@ function TabSuivies({
 
             if (resp.ok) {
                 setFeedbacks((f) => ({ ...f, [siren]: { ok: data.success, msg: data.message } }));
-                // Mettre à jour les enrichments localement
                 if (data.company) {
+                    // annuaire, pappers, infogreffe — retournent un objet company
                     setLocalCompanies((prev) =>
                         prev.map((c) =>
                             c.siren === siren
                                 ? { ...c, ...data.company, enrichments: data.company.enrichments ?? c.enrichments }
+                                : c,
+                        ),
+                    );
+                } else if (type === 'inpi' && data.success) {
+                    // INPI ne retourne pas company — mise à jour manuelle du badge
+                    setLocalCompanies((prev) =>
+                        prev.map((c) =>
+                            c.siren === siren
+                                ? { ...c, enrichments: { ...c.enrichments, inpi: true } }
                                 : c,
                         ),
                     );
@@ -343,10 +369,7 @@ function TabSuivies({
         try {
             await fetch(`/api/companies/${siren}/untrack`, {
                 method: 'DELETE',
-                headers: {
-                    'X-CSRF-TOKEN':
-                        (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '',
-                },
+                headers: { 'X-CSRF-TOKEN': csrfToken },
             });
             setLocalCompanies((prev) => prev.filter((c) => c.siren !== siren));
         } catch {
@@ -413,17 +436,16 @@ function TabSuivies({
 // ─── Tab: Favoris ──────────────────────────────────────────────────────────
 
 function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
+    const csrfToken = useCsrfToken();
     const [localFavoris, setLocalFavoris] = useState(favoris);
     const [removing, setRemoving] = useState<Record<number, boolean>>({});
-
-    const csrf = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content ?? '';
 
     const removeFavorite = async (company: FavoriCompany) => {
         setRemoving(p => ({ ...p, [company.id]: true }));
         try {
             const res = await fetch(`/api/opportunites/${company.id}/favorite`, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrf() },
+                headers: { 'X-CSRF-TOKEN': csrfToken },
             });
             if (res.ok) {
                 setLocalFavoris(prev => prev.filter(c => c.id !== company.id));
@@ -720,7 +742,7 @@ export default function MesDonnees({ suivies, favoris }: Props) {
                     <Card>
                         <CardContent className="flex items-center gap-3 pt-5 pb-4">
                             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-violet-100 text-violet-600">
-                                <AlertCircle className="h-5 w-5" />
+                                <TrendingUp className="h-5 w-5" />
                             </div>
                             <div>
                                 <p className="text-2xl font-bold">
@@ -768,8 +790,8 @@ export default function MesDonnees({ suivies, favoris }: Props) {
                         {activeTab === 'suivies' && (
                             <TabSuivies
                                 companies={suivies}
-                                onEnrich={() => {}}
-                                onUntrack={() => {}}
+                                onEnrich={() => { /* géré en interne par TabSuivies */ }}
+                                onUntrack={() => { /* géré en interne par TabSuivies */ }}
                             />
                         )}
                         {activeTab === 'favoris' && <TabFavoris favoris={favoris} />}

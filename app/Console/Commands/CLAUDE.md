@@ -72,6 +72,29 @@ if ($this->input->isInteractive() && !$this->confirm('Continuer ?', true)) {
 ```
 ⚠️ **Ne jamais utiliser `$this->confirm()` dans une commande appelée par un cron** sans cette garde. En mode non-interactif, `confirm()` ignore le défaut et retourne toujours `false`. Ne pas utiliser `$this->option('no-interaction')` — ce flag natif Laravel n'est pas accessible via `option()`, utiliser `$this->input->isInteractive()` à la place.
 
+**`valuation:calculate` — `--limit` incompatible avec `chunk()`** — `->limit(N)` sur un Builder Eloquent est incompatible avec `->chunk()` : le LIMIT s'applique sur la première fenêtre et interrompt le chunking après `N` lignes (comportement indéfini). Fix : stocker `$limit` séparément et l'appliquer comme condition d'arrêt à l'intérieur de la closure :
+```php
+// ❌ Ne pas faire — ->limit() casse chunk()
+$query->limit($limit)->chunk(200, fn ($companies) => ...);
+
+// ✅ Pattern correct — early-exit dans la closure
+$limit = $this->option('limit') ? (int) $this->option('limit') : null;
+$totalCompanies = (clone $query)->count();
+if ($limit !== null) {
+    $totalCompanies = min($totalCompanies, $limit);
+}
+
+$query->chunk(200, function ($companies) use (&$stats, $limit) {
+    foreach ($companies as $company) {
+        if ($limit !== null && ($stats['valued'] + $stats['skipped'] + $stats['errors']) >= $limit) {
+            return false; // arrête le chunking
+        }
+        // ... traitement
+    }
+});
+```
+Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise `chunk()`.
+
 ---
 
 ## Enregistrement des crons (`routes/console.php`)
@@ -90,4 +113,4 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-04-10 — Ajout piège confirm() en mode non-interactif (valuation:calculate).
+> Dernière mise à jour : 2026-04-17 — Ajout piège `--limit` incompatible avec `chunk()` (valuation:calculate) : early-exit dans la closure plutôt que `->limit()` sur le Builder.

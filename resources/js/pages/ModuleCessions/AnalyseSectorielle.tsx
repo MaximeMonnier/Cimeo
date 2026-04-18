@@ -69,8 +69,8 @@ interface AnalyseSectoriellePage {
     mensuel:    { data: MensuelData[] };
     carte:      { data: CarteData[] };
     naf_codes:  { data: NafCodeRow[] };
-    acquereurs: { data: AcquereurRow[] } | null;  // lazy — null au chargement initial
-    signaux:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
+    acquereurs?: { data: AcquereurRow[] } | null;  // lazy — undefined/null au chargement initial
+    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
     age:        { data: AgeBucket[] };
     filters: {
         year: number; type_acte: TypeActe;
@@ -89,9 +89,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     const [isLoading,       setIsLoading]      = useState(false);
 
     // Chargement différé des panels lents (acquereurs + signaux sont lazy côté backend).
-    // Au premier rendu ils arrivent null — on les demande après l'affichage initial.
+    // Au premier rendu, ces props peuvent être absentes (`undefined`) ou null ; on les demande après l'affichage initial.
     useEffect(() => {
-        if (acquereurs === null || signaux === null) {
+        if (acquereurs == null || signaux == null) {
             const params = new URLSearchParams({ year: String(year) });
             if (typeActe)        params.set('type_acte',   typeActe);
             if (selectedFamille) params.set('famille',     selectedFamille);
@@ -628,7 +628,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                    {acquereurs === null ? (
+                    {acquereurs == null ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
                     ) : (acquereurs.data ?? []).length === 0 && !isLoading ? (
                         <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
@@ -750,9 +750,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                             Vendeurs potentiels — modifications récentes sans cession enregistrée
                         </p>
-                        {signaux === null ? (
+                        {signaux == null ? (
                             <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
-                        ) : (signaux.signaux_actifs ?? []).length === 0 && !isLoading ? (
+                        ) : (signaux?.signaux_actifs ?? []).length === 0 && !isLoading ? (
                             <p className="text-sm text-muted-foreground py-4 text-center">Aucun signal actif trouvé</p>
                         ) : (
                             <div className="overflow-x-auto">

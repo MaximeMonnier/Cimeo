@@ -23,48 +23,24 @@ class CompanyController extends Controller
 
     public function index(Request $request)
     {
-        $rawSearch = trim($request->query('search', ''));
-        $search    = $rawSearch ?: null;
-        $searchLike = $search ? str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search) : null;
-        $healthStatus = $request->query('health_status');
-        $isTarget = $request->query('is_target');
-        $hasAnnouncements = $request->query('has_announcements');
+        $filters = [
+            'search'        => trim($request->query('search', '')),
+            'health_status' => $request->query('health_status'),
+            'is_target'     => $request->query('is_target'),
+            'sectors'       => $request->query('sectors', []),
+            'departments'   => $request->query('departments', []),
+            'effectifs_min' => $request->query('effectifs_min'),
+            'effectifs_max' => $request->query('effectifs_max'),
+        ];
 
-        $query = Company::with(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
+        $perPage = max(1, min($request->integer('per_page', 20), 100));
 
-        // Appliquer la recherche si présente
-        if ($searchLike) {
-            $query->where(function ($q) use ($searchLike) {
-                $q->where('name', 'like', "%{$searchLike}%")
-                  ->orWhere('siren', 'like', "%{$searchLike}%")
-                  ->orWhere('activity', 'like', "%{$searchLike}%")
-                  ->orWhere('ape_label', 'like', "%{$searchLike}%")
-                  ->orWhere('address', 'like', "%{$searchLike}%")
-                  ->orWhere('category', 'like', "%{$searchLike}%");
-            });
-        }
-
-        // Filtrer par statut de santé
-        if ($healthStatus && $healthStatus !== 'all') {
-            $query->where('health_status', $healthStatus);
-        }
-
-        // Filtrer par cible
-        if ($isTarget !== null && $isTarget !== '') {
-            $query->where('is_target', $isTarget === 'true' || $isTarget === '1');
-        }
-
-        // Filtrer par présence d'annonces
-        if ($hasAnnouncements !== null && $hasAnnouncements !== '') {
-            if ($hasAnnouncements === 'true' || $hasAnnouncements === '1') {
-                $query->has('bodaccAnnouncements');
-            } else {
-                $query->doesntHave('bodaccAnnouncements');
-            }
-        }
-
-        $companies = $query->orderBy('created_at', 'desc')
-            ->paginate(10);
+        $companies = $this->repository->getPaginatedCompanies(
+            $filters,
+            $request->query('sort_by', 'name'),
+            $request->query('sort_order', 'asc'),
+            $perPage,
+        );
 
         // Exception intentionnelle — paginator brut requis par usePaginatedFetch (même raison
         // que OpportunitiesController::list()). Voir PATTERNS.md section 4.
