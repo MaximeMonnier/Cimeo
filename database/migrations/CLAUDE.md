@@ -65,8 +65,6 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 ---
 
-> Dernière mise à jour : 2026-04-17 — 2 nouveaux index `bodacc_scan` : `created_at_idx` et `year_raison_idx`.
-
 ## Ce que Claude NE doit PAS faire ici
 
 - Modifier une migration déjà exécutée — toujours créer une nouvelle migration

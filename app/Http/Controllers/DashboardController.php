@@ -36,10 +36,12 @@ class DashboardController extends Controller
             // Stats de score — table légère, passe séparée
             $scoreRow = DB::selectOne("
                 SELECT
-                    AVG(score)               AS avg_score,
-                    SUM(level = 'excellent') AS excellent_count,
-                    SUM(level = 'good')      AS good_count
-                FROM opportunity_scores
+                    AVG(os.score)               AS avg_score,
+                    SUM(os.level = 'excellent') AS excellent_count,
+                    SUM(os.level = 'good')      AS good_count
+                FROM opportunity_scores os
+                INNER JOIN companies c ON c.id = os.company_id
+                WHERE c.deleted_at IS NULL
             ");
 
             $recentScans = ScanHistory::latest('started_at')

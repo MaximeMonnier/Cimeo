@@ -304,19 +304,21 @@ class CompanyRepository
             FROM companies c
             INNER JOIN opportunity_scores os ON os.company_id = c.id
             LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations) cv  ON cv.company_id = c.id
-            LEFT JOIN (SELECT DISTINCT company_id FROM financial_data)     fd  ON fd.company_id = c.id
+            LEFT JOIN (SELECT DISTINCT company_id FROM financial_data WHERE source = 'pappers') fd ON fd.company_id = c.id
             WHERE c.deleted_at IS NULL
         ", ['cutoff' => $cutoff]);
 
         // Requête 2 — score moyen + répartition par niveau (table légère)
         $scoreRow = DB::selectOne("
             SELECT
-                AVG(score)               AS avg_score,
-                SUM(level = 'excellent') AS excellent,
-                SUM(level = 'good')      AS good,
-                SUM(level = 'medium')    AS medium,
-                SUM(level = 'low')       AS low
-            FROM opportunity_scores
+                AVG(os.score)               AS avg_score,
+                SUM(os.level = 'excellent') AS excellent,
+                SUM(os.level = 'good')      AS good,
+                SUM(os.level = 'medium')    AS medium,
+                SUM(os.level = 'low')       AS low
+            FROM opportunity_scores os
+            INNER JOIN companies c ON c.id = os.company_id
+            WHERE c.deleted_at IS NULL
         ");
 
         return [

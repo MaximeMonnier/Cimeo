@@ -36,6 +36,8 @@ class MesDonneesController extends Controller
                 'financialData',
                 'officers',
                 'difficultyReasons',
+                'financialData as pappers_financial_data_count' => fn ($q) => $q->where('source', 'pappers'),
+                'officers as pappers_officers_count' => fn ($q) => $q->where('source', 'pappers'),
                 'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
             ])
             ->orderByDesc('created_at')
@@ -59,6 +61,8 @@ class MesDonneesController extends Controller
                 'financialData',
                 'officers',
                 'difficultyReasons',
+                'financialData as pappers_financial_data_count' => fn ($q) => $q->where('source', 'pappers'),
+                'officers as pappers_officers_count' => fn ($q) => $q->where('source', 'pappers'),
                 'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
             ])
             ->get()
@@ -224,14 +228,14 @@ class MesDonneesController extends Controller
 
     private function formatCompany(Company $company, string $visitorId): array
     {
-        $hasFinancials  = isset($company->financial_data_count)
-            ? $company->financial_data_count > 0
-            : $company->financialData()->exists();
-        $hasOfficers    = isset($company->officers_count)
-            ? $company->officers_count > 0
-            : $company->officers()->exists();
-        $hasInpi        = (bool) $company->inpi_enriched_at;
-        $hasInfogreffe  = isset($company->infogreffe_data_count)
+        $hasPappersFinancials = isset($company->pappers_financial_data_count)
+            ? $company->pappers_financial_data_count > 0
+            : $company->financialData()->where('source', 'pappers')->exists();
+        $hasPappersOfficers   = isset($company->pappers_officers_count)
+            ? $company->pappers_officers_count > 0
+            : $company->officers()->where('source', 'pappers')->exists();
+        $hasInpi              = (bool) $company->inpi_enriched_at;
+        $hasInfogreffe        = isset($company->infogreffe_data_count)
             ? $company->infogreffe_data_count > 0
             : $company->financialData()->where('source', 'infogreffe')->exists();
 
@@ -249,7 +253,7 @@ class MesDonneesController extends Controller
             'created_at'    => $company->created_at?->toDateString(),
             'enrichments'   => [
                 'annuaire'   => (bool) $company->city,
-                'pappers'    => $hasFinancials || $hasOfficers,
+                'pappers'    => $hasPappersFinancials || $hasPappersOfficers,
                 'inpi'       => $hasInpi,
                 'infogreffe' => $hasInfogreffe,
             ],

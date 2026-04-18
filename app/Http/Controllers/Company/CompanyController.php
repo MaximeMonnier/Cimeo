@@ -33,11 +33,13 @@ class CompanyController extends Controller
             'effectifs_max' => $request->query('effectifs_max'),
         ];
 
+        $perPage = max(1, min($request->integer('per_page', 20), 100));
+
         $companies = $this->repository->getPaginatedCompanies(
             $filters,
             $request->query('sort_by', 'name'),
             $request->query('sort_order', 'asc'),
-            $request->integer('per_page', 20),
+            $perPage,
         );
 
         // Exception intentionnelle — paginator brut requis par usePaginatedFetch (même raison
