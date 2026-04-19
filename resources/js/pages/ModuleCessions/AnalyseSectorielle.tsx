@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type KeyboardEvent } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
@@ -92,16 +92,32 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     const [dateMax,         setDateMax]        = useState(initialFilters.date_max);
     const [isLoading,       setIsLoading]      = useState(false);
 
-    // Fallback : si defer() n'a pas livré les panels lents après le montage, les recharger manuellement
+    // Fallback : si defer() n'a pas livré les panels lents après un délai, les recharger manuellement
     useEffect(() => {
-        if (acquereurs == null || signaux == null) {
-            router.reload({ only: ['acquereurs', 'signaux'] });
+        if (acquereurs != null && signaux != null) {
+            return;
         }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+
+        const timeoutId = window.setTimeout(() => {
+            if (acquereurs == null || signaux == null) {
+                router.reload({ only: ['acquereurs', 'signaux'] });
+            }
+        }, 1500);
+
+        return () => window.clearTimeout(timeoutId);
+    }, [acquereurs, signaux]);
+
+    const handleRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, siren?: string | null) => {
+        if (!siren) return;
+
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            navigateToCompany(siren);
+        }
+    };
 
     const navigateToCompany = (siren: string) => {
-        window.location.href = `/entreprise/${siren}`;
+        window.location.assign(`/entreprise/${siren}`);
     };
 
     const doVisit = (updates?: { year?: number; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
@@ -700,7 +716,10 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         <tr
                                             key={row.siren || row.nom}
                                             className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
+                                            role={row.siren ? 'link' : undefined}
+                                            tabIndex={row.siren ? 0 : undefined}
                                             onClick={() => row.siren && navigateToCompany(row.siren)}
+                                            onKeyDown={e => handleRowKeyDown(e, row.siren)}
                                         >
                                             <td className="py-2.5 pr-4">
                                                 <div className="flex items-center gap-2">
@@ -827,7 +846,11 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             <tr
                                                 key={row.siren}
                                                 className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
+                                                role={row.siren ? 'link' : undefined}
+                                                tabIndex={row.siren ? 0 : undefined}
+                                                aria-label={row.siren ? `Ouvrir la fiche de l'entreprise ${row.nom}` : undefined}
                                                 onClick={() => row.siren && navigateToCompany(row.siren)}
+                                                onKeyDown={e => handleRowKeyDown(e, row.siren)}
                                             >
                                                 <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
                                                 <td className="py-2.5 pr-4">

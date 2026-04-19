@@ -10,8 +10,8 @@ use App\Models\Favorite;
 use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 
 class CompanyController extends Controller
@@ -60,6 +60,10 @@ class CompanyController extends Controller
     }
     public function show(string $siren)
     {
+        if (! preg_match('/^\d{9}$/', $siren)) {
+            abort(404);
+        }
+
         $company = Company::where('siren', $siren)
             ->with([
                 'bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc'),
@@ -76,8 +80,22 @@ class CompanyController extends Controller
                     'bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc'),
                     'opportunityScore',
                 ]);
-            } catch (\Exception) {
-                abort(404);
+            } catch (\Throwable $e) {
+                $status = method_exists($e, 'getResponse')
+                    ? $e->getResponse()?->status()
+                    : null;
+
+                if ($status === 404) {
+                    abort(404);
+                }
+
+                Log::error('Impossible de synchroniser l\'entreprise à la volée', [
+                    'siren' => $siren,
+                    'exception' => $e::class,
+                    'message' => $e->getMessage(),
+                ]);
+
+                abort(500);
             }
         }
 
