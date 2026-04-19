@@ -21,7 +21,8 @@ app/
 │   │   ├── Bodacc/             # BodaccController
 │   │   ├── INSEE/              # InseeController
 │   │   ├── Inpi/               # InpiController
-│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, acquereurs, ageDistribution, signauxPrecession), StatsController, EntreprisesController, SyntheseController
+│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, age, ageDirigeants), StatsController, EntreprisesController, SyntheseController, CessionsDetailController, CessionsEnrichmentController
+│   │   ├── ModuleVendeur/      # VendeurController — 3 pages Inertia (page, vendeurs, acquereurs) + route Guide
 │   │   └── AdminController.php # Page /admin — état services, scans, DB, crons (vue dev)
 │   │   └── Settings/           # ProfileController, PasswordController, TwoFactorAuthenticationController
 │   ├── Integrations/           # Connecteurs Saloon (un par API externe)
@@ -30,10 +31,11 @@ app/
 ├── Jobs/                       # Jobs asynchrones (Queue)
 ├── Models/                     # Modèles Eloquent (19 modèles)
 ├── Providers/                  # AppServiceProvider, FortifyServiceProvider
-├── Repository/                 # Requêtes BDD complexes (3 repositories)
+├── Repository/                 # Requêtes BDD complexes (4 repositories)
 │   ├── CompanyRepository.php   # Entreprises M&A — pipeline BODACC, opportunités filtrées, stats
 │   ├── AnalyticsRepository.php # Données Analytics — scores, carte géo, timeline BODACC
-│   └── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, signaux
+│   ├── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, âge dirigeants
+│   └── VendeurRepository.php   # Module Vendeur — vendeurs potentiels, acquereurs, stats signaux
 ├── Services/                   # Logique métier pure
 │   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
 │   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
@@ -321,6 +323,30 @@ getGeographicData(): Collection         // Données carte par département
 getTimelineData(): Collection           // Évolution 6 derniers mois (annonces BODACC)
 getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
 ```
+
+### `VendeurRepository` — données Module Vendeur
+
+```php
+getStats(): array                              // KPIs dashboard (Pattern 6 — une seule requête SQL agrégée)
+getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard)
+getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
+                                               // Vendeurs potentiels filtrés + paginés
+getAcquereurs(array $filters): array           // Acheteurs actifs (migré depuis CessionsRepository)
+getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
+getDistinctDepartements(): array               // Départements dispos
+```
+
+**Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025) — sous-requête `NOT IN`.
+
+**Types de signaux classifiés** (via `GROUP_CONCAT CASE WHEN` sur `bodacc_raw.fields.modificationsgenerales`) : `direction`, `capital`, `siege`, `activite`, `autre`.
+
+**Filtres `getVendeursPotentiels()`** : `famille` (NAF), `departement`, `age_min`/`age_max` (HAVING TIMESTAMPDIFF depuis `date_naissance_dirigeant` format `"YYYY-MM"`), `nb_signaux_min` (HAVING), `has_score` (EXISTS sur `opportunity_scores`), `search` (LIKE raison_sociale/siren).
+
+**`attachOpportunityData()`** — même pattern que `CessionsRepository` : une requête SQL pour enrichir les SIRENs de la page avec `opportunity_score` et `opportunity_level` depuis `companies` + `opportunity_scores`.
+
+Cache keys : `vendeur.stats.v1` (TTL 900s), `vendeur.top_{n}.v1` (900s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_v1_*` (1800s).
+
+Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: false)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
 ### `CessionsRepository` — données Module Cessions
 

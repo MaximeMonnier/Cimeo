@@ -41,14 +41,28 @@ function VariationBadge({ value }: { value: number | null }) {
 
 type AgeBucket = { bucket: number; label: string; count: number };
 
+type AgeDirigeants = {
+    global: {
+        age_moyen: number | null;
+        age_moins_45: number;
+        age_45_54: number;
+        age_55_64: number;
+        age_65_plus: number;
+        avec_age: number;
+    };
+    par_famille: { famille: string; age_moyen: number; age_senior: number; avec_age: number; pct_senior: number }[];
+    couverture_pct: number;
+};
+
 // ─── Types page ──────────────────────────────────────────────────────────────
 
 interface AnalyseSectoriellePage {
-    secteurs:  { data: SecteurData[] };
-    mensuel:   { data: MensuelData[] };
-    carte:     { data: CarteData[] };
-    naf_codes: { data: NafCodeRow[] };
-    age:       { data: AgeBucket[] };
+    secteurs:        { data: SecteurData[] };
+    mensuel:         { data: MensuelData[] };
+    carte:           { data: CarteData[] };
+    naf_codes:       { data: NafCodeRow[] };
+    age:             { data: AgeBucket[] };
+    age_dirigeants:  AgeDirigeants;
     filters: {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
@@ -57,7 +71,7 @@ interface AnalyseSectoriellePage {
     };
 }
 
-export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age, filters: initialFilters }: AnalyseSectoriellePage) {
+export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age, age_dirigeants, filters: initialFilters }: AnalyseSectoriellePage) {
     const [year,            setYear]           = useState<2024 | 2025>(initialFilters.year as 2024 | 2025);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
     const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
@@ -87,7 +101,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         const url = '/module-cessions/analyse-sectorielle?' + params.toString();
 
         router.visit(url, {
-            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters'],
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters'],
             preserveState: true,
             preserveScroll: true,
             onStart:  () => setIsLoading(true),
@@ -660,6 +674,140 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     )}
                 </CardContent>
             </Card>
+
+            {/* ── Row 6 : Âge des dirigeants ────────────────────────────── */}
+            {age_dirigeants && (
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium flex items-center gap-2">
+                        Âge des dirigeants au moment de la cession
+                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                        Calculé depuis la date de naissance INPI (format YYYY-MM — précision ±1 an)
+                        {selectedFamille && ` · ${selectedFamille}`}
+                        {age_dirigeants.couverture_pct > 0 && (
+                            <span className="ml-1">
+                                · {age_dirigeants.couverture_pct}% des cessions enrichies INPI
+                            </span>
+                        )}
+                    </p>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {age_dirigeants.global.avec_age === 0 && !isLoading ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">
+                            Aucune donnée — enrichissement INPI requis
+                        </div>
+                    ) : (
+                        <>
+                            {/* KPI global */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+                                <div className="bg-muted/40 rounded-lg p-3 text-center">
+                                    <p className="text-2xl font-bold tabular-nums">
+                                        {age_dirigeants.global.age_moyen != null
+                                            ? Math.round(age_dirigeants.global.age_moyen)
+                                            : '—'}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">Âge moyen</p>
+                                </div>
+                                {(
+                                    [
+                                        { label: '< 45 ans', value: age_dirigeants.global.age_moins_45, color: 'text-blue-600' },
+                                        { label: '45–54 ans', value: age_dirigeants.global.age_45_54, color: 'text-indigo-600' },
+                                        { label: '55–64 ans', value: age_dirigeants.global.age_55_64, color: 'text-orange-600' },
+                                    ] as const
+                                ).map(seg => {
+                                    const total = age_dirigeants.global.avec_age;
+                                    const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
+                                    return (
+                                        <div key={seg.label} className="bg-muted/40 rounded-lg p-3 text-center">
+                                            <p className={`text-2xl font-bold tabular-nums ${seg.color}`}>{pct}%</p>
+                                            <p className="text-xs text-muted-foreground mt-0.5">{seg.label}</p>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Répartition par tranche d'âge */}
+                            <div className="mb-4">
+                                {(() => {
+                                    const g = age_dirigeants.global;
+                                    const total = g.avec_age;
+                                    const segments = [
+                                        { label: '< 45 ans',  value: g.age_moins_45, color: '#3b82f6' },
+                                        { label: '45–54 ans', value: g.age_45_54,    color: '#6366f1' },
+                                        { label: '55–64 ans', value: g.age_55_64,    color: '#f97316' },
+                                        { label: '65+ ans',   value: g.age_65_plus,  color: '#ef4444' },
+                                    ];
+                                    return (
+                                        <div className="space-y-1.5">
+                                            {segments.map(seg => {
+                                                const pct = total > 0 ? (seg.value / total) * 100 : 0;
+                                                return (
+                                                    <div key={seg.label} className="flex items-center gap-2">
+                                                        <span className="text-xs text-muted-foreground w-16 text-right flex-shrink-0">
+                                                            {seg.label}
+                                                        </span>
+                                                        <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden relative">
+                                                            <div
+                                                                className="h-full rounded-full transition-all"
+                                                                style={{ width: `${pct}%`, background: seg.color }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs tabular-nums font-medium w-10 text-right flex-shrink-0">
+                                                            {Math.round(pct)}%
+                                                        </span>
+                                                        <span className="text-xs text-muted-foreground w-12 flex-shrink-0">
+                                                            ({seg.value.toLocaleString('fr-FR')})
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+
+                            {/* Bar chart par famille */}
+                            {(age_dirigeants.par_famille ?? []).length > 0 && (
+                                <>
+                                    <p className="text-xs font-medium text-muted-foreground mb-2">Âge moyen par secteur</p>
+                                    <ResponsiveContainer width="100%" height={200}>
+                                        <BarChart
+                                            data={age_dirigeants.par_famille}
+                                            layout="vertical"
+                                            margin={{ top: 0, right: 60, left: 0, bottom: 0 }}
+                                        >
+                                            <XAxis type="number" domain={[0, 80]} tick={{ fontSize: 10 }} width={30} />
+                                            <YAxis
+                                                type="category"
+                                                dataKey="famille"
+                                                tick={{ fontSize: 10 }}
+                                                width={140}
+                                            />
+                                            <Tooltip
+                                                formatter={(value: number, name: string) => [
+                                                    name === 'age_moyen' ? `${Math.round(value)} ans` : `${value}%`,
+                                                    name === 'age_moyen' ? 'Âge moyen' : '% dirigeants ≥ 55 ans',
+                                                ]}
+                                            />
+                                            <Bar dataKey="age_moyen" radius={[0, 3, 3, 0]} maxBarSize={14}>
+                                                {(age_dirigeants.par_famille ?? []).map(row => (
+                                                    <Cell
+                                                        key={row.famille}
+                                                        fill={familleColor(row.famille)}
+                                                    />
+                                                ))}
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </>
+                            )}
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+            )}
 
             {/* Sources & Méthodologie */}
             <SourcesMethodologie />

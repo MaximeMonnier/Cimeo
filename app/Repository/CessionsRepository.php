@@ -309,6 +309,90 @@ class CessionsRepository
     }
 
     /**
+     * Profil démographique des dirigeants : âge moyen global + par famille NAF.
+     * Source : date_naissance_dirigeant (VARCHAR "YYYY-MM") sur bodacc_scan.
+     *
+     * @return array{global: array, par_famille: array, couverture_pct: float}
+     */
+    public function getAgeDirigeants(array $filters): array
+    {
+        $year        = $filters['year'] ?? 2025;
+        $famille     = $filters['famille'] ?? '';
+        $cessionType = $filters['cession_type'] ?? null;
+
+        $cacheKey = "age_dirigeants_{$year}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
+            $ageSql = "YEAR(NOW()) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
+
+            $baseQuery = DB::table('bodacc_scan')
+                ->where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotNull('date_naissance_dirigeant')
+                ->where('date_naissance_dirigeant', '!=', '')
+                ->whereRaw("CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED) BETWEEN 1930 AND 2005");
+
+            if ($famille) {
+                $baseQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $baseQuery->where('cession_type', $cessionType);
+            }
+
+            $global = (clone $baseQuery)
+                ->selectRaw("
+                    ROUND(AVG($ageSql))                                                   AS age_moyen,
+                    SUM(CASE WHEN $ageSql < 45 THEN 1 ELSE 0 END)                        AS age_moins_45,
+                    SUM(CASE WHEN $ageSql BETWEEN 45 AND 54 THEN 1 ELSE 0 END)            AS age_45_54,
+                    SUM(CASE WHEN $ageSql BETWEEN 55 AND 64 THEN 1 ELSE 0 END)            AS age_55_64,
+                    SUM(CASE WHEN $ageSql >= 65 THEN 1 ELSE 0 END)                        AS age_65_plus,
+                    COUNT(*)                                                               AS avec_age
+                ")
+                ->first();
+
+            $total = DB::table('bodacc_scan')
+                ->where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->count();
+
+            $parFamille = (clone $baseQuery)
+                ->selectRaw("
+                    {$this->familleSql} AS famille,
+                    ROUND(AVG($ageSql))                                         AS age_moyen,
+                    SUM(CASE WHEN $ageSql >= 60 THEN 1 ELSE 0 END)             AS age_senior,
+                    COUNT(*)                                                    AS avec_age
+                ")
+                ->groupBy('famille')
+                ->orderBy('famille')
+                ->get()
+                ->map(fn($r) => [
+                    'famille'    => $r->famille,
+                    'age_moyen'  => (int) $r->age_moyen,
+                    'age_senior' => (int) $r->age_senior,
+                    'avec_age'   => (int) $r->avec_age,
+                    'pct_senior' => $r->avec_age > 0 ? round($r->age_senior / $r->avec_age * 100) : 0,
+                ])
+                ->values()
+                ->all();
+
+            $avecAge = (int) ($global->avec_age ?? 0);
+
+            return [
+                'global' => [
+                    'age_moyen'    => $global ? (int) $global->age_moyen : null,
+                    'age_moins_45' => (int) ($global->age_moins_45 ?? 0),
+                    'age_45_54'    => (int) ($global->age_45_54 ?? 0),
+                    'age_55_64'    => (int) ($global->age_55_64 ?? 0),
+                    'age_65_plus'  => (int) ($global->age_65_plus ?? 0),
+                    'avec_age'     => $avecAge,
+                ],
+                'par_famille'    => $parFamille,
+                'couverture_pct' => $total > 0 ? round($avecAge / $total * 100, 1) : 0.0,
+            ];
+        });
+    }
+
+    /**
      * Signaux pré-cession : stats historiques + vendeurs potentiels.
      *
      * @param array $filters keys: year, famille

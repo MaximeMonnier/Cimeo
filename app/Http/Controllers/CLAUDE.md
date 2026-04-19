@@ -16,6 +16,10 @@ Controllers/
 │                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
+├── ModuleVendeur/     VendeurController ← 3 méthodes page Inertia + extractFilters()
+│                      page()       → 'ModuleVendeur/Dashboard'  (stats, top_vendeurs, year)
+│                      vendeurs()   → 'ModuleVendeur/Vendeurs'   (vendeurs paginés, filters, familles, departements)
+│                      acquereurs() → 'ModuleVendeur/Acquereurs' (acquereurs, filters, familles, year)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
 ├── DashboardController.php
@@ -153,8 +157,8 @@ Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. 
 $cacheKey = 'analyse_sectorielle.v3.' . md5(serialize($filters));
 [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, fn() => [...]);
 ```
-- **Préfixe `v3`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type` dans les filtres — avr 2026)
-- `set_time_limit(0)` en tête de `page()` — obligatoire car les panels différés (`acquereurs`, `signaux`) peuvent prendre ~8s sur cache froid
+- **Préfixe `v5`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type`), v3→v4 (acquereurs/signaux retirés), v4→v5 (ajout `age_dirigeants` — avr 2026)
+- Tous les panels sont synchrones — pas de `Inertia::defer()`. Cache key `v5` (6 éléments : secteurs, carte, mensuel, nafCodes, age, ageDirigeants)
 - TTL : 1800s (30 min) — couvre les 5 panels rapides uniquement
 - **Panels lents non cachés dans le controller** : `acquereurs` et `signaux` sont `Inertia::defer()` — ils ne font pas partie du `Cache::remember`. Le repository les cache indépendamment
 - Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
@@ -285,6 +289,7 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Accéder à `$company->opportunity_score` comme colonne — c'est une relation (`opportunityScore`)
 - Oublier `with(['opportunityScore', 'valuation'])` sur les requêtes Company (N+1)
 - Créer un nouveau controller ModuleCessions sans l'enregistrer dans `routes/module_cessions.php`
+- Créer un nouveau controller ModuleVendeur sans l'enregistrer dans `routes/module_vendeur.php`
 - Passer `$search` brut dans un LIKE sans escaper les wildcards SQL — toujours : `str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search)`
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 

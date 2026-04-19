@@ -55,6 +55,7 @@ resources/
         ├── Presentation.tsx
         ├── Documentation.tsx
         └── ModuleCessions/              # 7 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, Synthese.tsx, CsvImport.tsx, Guide.tsx
+└── ModuleVendeur/               # 4 pages : Dashboard.tsx (KPIs + top vendeurs), Vendeurs.tsx (liste paginée filtrée), Acquereurs.tsx (acheteurs actifs), Guide.tsx
 ```
 
 ---

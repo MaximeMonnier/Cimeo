@@ -1,7 +1,5 @@
 import { router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { StatsCard } from '@/components/common/StatsCard';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
@@ -58,104 +56,133 @@ function calcAge(dateStr: string | null): number | null {
     }
 }
 
+function fmt(n: number): string {
+    return n.toLocaleString('fr-FR');
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function Dashboard({ stats, top_vendeurs }: PageProps) {
     return (
         <AppSidebarLayout>
-            <div className="flex flex-col gap-6 p-6 max-w-6xl mx-auto">
-                {/* Header */}
+            <div className="space-y-6">
+
+                {/* ── En-tête ── */}
+                <div className="flex items-start justify-between flex-wrap gap-4">
+                    <div>
+                        <h1 className="text-3xl font-bold mb-1">Module Vendeur</h1>
+                        <p className="text-muted-foreground">
+                            Identification proactive de vendeurs potentiels — signaux pré-cession sur 24 mois
+                        </p>
+                    </div>
+                </div>
+
+                {/* ── KPIs ── */}
                 <div>
-                    <p className="text-xs text-muted-foreground mb-1">
-                        Module Vendeur &rsaquo; Vue d'ensemble
-                    </p>
-                    <h1 className="text-2xl font-bold">Module Vendeur — Identification proactive</h1>
-                    <p className="text-sm text-muted-foreground mt-0.5">
-                        Entreprises présentant des signaux de cession imminente dans les 24 derniers mois
-                    </p>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Vue d'ensemble
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-blue-500/10 p-2.5">
+                                    <Users className="h-5 w-5 text-blue-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Vendeurs potentiels</p>
+                            </div>
+                            <p className="text-3xl font-bold text-blue-600 tabular-nums">{fmt(stats.total_vendeurs)}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">modifications sans cession (24 mois)</p>
+                        </div>
+
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-orange-500/10 p-2.5">
+                                    <Activity className="h-5 w-5 text-orange-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Chgt. direction</p>
+                            </div>
+                            <p className="text-3xl font-bold text-orange-600 tabular-nums">{stats.pct_direction}%</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{fmt(stats.avec_changement_direction)} entreprises</p>
+                        </div>
+
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-yellow-500/10 p-2.5">
+                                    <TrendingUp className="h-5 w-5 text-yellow-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Modif. capital</p>
+                            </div>
+                            <p className="text-3xl font-bold text-yellow-600 tabular-nums">{stats.pct_capital}%</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{fmt(stats.avec_modification_capital)} entreprises</p>
+                        </div>
+
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-green-500/10 p-2.5">
+                                    <Briefcase className="h-5 w-5 text-green-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Acheteurs identifiés</p>
+                            </div>
+                            <p className="text-3xl font-bold text-green-600 tabular-nums">{fmt(stats.nb_acquereurs)}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">acquéreurs actifs (2024–2025)</p>
+                        </div>
+                    </div>
                 </div>
 
-                {/* KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <StatsCard
-                        icon={Users}
-                        title="Vendeurs potentiels"
-                        value={stats.total_vendeurs.toLocaleString('fr-FR')}
-                    />
-                    <StatsCard
-                        icon={Activity}
-                        title="Changement direction"
-                        value={`${stats.pct_direction}%`}
-                    />
-                    <StatsCard
-                        icon={TrendingUp}
-                        title="Modification capital"
-                        value={`${stats.pct_capital}%`}
-                    />
-                    <StatsCard
-                        icon={Briefcase}
-                        title="Acheteurs identifiés"
-                        value={stats.nb_acquereurs.toLocaleString('fr-FR')}
-                    />
-                </div>
-
-                {/* Signaux détaillés */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {[
-                        { label: 'Changement direction', pct: stats.pct_direction, count: stats.avec_changement_direction, color: '#3b82f6' },
-                        { label: 'Modification capital',  pct: stats.pct_capital,   count: stats.avec_modification_capital, color: '#eab308' },
-                        { label: 'Changement de siège',   pct: stats.pct_siege,     count: stats.avec_changement_siege,     color: '#f97316' },
-                    ].map(s => (
-                        <Card key={s.label}>
-                            <CardContent className="pt-4 pb-4">
+                {/* ── Signaux détaillés ── */}
+                <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Répartition des signaux
+                    </h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        {[
+                            { label: 'Changement direction', pct: stats.pct_direction, count: stats.avec_changement_direction, color: '#3b82f6', bg: 'bg-blue-500' },
+                            { label: 'Modification capital',  pct: stats.pct_capital,   count: stats.avec_modification_capital, color: '#eab308', bg: 'bg-yellow-500' },
+                            { label: 'Changement de siège',   pct: stats.pct_siege,     count: stats.avec_changement_siege,     color: '#f97316', bg: 'bg-orange-500' },
+                        ].map(s => (
+                            <div key={s.label} className="rounded-lg border bg-card p-5 shadow-sm">
                                 <div className="flex items-end justify-between mb-2">
                                     <span className="text-sm text-muted-foreground">{s.label}</span>
-                                    <span className="text-2xl font-bold tabular-nums" style={{ color: s.color }}>
-                                        {s.pct}%
-                                    </span>
+                                    <span className="text-2xl font-bold tabular-nums" style={{ color: s.color }}>{s.pct}%</span>
                                 </div>
                                 <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-                                    <div className="h-full rounded-full" style={{ width: `${s.pct}%`, background: s.color }} />
+                                    <div className={`h-full rounded-full ${s.bg}`} style={{ width: `${s.pct}%` }} />
                                 </div>
-                                <p className="text-xs text-muted-foreground mt-1 tabular-nums">
-                                    {s.count.toLocaleString('fr-FR')} / {stats.total_vendeurs.toLocaleString('fr-FR')} entreprises
+                                <p className="text-xs text-muted-foreground mt-2 tabular-nums">
+                                    {fmt(s.count)} / {fmt(stats.total_vendeurs)} entreprises
                                 </p>
-                            </CardContent>
-                        </Card>
-                    ))}
+                            </div>
+                        ))}
+                    </div>
                 </div>
 
-                {/* Top 10 vendeurs potentiels */}
-                <Card>
-                    <CardHeader className="pb-2">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                            <CardTitle className="text-sm font-medium">
-                                Top 10 vendeurs potentiels — par nombre de signaux
-                            </CardTitle>
-                            <button
-                                onClick={() => router.visit(route('module-vendeur.vendeurs'))}
-                                className="text-xs text-primary hover:underline"
-                            >
-                                Voir tous →
-                            </button>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                            Entreprises avec le plus de modifications BODACC dans les 24 derniers mois, sans cession enregistrée
-                        </p>
-                    </CardHeader>
-                    <CardContent className="pt-0">
+                {/* ── Top vendeurs ── */}
+                <div>
+                    <div className="flex items-center justify-between mb-3">
+                        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            Top 10 vendeurs potentiels — par nombre de signaux
+                        </h2>
+                        <button
+                            onClick={() => router.visit(route('module-vendeur.vendeurs'))}
+                            className="text-xs text-primary hover:underline"
+                        >
+                            Voir tous →
+                        </button>
+                    </div>
+                    <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
                         {top_vendeurs.length === 0 ? (
-                            <div className="py-8 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                            <div className="py-12 text-center text-sm text-muted-foreground">Aucune donnée</div>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-b text-left">
-                                            <th className="pb-2 font-medium text-muted-foreground pr-4">Entreprise</th>
-                                            <th className="pb-2 font-medium text-muted-foreground pr-4">Secteur</th>
-                                            <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Signaux</th>
-                                            <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Âge dir.</th>
-                                            <th className="pb-2 font-medium text-muted-foreground text-right">Score M&A</th>
+                                    <thead className="border-b bg-muted/30">
+                                        <tr>
+                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Entreprise</th>
+                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Secteur</th>
+                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Signaux</th>
+                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Âge dir.</th>
+                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Score M&A</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -167,28 +194,28 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                                     className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer"
                                                     onClick={() => window.location.assign(`/module-cessions/cessions/${row.siren}`)}
                                                 >
-                                                    <td className="py-2.5 pr-4">
+                                                    <td className="py-3 px-4">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-xs text-muted-foreground w-5 text-right tabular-nums">{idx + 1}</span>
+                                                            <span className="text-xs text-muted-foreground w-5 text-right tabular-nums shrink-0">{idx + 1}</span>
                                                             <div>
-                                                                <div className="font-medium text-sm">{row.raison_sociale ?? row.siren}</div>
+                                                                <div className="font-medium">{row.raison_sociale ?? row.siren}</div>
                                                                 <div className="text-xs text-muted-foreground font-mono">{row.siren}</div>
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="py-2.5 pr-4">
+                                                    <td className="py-3 px-4">
                                                         {row.code_naf ? (
-                                                            <span className="text-xs">{nafLabel(row.code_naf)}</span>
+                                                            <span className="text-xs text-muted-foreground">{nafLabel(row.code_naf)}</span>
                                                         ) : (
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 text-right pr-4">
-                                                        <span className={`text-sm font-semibold tabular-nums ${row.nb_signaux >= 3 ? 'text-orange-600' : 'text-foreground'}`}>
+                                                    <td className="py-3 px-4 text-right">
+                                                        <span className={`font-semibold tabular-nums ${row.nb_signaux >= 3 ? 'text-orange-600' : 'text-foreground'}`}>
                                                             {row.nb_signaux}
                                                         </span>
                                                     </td>
-                                                    <td className="py-2.5 text-right pr-4">
+                                                    <td className="py-3 px-4 text-right">
                                                         {age !== null ? (
                                                             <span className={`text-xs tabular-nums px-1.5 py-0.5 rounded border ${age >= 55 ? 'text-orange-600 bg-orange-50 border-orange-200' : 'text-muted-foreground border-transparent'}`}>
                                                                 {age} ans
@@ -197,7 +224,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
-                                                    <td className="py-2.5 text-right">
+                                                    <td className="py-3 px-4 text-right">
                                                         {row.opportunity_score !== null ? (
                                                             <Badge className={getLevelBadgeClass(row.opportunity_level ?? 'low')}>
                                                                 {row.opportunity_score}/100
@@ -213,40 +240,42 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                 </table>
                             </div>
                         )}
-                    </CardContent>
-                </Card>
-
-                {/* Liens rapides */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Card
-                        className="cursor-pointer hover:bg-muted/30 transition-colors"
-                        onClick={() => router.visit(route('module-vendeur.vendeurs'))}
-                    >
-                        <CardContent className="pt-4 pb-4 flex items-center gap-4">
-                            <Users className="h-8 w-8 text-muted-foreground" />
-                            <div>
-                                <div className="font-medium text-sm">Vendeurs potentiels</div>
-                                <div className="text-xs text-muted-foreground">
-                                    Filtrez par secteur, département, âge du dirigeant
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                    <Card
-                        className="cursor-pointer hover:bg-muted/30 transition-colors"
-                        onClick={() => router.visit(route('module-vendeur.acquereurs'))}
-                    >
-                        <CardContent className="pt-4 pb-4 flex items-center gap-4">
-                            <Briefcase className="h-8 w-8 text-muted-foreground" />
-                            <div>
-                                <div className="font-medium text-sm">Acheteurs actifs</div>
-                                <div className="text-xs text-muted-foreground">
-                                    Entreprises et personnes ayant acquis plusieurs fonds
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
+                    </div>
                 </div>
+
+                {/* ── Liens rapides ── */}
+                <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Accès rapide
+                    </h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors"
+                            onClick={() => router.visit(route('module-vendeur.vendeurs'))}
+                        >
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="rounded-full bg-blue-500/10 p-2">
+                                    <Users className="h-4 w-4 text-blue-500" />
+                                </div>
+                                <span className="font-medium">Vendeurs potentiels</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Filtrez par secteur, département, âge du dirigeant</p>
+                        </button>
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors"
+                            onClick={() => router.visit(route('module-vendeur.acquereurs'))}
+                        >
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="rounded-full bg-green-500/10 p-2">
+                                    <Briefcase className="h-4 w-4 text-green-500" />
+                                </div>
+                                <span className="font-medium">Acheteurs actifs</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Entreprises et personnes ayant acquis plusieurs fonds</p>
+                        </button>
+                    </div>
+                </div>
+
             </div>
         </AppSidebarLayout>
     );

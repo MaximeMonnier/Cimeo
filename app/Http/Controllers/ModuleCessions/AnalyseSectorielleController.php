@@ -35,25 +35,27 @@ class AnalyseSectorielleController extends Controller
     public function page(CessionAnalyseRequest $request): Response
     {
         $filters  = $this->extractFilters($request);
-        $cacheKey = 'analyse_sectorielle.v4.' . md5(serialize($filters));
+        $cacheKey = 'analyse_sectorielle.v5.' . md5(serialize($filters));
 
-        [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, function () use ($filters) {
+        [$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, function () use ($filters) {
             return [
                 $this->repository->getSecteurs($filters),
                 $this->repository->getCarte($filters),
                 $this->repository->getMensuel($filters, []),
                 $this->repository->getNafCodes(array_merge($filters, ['top' => 30])),
                 $this->repository->getAgeDistribution($filters),
+                $this->repository->getAgeDirigeants($filters),
             ];
         });
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-            'secteurs'  => ['data' => $secteurs],
-            'mensuel'   => ['data' => $mensuel],
-            'carte'     => ['data' => $carte],
-            'naf_codes' => ['data' => $nafCodes],
-            'age'       => ['data' => $age],
-            'filters'   => $filters,
+            'secteurs'       => ['data' => $secteurs],
+            'mensuel'        => ['data' => $mensuel],
+            'carte'          => ['data' => $carte],
+            'naf_codes'      => ['data' => $nafCodes],
+            'age'            => ['data' => $age],
+            'age_dirigeants' => $ageDirigeants,
+            'filters'        => $filters,
         ]);
     }
 
