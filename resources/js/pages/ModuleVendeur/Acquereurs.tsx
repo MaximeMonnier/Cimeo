@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { route } from 'ziggy-js';
@@ -117,7 +117,7 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                     {acquereurs.data.map((row, idx) => (
                                         <tr
                                             key={row.siren || row.nom}
-                                            className={`border-b last:border-0 transition-colors ${row.siren ? 'cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset' : ''}`}
+                                            className={`border-b last:border-0 transition-colors ${row.siren ? 'cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
                                             role={row.siren ? 'link' : undefined}
                                             tabIndex={row.siren ? 0 : undefined}
                                             onClick={() => row.siren && router.visit(`/entreprise/${row.siren}`)}
@@ -142,17 +142,15 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                             </td>
                                             <td className="py-3 px-4">
                                                 {row.siren ? (
-                                                    <a
+                                                    <Link
                                                         href={`/entreprise/${row.siren}`}
                                                         className="text-xs font-mono text-primary hover:underline"
                                                         onClick={event => {
-                                                            event.preventDefault();
                                                             event.stopPropagation();
-                                                            router.visit(`/entreprise/${row.siren}`);
                                                         }}
                                                     >
                                                         {row.siren}
-                                                    </a>
+                                                    </Link>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground">—</span>
                                                 )}

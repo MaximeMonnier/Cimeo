@@ -284,7 +284,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                     key={row.siren}
                                                     role="link"
                                                     tabIndex={0}
-                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                                                     onClick={() => router.visit(`/module-cessions/cessions/${row.siren}`)}
                                                     onKeyDown={(event) => {
                                                         if (event.key === 'Enter' || event.key === ' ') {
