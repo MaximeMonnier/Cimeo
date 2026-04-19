@@ -13,6 +13,8 @@ use App\Services\Company\CompanySynchronizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use Saloon\Exceptions\Request\FatalRequestException;
+use Saloon\Exceptions\Request\RequestException;
 
 class CompanyController extends Controller
 {
@@ -80,20 +82,16 @@ class CompanyController extends Controller
                     'bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc'),
                     'opportunityScore',
                 ]);
-            } catch (\Throwable $e) {
-                $status = method_exists($e, 'getResponse')
-                    ? $e->getResponse()?->status()
-                    : null;
-
-                if ($status === 404) {
+            } catch (RequestException|FatalRequestException $e) {
+                if ($e->getResponse()?->status() === 404) {
                     abort(404);
                 }
 
-                Log::error('Impossible de synchroniser l\'entreprise à la volée', [
-                    'siren' => $siren,
-                    'exception' => $e::class,
-                    'message' => $e->getMessage(),
-                ]);
+                $this->logSyncFailure($siren, $e, $e->getResponse()?->status());
+
+                abort(500);
+            } catch (\Throwable $e) {
+                $this->logSyncFailure($siren, $e);
 
                 abort(500);
             }
@@ -154,6 +152,16 @@ class CompanyController extends Controller
 
             return $this->apiError('Entreprise non trouvée ou erreur lors de la récupération des données', 404);
         }
+    }
+
+    private function logSyncFailure(string $siren, \Throwable $e, ?int $status = null): void
+    {
+        Log::error('Impossible de synchroniser l\'entreprise à la volée', [
+            'siren' => $siren,
+            'exception' => $e::class,
+            'message' => $e->getMessage(),
+            'status' => $status,
+        ]);
     }
 
 }

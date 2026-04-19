@@ -718,6 +718,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
                                             role={row.siren ? 'link' : undefined}
                                             tabIndex={row.siren ? 0 : undefined}
+                                            aria-label={row.siren ? `Ouvrir la fiche de l'entreprise ${row.nom}` : undefined}
                                             onClick={() => row.siren && navigateToCompany(row.siren)}
                                             onKeyDown={e => handleRowKeyDown(e, row.siren)}
                                         >
