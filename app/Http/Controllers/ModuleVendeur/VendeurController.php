@@ -19,14 +19,9 @@ class VendeurController extends Controller
      */
     public function page(Request $request): Response
     {
-        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025)
-            : 2025;
-
         return Inertia::render('ModuleVendeur/Dashboard', [
             'stats'       => $this->repository->getStats(),
             'top_vendeurs'=> $this->repository->getTopVendeurs(10),
-            'year'        => $year,
         ]);
     }
 

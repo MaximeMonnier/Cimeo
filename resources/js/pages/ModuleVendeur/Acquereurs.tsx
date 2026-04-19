@@ -117,8 +117,17 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                     {acquereurs.data.map((row, idx) => (
                                         <tr
                                             key={row.siren || row.nom}
-                                            className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
-                                            onClick={() => row.siren && window.location.assign(`/entreprise/${row.siren}`)}
+                                            className={`border-b last:border-0 transition-colors ${row.siren ? 'cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset' : ''}`}
+                                            role={row.siren ? 'link' : undefined}
+                                            tabIndex={row.siren ? 0 : undefined}
+                                            onClick={() => row.siren && router.visit(`/entreprise/${row.siren}`)}
+                                            onKeyDown={(event) => {
+                                                if (!row.siren) return;
+                                                if (event.key === 'Enter' || event.key === ' ') {
+                                                    event.preventDefault();
+                                                    router.visit(`/entreprise/${row.siren}`);
+                                                }
+                                            }}
                                         >
                                             <td className="py-3 px-4">
                                                 <div className="flex items-center gap-2">
@@ -136,7 +145,11 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                                     <a
                                                         href={`/entreprise/${row.siren}`}
                                                         className="text-xs font-mono text-primary hover:underline"
-                                                        onClick={e => e.stopPropagation()}
+                                                        onClick={event => {
+                                                            event.preventDefault();
+                                                            event.stopPropagation();
+                                                            router.visit(`/entreprise/${row.siren}`);
+                                                        }}
                                                     >
                                                         {row.siren}
                                                     </a>

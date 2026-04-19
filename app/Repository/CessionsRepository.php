@@ -323,21 +323,24 @@ class CessionsRepository
         $cacheKey = "age_dirigeants_{$year}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
-            $ageSql = "YEAR(NOW()) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
+            $ageSql = "COALESCE(YEAR(date_publication), scan_year) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
 
-            $baseQuery = DB::table('bodacc_scan')
+            $scopeQuery = DB::table('bodacc_scan')
                 ->where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
+
+            if ($famille) {
+                $scopeQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $scopeQuery->where('cession_type', $cessionType);
+            }
+
+            $baseQuery = (clone $scopeQuery)
                 ->whereNotNull('date_naissance_dirigeant')
                 ->where('date_naissance_dirigeant', '!=', '')
                 ->whereRaw("CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED) BETWEEN 1930 AND 2005");
-
-            if ($famille) {
-                $baseQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
-            }
-            if ($cessionType) {
-                $baseQuery->where('cession_type', $cessionType);
-            }
 
             $global = (clone $baseQuery)
                 ->selectRaw("
@@ -350,16 +353,13 @@ class CessionsRepository
                 ")
                 ->first();
 
-            $total = DB::table('bodacc_scan')
-                ->where('scan_year', $year)
-                ->where('type_annonce', 'cession_fonds')
-                ->count();
+            $total = (clone $scopeQuery)->count();
 
             $parFamille = (clone $baseQuery)
                 ->selectRaw("
                     {$this->familleSql} AS famille,
                     ROUND(AVG($ageSql))                                         AS age_moyen,
-                    SUM(CASE WHEN $ageSql >= 60 THEN 1 ELSE 0 END)             AS age_senior,
+                    SUM(CASE WHEN $ageSql >= 55 THEN 1 ELSE 0 END)             AS age_senior,
                     COUNT(*)                                                    AS avec_age
                 ")
                 ->groupBy('famille')

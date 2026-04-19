@@ -28,7 +28,7 @@ class AnalyseSectorielleController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Page Inertia de l'analyse sectorielle — charge les 5 panels en une passe.
+     * Page Inertia de l'analyse sectorielle — charge les 6 panels en une passe.
      *
      * GET /module-cessions/analyse-sectorielle
      */

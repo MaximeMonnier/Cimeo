@@ -778,7 +778,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             layout="vertical"
                                             margin={{ top: 0, right: 60, left: 0, bottom: 0 }}
                                         >
-                                            <XAxis type="number" domain={[0, 80]} tick={{ fontSize: 10 }} width={30} />
+                                            <XAxis type="number" domain={[0, 'dataMax']} tick={{ fontSize: 10 }} width={30} />
                                             <YAxis
                                                 type="category"
                                                 dataKey="famille"

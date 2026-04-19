@@ -3,7 +3,6 @@
 namespace App\Repository;
 
 use App\Services\NafService;
-use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -230,20 +229,16 @@ class VendeurRepository
             );
         }
 
-        $total = (clone $query)->count(DB::raw('DISTINCT m.siren'));
-
-        $rows = (clone $query)
+        $paginator = (clone $query)
             ->orderByDesc('nb_signaux')
             ->orderByDesc('dernier_signal')
-            ->offset(($page - 1) * $perPage)
-            ->limit($perPage)
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page)
+            ->withPath('/module-vendeur/vendeurs');
 
-        $rows = $this->attachOpportunityData($rows);
+        $rows = $this->attachOpportunityData($paginator->getCollection());
+        $paginator->setCollection($rows);
 
-        return new LengthAwarePaginator($rows, $total, $perPage, $page, [
-            'path' => '/module-vendeur/vendeurs',
-        ]);
+        return $paginator;
     }
 
     // =========================================================================
@@ -423,17 +418,4 @@ class VendeurRepository
         });
     }
 
-    private function calcAge(?string $dateStr): ?int
-    {
-        if (!$dateStr) {
-            return null;
-        }
-        try {
-            $date = Carbon::createFromFormat('Y-m', substr($dateStr, 0, 7));
-            $age  = (int) $date->diffInYears(Carbon::now());
-            return ($age < 18 || $age > 110) ? null : $age;
-        } catch (\Throwable) {
-            return null;
-        }
-    }
 }

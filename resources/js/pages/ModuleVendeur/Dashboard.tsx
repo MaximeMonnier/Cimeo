@@ -36,7 +36,6 @@ interface VendeurRow {
 interface PageProps {
     stats: VendeurStats;
     top_vendeurs: VendeurRow[];
-    year: number;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -191,8 +190,16 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                             return (
                                                 <tr
                                                     key={row.siren}
-                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer"
-                                                    onClick={() => window.location.assign(`/module-cessions/cessions/${row.siren}`)}
+                                                    role="link"
+                                                    tabIndex={0}
+                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                    onClick={() => router.visit(`/module-cessions/cessions/${row.siren}`)}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter' || event.key === ' ') {
+                                                            event.preventDefault();
+                                                            router.visit(`/module-cessions/cessions/${row.siren}`);
+                                                        }
+                                                    }}
                                                 >
                                                     <td className="py-3 px-4">
                                                         <div className="flex items-center gap-2">
