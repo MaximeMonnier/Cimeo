@@ -866,7 +866,7 @@ class CessionsRepository
         ];
     }
 
-    private function classifierModifBodacc(?string $sousType, string $modifGenerales): array
+    public static function classifierModifBodacc(?string $sousType, string $modifGenerales): array
     {
         $text = mb_strtolower(($sousType ?? '') . ' ' . $modifGenerales);
 
@@ -888,7 +888,7 @@ class CessionsRepository
         return             ['type' => 'autre',    'label' => 'Modification générale',   'couleur' => 'gray'];
     }
 
-    private function classifierChangementRcs(string $typeChangement): array
+    public static function classifierChangementRcs(string $typeChangement): array
     {
         $text = mb_strtolower($typeChangement);
 

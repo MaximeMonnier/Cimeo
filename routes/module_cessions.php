@@ -52,13 +52,11 @@ Route::prefix('api/module-cessions')->group(function () {
     Route::get('/synthese', [SyntheseController::class, 'stats'])->name('module-cessions.synthese.stats');
 
     // Analyse sectorielle
-    Route::get('/analyse/secteurs',  [AnalyseSectorielleController::class, 'secteurs'])->name('module-cessions.analyse.secteurs');
-    Route::get('/analyse/mensuel',   [AnalyseSectorielleController::class, 'mensuel'])->name('module-cessions.analyse.mensuel');
-    Route::get('/analyse/carte',     [AnalyseSectorielleController::class, 'carte'])->name('module-cessions.analyse.carte');
-    Route::get('/analyse/naf-codes',   [AnalyseSectorielleController::class, 'nafCodes'])->name('module-cessions.analyse.naf-codes');
-    Route::get('/analyse/acquereurs',        [AnalyseSectorielleController::class, 'acquereurs'])->name('module-cessions.analyse.acquereurs');
-    Route::get('/analyse/signaux-precession', [AnalyseSectorielleController::class, 'signauxPrecession'])->name('module-cessions.analyse.signaux-precession');
-    Route::get('/analyse/age-distribution',   [AnalyseSectorielleController::class, 'ageDistribution'])->name('module-cessions.analyse.age-distribution');
+    Route::get('/analyse/secteurs',        [AnalyseSectorielleController::class, 'secteurs'])->name('module-cessions.analyse.secteurs');
+    Route::get('/analyse/mensuel',         [AnalyseSectorielleController::class, 'mensuel'])->name('module-cessions.analyse.mensuel');
+    Route::get('/analyse/carte',           [AnalyseSectorielleController::class, 'carte'])->name('module-cessions.analyse.carte');
+    Route::get('/analyse/naf-codes',       [AnalyseSectorielleController::class, 'nafCodes'])->name('module-cessions.analyse.naf-codes');
+    Route::get('/analyse/age-distribution',[AnalyseSectorielleController::class, 'ageDistribution'])->name('module-cessions.analyse.age-distribution');
 
     // Enrichissement individuel (fiche cession)
     Route::post('/cessions/{siren}/enrich/sirene', [CessionsEnrichmentController::class, 'enrichSirene'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.sirene');
