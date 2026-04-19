@@ -64,6 +64,7 @@ interface EntrepriseRow {
     capital_social: number | null;
     nom_dirigeant: string | null;
     fonction_dirigeant: string | null;
+    date_naissance_dirigeant: string | null;
     nb_etablissements: number | null;
     inpi_has_bilans_pdf: 0 | 1;
     is_inpi_enriched: 0 | 1;
@@ -210,6 +211,16 @@ function formatCapital(capital: number | null): string {
     if (capital >= 1_000_000) return (capital / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€';
     if (capital >= 1_000)     return (capital / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
     return capital.toLocaleString('fr-FR') + ' €';
+}
+
+function calcAge(dateStr: string | null): number | null {
+    if (!dateStr) return null;
+    const parts = dateStr.split('-').map(Number);
+    if (!parts[0]) return null;
+    const now = new Date();
+    let age = now.getFullYear() - parts[0];
+    if (parts[1] && now.getMonth() + 1 < parts[1]) age--;
+    return age >= 18 && age <= 110 ? age : null;
 }
 
 function EnrichmentBadge({ sireneEnriched, inpiEnriched, hasBilans, nbEtablissements }: {
@@ -894,6 +905,12 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                                     {row.fonction_dirigeant && (
                                                         <span className="text-[10px] text-muted-foreground">{row.fonction_dirigeant}</span>
                                                     )}
+                                                    {(() => {
+                                                        const age = calcAge(row.date_naissance_dirigeant);
+                                                        return age ? (
+                                                            <span className="text-[10px] text-muted-foreground/70">{age} ans</span>
+                                                        ) : null;
+                                                    })()}
                                                 </div>
                                             ) : (
                                                 <span className="text-xs text-muted-foreground/50">—</span>

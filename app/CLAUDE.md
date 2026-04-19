@@ -332,10 +332,25 @@ getNafCodes(array $filters): Collection
 getAcquereurs(array $filters): Collection
 getSignaux(array $filters): array
 getAgeDistribution(array $filters): Collection
+
+// Fiche individuelle — signaux pré-cession sur 24 mois avant la date de cession
+getSignauxParSiren(string $siren, ?string $cessionDate): array
+// Retourne : { bodacc: Signal[], rcs: Signal[], total: int, par_type: [...] }
+// Sources : bodacc_scan (type_annonce='modification') + rcs_changes_2025
+// Méthodes privées de classification (rendues public static si réutilisation future) :
+//   classifierModifBodacc(?string $sousType, string $modifGenerales): array
+//   classifierChangementRcs(string $typeChangement): array
+// Types classifiés : direction(blue), capital(yellow), siege(orange), activite(purple), autre(gray)
+
+// Liste filtrée — buildFilteredQuery() inclut date_naissance_dirigeant (VARCHAR 10, "YYYY-MM")
+// depuis bodacc_scan + NULL pour la branche rcs_changes_2025
+attachOpportunityData(Collection $rows): Collection
 ```
 
 Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
+
+⚠️ **`classifierModifBodacc` et `classifierChangementRcs` sont `private`** — si le Module Vendeur en a besoin, les extraire dans un trait `ClassifieSignaux` plutôt que de dupliquer la logique.
 
 > Dernière mise à jour : 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
 
