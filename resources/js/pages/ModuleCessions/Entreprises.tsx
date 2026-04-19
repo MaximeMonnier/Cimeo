@@ -837,6 +837,9 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                             router.visit(`/module-cessions/cessions/${row.siren}`);
                                         }}
                                         onKeyDown={(event) => {
+                                            if (event.target !== event.currentTarget) {
+                                                return;
+                                            }
                                             if (event.key === 'Enter' || event.key === ' ') {
                                                 event.preventDefault();
                                                 router.visit(`/module-cessions/cessions/${row.siren}`);
