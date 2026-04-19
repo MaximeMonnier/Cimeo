@@ -26,7 +26,7 @@ export default function MaPage() {
 │ Rail │  Nav panel (collapse)  │
 │ 4rem │  160-400px (resize)    │
 │      │                        │
-│  🔵  │  ● Module Opportunités │
+│  🔵  │  ● Opportunités        │
 │  🔵  │    - Dashboard         │
 │  🔵  │    - Entreprises       │
 │  🔵  │    - ...               │
@@ -44,7 +44,7 @@ export default function MaPage() {
 | Id | Label | État | Items |
 |----|-------|------|-------|
 | `opportunites` | Opportunités | ✅ Actif | Dashboard, Entreprises, Opportunités M&A, Analytics, Mes Données, Guide |
-| `analyse` | Analyse | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
+| `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
 | `vendeur` | Vendeur | 🔜 `soon: true` | Mes Cessions, Documents, Contacts Acheteurs |
 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
 

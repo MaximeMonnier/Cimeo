@@ -279,6 +279,7 @@ function OpportunityBadge({ score, level, siren }: { score: number | null; level
             href={`/entreprise?siren=${siren}`}
             target="_blank"
             rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${getLevelBadgeClass(level)}`}
         >
             <Star className="h-2.5 w-2.5" />
@@ -747,8 +748,8 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                     <Table>
                         <TableHeader>
                             <TableRow className="bg-muted/40 hover:bg-muted/40">
-                                <TableHead className="w-[100px]">SIREN</TableHead>
                                 <TableHead>Raison sociale</TableHead>
+                                <TableHead className="w-[100px]">SIREN</TableHead>
                                 <TableHead>
                                     <button
                                         onClick={() => toggleSort('type_signal')}
@@ -816,19 +817,11 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                 </TableRow>
                             ) : (
                                 entreprises.data.map((row, idx) => (
-                                    <TableRow key={`${row.siren}-${row.type_signal}-${idx}`} className="hover:bg-muted/30">
-                                        {/* SIREN */}
-                                        <TableCell className="font-mono text-xs">
-                                            <a
-                                                href={`/entreprise?siren=${row.siren}`}
-                                                className="text-primary hover:underline"
-                                                target="_blank"
-                                                rel="noreferrer"
-                                            >
-                                                {row.siren}
-                                            </a>
-                                        </TableCell>
-
+                                    <TableRow
+                                        key={`${row.siren}-${row.type_signal}-${idx}`}
+                                        className="hover:bg-muted/30 cursor-pointer"
+                                        onClick={() => { window.location.href = `/module-cessions/cessions/${row.siren}`; }}
+                                    >
                                         {/* Raison sociale */}
                                         <TableCell>
                                             <div className="flex flex-col gap-0.5">
@@ -841,6 +834,11 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                                     </span>
                                                 )}
                                             </div>
+                                        </TableCell>
+
+                                        {/* SIREN */}
+                                        <TableCell className="font-mono text-xs text-muted-foreground">
+                                            {row.siren}
                                         </TableCell>
 
                                         {/* Type signal */}
