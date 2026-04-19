@@ -5,6 +5,7 @@ import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
 import { router } from '@inertiajs/react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
     Activity,
@@ -34,7 +35,7 @@ const DEPARTEMENTS: Record<string, string> = {
     '17': 'Charente-Maritime', '18': 'Cher', '19': 'Corrèze', '21': 'Côte-d\'Or',
     '22': 'Côtes-d\'Armor', '23': 'Creuse', '24': 'Dordogne', '25': 'Doubs',
     '26': 'Drôme', '27': 'Eure', '28': 'Eure-et-Loir', '29': 'Finistère',
-    '2A': 'Corse-du-Sud', '2B': 'Haute-Corse', '30': 'Gard', '31': 'Haute-Garonne',
+    '20': 'Corse', '2A': 'Corse-du-Sud', '2B': 'Haute-Corse', '30': 'Gard', '31': 'Haute-Garonne',
     '32': 'Gers', '33': 'Gironde', '34': 'Hérault', '35': 'Ille-et-Vilaine',
     '36': 'Indre', '37': 'Indre-et-Loire', '38': 'Isère', '39': 'Jura',
     '40': 'Landes', '41': 'Loir-et-Cher', '42': 'Loire', '43': 'Haute-Loire',
@@ -308,7 +309,7 @@ function SignauxSection({ signaux }: { signaux: SignauxData }) {
     );
 }
 
-function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
+function InfoRow({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="flex justify-between items-start gap-4 py-2 border-b last:border-0">
             <span className="text-sm text-muted-foreground shrink-0">{label}</span>

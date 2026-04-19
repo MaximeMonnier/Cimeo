@@ -108,8 +108,12 @@ class CessionsDetailController extends Controller
             return null;
         }
 
-        $raw     = json_decode($inpiRaw, true);
-        $content = $raw['content'] ?? $raw;
+        $raw = json_decode($inpiRaw, true);
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($raw)) {
+            return null;
+        }
+
+        $content = isset($raw['content']) && is_array($raw['content']) ? $raw['content'] : $raw;
 
         // Cherche dans personneMorale (société)
         $pouvoirs = data_get($content, 'personneMorale.composition.pouvoirs', []);

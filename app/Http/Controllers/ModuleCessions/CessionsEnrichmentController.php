@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Services\BodaccScanService;
 use App\Services\InpiEnrichmentService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 
 class CessionsEnrichmentController extends Controller
 {
@@ -23,7 +24,12 @@ class CessionsEnrichmentController extends Controller
             $service->enrichWithSirene($siren, allYears: true);
             return $this->apiSuccess([], 'Enrichissement SIRENE effectué.');
         } catch (\Exception $e) {
-            return $this->apiError('Erreur lors de l\'enrichissement SIRENE : ' . $e->getMessage(), 500);
+            Log::error('Échec enrichissement SIRENE module cessions', [
+                'siren' => $siren,
+                'exception' => $e,
+            ]);
+
+            return $this->apiError('Erreur lors de l\'enrichissement SIRENE.', 500);
         }
     }
 
@@ -38,7 +44,12 @@ class CessionsEnrichmentController extends Controller
             $result = $service->enrichSiren($siren, force: true);
 
             if ($result['error']) {
-                return $this->apiError('Erreur INPI : ' . $result['error'], 500);
+                Log::error('Échec enrichissement INPI module cessions', [
+                    'siren' => $siren,
+                    'error' => $result['error'],
+                ]);
+
+                return $this->apiError('Erreur lors de l\'enrichissement INPI.', 500);
             }
 
             if ($result['not_found']) {
@@ -47,7 +58,12 @@ class CessionsEnrichmentController extends Controller
 
             return $this->apiSuccess([], 'Enrichissement INPI effectué.');
         } catch (\Exception $e) {
-            return $this->apiError('Erreur lors de l\'enrichissement INPI : ' . $e->getMessage(), 500);
+            Log::error('Exception enrichissement INPI module cessions', [
+                'siren' => $siren,
+                'exception' => $e,
+            ]);
+
+            return $this->apiError('Erreur lors de l\'enrichissement INPI.', 500);
         }
     }
 }

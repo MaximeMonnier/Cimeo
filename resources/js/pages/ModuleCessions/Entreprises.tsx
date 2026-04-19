@@ -830,8 +830,18 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                 entreprises.data.map((row, idx) => (
                                     <TableRow
                                         key={`${row.siren}-${row.type_signal}-${idx}`}
-                                        className="hover:bg-muted/30 cursor-pointer"
-                                        onClick={() => { window.location.href = `/module-cessions/cessions/${row.siren}`; }}
+                                        className="cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                        role="link"
+                                        tabIndex={0}
+                                        onClick={() => {
+                                            router.visit(`/module-cessions/cessions/${row.siren}`);
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter' || event.key === ' ') {
+                                                event.preventDefault();
+                                                router.visit(`/module-cessions/cessions/${row.siren}`);
+                                            }
+                                        }}
                                     >
                                         {/* Raison sociale */}
                                         <TableCell>

@@ -98,7 +98,7 @@ interface PageProps {
 }
 ```
 - Props `cession` inclut `date_naissance_dirigeant: string | null` (format INPI `"YYYY-MM"`)
-- Âge calculé côté React via `calcAge(dateStr)` — badge orange si ≥ 55 ans
+- Âge calculé côté React via `calcAge(dateStr)` — affiché en texte (`{age} ans`) lorsque disponible
 - Enrichissement inline : boutons `SIRENE` + `INPI` → POST `/api/module-cessions/cessions/{siren}/enrich/{type}` — après succès : `router.reload({ only: ['cession'] })`
 - `SignauxData` : `{ bodacc: Signal[], rcs: Signal[], total: number, par_type: [...] }` — timeline colorée par type (blue=direction, yellow=capital, orange=siège, purple=activité, gray=autre)
 - Croisement Module Reprise : carte amber si `opportunity_score` non null → lien `/entreprise/{siren}`
