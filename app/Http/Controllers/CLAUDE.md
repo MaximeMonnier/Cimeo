@@ -13,6 +13,8 @@ Controllers/
 ├── Inpi/              InpiController      ← proxy API INPI
 ├── Insee/             InseeController     ← proxy API SIRENE
 ├── ModuleCessions/    Analyse, Comparaison, CsvImport, Entreprises, Stats, Synthese
+│                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
+│                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
@@ -258,6 +260,24 @@ if (! $company) {
 
 ---
 
+## `CessionsDetailController` — Fiche cession individuelle (avr 2026)
+
+Route : `GET /module-cessions/cessions/{siren}` → `Inertia::render('ModuleCessions/CessionDetail', [...])`
+
+Particularités :
+- **`extractDateNaissance(string $inpiRaw)`** — méthode privée qui lit `inpi_raw` JSON pour extraire `personneMorale.composition.pouvoirs[].individu.descriptionPersonne.dateDeNaissance` (premier dirigeant physique avec date) + fallback `personnePhysique`. Retourne `"YYYY-MM"` ou `null`. Ce pattern est justifié : la donnée est dans le JSON brut, pas dans une colonne dédiée sur `bodacc_scan` (la colonne `date_naissance_dirigeant` est renseignée lors du prochain enrichissement INPI, pas rétroactivement).
+- Appelle `CessionsRepository::getSignauxParSiren(siren, date_publication)` pour les signaux pré-cession.
+- Appelle `CessionsRepository::attachOpportunityData()` pour le croisement avec `opportunity_scores`.
+
+## `CessionsEnrichmentController` — Enrichissement bodacc_scan (avr 2026)
+
+Routes POST (throttle:10,1) :
+- `/api/module-cessions/cessions/{siren}/enrich/sirene` → `BodaccScanService::enrichWithSirene($siren, allYears: true)`
+- `/api/module-cessions/cessions/{siren}/enrich/inpi` → `InpiEnrichmentService::enrichSiren($siren, force: true)`
+
+⚠️ **Différent de `CompanyEnrichmentController`** : cible la table `bodacc_scan`, pas `companies`.
+Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScanService) et `enrichSiren()` (InpiEnrichmentService) sont conçus pour `bodacc_scan`. Ne pas utiliser `enrichCompany()` (InpiEnrichmentService) ici — c'est pour la table `companies`.
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Écrire des requêtes Eloquent complexes dans un controller — les déplacer dans `CompanyRepository`
@@ -270,7 +290,9 @@ if (! $company) {
 
 ---
 
-> Dernière mise à jour : 2026-04-19 — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
+> Dernière mise à jour : 2026-04-19 — `CessionsDetailController` (nouveau) : fiche individuelle cession + `extractDateNaissance()` privée sur `inpi_raw`. `CessionsEnrichmentController` (nouveau) : enrichissement SIRENE+INPI ciblant `bodacc_scan` (≠ `CompanyEnrichmentController` qui cible `companies`). Routes throttle:10,1 ajoutées dans `module_cessions.php`.
+
+> 2026-04-19 (antérieur) — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 

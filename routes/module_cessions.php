@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\ModuleCessions\AnalyseSectorielleController;
+use App\Http\Controllers\ModuleCessions\CessionsDetailController;
+use App\Http\Controllers\ModuleCessions\CessionsEnrichmentController;
 use App\Http\Controllers\ModuleCessions\ComparaisonController;
 use App\Http\Controllers\ModuleCessions\CsvImportController;
 use App\Http\Controllers\ModuleCessions\EntreprisesController;
@@ -10,8 +12,9 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 // Pages Inertia
-Route::get('/module-cessions',                     [StatsController::class,              'page'])->name('module-cessions.dashboard');
-Route::get('/module-cessions/entreprises',         [EntreprisesController::class,        'page'])->name('module-cessions.entreprises');
+Route::get('/module-cessions',                          [StatsController::class,        'page'])->name('module-cessions.dashboard');
+Route::get('/module-cessions/entreprises',              [EntreprisesController::class,  'page'])->name('module-cessions.entreprises');
+Route::get('/module-cessions/cessions/{siren}',         [CessionsDetailController::class, 'show'])->where('siren', '\d{9}')->name('module-cessions.cession.show');
 Route::get('/module-cessions/comparaison',         [ComparaisonController::class,        'page'])->name('module-cessions.comparaison');
 Route::get('/module-cessions/analyse-sectorielle', [AnalyseSectorielleController::class, 'page'])->name('module-cessions.analyse-sectorielle');
 
@@ -56,6 +59,10 @@ Route::prefix('api/module-cessions')->group(function () {
     Route::get('/analyse/acquereurs',        [AnalyseSectorielleController::class, 'acquereurs'])->name('module-cessions.analyse.acquereurs');
     Route::get('/analyse/signaux-precession', [AnalyseSectorielleController::class, 'signauxPrecession'])->name('module-cessions.analyse.signaux-precession');
     Route::get('/analyse/age-distribution',   [AnalyseSectorielleController::class, 'ageDistribution'])->name('module-cessions.analyse.age-distribution');
+
+    // Enrichissement individuel (fiche cession)
+    Route::post('/cessions/{siren}/enrich/sirene', [CessionsEnrichmentController::class, 'enrichSirene'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.sirene');
+    Route::post('/cessions/{siren}/enrich/inpi',   [CessionsEnrichmentController::class, 'enrichInpi'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.inpi');
 
     // Import CSV
     Route::post('/csv/analyze',              [CsvImportController::class, 'analyze'])->name('module-cessions.csv.analyze');

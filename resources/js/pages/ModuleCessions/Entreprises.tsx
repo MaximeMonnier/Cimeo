@@ -64,6 +64,7 @@ interface EntrepriseRow {
     capital_social: number | null;
     nom_dirigeant: string | null;
     fonction_dirigeant: string | null;
+    date_naissance_dirigeant: string | null;
     nb_etablissements: number | null;
     inpi_has_bilans_pdf: 0 | 1;
     is_inpi_enriched: 0 | 1;
@@ -212,6 +213,16 @@ function formatCapital(capital: number | null): string {
     return capital.toLocaleString('fr-FR') + ' €';
 }
 
+function calcAge(dateStr: string | null): number | null {
+    if (!dateStr) return null;
+    const parts = dateStr.split('-').map(Number);
+    if (!parts[0]) return null;
+    const now = new Date();
+    let age = now.getFullYear() - parts[0];
+    if (parts[1] && now.getMonth() + 1 < parts[1]) age--;
+    return age >= 18 && age <= 110 ? age : null;
+}
+
 function EnrichmentBadge({ sireneEnriched, inpiEnriched, hasBilans, nbEtablissements }: {
     sireneEnriched: 0 | 1;
     inpiEnriched: 0 | 1;
@@ -279,6 +290,7 @@ function OpportunityBadge({ score, level, siren }: { score: number | null; level
             href={`/entreprise?siren=${siren}`}
             target="_blank"
             rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-80 ${getLevelBadgeClass(level)}`}
         >
             <Star className="h-2.5 w-2.5" />
@@ -747,8 +759,8 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                     <Table>
                         <TableHeader>
                             <TableRow className="bg-muted/40 hover:bg-muted/40">
-                                <TableHead className="w-[100px]">SIREN</TableHead>
                                 <TableHead>Raison sociale</TableHead>
+                                <TableHead className="w-[100px]">SIREN</TableHead>
                                 <TableHead>
                                     <button
                                         onClick={() => toggleSort('type_signal')}
@@ -816,19 +828,24 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                 </TableRow>
                             ) : (
                                 entreprises.data.map((row, idx) => (
-                                    <TableRow key={`${row.siren}-${row.type_signal}-${idx}`} className="hover:bg-muted/30">
-                                        {/* SIREN */}
-                                        <TableCell className="font-mono text-xs">
-                                            <a
-                                                href={`/entreprise?siren=${row.siren}`}
-                                                className="text-primary hover:underline"
-                                                target="_blank"
-                                                rel="noreferrer"
-                                            >
-                                                {row.siren}
-                                            </a>
-                                        </TableCell>
-
+                                    <TableRow
+                                        key={`${row.siren}-${row.type_signal}-${idx}`}
+                                        className="cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                        role="link"
+                                        tabIndex={0}
+                                        onClick={() => {
+                                            router.visit(`/module-cessions/cessions/${row.siren}`);
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.target !== event.currentTarget) {
+                                                return;
+                                            }
+                                            if (event.key === 'Enter' || event.key === ' ') {
+                                                event.preventDefault();
+                                                router.visit(`/module-cessions/cessions/${row.siren}`);
+                                            }
+                                        }}
+                                    >
                                         {/* Raison sociale */}
                                         <TableCell>
                                             <div className="flex flex-col gap-0.5">
@@ -841,6 +858,11 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                                     </span>
                                                 )}
                                             </div>
+                                        </TableCell>
+
+                                        {/* SIREN */}
+                                        <TableCell className="font-mono text-xs text-muted-foreground">
+                                            {row.siren}
                                         </TableCell>
 
                                         {/* Type signal */}
@@ -896,6 +918,12 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                                     {row.fonction_dirigeant && (
                                                         <span className="text-[10px] text-muted-foreground">{row.fonction_dirigeant}</span>
                                                     )}
+                                                    {(() => {
+                                                        const age = calcAge(row.date_naissance_dirigeant);
+                                                        return age ? (
+                                                            <span className="text-[10px] text-muted-foreground/70">{age} ans</span>
+                                                        ) : null;
+                                                    })()}
                                                 </div>
                                             ) : (
                                                 <span className="text-xs text-muted-foreground/50">—</span>

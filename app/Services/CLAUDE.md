@@ -129,7 +129,24 @@ Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats 
 - **Rate limits** : gérer dans le Service avec `usleep()`, pas dans les connecteurs
 - **`CompanyQualifier::qualifyFromBodacc()`** trie les annonces par date DESC avant de chercher le premier match — l'annonce la plus récente détermine `health_status`
 
-### 8. `extractContent()` — Détection de version API INPI
+### 8. `parseCompanyData()` — Champ `date_naissance_dirigeant` (avr 2026)
+
+`parseCompanyData()` extrait désormais `date_naissance_dirigeant` depuis la réponse INPI.
+
+| Chemin INPI | Source | Format |
+|-------------|--------|--------|
+| `personneMorale.composition.pouvoirs[].individu.descriptionPersonne.dateDeNaissance` | Premier dirigeant physique avec date | `"YYYY-MM"` |
+| `personnePhysique.identite.entrepreneur.descriptionPersonne.dateDeNaissance` | Fallback EI | `"YYYY-MM"` |
+
+**Important :** L'API INPI retourne `"YYYY-MM"` (année + mois), jamais le jour exact — confidentialité réglementaire française. L'âge calculé est donc exact à ±1 an.
+
+**Différence `enrichSiren()` vs `enrichCompany()` :**
+- `enrichSiren(siren)` → table `bodacc_scan` — persiste `date_naissance_dirigeant` ✅
+- `enrichCompany(Company)` → table `companies` — **ne persiste pas** `date_naissance_dirigeant` (pas de colonne sur `companies`)
+
+Ne pas ajouter de colonne `date_naissance_dirigeant` sur `companies` sans ADR — l'information est déjà disponible via `inpi_raw` JSON sur la table `companies`.
+
+### 9. `extractContent()` — Détection de version API INPI
 
 L'API INPI a changé sa structure de réponse entre versions :
 
@@ -185,4 +202,6 @@ php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
 
-> Dernière mise à jour : 2026-04-10 — Anti-pattern ajouté : N requêtes COUNT séquentielles interdites → agrégation conditionnelle obligatoire (PATTERNS.md section 6). Référence : optimisation `AdminStatusService` (31 requêtes → 8).
+> Dernière mise à jour : 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
+
+> 2026-04-10 — Anti-pattern ajouté : N requêtes COUNT séquentielles interdites → agrégation conditionnelle obligatoire (PATTERNS.md section 6). Référence : optimisation `AdminStatusService` (31 requêtes → 8).

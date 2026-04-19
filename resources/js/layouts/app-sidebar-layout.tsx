@@ -138,9 +138,9 @@ const MODULES: ModuleConfig[] = [
     },
     {
         id: 'analyse',
-        label: 'Analyse',
+        label: 'Cessions',
         icon: BarChart3,
-        groupLabel: 'Module Analyse',
+        groupLabel: 'Module Cessions',
         items: analyseItems,
     },
     {

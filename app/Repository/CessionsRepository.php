@@ -650,6 +650,7 @@ class CessionsRepository
                     'capital_social',
                     'nom_dirigeant',
                     'fonction_dirigeant',
+                    'date_naissance_dirigeant',
                     'nb_etablissements',
                     DB::raw('COALESCE(inpi_has_bilans_pdf, 0) AS inpi_has_bilans_pdf'),
                     DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
@@ -709,6 +710,7 @@ class CessionsRepository
                     DB::raw('NULL AS capital_social'),
                     DB::raw('NULL AS nom_dirigeant'),
                     DB::raw('NULL AS fonction_dirigeant'),
+                    DB::raw('NULL AS date_naissance_dirigeant'),
                     DB::raw('NULL AS nb_etablissements'),
                     DB::raw('0 AS inpi_has_bilans_pdf'),
                     DB::raw('0 AS is_inpi_enriched'),
@@ -769,5 +771,139 @@ class CessionsRepository
             $row->opportunity_level = $opp?->opportunity_level;
             return $row;
         });
+    }
+
+    // =========================================================================
+    // Signaux pré-cession par SIREN (fiche détail)
+    // =========================================================================
+
+    /**
+     * Retourne les signaux pré-cession pour un SIREN donné :
+     * modifications BODACC + changements RCS dans les 24 mois avant la cession.
+     *
+     * @return array{bodacc: array, rcs: array, total: int, par_type: array}
+     */
+    public function getSignauxParSiren(string $siren, ?string $cessionDate): array
+    {
+        $dateRef    = $cessionDate ? Carbon::parse($cessionDate) : Carbon::now();
+        $lookback   = $dateRef->copy()->subMonths(24)->toDateString();
+        $dateRefStr = $dateRef->toDateString();
+
+        // ── Modifications BODACC ──────────────────────────────────────────────
+        $bodaccRows = DB::table('bodacc_scan')
+            ->where('siren', $siren)
+            ->where('type_annonce', 'modification')
+            ->where('date_publication', '>=', $lookback)
+            ->where('date_publication', '<=', $dateRefStr)
+            ->orderByDesc('date_publication')
+            ->select([
+                'date_publication',
+                'sous_type',
+                'numero_annonce',
+                DB::raw("JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')) AS modif_generales"),
+            ])
+            ->get();
+
+        $bodacc = $bodaccRows->map(function ($row) use ($dateRef) {
+            $label = $this->classifierModifBodacc($row->sous_type, $row->modif_generales ?? '');
+            $date  = $row->date_publication;
+            $mois  = $date ? (int) Carbon::parse($date)->diffInMonths($dateRef) : null;
+            return [
+                'source'         => 'bodacc',
+                'date'           => $date,
+                'mois_avant'     => $mois,
+                'type'           => $label['type'],
+                'label'          => $label['label'],
+                'couleur'        => $label['couleur'],
+                'numero_annonce' => $row->numero_annonce,
+                'detail'         => $row->modif_generales ?: null,
+            ];
+        })->values()->all();
+
+        // ── Changements RCS ───────────────────────────────────────────────────
+        $rcsRows = DB::table('rcs_changes_2025')
+            ->where('siren', $siren)
+            ->where('date_changement', '>=', $lookback)
+            ->where('date_changement', '<=', $dateRefStr)
+            ->orderByDesc('date_changement')
+            ->get(['type_changement', 'ancien_dirigeant', 'nouveau_dirigeant', 'date_changement', 'greffe']);
+
+        $rcs = $rcsRows->map(function ($row) use ($dateRef) {
+            $label = $this->classifierChangementRcs($row->type_changement ?? '');
+            $date  = $row->date_changement;
+            $mois  = $date ? (int) Carbon::parse($date)->diffInMonths($dateRef) : null;
+            return [
+                'source'            => 'rcs',
+                'date'              => $date,
+                'mois_avant'        => $mois,
+                'type'              => $label['type'],
+                'label'             => $label['label'],
+                'couleur'           => $label['couleur'],
+                'type_changement'   => $row->type_changement,
+                'ancien_dirigeant'  => $row->ancien_dirigeant,
+                'nouveau_dirigeant' => $row->nouveau_dirigeant,
+                'greffe'            => $row->greffe,
+            ];
+        })->values()->all();
+
+        // ── Comptage par type ─────────────────────────────────────────────────
+        $tous    = array_merge($bodacc, $rcs);
+        $parType = collect($tous)
+            ->groupBy('type')
+            ->map(fn ($g) => [
+                'label'   => $g->first()['label'],
+                'couleur' => $g->first()['couleur'],
+                'count'   => $g->count(),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'bodacc'   => $bodacc,
+            'rcs'      => $rcs,
+            'total'    => count($tous),
+            'par_type' => $parType,
+        ];
+    }
+
+    private function classifierModifBodacc(?string $sousType, string $modifGenerales): array
+    {
+        $text = mb_strtolower(($sousType ?? '') . ' ' . $modifGenerales);
+
+        if (str_contains($text, 'dirigeant') || str_contains($text, 'administrat') || str_contains($text, 'gérant')) {
+            return ['type' => 'direction', 'label' => 'Changement de direction',  'couleur' => 'blue'];
+        }
+        if (str_contains($text, 'capital')) {
+            return ['type' => 'capital',   'label' => 'Modification du capital',  'couleur' => 'yellow'];
+        }
+        if (str_contains($text, 'siège') || str_contains($text, 'siege')) {
+            return ['type' => 'siege',     'label' => 'Changement de siège',      'couleur' => 'orange'];
+        }
+        if (str_contains($text, 'activit')) {
+            return ['type' => 'activite',  'label' => "Changement d'activité",    'couleur' => 'purple'];
+        }
+        if (str_contains($text, 'statut')) {
+            return ['type' => 'statuts',   'label' => 'Modification des statuts', 'couleur' => 'gray'];
+        }
+        return             ['type' => 'autre',    'label' => 'Modification générale',   'couleur' => 'gray'];
+    }
+
+    private function classifierChangementRcs(string $typeChangement): array
+    {
+        $text = mb_strtolower($typeChangement);
+
+        if (str_contains($text, 'dirigeant') || str_contains($text, 'gérant') || str_contains($text, 'président') || str_contains($text, 'directeur')) {
+            return ['type' => 'direction', 'label' => 'Changement de direction',  'couleur' => 'blue'];
+        }
+        if (str_contains($text, 'capital')) {
+            return ['type' => 'capital',   'label' => 'Modification du capital',  'couleur' => 'yellow'];
+        }
+        if (str_contains($text, 'siège') || str_contains($text, 'siege') || str_contains($text, 'adresse')) {
+            return ['type' => 'siege',     'label' => 'Changement de siège',      'couleur' => 'orange'];
+        }
+        if (str_contains($text, 'activit') || str_contains($text, 'objet')) {
+            return ['type' => 'activite',  'label' => "Changement d'activité",    'couleur' => 'purple'];
+        }
+        return             ['type' => 'autre',    'label' => $typeChangement ?: 'Modification RCS', 'couleur' => 'gray'];
     }
 }

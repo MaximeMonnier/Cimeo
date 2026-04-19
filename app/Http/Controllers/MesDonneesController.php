@@ -26,25 +26,6 @@ class MesDonneesController extends Controller
     {
         $visitorId = $this->getVisitorId();
 
-        // Entreprises ajoutées manuellement
-        $suivies = Company::where('source', 'manual')
-            ->with([
-                'opportunityScore:id,company_id,score,level,confidence',
-                'valuation:id,company_id,valuation_median,confidence',
-            ])
-            ->withCount([
-                'financialData',
-                'officers',
-                'difficultyReasons',
-                'financialData as pappers_financial_data_count' => fn ($q) => $q->where('source', 'pappers'),
-                'officers as pappers_officers_count' => fn ($q) => $q->where('source', 'pappers'),
-                'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
-            ])
-            ->orderByDesc('created_at')
-            ->limit(100)
-            ->get()
-            ->map(fn($c) => $this->formatCompany($c, $visitorId));
-
         // Favoris de ce visiteur
         $favoritesMap = Favorite::where('session_id', $visitorId)
             ->get()
@@ -75,8 +56,7 @@ class MesDonneesController extends Controller
             });
 
         return Inertia::render('MesDonnees', [
-            'suivies'  => $suivies,
-            'favoris'  => $favoris,
+            'favoris' => $favoris,
         ]);
     }
 
