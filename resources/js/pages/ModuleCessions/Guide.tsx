@@ -63,10 +63,10 @@ export default function ModuleCessionsGuide() {
                 {/* Header */}
                 <div>
                     <h1 className="text-3xl font-bold mb-2">
-                        Guide — Module Détection Cessions 2025
+                        Guide — Module Détection Cessions
                     </h1>
                     <p className="text-muted-foreground mb-4">
-                        Documentation complète du scan BODACC A & B, import RCS et enrichissement SIRENE
+                        Documentation complète du scan BODACC A &amp; B, import RCS, enrichissement SIRENE/INPI et analyse sectorielle
                     </p>
                     <div className="inline-flex rounded-lg border bg-muted p-1">
                         <button
@@ -558,6 +558,52 @@ export default function ModuleCessionsGuide() {
                             </CardContent>
                         </Card>
 
+                        {/* Tableau Entreprises */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <FileText className="h-5 w-5 text-primary" />
+                                    Tableau Entreprises — Filtres et enrichissement
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <p className="text-sm text-muted-foreground">
+                                    La page <a href="/module-cessions/entreprises" className="text-primary underline underline-offset-2">Entreprises</a> liste
+                                    toutes les cessions détectées avec filtres avancés et export CSV enrichi.
+                                </p>
+                                <div className="grid gap-3 md:grid-cols-3">
+                                    <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                                        <p className="text-xs font-semibold">Filtre cession_type</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            Distingue les cessions <strong>judiciaires</strong> (plan de cession ordonné par un tribunal —
+                                            souvent plus urgentes) des cessions <strong>amiables</strong> (transaction libre entre parties).
+                                            Filtre sélectionnable dans l'interface ; les deux sont incluses par défaut.
+                                        </p>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                                        <p className="text-xs font-semibold">Badges d'enrichissement</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            Chaque ligne affiche trois badges visuels indiquant l'état d'enrichissement :
+                                        </p>
+                                        <ul className="text-xs text-muted-foreground space-y-0.5 font-mono">
+                                            <li><span className="text-foreground">SIR</span> — enrichi SIRENE (NAF, effectif, date création)</li>
+                                            <li><span className="text-foreground">RNE</span> — enrichi INPI (capital, dirigeant, forme juridique)</li>
+                                            <li><span className="text-foreground">PDF</span> — bilans PDF disponibles (inpi_has_bilans_pdf)</li>
+                                        </ul>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                                        <p className="text-xs font-semibold">Export CSV enrichi</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            Le fichier CSV exporté inclut, en plus des données BODACC de base,
+                                            le <strong>cession_type</strong> (judiciaire/amiable), le <strong>score M&amp;A</strong>
+                                            et le <strong>niveau</strong> (excellent/good/medium/low) calculés par le module Reprise
+                                            pour le même SIREN, quand ils existent.
+                                        </p>
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
                         {/* Analyse avancée */}
                         <Card>
                             <CardHeader>
@@ -568,8 +614,11 @@ export default function ModuleCessionsGuide() {
                             </CardHeader>
                             <CardContent className="space-y-5">
                                 <p className="text-sm text-muted-foreground">
-                                    La page <a href="/module-cessions/analyse-sectorielle" className="text-primary underline underline-offset-2">Analyse Sectorielle</a> va
-                                    au-delà des simples statistiques. Elle produit trois couches d'intelligence exploitables directement.
+                                    La page <a href="/module-cessions/analyse-sectorielle" className="text-primary underline underline-offset-2">Analyse Sectorielle</a> est
+                                    organisée en <strong>8 panels</strong> : répartition par famille NAF, carte département, évolution mensuelle,
+                                    tableau détail secteurs (avec capital moyen), drilldown codes NAF, acheteurs actifs, signaux pré-cession
+                                    et histogramme âge à la cession. Chaque panel supporte les filtres année, famille NAF, département,
+                                    plage de dates et <strong>type de cession</strong> (judiciaire / amiable).
                                 </p>
 
                                 {/* Familles NAF */}
@@ -582,8 +631,10 @@ export default function ModuleCessionsGuide() {
                                         <Badge variant="outline" className="text-xs">config/naf.php</Badge>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
-                                        Les codes NAF (732 sous-classes) sont regroupés en 14 familles M&A, du plus spécifique au plus général.
-                                        La classification est la source de vérité unique côté PHP et TypeScript.
+                                        Les codes NAF (732 sous-classes) sont regroupés en 14 familles M&amp;A, du plus spécifique au plus général.
+                                        La classification (<code className="bg-muted rounded px-1">config/naf.php</code> + <code className="bg-muted rounded px-1">nafUtils.ts</code>)
+                                        est la source de vérité unique côté PHP et TypeScript. Le tableau détail affiche pour chaque famille :
+                                        volume, % du total, capital moyen (INPI) et répartition judiciaire/amiable.
                                     </p>
                                     <div className="grid grid-cols-2 gap-1 text-xs font-mono mt-1">
                                         {[
@@ -686,6 +737,53 @@ export default function ModuleCessionsGuide() {
                                             (holding acquisition, transformation juridique, passage de main familial).
                                         </p>
                                     </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        {/* Comparaison annuelle */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <GitBranch className="h-5 w-5 text-primary" />
+                                    Comparaison annuelle — Références de marché
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <p className="text-sm text-muted-foreground">
+                                    La page <a href="/module-cessions/comparaison" className="text-primary underline underline-offset-2">Comparaison</a> croise
+                                    les données BODACC avec des références de marché externes pour contextualiser les volumes détectés.
+                                </p>
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                                        <p className="text-xs font-semibold">Références de marché intégrées</p>
+                                        <ul className="text-xs text-muted-foreground space-y-1">
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /><strong>Altares</strong> — baromètre annuel des transmissions d'entreprises</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /><strong>METI</strong> — données ministérielles sur les cessions PME</li>
+                                            <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /><strong>Bpifrance</strong> — étude transmission/reprise annuelle</li>
+                                        </ul>
+                                        <p className="text-xs text-muted-foreground italic border-t pt-2">
+                                            Ces chiffres sont saisis manuellement — ils représentent l'estimation du marché total,
+                                            permettant de calculer le taux de couverture BODACC (~10-15%).
+                                        </p>
+                                    </div>
+                                    <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                                        <p className="text-xs font-semibold">Mode Comparaison N vs N-1</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            Activez le mode compare pour charger en parallèle les données de l'année précédente :
+                                            KPIs côte à côte, courbe mensuelle N vs N-1, et tableau sectoriel comparatif.
+                                            Les données comparatives sont chargées en <strong>lazy props Inertia</strong> — uniquement
+                                            quand le mode est activé (<code className="bg-muted rounded px-1 font-mono">only: ['kpis', 'mensuel_compare', 'secteurs_compare']</code>).
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border bg-muted/50 p-3 space-y-2">
+                                    <p className="text-xs font-semibold">Réconciliation des données</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        La section réconciliation compare en temps réel les comptages BODACC selon différents filtres
+                                        (type d'acte, département, famille NAF). Elle se met à jour avec un debounce de 300ms via
+                                        <code className="bg-muted rounded px-1 mx-1 font-mono">only: ['stats']</code> sans remount du composant.
+                                    </p>
                                 </div>
                             </CardContent>
                         </Card>
@@ -1177,6 +1275,10 @@ export default function ModuleCessionsGuide() {
                                         cmd: 'php artisan bodacc:enrich-inpi --year=2025 --dry-run',
                                         desc: 'Test sans écriture — simule l\'enrichissement et affiche les stats sans modifier la base.',
                                     },
+                                    {
+                                        cmd: 'php artisan cessions:classify',
+                                        desc: 'Classifie les cessions de la table bodacc_scan par famille NAF (à partir du code NAF SIRENE). À relancer après chaque enrichissement SIRENE massif pour mettre à jour les familles.',
+                                    },
                                 ].map(({ cmd, desc }) => (
                                     <div key={cmd} className="rounded-lg border bg-muted/40 p-3">
                                         <code className="text-xs font-mono block mb-1 text-primary">{cmd}</code>
@@ -1336,6 +1438,18 @@ export default function ModuleCessionsGuide() {
                                         methods: ['handle() → 2 passes : comptage puis import', 'countSignalRows() → passe 1 streaming', 'processRows() → passe 2 upsert par lots de 100', 'flushBatch() → updateOrCreate + gestion erreurs'],
                                         note: 'timeout = 0 (pas de limite). Nettoyage automatique du fichier temporaire après traitement. Met à jour processed_rows toutes les 100 lignes.',
                                     },
+                                    {
+                                        file: 'app/Repository/CessionsRepository.php',
+                                        role: 'Repository',
+                                        methods: ['getSecteurs(filters)', 'getMensuel(filters, codes)', 'getCarte(filters)', 'getNafCodes(filters, famille)', 'getAcquereurs(filters)', 'getSignaux(filters)', 'getAgeDistribution(filters)', 'getComparaisonStats(filters)', 'getComparaisonKpis(year, yearN1)'],
+                                        note: 'Toutes les requêtes complexes Module Cessions passent ici — jamais dans les Controllers. Agrégation en une passe (Pattern 6 PATTERNS.md).',
+                                    },
+                                    {
+                                        file: 'app/Http/Controllers/ModuleCessions/AnalyseSectorielleController.php',
+                                        role: 'Controller Inertia',
+                                        methods: ['page(CessionAnalyseRequest) → Inertia::render + Inertia::lazy() pour acquereurs et signaux', 'extractFilters(request) → tableau normalisé des filtres'],
+                                        note: 'Utilise ApiResponds. Les props acquereurs et signaux sont lazy — non incluses au chargement initial, demandées par le frontend en 2-step (panels rapides → panels lents dans onFinish).',
+                                    },
                                 ].map(({ file, role, methods, note }) => (
                                     <div key={file} className="rounded-lg border p-4">
                                         <div className="flex items-start justify-between gap-2 mb-2 flex-wrap">
@@ -1395,6 +1509,30 @@ export default function ModuleCessionsGuide() {
                                         path: '/api/module-cessions/scan-jobs',
                                         desc: 'État des jobs de scan 2025 (progression, statut, checkpoint)',
                                         color: 'green',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/module-cessions/entreprises',
+                                        desc: 'Page Inertia Tableau Entreprises — filtre cession_type, badges SIR/RNE/PDF, partial reload only: [\'entreprises\']',
+                                        color: 'blue',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/module-cessions/comparaison',
+                                        desc: 'Page Inertia Comparaison annuelle — lazy props kpis/mensuel_compare/secteurs_compare, réconciliation débounce 300ms',
+                                        color: 'blue',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/module-cessions/synthese',
+                                        desc: 'Page Inertia Synthèse Marché — props stats, carte, year. Changement d\'année via only: [\'stats\', \'carte\', \'year\']',
+                                        color: 'blue',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/module-cessions/analyse-sectorielle',
+                                        desc: 'Page Inertia Analyse Sectorielle — 8 panels, lazy props acquereurs+signaux chargés en 2 étapes (onFinish)',
+                                        color: 'blue',
                                     },
                                     {
                                         method: 'GET',

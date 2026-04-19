@@ -24,6 +24,7 @@ class CessionAnalyseRequest extends FormRequest
             'departement' => ['nullable', 'string', 'max:3'],
             'date_min'    => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
             'date_max'    => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+            'cession_type'=> ['nullable', 'string', 'in:judiciaire,amiable'],
             'familles'    => ['sometimes', 'array', 'max:100'],
             'top'         => ['sometimes', 'integer', 'min:5', 'max:100'],
         ];

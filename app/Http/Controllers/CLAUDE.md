@@ -84,6 +84,28 @@ private function forgetCompanyCache(): void
 ```
 Appeler `$this->forgetCompanyCache()` dans chaque méthode d'enrichissement après `$success === true`.
 
+**Détection Infogreffe dans `MesDonneesController::formatCompany()` :**
+Infogreffe n'a pas de colonne dédiée dans `companies` (pas d'`infogreffe_enriched_at`). La détection passe par un `withCount` scopé sur `financial_data` :
+```php
+// Dans index() — sur les deux queries (suivies + favoris)
+->withCount([
+    'financialData as infogreffe_data_count' => fn ($q) => $q->where('source', 'infogreffe'),
+])
+
+// Dans formatCompany()
+$hasInfogreffe = isset($company->infogreffe_data_count)
+    ? $company->infogreffe_data_count > 0
+    : $company->financialData()->where('source', 'infogreffe')->exists();
+
+'enrichments' => [
+    'annuaire'   => (bool) $company->city,
+    'pappers'    => $hasFinancials || $hasOfficers,
+    'inpi'       => $hasInpi,
+    'infogreffe' => $hasInfogreffe,
+],
+```
+Ne pas ajouter de colonne `infogreffe_enriched_at` sur `companies` — le `withCount` scopé est suffisant et évite une migration.
+
 **Accès relation dans `Cache::remember` — toujours utiliser `?->` :**
 Dans une closure `Cache::remember`, un crash null n'est pas immédiatement visible. Même si `getTopOpportunities` filtre avec `whereHas`, toujours utiliser l'opérateur null-safe :
 ```php
@@ -126,32 +148,35 @@ Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. 
 
 `page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
 ```php
-$cacheKey = 'analyse_sectorielle.v2.' . md5(serialize($filters));
+$cacheKey = 'analyse_sectorielle.v3.' . md5(serialize($filters));
 [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, fn() => [...]);
 ```
-- **Préfixe `v2`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale)
+- **Préfixe `v3`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type` dans les filtres — avr 2026)
+- `set_time_limit(0)` en tête de `page()` — obligatoire car les panels différés (`acquereurs`, `signaux`) peuvent prendre ~8s sur cache froid
 - TTL : 1800s (30 min) — couvre les 5 panels rapides uniquement
-- **Panels lents non cachés dans le controller** : `acquereurs` et `signaux` sont `Inertia::lazy()` — ils ne font pas partie du `Cache::remember`. Le repository les cache indépendamment
+- **Panels lents non cachés dans le controller** : `acquereurs` et `signaux` sont `Inertia::defer()` — ils ne font pas partie du `Cache::remember`. Le repository les cache indépendamment
 - Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
 - Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — ils bénéficient du cache de `page()` si la page Inertia est appelée en premier
 
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
 
-## `Inertia::lazy()` — Pattern panels lents
+## `Inertia::defer()` — Pattern panels lents (avr 2026)
 
-`AnalyseSectorielleController::page()` utilise `Inertia::lazy()` pour les panels dont le calcul dépasse ~1s :
+`AnalyseSectorielleController::page()` utilise `Inertia::defer()` pour les panels dont le calcul dépasse ~1s :
 ```php
 return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-    'secteurs' => [...],  // chargé immédiatement
-    // Lazy : résolus UNIQUEMENT lors d'un partial reload explicite (jamais automatiquement)
-    'acquereurs' => Inertia::lazy(fn () => ['data' => $this->repository->getAcquereurs(...)]),
-    'signaux'    => Inertia::lazy(fn () => $this->repository->getSignaux($filters)),
+    'secteurs'   => ['data' => $this->repository->getSecteurs($filters)],  // immédiat
+    // defer() : auto-fetché par le client Inertia v2 après le rendu initial (loadDeferredProps)
+    'acquereurs' => Inertia::defer(fn () => ['data' => $this->repository->getAcquereurs(...)]),
+    'signaux'    => Inertia::defer(fn () => $this->repository->getSignaux($filters)),
 ]);
 ```
-- Les props lazy sont **absentes** de la réponse initiale (Inertia ne les inclut pas dans le JSON)
-- Côté React, elles arrivent comme `undefined` — **jamais `null`**
-- Le client les demande via `router.visit(..., { only: ['acquereurs', 'signaux'], preserveState: true })`
-- Toujours utiliser `== null` (loose equality) côté React pour tester une prop lazy — `=== null` rate `undefined`
+- Les props différées sont **absentes** de la réponse initiale — côté React elles arrivent comme `undefined`
+- Inertia v2 les fetche automatiquement via `loadDeferredProps()` après le swap initial — **aucun `useEffect` nécessaire côté client**
+- Un `useEffect` de secours (`router.reload({ only: ['acquereurs', 'signaux'] })`) est présent dans `AnalyseSectorielle.tsx` pour couvrir les rares cas où `defer()` est annulé (ex : navigation concurrente)
+- Toujours utiliser `== null` (loose equality) côté React — Inertia retourne `undefined`, pas `null`
+
+⚠️ **`Inertia::lazy()` est deprecated en v2** — ne pas l'utiliser sur du nouveau code. `defer()` = auto-fetché ; `optional()` = manuel sur partial reload explicite.
 
 ---
 
@@ -209,6 +234,30 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 
 ---
 
+## `CompanyController::show()` — Auto-sync pour SIRENs hors base
+
+`show(string $siren)` ne fait plus `firstOrFail()`. Si le SIREN n'existe pas dans `companies` (cas typique : acquéreur ou vendeur potentiel du Module Cessions, issus de `bodacc_scan`), il synchronise l'entreprise à la volée via `CompanySynchronizer::sync()` :
+
+```php
+$company = Company::where('siren', $siren)->with([...])->first();
+
+if (! $company) {
+    try {
+        $company = app(CompanySynchronizer::class)->sync($siren);
+        $company->load([...]);
+    } catch (\Exception) {
+        abort(404);
+    }
+}
+```
+
+- **Première visite** : sync SIRENE (~1s) — l'entreprise est créée dans `companies` et la fiche s'affiche normalement
+- **Visites suivantes** : instantané depuis la DB
+- **SIREN invalide / API KO** : `abort(404)` — comportement identique à l'ancien `firstOrFail()`
+- Tous les liens `/entreprise/{siren}` du Module Cessions (acquereurs, signaux) pointent vers cette route sans condition — plus de redirection externe
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Écrire des requêtes Eloquent complexes dans un controller — les déplacer dans `CompanyRepository`
@@ -221,6 +270,8 @@ public function __construct(protected AnnuaireEntreprisesService $annuaireServic
 
 ---
 
-> Dernière mise à jour : 2026-04-17 — `EntreprisesController` : stratégie pagination par fusion PHP (deux queries séparées par source + merge, alias `raison_sociale`, `attachOpportunityData()`). `AnalyseSectorielleController` : cache `v2` (1800s, 5 panels rapides), `Inertia::lazy()` pour `acquereurs` et `signaux`, `== null` obligatoire côté React.
+> Dernière mise à jour : 2026-04-19 — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
+
+> 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 
 > 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).
