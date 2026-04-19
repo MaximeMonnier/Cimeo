@@ -10,6 +10,7 @@ use App\Models\Favorite;
 use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -64,9 +65,23 @@ class CompanyController extends Controller
                 'bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc'),
                 'opportunityScore',
             ])
-            ->firstOrFail();
+            ->first();
 
-        $sessionId = request()->cookie('ma_visitor_id');
+        // Si l'entreprise n'est pas encore en base (ex: acquéreur ou vendeur potentiel du Module Cessions),
+        // on la synchronise à la volée via SIRENE — elle sera disponible instantanément aux visites suivantes.
+        if (! $company) {
+            try {
+                $company = app(CompanySynchronizer::class)->sync($siren);
+                $company->load([
+                    'bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc'),
+                    'opportunityScore',
+                ]);
+            } catch (\Exception) {
+                abort(404);
+            }
+        }
+
+        $sessionId  = request()->cookie('ma_visitor_id');
         $isFavorite = $sessionId
             ? Favorite::where('company_id', $company->id)->where('session_id', $sessionId)->exists()
             : false;

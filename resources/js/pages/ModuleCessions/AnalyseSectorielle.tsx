@@ -100,12 +100,8 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const navigateToCompany = (siren: string, inDb?: boolean) => {
-        if (inDb) {
-            window.location.href = `/entreprise/${siren}`;
-        } else {
-            window.open(`https://annuaire-entreprises.data.gouv.fr/entreprise/${siren}`, '_blank', 'noopener,noreferrer');
-        }
+    const navigateToCompany = (siren: string) => {
+        window.location.href = `/entreprise/${siren}`;
     };
 
     const doVisit = (updates?: { year?: number; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
@@ -704,7 +700,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         <tr
                                             key={row.siren || row.nom}
                                             className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
-                                            onClick={() => row.siren && navigateToCompany(row.siren, row.in_db)}
+                                            onClick={() => row.siren && navigateToCompany(row.siren)}
                                         >
                                             <td className="py-2.5 pr-4">
                                                 <div className="flex items-center gap-2">
@@ -722,9 +718,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             <td className="py-2.5 pr-4">
                                                 {row.siren ? (
                                                     <a
-                                                        href={row.in_db ? `/entreprise/${row.siren}` : `https://annuaire-entreprises.data.gouv.fr/entreprise/${row.siren}`}
-                                                        target={row.in_db ? undefined : '_blank'}
-                                                        rel={row.in_db ? undefined : 'noopener noreferrer'}
+                                                        href={`/entreprise/${row.siren}`}
                                                         className="text-xs font-mono text-primary hover:underline"
                                                         onClick={e => e.stopPropagation()}
                                                     >
@@ -833,15 +827,13 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                             <tr
                                                 key={row.siren}
                                                 className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
-                                                onClick={() => row.siren && navigateToCompany(row.siren, row.in_db)}
+                                                onClick={() => row.siren && navigateToCompany(row.siren)}
                                             >
                                                 <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
                                                 <td className="py-2.5 pr-4">
                                                     {row.siren ? (
                                                         <a
-                                                            href={row.in_db ? `/entreprise/${row.siren}` : `https://annuaire-entreprises.data.gouv.fr/entreprise/${row.siren}`}
-                                                            target={row.in_db ? undefined : '_blank'}
-                                                            rel={row.in_db ? undefined : 'noopener noreferrer'}
+                                                            href={`/entreprise/${row.siren}`}
                                                             className="text-xs font-mono text-primary hover:underline"
                                                             onClick={e => e.stopPropagation()}
                                                         >
