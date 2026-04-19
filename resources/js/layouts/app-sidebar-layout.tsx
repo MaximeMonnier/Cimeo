@@ -18,7 +18,6 @@ import {
     Building2,
     Database,
     FileSearch,
-    FileText,
     Heart,
     Home,
     LogOut,
@@ -117,9 +116,10 @@ const analyseItems: MenuItem[] = [
 ];
 
 const vendeurItems: MenuItem[] = [
-    { title: 'Mes Cessions', url: '#', icon: Tag, soon: true },
-    { title: 'Documents', url: '#', icon: FileText, soon: true },
-    { title: 'Contacts Acheteurs', url: '#', icon: Users, soon: true },
+    { title: "Vue d'ensemble",     url: route('module-vendeur.dashboard'),  icon: TrendingUp, exact: true },
+    { title: 'Vendeurs potentiels', url: route('module-vendeur.vendeurs'),  icon: Users },
+    { title: 'Acheteurs actifs',   url: route('module-vendeur.acquereurs'), icon: Briefcase },
+    { title: 'Guide Vendeur',      url: route('module-vendeur.guide'),      icon: BookOpen },
 ];
 
 const acheteurItems: MenuItem[] = [

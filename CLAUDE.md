@@ -165,7 +165,9 @@ app/
 │   ├── AnalyticsController.php        # Données carte/charts (cache 1h)
 │   ├── OpportunitiesController.php    # Liste + favoris + export CSV
 │   ├── MesDonneesController.php       # Entreprises suivies + enrichissement à la demande
-│   └── AdminController.php            # Page /admin — état services, scans, DB, crons
+│   ├── AdminController.php            # Page /admin — état services, scans, DB, crons
+│   └── ModuleVendeur/
+│       └── VendeurController.php      # Vendeurs potentiels + Acheteurs actifs + Dashboard
 ├── Models/
 │   ├── Company.php                    # Modèle principal (relations ci-dessous)
 │   ├── OpportunityScore.php           # Score M&A

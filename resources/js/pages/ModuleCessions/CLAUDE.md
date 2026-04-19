@@ -10,7 +10,7 @@
 | `Entreprises.tsx` | `/module-cessions/entreprises` | Table des cessions avec filtres (partial reload `only: ['entreprises']`) — lignes cliquables → fiche cession |
 | `CessionDetail.tsx` | `/module-cessions/cessions/{siren}` | Fiche individuelle par SIREN — infos légales, dirigeant + âge, enrichissement SIRENE/INPI, signaux pré-cession, croisement Module Reprise |
 | `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison annuelle N vs N-1 (lazy props pour le mode compare) |
-| `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Analyse sectorielle — 7 panels (secteurs, carte, mensuel, NAF drilldown, acquereurs, signaux, âge entreprise) |
+| `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Analyse sectorielle — 7 panels : bar chart familles, carte, évolution mensuelle, tableau détail, drilldown NAF, histogramme âge entreprise, **âge des dirigeants** (KPI moyen, tranches, bar chart par secteur) |
 | `Synthese.tsx` | `/module-cessions/synthese` | Synthèse Marché — page Inertia complète (stats KPIs, carte, top secteurs, valeur marché) avec sélecteur d'année |
 | `CsvImport.tsx` | `/module-cessions/import` | Import CSV DataInfogreffe (drag & drop, progress polling) |
 | `Guide.tsx` | `/module-cessions/guide` | Documentation module Cessions |
@@ -114,53 +114,27 @@ interface PageProps {
 ### `AnalyseSectorielle.tsx`
 ```typescript
 interface AnalyseSectoriellePage {
-    secteurs:   { data: SecteurData[] };
-    mensuel:    { data: MensuelData[] };
-    carte:      { data: CarteData[] };
-    naf_codes:  { data: NafCodeRow[] };
-    acquereurs?: { data: AcquereurRow[] } | null;  // defer — undefined au chargement initial
-    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // defer
-    age:        { data: AgeBucket[] };
+    secteurs:       { data: SecteurData[] };
+    mensuel:        { data: MensuelData[] };
+    carte:          { data: CarteData[] };
+    naf_codes:      { data: NafCodeRow[] };
+    age:            { data: AgeBucket[] };
+    age_dirigeants: {
+        global: { age_moyen: number | null; age_moins_45: number; age_45_54: number; age_55_64: number; age_65_plus: number; avec_age: number };
+        par_famille: { famille: string; age_moyen: number; age_senior: number; avec_age: number; pct_senior: number }[];
+        couverture_pct: number;
+    };
     filters: {
         year: number; type_acte: TypeActe; famille: string | null;
         departement: string | null; date_min: string; date_max: string;
-        cession_type: 'judiciaire' | 'amiable' | null;  // filtre ajouté avr 2026
+        cession_type: 'judiciaire' | 'amiable' | null;
     };
 }
 ```
 
-⚠️ **Props différées (`acquereurs`, `signaux`)** — déclarées via `Inertia::defer()` côté backend.
-Au chargement initial, ces props sont `undefined`. Inertia v2 les fetche **automatiquement** après le swap via `loadDeferredProps()` — **aucun `useEffect` côté React n'est nécessaire** pour le cas normal.
-
-Un `useEffect` de secours est présent pour couvrir les rares annulations (navigation concurrente, React Strict Mode double-mount en dev) :
-```typescript
-useEffect(() => {
-    if (acquereurs == null || signaux == null) {
-        router.reload({ only: ['acquereurs', 'signaux'] });
-    }
-// eslint-disable-next-line react-hooks/exhaustive-deps
-}, []);
-```
-
-Lors d'un changement de filtre, `doVisit` recharge les panels en **deux temps** via `onFinish` pour ne pas bloquer l'affichage des panels rapides pendant que les lents calculent :
-```typescript
-router.visit(url, {
-    only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters'],
-    preserveState: true,
-    preserveScroll: true,
-    onFinish: () => {
-        router.visit(url, { only: ['acquereurs', 'signaux'], preserveState: true, preserveScroll: true });
-    },
-});
-```
-
-**Piège :** utiliser `== null` (loose) et non `=== null` (strict) — Inertia retourne `undefined`, pas `null`.
-
-**Champ `in_db` sur `AcquereurRow` et `SignalActif`** — booléen indiquant si le SIREN existe dans `companies`. Présent dans les données mais non utilisé côté React depuis avr 2026 : `CompanyController::show()` auto-synchronise tout SIREN via SIRENE, les liens `/entreprise/{siren}` fonctionnent toujours.
-
-**Source du nom entreprise BODACC B (modifications)** — les annonces de type `modification` stockent le nom dans `$.fields.commercant`, pas `$.fields.denomination` (champ de BODACC A / cessions). Toujours utiliser `COALESCE(raison_sociale, $.fields.commercant, $.fields.denomination)` dans `getSignaux()`.
-
 **Navigation sur les lignes de tableau** — helper `navigateToCompany(siren)` : `window.location.href = /entreprise/${siren}`. Ne pas remplacer par `router.visit` (sortirait du contexte Inertia de la page cessions).
+
+**`age_dirigeants`** — prop synchrone (pas de defer). Retournée par `CessionsRepository::getAgeDirigeants()`, cachée 30 min par combinaison de filtres. Données calculées depuis `bodacc_scan.date_naissance_dirigeant` (VARCHAR 10, format INPI `"YYYY-MM"`). Couverture : ~40% des cessions enrichies INPI (12 572 / 30 719 au backfill initial avr 2026).
 
 ---
 
@@ -174,9 +148,7 @@ router.visit(url, {
 | Comparaison (réconciliation) | Filtre (débounce 300ms) | `['stats']` |
 | Comparaison (année) | Changement année | `['sous_types', 'stats']` |
 | Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
-| AnalyseSectorielle | Tout filtre (étape 1) | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters']` |
-| AnalyseSectorielle | Tout filtre (étape 2, dans `onFinish`) | `['acquereurs', 'signaux']` |
-| AnalyseSectorielle | Chargement initial différé | automatique via `Inertia::defer()` — pas de partial reload explicite |
+| AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters']` |
 | Synthese | Changement d'année | `['stats', 'carte', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
@@ -203,7 +175,7 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-19 — Nouvelle page `CessionDetail.tsx` (fiche individuelle SIREN) : enrichissement inline SIRENE/INPI, signaux pré-cession timeline, croisement Module Reprise, âge dirigeant. `Entreprises.tsx` : lignes cliquables, colonnes réordonnées, `date_naissance_dirigeant` + `calcAge()`. `CessionsRepository::getSignauxParSiren()` + classifieurs `classifierModifBodacc` / `classifierChangementRcs`. Migration `date_naissance_dirigeant VARCHAR(10)` sur `bodacc_scan`. `InpiEnrichmentService::parseCompanyData()` retourne `date_naissance_dirigeant`.
+> Dernière mise à jour : 2026-04-19 — `AnalyseSectorielle.tsx` : section "Âge des dirigeants" ajoutée (prop `age_dirigeants` synchrone — KPI global, répartition par tranche, bar chart horizontal par famille). `acquereurs`/`signaux` supprimés (panels migrés vers Module Vendeur). Cache key `v5`. Nouvelle page `CessionDetail.tsx` (fiche individuelle SIREN) : enrichissement inline SIRENE/INPI, signaux pré-cession timeline, croisement Module Reprise, âge dirigeant. `Entreprises.tsx` : lignes cliquables, colonnes réordonnées, `date_naissance_dirigeant` + `calcAge()`. `CessionsRepository::getSignauxParSiren()` + classifieurs `classifierModifBodacc` / `classifierChangementRcs`. Migration `date_naissance_dirigeant VARCHAR(10)` sur `bodacc_scan`. `InpiEnrichmentService::parseCompanyData()` retourne `date_naissance_dirigeant`.
 
 > 2026-04-19 (antérieur) — `AnalyseSectorielle.tsx` : `Inertia::lazy()` → `Inertia::defer()` (chargement auto par client v2) ; `useEffect` fallback de secours ; `navigateToCompany()` helper ; champ `in_db` sur `AcquereurRow`/`SignalActif` ; nom BODACC B via `$.fields.commercant`. `CompanyController::show()` auto-sync via SIRENE pour SIRENs hors base.
 

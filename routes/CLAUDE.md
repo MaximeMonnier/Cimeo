@@ -1,6 +1,6 @@
 # CLAUDE.md — `routes/` : Fichiers de Routes
 
-> 7 fichiers. Tous chargés via `bootstrap/app.php`. Toutes les routes web sont sous `middleware('auth')`.
+> 8 fichiers. Tous chargés via `bootstrap/app.php`. Toutes les routes web sont sous `middleware('auth')`.
 
 ## Fichiers et responsabilités
 
@@ -9,6 +9,7 @@
 | `web.php` | Dashboard, Analytics, Opportunités, MesDonnées, Admin, Settings |
 | `company.php` | `/entreprise`, `/api/companies`, `/api/lookup` |
 | `module_cessions.php` | Pages Inertia + API JSON du Module Cessions |
+| `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, guide) — routes nommées `module-vendeur.*` |
 | `bodacc.php` | `/bodacc/{siren}` — proxy debug BODACC |
 | `insee.php` | `/insee/{siren}` — proxy debug SIRENE |
 | `inpi.php` | `/inpi/{siren}` — proxy debug INPI |
@@ -61,3 +62,5 @@ Ne jamais modifier `app/Console/Kernel.php` pour les crons.
 - Créer une route `{siren}` sans `->where('siren', '\d{9}')`
 - Ajouter un endpoint d'enrichissement sans `throttle:10,1`
 - Oublier de nommer les routes (`->name(...)`) — utilisé dans les redirections et tests
+
+> Dernière mise à jour : 2026-04-19 — Ajout `module_vendeur.php` (Module Vendeur activé — 4 routes Inertia : dashboard, vendeurs, acquereurs, guide).

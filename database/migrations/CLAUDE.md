@@ -11,7 +11,7 @@
 | Fév 2026 | `bodacc_scan_jobs`, `data_coverage_stats` |
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
-| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`) |
+| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan` |
 
 ---
 
@@ -72,4 +72,6 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).
+> Dernière mise à jour : 2026-04-19 — `add_date_naissance_dirigeant_to_bodacc_scan` : `VARCHAR(10) nullable after fonction_dirigeant`. Alimentée par `InpiEnrichmentService::enrichSiren()` (format `"YYYY-MM"`).
+
+> 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).

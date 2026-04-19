@@ -64,5 +64,6 @@ Route::middleware('auth')->group(function () {
     // require __DIR__ . '/inpi.php';
     require __DIR__ . '/company.php';
     require __DIR__ . '/module_cessions.php';
+    require __DIR__ . '/module_vendeur.php';
 
 });
