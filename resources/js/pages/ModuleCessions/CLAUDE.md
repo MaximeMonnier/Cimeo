@@ -55,6 +55,9 @@ interface EntreprisesPageProps {
     };
 }
 // Filtres en local state → router.visit avec only: ['entreprises']
+// Filtre cession_type : 'judiciaire' | 'amiable' | '' (vide = toutes)
+// Chaque ligne affiche des badges d'enrichissement (SIR=SIRENE, RNE=INPI, PDF=bilans) via EnrichmentBadge
+// CSV export inclut cession_type + score M&A + level
 ```
 
 ### `Comparaison.tsx`
@@ -91,28 +94,49 @@ interface AnalyseSectoriellePage {
     mensuel:    { data: MensuelData[] };
     carte:      { data: CarteData[] };
     naf_codes:  { data: NafCodeRow[] };
-    acquereurs?: { data: AcquereurRow[] } | null;  // lazy — undefined au chargement initial
-    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
+    acquereurs?: { data: AcquereurRow[] } | null;  // defer — undefined au chargement initial
+    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // defer
     age:        { data: AgeBucket[] };
-    filters: { year: number; type_acte: TypeActe; famille: string | null; departement: string | null; date_min: string; date_max: string };
+    filters: {
+        year: number; type_acte: TypeActe; famille: string | null;
+        departement: string | null; date_min: string; date_max: string;
+        cession_type: 'judiciaire' | 'amiable' | null;  // filtre ajouté avr 2026
+    };
 }
 ```
 
-⚠️ **Lazy props (`acquereurs`, `signaux`)** — chargées via `Inertia::lazy()` côté backend.
-Au chargement initial, ces props sont `undefined` (Inertia ne les inclut pas dans la réponse).
-Elles sont demandées après le rendu via un `useEffect` :
+⚠️ **Props différées (`acquereurs`, `signaux`)** — déclarées via `Inertia::defer()` côté backend.
+Au chargement initial, ces props sont `undefined`. Inertia v2 les fetche **automatiquement** après le swap via `loadDeferredProps()` — **aucun `useEffect` côté React n'est nécessaire** pour le cas normal.
+
+Un `useEffect` de secours est présent pour couvrir les rares annulations (navigation concurrente, React Strict Mode double-mount en dev) :
 ```typescript
 useEffect(() => {
-    if (acquereurs == null || signaux == null) {  // == null capture undefined ET null
-        router.visit('/module-cessions/analyse-sectorielle?' + params.toString(), {
-            only: ['acquereurs', 'signaux'],
-            preserveState: true,
-        });
+    if (acquereurs == null || signaux == null) {
+        router.reload({ only: ['acquereurs', 'signaux'] });
     }
+// eslint-disable-next-line react-hooks/exhaustive-deps
 }, []);
 ```
-**Piège :** utiliser `== null` (loose) et non `=== null` (strict) — Inertia retourne `undefined`,
-pas `null`. `=== null` serait `false` pour `undefined` et provoquerait un crash.
+
+Lors d'un changement de filtre, `doVisit` recharge les panels en **deux temps** via `onFinish` pour ne pas bloquer l'affichage des panels rapides pendant que les lents calculent :
+```typescript
+router.visit(url, {
+    only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters'],
+    preserveState: true,
+    preserveScroll: true,
+    onFinish: () => {
+        router.visit(url, { only: ['acquereurs', 'signaux'], preserveState: true, preserveScroll: true });
+    },
+});
+```
+
+**Piège :** utiliser `== null` (loose) et non `=== null` (strict) — Inertia retourne `undefined`, pas `null`.
+
+**Champ `in_db` sur `AcquereurRow` et `SignalActif`** — booléen indiquant si le SIREN existe dans `companies`. Présent dans les données mais non utilisé côté React depuis avr 2026 : `CompanyController::show()` auto-synchronise tout SIREN via SIRENE, les liens `/entreprise/{siren}` fonctionnent toujours.
+
+**Source du nom entreprise BODACC B (modifications)** — les annonces de type `modification` stockent le nom dans `$.fields.commercant`, pas `$.fields.denomination` (champ de BODACC A / cessions). Toujours utiliser `COALESCE(raison_sociale, $.fields.commercant, $.fields.denomination)` dans `getSignaux()`.
+
+**Navigation sur les lignes de tableau** — helper `navigateToCompany(siren)` : `window.location.href = /entreprise/${siren}`. Ne pas remplacer par `router.visit` (sortirait du contexte Inertia de la page cessions).
 
 ---
 
@@ -125,8 +149,9 @@ pas `null`. `=== null` serait `false` pour `undefined` et provoquerait un crash.
 | Comparaison (réconciliation) | Filtre (débounce 300ms) | `['stats']` |
 | Comparaison (année) | Changement année | `['sous_types', 'stats']` |
 | Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
-| AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'acquereurs', 'signaux', 'age', 'filters']` |
-| AnalyseSectorielle | Chargement initial lazy | `['acquereurs', 'signaux']` (déclenché par `useEffect` au montage) |
+| AnalyseSectorielle | Tout filtre (étape 1) | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters']` |
+| AnalyseSectorielle | Tout filtre (étape 2, dans `onFinish`) | `['acquereurs', 'signaux']` |
+| AnalyseSectorielle | Chargement initial différé | automatique via `Inertia::defer()` — pas de partial reload explicite |
 | Synthese | Changement d'année | `['stats', 'carte', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
@@ -151,4 +176,6 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-17 — `AnalyseSectorielle.tsx` : `acquereurs` et `signaux` migrent vers `Inertia::lazy()` (undefined au chargement initial, chargés par `useEffect`). `== null` obligatoire sur les lazy props. Table partial reloads complétée.
+> Dernière mise à jour : 2026-04-19 — `AnalyseSectorielle.tsx` : `Inertia::lazy()` → `Inertia::defer()` (chargement auto par client v2) ; `useEffect` fallback de secours ; `navigateToCompany()` helper ; champ `in_db` sur `AcquereurRow`/`SignalActif` ; nom BODACC B via `$.fields.commercant`. `CompanyController::show()` auto-sync via SIRENE pour SIRENs hors base.
+
+> 2026-04-18 — `AnalyseSectorielle.tsx` : `doVisit` 2-step (panels rapides → panels différés dans `onFinish`) ; filtre `cession_type` ajouté aux props et à l'UI. `Entreprises.tsx` : filtre `cession_type` + badges `EnrichmentBadge` (SIR/RNE/PDF) dans la table, `cession_type`+score/level dans le CSV.

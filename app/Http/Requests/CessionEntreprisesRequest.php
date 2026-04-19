@@ -34,6 +34,7 @@ class CessionEntreprisesRequest extends FormRequest
             'tranche_effectif' => ['sometimes', 'nullable', 'string', 'max:10'],
             'has_inpi'      => ['sometimes', 'in:true,false,0,1'],
             'has_opportunity'=> ['sometimes', 'in:true,false,0,1'],
+            'cession_type'  => ['sometimes', 'nullable', 'in:judiciaire,amiable'],
         ];
     }
 }
