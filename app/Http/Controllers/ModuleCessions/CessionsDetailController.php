@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ModuleCessions;
 use App\Http\Controllers\Controller;
 use App\Repository\CessionsRepository;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -111,6 +112,12 @@ class CessionsDetailController extends Controller
         $raw = json_decode($inpiRaw, true);
         if (json_last_error() !== JSON_ERROR_NONE || !is_array($raw)) {
             return null;
+        }
+
+        if (!isset($raw['content']) || !is_array($raw['content'])) {
+            Log::warning('Structure inpi_raw inattendue pour extraction date de naissance', [
+                'keys' => array_keys($raw),
+            ]);
         }
 
         $content = isset($raw['content']) && is_array($raw['content']) ? $raw['content'] : $raw;
