@@ -138,6 +138,21 @@ interface AnalyseSectoriellePage {
 
 ---
 
+## Module Vendeur (`pages/ModuleVendeur/`)
+
+Les panels **Acheteurs actifs** et **Signaux pré-cession** ont été migrés depuis `AnalyseSectorielle.tsx` vers un module dédié en avr 2026. Ne pas les rajouter dans Module Cessions.
+
+| Page | Route | Props Inertia |
+|------|-------|---------------|
+| `Dashboard.tsx` | `/module-vendeur` | `stats: VendeurStats`, `top_vendeurs: VendeurRow[]`, `year` |
+| `Vendeurs.tsx` | `/module-vendeur/vendeurs` | `vendeurs: LengthAwarePaginator`, `filters`, `familles`, `departements` |
+| `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs: { data: AcquereurRow[], total: number, per_page: number, current_page: number, last_page: number }`, `filters`, `familles`, `year` |
+| `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ |
+
+Filtres `Vendeurs.tsx` → `router.visit` avec `only: ['vendeurs', 'filters']`. Filtres `Acquereurs.tsx` → `only: ['acquereurs', 'filters', 'year']`.
+
+---
+
 ## Partial reloads — règles
 
 | Page | Déclencheur | `only:` |
@@ -175,8 +190,10 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-19 — `AnalyseSectorielle.tsx` : section "Âge des dirigeants" ajoutée (prop `age_dirigeants` synchrone — KPI global, répartition par tranche, bar chart horizontal par famille). `acquereurs`/`signaux` supprimés (panels migrés vers Module Vendeur). Cache key `v5`. Nouvelle page `CessionDetail.tsx` (fiche individuelle SIREN) : enrichissement inline SIRENE/INPI, signaux pré-cession timeline, croisement Module Reprise, âge dirigeant. `Entreprises.tsx` : lignes cliquables, colonnes réordonnées, `date_naissance_dirigeant` + `calcAge()`. `CessionsRepository::getSignauxParSiren()` + classifieurs `classifierModifBodacc` / `classifierChangementRcs`. Migration `date_naissance_dirigeant VARCHAR(10)` sur `bodacc_scan`. `InpiEnrichmentService::parseCompanyData()` retourne `date_naissance_dirigeant`.
+> Dernière mise à jour : 2026-04-19 (session 2) — Module Vendeur (`pages/ModuleVendeur/`) documenté : 4 pages, props Inertia, partial reloads. Classifieurs `CessionsRepository` passés `public static`. Historique nettoyé (références `AcquereurRow`/`doVisit 2-step` supprimées — panneaux migrés).
 
-> 2026-04-19 (antérieur) — `AnalyseSectorielle.tsx` : `Inertia::lazy()` → `Inertia::defer()` (chargement auto par client v2) ; `useEffect` fallback de secours ; `navigateToCompany()` helper ; champ `in_db` sur `AcquereurRow`/`SignalActif` ; nom BODACC B via `$.fields.commercant`. `CompanyController::show()` auto-sync via SIRENE pour SIRENs hors base.
+> 2026-04-19 — `AnalyseSectorielle.tsx` : section "Âge des dirigeants" ajoutée (prop `age_dirigeants` synchrone — KPI global, répartition par tranche, bar chart horizontal par famille). `acquereurs`/`signaux` supprimés (panels migrés vers Module Vendeur). Cache key `v5`. Nouvelle page `CessionDetail.tsx` (fiche individuelle SIREN) : enrichissement inline SIRENE/INPI, signaux pré-cession timeline, croisement Module Reprise, âge dirigeant. `Entreprises.tsx` : lignes cliquables, colonnes réordonnées, `date_naissance_dirigeant` + `calcAge()`. `CessionsRepository::getSignauxParSiren()` + classifieurs `classifierModifBodacc` / `classifierChangementRcs`. Migration `date_naissance_dirigeant VARCHAR(10)` sur `bodacc_scan`. `InpiEnrichmentService::parseCompanyData()` retourne `date_naissance_dirigeant`.
 
-> 2026-04-18 — `AnalyseSectorielle.tsx` : `doVisit` 2-step (panels rapides → panels différés dans `onFinish`) ; filtre `cession_type` ajouté aux props et à l'UI. `Entreprises.tsx` : filtre `cession_type` + badges `EnrichmentBadge` (SIR/RNE/PDF) dans la table, `cession_type`+score/level dans le CSV.
+> 2026-04-19 (antérieur) — `AnalyseSectorielle.tsx` : `navigateToCompany()` helper. `CompanyController::show()` auto-sync via SIRENE pour SIRENs hors base.
+
+> 2026-04-18 — `AnalyseSectorielle.tsx` : filtre `cession_type` ajouté aux props et à l'UI. `Entreprises.tsx` : filtre `cession_type` + badges `EnrichmentBadge` (SIR/RNE/PDF) dans la table, `cession_type`+score/level dans le CSV.

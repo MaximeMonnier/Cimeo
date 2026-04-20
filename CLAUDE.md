@@ -190,14 +190,20 @@ resources/js/pages/
 ├── Guide.tsx                          # Documentation intégrée (2 onglets)
 ├── Presentation.tsx                   # Landing page marketing
 ├── Documentation.tsx                  # Documentation technique
-└── ModuleCessions/                    # Module Cession (6 pages)
+└── ModuleCessions/                    # Module Cessions (7 pages)
     ├── Dashboard.tsx                  # Vue d'ensemble — KPIs cross-module + Synthèse Marché fusionnés (auto-refresh)
-    ├── Entreprises.tsx                # Table entreprises cessions
+    ├── Entreprises.tsx                # Table entreprises cessions (lignes cliquables → CessionDetail)
     ├── Comparaison.tsx                # Comparaison annuelle
-    ├── AnalyseSectorielle.tsx         # Analyse par secteur NAF (acheteurs, signaux pré-cession, âge)
+    ├── AnalyseSectorielle.tsx         # Analyse sectorielle (secteurs, carte, mensuel, NAF, âge entreprise, âge dirigeants)
+    ├── CessionDetail.tsx              # Fiche individuelle cession (signaux pré-cession, âge dirigeant, enrichissement)
     ├── Synthese.tsx                   # Synthèse Marché — props Inertia : stats, carte, year (sélecteur d'année + router.visit)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
+└── ModuleVendeur/                     # Module Vendeur (4 pages)
+    ├── Dashboard.tsx                  # KPIs signaux + top vendeurs potentiels
+    ├── Vendeurs.tsx                   # Liste paginée filtrée (famille, département, âge, nb signaux, score)
+    ├── Acquereurs.tsx                 # Acheteurs actifs BODACC (sélecteur année + famille)
+    └── Guide.tsx                      # Documentation module Vendeur
 
 routes/
 ├── web.php                            # Routes principales
@@ -205,7 +211,8 @@ routes/
 ├── bodacc.php                         # Route /bodacc/{siren}
 ├── insee.php                          # Route /insee/{siren}
 ├── inpi.php                           # Route /inpi/{siren}
-└── module_cessions.php               # Routes Module Cessions
+├── module_cessions.php                # Routes Module Cessions
+└── module_vendeur.php                 # Routes Module Vendeur (dashboard, vendeurs, acquereurs, guide)
 ```
 
 ### Relations du modèle `Company`
@@ -247,6 +254,7 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
+| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 4 pages Module Vendeur — Dashboard (KPIs), Vendeurs (liste filtrée), Acquereurs, Guide |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
 | [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |

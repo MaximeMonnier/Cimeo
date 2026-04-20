@@ -126,13 +126,34 @@ class VendeurRepository
     /**
      * Liste filtrée et paginée des vendeurs potentiels.
      *
-     * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min, has_score, search, page
+     * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
+     *                             has_score, search, page, sort_by, sort_dir, per_page
      */
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
-        $page = max(1, (int) ($filters['page'] ?? 1));
+        $page    = max(1, (int) ($filters['page'] ?? 1));
+        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
+            ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
+        $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
         $query = DB::table('bodacc_scan AS m')
+            ->leftJoin('companies AS c', function ($join) {
+                $join->on('c.siren', '=', 'm.siren')
+                     ->whereNull('c.deleted_at');
+            })
+            ->leftJoinSub(
+                DB::table('company_valuations')
+                    ->select([
+                        'company_id',
+                        DB::raw('MAX(valuation_median) AS valuation_median'),
+                    ])
+                    ->groupBy('company_id'),
+                'cv',
+                function ($join) {
+                    $join->on('cv.company_id', '=', 'c.id');
+                }
+            )
+            ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
             ->select([
                 'm.siren',
                 DB::raw("MAX(COALESCE(
@@ -145,7 +166,7 @@ class VendeurRepository
                 DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
                 DB::raw('MAX(m.fonction_dirigeant) AS fonction_dirigeant'),
                 DB::raw('LEFT(MAX(m.code_postal), 2) AS code_postal'),
-                DB::raw('COUNT(*) AS nb_signaux'),
+                DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
                 DB::raw('MAX(m.date_publication) AS dernier_signal'),
                 DB::raw("GROUP_CONCAT(DISTINCT
                     CASE
@@ -164,6 +185,13 @@ class VendeurRepository
                     END
                 ORDER BY m.date_publication DESC SEPARATOR ','
                 ) AS types_signaux"),
+                // Données depuis la table companies + relations
+                DB::raw('MAX(c.id) AS company_id'),
+                DB::raw('MAX(c.health_status) AS health_status'),
+                DB::raw('MAX(c.effectifs) AS effectifs'),
+                DB::raw('MAX(cv.valuation_median) AS valuation_median'),
+                DB::raw('MAX(os.score) AS opportunity_score'),
+                DB::raw('MAX(os.level) AS opportunity_level'),
             ])
             ->where('m.type_annonce', 'modification')
             ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
@@ -195,22 +223,16 @@ class VendeurRepository
             });
         }
 
-        // Filtre has_score : uniquement les SIRENs présents dans opportunity_scores
+        // Filtre has_score : uniquement les SIRENs avec un score M&A (optimisé via JOIN)
         if (!empty($filters['has_score'])) {
-            $query->whereExists(function ($sub) {
-                $sub->select(DB::raw(1))
-                    ->from('companies')
-                    ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                    ->whereNull('companies.deleted_at')
-                    ->whereColumn('companies.siren', 'm.siren');
-            });
+            $query->whereNotNull('os.score');
         }
 
         $query->groupBy('m.siren');
 
         // HAVING : nb_signaux_min
         if (!empty($filters['nb_signaux_min'])) {
-            $query->havingRaw('nb_signaux >= ?', [(int) $filters['nb_signaux_min']]);
+            $query->havingRaw('COUNT(DISTINCT m.id) >= ?', [(int) $filters['nb_signaux_min']]);
         }
 
         // HAVING : filtres âge dirigeant (format INPI "YYYY-MM")
@@ -229,37 +251,67 @@ class VendeurRepository
             );
         }
 
-        $paginator = (clone $query)
-            ->orderByDesc('nb_signaux')
-            ->orderByDesc('dernier_signal')
-            ->paginate($perPage, ['*'], 'page', $page)
-            ->withPath('/module-vendeur/vendeurs');
+        // ORDER BY dynamique
+        match ($sortBy) {
+            'raison_sociale' => $query
+                ->orderByRaw("MAX(m.raison_sociale) IS NULL ASC, MAX(m.raison_sociale) {$sortDir}")
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
+            'dernier_signal' => $query
+                ->orderBy(DB::raw('MAX(m.date_publication)'), $sortDir)
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
+            'age_dirigeant'  => $query->orderByRaw(
+                $sortDir === 'desc'
+                    // DESC âge = plus âgé en premier = naissance plus ancienne = date ASC
+                    ? 'MAX(m.date_naissance_dirigeant) IS NULL ASC, MAX(m.date_naissance_dirigeant) ASC'
+                    : 'MAX(m.date_naissance_dirigeant) IS NULL ASC, MAX(m.date_naissance_dirigeant) DESC'
+            ),
+            'score' => $query
+                ->orderByRaw("MAX(os.score) IS NULL ASC, MAX(os.score) {$sortDir}")
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
+            default => $query
+                ->orderBy(DB::raw('COUNT(DISTINCT m.id)'), $sortDir)
+                ->orderByDesc(DB::raw('MAX(m.date_publication)')),
+        };
 
-        $rows = $this->attachOpportunityData($paginator->getCollection());
-        $paginator->setCollection($rows);
+        $total = (clone $query)->count(DB::raw('DISTINCT m.siren'));
 
-        return $paginator;
+        $rows = (clone $query)
+            ->offset(($page - 1) * $perPage)
+            ->limit($perPage)
+            ->get();
+
+        return new LengthAwarePaginator($rows, $total, $perPage, $page, [
+            'path' => '/module-vendeur/vendeurs',
+        ]);
     }
 
     // =========================================================================
-    // Acheteurs actifs (migré depuis CessionsRepository)
+    // Acheteurs actifs — données paginées
     // =========================================================================
 
     /**
-     * Top acquéreurs actifs identifiés dans les annonces BODACC cession_fonds.
+     * Acquéreurs actifs identifiés dans les annonces BODACC cession_fonds, avec pagination.
      *
-     * @param array $filters keys: year, famille, top
+     * @param array $filters keys: year, famille, cession_type, type_personne, departement,
+     *                             min_count, sort_by, sort_dir, per_page, page
      */
     public function getAcquereurs(array $filters): array
     {
-        $year        = in_array((int) ($filters['year'] ?? 2025), [2024, 2025]) ? (int) ($filters['year'] ?? 2025) : 2025;
-        $famille     = $filters['famille'] ?? '';
-        $top         = min(50, max(5, (int) ($filters['top'] ?? 20)));
-        $cessionType = $filters['cession_type'] ?? null;
+        $year         = in_array((int) ($filters['year'] ?? 2025), [2024, 2025]) ? (int) ($filters['year'] ?? 2025) : 2025;
+        $famille      = $filters['famille'] ?? '';
+        $cessionType  = $filters['cession_type'] ?? null;
+        $typePersonne = $filters['type_personne'] ?? '';
+        $departement  = $filters['departement'] ?? '';
+        $minCount     = max(1, (int) ($filters['min_count'] ?? 1));
+        $sortBy       = in_array($filters['sort_by'] ?? '', ['nom', 'count', 'derniere_acquisition']) ? ($filters['sort_by'] ?? 'count') : 'count';
+        $sortDir      = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        $perPage      = in_array((int) ($filters['per_page'] ?? 25), [25, 50, 100]) ? (int) ($filters['per_page'] ?? 25) : 25;
+        $page         = max(1, (int) ($filters['page'] ?? 1));
 
-        $cacheKey = "vendeur.acquereurs_v1_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        // Cache l'agrégation complète sans limite (clé sans pagination/filtres runtime)
+        $cacheKey = "vendeur.acquereurs_all_v2_{$year}_" . md5((string) $famille . ($cessionType ?? ''));
 
-        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
+        $allAggregated = Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
             $query = DB::table('bodacc_scan')
                 ->where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
@@ -268,7 +320,8 @@ class VendeurRepository
                 ->selectRaw("
                     JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) AS lp_str,
                     code_naf,
-                    LEFT(code_postal, 2) AS dept
+                    LEFT(code_postal, 2) AS dept,
+                    date_publication AS date_pub
                 ");
 
             if ($famille) {
@@ -305,37 +358,96 @@ class VendeurRepository
                     }
 
                     if (!isset($acquereurs[$key])) {
-                        $acquereurs[$key] = ['nom' => $denom, 'siren' => $siren, 'type_personne' => $typePersonne, 'count' => 0, 'depts' => []];
+                        $acquereurs[$key] = [
+                            'nom'                 => $denom,
+                            'siren'               => $siren,
+                            'type_personne'       => $typePersonne,
+                            'count'               => 0,
+                            'depts'               => [],
+                            'premiere_acquisition'=> $row->date_pub,
+                            'derniere_acquisition'=> $row->date_pub,
+                        ];
                     }
                     $acquereurs[$key]['count']++;
                     if ($row->dept) {
                         $acquereurs[$key]['depts'][$row->dept] = ($acquereurs[$key]['depts'][$row->dept] ?? 0) + 1;
                     }
+                    // Suivi des dates min/max
+                    if ($row->date_pub) {
+                        if ($acquereurs[$key]['premiere_acquisition'] === null || $row->date_pub < $acquereurs[$key]['premiere_acquisition']) {
+                            $acquereurs[$key]['premiere_acquisition'] = $row->date_pub;
+                        }
+                        if ($acquereurs[$key]['derniere_acquisition'] === null || $row->date_pub > $acquereurs[$key]['derniere_acquisition']) {
+                            $acquereurs[$key]['derniere_acquisition'] = $row->date_pub;
+                        }
+                    }
                 }
             });
 
+            // Tri par count DESC par défaut dans le cache
             usort($acquereurs, fn ($a, $b) => $b['count'] - $a['count']);
 
-            $result = array_values(array_map(function ($a) {
+            return array_values(array_map(function ($a) {
                 arsort($a['depts']);
                 $a['top_departement'] = array_key_first($a['depts']) ?? null;
                 $a['nb_departements'] = count($a['depts']);
                 unset($a['depts']);
                 return $a;
-            }, array_slice($acquereurs, 0, $top)));
-
-            $sirensAcq = array_filter(array_column($result, 'siren'));
-            $inDbAcq   = $sirensAcq
-                ? DB::table('companies')->whereIn('siren', array_values($sirensAcq))->whereNull('deleted_at')->pluck('siren')->flip()->all()
-                : [];
-
-            foreach ($result as &$row) {
-                $row['in_db'] = $row['siren'] !== '' && isset($inDbAcq[$row['siren']]);
-            }
-            unset($row);
-
-            return $result;
+            }, $acquereurs));
         });
+
+        // Filtres runtime (non mis en cache pour permettre des combinaisons)
+        $filtered = array_values(array_filter($allAggregated, function ($a) use ($typePersonne, $departement, $minCount) {
+            if ($typePersonne && $a['type_personne'] !== $typePersonne) {
+                return false;
+            }
+            if ($departement && $a['top_departement'] !== $departement) {
+                return false;
+            }
+            if ($a['count'] < $minCount) {
+                return false;
+            }
+            return true;
+        }));
+
+        // Tri dynamique (par défaut déjà trié par count DESC dans le cache)
+        if ($sortBy === 'nom') {
+            usort($filtered, fn ($a, $b) => $sortDir === 'asc'
+                ? strcmp($a['nom'], $b['nom'])
+                : strcmp($b['nom'], $a['nom'])
+            );
+        } elseif ($sortBy === 'derniere_acquisition') {
+            usort($filtered, fn ($a, $b) => $sortDir === 'asc'
+                ? strcmp($a['derniere_acquisition'] ?? '', $b['derniere_acquisition'] ?? '')
+                : strcmp($b['derniere_acquisition'] ?? '', $a['derniere_acquisition'] ?? '')
+            );
+        } elseif ($sortBy === 'count' && $sortDir === 'asc') {
+            // Le cache est déjà DESC — inverser seulement si ASC demandé
+            $filtered = array_reverse($filtered);
+        }
+
+        $total    = count($filtered);
+        $offset   = ($page - 1) * $perPage;
+        $pageData = array_values(array_slice($filtered, $offset, $perPage));
+
+        // Lookup in_db uniquement pour la page courante
+        $sirensPage = array_filter(array_column($pageData, 'siren'));
+        $inDbPage   = $sirensPage
+            ? DB::table('companies')->whereIn('siren', array_values($sirensPage))->whereNull('deleted_at')->pluck('siren')->flip()->all()
+            : [];
+
+        foreach ($pageData as &$row) {
+            $row['in_db'] = $row['siren'] !== '' && isset($inDbPage[$row['siren']]);
+        }
+        unset($row);
+
+        return [
+            'data'         => $pageData,
+            'total'        => $total,
+            'per_page'     => $perPage,
+            'current_page' => $page,
+            'last_page'    => max(1, (int) ceil($total / $perPage)),
+        ];
     }
 
     // =========================================================================
