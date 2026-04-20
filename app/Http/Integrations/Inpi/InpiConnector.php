@@ -43,8 +43,8 @@ class InpiConnector extends Connector
     protected function defaultConfig(): array
     {
         return [
-            'timeout'         => 30,
-            'connect_timeout' => 10,
+            'timeout'         => 15,
+            'connect_timeout' => 5,
             // INPI bloque les connexions IPv6 — forcer IPv4
             'force_ip_resolve' => 'v4',
         ];

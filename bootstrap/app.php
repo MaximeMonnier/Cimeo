@@ -94,7 +94,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:enrich-inpi --limit=5000')
             ->dailyAt('05:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(7200)
+            ->withoutOverlapping(3600)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-inpi FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-inpi COMPLETED at ' . now()));

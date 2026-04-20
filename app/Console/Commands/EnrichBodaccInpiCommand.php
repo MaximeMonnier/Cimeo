@@ -33,8 +33,9 @@ class EnrichBodaccInpiCommand extends Command
 
     protected $description = 'Enrichit les enregistrements BODACC avec les données INPI (capital, dirigeant, bilans PDF)';
 
-    private const RATE_LIMIT_MS    = 300;  // 300ms entre chaque requête
-    private const CHECKPOINT_EVERY = 500;  // Log de progression tous les N SIREN
+    private const RATE_LIMIT_MS      = 300;  // 300ms entre chaque requête
+    private const CHECKPOINT_EVERY  = 500;  // Log de progression tous les N SIREN
+    private const CIRCUIT_BREAKER   = 15;   // Arrêt si N erreurs réseau consécutives (INPI down)
 
     public function handle(InpiEnrichmentService $service): int
     {
@@ -104,6 +105,8 @@ class EnrichBodaccInpiCommand extends Command
             'not_found' => 0,
         ];
 
+        $consecutiveErrors = 0;
+
         foreach ($sirens as $siren) {
             $result = $service->enrichSiren($siren, $force, $dryRun);
 
@@ -111,13 +114,20 @@ class EnrichBodaccInpiCommand extends Command
 
             if ($result['skipped']) {
                 $stats['skipped']++;
+                $consecutiveErrors = 0;
             } elseif ($result['not_found']) {
                 $stats['not_found']++;
+                $consecutiveErrors = 0;
             } else {
                 if ($result['capital'])    $stats['capital']++;
                 if ($result['dirigeant'])  $stats['dirigeant']++;
                 if ($result['bilans_pdf']) $stats['bilans']++;
-                if ($result['error'])      $stats['errors']++;
+                if ($result['error']) {
+                    $stats['errors']++;
+                    $consecutiveErrors++;
+                } else {
+                    $consecutiveErrors = 0;
+                }
             }
 
             $bar->setMessage(
@@ -125,6 +135,15 @@ class EnrichBodaccInpiCommand extends Command
                 . " | {$stats['errors']} err | {$stats['skipped']} skip"
             );
             $bar->advance();
+
+            // Circuit-breaker : INPI semble hors ligne, inutile de continuer
+            if ($consecutiveErrors >= self::CIRCUIT_BREAKER) {
+                $bar->finish();
+                $this->newLine(2);
+                $this->warn("⚡ Circuit-breaker déclenché après {$consecutiveErrors} erreurs consécutives — API INPI probablement hors ligne.");
+                Log::warning('INPI enrich interrompu — circuit-breaker', array_merge($stats, ['year' => $yearLabel]));
+                return self::FAILURE;
+            }
 
             // Checkpoint toutes les N requêtes
             if ($stats['processed'] % self::CHECKPOINT_EVERY === 0) {

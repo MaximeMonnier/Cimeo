@@ -82,11 +82,11 @@ class InpiEnrichmentService
                 }
 
                 if (!$response->successful()) {
-                    Log::warning("INPI: réponse inattendue pour {$siren}", [
-                        'status' => $response->status(),
-                        'body'   => substr($response->body(), 0, 500),
-                    ]);
-                    return null;
+                    // 5xx = erreur serveur temporaire — lever une exception pour NE PAS
+                    // marquer le SIREN comme enrichi (il sera retenté au prochain cron)
+                    throw new \RuntimeException(
+                        "INPI: HTTP {$response->status()} pour {$siren} — " . substr($response->body(), 0, 300)
+                    );
                 }
 
                 $data = $response->json();
