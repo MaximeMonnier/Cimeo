@@ -334,6 +334,8 @@ getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashb
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
                                                // Vendeurs potentiels paginés — LEFT JOIN companies + company_valuations + opportunity_scores (tri SQL-level sur score possible)
 getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}
+getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + signaux classifiés
+getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
 getDistinctDepartements(): array               // Départements dispos
 ```
@@ -490,6 +492,8 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-04-19 — `VendeurRepository` ajouté (4ème repository — Module Vendeur). `ModuleVendeur/VendeurController` ajouté dans la structure `app/Http/Controllers/`. Classifieurs `CessionsRepository::classifierModifBodacc` / `classifierChangementRcs` passés `public static`.
+> Dernière mise à jour : 2026-04-20 (v2) — `VendeurRepository` : +`getVendeurDetail()` + `getAcquereurDetail()`. ⚠️ `listepersonnes` dans `bodacc_raw` est un JSON-string double-encodé — JSON_EXTRACT MySQL ne traverse pas ce boundary ; utiliser LIKE pré-filtre + vérification PHP. `VendeurEnrichmentController` : 4 endpoints ajoutés (Annuaire+INPI pour vendeurs et acquereurs) — auto-create company via `CompanySynchronizer::sync()` avant l'enrichissement Annuaire.
+>
+> 2026-04-19 — `VendeurRepository` ajouté (4ème repository — Module Vendeur). `ModuleVendeur/VendeurController` ajouté dans la structure `app/Http/Controllers/`. Classifieurs `CessionsRepository::classifierModifBodacc` / `classifierChangementRcs` passés `public static`.
 
 > 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.

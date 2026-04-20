@@ -2,7 +2,10 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { nafLabel } from '@/utils/nafUtils';
-import { ArrowLeft, Building2, Calendar, Globe, ShoppingCart, User, TrendingUp, MapPin } from 'lucide-react';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
+import { router } from '@inertiajs/react';
+import { useState } from 'react';
+import { ArrowLeft, Building2, CheckCircle2, Fingerprint, Globe2, Loader2, MapPin, ShoppingCart, TrendingUp, User } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -20,6 +23,11 @@ interface AcquereurIdentity {
     siren: string;
     type_personne: string;
     in_db: boolean;
+    inpi_enriched_at: string | null;
+    annuaire_enriched: boolean;
+    raison_sociale_db: string | null;
+    effectifs: number | null;
+    naf_code: string | null;
 }
 
 interface AcquereurStats {
@@ -65,11 +73,77 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
     );
 }
 
+// ─── Enrichment button ────────────────────────────────────────────────────────
+
+type EnrichType = 'annuaire' | 'inpi';
+
+function EnrichButton({
+    type,
+    siren,
+    done,
+    label,
+    icon,
+    onDone,
+    onError,
+}: {
+    type: EnrichType;
+    siren: string;
+    done: boolean;
+    label: string;
+    icon: React.ReactNode;
+    onDone: (msg: string) => void;
+    onError: (msg: string) => void;
+}) {
+    const csrf = useCsrfToken;
+    const [loading, setLoading] = useState(false);
+
+    const run = async () => {
+        setLoading(true);
+        try {
+            const res = await fetch(`/api/module-vendeur/acquereurs/${siren}/enrich/${type}`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf(), 'Content-Type': 'application/json' },
+            });
+            const data = await res.json();
+            if (res.ok) {
+                onDone(data.message ?? 'Enrichissement réussi.');
+                router.reload({ only: ['acquereur'] });
+            } else {
+                onError(data.message ?? 'Erreur lors de l\'enrichissement.');
+            }
+        } catch {
+            onError('Erreur réseau.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <button
+            onClick={run}
+            disabled={loading}
+            title={label}
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+            {loading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+            ) : done ? (
+                <CheckCircle2 className="h-3 w-3 text-green-500" />
+            ) : (
+                icon
+            )}
+            {label}
+        </button>
+    );
+}
+
 // ─── Composant principal ──────────────────────────────────────────────────────
 
 export default function AcquereurDetail({ acquereur }: PageProps) {
     const { identity, stats, acquisitions } = acquereur;
     const isPm = identity.type_personne === 'pm';
+
+    const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
     // Secteurs les plus fréquents
     const secteurCounts: Record<string, number> = {};
@@ -137,24 +211,91 @@ export default function AcquereurDetail({ acquereur }: PageProps) {
                         </div>
                     </div>
 
-                    {/* Bandeau Module Reprise */}
-                    {identity.in_db && (
-                        <div className="flex items-center justify-between rounded-md border border-amber-200 bg-amber-50/50 px-4 py-2.5 dark:bg-amber-950/20 dark:border-amber-900">
-                            <span className="text-sm text-amber-800 dark:text-amber-200">
-                                Cette société est également suivie dans le Module Reprise.
-                            </span>
-                            <a
-                                href={`/entreprise/${identity.siren}`}
-                                className="text-sm font-medium text-amber-700 hover:text-amber-900 underline underline-offset-2 dark:text-amber-400"
-                            >
-                                Voir la fiche →
-                            </a>
+                    {/* Boutons d'enrichissement */}
+                    {identity.siren && (
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
+                            <EnrichButton
+                                type="annuaire"
+                                siren={identity.siren}
+                                done={identity.annuaire_enriched}
+                                label="Annuaire"
+                                icon={<Globe2 className="h-3 w-3" />}
+                                onDone={(msg) => setFeedback({ ok: true, msg })}
+                                onError={(msg) => setFeedback({ ok: false, msg })}
+                            />
+                            <EnrichButton
+                                type="inpi"
+                                siren={identity.siren}
+                                done={identity.inpi_enriched_at !== null}
+                                label="INPI"
+                                icon={<Fingerprint className="h-3 w-3" />}
+                                onDone={(msg) => setFeedback({ ok: true, msg })}
+                                onError={(msg) => setFeedback({ ok: false, msg })}
+                            />
+                            {identity.in_db && (
+                                <a
+                                    href={`/entreprise/${identity.siren}`}
+                                    className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200"
+                                >
+                                    Voir fiche reprise →
+                                </a>
+                            )}
                         </div>
                     )}
+
+                    {/* Feedback */}
+                    {feedback && (
+                        <div className={`rounded-md px-3 py-2 text-sm ${
+                            feedback.ok
+                                ? 'bg-green-50 text-green-700 border border-green-200'
+                                : 'bg-red-50 text-red-700 border border-red-200'
+                        }`}>
+                            {feedback.msg}
+                        </div>
+                    )}
+
                 </div>
 
                 {/* Grille info + activité */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                    {/* Informations entreprise — données enrichissement */}
+                    {identity.in_db && (
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-base flex items-center gap-2">
+                                    <Building2 className="h-4 w-4 text-muted-foreground" />
+                                    Informations entreprise
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <InfoRow
+                                    label="Raison sociale (DB)"
+                                    value={identity.raison_sociale_db ?? <span className="text-muted-foreground">—</span>}
+                                />
+                                <InfoRow
+                                    label="Effectifs"
+                                    value={identity.effectifs != null
+                                        ? `${identity.effectifs} salariés`
+                                        : <span className="text-xs text-muted-foreground/70">Enrichissement Annuaire requis</span>
+                                    }
+                                />
+                                <InfoRow
+                                    label="Code NAF"
+                                    value={identity.naf_code
+                                        ? <span className="font-mono text-xs">{identity.naf_code} — {nafLabel(identity.naf_code)}</span>
+                                        : <span className="text-xs text-muted-foreground/70">—</span>
+                                    }
+                                />
+                                {!identity.inpi_enriched_at && (
+                                    <p className="text-xs text-muted-foreground/70 mt-2">
+                                        Capital social et dirigeants disponibles après enrichissement INPI.
+                                    </p>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
 
                     {/* Activité d'acquisition */}
                     <Card>
