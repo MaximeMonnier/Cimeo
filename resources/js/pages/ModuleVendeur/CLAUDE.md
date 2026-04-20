@@ -9,9 +9,9 @@
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + top 10 vendeurs par nb de signaux |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
-| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, score M&A, timeline signaux BODACC + enrichissement INPI à la demande |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, score M&A, timeline signaux BODACC + boutons **Annuaire + INPI** (créent automatiquement la company si absente) |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
-| `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique de toutes ses acquisitions |
+| `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
 ---
@@ -97,6 +97,41 @@ interface AcquereurRow {
 }
 ```
 
+```typescript
+interface VendeurDetailData {
+    siren: string;
+    raison_sociale: string | null;
+    code_naf: string | null;
+    health_status: string | null;
+    effectifs: number | null;
+    code_postal: string | null;
+    nom_dirigeant: string | null;
+    fonction_dirigeant: string | null;
+    date_naissance_dirigeant: string | null;
+    capital_social: number | null;
+    forme_juridique: string | null;
+    inpi_enriched_at: string | null;
+    annuaire_enriched: boolean;   // true si companies.city renseignée (Annuaire enrichi)
+    company_id: number | null;
+    opportunity_score: number | null;
+    opportunity_level: string | null;
+    valuation_median: number | null;
+    signaux: SignalItem[];
+}
+
+interface AcquereurIdentity {
+    nom: string;
+    siren: string;
+    type_personne: string;
+    in_db: boolean;
+    inpi_enriched_at: string | null;   // depuis companies.inpi_enriched_at
+    annuaire_enriched: boolean;         // true si companies.city renseignée
+    raison_sociale_db: string | null;   // depuis companies.name
+    effectifs: number | null;           // depuis companies.effectifs
+    naf_code: string | null;            // depuis companies.naf_code
+}
+```
+
 **`calcAge(dateStr)`** — même helper que `Entreprises.tsx` et `CessionDetail.tsx` : calcule l'âge depuis format INPI `"YYYY-MM"`, retourne `null` si < 18 ou > 110.
 
 **`types_signaux`** — chaîne CSV `"direction,capital,autre"` retournée par `GROUP_CONCAT` dans `VendeurRepository::getVendeursPotentiels()`. Parser côté React : `types.split(',').filter(Boolean)`.
@@ -140,17 +175,35 @@ Les SIRENs sans score dans `companies` peuvent être visités via `/entreprise/{
 
 ---
 
+## Enrichissement à la demande (VendeurDetail + AcquereurDetail)
+
+Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé — défini dans le fichier `.tsx`). Il appelle le bon endpoint via `fetch()` puis `router.reload({ only: ['vendeur'] })` ou `router.reload({ only: ['acquereur'] })`.
+
+**Pattern auto-create** : les endpoints Annuaire et INPI créent automatiquement la company dans la table `companies` via `CompanySynchronizer::sync()` si elle est absente — le bouton s'affiche donc **toujours**, même si `company_id === null`. C'est une exception documentée au pattern "fetch interdit" : l'enrichissement est une action ponctuelle, pas un chargement de données de page.
+
+| Endpoint | Throttle | Crée company si absente |
+|----------|----------|------------------------|
+| `POST /api/module-vendeur/vendeurs/{siren}/enrich/annuaire` | 20/min | ✅ oui |
+| `POST /api/module-vendeur/vendeurs/{siren}/enrich/inpi` | 10/min | ❌ non (enrichit bodacc_scan + companies si existante) |
+| `POST /api/module-vendeur/acquereurs/{siren}/enrich/annuaire` | 20/min | ✅ oui |
+| `POST /api/module-vendeur/acquereurs/{siren}/enrich/inpi` | 10/min | ✅ oui |
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
-- Utiliser `fetch()` — toutes les données viennent via props Inertia
-- Créer une 5ème page sans l'ajouter dans `app-sidebar-layout.tsx` (tableau `vendeurItems`)
+- Utiliser `fetch()` pour charger des données de page — toutes les données viennent via props Inertia
+- Créer une 7ème page sans l'ajouter dans `app-sidebar-layout.tsx` (tableau `vendeurItems`)
 - Hardcoder les types de signaux — utiliser `SIGNAL_BADGE` ou la constante équivalente
 - Appeler `router.visit()` sans `preserveState: true` — sinon le composant est remounté
 - Oublier `e.stopPropagation()` sur les liens enfants dans les lignes cliquables
 - Hardcoder la logique "vendeur potentiel" dans la page — elle est dans `VendeurRepository`
+- Conditionner l'affichage des boutons Annuaire/INPI à `canEnrich` — les endpoints créent la company automatiquement
 
 ---
 
-> Dernière mise à jour : 2026-04-20 — `VendeurDetail.tsx` (nouveau) : fiche détail vendeur potentiel — dirigeant+âge, capital+forme juridique, score M&A+valorisation, timeline signaux BODACC classifiés, enrichissement INPI à la demande (POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` → `router.reload({ only: ['vendeur'] })`). `AcquereurDetail.tsx` (nouveau) : fiche détail acheteur — identité, KPIs stats (total, dates, nb départements), top secteur, table historique acquisitions (avec liens `/entreprise/{siren}` sur les cédants). `Vendeurs.tsx` + `Acquereurs.tsx` + `Dashboard.tsx` : clicks redirectent vers les nouvelles pages détail (route nommée `module-vendeur.vendeur-detail` / `module-vendeur.acquereur-detail`).
+> Dernière mise à jour : 2026-04-20 (v2) — Enrichissement à la demande ajouté sur les deux fiches détail : `VendeurDetail.tsx` : boutons Annuaire + INPI (toujours affichés — endpoints créent la company automatiquement) ; `AcquereurDetail.tsx` : idem + "Voir fiche reprise" + carte "Informations entreprise" (raison_sociale_db, effectifs, naf_code depuis companies). 3 nouveaux endpoints backend : `enrichVendeurAnnuaire`, `enrichAcquereurAnnuaire`, `enrichAcquereurInpi`.
+>
+> 2026-04-20 — `VendeurDetail.tsx` (nouveau) : fiche détail vendeur potentiel — dirigeant+âge, capital+forme juridique, score M&A+valorisation, timeline signaux BODACC classifiés, enrichissement INPI à la demande (POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` → `router.reload({ only: ['vendeur'] })`). `AcquereurDetail.tsx` (nouveau) : fiche détail acheteur — identité, KPIs stats (total, dates, nb départements), top secteur, table historique acquisitions (avec liens `/entreprise/{siren}` sur les cédants). `Vendeurs.tsx` + `Acquereurs.tsx` + `Dashboard.tsx` : clicks redirectent vers les nouvelles pages détail (route nommée `module-vendeur.vendeur-detail` / `module-vendeur.acquereur-detail`).
 >
 > 2026-04-19 (v2) — Vendeurs : colonnes triables (raison_sociale, nb_signaux, dernier_signal, age_dirigeant, score), sélecteur per_page (25/50/100), 3 nouvelles colonnes (health_status badge, effectifs, valuation_median) via LEFT JOIN companies/company_valuations/opportunity_scores dans VendeurRepository. Acquereurs : pagination complète, 5 nouveaux filtres (type_personne, departement, min_count, sort_by, per_page), 2 nouvelles colonnes (premiere_acquisition, derniere_acquisition), tri sur nom/count/derniere_acquisition.

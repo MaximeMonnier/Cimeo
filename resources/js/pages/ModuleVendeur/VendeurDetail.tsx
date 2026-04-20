@@ -14,6 +14,7 @@ import {
     Building2,
     CheckCircle2,
     Fingerprint,
+    Globe2,
     Loader2,
     Star,
     TrendingUp,
@@ -77,6 +78,7 @@ interface VendeurDetailData {
     capital_social: number | null;
     forme_juridique: string | null;
     inpi_enriched_at: string | null;
+    annuaire_enriched: boolean;
     company_id: number | null;
     opportunity_score: number | null;
     opportunity_level: string | null;
@@ -244,36 +246,77 @@ function SignauxSection({ signaux }: { signaux: SignalItem[] }) {
 
 // ─── Composant principal ──────────────────────────────────────────────────────
 
-export default function VendeurDetail({ vendeur }: PageProps) {
+// ─── Enrichment button ────────────────────────────────────────────────────────
+
+type EnrichType = 'annuaire' | 'inpi';
+
+function EnrichBtn({
+    type,
+    siren,
+    done,
+    label,
+    icon,
+    onDone,
+    onError,
+}: {
+    type: EnrichType;
+    siren: string;
+    done: boolean;
+    label: string;
+    icon: React.ReactNode;
+    onDone: (msg: string) => void;
+    onError: (msg: string) => void;
+}) {
     const csrf = useCsrfToken;
-    const [enriching, setEnriching] = useState(false);
-    const [feedback, setFeedback]   = useState<{ ok: boolean; msg: string } | null>(null);
+    const [loading, setLoading] = useState(false);
 
-    const hasOpportunity = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
-    const hasInpiData    = vendeur.inpi_enriched_at !== null;
-    const canEnrich      = vendeur.company_id !== null;
-
-    const enrich = async () => {
-        setEnriching(true);
-        setFeedback(null);
+    const run = async () => {
+        setLoading(true);
         try {
-            const res = await fetch(`/api/module-vendeur/vendeurs/${vendeur.siren}/enrich/inpi`, {
+            const res = await fetch(`/api/module-vendeur/vendeurs/${siren}/enrich/${type}`, {
                 method: 'POST',
                 headers: { 'X-CSRF-TOKEN': csrf(), 'Content-Type': 'application/json' },
             });
             const data = await res.json();
             if (res.ok) {
-                setFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' });
+                onDone(data.message ?? 'Enrichissement réussi.');
                 router.reload({ only: ['vendeur'] });
             } else {
-                setFeedback({ ok: false, msg: data.message ?? 'Erreur lors de l\'enrichissement.' });
+                onError(data.message ?? 'Erreur lors de l\'enrichissement.');
             }
         } catch {
-            setFeedback({ ok: false, msg: 'Erreur réseau.' });
+            onError('Erreur réseau.');
         } finally {
-            setEnriching(false);
+            setLoading(false);
         }
     };
+
+    return (
+        <button
+            onClick={run}
+            disabled={loading}
+            title={label}
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+            {loading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+            ) : done ? (
+                <CheckCircle2 className="h-3 w-3 text-green-500" />
+            ) : (
+                icon
+            )}
+            {label}
+        </button>
+    );
+}
+
+// ─── Composant principal ──────────────────────────────────────────────────────
+
+export default function VendeurDetail({ vendeur }: PageProps) {
+    const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+
+    const hasOpportunity = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
+    const hasInpiData    = vendeur.inpi_enriched_at !== null;
 
     const deptCode = vendeur.code_postal
         ? (vendeur.code_postal.startsWith('97') ? vendeur.code_postal.slice(0, 3) : vendeur.code_postal.slice(0, 2))
@@ -332,27 +375,28 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                         </div>
                     </div>
 
-                    {/* Bouton enrichissement INPI */}
-                    {canEnrich && (
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
-                            <button
-                                onClick={enrich}
-                                disabled={enriching}
-                                title="Capital social, forme juridique, dirigeant (gratuit)"
-                                className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                {enriching ? (
-                                    <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : hasInpiData ? (
-                                    <CheckCircle2 className="h-3 w-3 text-green-500" />
-                                ) : (
-                                    <Fingerprint className="h-3 w-3" />
-                                )}
-                                INPI
-                            </button>
-                        </div>
-                    )}
+                    {/* Boutons d'enrichissement */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
+                        <EnrichBtn
+                            type="annuaire"
+                            siren={vendeur.siren}
+                            done={vendeur.annuaire_enriched}
+                            label="Annuaire"
+                            icon={<Globe2 className="h-3 w-3" />}
+                            onDone={(msg) => setFeedback({ ok: true, msg })}
+                            onError={(msg) => setFeedback({ ok: false, msg })}
+                        />
+                        <EnrichBtn
+                            type="inpi"
+                            siren={vendeur.siren}
+                            done={hasInpiData}
+                            label="INPI"
+                            icon={<Fingerprint className="h-3 w-3" />}
+                            onDone={(msg) => setFeedback({ ok: true, msg })}
+                            onError={(msg) => setFeedback({ ok: false, msg })}
+                        />
+                    </div>
 
                     {/* Feedback */}
                     {feedback && (

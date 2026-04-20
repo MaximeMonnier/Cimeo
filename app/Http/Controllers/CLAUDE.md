@@ -22,7 +22,7 @@ Controllers/
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
-│                      VendeurEnrichmentController ← POST enrich/inpi vendeur (bodacc_scan + companies)
+│                      VendeurEnrichmentController ← 4 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
 ├── DashboardController.php
@@ -281,7 +281,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-04-20 (v2) — `VendeurController` : +`vendeurDetail()` + `acquereurDetail()` (fiches détail Inertia, abort_if 404). `VendeurEnrichmentController` (nouveau) : POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` — appelle `enrichSiren()` (bodacc_scan) puis `enrichCompany()` (companies si société connue). ⚠️ Différent de `CessionsEnrichmentController` qui n'enrichit que `bodacc_scan`.
+> Dernière mise à jour : 2026-04-20 (v3) — `VendeurEnrichmentController` : 3 nouveaux endpoints ajoutés — `enrichVendeurAnnuaire()` (POST `/api/module-vendeur/vendeurs/{siren}/enrich/annuaire`, throttle:20,1), `enrichAcquereurAnnuaire()` et `enrichAcquereurInpi()` (throttle:20,1 / throttle:10,1). Pattern auto-create : `CompanySynchronizer::sync($siren)` si company absente avant enrichissement Annuaire. ⚠️ `enrichVendeurInpi()` (vendeurs) n'auto-crée pas — appelle `enrichSiren()` (bodacc_scan) uniquement.
+>
+> 2026-04-20 (v2) — `VendeurController` : +`vendeurDetail()` + `acquereurDetail()` (fiches détail Inertia, abort_if 404). `VendeurEnrichmentController` (nouveau) : POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` — appelle `enrichSiren()` (bodacc_scan) puis `enrichCompany()` (companies si société connue). ⚠️ Différent de `CessionsEnrichmentController` qui n'enrichit que `bodacc_scan`.
 >
 > 2026-04-20 — `VendeurController` : `extractFilters()` scindé en `extractVendeurFilters()` + `extractAcquereurFilters()` (sort_by, sort_dir, per_page, type_personne, min_count, departement). `AnalyseSectorielleController` : cache `v5` (6 éléments, ajout ageDirigeants), panels acquereurs/signaux supprimés (migrés vers Module Vendeur). Section `Inertia::defer()` retirée (plus de panels différés dans AnalyseSectorielle).
 

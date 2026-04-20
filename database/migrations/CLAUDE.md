@@ -1,6 +1,6 @@
 # CLAUDE.md — `database/migrations/` : Migrations
 
-> 48 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
+> 49 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
 
 ## Chronologie des tables principales
 
@@ -11,7 +11,7 @@
 | Fév 2026 | `bodacc_scan_jobs`, `data_coverage_stats` |
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
-| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan` |
+| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535) |
 
 ---
 
@@ -53,6 +53,8 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 
 **`valuation_inputs`** — table supprimée (`2026_03_06_000001_drop_valuation_inputs_table`). Ne pas la recréer — la valorisation est calculée à la volée par `ValuationCalculator`.
 
+**`companies.nb_etablissements`** — migration `2026_04_20_193834_fix_nb_etablissements_column_type` : colonne passée de `tinyint unsigned` (max 255) à `smallint unsigned` (max 65535). Raison : CARREFOUR (1 470 établissements) provoquait un overflow SQLSTATE[22003] lors de l'enrichissement INPI.
+
 ---
 
 ## Commandes utiles
@@ -74,7 +76,9 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-04-20 — 2 nouveaux index `bodacc_scan` pour le Module Vendeur : `bodacc_scan_year_type_siren_idx` (couvrant pour SELECT DISTINCT siren des cessions) et `bodacc_scan_year_type_date_idx` (requête modifications 24 mois). Migration : `2026_04_20_100000_add_vendeur_indexes_to_bodacc_scan`.
+> Dernière mise à jour : 2026-04-20 (v2) — `fix_nb_etablissements_column_type` : `companies.nb_etablissements` `tinyint` → `smallint unsigned` (débordement CARREFOUR 1470 établissements). Migrations total : 49.
+>
+> 2026-04-20 — 2 nouveaux index `bodacc_scan` pour le Module Vendeur : `bodacc_scan_year_type_siren_idx` (couvrant pour SELECT DISTINCT siren des cessions) et `bodacc_scan_year_type_date_idx` (requête modifications 24 mois). Migration : `2026_04_20_100000_add_vendeur_indexes_to_bodacc_scan`.
 
 > 2026-04-19 — `add_date_naissance_dirigeant_to_bodacc_scan` : `VARCHAR(10) nullable after fonction_dirigeant`. Alimentée par `InpiEnrichmentService::enrichSiren()` (format `"YYYY-MM"`).
 

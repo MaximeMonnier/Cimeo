@@ -536,6 +536,7 @@ class VendeurRepository
                 DB::raw('MAX(c.health_status) AS health_status'),
                 DB::raw('MAX(c.effectifs) AS effectifs'),
                 DB::raw('MAX(c.inpi_enriched_at) AS inpi_enriched_at'),
+                DB::raw('MAX(c.city) AS city'),
                 // Score M&A
                 DB::raw('MAX(os.score) AS opportunity_score'),
                 DB::raw('MAX(os.level) AS opportunity_level'),
@@ -589,6 +590,7 @@ class VendeurRepository
             'capital_social'           => $first->capital_social !== null ? (int) $first->capital_social : null,
             'forme_juridique'          => $first->forme_juridique,
             'inpi_enriched_at'         => $first->inpi_enriched_at,
+            'annuaire_enriched'        => !empty($first->city),
             'company_id'               => $first->company_id !== null ? (int) $first->company_id : null,
             'opportunity_score'        => $first->opportunity_score !== null ? (int) $first->opportunity_score : null,
             'opportunity_level'        => $first->opportunity_level,
@@ -612,7 +614,10 @@ class VendeurRepository
      */
     public function getAcquereurDetail(string $siren): ?array
     {
-        $rows = DB::table('bodacc_scan')
+        // listepersonnes est une chaîne JSON imbriquée dans bodacc_raw — JSON_EXTRACT ne peut pas
+        // traverser ce champ en SQL. On pré-filtre avec LIKE puis on vérifie en PHP (même logique
+        // que getAcquereurs).
+        $candidates = DB::table('bodacc_scan')
             ->select([
                 'siren AS cedant_siren',
                 DB::raw("COALESCE(
@@ -624,16 +629,24 @@ class VendeurRepository
                 DB::raw('LEFT(code_postal, 2) AS departement'),
                 DB::raw($this->familleSql . ' AS naf_famille'),
                 'code_naf',
-                'bodacc_raw',
+                DB::raw("JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) AS lp_str"),
             ])
             ->where('type_annonce', 'cession_fonds')
             ->whereNotNull('bodacc_raw')
-            ->whereRaw(
-                "REPLACE(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes.personne.numeroImmatriculation.numeroIdentification')), ''), ' ', '') = ?",
-                [$siren]
-            )
+            ->where('bodacc_raw', 'like', '%' . $siren . '%')
             ->orderByDesc('date_publication')
             ->get();
+
+        // Filtrage PHP : vérifier que le SIREN est bien celui de l'acquéreur
+        $rows = $candidates->filter(function ($row) use ($siren) {
+            $lp       = json_decode($row->lp_str ?? '', true);
+            $personne = is_array($lp) ? ($lp['personne'] ?? null) : null;
+            if (!$personne) {
+                return false;
+            }
+            $actual = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
+            return $actual === $siren;
+        });
 
         if ($rows->isEmpty()) {
             return null;
@@ -644,10 +657,7 @@ class VendeurRepository
         $typePersonne = 'pm';
 
         foreach ($rows as $row) {
-            $lp = json_decode(
-                json_decode($row->bodacc_raw, true)['fields']['listepersonnes'] ?? 'null',
-                true
-            );
+            $lp       = json_decode($row->lp_str ?? '', true);
             $personne = is_array($lp) ? ($lp['personne'] ?? null) : null;
             if ($personne) {
                 $nom          = trim($personne['denomination'] ?? $siren);
@@ -656,31 +666,39 @@ class VendeurRepository
             }
         }
 
-        $inDb = DB::table('companies')
+        $company = DB::table('companies')
             ->where('siren', $siren)
             ->whereNull('deleted_at')
-            ->exists();
+            ->select(['id', 'inpi_enriched_at', 'city', 'address', 'effectifs', 'naf_code', 'name'])
+            ->first();
+
+        $inDb = $company !== null;
 
         // Stats
-        $dates       = $rows->pluck('date_publication')->filter()->sort()->values();
-        $depts       = $rows->pluck('departement')->filter()->countBy()->sortDesc();
-        $topSecteur  = $rows->pluck('naf_famille')->filter()->countBy()->sortDesc()->keys()->first();
+        $dates      = $rows->pluck('date_publication')->filter()->sort()->values();
+        $depts      = $rows->pluck('departement')->filter()->countBy()->sortDesc();
+        $topSecteur = $rows->pluck('naf_famille')->filter()->countBy()->sortDesc()->keys()->first();
 
         $acquisitions = $rows->map(fn ($r) => [
-            'date_publication'    => $r->date_publication,
-            'cedant_siren'        => $r->cedant_siren,
+            'date_publication'      => $r->date_publication,
+            'cedant_siren'          => $r->cedant_siren,
             'cedant_raison_sociale' => $r->cedant_raison_sociale,
-            'departement'         => $r->departement,
-            'naf_famille'         => $r->naf_famille,
-            'code_naf'            => $r->code_naf,
+            'departement'           => $r->departement,
+            'naf_famille'           => $r->naf_famille,
+            'code_naf'              => $r->code_naf,
         ])->values()->all();
 
         return [
             'identity' => [
-                'nom'           => $nom,
-                'siren'         => $siren,
-                'type_personne' => $typePersonne,
-                'in_db'         => $inDb,
+                'nom'                  => $nom,
+                'siren'                => $siren,
+                'type_personne'        => $typePersonne,
+                'in_db'                => $inDb,
+                'inpi_enriched_at'     => $company?->inpi_enriched_at ?? null,
+                'annuaire_enriched'    => $inDb && !empty($company?->city),
+                'raison_sociale_db'    => $company?->name ?? null,
+                'effectifs'            => $company?->effectifs ?? null,
+                'naf_code'             => $company?->naf_code ?? null,
             ],
             'stats' => [
                 'total'                => count($acquisitions),
