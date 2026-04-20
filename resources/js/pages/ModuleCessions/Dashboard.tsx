@@ -1,4 +1,3 @@
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
@@ -7,32 +6,17 @@ import {
     ArrowUp,
     BarChart2,
     Building2,
-    CheckCircle2,
     Clock,
-    CreditCard,
-    Database,
-    FileSearch,
     ExternalLink,
+    FileSearch,
     GitMerge,
-    Handshake,
     Info,
     TrendingDown,
     TrendingUp,
-    XCircle,
     Zap,
 } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
-import {
-    Bar,
-    BarChart,
-    CartesianGrid,
-    Cell,
-    ResponsiveContainer,
-    Tooltip as RechartsTooltip,
-    XAxis,
-    YAxis,
-} from 'recharts';
 
 // =============================================================================
 // Types
@@ -111,19 +95,8 @@ const SECTEUR_COLORS = [
     '#06b6d4', '#f97316', '#84cc16', '#ec4899', '#6b7280',
 ];
 
-const SCAN_TYPE_LABELS: Record<string, string> = {
-    bodacc_a:       'BODACC A — Cessions / Ventes de fonds',
-    bodacc_b_modif: 'BODACC B — Modifications de dirigeants',
-    bodacc_b_rad:   'BODACC B — Radiations / Dissolutions',
-};
-
 function fmt(n: number): string {
     return n.toLocaleString('fr-FR');
-}
-
-function pct(part: number, total: number): string {
-    if (total === 0) return '0%';
-    return `${Math.round(part / total * 100)}%`;
 }
 
 function formatDate(iso: string | null): string {
@@ -138,15 +111,8 @@ function formatValeur(val: number): string {
     return `${val.toFixed(0)} €`;
 }
 
-const tooltipChartStyle = {
-    backgroundColor: 'hsl(var(--card))',
-    border: '1px solid hsl(var(--border))',
-    borderRadius: '6px',
-    fontSize: '12px',
-};
-
 // =============================================================================
-// Sous-composants UI
+// Sous-composants
 // =============================================================================
 
 function YearSelector({ selected, onChange }: { selected: number; onChange: (y: number) => void }) {
@@ -182,36 +148,6 @@ function EvolutionBadge({ value, prevYear }: { value: number | null; prevYear: n
     );
 }
 
-function FunnelBar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
-    const w = max > 0 ? Math.max(2, Math.round(value / max * 100)) : 0;
-    return (
-        <div className="flex items-center gap-3">
-            <span className="w-52 shrink-0 text-sm text-muted-foreground text-right">{label}</span>
-            <div className="flex-1 h-6 rounded bg-muted overflow-hidden">
-                <div className={`h-full rounded transition-all duration-700 ${color}`} style={{ width: `${w}%` }} />
-            </div>
-            <span className="w-28 shrink-0 text-sm font-semibold tabular-nums">{fmt(value)}</span>
-        </div>
-    );
-}
-
-function ScoreBlock({ label, count, total, bgClass, textClass, borderClass, barClass }: {
-    label: string; count: number; total: number;
-    bgClass: string; textClass: string; borderClass: string; barClass: string;
-}) {
-    const p = total > 0 ? Math.round(count / total * 100) : 0;
-    return (
-        <div className={`rounded-lg border p-4 ${bgClass} ${borderClass}`}>
-            <p className="text-xs text-muted-foreground mb-1">{label}</p>
-            <p className={`text-2xl font-bold tabular-nums ${textClass}`}>{fmt(count)}</p>
-            <p className="text-xs text-muted-foreground mb-2">{p}% des scorées</p>
-            <div className="h-1.5 rounded-full bg-white/60 overflow-hidden">
-                <div className={`h-full rounded-full ${barClass}`} style={{ width: `${p}%` }} />
-            </div>
-        </div>
-    );
-}
-
 // =============================================================================
 // Page principale
 // =============================================================================
@@ -223,27 +159,20 @@ interface DashboardPageProps {
 }
 
 export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: initialYear }: DashboardPageProps) {
-    const [selectedYear,  setSelectedYear] = useState(initialYear);
-    const [loadingSynth,  setLoadingSynth] = useState(false);
-    const [loadedAt]                       = useState(new Date());
+    const [selectedYear, setSelectedYear] = useState(initialYear);
+    const [loading, setLoading]           = useState(false);
 
     const handleYearChange = (newYear: number) => {
         setSelectedYear(newYear);
-        setLoadingSynth(true);
+        setLoading(true);
         router.visit('/module-cessions?year=' + newYear, {
             only: ['synthese', 'vue_ensemble'],
             preserveState: true,
-            onFinish: () => setLoadingSynth(false),
+            onFinish: () => setLoading(false),
         });
     };
 
-    const mr          = vue_ensemble.module_reprise;
-    const mc          = vue_ensemble.module_cessions;
-    const signaux     = vue_ensemble.signaux_recents;
-    const scan_status = vue_ensemble.scan_status;
-    const totalScored   = mr.excellent + mr.good + mr.medium + mr.low;
-    const funnelMax     = mc.cessions_total + mc.modifications + mc.radiations;
-    const goodPlusExc   = mr.good + mr.excellent;
+    const signaux = vue_ensemble.signaux_recents;
 
     return (
         <AppSidebarLayout>
@@ -254,439 +183,124 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                     <div>
                         <h1 className="text-3xl font-bold mb-1">Vue d'ensemble</h1>
                         <p className="text-muted-foreground">
-                            Module Reprise M&A · Marché Cessions {selectedYear} · État de la plateforme
+                            Marché des cessions {selectedYear} · Module Reprise M&A
                         </p>
                     </div>
-                    <div className="flex items-center gap-3 flex-wrap">
+                    <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1.5 rounded-full border bg-muted px-3 py-1.5 text-xs text-muted-foreground">
                             <Clock className="h-3 w-3" />
-                            {loadedAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                            Dernière publi. BODACC : {formatDate(signaux.derniere_maj_bodacc)}
                         </div>
                         <YearSelector selected={selectedYear} onChange={handleYearChange} />
                     </div>
                 </div>
 
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 1 — KPIs du marché {selectedYear} (avec évolution)
-                ══════════════════════════════════════════════════════════════ */}
-                <div>
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Marché {selectedYear}
-                    </h2>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {/* ── KPIs principaux ── */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
-                        {/* Cessions détectées */}
-                        <div className="rounded-lg border bg-card p-5 shadow-sm">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="rounded-full bg-blue-500/10 p-2.5">
-                                    <TrendingUp className="h-5 w-5 text-blue-500" />
-                                </div>
-                                <p className="text-sm font-medium text-muted-foreground">Cessions détectées</p>
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-blue-500/10 p-2.5">
+                                <TrendingUp className="h-5 w-5 text-blue-500" />
                             </div>
-                            <p className="text-3xl font-bold text-blue-600 tabular-nums">
-                                {synthese ? fmt(synthese.cessions_total) : '—'}
-                            </p>
-                            {synthese?.evolution_cessions !== undefined && (
-                                <div className="mt-2 flex items-center gap-2">
-                                    <EvolutionBadge value={synthese.evolution_cessions} prevYear={selectedYear - 1} />
-                                    <span className="text-xs text-muted-foreground">
-                                        vs {synthese ? fmt(synthese.cessions_prev_year) : '—'} en {selectedYear - 1}
-                                    </span>
-                                </div>
-                            )}
+                            <p className="text-sm font-medium text-muted-foreground">Cessions détectées</p>
                         </div>
-
-                        {/* Procédures collectives */}
-                        <div className="rounded-lg border bg-card p-5 shadow-sm">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="rounded-full bg-orange-500/10 p-2.5">
-                                    <Building2 className="h-5 w-5 text-orange-500" />
-                                </div>
-                                <p className="text-sm font-medium text-muted-foreground">Procédures collectives</p>
-                            </div>
-                            <p className="text-3xl font-bold text-orange-600 tabular-nums">
-                                {synthese ? fmt(synthese.procedures_total) : '—'}
-                            </p>
-                            {synthese?.evolution_procedures !== undefined && (
-                                <div className="mt-2 flex items-center gap-2">
-                                    <EvolutionBadge value={synthese.evolution_procedures} prevYear={selectedYear - 1} />
-                                    <span className="text-xs text-muted-foreground">
-                                        vs {synthese ? fmt(synthese.procedures_prev_year) : '—'} en {selectedYear - 1}
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Reprises judiciaires (intersection) */}
-                        <div className="rounded-lg border bg-card p-5 shadow-sm">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="rounded-full bg-purple-500/10 p-2.5">
-                                    <GitMerge className="h-5 w-5 text-purple-500" />
-                                </div>
-                                <p className="text-sm font-medium text-muted-foreground">Reprises judiciaires</p>
-                            </div>
-                            <p className="text-3xl font-bold text-purple-600 tabular-nums">
-                                {synthese ? fmt(synthese.intersection_count) : '—'}
-                            </p>
-                            <p className="mt-2 text-xs text-muted-foreground">
-                                entreprises en cession <strong>ET</strong> en procédure collective
-                                {vue_ensemble.intersection.pct_cessions > 0 && (
-                                    <span className="ml-1 font-medium text-purple-700">
-                                        — {vue_ensemble.intersection.pct_cessions}% des cessions
-                                    </span>
-                                )}
-                            </p>
-                        </div>
-
-                        {/* Valeur de marché estimée */}
-                        <div className="rounded-lg border bg-card p-5 shadow-sm">
-                            <div className="flex items-center gap-3 mb-3">
-                                <div className="rounded-full bg-emerald-500/10 p-2.5">
-                                    <BarChart2 className="h-5 w-5 text-emerald-500" />
-                                </div>
-                                <p className="text-sm font-medium text-muted-foreground">Valeur marché estimée</p>
-                            </div>
-                            <p className="text-3xl font-bold text-emerald-600 tabular-nums">
-                                {synthese ? formatValeur(synthese.valeur_marche_median) : '—'}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                                {synthese ? `${formatValeur(synthese.valeur_marche_min)} – ${formatValeur(synthese.valeur_marche_max)}` : ''}
-                            </p>
-                            {synthese && (
-                                <TooltipProvider>
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <span className="mt-2 inline-flex cursor-help items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
-                                                <AlertCircle className="h-3 w-3" />
-                                                Estimation — {synthese.taux_couverture}% couv.
-                                            </span>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="bottom" className="max-w-xs text-xs">
-                                            Basé sur {synthese.nb_valorisees} entreprises valorisées sur {synthese.intersection_count} détectées.
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </TooltipProvider>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 2 — Les deux modules côte à côte
-                ══════════════════════════════════════════════════════════════ */}
-                <div>
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Modules
-                    </h2>
-                    <div className="grid gap-4 md:grid-cols-2">
-
-                        {/* Module Reprise */}
-                        <Card className="border-blue-200">
-                            <CardHeader className="pb-3 border-b border-blue-100 bg-blue-50 rounded-t-lg">
-                                <CardTitle className="flex items-center gap-2 text-blue-800 text-base">
-                                    <TrendingUp className="h-4 w-4" />
-                                    Module Reprise M&A
-                                    <span className="ml-auto text-xs font-normal text-blue-600">Données actuelles</span>
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="pt-4 space-y-2.5 text-sm">
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Entreprises en base</span>
-                                    <span className="font-semibold tabular-nums">{fmt(mr.total_companies)}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Cibles M&A (is_target)</span>
-                                    <span className="font-semibold tabular-nums">{fmt(mr.is_target)}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Scorées</span>
-                                    <span className="font-semibold tabular-nums">
-                                        {fmt(mr.scored)}
-                                        <span className="text-muted-foreground font-normal ml-1">({pct(mr.scored, mr.is_target)})</span>
-                                    </span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Score moyen</span>
-                                    <span className="font-semibold">{mr.score_moyen}/100</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Excellentes (≥ 75)</span>
-                                    <span className="font-semibold text-green-600 tabular-nums">{fmt(mr.excellent)}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Valorisées</span>
-                                    <span className="font-semibold tabular-nums">{fmt(mr.valorisees)}</span>
-                                </div>
-                                <div className="pt-1 border-t">
-                                    <a href="/entreprises" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                                        Voir les opportunités <TrendingUp className="h-3 w-3" />
-                                    </a>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        {/* Module Cessions */}
-                        <Card className="border-orange-200">
-                            <CardHeader className="pb-3 border-b border-orange-100 bg-orange-50 rounded-t-lg">
-                                <CardTitle className="flex items-center gap-2 text-orange-800 text-base">
-                                    <TrendingDown className="h-4 w-4" />
-                                    Module Cessions
-                                    <span className="ml-auto text-xs font-normal text-orange-600">{selectedYear}</span>
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="pt-4 space-y-2.5 text-sm">
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Annonces BODACC scannées</span>
-                                    <span className="font-semibold tabular-nums">{fmt(funnelMax)}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Cessions de fonds</span>
-                                    <span className="font-semibold tabular-nums">{fmt(mc.cessions_total)}</span>
-                                </div>
-                                <div className="pl-3 space-y-1 text-xs text-muted-foreground border-l-2 border-orange-100">
-                                    <div className="flex justify-between">
-                                        <span>dont judiciaires</span>
-                                        <span className="font-medium text-red-600">{fmt(mc.cessions_judiciaires)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span>dont amiables</span>
-                                        <span className="font-medium text-green-600">{fmt(mc.cessions_amiables)}</span>
-                                    </div>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Modifications dirigeants</span>
-                                    <span className="font-semibold tabular-nums">{fmt(mc.modifications)}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">Radiations / Dissolutions</span>
-                                    <span className="font-semibold tabular-nums">{fmt(mc.radiations)}</span>
-                                </div>
-                                <div className="pt-1 border-t">
-                                    <a href="/module-cessions/entreprises" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
-                                        Voir le tableau <TrendingDown className="h-3 w-3" />
-                                    </a>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    </div>
-                </div>
-
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 3 — Entonnoir de qualification
-                ══════════════════════════════════════════════════════════════ */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Handshake className="h-5 w-5" />
-                            Entonnoir de qualification
-                        </CardTitle>
-                        <p className="text-sm text-muted-foreground">
-                            Annonces BODACC {selectedYear} → opportunités M&A (Module Reprise, cumulées toutes années)
+                        <p className="text-3xl font-bold text-blue-600 tabular-nums">
+                            {loading ? '…' : fmt(synthese.cessions_total)}
                         </p>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                        <FunnelBar label={`Annonces BODACC ${selectedYear}`} value={funnelMax}   max={funnelMax} color="bg-slate-400" />
-                        <FunnelBar label="Entreprises identifiées"   value={mr.total_companies}  max={funnelMax} color="bg-blue-400" />
-                        <FunnelBar label="Cibles M&A (is_target)"   value={mr.is_target}         max={funnelMax} color="bg-blue-500" />
-                        <FunnelBar label="Scorées"                   value={mr.scored}            max={funnelMax} color="bg-indigo-500" />
-                        <FunnelBar label="Opportunités (≥ 60)"       value={goodPlusExc}          max={funnelMax} color="bg-teal-500" />
-                        <FunnelBar label="Excellentes (≥ 75)"        value={mr.excellent}         max={funnelMax} color="bg-green-500" />
-                    </CardContent>
-                </Card>
+                        {!loading && synthese.evolution_cessions !== undefined && (
+                            <div className="mt-2 flex items-center gap-2">
+                                <EvolutionBadge value={synthese.evolution_cessions} prevYear={selectedYear - 1} />
+                                <span className="text-xs text-muted-foreground">
+                                    vs {fmt(synthese.cessions_prev_year)} en {selectedYear - 1}
+                                </span>
+                            </div>
+                        )}
+                    </div>
 
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 4 — Distribution scores + Valeur marché détaillée
-                ══════════════════════════════════════════════════════════════ */}
-                <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-orange-500/10 p-2.5">
+                                <Building2 className="h-5 w-5 text-orange-500" />
+                            </div>
+                            <p className="text-sm font-medium text-muted-foreground">Procédures collectives</p>
+                        </div>
+                        <p className="text-3xl font-bold text-orange-600 tabular-nums">
+                            {loading ? '…' : fmt(synthese.procedures_total)}
+                        </p>
+                        {!loading && synthese.evolution_procedures !== undefined && (
+                            <div className="mt-2 flex items-center gap-2">
+                                <EvolutionBadge value={synthese.evolution_procedures} prevYear={selectedYear - 1} />
+                                <span className="text-xs text-muted-foreground">
+                                    vs {fmt(synthese.procedures_prev_year)} en {selectedYear - 1}
+                                </span>
+                            </div>
+                        )}
+                    </div>
 
-                    {/* Distribution des scores */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Database className="h-5 w-5" />
-                                Distribution des scores M&A
-                            </CardTitle>
-                            <p className="text-sm text-muted-foreground">
-                                {fmt(totalScored)} scorées sur {fmt(mr.is_target)} cibles
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-purple-500/10 p-2.5">
+                                <TrendingDown className="h-5 w-5 text-purple-500" />
+                            </div>
+                            <p className="text-sm font-medium text-muted-foreground">Reprises judiciaires</p>
+                        </div>
+                        <p className="text-3xl font-bold text-purple-600 tabular-nums">
+                            {loading ? '…' : fmt(synthese.intersection_count)}
+                        </p>
+                        {!loading && vue_ensemble.intersection.pct_cessions > 0 && (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                                <span className="font-medium text-purple-700">
+                                    {vue_ensemble.intersection.pct_cessions}%
+                                </span>
+                                {' '}des cessions, en procédure collective
                             </p>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-2 gap-3">
-                                <ScoreBlock label="Excellent (≥ 75)" count={mr.excellent} total={totalScored}
-                                    bgClass="bg-green-50" textClass="text-green-700" borderClass="border-green-200" barClass="bg-green-500" />
-                                <ScoreBlock label="Good (60 – 74)" count={mr.good} total={totalScored}
-                                    bgClass="bg-blue-50" textClass="text-blue-700" borderClass="border-blue-200" barClass="bg-blue-500" />
-                                <ScoreBlock label="Medium (40 – 59)" count={mr.medium} total={totalScored}
-                                    bgClass="bg-yellow-50" textClass="text-yellow-700" borderClass="border-yellow-200" barClass="bg-yellow-500" />
-                                <ScoreBlock label="Low (< 40)" count={mr.low} total={totalScored}
-                                    bgClass="bg-red-50" textClass="text-red-700" borderClass="border-red-200" barClass="bg-red-400" />
-                            </div>
-                        </CardContent>
-                    </Card>
+                        )}
+                    </div>
 
-                    {/* Valeur estimée du marché — fourchette détaillée */}
-                    <Card className="border-emerald-200">
-                        <CardHeader>
-                            <div className="flex items-start justify-between gap-3">
-                                <div>
-                                    <CardTitle className="flex items-center gap-2 text-base">
-                                        <BarChart2 className="h-5 w-5 text-emerald-600" />
-                                        Valeur estimée du marché
-                                    </CardTitle>
-                                    <p className="text-sm text-muted-foreground mt-1">
-                                        Somme des valorisations médianes des reprises judiciaires
-                                    </p>
-                                </div>
-                                {synthese && (
-                                    <TooltipProvider>
-                                        <Tooltip>
-                                            <TooltipTrigger asChild>
-                                                <span className="inline-flex cursor-help items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700 shrink-0">
-                                                    <AlertCircle className="h-3 w-3" />
-                                                    {synthese.taux_couverture}% couverture
-                                                </span>
-                                            </TooltipTrigger>
-                                            <TooltipContent side="bottom" className="max-w-xs text-xs">
-                                                {synthese.disclaimer}
-                                            </TooltipContent>
-                                        </Tooltip>
-                                    </TooltipProvider>
-                                )}
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-emerald-500/10 p-2.5">
+                                <BarChart2 className="h-5 w-5 text-emerald-500" />
                             </div>
-                        </CardHeader>
-                        <CardContent>
-                            {synthese && synthese.valeur_marche_median > 0 ? (
-                                <div className="grid grid-cols-3 gap-3">
-                                    <div className="rounded-lg border bg-muted/30 p-3 text-center">
-                                        <p className="text-xs text-muted-foreground mb-1">Basse</p>
-                                        <p className="text-xl font-bold text-emerald-500 tabular-nums">
-                                            {formatValeur(synthese.valeur_marche_min)}
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border-2 border-emerald-400 bg-emerald-50 p-3 text-center">
-                                        <p className="text-xs font-medium text-emerald-700 mb-1">Médiane</p>
-                                        <p className="text-2xl font-bold text-emerald-600 tabular-nums">
-                                            {formatValeur(synthese.valeur_marche_median)}
-                                        </p>
-                                    </div>
-                                    <div className="rounded-lg border bg-muted/30 p-3 text-center">
-                                        <p className="text-xs text-muted-foreground mb-1">Haute</p>
-                                        <p className="text-xl font-bold text-emerald-500 tabular-nums">
-                                            {formatValeur(synthese.valeur_marche_max)}
-                                        </p>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                                    {loadingSynth ? 'Chargement…' : 'Aucune valorisation disponible'}
-                                </div>
-                            )}
-
-                            {/* Top 5 secteurs par valeur */}
-                            {synthese && (synthese.valeur_par_secteur ?? []).length > 0 && (
-                                <div className="mt-4">
-                                    <p className="text-xs font-semibold text-muted-foreground mb-2">Top 5 secteurs par valeur médiane</p>
-                                    <ResponsiveContainer width="100%" height={180}>
-                                        <BarChart data={synthese.valeur_par_secteur} layout="vertical"
-                                            margin={{ top: 0, right: 50, left: 130, bottom: 0 }}>
-                                            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                                            <XAxis type="number" style={{ fontSize: '10px' }} tickLine={false} axisLine={false}
-                                                tickFormatter={(v: number) => formatValeur(v)} />
-                                            <YAxis type="category" dataKey="famille" width={125} style={{ fontSize: '10px' }}
-                                                tickLine={false} axisLine={false} />
-                                            <RechartsTooltip contentStyle={tooltipChartStyle}
-                                                formatter={(v: number, _: string, e) => [
-                                                    `${formatValeur(v)} (${e.payload.nb_entreprises} ent.)`, 'Valeur médiane'
-                                                ]} />
-                                            <Bar dataKey="valeur_median" radius={[0, 4, 4, 0]}>
-                                                {synthese.valeur_par_secteur.map((_, i) => (
-                                                    <Cell key={i} fill={SECTEUR_COLORS[i % SECTEUR_COLORS.length]} />
-                                                ))}
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                            <p className="text-sm font-medium text-muted-foreground">Valeur marché estimée</p>
+                        </div>
+                        <p className="text-3xl font-bold text-emerald-600 tabular-nums">
+                            {loading ? '…' : formatValeur(synthese.valeur_marche_median)}
+                        </p>
+                        {!loading && synthese.valeur_marche_median > 0 && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {formatValeur(synthese.valeur_marche_min)} – {formatValeur(synthese.valeur_marche_max)}
+                            </p>
+                        )}
+                        {!loading && (
+                            <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <span className="mt-2 inline-flex cursor-help items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-medium text-orange-700">
+                                            <AlertCircle className="h-3 w-3" />
+                                            {synthese.taux_couverture}% couverture
+                                        </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom" className="max-w-xs text-xs">
+                                        Basé sur {synthese.nb_valorisees} entreprises valorisées sur {synthese.intersection_count} détectées.
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        )}
+                    </div>
                 </div>
 
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 5 — Aperçu sectoriel (résumé + lien)
-                ══════════════════════════════════════════════════════════════ */}
-                {synthese && (synthese.top_secteurs ?? []).length > 0 && (
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                                <CardTitle className="flex items-center gap-2">
-                                    <BarChart2 className="h-5 w-5" />
-                                    Aperçu sectoriel — {selectedYear}
-                                </CardTitle>
-                                <a
-                                    href="/module-cessions/analyse-sectorielle"
-                                    className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
-                                >
-                                    Analyse complète
-                                    <ExternalLink className="h-3 w-3" />
-                                </a>
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                                Top secteurs par volume de cessions — détail et carte disponibles dans l'Analyse Sectorielle
-                            </p>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-2">
-                                {synthese.top_secteurs.slice(0, 5).map((s, i) => (
-                                    <div key={s.famille} className="flex items-center gap-3">
-                                        <span className="w-5 shrink-0 text-center text-xs font-bold text-muted-foreground">
-                                            #{i + 1}
-                                        </span>
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex items-center justify-between mb-0.5">
-                                                <span className="text-sm truncate">{s.famille}</span>
-                                                <span className="ml-2 shrink-0 text-sm font-semibold tabular-nums">{fmt(s.count)}</span>
-                                            </div>
-                                            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                                                <div
-                                                    className="h-full rounded-full transition-all duration-700"
-                                                    style={{
-                                                        width: `${s.pct}%`,
-                                                        backgroundColor: SECTEUR_COLORS[i % SECTEUR_COLORS.length],
-                                                    }}
-                                                />
-                                            </div>
-                                        </div>
-                                        <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                                            {s.pct}%
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                            {synthese.top_secteurs.length > 5 && (
-                                <p className="mt-3 text-xs text-muted-foreground text-center">
-                                    +{synthese.top_secteurs.length - 5} autres secteurs —{' '}
-                                    <a href="/module-cessions/analyse-sectorielle" className="underline underline-offset-2 hover:text-foreground">
-                                        voir le détail complet avec carte
-                                    </a>
-                                </p>
-                            )}
-                        </CardContent>
-                    </Card>
-                )}
-
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 7 — Signaux récents + État de la donnée
-                ══════════════════════════════════════════════════════════════ */}
+                {/* ── Signaux récents + Top secteurs ── */}
                 <div className="grid gap-4 md:grid-cols-2">
 
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Zap className="h-5 w-5 text-yellow-500" />
-                                Signaux récents (7 derniers jours)
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
+                    {/* Signaux */}
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-2 mb-4">
+                            <Zap className="h-5 w-5 text-yellow-500" />
+                            <h2 className="font-semibold">Signaux récents (7 jours)</h2>
+                        </div>
+                        <div className="space-y-3">
                             <div className="flex items-center gap-3 rounded-lg bg-green-50 border border-green-100 px-3 py-2.5">
                                 <TrendingUp className="h-5 w-5 text-green-600 shrink-0" />
                                 <div>
@@ -695,6 +309,12 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                                     </p>
                                     <p className="text-xs text-muted-foreground">nouvelles opportunités M&A</p>
                                 </div>
+                                <a
+                                    href="/entreprises"
+                                    className="ml-auto text-xs text-primary hover:underline flex items-center gap-1"
+                                >
+                                    Voir <TrendingUp className="h-3 w-3" />
+                                </a>
                             </div>
                             <div className="flex items-center gap-3 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5">
                                 <FileSearch className="h-5 w-5 text-blue-600 shrink-0" />
@@ -704,117 +324,60 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                                     </p>
                                     <p className="text-xs text-muted-foreground">nouvelles cessions détectées</p>
                                 </div>
+                                <a
+                                    href="/module-cessions/entreprises"
+                                    className="ml-auto text-xs text-primary hover:underline flex items-center gap-1"
+                                >
+                                    Voir <TrendingDown className="h-3 w-3" />
+                                </a>
                             </div>
-                            <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
-                                <Clock className="h-3 w-3 shrink-0" />
-                                Dernière publication BODACC : {formatDate(signaux.derniere_maj_bodacc)}
-                            </div>
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </div>
 
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="flex items-center gap-2 text-base">
-                                <Database className="h-5 w-5" />
-                                État de la donnée
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2.5 text-sm">
-                            {[
-                                {
-                                    label: 'Dernier scan BODACC',
-                                    value: formatDate(signaux.derniere_maj_bodacc),
-                                    icon: <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />,
-                                },
-                                {
-                                    label: 'Entreprises identifiées',
-                                    value: fmt(mr.total_companies),
-                                    icon: <CheckCircle2 className="h-4 w-4 text-blue-500 shrink-0" />,
-                                },
-                                {
-                                    label: 'Cibles M&A (is_target)',
-                                    value: `${fmt(mr.is_target)} (${pct(mr.is_target, mr.total_companies)})`,
-                                    icon: <CheckCircle2 className="h-4 w-4 text-indigo-500 shrink-0" />,
-                                },
-                                {
-                                    label: 'Scorées',
-                                    value: `${fmt(mr.scored)} (${pct(mr.scored, mr.is_target)})`,
-                                    icon: <CheckCircle2 className="h-4 w-4 text-teal-500 shrink-0" />,
-                                },
-                                {
-                                    label: 'Valorisées',
-                                    value: `${fmt(mr.valorisees)} (${pct(mr.valorisees, mr.scored)})`,
-                                    icon: <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />,
-                                },
-                                {
-                                    label: 'Enrichies INPI',
-                                    value: `${fmt(mr.inpi_enriched)} (${pct(mr.inpi_enriched, mr.total_companies)})`,
-                                    icon: <CheckCircle2 className="h-4 w-4 text-purple-500 shrink-0" />,
-                                },
-                            ].map(({ label, value, icon }) => (
-                                <div key={label} className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2 text-muted-foreground">
-                                        {icon}
-                                        {label}
-                                    </div>
-                                    <span className="font-medium tabular-nums">{value}</span>
+                    {/* Top secteurs */}
+                    {synthese && (synthese.top_secteurs ?? []).length > 0 && (
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="flex items-center gap-2">
+                                    <BarChart2 className="h-5 w-5" />
+                                    <h2 className="font-semibold">Top secteurs — {selectedYear}</h2>
                                 </div>
-                            ))}
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 8 — Scan monitoring compact
-                ══════════════════════════════════════════════════════════════ */}
-                <Card>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <FileSearch className="h-5 w-5" />
-                            État des scans BODACC {selectedYear}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {scan_status.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">Aucun scan enregistré pour {selectedYear}.</p>
-                        ) : (
-                            <div className="divide-y">
-                                {scan_status.map((job, i) => (
-                                    <div key={i} className="flex items-center gap-3 py-2.5 flex-wrap">
-                                        {job.status === 'done'
-                                            ? <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
-                                            : job.status === 'failed'
-                                                ? <XCircle className="h-4 w-4 text-red-500 shrink-0" />
-                                                : <Clock className="h-4 w-4 text-gray-400 shrink-0" />}
-                                        <span className="flex-1 text-sm text-muted-foreground">
-                                            {SCAN_TYPE_LABELS[job.type_annonce] ?? job.type_annonce}
+                                <a
+                                    href="/module-cessions/analyse-sectorielle"
+                                    className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+                                >
+                                    Détail <ExternalLink className="h-3 w-3" />
+                                </a>
+                            </div>
+                            <div className="space-y-2.5">
+                                {synthese.top_secteurs.slice(0, 5).map((s, i) => (
+                                    <div key={s.famille} className="flex items-center gap-3">
+                                        <span className="w-4 shrink-0 text-center text-xs font-bold text-muted-foreground">
+                                            {i + 1}
                                         </span>
-                                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${
-                                            job.status === 'done'    ? 'bg-green-50 text-green-700 border-green-200' :
-                                            job.status === 'failed'  ? 'bg-red-50 text-red-700 border-red-200' :
-                                            job.status === 'running' ? 'bg-blue-50 text-blue-700 border-blue-200 animate-pulse' :
-                                            'bg-gray-50 text-gray-500 border-gray-200'
-                                        }`}>
-                                            {job.status === 'done' ? 'Terminé' : job.status === 'failed' ? 'Échoué' : job.status === 'running' ? 'En cours' : 'En attente'}
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center justify-between mb-0.5">
+                                                <span className="text-sm truncate">{s.famille}</span>
+                                                <span className="ml-2 shrink-0 text-sm font-semibold tabular-nums">{fmt(s.count)}</span>
+                                            </div>
+                                            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                                                <div
+                                                    className="h-full rounded-full transition-all duration-700"
+                                                    style={{ width: `${s.pct}%`, backgroundColor: SECTEUR_COLORS[i] }}
+                                                />
+                                            </div>
+                                        </div>
+                                        <span className="w-9 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                                            {s.pct}%
                                         </span>
-                                        {job.total_records_found != null && (
-                                            <span className="text-xs text-muted-foreground tabular-nums">
-                                                {fmt(job.total_records_found)} ann.
-                                            </span>
-                                        )}
-                                        {job.completed_at && (
-                                            <span className="text-xs text-muted-foreground">{formatDate(job.completed_at)}</span>
-                                        )}
                                     </div>
                                 ))}
                             </div>
-                        )}
-                    </CardContent>
-                </Card>
+                        </div>
+                    )}
+                </div>
 
-                {/* ══════════════════════════════════════════════════════════════
-                    SECTION 9 — Méthodologie (accordéon discret)
-                ══════════════════════════════════════════════════════════════ */}
+                {/* ── Méthodologie (accordéon discret) ── */}
                 {synthese && (
                     <details className="group">
                         <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border bg-blue-50/50 px-4 py-3 text-sm font-medium text-blue-800 hover:bg-blue-50 transition-colors">
@@ -858,7 +421,6 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                             </div>
                             <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
                                 <AlertCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" />
-                                Les secteurs sont dérivés du code NAF BODACC. La carte représente le volume par département de siège social.
                                 Sources : BODACC (DILA), SIRENE (INSEE), modèle de valorisation Cimeo.
                             </p>
                         </div>

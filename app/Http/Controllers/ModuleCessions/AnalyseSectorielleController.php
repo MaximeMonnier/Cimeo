@@ -28,39 +28,34 @@ class AnalyseSectorielleController extends Controller
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Page Inertia de l'analyse sectorielle — charge les 7 panels en une passe.
+     * Page Inertia de l'analyse sectorielle — charge les 6 panels en une passe.
      *
      * GET /module-cessions/analyse-sectorielle
      */
     public function page(CessionAnalyseRequest $request): Response
     {
-        set_time_limit(0);
-
         $filters  = $this->extractFilters($request);
-        $cacheKey = 'analyse_sectorielle.v3.' . md5(serialize($filters));
+        $cacheKey = 'analyse_sectorielle.v5.' . md5(serialize($filters));
 
-        // Panels rapides (<300ms chacun) — chargés immédiatement
-        [$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, function () use ($filters) {
+        [$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, function () use ($filters) {
             return [
                 $this->repository->getSecteurs($filters),
                 $this->repository->getCarte($filters),
                 $this->repository->getMensuel($filters, []),
                 $this->repository->getNafCodes(array_merge($filters, ['top' => 30])),
                 $this->repository->getAgeDistribution($filters),
+                $this->repository->getAgeDirigeants($filters),
             ];
         });
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-            'secteurs'   => ['data' => $secteurs],
-            'mensuel'    => ['data' => $mensuel],
-            'carte'      => ['data' => $carte],
-            'naf_codes'  => ['data' => $nafCodes],
-            'age'        => ['data' => $age],
-            'filters'    => $filters,
-            // Panels lents (~3-5s) — defer : fetché automatiquement par le client Inertia v2 après
-            // le rendu initial. Cache de 1800s côté repository — rapides sur les appels suivants.
-            'acquereurs' => Inertia::defer(fn () => ['data' => $this->repository->getAcquereurs(array_merge($filters, ['top' => 20]))]),
-            'signaux'    => Inertia::defer(fn () => $this->repository->getSignaux($filters)),
+            'secteurs'       => ['data' => $secteurs],
+            'mensuel'        => ['data' => $mensuel],
+            'carte'          => ['data' => $carte],
+            'naf_codes'      => ['data' => $nafCodes],
+            'age'            => ['data' => $age],
+            'age_dirigeants' => $ageDirigeants,
+            'filters'        => $filters,
         ]);
     }
 
@@ -126,34 +121,6 @@ class AnalyseSectorielleController extends Controller
     public function ageDistribution(CessionAnalyseRequest $request): JsonResponse
     {
         $result = $this->repository->getAgeDistribution($this->extractFilters($request));
-        return $this->apiSuccess(['data' => $result]);
-    }
-
-    /**
-     * Signaux pré-cession.
-     *
-     * GET /api/module-cessions/analyse/signaux-precession
-     * Params : year (2024|2025), famille (optionnel)
-     */
-    public function signauxPrecession(CessionAnalyseRequest $request): JsonResponse
-    {
-        // $result = ['stats' => [...], 'signaux_actifs' => [...]]
-        // Les clés mergent directement — pas de wrapping 'data' pour préserver la structure frontend.
-        $result = $this->repository->getSignaux($this->extractFilters($request));
-        return $this->apiSuccess($result);
-    }
-
-    /**
-     * Top acquéreurs actifs identifiés dans les annonces BODACC cession_fonds.
-     *
-     * GET /api/module-cessions/analyse/acquereurs
-     * Params : year, famille (optionnel), top (défaut 20, max 50)
-     */
-    public function acquereurs(CessionAnalyseRequest $request): JsonResponse
-    {
-        $filters        = $this->extractFilters($request);
-        $filters['top'] = $request->get('top', 20);
-        $result = $this->repository->getAcquereurs($filters);
         return $this->apiSuccess(['data' => $result]);
     }
 

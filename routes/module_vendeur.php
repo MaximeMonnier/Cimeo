@@ -1,0 +1,29 @@
+<?php
+
+use App\Http\Controllers\ModuleVendeur\VendeurController;
+use App\Http\Controllers\ModuleVendeur\VendeurEnrichmentController;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+
+Route::get('/module-vendeur',            [VendeurController::class, 'page'])->name('module-vendeur.dashboard');
+Route::get('/module-vendeur/vendeurs',   [VendeurController::class, 'vendeurs'])->name('module-vendeur.vendeurs');
+Route::get('/module-vendeur/acquereurs', [VendeurController::class, 'acquereurs'])->name('module-vendeur.acquereurs');
+
+Route::get('/module-vendeur/vendeurs/{siren}',   [VendeurController::class, 'vendeurDetail'])
+    ->where('siren', '\d{9}')
+    ->name('module-vendeur.vendeur-detail');
+
+Route::get('/module-vendeur/acquereurs/{siren}', [VendeurController::class, 'acquereurDetail'])
+    ->where('siren', '\d{9}')
+    ->name('module-vendeur.acquereur-detail');
+
+Route::prefix('api/module-vendeur')->group(function () {
+    Route::post('/vendeurs/{siren}/enrich/inpi', [VendeurEnrichmentController::class, 'enrichInpi'])
+        ->where('siren', '\d{9}')
+        ->middleware('throttle:10,1')
+        ->name('module-vendeur.vendeur.enrich.inpi');
+});
+
+Route::get('/module-vendeur/guide', function () {
+    return Inertia::render('ModuleVendeur/Guide');
+})->name('module-vendeur.guide');

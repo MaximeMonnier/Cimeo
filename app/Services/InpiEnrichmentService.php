@@ -75,18 +75,17 @@ class InpiEnrichmentService
                     $this->connector->invalidateToken();
 
                     if ($attempt >= 2) {
-                        Log::warning("INPI: token expiré pour {$siren}, impossible de se reconnecter.");
-                        return null;
+                        throw new InpiAuthException("INPI: token expiré pour {$siren}, impossible de se reconnecter.");
                     }
                     continue;
                 }
 
                 if (!$response->successful()) {
-                    Log::warning("INPI: réponse inattendue pour {$siren}", [
-                        'status' => $response->status(),
-                        'body'   => substr($response->body(), 0, 500),
-                    ]);
-                    return null;
+                    // 5xx = erreur serveur temporaire — lever une exception pour NE PAS
+                    // marquer le SIREN comme enrichi (il sera retenté au prochain cron)
+                    throw new \RuntimeException(
+                        "INPI: HTTP {$response->status()} pour {$siren} — " . substr($response->body(), 0, 300)
+                    );
                 }
 
                 $data = $response->json();
@@ -110,7 +109,7 @@ class InpiEnrichmentService
                 Log::warning("INPI: getCompanyData échoué pour {$siren}", [
                     'error' => $e->getMessage(),
                 ]);
-                return null;
+                throw $e;
             }
         }
 
@@ -191,16 +190,17 @@ class InpiEnrichmentService
         $content = $this->extractContent($raw);
 
         $parsed = [
-            'capital_social'       => data_get($content, 'personneMorale.identite.description.montantCapital'),
-            'devise_capital'       => data_get($content, 'personneMorale.identite.description.deviseCapital', 'EUR'),
-            'forme_juridique_inpi' => data_get($content, 'natureCreation.formeJuridique'),
+            'capital_social'           => data_get($content, 'personneMorale.identite.description.montantCapital'),
+            'devise_capital'           => data_get($content, 'personneMorale.identite.description.deviseCapital', 'EUR'),
+            'forme_juridique_inpi'     => data_get($content, 'natureCreation.formeJuridique'),
             // nb_* : v4 = racine, v3 = à l'intérieur de content selon la version
-            'nb_etablissements'    => data_get($raw, 'nombreEtablissementsOuverts')
-                                   ?? data_get($content, 'nombreEtablissementsOuverts'),
-            'nb_representants'     => data_get($raw, 'nombreRepresentantsActifs')
-                                   ?? data_get($content, 'nombreRepresentantsActifs'),
-            'nom_dirigeant'        => null,
-            'fonction_dirigeant'   => null,
+            'nb_etablissements'        => data_get($raw, 'nombreEtablissementsOuverts')
+                                       ?? data_get($content, 'nombreEtablissementsOuverts'),
+            'nb_representants'         => data_get($raw, 'nombreRepresentantsActifs')
+                                       ?? data_get($content, 'nombreRepresentantsActifs'),
+            'nom_dirigeant'            => null,
+            'fonction_dirigeant'       => null,
+            'date_naissance_dirigeant' => null,
         ];
 
         // Dirigeant : chercher dans personneMorale d'abord, puis personnePhysique
@@ -221,8 +221,9 @@ class InpiEnrichmentService
                         is_array($prenoms) ? $prenoms : [$prenoms],
                         [$nom]
                     ));
-                    $parsed['nom_dirigeant']      = trim(implode(' ', $parts));
-                    $parsed['fonction_dirigeant'] = $this->mapRoleCode((string) $role);
+                    $parsed['nom_dirigeant']            = trim(implode(' ', $parts));
+                    $parsed['fonction_dirigeant']       = $this->mapRoleCode((string) $role);
+                    $parsed['date_naissance_dirigeant'] = data_get($pouvoir, 'individu.descriptionPersonne.dateDeNaissance') ?: null;
                     break;
                 }
             }
@@ -239,8 +240,9 @@ class InpiEnrichmentService
                         is_array($prenoms) ? $prenoms : [$prenoms],
                         [$nom]
                     ));
-                    $parsed['nom_dirigeant']      = trim(implode(' ', $parts));
-                    $parsed['fonction_dirigeant'] = 'Entrepreneur individuel';
+                    $parsed['nom_dirigeant']            = trim(implode(' ', $parts));
+                    $parsed['fonction_dirigeant']       = 'Entrepreneur individuel';
+                    $parsed['date_naissance_dirigeant'] = data_get($entrepreneur, 'dateDeNaissance') ?: null;
                 }
             }
         }

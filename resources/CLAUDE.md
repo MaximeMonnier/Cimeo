@@ -55,6 +55,7 @@ resources/
         ├── Presentation.tsx
         ├── Documentation.tsx
         └── ModuleCessions/              # 7 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, Synthese.tsx, CsvImport.tsx, Guide.tsx
+└── ModuleVendeur/               # 4 pages : Dashboard.tsx (KPIs + top vendeurs), Vendeurs.tsx (liste paginée filtrée), Acquereurs.tsx (acheteurs actifs), Guide.tsx
 ```
 
 ---
@@ -90,7 +91,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Page | Fichier | Props Inertia | Description |
 |------|---------|--------------|-------------|
 | Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 |
-| Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Liste filtrée + pagination |
+| Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Toutes les entreprises — liste filtrée + pagination. Uniquement le mode `viewMode="all"` (`/api/companies`). Le toggle "Opportunités M&A" a été supprimé — utiliser la page `Opportunites.tsx` dédiée. |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
@@ -106,7 +107,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Dashboard.tsx` | Vue d'ensemble — KPIs cross-module (Module Reprise + Module Cessions), Synthèse Marché fusionnée (top secteurs, carte, signaux récents), sélecteur d'année, monitoring scans (auto-refresh 30s) |
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle (avec références de marché Altares/METI/Bpifrance) |
-| `AnalyseSectorielle.tsx` | Analyse sectorielle — 8 sections : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, **acheteurs actifs** (top acquéreurs BODACC), **signaux pré-cession** (stats historiques + vendeurs potentiels), **histogramme âge à la cession** |
+| `AnalyseSectorielle.tsx` | Analyse sectorielle — 7 panels : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, histogramme âge entreprise à la cession, **âge des dirigeants** (KPI moyen, tranches, bar chart par famille) |
 | `Synthese.tsx` | Synthèse Marché — page Inertia avec props `stats`, `carte`, `year`. Changement d'année via `router.visit()` + `only: ['stats', 'carte', 'year']` |
 | `CsvImport.tsx` | Import CSV RCS |
 | `Guide.tsx` | Documentation module Cessions |
@@ -254,6 +255,13 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `GeographicMap` | react-leaflet | Carte France avec CircleMarkers par département + markers individuels géolocalisés au zoom ≥ 8 |
 
 **GeographicMap — Attention SSR :** Le composant ne monte qu'après hydratation client. Toujours vérifier `typeof window !== 'undefined'` ou utiliser un state `mounted`.
+
+**GeographicMap — Comportement carte (avr 2026) :**
+- **Zoom < 8** : `CircleMarker` par département — positionnés sur la **préfecture** (ville principale, pas centroïde géographique). Clic → `flyTo(lat, lng, zoom=9)` pour zoomer sur le département.
+- **Zoom ≥ 8** : markers individuels via `MarkerClusterGroup` (fetch `/api/analytics/companies-map?departments[]`). Les cercles département restent visibles tant que `companies.length === 0` (transition propre sans flash vide lors du passage zoom 7→8).
+- **Déplacement** : les cercles département **ne réapparaissent pas** lors du re-fetch au déplacement (`companies.length === 0` est false si des markers existent déjà). Ancienne condition `loadingCompanies` supprimée — elle causait un flash indésirable.
+- **Limite départements** : `slice(0, 10)` supprimé — tous les départements visibles (+ padding 1.5°) sont passés à l'API. Indispensable en Île-de-France/Grand Est où > 10 départements peuvent être en vue.
+- **Bounds initialisées** au montage via `useEffect([], ...)` dans `MapEvents` — évite le cas `bounds=null` bloquant le premier fetch.
 
 **GeographicMap — Popup entreprise (zoom ≥ 8) :**
 - Header avec photo de fond (actuellement `picsum.photos/seed/{SIREN}` — remplaçable par Google Street View Static API)
@@ -528,3 +536,7 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | rc-slider | `import Slider from 'rc-slider'` | Slider plage de score (0-100) |
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
+
+> Dernière mise à jour : 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
+
+> 2026-04-19 — `ModuleVendeur/` ajouté dans l'arborescence (4 pages). Description `AnalyseSectorielle.tsx` corrigée : "7 panels" + âge dirigeants (suppression "acheteurs actifs" et "signaux pré-cession" migrés vers Module Vendeur).

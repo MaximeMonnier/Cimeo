@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Http\Controllers\ModuleVendeur;
+
+use App\Http\Controllers\Controller;
+use App\Repository\VendeurRepository;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class VendeurController extends Controller
+{
+    public function __construct(private VendeurRepository $repository) {}
+
+    /**
+     * Page Dashboard Module Vendeur.
+     *
+     * GET /module-vendeur
+     */
+    public function page(Request $request): Response
+    {
+        return Inertia::render('ModuleVendeur/Dashboard', [
+            'stats'        => $this->repository->getStats(),
+            'top_vendeurs' => Inertia::defer(fn() => $this->repository->getTopVendeurs(10)),
+        ]);
+    }
+
+    /**
+     * Page Vendeurs potentiels.
+     *
+     * GET /module-vendeur/vendeurs
+     */
+    public function vendeurs(Request $request): Response
+    {
+        $filters = $this->extractVendeurFilters($request);
+
+        return Inertia::render('ModuleVendeur/Vendeurs', [
+            'vendeurs'     => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
+            'filters'      => $filters,
+            'familles'     => $this->repository->getDistinctFamilles(),
+            'departements' => $this->repository->getDistinctDepartements(),
+        ]);
+    }
+
+    /**
+     * Fiche détail d'un vendeur potentiel.
+     *
+     * GET /module-vendeur/vendeurs/{siren}
+     */
+    public function vendeurDetail(string $siren): Response
+    {
+        $detail = $this->repository->getVendeurDetail($siren);
+        abort_if($detail === null, 404);
+
+        return Inertia::render('ModuleVendeur/VendeurDetail', ['vendeur' => $detail]);
+    }
+
+    /**
+     * Fiche détail d'un acheteur actif.
+     *
+     * GET /module-vendeur/acquereurs/{siren}
+     */
+    public function acquereurDetail(string $siren): Response
+    {
+        $detail = $this->repository->getAcquereurDetail($siren);
+        abort_if($detail === null, 404);
+
+        return Inertia::render('ModuleVendeur/AcquereurDetail', ['acquereur' => $detail]);
+    }
+
+    /**
+     * Page Acheteurs actifs.
+     *
+     * GET /module-vendeur/acquereurs
+     */
+    public function acquereurs(Request $request): Response
+    {
+        $filters = $this->extractAcquereurFilters($request);
+
+        return Inertia::render('ModuleVendeur/Acquereurs', [
+            'acquereurs' => $this->repository->getAcquereurs($filters),
+            'filters'    => $filters,
+            'familles'   => $this->repository->getDistinctFamilles(),
+            'year'       => $filters['year'],
+        ]);
+    }
+
+    // =========================================================================
+    // Private
+    // =========================================================================
+
+    private function extractVendeurFilters(Request $request): array
+    {
+        $sortBy  = in_array($request->get('sort_by'), ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
+            ? $request->get('sort_by') : 'nb_signaux';
+        $sortDir = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+
+        return [
+            'famille'        => $request->get('famille', ''),
+            'departement'    => $request->get('departement', ''),
+            'age_min'        => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
+            'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
+            'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
+            'has_score'      => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
+            'search'         => trim((string) $request->get('search', '')),
+            'page'           => max(1, (int) $request->get('page', 1)),
+            'sort_by'        => $sortBy,
+            'sort_dir'       => $sortDir,
+            'per_page'       => $perPage,
+        ];
+    }
+
+    private function extractAcquereurFilters(Request $request): array
+    {
+        $year        = in_array((int) $request->get('year', 2025), [2024, 2025])
+            ? (int) $request->get('year', 2025) : 2025;
+        $typePersonne = in_array($request->get('type_personne', ''), ['pm', 'pi', 'pp'])
+            ? $request->get('type_personne') : '';
+        $sortBy      = in_array($request->get('sort_by'), ['nom', 'count', 'derniere_acquisition'])
+            ? $request->get('sort_by') : 'count';
+        $sortDir     = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $perPage     = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+        $minCount    = $request->get('min_count') !== null ? max(1, (int) $request->get('min_count')) : 1;
+
+        return [
+            'year'          => $year,
+            'famille'       => $request->get('famille', ''),
+            'type_personne' => $typePersonne,
+            'departement'   => trim((string) $request->get('departement', '')),
+            'min_count'     => $minCount,
+            'sort_by'       => $sortBy,
+            'sort_dir'      => $sortDir,
+            'per_page'      => $perPage,
+            'page'          => max(1, (int) $request->get('page', 1)),
+        ];
+    }
+}

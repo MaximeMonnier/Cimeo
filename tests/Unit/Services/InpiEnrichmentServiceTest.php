@@ -74,7 +74,8 @@ class InpiEnrichmentServiceTest extends TestCase
             nbRepresentants: 1,
             nomDirigeant: 'DUPONT',
             prenoms: ['Jean'],
-            roleCode: '50'
+            roleCode: '50',
+            dateNaissance: '1975-04'
         );
 
         $parsed = $this->service->parseCompanyData($raw);
@@ -86,19 +87,22 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertSame(1, $parsed['nb_representants']);
         $this->assertSame('Jean DUPONT', $parsed['nom_dirigeant']);
         $this->assertSame('Gérant', $parsed['fonction_dirigeant']);
+        $this->assertSame('1975-04', $parsed['date_naissance_dirigeant']);
     }
 
     public function test_parseCompanyData_extrait_les_donnees_personne_physique(): void
     {
         $raw = $this->buildPayloadPersonnePhysique(
             nom: 'MARTIN',
-            prenoms: ['Marie', 'Claire']
+            prenoms: ['Marie', 'Claire'],
+            dateNaissance: '1982-11-08'
         );
 
         $parsed = $this->service->parseCompanyData($raw);
 
         $this->assertSame('Marie Claire MARTIN', $parsed['nom_dirigeant']);
         $this->assertSame('Entrepreneur individuel', $parsed['fonction_dirigeant']);
+        $this->assertSame('1982-11-08', $parsed['date_naissance_dirigeant']);
         $this->assertNull($parsed['capital_social']);
     }
 
@@ -232,7 +236,8 @@ class InpiEnrichmentServiceTest extends TestCase
         int    $nbRepresentants = 1,
         string $nomDirigeant = 'DUPONT',
         array  $prenoms = ['Jean'],
-        string $roleCode = '50'
+        string $roleCode = '50',
+        ?string $dateNaissance = null
     ): array {
         return [
             'siren'                    => '123456789',
@@ -255,6 +260,7 @@ class InpiEnrichmentServiceTest extends TestCase
                                         'descriptionPersonne' => [
                                             'nom'     => $nomDirigeant,
                                             'prenoms' => $prenoms,
+                                            'dateDeNaissance' => $dateNaissance,
                                         ],
                                     ],
                                     'roleEntreprise' => $roleCode,
@@ -267,7 +273,7 @@ class InpiEnrichmentServiceTest extends TestCase
         ];
     }
 
-    private function buildPayloadPersonnePhysique(string $nom, array $prenoms = []): array
+    private function buildPayloadPersonnePhysique(string $nom, array $prenoms = [], ?string $dateNaissance = null): array
     {
         return [
             'siren'                    => '111222333',
@@ -282,6 +288,7 @@ class InpiEnrichmentServiceTest extends TestCase
                                 'descriptionPersonne' => [
                                     'nom'     => $nom,
                                     'prenoms' => $prenoms,
+                                    'dateDeNaissance' => $dateNaissance,
                                 ],
                             ],
                         ],

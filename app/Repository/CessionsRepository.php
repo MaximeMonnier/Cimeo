@@ -309,6 +309,90 @@ class CessionsRepository
     }
 
     /**
+     * Profil démographique des dirigeants : âge moyen global + par famille NAF.
+     * Source : date_naissance_dirigeant (VARCHAR "YYYY-MM") sur bodacc_scan.
+     *
+     * @return array{global: array, par_famille: array, couverture_pct: float}
+     */
+    public function getAgeDirigeants(array $filters): array
+    {
+        $year        = $filters['year'] ?? 2025;
+        $famille     = $filters['famille'] ?? '';
+        $cessionType = $filters['cession_type'] ?? null;
+
+        $cacheKey = "age_dirigeants_{$year}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+
+        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
+            $ageSql = "COALESCE(YEAR(date_publication), scan_year) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
+
+            $scopeQuery = DB::table('bodacc_scan')
+                ->where('scan_year', $year)
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
+
+            if ($famille) {
+                $scopeQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $scopeQuery->where('cession_type', $cessionType);
+            }
+
+            $baseQuery = (clone $scopeQuery)
+                ->whereNotNull('date_naissance_dirigeant')
+                ->where('date_naissance_dirigeant', '!=', '')
+                ->whereRaw("CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED) BETWEEN 1930 AND 2005");
+
+            $global = (clone $baseQuery)
+                ->selectRaw("
+                    ROUND(AVG($ageSql))                                                   AS age_moyen,
+                    SUM(CASE WHEN $ageSql < 45 THEN 1 ELSE 0 END)                        AS age_moins_45,
+                    SUM(CASE WHEN $ageSql BETWEEN 45 AND 54 THEN 1 ELSE 0 END)            AS age_45_54,
+                    SUM(CASE WHEN $ageSql BETWEEN 55 AND 64 THEN 1 ELSE 0 END)            AS age_55_64,
+                    SUM(CASE WHEN $ageSql >= 65 THEN 1 ELSE 0 END)                        AS age_65_plus,
+                    COUNT(*)                                                               AS avec_age
+                ")
+                ->first();
+
+            $total = (clone $scopeQuery)->count();
+
+            $parFamille = (clone $baseQuery)
+                ->selectRaw("
+                    {$this->familleSql} AS famille,
+                    ROUND(AVG($ageSql))                                         AS age_moyen,
+                    SUM(CASE WHEN $ageSql >= 55 THEN 1 ELSE 0 END)             AS age_senior,
+                    COUNT(*)                                                    AS avec_age
+                ")
+                ->groupBy('famille')
+                ->orderBy('famille')
+                ->get()
+                ->map(fn($r) => [
+                    'famille'    => $r->famille,
+                    'age_moyen'  => (int) $r->age_moyen,
+                    'age_senior' => (int) $r->age_senior,
+                    'avec_age'   => (int) $r->avec_age,
+                    'pct_senior' => $r->avec_age > 0 ? round($r->age_senior / $r->avec_age * 100) : 0,
+                ])
+                ->values()
+                ->all();
+
+            $avecAge = (int) ($global->avec_age ?? 0);
+
+            return [
+                'global' => [
+                    'age_moyen'    => $global ? (int) $global->age_moyen : null,
+                    'age_moins_45' => (int) ($global->age_moins_45 ?? 0),
+                    'age_45_54'    => (int) ($global->age_45_54 ?? 0),
+                    'age_55_64'    => (int) ($global->age_55_64 ?? 0),
+                    'age_65_plus'  => (int) ($global->age_65_plus ?? 0),
+                    'avec_age'     => $avecAge,
+                ],
+                'par_famille'    => $parFamille,
+                'couverture_pct' => $total > 0 ? round($avecAge / $total * 100, 1) : 0.0,
+            ];
+        });
+    }
+
+    /**
      * Signaux pré-cession : stats historiques + vendeurs potentiels.
      *
      * @param array $filters keys: year, famille
@@ -650,6 +734,7 @@ class CessionsRepository
                     'capital_social',
                     'nom_dirigeant',
                     'fonction_dirigeant',
+                    'date_naissance_dirigeant',
                     'nb_etablissements',
                     DB::raw('COALESCE(inpi_has_bilans_pdf, 0) AS inpi_has_bilans_pdf'),
                     DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
@@ -709,6 +794,7 @@ class CessionsRepository
                     DB::raw('NULL AS capital_social'),
                     DB::raw('NULL AS nom_dirigeant'),
                     DB::raw('NULL AS fonction_dirigeant'),
+                    DB::raw('NULL AS date_naissance_dirigeant'),
                     DB::raw('NULL AS nb_etablissements'),
                     DB::raw('0 AS inpi_has_bilans_pdf'),
                     DB::raw('0 AS is_inpi_enriched'),
@@ -769,5 +855,139 @@ class CessionsRepository
             $row->opportunity_level = $opp?->opportunity_level;
             return $row;
         });
+    }
+
+    // =========================================================================
+    // Signaux pré-cession par SIREN (fiche détail)
+    // =========================================================================
+
+    /**
+     * Retourne les signaux pré-cession pour un SIREN donné :
+     * modifications BODACC + changements RCS dans les 24 mois avant la cession.
+     *
+     * @return array{bodacc: array, rcs: array, total: int, par_type: array}
+     */
+    public function getSignauxParSiren(string $siren, ?string $cessionDate): array
+    {
+        $dateRef    = $cessionDate ? Carbon::parse($cessionDate) : Carbon::now();
+        $lookback   = $dateRef->copy()->subMonths(24)->toDateString();
+        $dateRefStr = $dateRef->toDateString();
+
+        // ── Modifications BODACC ──────────────────────────────────────────────
+        $bodaccRows = DB::table('bodacc_scan')
+            ->where('siren', $siren)
+            ->where('type_annonce', 'modification')
+            ->where('date_publication', '>=', $lookback)
+            ->where('date_publication', '<=', $dateRefStr)
+            ->orderByDesc('date_publication')
+            ->select([
+                'date_publication',
+                'sous_type',
+                'numero_annonce',
+                DB::raw("JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')) AS modif_generales"),
+            ])
+            ->get();
+
+        $bodacc = $bodaccRows->map(function ($row) use ($dateRef) {
+            $label = $this->classifierModifBodacc($row->sous_type, $row->modif_generales ?? '');
+            $date  = $row->date_publication;
+            $mois  = $date ? (int) Carbon::parse($date)->diffInMonths($dateRef) : null;
+            return [
+                'source'         => 'bodacc',
+                'date'           => $date,
+                'mois_avant'     => $mois,
+                'type'           => $label['type'],
+                'label'          => $label['label'],
+                'couleur'        => $label['couleur'],
+                'numero_annonce' => $row->numero_annonce,
+                'detail'         => $row->modif_generales ?: null,
+            ];
+        })->values()->all();
+
+        // ── Changements RCS ───────────────────────────────────────────────────
+        $rcsRows = DB::table('rcs_changes_2025')
+            ->where('siren', $siren)
+            ->where('date_changement', '>=', $lookback)
+            ->where('date_changement', '<=', $dateRefStr)
+            ->orderByDesc('date_changement')
+            ->get(['type_changement', 'ancien_dirigeant', 'nouveau_dirigeant', 'date_changement', 'greffe']);
+
+        $rcs = $rcsRows->map(function ($row) use ($dateRef) {
+            $label = $this->classifierChangementRcs($row->type_changement ?? '');
+            $date  = $row->date_changement;
+            $mois  = $date ? (int) Carbon::parse($date)->diffInMonths($dateRef) : null;
+            return [
+                'source'            => 'rcs',
+                'date'              => $date,
+                'mois_avant'        => $mois,
+                'type'              => $label['type'],
+                'label'             => $label['label'],
+                'couleur'           => $label['couleur'],
+                'type_changement'   => $row->type_changement,
+                'ancien_dirigeant'  => $row->ancien_dirigeant,
+                'nouveau_dirigeant' => $row->nouveau_dirigeant,
+                'greffe'            => $row->greffe,
+            ];
+        })->values()->all();
+
+        // ── Comptage par type ─────────────────────────────────────────────────
+        $tous    = array_merge($bodacc, $rcs);
+        $parType = collect($tous)
+            ->groupBy('type')
+            ->map(fn ($g) => [
+                'label'   => $g->first()['label'],
+                'couleur' => $g->first()['couleur'],
+                'count'   => $g->count(),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'bodacc'   => $bodacc,
+            'rcs'      => $rcs,
+            'total'    => count($tous),
+            'par_type' => $parType,
+        ];
+    }
+
+    public static function classifierModifBodacc(?string $sousType, string $modifGenerales): array
+    {
+        $text = mb_strtolower(($sousType ?? '') . ' ' . $modifGenerales);
+
+        if (str_contains($text, 'dirigeant') || str_contains($text, 'administrat') || str_contains($text, 'gérant')) {
+            return ['type' => 'direction', 'label' => 'Changement de direction',  'couleur' => 'blue'];
+        }
+        if (str_contains($text, 'capital')) {
+            return ['type' => 'capital',   'label' => 'Modification du capital',  'couleur' => 'yellow'];
+        }
+        if (str_contains($text, 'siège') || str_contains($text, 'siege')) {
+            return ['type' => 'siege',     'label' => 'Changement de siège',      'couleur' => 'orange'];
+        }
+        if (str_contains($text, 'activit')) {
+            return ['type' => 'activite',  'label' => "Changement d'activité",    'couleur' => 'purple'];
+        }
+        if (str_contains($text, 'statut')) {
+            return ['type' => 'statuts',   'label' => 'Modification des statuts', 'couleur' => 'gray'];
+        }
+        return             ['type' => 'autre',    'label' => 'Modification générale',   'couleur' => 'gray'];
+    }
+
+    public static function classifierChangementRcs(string $typeChangement): array
+    {
+        $text = mb_strtolower($typeChangement);
+
+        if (str_contains($text, 'dirigeant') || str_contains($text, 'gérant') || str_contains($text, 'président') || str_contains($text, 'directeur')) {
+            return ['type' => 'direction', 'label' => 'Changement de direction',  'couleur' => 'blue'];
+        }
+        if (str_contains($text, 'capital')) {
+            return ['type' => 'capital',   'label' => 'Modification du capital',  'couleur' => 'yellow'];
+        }
+        if (str_contains($text, 'siège') || str_contains($text, 'siege') || str_contains($text, 'adresse')) {
+            return ['type' => 'siege',     'label' => 'Changement de siège',      'couleur' => 'orange'];
+        }
+        if (str_contains($text, 'activit') || str_contains($text, 'objet')) {
+            return ['type' => 'activite',  'label' => "Changement d'activité",    'couleur' => 'purple'];
+        }
+        return             ['type' => 'autre',    'label' => $typeChangement ?: 'Modification RCS', 'couleur' => 'gray'];
     }
 }

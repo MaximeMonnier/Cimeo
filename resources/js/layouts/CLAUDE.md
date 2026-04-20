@@ -26,7 +26,7 @@ export default function MaPage() {
 │ Rail │  Nav panel (collapse)  │
 │ 4rem │  160-400px (resize)    │
 │      │                        │
-│  🔵  │  ● Module Opportunités │
+│  🔵  │  ● Opportunités        │
 │  🔵  │    - Dashboard         │
 │  🔵  │    - Entreprises       │
 │  🔵  │    - ...               │
@@ -44,9 +44,13 @@ export default function MaPage() {
 | Id | Label | État | Items |
 |----|-------|------|-------|
 | `opportunites` | Opportunités | ✅ Actif | Dashboard, Entreprises, Opportunités M&A, Analytics, Mes Données, Guide |
-| `analyse` | Analyse | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
-| `vendeur` | Vendeur | 🔜 `soon: true` | Mes Cessions, Documents, Contacts Acheteurs |
+| `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
+| `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur |
 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
+
+⚠️ Le module `analyse` a l'`id: 'analyse'` mais s'affiche avec `label: 'Cessions'` et `groupLabel: 'Module Cessions'` depuis avr 2026. Ne pas renommer l'`id` sans mettre à jour le `localStorage` associé.
+
+**Module `vendeur`** — activé avr 2026. Routes nommées : `module-vendeur.dashboard`, `module-vendeur.vendeurs`, `module-vendeur.acquereurs`, `module-vendeur.guide`. Fichier routes : `routes/module_vendeur.php`.
 
 Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite, badge "Bientôt").
 
@@ -90,6 +94,10 @@ Automatique par correspondance d'URL au chargement :
 Le module actif est stocké dans `localStorage('activeModule')` et restauré au rechargement.
 
 ---
+
+---
+
+> Dernière mise à jour : 2026-04-19 — Module `vendeur` activé (4 pages réelles : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur). Module `analyse` renommé `Cessions` (label + groupLabel) ; `id` conservé `'analyse'` pour compatibilité localStorage.
 
 ## Ce que Claude NE doit PAS faire ici
 

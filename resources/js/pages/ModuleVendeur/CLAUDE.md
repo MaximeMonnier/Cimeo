@@ -1,0 +1,156 @@
+# CLAUDE.md — `js/pages/ModuleVendeur/` : Pages Module Vendeur
+
+> Pattern identique aux autres modules : données via props Inertia + `router.visit()` pour les recharges partielles.
+> Backend : `VendeurController` + `VendeurRepository`.
+
+## Les 6 pages
+
+| Fichier | Route | Description |
+|---------|-------|-------------|
+| `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + top 10 vendeurs par nb de signaux |
+| `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, score M&A, timeline signaux BODACC + enrichissement INPI à la demande |
+| `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
+| `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique de toutes ses acquisitions |
+| `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
+
+---
+
+## Props Inertia par page
+
+### `Dashboard.tsx`
+```typescript
+interface PageProps {
+    stats: VendeurStats;       // total_vendeurs, avec_changement_direction/capital/siege, nb_acquereurs, pct_*
+    top_vendeurs: VendeurRow[]; // Top 10 par nb de signaux, enrichis avec opportunity_score
+    year: number;
+}
+```
+
+### `Vendeurs.tsx`
+```typescript
+interface PageProps {
+    vendeurs: {
+        data: VendeurRow[];
+        total: number; per_page: number; current_page: number; last_page: number;
+    };
+    filters: Filters; // famille, departement, age_min, age_max, nb_signaux_min, has_score,
+                      // search, page, sort_by, sort_dir, per_page
+    familles: string[];
+    departements: string[];
+}
+```
+
+Changement de filtre → `router.visit(route('module-vendeur.vendeurs'), { data: filters, only: ['vendeurs', 'filters'], preserveState: true })`.
+
+### `Acquereurs.tsx`
+```typescript
+interface PageProps {
+    acquereurs: {
+        data: AcquereurRow[];
+        total: number; per_page: number; current_page: number; last_page: number;
+    };
+    filters: Filters; // year, famille, type_personne, departement, min_count,
+                      // sort_by, sort_dir, per_page, page
+    familles: string[];
+    year: number;
+}
+```
+
+Changement de filtre → `router.visit(route('module-vendeur.acquereurs'), { data: filters, only: ['acquereurs', 'filters', 'year'], preserveState: true })`.
+
+---
+
+## Types locaux
+
+```typescript
+interface VendeurRow {
+    siren: string;
+    raison_sociale: string | null;
+    code_naf: string | null;
+    date_naissance_dirigeant: string | null;   // format INPI "YYYY-MM"
+    nom_dirigeant: string | null;
+    fonction_dirigeant: string | null;
+    code_postal: string | null;                 // 2 premiers chiffres (département)
+    nb_signaux: number;
+    dernier_signal: string | null;
+    types_signaux: string | null;               // CSV "direction,capital,autre"
+    opportunity_score: number | null;
+    opportunity_level: string | null;
+    company_id: number | null;
+    // Depuis JOIN companies + relations
+    health_status: string | null;               // badge statut procédure
+    effectifs: number | null;
+    valuation_median: number | null;
+}
+
+interface AcquereurRow {
+    nom: string;
+    siren: string;
+    type_personne: 'pm' | 'pi' | 'pp' | string;  // pm=entreprise, pi/pp=particulier
+    count: number;
+    top_departement: string | null;
+    nb_departements: number;
+    in_db: boolean;
+    premiere_acquisition: string | null;
+    derniere_acquisition: string | null;
+}
+```
+
+**`calcAge(dateStr)`** — même helper que `Entreprises.tsx` et `CessionDetail.tsx` : calcule l'âge depuis format INPI `"YYYY-MM"`, retourne `null` si < 18 ou > 110.
+
+**`types_signaux`** — chaîne CSV `"direction,capital,autre"` retournée par `GROUP_CONCAT` dans `VendeurRepository::getVendeursPotentiels()`. Parser côté React : `types.split(',').filter(Boolean)`.
+
+Couleurs des badges signaux (cohérentes avec `CessionDetail.tsx`) :
+```typescript
+const SIGNAL_BADGE = {
+    direction: 'bg-blue-100 text-blue-700 border-blue-200',
+    capital:   'bg-yellow-100 text-yellow-700 border-yellow-200',
+    siege:     'bg-orange-100 text-orange-700 border-orange-200',
+    activite:  'bg-purple-100 text-purple-700 border-purple-200',
+    autre:     'bg-gray-100 text-gray-600 border-gray-200',
+};
+```
+
+---
+
+## Définition "vendeur potentiel"
+
+Un SIREN est considéré **vendeur potentiel** s'il apparaît dans `bodacc_scan` avec `type_annonce = 'modification'` dans les 24 derniers mois, **ET** n'apparaît pas en `cession_fonds` pour 2024–2025.
+
+Le nombre de signaux (`nb_signaux`) est le COUNT des annonces de modification pour ce SIREN sur 24 mois.
+
+---
+
+## Partial reloads
+
+| Page | Déclencheur | `only:` |
+|------|-------------|---------|
+| Vendeurs | Tout filtre/pagination/tri | `['vendeurs', 'filters']` |
+| Acquereurs | Tout filtre/pagination/tri | `['acquereurs', 'filters', 'year']` |
+
+Toujours passer `preserveState: true`.
+
+---
+
+## Liens vers Module Reprise
+
+Les lignes avec `opportunity_score != null` affichent un badge coloré lié à `/entreprise/{siren}`.
+Les SIRENs sans score dans `companies` peuvent être visités via `/entreprise/{siren}` grâce à l'auto-sync de `CompanyController::show()`.
+
+---
+
+## Ce que Claude NE doit PAS faire ici
+
+- Utiliser `fetch()` — toutes les données viennent via props Inertia
+- Créer une 5ème page sans l'ajouter dans `app-sidebar-layout.tsx` (tableau `vendeurItems`)
+- Hardcoder les types de signaux — utiliser `SIGNAL_BADGE` ou la constante équivalente
+- Appeler `router.visit()` sans `preserveState: true` — sinon le composant est remounté
+- Oublier `e.stopPropagation()` sur les liens enfants dans les lignes cliquables
+- Hardcoder la logique "vendeur potentiel" dans la page — elle est dans `VendeurRepository`
+
+---
+
+> Dernière mise à jour : 2026-04-20 — `VendeurDetail.tsx` (nouveau) : fiche détail vendeur potentiel — dirigeant+âge, capital+forme juridique, score M&A+valorisation, timeline signaux BODACC classifiés, enrichissement INPI à la demande (POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` → `router.reload({ only: ['vendeur'] })`). `AcquereurDetail.tsx` (nouveau) : fiche détail acheteur — identité, KPIs stats (total, dates, nb départements), top secteur, table historique acquisitions (avec liens `/entreprise/{siren}` sur les cédants). `Vendeurs.tsx` + `Acquereurs.tsx` + `Dashboard.tsx` : clicks redirectent vers les nouvelles pages détail (route nommée `module-vendeur.vendeur-detail` / `module-vendeur.acquereur-detail`).
+>
+> 2026-04-19 (v2) — Vendeurs : colonnes triables (raison_sociale, nb_signaux, dernier_signal, age_dirigeant, score), sélecteur per_page (25/50/100), 3 nouvelles colonnes (health_status badge, effectifs, valuation_median) via LEFT JOIN companies/company_valuations/opportunity_scores dans VendeurRepository. Acquereurs : pagination complète, 5 nouveaux filtres (type_personne, departement, min_count, sort_by, per_page), 2 nouvelles colonnes (premiere_acquisition, derniere_acquisition), tri sur nom/count/derniere_acquisition.

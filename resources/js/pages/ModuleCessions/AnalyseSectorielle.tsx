@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useState, useEffect, type KeyboardEvent } from 'react';
+import { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
@@ -16,16 +16,6 @@ type NafCodeRow = {
     famille: string;
     count: number;
     pct: number;
-};
-
-type AcquereurRow = {
-    nom: string;
-    siren: string;
-    type_personne: 'pm' | 'pp';
-    count: number;
-    top_departement: string | null;
-    nb_departements: number;
-    in_db?: boolean;
 };
 
 type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
@@ -49,31 +39,30 @@ function VariationBadge({ value }: { value: number | null }) {
 
 // ─── Types locaux ─────────────────────────────────────────────────────────────
 
-type SignauxStats = {
-    total_cessions: number;
-    avec_signal: number; pct_avec_signal: number;
-    signal_admin: number; pct_admin: number;
-    signal_capital: number; pct_capital: number;
-    signal_siege: number; pct_siege: number;
-};
-type SignalActif = {
-    siren: string; nom: string; derniere_modification: string;
-    code_naf: string | null; famille: string | null;
-    departement: string | null; nb_modifications: number;
-    in_db?: boolean;
-};
 type AgeBucket = { bucket: number; label: string; count: number };
+
+type AgeDirigeants = {
+    global: {
+        age_moyen: number | null;
+        age_moins_45: number;
+        age_45_54: number;
+        age_55_64: number;
+        age_65_plus: number;
+        avec_age: number;
+    };
+    par_famille: { famille: string; age_moyen: number; age_senior: number; avec_age: number; pct_senior: number }[];
+    couverture_pct: number;
+};
 
 // ─── Types page ──────────────────────────────────────────────────────────────
 
 interface AnalyseSectoriellePage {
-    secteurs:   { data: SecteurData[] };
-    mensuel:    { data: MensuelData[] };
-    carte:      { data: CarteData[] };
-    naf_codes:  { data: NafCodeRow[] };
-    acquereurs?: { data: AcquereurRow[] } | null;  // lazy — undefined/null au chargement initial
-    signaux?:    { stats: SignauxStats | null; signaux_actifs: SignalActif[] } | null;  // lazy
-    age:        { data: AgeBucket[] };
+    secteurs:        { data: SecteurData[] };
+    mensuel:         { data: MensuelData[] };
+    carte:           { data: CarteData[] };
+    naf_codes:       { data: NafCodeRow[] };
+    age:             { data: AgeBucket[] };
+    age_dirigeants:  AgeDirigeants;
     filters: {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
@@ -82,7 +71,7 @@ interface AnalyseSectoriellePage {
     };
 }
 
-export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, acquereurs, signaux, age, filters: initialFilters }: AnalyseSectoriellePage) {
+export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age, age_dirigeants, filters: initialFilters }: AnalyseSectoriellePage) {
     const [year,            setYear]           = useState<2024 | 2025>(initialFilters.year as 2024 | 2025);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
     const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
@@ -91,34 +80,6 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
     const [dateMin,         setDateMin]        = useState(initialFilters.date_min);
     const [dateMax,         setDateMax]        = useState(initialFilters.date_max);
     const [isLoading,       setIsLoading]      = useState(false);
-
-    // Fallback : si defer() n'a pas livré les panels lents après un délai, les recharger manuellement
-    useEffect(() => {
-        if (acquereurs != null && signaux != null) {
-            return;
-        }
-
-        const timeoutId = window.setTimeout(() => {
-            if (acquereurs == null || signaux == null) {
-                router.reload({ only: ['acquereurs', 'signaux'] });
-            }
-        }, 1500);
-
-        return () => window.clearTimeout(timeoutId);
-    }, [acquereurs, signaux]);
-
-    const handleRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, siren?: string | null) => {
-        if (!siren) return;
-
-        if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            navigateToCompany(siren);
-        }
-    };
-
-    const navigateToCompany = (siren: string) => {
-        window.location.assign(`/entreprise/${siren}`);
-    };
 
     const doVisit = (updates?: { year?: number; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
         const y    = updates?.year        ?? year;
@@ -139,21 +100,12 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
 
         const url = '/module-cessions/analyse-sectorielle?' + params.toString();
 
-        // Étape 1 : recharge les panels rapides immédiatement
         router.visit(url, {
-            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'filters'],
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters'],
             preserveState: true,
             preserveScroll: true,
             onStart:  () => setIsLoading(true),
-            onFinish: () => {
-                setIsLoading(false);
-                // Étape 2 : recharge les panels lents en arrière-plan
-                router.visit(url, {
-                    only: ['acquereurs', 'signaux'],
-                    preserveState: true,
-                    preserveScroll: true,
-                });
-            },
+            onFinish: () => setIsLoading(false),
         });
     };
 
@@ -671,243 +623,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                 </CardContent>
             </Card>
 
-            {/* ── Row 5 : Acheteurs actifs ──────────────────────────────── */}
-            <Card className="mt-4">
-                <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div>
-                            <CardTitle className="text-sm font-medium flex items-center gap-2">
-                                Acheteurs actifs identifiés
-                                {isLoading && (
-                                    <span className="text-xs text-muted-foreground font-normal">Chargement…</span>
-                                )}
-                            </CardTitle>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                                Entreprises et personnes ayant acquis plusieurs fonds de commerce — extraits du BODACC
-                                {selectedFamille && ` · filtrés sur ${selectedFamille}`}
-                            </p>
-                        </div>
-                        {(acquereurs?.data ?? []).length > 0 && (
-                            <span className="text-xs text-muted-foreground">
-                                {(acquereurs?.data ?? []).length} acheteurs identifiés
-                            </span>
-                        )}
-                    </div>
-                </CardHeader>
-                <CardContent className="pt-0">
-                    {acquereurs == null ? (
-                        <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
-                    ) : (acquereurs.data ?? []).length === 0 && !isLoading ? (
-                        <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
-                    ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-b text-left">
-                                        <th className="pb-2 font-medium text-muted-foreground pr-4">Acquéreur</th>
-                                        <th className="pb-2 font-medium text-muted-foreground pr-4">SIREN</th>
-                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Acquisitions</th>
-                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Dép. principal</th>
-                                        <th className="pb-2 font-medium text-muted-foreground text-right">Présence</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {(acquereurs?.data ?? []).map((row, idx) => (
-                                        <tr
-                                            key={row.siren || row.nom}
-                                            className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
-                                            role={row.siren ? 'link' : undefined}
-                                            tabIndex={row.siren ? 0 : undefined}
-                                            aria-label={row.siren ? `Ouvrir la fiche de l'entreprise ${row.nom}` : undefined}
-                                            onClick={() => row.siren && navigateToCompany(row.siren)}
-                                            onKeyDown={e => handleRowKeyDown(e, row.siren)}
-                                        >
-                                            <td className="py-2.5 pr-4">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-xs text-muted-foreground w-5 text-right tabular-nums">
-                                                        {idx + 1}
-                                                    </span>
-                                                    <span className="font-medium text-sm">{row.nom}</span>
-                                                    {row.type_personne === 'pp' && (
-                                                        <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                                                            Personne physique
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="py-2.5 pr-4">
-                                                {row.siren ? (
-                                                    <a
-                                                        href={`/entreprise/${row.siren}`}
-                                                        className="text-xs font-mono text-primary hover:underline"
-                                                        onClick={e => e.stopPropagation()}
-                                                    >
-                                                        {row.siren}
-                                                    </a>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">—</span>
-                                                )}
-                                            </td>
-                                            <td className="py-2.5 text-right pr-4">
-                                                <span className={`text-sm tabular-nums font-semibold ${
-                                                    row.count >= 5 ? 'text-blue-600' :
-                                                    row.count >= 3 ? 'text-green-600' : 'text-foreground'
-                                                }`}>
-                                                    {row.count}
-                                                </span>
-                                            </td>
-                                            <td className="py-2.5 text-right pr-4 text-xs text-muted-foreground tabular-nums">
-                                                {row.top_departement ? `Dép. ${row.top_departement}` : '—'}
-                                            </td>
-                                            <td className="py-2.5 text-right">
-                                                <span className="text-xs text-muted-foreground">
-                                                    {row.nb_departements > 1
-                                                        ? `${row.nb_departements} dép.`
-                                                        : 'local'}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* ── Row 6 : Signaux pré-cession ───────────────────────────── */}
-            <Card className="mt-4">
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        Signaux pré-cession
-                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
-                    </CardTitle>
-                    <p className="text-xs text-muted-foreground">
-                        Modifications BODACC (changement de direction, capital, siège) survenues dans les 12 mois avant une cession
-                        {selectedFamille && ` · ${selectedFamille}`}
-                    </p>
-                </CardHeader>
-                <CardContent className="pt-0 space-y-5">
-                    {/* Stats historiques */}
-                    {signaux?.stats && (
-                        <div>
-                            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-                                Analyse historique — cessions {year}
-                            </p>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                {[
-                                    { label: 'Au moins 1 signal', value: signaux!.stats!.avec_signal, pct: signaux!.stats!.pct_avec_signal, color: '#3b82f6' },
-                                    { label: 'Changement direction', value: signaux!.stats!.signal_admin, pct: signaux!.stats!.pct_admin, color: '#f59e0b' },
-                                    { label: 'Modif. capital', value: signaux!.stats!.signal_capital, pct: signaux!.stats!.pct_capital, color: '#8b5cf6' },
-                                    { label: 'Transfert siège', value: signaux!.stats!.signal_siege, pct: signaux!.stats!.pct_siege, color: '#06b6d4' },
-                                ].map(s => (
-                                    <div key={s.label} className="bg-muted/40 rounded-lg p-3">
-                                        <div className="flex items-end justify-between mb-1.5">
-                                            <span className="text-xs text-muted-foreground leading-tight">{s.label}</span>
-                                            <span className="text-lg font-bold tabular-nums" style={{ color: s.color }}>
-                                                {s.pct}%
-                                            </span>
-                                        </div>
-                                        <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-                                            <div className="h-full rounded-full" style={{ width: `${s.pct}%`, background: s.color }} />
-                                        </div>
-                                        <p className="text-xs text-muted-foreground mt-1 tabular-nums">
-                                            {s.value.toLocaleString('fr-FR')} / {signaux!.stats!.total_cessions.toLocaleString('fr-FR')} cessions
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Vendeurs potentiels (signaux actifs sans cession enregistrée) */}
-                    <div>
-                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-                            Vendeurs potentiels — modifications récentes sans cession enregistrée
-                        </p>
-                        {signaux == null ? (
-                            <div className="py-6 text-center text-sm text-muted-foreground">Chargement…</div>
-                        ) : (signaux?.signaux_actifs ?? []).length === 0 && !isLoading ? (
-                            <p className="text-sm text-muted-foreground py-4 text-center">Aucun signal actif trouvé</p>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-b text-left">
-                                            <th className="pb-2 font-medium text-muted-foreground pr-4">Entreprise</th>
-                                            <th className="pb-2 font-medium text-muted-foreground pr-4">SIREN</th>
-                                            <th className="pb-2 font-medium text-muted-foreground pr-4">Secteur</th>
-                                            <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Dép.</th>
-                                            <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Modifs</th>
-                                            <th className="pb-2 font-medium text-muted-foreground text-right">Dernière modif.</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {(signaux?.signaux_actifs ?? []).map(row => (
-                                            <tr
-                                                key={row.siren}
-                                                className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer' : ''}`}
-                                                role={row.siren ? 'link' : undefined}
-                                                tabIndex={row.siren ? 0 : undefined}
-                                                aria-label={row.siren ? `Ouvrir la fiche de l'entreprise ${row.nom}` : undefined}
-                                                onClick={() => row.siren && navigateToCompany(row.siren)}
-                                                onKeyDown={e => handleRowKeyDown(e, row.siren)}
-                                            >
-                                                <td className="py-2.5 pr-4 font-medium">{row.nom}</td>
-                                                <td className="py-2.5 pr-4">
-                                                    {row.siren ? (
-                                                        <a
-                                                            href={`/entreprise/${row.siren}`}
-                                                            className="text-xs font-mono text-primary hover:underline"
-                                                            onClick={e => e.stopPropagation()}
-                                                        >
-                                                            {row.siren}
-                                                        </a>
-                                                    ) : <span className="text-muted-foreground text-xs">—</span>}
-                                                </td>
-                                                <td className="py-2.5 pr-4">
-                                                    {row.famille ? (
-                                                        <div className="flex flex-col gap-0.5">
-                                                            <button
-                                                                className="flex items-center gap-1.5 text-xs hover:underline"
-                                                                onClick={e => { e.stopPropagation(); handleSelectFamille(row.famille); }}
-                                                            >
-                                                                <span
-                                                                    className="inline-block w-2 h-2 rounded-full flex-shrink-0"
-                                                                    style={{ background: familleColor(row.famille!) }}
-                                                                />
-                                                                {row.famille}
-                                                            </button>
-                                                            {row.code_naf && (
-                                                                <code className="text-xs text-muted-foreground font-mono pl-3.5">{row.code_naf}</code>
-                                                            )}
-                                                        </div>
-                                                    ) : <span className="text-muted-foreground text-xs">—</span>}
-                                                </td>
-                                                <td className="py-2.5 text-right pr-4 text-xs text-muted-foreground tabular-nums">
-                                                    {row.departement ?? '—'}
-                                                </td>
-                                                <td className="py-2.5 text-right pr-4">
-                                                    <span className={`text-xs font-semibold tabular-nums ${row.nb_modifications >= 3 ? 'text-orange-600' : 'text-foreground'}`}>
-                                                        {row.nb_modifications}
-                                                    </span>
-                                                </td>
-                                                <td className="py-2.5 text-right text-xs text-muted-foreground tabular-nums">
-                                                    {row.derniere_modification
-                                                        ? new Date(row.derniere_modification).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })
-                                                        : '—'}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* ── Row 7 : Âge à la cession ──────────────────────────────── */}
+            {/* ── Row 5 : Âge à la cession ──────────────────────────────── */}
             <Card className="mt-4">
                 <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-medium flex items-center gap-2">
@@ -958,6 +674,140 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     )}
                 </CardContent>
             </Card>
+
+            {/* ── Row 6 : Âge des dirigeants ────────────────────────────── */}
+            {age_dirigeants && (
+            <Card className="mt-4">
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-medium flex items-center gap-2">
+                        Âge des dirigeants au moment de la cession
+                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground">
+                        Calculé depuis la date de naissance INPI (format YYYY-MM — précision ±1 an)
+                        {selectedFamille && ` · ${selectedFamille}`}
+                        {age_dirigeants.couverture_pct > 0 && (
+                            <span className="ml-1">
+                                · {age_dirigeants.couverture_pct}% des cessions enrichies INPI
+                            </span>
+                        )}
+                    </p>
+                </CardHeader>
+                <CardContent className="pt-0">
+                    {age_dirigeants.global.avec_age === 0 && !isLoading ? (
+                        <div className="py-6 text-center text-sm text-muted-foreground">
+                            Aucune donnée — enrichissement INPI requis
+                        </div>
+                    ) : (
+                        <>
+                            {/* KPI global */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+                                <div className="bg-muted/40 rounded-lg p-3 text-center">
+                                    <p className="text-2xl font-bold tabular-nums">
+                                        {age_dirigeants.global.age_moyen != null
+                                            ? Math.round(age_dirigeants.global.age_moyen)
+                                            : '—'}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">Âge moyen</p>
+                                </div>
+                                {(
+                                    [
+                                        { label: '< 45 ans', value: age_dirigeants.global.age_moins_45, color: 'text-blue-600' },
+                                        { label: '45–54 ans', value: age_dirigeants.global.age_45_54, color: 'text-indigo-600' },
+                                        { label: '55–64 ans', value: age_dirigeants.global.age_55_64, color: 'text-orange-600' },
+                                    ] as const
+                                ).map(seg => {
+                                    const total = age_dirigeants.global.avec_age;
+                                    const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
+                                    return (
+                                        <div key={seg.label} className="bg-muted/40 rounded-lg p-3 text-center">
+                                            <p className={`text-2xl font-bold tabular-nums ${seg.color}`}>{pct}%</p>
+                                            <p className="text-xs text-muted-foreground mt-0.5">{seg.label}</p>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Répartition par tranche d'âge */}
+                            <div className="mb-4">
+                                {(() => {
+                                    const g = age_dirigeants.global;
+                                    const total = g.avec_age;
+                                    const segments = [
+                                        { label: '< 45 ans',  value: g.age_moins_45, color: '#3b82f6' },
+                                        { label: '45–54 ans', value: g.age_45_54,    color: '#6366f1' },
+                                        { label: '55–64 ans', value: g.age_55_64,    color: '#f97316' },
+                                        { label: '65+ ans',   value: g.age_65_plus,  color: '#ef4444' },
+                                    ];
+                                    return (
+                                        <div className="space-y-1.5">
+                                            {segments.map(seg => {
+                                                const pct = total > 0 ? (seg.value / total) * 100 : 0;
+                                                return (
+                                                    <div key={seg.label} className="flex items-center gap-2">
+                                                        <span className="text-xs text-muted-foreground w-16 text-right flex-shrink-0">
+                                                            {seg.label}
+                                                        </span>
+                                                        <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden relative">
+                                                            <div
+                                                                className="h-full rounded-full transition-all"
+                                                                style={{ width: `${pct}%`, background: seg.color }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-xs tabular-nums font-medium w-10 text-right flex-shrink-0">
+                                                            {Math.round(pct)}%
+                                                        </span>
+                                                        <span className="text-xs text-muted-foreground w-12 flex-shrink-0">
+                                                            ({seg.value.toLocaleString('fr-FR')})
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+
+                            {/* Bar chart par famille */}
+                            {(age_dirigeants.par_famille ?? []).length > 0 && (
+                                <>
+                                    <p className="text-xs font-medium text-muted-foreground mb-2">Âge moyen par secteur</p>
+                                    <ResponsiveContainer width="100%" height={200}>
+                                        <BarChart
+                                            data={age_dirigeants.par_famille}
+                                            layout="vertical"
+                                            margin={{ top: 0, right: 60, left: 0, bottom: 0 }}
+                                        >
+                                            <XAxis type="number" domain={[0, 'dataMax']} tick={{ fontSize: 10 }} width={30} />
+                                            <YAxis
+                                                type="category"
+                                                dataKey="famille"
+                                                tick={{ fontSize: 10 }}
+                                                width={140}
+                                            />
+                                            <Tooltip
+                                                formatter={(value: number, name: string) => [
+                                                    name === 'age_moyen' ? `${Math.round(value)} ans` : `${value}%`,
+                                                    name === 'age_moyen' ? 'Âge moyen' : '% dirigeants ≥ 55 ans',
+                                                ]}
+                                            />
+                                            <Bar dataKey="age_moyen" radius={[0, 3, 3, 0]} maxBarSize={14}>
+                                                {(age_dirigeants.par_famille ?? []).map(row => (
+                                                    <Cell
+                                                        key={row.famille}
+                                                        fill={familleColor(row.famille)}
+                                                    />
+                                                ))}
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </>
+                            )}
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+            )}
 
             {/* Sources & Méthodologie */}
             <SourcesMethodologie />

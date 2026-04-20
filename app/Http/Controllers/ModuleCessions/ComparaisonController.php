@@ -63,15 +63,10 @@ class ComparaisonController extends Controller
      */
     public function page(Request $request): InertiaResponse
     {
-        $year = $this->resolveYear($request);
-
         return Inertia::render('ModuleCessions/Comparaison', [
-            'sous_types'       => $this->computeSousTypes($year),
-            'stats'            => $this->computeStats($request, $year),
-            'kpis'             => Inertia::lazy(fn() => $this->computeKpis()),
-            'mensuel_compare'  => Inertia::lazy(fn() => $this->computeMensuel()),
-            'secteurs_compare' => Inertia::lazy(fn() => $this->computeSecteurs()),
-            'year'             => $year,
+            'kpis'             => $this->computeKpis(),
+            'mensuel_compare'  => $this->computeMensuel(),
+            'secteurs_compare' => $this->computeSecteurs(),
         ]);
     }
 

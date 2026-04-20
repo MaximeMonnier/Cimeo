@@ -13,7 +13,16 @@ Controllers/
 ├── Inpi/              InpiController      ← proxy API INPI
 ├── Insee/             InseeController     ← proxy API SIRENE
 ├── ModuleCessions/    Analyse, Comparaison, CsvImport, Entreprises, Stats, Synthese
+│                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
+│                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
+├── ModuleVendeur/     VendeurController ← 5 méthodes page Inertia + extractVendeurFilters() + extractAcquereurFilters()
+│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs différé via Inertia::defer())
+│                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements)
+│                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
+│                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
+│                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
+│                      VendeurEnrichmentController ← POST enrich/inpi vendeur (bodacc_scan + companies)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
 ├── DashboardController.php
@@ -148,35 +157,18 @@ Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. 
 
 `page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
 ```php
-$cacheKey = 'analyse_sectorielle.v3.' . md5(serialize($filters));
-[$secteurs, $carte, $mensuel, $nafCodes, $age] = Cache::remember($cacheKey, 1800, fn() => [...]);
+$cacheKey = 'analyse_sectorielle.v5.' . md5(serialize($filters));
+[$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, fn() => [...]);
 ```
-- **Préfixe `v3`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type` dans les filtres — avr 2026)
-- `set_time_limit(0)` en tête de `page()` — obligatoire car les panels différés (`acquereurs`, `signaux`) peuvent prendre ~8s sur cache froid
-- TTL : 1800s (30 min) — couvre les 5 panels rapides uniquement
-- **Panels lents non cachés dans le controller** : `acquereurs` et `signaux` sont `Inertia::defer()` — ils ne font pas partie du `Cache::remember`. Le repository les cache indépendamment
+- **Préfixe `v5`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type`), v3→v4 (acquereurs/signaux retirés — migrés vers Module Vendeur), v4→v5 (ajout `age_dirigeants` — avr 2026)
+- Tous les panels sont synchrones — pas de `Inertia::defer()`. Cache key `v5` (6 éléments : secteurs, carte, mensuel, nafCodes, age, ageDirigeants)
+- TTL : 1800s (30 min) — couvre les 6 panels
 - Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
 - Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — ils bénéficient du cache de `page()` si la page Inertia est appelée en premier
 
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
 
-## `Inertia::defer()` — Pattern panels lents (avr 2026)
-
-`AnalyseSectorielleController::page()` utilise `Inertia::defer()` pour les panels dont le calcul dépasse ~1s :
-```php
-return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-    'secteurs'   => ['data' => $this->repository->getSecteurs($filters)],  // immédiat
-    // defer() : auto-fetché par le client Inertia v2 après le rendu initial (loadDeferredProps)
-    'acquereurs' => Inertia::defer(fn () => ['data' => $this->repository->getAcquereurs(...)]),
-    'signaux'    => Inertia::defer(fn () => $this->repository->getSignaux($filters)),
-]);
-```
-- Les props différées sont **absentes** de la réponse initiale — côté React elles arrivent comme `undefined`
-- Inertia v2 les fetche automatiquement via `loadDeferredProps()` après le swap initial — **aucun `useEffect` nécessaire côté client**
-- Un `useEffect` de secours (`router.reload({ only: ['acquereurs', 'signaux'] })`) est présent dans `AnalyseSectorielle.tsx` pour couvrir les rares cas où `defer()` est annulé (ex : navigation concurrente)
-- Toujours utiliser `== null` (loose equality) côté React — Inertia retourne `undefined`, pas `null`
-
-⚠️ **`Inertia::lazy()` est deprecated en v2** — ne pas l'utiliser sur du nouveau code. `defer()` = auto-fetché ; `optional()` = manuel sur partial reload explicite.
+⚠️ **`Inertia::lazy()` est deprecated en v2** — ne pas l'utiliser sur du nouveau code. `Inertia::defer()` = auto-fetché par le client Inertia v2 après rendu initial ; `optional()` = manuel sur partial reload explicite. Les panels `acquereurs` et `signaux` de `AnalyseSectorielle` ont été migrés vers Module Vendeur (avr 2026) — plus aucune prop différée dans ce controller actuellement.
 
 ---
 
@@ -258,6 +250,24 @@ if (! $company) {
 
 ---
 
+## `CessionsDetailController` — Fiche cession individuelle (avr 2026)
+
+Route : `GET /module-cessions/cessions/{siren}` → `Inertia::render('ModuleCessions/CessionDetail', [...])`
+
+Particularités :
+- **`extractDateNaissance(string $inpiRaw)`** — méthode privée qui lit `inpi_raw` JSON pour extraire `personneMorale.composition.pouvoirs[].individu.descriptionPersonne.dateDeNaissance` (premier dirigeant physique avec date) + fallback `personnePhysique`. Retourne `"YYYY-MM"` ou `null`. Ce pattern est justifié : la donnée est dans le JSON brut, pas dans une colonne dédiée sur `bodacc_scan` (la colonne `date_naissance_dirigeant` est renseignée lors du prochain enrichissement INPI, pas rétroactivement).
+- Appelle `CessionsRepository::getSignauxParSiren(siren, date_publication)` pour les signaux pré-cession.
+- Appelle `CessionsRepository::attachOpportunityData()` pour le croisement avec `opportunity_scores`.
+
+## `CessionsEnrichmentController` — Enrichissement bodacc_scan (avr 2026)
+
+Routes POST (throttle:10,1) :
+- `/api/module-cessions/cessions/{siren}/enrich/sirene` → `BodaccScanService::enrichWithSirene($siren, allYears: true)`
+- `/api/module-cessions/cessions/{siren}/enrich/inpi` → `InpiEnrichmentService::enrichSiren($siren, force: true)`
+
+⚠️ **Différent de `CompanyEnrichmentController`** : cible la table `bodacc_scan`, pas `companies`.
+Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScanService) et `enrichSiren()` (InpiEnrichmentService) sont conçus pour `bodacc_scan`. Ne pas utiliser `enrichCompany()` (InpiEnrichmentService) ici — c'est pour la table `companies`.
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Écrire des requêtes Eloquent complexes dans un controller — les déplacer dans `CompanyRepository`
@@ -265,12 +275,19 @@ if (! $company) {
 - Accéder à `$company->opportunity_score` comme colonne — c'est une relation (`opportunityScore`)
 - Oublier `with(['opportunityScore', 'valuation'])` sur les requêtes Company (N+1)
 - Créer un nouveau controller ModuleCessions sans l'enregistrer dans `routes/module_cessions.php`
+- Créer un nouveau controller ModuleVendeur sans l'enregistrer dans `routes/module_vendeur.php`
 - Passer `$search` brut dans un LIKE sans escaper les wildcards SQL — toujours : `str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search)`
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 
 ---
 
-> Dernière mise à jour : 2026-04-19 — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
+> Dernière mise à jour : 2026-04-20 (v2) — `VendeurController` : +`vendeurDetail()` + `acquereurDetail()` (fiches détail Inertia, abort_if 404). `VendeurEnrichmentController` (nouveau) : POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` — appelle `enrichSiren()` (bodacc_scan) puis `enrichCompany()` (companies si société connue). ⚠️ Différent de `CessionsEnrichmentController` qui n'enrichit que `bodacc_scan`.
+>
+> 2026-04-20 — `VendeurController` : `extractFilters()` scindé en `extractVendeurFilters()` + `extractAcquereurFilters()` (sort_by, sort_dir, per_page, type_personne, min_count, departement). `AnalyseSectorielleController` : cache `v5` (6 éléments, ajout ageDirigeants), panels acquereurs/signaux supprimés (migrés vers Module Vendeur). Section `Inertia::defer()` retirée (plus de panels différés dans AnalyseSectorielle).
+
+> 2026-04-19 — `CessionsDetailController` (nouveau) : fiche individuelle cession + `extractDateNaissance()` privée sur `inpi_raw`. `CessionsEnrichmentController` (nouveau) : enrichissement SIRENE+INPI ciblant `bodacc_scan` (≠ `CompanyEnrichmentController` qui cible `companies`). Routes throttle:10,1 ajoutées dans `module_cessions.php`.
+
+> 2026-04-19 (antérieur) — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 

@@ -21,7 +21,8 @@ app/
 │   │   ├── Bodacc/             # BodaccController
 │   │   ├── INSEE/              # InseeController
 │   │   ├── Inpi/               # InpiController
-│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, acquereurs, ageDistribution, signauxPrecession), StatsController, EntreprisesController, SyntheseController
+│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, age, ageDirigeants), StatsController, EntreprisesController, SyntheseController, CessionsDetailController, CessionsEnrichmentController
+│   │   ├── ModuleVendeur/      # VendeurController — 3 pages Inertia (page, vendeurs, acquereurs) + route Guide
 │   │   └── AdminController.php # Page /admin — état services, scans, DB, crons (vue dev)
 │   │   └── Settings/           # ProfileController, PasswordController, TwoFactorAuthenticationController
 │   ├── Integrations/           # Connecteurs Saloon (un par API externe)
@@ -30,10 +31,11 @@ app/
 ├── Jobs/                       # Jobs asynchrones (Queue)
 ├── Models/                     # Modèles Eloquent (19 modèles)
 ├── Providers/                  # AppServiceProvider, FortifyServiceProvider
-├── Repository/                 # Requêtes BDD complexes (3 repositories)
+├── Repository/                 # Requêtes BDD complexes (4 repositories)
 │   ├── CompanyRepository.php   # Entreprises M&A — pipeline BODACC, opportunités filtrées, stats
 │   ├── AnalyticsRepository.php # Données Analytics — scores, carte géo, timeline BODACC
-│   └── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, signaux
+│   ├── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, âge dirigeants
+│   └── VendeurRepository.php   # Module Vendeur — vendeurs potentiels, acquereurs, stats signaux
 ├── Services/                   # Logique métier pure
 │   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
 │   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
@@ -294,6 +296,8 @@ getDistinctDepartments(bool $onlyScoredCompanies): Collection
 
 // Liste entreprises (page Entreprises) — filtres search/health_status/is_target/sectors/departments/effectifs
 getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
+// ⚠️ Tri : les noms non-diffusables ([ND], [NON-DIFFUSIBLE], tout [xxx], vide/null) sont toujours
+//          poussés en fin de liste via orderByRaw CASE WHEN, quel que soit le sort_by demandé.
 
 // Opportunités filtrées (P-2) — $filters extrait depuis OpportunityFilterRequest
 getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int $perPage): LengthAwarePaginator
@@ -322,6 +326,36 @@ getTimelineData(): Collection           // Évolution 6 derniers mois (annonces 
 getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
 ```
 
+### `VendeurRepository` — données Module Vendeur
+
+```php
+getStats(): array                              // KPIs dashboard (Pattern 6 — une seule requête SQL agrégée)
+getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard)
+getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
+                                               // Vendeurs potentiels paginés — LEFT JOIN companies + company_valuations + opportunity_scores (tri SQL-level sur score possible)
+getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}
+getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
+getDistinctDepartements(): array               // Départements dispos
+```
+
+**Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025).
+
+**Exclusion des cédants — `LEFT JOIN IS NULL`** (avr 2026) : toutes les méthodes utilisent un `LEFT JOIN (SELECT DISTINCT siren … WHERE type_annonce='cession_fonds') cessed ON … IS NULL` à la place d'un `NOT IN(subquery)` corrélé. Le `NOT IN` corrélé était O(n²) ; le LEFT JOIN matérialise la sous-requête une seule fois.
+
+**Filtre `scan_year IN (…)`** : `getModificationScanYears()` calcule dynamiquement les années couvertes par la fenêtre 24 mois (ex: `[2024, 2025, 2026]`) et les injecte dans le `WHERE`. Sans ce filtre, l'index `bodacc_scan_year_type_idx` ne peut pas être utilisé.
+
+**Types de signaux classifiés** (via `GROUP_CONCAT CASE WHEN` sur `bodacc_raw.fields.modificationsgenerales`) : `direction`, `capital`, `siege`, `activite`, `autre`.
+
+**Filtres `getVendeursPotentiels()`** : `famille` (NAF), `departement`, `age_min`/`age_max` (HAVING TIMESTAMPDIFF depuis `date_naissance_dirigeant` format `"YYYY-MM"`), `nb_signaux_min` (HAVING), `has_score` (`whereNotNull('os.score')` via LEFT JOIN), `search` (LIKE raison_sociale/siren), `sort_by` (raison_sociale|nb_signaux|age_dirigeant|score|dernier_signal), `sort_dir` (asc/desc), `per_page` (25/50/100).
+
+**Pas d'`attachOpportunityData()`** — `opportunity_score`/`opportunity_level` chargés via `LEFT JOIN opportunity_scores AS os` dans la requête principale, ce qui permet le tri SQL-level par score. Même logique pour `health_status`, `effectifs`, `valuation_median` (LEFT JOIN companies + company_valuations).
+
+**`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `usort` + `array_slice`. `in_db` lookup uniquement sur la page courante.
+
+Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s).
+
+Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: false)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
+
 ### `CessionsRepository` — données Module Cessions
 
 ```php
@@ -332,12 +366,32 @@ getNafCodes(array $filters): Collection
 getAcquereurs(array $filters): Collection
 getSignaux(array $filters): array
 getAgeDistribution(array $filters): Collection
+getAgeDirigeants(array $filters): array       // Distribution âges dirigeants — {global: {tranches, moyenne, mediane}, par_famille: [...], couverture_pct: float}
+
+// Fiche individuelle — signaux pré-cession sur 24 mois avant la date de cession
+getSignauxParSiren(string $siren, ?string $cessionDate): array
+// Retourne : { bodacc: Signal[], rcs: Signal[], total: int, par_type: [...] }
+// Sources : bodacc_scan (type_annonce='modification') + rcs_changes_2025
+// Méthodes de classification (public static — réutilisables par VendeurRepository) :
+//   classifierModifBodacc(?string $sousType, string $modifGenerales): array
+//   classifierChangementRcs(string $typeChangement): array
+// Types classifiés : direction(blue), capital(yellow), siege(orange), activite(purple), autre(gray)
+
+// Liste filtrée — buildFilteredQuery() inclut date_naissance_dirigeant (VARCHAR 10, "YYYY-MM")
+// depuis bodacc_scan + NULL pour la branche rcs_changes_2025
+attachOpportunityData(Collection $rows): Collection
 ```
 
 Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
 
-> Dernière mise à jour : 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
+**`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
+
+> Dernière mise à jour : 2026-04-20 (v2) — `VendeurRepository` : optimisation perf — `NOT IN(subquery)` corrélé → `LEFT JOIN IS NULL` dans `getVendeursPotentiels` + `getStats` ; `whereIn scan_year` pour activer `bodacc_scan_year_type_idx` ; `getStats` cache key `v1→v2` TTL 900→1800s ; `getModificationScanYears()` helper privé ajouté. 2 nouveaux index migration : `bodacc_scan_year_type_siren_idx` + `bodacc_scan_year_type_date_idx`.
+
+> 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
+
+> 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
 
 ---
 
@@ -436,4 +490,6 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.
+> Dernière mise à jour : 2026-04-19 — `VendeurRepository` ajouté (4ème repository — Module Vendeur). `ModuleVendeur/VendeurController` ajouté dans la structure `app/Http/Controllers/`. Classifieurs `CessionsRepository::classifierModifBodacc` / `classifierChangementRcs` passés `public static`.
+
+> 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.
