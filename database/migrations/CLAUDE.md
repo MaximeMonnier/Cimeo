@@ -46,6 +46,8 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 |-------|----------|-------------|
 | `bodacc_scan_created_at_idx` | `created_at` | `StatsController::buildVueEnsembleData()` — requête "nouvelles cessions des 7 derniers jours" (évite full scan ~556k lignes) |
 | `bodacc_scan_year_raison_idx` | `(scan_year, raison_sociale)` | `EntreprisesController` — ORDER BY `raison_sociale` sur la page Entreprises Module Cessions (évite filesort ~157k lignes → ~50ms) |
+| `bodacc_scan_year_type_siren_idx` | `(scan_year, type_annonce, siren)` | `VendeurRepository` — index couvrant pour la sous-requête `SELECT DISTINCT siren WHERE type_annonce='cession_fonds'` (LEFT JOIN IS NULL, index-only scan) |
+| `bodacc_scan_year_type_date_idx` | `(scan_year, type_annonce, date_publication)` | `VendeurRepository::getVendeursPotentiels()` — WHERE `scan_year IN(…) AND type_annonce='modification' AND date_publication >= …` |
 
 **UTF8MB4** — migration `2026_03_25_000000_fix_utf8mb4_text_columns` corrige les colonnes `TEXT` pour supporter les emojis/caractères spéciaux BODACC. Toutes les nouvelles colonnes `TEXT`/`VARCHAR` doivent utiliser le charset par défaut du projet (utf8mb4).
 
@@ -72,6 +74,8 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-04-19 — `add_date_naissance_dirigeant_to_bodacc_scan` : `VARCHAR(10) nullable after fonction_dirigeant`. Alimentée par `InpiEnrichmentService::enrichSiren()` (format `"YYYY-MM"`).
+> Dernière mise à jour : 2026-04-20 — 2 nouveaux index `bodacc_scan` pour le Module Vendeur : `bodacc_scan_year_type_siren_idx` (couvrant pour SELECT DISTINCT siren des cessions) et `bodacc_scan_year_type_date_idx` (requête modifications 24 mois). Migration : `2026_04_20_100000_add_vendeur_indexes_to_bodacc_scan`.
+
+> 2026-04-19 — `add_date_naissance_dirigeant_to_bodacc_scan` : `VARCHAR(10) nullable after fonction_dirigeant`. Alimentée par `InpiEnrichmentService::enrichSiren()` (format `"YYYY-MM"`).
 
 > 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).

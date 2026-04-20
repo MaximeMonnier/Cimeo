@@ -20,8 +20,8 @@ class VendeurController extends Controller
     public function page(Request $request): Response
     {
         return Inertia::render('ModuleVendeur/Dashboard', [
-            'stats'       => $this->repository->getStats(),
-            'top_vendeurs'=> $this->repository->getTopVendeurs(10),
+            'stats'        => $this->repository->getStats(),
+            'top_vendeurs' => Inertia::defer(fn() => $this->repository->getTopVendeurs(10)),
         ]);
     }
 
@@ -40,6 +40,32 @@ class VendeurController extends Controller
             'familles'     => $this->repository->getDistinctFamilles(),
             'departements' => $this->repository->getDistinctDepartements(),
         ]);
+    }
+
+    /**
+     * Fiche détail d'un vendeur potentiel.
+     *
+     * GET /module-vendeur/vendeurs/{siren}
+     */
+    public function vendeurDetail(string $siren): Response
+    {
+        $detail = $this->repository->getVendeurDetail($siren);
+        abort_if($detail === null, 404);
+
+        return Inertia::render('ModuleVendeur/VendeurDetail', ['vendeur' => $detail]);
+    }
+
+    /**
+     * Fiche détail d'un acheteur actif.
+     *
+     * GET /module-vendeur/acquereurs/{siren}
+     */
+    public function acquereurDetail(string $siren): Response
+    {
+        $detail = $this->repository->getAcquereurDetail($siren);
+        abort_if($detail === null, 404);
+
+        return Inertia::render('ModuleVendeur/AcquereurDetail', ['acquereur' => $detail]);
     }
 
     /**

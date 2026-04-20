@@ -296,6 +296,8 @@ getDistinctDepartments(bool $onlyScoredCompanies): Collection
 
 // Liste entreprises (page Entreprises) — filtres search/health_status/is_target/sectors/departments/effectifs
 getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
+// ⚠️ Tri : les noms non-diffusables ([ND], [NON-DIFFUSIBLE], tout [xxx], vide/null) sont toujours
+//          poussés en fin de liste via orderByRaw CASE WHEN, quel que soit le sort_by demandé.
 
 // Opportunités filtrées (P-2) — $filters extrait depuis OpportunityFilterRequest
 getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int $perPage): LengthAwarePaginator
@@ -336,7 +338,11 @@ getDistinctFamilles(): array                   // Familles NAF dispos dans les m
 getDistinctDepartements(): array               // Départements dispos
 ```
 
-**Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025) — sous-requête `NOT IN`.
+**Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025).
+
+**Exclusion des cédants — `LEFT JOIN IS NULL`** (avr 2026) : toutes les méthodes utilisent un `LEFT JOIN (SELECT DISTINCT siren … WHERE type_annonce='cession_fonds') cessed ON … IS NULL` à la place d'un `NOT IN(subquery)` corrélé. Le `NOT IN` corrélé était O(n²) ; le LEFT JOIN matérialise la sous-requête une seule fois.
+
+**Filtre `scan_year IN (…)`** : `getModificationScanYears()` calcule dynamiquement les années couvertes par la fenêtre 24 mois (ex: `[2024, 2025, 2026]`) et les injecte dans le `WHERE`. Sans ce filtre, l'index `bodacc_scan_year_type_idx` ne peut pas être utilisé.
 
 **Types de signaux classifiés** (via `GROUP_CONCAT CASE WHEN` sur `bodacc_raw.fields.modificationsgenerales`) : `direction`, `capital`, `siege`, `activite`, `autre`.
 
@@ -346,7 +352,7 @@ getDistinctDepartements(): array               // Départements dispos
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `usort` + `array_slice`. `in_db` lookup uniquement sur la page courante.
 
-Cache keys : `vendeur.stats.v1` (TTL 900s), `vendeur.top_{n}.v1` (900s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s).
+Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s).
 
 Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: false)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
@@ -381,7 +387,9 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
+> Dernière mise à jour : 2026-04-20 (v2) — `VendeurRepository` : optimisation perf — `NOT IN(subquery)` corrélé → `LEFT JOIN IS NULL` dans `getVendeursPotentiels` + `getStats` ; `whereIn scan_year` pour activer `bodacc_scan_year_type_idx` ; `getStats` cache key `v1→v2` TTL 900→1800s ; `getModificationScanYears()` helper privé ajouté. 2 nouveaux index migration : `bodacc_scan_year_type_siren_idx` + `bodacc_scan_year_type_date_idx`.
+
+> 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
 
 > 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
 

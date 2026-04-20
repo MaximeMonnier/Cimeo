@@ -125,6 +125,9 @@ class CompanyRepository
         $sortBy      = in_array($sortBy, $allowedSort, true) ? $sortBy : 'name';
         $sortOrder   = $sortOrder === 'desc' ? 'desc' : 'asc';
 
+        // Pousser les noms non-diffusables ([ND], [NON-DIFFUSIBLE], tout [xxx], vide/null) en fin de liste
+        $query->orderByRaw("CASE WHEN name IS NULL OR name = '' OR name LIKE '[%]' THEN 1 ELSE 0 END ASC");
+
         return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);
     }
 

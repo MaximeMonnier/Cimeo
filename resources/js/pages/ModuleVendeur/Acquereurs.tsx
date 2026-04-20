@@ -1,6 +1,15 @@
 import { Link, router } from '@inertiajs/react';
 import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import {
+    Pagination,
+    PaginationContent,
+    PaginationEllipsis,
+    PaginationItem,
+    PaginationLink,
+    PaginationNext,
+    PaginationPrevious,
+} from '@/components/ui/pagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { route } from 'ziggy-js';
 
@@ -125,6 +134,30 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                     <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
                 </button>
             </th>
+        );
+    };
+
+    const renderPageLinks = (cur: number, last: number, goTo: (p: number) => void) => {
+        const pages: (number | 'ellipsis')[] = [];
+        if (last <= 7) {
+            for (let i = 1; i <= last; i++) pages.push(i);
+        } else if (cur <= 4) {
+            pages.push(1, 2, 3, 4, 5, 'ellipsis', last);
+        } else if (cur >= last - 3) {
+            pages.push(1, 'ellipsis', last - 4, last - 3, last - 2, last - 1, last);
+        } else {
+            pages.push(1, 'ellipsis', cur - 1, cur, cur + 1, 'ellipsis', last);
+        }
+        return pages.map((p, i) =>
+            p === 'ellipsis' ? (
+                <PaginationItem key={`e${i}`}><PaginationEllipsis /></PaginationItem>
+            ) : (
+                <PaginationItem key={p}>
+                    <PaginationLink isActive={p === cur} onClick={() => goTo(p)} className="cursor-pointer">
+                        {p}
+                    </PaginationLink>
+                </PaginationItem>
+            )
         );
     };
 
@@ -304,15 +337,15 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                             return (
                                                 <tr
                                                     key={row.siren || row.nom + idx}
-                                                    className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.in_db ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
-                                                    role={row.in_db ? 'link' : undefined}
-                                                    tabIndex={row.in_db ? 0 : undefined}
-                                                    onClick={() => row.in_db && row.siren && router.visit(`/entreprise/${row.siren}`)}
+                                                    className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
+                                                    role={row.siren ? 'link' : undefined}
+                                                    tabIndex={row.siren ? 0 : undefined}
+                                                    onClick={() => row.siren && router.visit(route('module-vendeur.acquereur-detail', { siren: row.siren }))}
                                                     onKeyDown={(event) => {
-                                                        if (!row.in_db || !row.siren) return;
+                                                        if (!row.siren) return;
                                                         if (event.key === 'Enter' || event.key === ' ') {
                                                             event.preventDefault();
-                                                            router.visit(`/entreprise/${row.siren}`);
+                                                            router.visit(route('module-vendeur.acquereur-detail', { siren: row.siren }));
                                                         }
                                                     }}
                                                 >
@@ -387,24 +420,31 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                             {/* Pagination */}
                             {acquereurs.last_page > 1 && (
                                 <div className="flex items-center justify-between px-4 py-3 border-t bg-muted/20">
-                                    <button
-                                        onClick={() => doVisit({ page: acquereurs.current_page - 1 })}
-                                        disabled={acquereurs.current_page <= 1}
-                                        className="text-sm text-primary hover:underline disabled:opacity-40 disabled:pointer-events-none"
-                                    >
-                                        ← Précédent
-                                    </button>
                                     <span className="text-xs text-muted-foreground">
-                                        Page {acquereurs.current_page} sur {acquereurs.last_page}
+                                        Page {acquereurs.current_page} / {acquereurs.last_page}
                                         {' '}({acquereurs.total.toLocaleString('fr-FR')} résultats)
                                     </span>
-                                    <button
-                                        onClick={() => doVisit({ page: acquereurs.current_page + 1 })}
-                                        disabled={acquereurs.current_page >= acquereurs.last_page}
-                                        className="text-sm text-primary hover:underline disabled:opacity-40 disabled:pointer-events-none"
-                                    >
-                                        Suivant →
-                                    </button>
+                                    <Pagination>
+                                        <PaginationContent>
+                                            <PaginationItem>
+                                                <PaginationPrevious
+                                                    onClick={() => doVisit({ page: acquereurs.current_page - 1 })}
+                                                    className={acquereurs.current_page === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                                />
+                                            </PaginationItem>
+                                            {renderPageLinks(
+                                                acquereurs.current_page,
+                                                acquereurs.last_page,
+                                                (p) => doVisit({ page: p }),
+                                            )}
+                                            <PaginationItem>
+                                                <PaginationNext
+                                                    onClick={() => doVisit({ page: acquereurs.current_page + 1 })}
+                                                    className={acquereurs.current_page === acquereurs.last_page ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                                />
+                                            </PaginationItem>
+                                        </PaginationContent>
+                                    </Pagination>
                                 </div>
                             )}
                         </>
