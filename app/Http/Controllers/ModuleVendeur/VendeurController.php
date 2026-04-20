@@ -32,10 +32,10 @@ class VendeurController extends Controller
      */
     public function vendeurs(Request $request): Response
     {
-        $filters = $this->extractFilters($request);
+        $filters = $this->extractVendeurFilters($request);
 
         return Inertia::render('ModuleVendeur/Vendeurs', [
-            'vendeurs'     => $this->repository->getVendeursPotentiels($filters, 25),
+            'vendeurs'     => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
             'filters'      => $filters,
             'familles'     => $this->repository->getDistinctFamilles(),
             'departements' => $this->repository->getDistinctDepartements(),
@@ -49,16 +49,13 @@ class VendeurController extends Controller
      */
     public function acquereurs(Request $request): Response
     {
-        $year    = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025)
-            : 2025;
-        $famille = $request->get('famille', '');
+        $filters = $this->extractAcquereurFilters($request);
 
         return Inertia::render('ModuleVendeur/Acquereurs', [
-            'acquereurs' => ['data' => $this->repository->getAcquereurs(['year' => $year, 'famille' => $famille, 'top' => 30])],
-            'filters'    => ['year' => $year, 'famille' => $famille ?: null],
+            'acquereurs' => $this->repository->getAcquereurs($filters),
+            'filters'    => $filters,
             'familles'   => $this->repository->getDistinctFamilles(),
-            'year'       => $year,
+            'year'       => $filters['year'],
         ]);
     }
 
@@ -66,16 +63,51 @@ class VendeurController extends Controller
     // Private
     // =========================================================================
 
-    private function extractFilters(Request $request): array
+    private function extractVendeurFilters(Request $request): array
     {
+        $sortBy  = in_array($request->get('sort_by'), ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
+            ? $request->get('sort_by') : 'nb_signaux';
+        $sortDir = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+
         return [
+            'famille'        => $request->get('famille', ''),
+            'departement'    => $request->get('departement', ''),
+            'age_min'        => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
+            'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
+            'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
+            'has_score'      => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
+            'search'         => trim((string) $request->get('search', '')),
+            'page'           => max(1, (int) $request->get('page', 1)),
+            'sort_by'        => $sortBy,
+            'sort_dir'       => $sortDir,
+            'per_page'       => $perPage,
+        ];
+    }
+
+    private function extractAcquereurFilters(Request $request): array
+    {
+        $year        = in_array((int) $request->get('year', 2025), [2024, 2025])
+            ? (int) $request->get('year', 2025) : 2025;
+        $typePersonne = in_array($request->get('type_personne', ''), ['pm', 'pi', 'pp'])
+            ? $request->get('type_personne') : '';
+        $sortBy      = in_array($request->get('sort_by'), ['nom', 'count', 'derniere_acquisition'])
+            ? $request->get('sort_by') : 'count';
+        $sortDir     = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
+        $perPage     = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+        $minCount    = $request->get('min_count') !== null ? max(1, (int) $request->get('min_count')) : 1;
+
+        return [
+            'year'          => $year,
             'famille'       => $request->get('famille', ''),
-            'departement'   => $request->get('departement', ''),
-            'age_min'       => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
-            'age_max'       => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
-            'nb_signaux_min'=> $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
-            'has_score'     => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
-            'search'        => trim((string) $request->get('search', '')),
+            'type_personne' => $typePersonne,
+            'departement'   => trim((string) $request->get('departement', '')),
+            'min_count'     => $minCount,
+            'sort_by'       => $sortBy,
+            'sort_dir'      => $sortDir,
+            'per_page'      => $perPage,
             'page'          => max(1, (int) $request->get('page', 1)),
         ];
     }

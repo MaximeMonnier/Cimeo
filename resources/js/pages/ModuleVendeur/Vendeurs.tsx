@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
@@ -22,6 +23,10 @@ interface VendeurRow {
     opportunity_score: number | null;
     opportunity_level: string | null;
     company_id: number | null;
+    // Nouvelles colonnes
+    health_status: string | null;
+    effectifs: number | null;
+    valuation_median: number | null;
 }
 
 interface Filters {
@@ -33,6 +38,9 @@ interface Filters {
     has_score: boolean;
     search: string;
     page: number;
+    sort_by: string;
+    sort_dir: 'asc' | 'desc';
+    per_page: number;
 }
 
 interface PageProps {
@@ -66,6 +74,24 @@ const SIGNAL_LABEL: Record<string, string> = {
     autre:     'Autre',
 };
 
+const HEALTH_BADGE: Record<string, string> = {
+    liquidation:          'bg-red-100 text-red-700 border-red-200',
+    judicial_recovery:    'bg-orange-100 text-orange-700 border-orange-200',
+    collective_procedure: 'bg-yellow-100 text-yellow-700 border-yellow-200',
+    in_difficulty:        'bg-amber-100 text-amber-700 border-amber-200',
+    healthy:              'bg-green-100 text-green-700 border-green-200',
+    unknown:              'bg-gray-100 text-gray-600 border-gray-200',
+};
+
+const HEALTH_LABEL: Record<string, string> = {
+    liquidation:          'Liquidation',
+    judicial_recovery:    'Redressement',
+    collective_procedure: 'Procédure',
+    in_difficulty:        'Difficulté',
+    healthy:              'Saine',
+    unknown:              'Inconnu',
+};
+
 function calcAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
     try {
@@ -86,6 +112,22 @@ function uniqueSignals(typesStr: string | null): string[] {
     return [...new Set(typesStr.split(',').filter(Boolean))];
 }
 
+function formatValuation(v: number | null): string | null {
+    if (v === null || v === undefined) return null;
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)} M€`;
+    if (v >= 1_000) return `${Math.round(v / 1_000)} k€`;
+    return `${v} €`;
+}
+
+// ─── Composant SortIcon ───────────────────────────────────────────────────────
+
+function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
+    if (sortBy !== col) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40 ml-1 inline-block" />;
+    return sortDir === 'asc'
+        ? <ChevronUp className="h-3.5 w-3.5 ml-1 inline-block text-primary" />
+        : <ChevronDown className="h-3.5 w-3.5 ml-1 inline-block text-primary" />;
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements }: PageProps) {
@@ -95,44 +137,80 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
     const [ageMax,      setAgeMax]      = useState<string>(initialFilters.age_max?.toString() ?? '');
     const [nbSignaux,   setNbSignaux]   = useState<string>(initialFilters.nb_signaux_min?.toString() ?? '');
     const [hasScore,    setHasScore]    = useState(initialFilters.has_score ?? false);
-    const [search,      setSearch]      = useState(initialFilters.search ?? '');
+    const [searchInput, setSearchInput] = useState(initialFilters.search ?? '');
+    const [isLoading,   setIsLoading]   = useState(false);
+    const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const currentSortBy  = initialFilters.sort_by ?? 'nb_signaux';
+    const currentSortDir = initialFilters.sort_dir ?? 'desc';
+    const currentPerPage = initialFilters.per_page ?? 25;
 
     const doVisit = (updates: Partial<{
         famille: string; departement: string; age_min: string; age_max: string;
         nb_signaux_min: string; has_score: boolean; search: string; page: number;
+        sort_by: string; sort_dir: 'asc' | 'desc'; per_page: number;
     }> = {}) => {
         const params: Record<string, string | number | boolean> = {};
-        const f  = updates.famille       !== undefined ? updates.famille       : famille;
-        const d  = updates.departement   !== undefined ? updates.departement   : departement;
-        const am = updates.age_min       !== undefined ? updates.age_min       : ageMin;
-        const ax = updates.age_max       !== undefined ? updates.age_max       : ageMax;
-        const ns = updates.nb_signaux_min !== undefined ? updates.nb_signaux_min : nbSignaux;
-        const hs = updates.has_score     !== undefined ? updates.has_score     : hasScore;
-        const s  = updates.search        !== undefined ? updates.search        : search;
-        const pg = updates.page          !== undefined ? updates.page          : 1;
+        const f   = updates.famille        !== undefined ? updates.famille        : famille;
+        const d   = updates.departement    !== undefined ? updates.departement    : departement;
+        const am  = updates.age_min        !== undefined ? updates.age_min        : ageMin;
+        const ax  = updates.age_max        !== undefined ? updates.age_max        : ageMax;
+        const ns  = updates.nb_signaux_min !== undefined ? updates.nb_signaux_min : nbSignaux;
+        const hs  = updates.has_score      !== undefined ? updates.has_score      : hasScore;
+        const s   = updates.search         !== undefined ? updates.search         : searchInput;
+        const pg  = updates.page           !== undefined ? updates.page           : 1;
+        const sb  = updates.sort_by        !== undefined ? updates.sort_by        : currentSortBy;
+        const sd  = updates.sort_dir       !== undefined ? updates.sort_dir       : currentSortDir;
+        const pp  = updates.per_page       !== undefined ? updates.per_page       : currentPerPage;
 
-        if (f)       params.famille        = f;
-        if (d)       params.departement    = d;
-        if (am)      params.age_min        = am;
-        if (ax)      params.age_max        = ax;
-        if (ns)      params.nb_signaux_min = ns;
-        if (hs)      params.has_score      = '1';
-        if (s)       params.search         = s;
-        if (pg > 1)  params.page           = pg;
+        if (f)      params.famille        = f;
+        if (d)      params.departement    = d;
+        if (am)     params.age_min        = am;
+        if (ax)     params.age_max        = ax;
+        if (ns)     params.nb_signaux_min = ns;
+        if (hs)     params.has_score      = '1';
+        if (s)      params.search         = s;
+        if (pg > 1) params.page           = pg;
+        params.sort_by  = sb;
+        params.sort_dir = sd;
+        params.per_page = pp;
 
         router.visit(route('module-vendeur.vendeurs'), {
             data: params,
             only: ['vendeurs', 'filters'],
             preserveState: true,
             preserveScroll: true,
+            onStart:  () => setIsLoading(true),
+            onFinish: () => setIsLoading(false),
         });
     };
 
-    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || search;
+    const handleSearchChange = (value: string) => {
+        setSearchInput(value);
+        if (searchTimer.current) clearTimeout(searchTimer.current);
+        searchTimer.current = setTimeout(() => doVisit({ search: value }), 400);
+    };
+
+    const toggleSort = (col: string) => {
+        const newDir = currentSortBy === col && currentSortDir === 'desc' ? 'asc' : 'desc';
+        doVisit({ sort_by: col, sort_dir: newDir, page: 1 });
+    };
+
+    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || searchInput;
+
+    const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => (
+        <th
+            className={`py-3 px-4 font-medium text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors ${className}`}
+            onClick={() => toggleSort(col)}
+        >
+            {label}
+            <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
+        </th>
+    );
 
     return (
         <AppSidebarLayout>
-            <div className="space-y-6">
+            <div className="space-y-6 p-6">
 
                 {/* ── En-tête ── */}
                 <div className="flex items-start justify-between flex-wrap gap-4">
@@ -156,9 +234,8 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                             <label className="text-xs font-medium text-muted-foreground">Recherche</label>
                             <input
                                 type="text"
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                onKeyDown={e => e.key === 'Enter' && doVisit({ search })}
+                                value={searchInput}
+                                onChange={e => handleSearchChange(e.target.value)}
                                 placeholder="Nom ou SIREN…"
                                 className="text-sm border rounded-md px-3 py-1.5 bg-background h-9 w-48"
                             />
@@ -246,7 +323,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                             <button
                                 onClick={() => {
                                     setFamille(''); setDepartement(''); setAgeMin(''); setAgeMax('');
-                                    setNbSignaux(''); setHasScore(false); setSearch('');
+                                    setNbSignaux(''); setHasScore(false); setSearchInput('');
                                     doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, search: '' });
                                 }}
                                 className="text-xs text-muted-foreground hover:text-foreground underline h-9 flex items-center"
@@ -259,7 +336,32 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
 
                 {/* ── Table ── */}
                 <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
-                    {vendeurs.data.length === 0 ? (
+
+                    {/* Toolbar : résultats + per_page */}
+                    <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
+                        <span className="text-sm text-muted-foreground">
+                            {vendeurs.total.toLocaleString('fr-FR')} résultats
+                            {vendeurs.last_page > 1 && ` — page ${vendeurs.current_page}/${vendeurs.last_page}`}
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Par page</span>
+                            <select
+                                value={currentPerPage}
+                                onChange={e => doVisit({ per_page: parseInt(e.target.value), page: 1 })}
+                                className="text-xs border rounded px-2 py-1 bg-background"
+                            >
+                                <option value={25}>25</option>
+                                <option value={50}>50</option>
+                                <option value={100}>100</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {isLoading ? (
+                        <div className="flex items-center justify-center py-16">
+                            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                        </div>
+                    ) : vendeurs.data.length === 0 ? (
                         <div className="py-12 text-center text-sm text-muted-foreground">Aucun résultat</div>
                     ) : (
                         <>
@@ -267,21 +369,27 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                 <table className="w-full text-sm">
                                     <thead className="border-b bg-muted/30">
                                         <tr>
-                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Entreprise</th>
+                                            <SortTh col="raison_sociale" label="Entreprise" className="text-left" />
+                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Statut</th>
                                             <th className="py-3 px-4 text-left font-medium text-muted-foreground">Secteur</th>
-                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Dirigeant</th>
+                                            <SortTh col="age_dirigeant" label="Dirigeant" className="text-left" />
                                             <th className="py-3 px-4 text-right font-medium text-muted-foreground">Dép.</th>
-                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Signaux</th>
-                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Score M&A</th>
+                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Effectifs</th>
+                                            <SortTh col="nb_signaux" label="Signaux" className="text-left" />
+                                            <SortTh col="dernier_signal" label="Dernier signal" className="text-right" />
+                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Valorisation</th>
+                                            <SortTh col="score" label="Score M&A" className="text-right" />
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {vendeurs.data.map(row => {
                                             const age     = calcAge(row.date_naissance_dirigeant);
                                             const signals = uniqueSignals(row.types_signaux);
+                                            const valStr  = formatValuation(row.valuation_median);
                                             return (
                                                 <tr
                                                     key={row.siren}
+<<<<<<< HEAD
                                                     role="link"
                                                     tabIndex={0}
                                                     className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -292,11 +400,32 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                             router.visit(`/module-cessions/cessions/${row.siren}`);
                                                         }
                                                     }}
+=======
+                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer"
+                                                    onClick={() => window.location.assign(`/entreprise/${row.siren}`)}
+>>>>>>> 7ff25b6 (ajout de pagination pour filtre et tableaux)
                                                 >
+                                                    {/* Entreprise */}
                                                     <td className="py-3 px-4">
                                                         <div className="font-medium">{row.raison_sociale ?? row.siren}</div>
                                                         <div className="text-xs text-muted-foreground font-mono">{row.siren}</div>
                                                     </td>
+
+                                                    {/* Statut */}
+                                                    <td className="py-3 px-4">
+                                                        {row.health_status ? (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className={`text-xs px-1.5 py-0 ${HEALTH_BADGE[row.health_status] ?? HEALTH_BADGE.unknown}`}
+                                                            >
+                                                                {HEALTH_LABEL[row.health_status] ?? row.health_status}
+                                                            </Badge>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">—</span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Secteur */}
                                                     <td className="py-3 px-4">
                                                         {row.code_naf ? (
                                                             <div>
@@ -307,6 +436,8 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
+
+                                                    {/* Dirigeant */}
                                                     <td className="py-3 px-4">
                                                         {row.nom_dirigeant ? (
                                                             <div>
@@ -324,9 +455,21 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
+
+                                                    {/* Département */}
                                                     <td className="py-3 px-4 text-right text-xs text-muted-foreground tabular-nums">
                                                         {row.code_postal ?? '—'}
                                                     </td>
+
+                                                    {/* Effectifs */}
+                                                    <td className="py-3 px-4 text-right text-xs tabular-nums">
+                                                        {row.effectifs !== null && row.effectifs !== undefined
+                                                            ? row.effectifs.toLocaleString('fr-FR')
+                                                            : <span className="text-muted-foreground">—</span>
+                                                        }
+                                                    </td>
+
+                                                    {/* Signaux */}
                                                     <td className="py-3 px-4">
                                                         <div className="flex flex-wrap gap-1 items-center">
                                                             <span className={`text-xs font-semibold tabular-nums mr-1 ${row.nb_signaux >= 3 ? 'text-orange-600' : 'text-foreground'}`}>
@@ -342,17 +485,36 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                 </Badge>
                                                             ))}
                                                         </div>
-                                                        {row.dernier_signal && (
-                                                            <div className="text-xs text-muted-foreground mt-0.5">
-                                                                {new Date(row.dernier_signal).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })}
-                                                            </div>
+                                                    </td>
+
+                                                    {/* Dernier signal */}
+                                                    <td className="py-3 px-4 text-right text-xs text-muted-foreground whitespace-nowrap">
+                                                        {row.dernier_signal
+                                                            ? new Date(row.dernier_signal).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })
+                                                            : '—'
+                                                        }
+                                                    </td>
+
+                                                    {/* Valorisation */}
+                                                    <td className="py-3 px-4 text-right">
+                                                        {valStr ? (
+                                                            <span className="text-xs tabular-nums text-muted-foreground">{valStr}</span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">—</span>
                                                         )}
                                                     </td>
+
+                                                    {/* Score M&A */}
                                                     <td className="py-3 px-4 text-right">
                                                         {row.opportunity_score !== null ? (
-                                                            <Badge className={getLevelBadgeClass(row.opportunity_level ?? 'low')}>
-                                                                {row.opportunity_score}/100
-                                                            </Badge>
+                                                            <a
+                                                                href={`/entreprise/${row.siren}`}
+                                                                onClick={e => e.stopPropagation()}
+                                                            >
+                                                                <Badge className={getLevelBadgeClass(row.opportunity_level ?? 'low')}>
+                                                                    {row.opportunity_score}/100
+                                                                </Badge>
+                                                            </a>
                                                         ) : (
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}
@@ -376,6 +538,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                     </button>
                                     <span className="text-xs text-muted-foreground">
                                         Page {vendeurs.current_page} sur {vendeurs.last_page}
+                                        {' '}({vendeurs.total.toLocaleString('fr-FR')} résultats)
                                     </span>
                                     <button
                                         onClick={() => doVisit({ page: vendeurs.current_page + 1 })}

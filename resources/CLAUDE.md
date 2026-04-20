@@ -107,7 +107,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Dashboard.tsx` | Vue d'ensemble — KPIs cross-module (Module Reprise + Module Cessions), Synthèse Marché fusionnée (top secteurs, carte, signaux récents), sélecteur d'année, monitoring scans (auto-refresh 30s) |
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle (avec références de marché Altares/METI/Bpifrance) |
-| `AnalyseSectorielle.tsx` | Analyse sectorielle — 8 sections : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, **acheteurs actifs** (top acquéreurs BODACC), **signaux pré-cession** (stats historiques + vendeurs potentiels), **histogramme âge à la cession** |
+| `AnalyseSectorielle.tsx` | Analyse sectorielle — 7 panels : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, histogramme âge entreprise à la cession, **âge des dirigeants** (KPI moyen, tranches, bar chart par famille) |
 | `Synthese.tsx` | Synthèse Marché — page Inertia avec props `stats`, `carte`, `year`. Changement d'année via `router.visit()` + `only: ['stats', 'carte', 'year']` |
 | `CsvImport.tsx` | Import CSV RCS |
 | `Guide.tsx` | Documentation module Cessions |
@@ -529,3 +529,5 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | rc-slider | `import Slider from 'rc-slider'` | Slider plage de score (0-100) |
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
+
+> Dernière mise à jour : 2026-04-19 — `ModuleVendeur/` ajouté dans l'arborescence (4 pages). Description `AnalyseSectorielle.tsx` corrigée : "7 panels" + âge dirigeants (suppression "acheteurs actifs" et "signaux pré-cession" migrés vers Module Vendeur).
