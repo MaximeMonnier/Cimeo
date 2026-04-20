@@ -20,8 +20,8 @@ class VendeurController extends Controller
     public function page(Request $request): Response
     {
         return Inertia::render('ModuleVendeur/Dashboard', [
-            'stats'       => $this->repository->getStats(),
-            'top_vendeurs'=> $this->repository->getTopVendeurs(10),
+            'stats'        => $this->repository->getStats(),
+            'top_vendeurs' => Inertia::defer(fn() => $this->repository->getTopVendeurs(10)),
         ]);
     }
 

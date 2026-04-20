@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
@@ -35,7 +36,7 @@ interface VendeurRow {
 
 interface PageProps {
     stats: VendeurStats;
-    top_vendeurs: VendeurRow[];
+    top_vendeurs: VendeurRow[] | null;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -170,7 +171,19 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                         </button>
                     </div>
                     <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
-                        {top_vendeurs.length === 0 ? (
+                        {top_vendeurs === null ? (
+                            <div className="p-4 space-y-3">
+                                {Array.from({ length: 5 }).map((_, i) => (
+                                    <div key={i} className="flex items-center gap-4">
+                                        <Skeleton className="h-4 w-4 shrink-0" />
+                                        <Skeleton className="h-4 flex-1" />
+                                        <Skeleton className="h-4 w-24" />
+                                        <Skeleton className="h-4 w-12" />
+                                        <Skeleton className="h-4 w-16" />
+                                    </div>
+                                ))}
+                            </div>
+                        ) : top_vendeurs.length === 0 ? (
                             <div className="py-12 text-center text-sm text-muted-foreground">Aucune donnée</div>
                         ) : (
                             <div className="overflow-x-auto">

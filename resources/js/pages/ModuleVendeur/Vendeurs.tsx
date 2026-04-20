@@ -2,6 +2,15 @@ import { router } from '@inertiajs/react';
 import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import {
+    Pagination,
+    PaginationContent,
+    PaginationEllipsis,
+    PaginationItem,
+    PaginationLink,
+    PaginationNext,
+    PaginationPrevious,
+} from '@/components/ui/pagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
@@ -212,6 +221,30 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                     <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
                 </button>
             </th>
+        );
+    };
+
+    const renderPageLinks = (cur: number, last: number, goTo: (p: number) => void) => {
+        const pages: (number | 'ellipsis')[] = [];
+        if (last <= 7) {
+            for (let i = 1; i <= last; i++) pages.push(i);
+        } else if (cur <= 4) {
+            pages.push(1, 2, 3, 4, 5, 'ellipsis', last);
+        } else if (cur >= last - 3) {
+            pages.push(1, 'ellipsis', last - 4, last - 3, last - 2, last - 1, last);
+        } else {
+            pages.push(1, 'ellipsis', cur - 1, cur, cur + 1, 'ellipsis', last);
+        }
+        return pages.map((p, i) =>
+            p === 'ellipsis' ? (
+                <PaginationItem key={`e${i}`}><PaginationEllipsis /></PaginationItem>
+            ) : (
+                <PaginationItem key={p}>
+                    <PaginationLink isActive={p === cur} onClick={() => goTo(p)} className="cursor-pointer">
+                        {p}
+                    </PaginationLink>
+                </PaginationItem>
+            )
         );
     };
 
@@ -531,24 +564,31 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                             {/* Pagination */}
                             {vendeurs.last_page > 1 && (
                                 <div className="flex items-center justify-between px-4 py-3 border-t bg-muted/20">
-                                    <button
-                                        onClick={() => doVisit({ page: vendeurs.current_page - 1 })}
-                                        disabled={vendeurs.current_page <= 1}
-                                        className="text-sm text-primary hover:underline disabled:opacity-40 disabled:pointer-events-none"
-                                    >
-                                        ← Précédent
-                                    </button>
                                     <span className="text-xs text-muted-foreground">
-                                        Page {vendeurs.current_page} sur {vendeurs.last_page}
+                                        Page {vendeurs.current_page} / {vendeurs.last_page}
                                         {' '}({vendeurs.total.toLocaleString('fr-FR')} résultats)
                                     </span>
-                                    <button
-                                        onClick={() => doVisit({ page: vendeurs.current_page + 1 })}
-                                        disabled={vendeurs.current_page >= vendeurs.last_page}
-                                        className="text-sm text-primary hover:underline disabled:opacity-40 disabled:pointer-events-none"
-                                    >
-                                        Suivant →
-                                    </button>
+                                    <Pagination>
+                                        <PaginationContent>
+                                            <PaginationItem>
+                                                <PaginationPrevious
+                                                    onClick={() => doVisit({ page: vendeurs.current_page - 1 })}
+                                                    className={vendeurs.current_page === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                                />
+                                            </PaginationItem>
+                                            {renderPageLinks(
+                                                vendeurs.current_page,
+                                                vendeurs.last_page,
+                                                (p) => doVisit({ page: p }),
+                                            )}
+                                            <PaginationItem>
+                                                <PaginationNext
+                                                    onClick={() => doVisit({ page: vendeurs.current_page + 1 })}
+                                                    className={vendeurs.current_page === vendeurs.last_page ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                                                />
+                                            </PaginationItem>
+                                        </PaginationContent>
+                                    </Pagination>
                                 </div>
                             )}
                         </>

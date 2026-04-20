@@ -26,34 +26,49 @@ class VendeurRepository
      */
     public function getStats(): array
     {
-        return Cache::remember('vendeur.stats.v1', 900, function () {
+        return Cache::remember('vendeur.stats.v2', 1800, function () {
+            $scanYears    = $this->getModificationScanYears();
+            $scanYearsStr = implode(',', $scanYears);
+
+            // Une seule passe sur bodacc_scan :
+            // – LEFT JOIN matérialisé pour exclure les cédants (remplace NOT IN corélé)
+            // – scan_year IN (...) active l'index bodacc_scan_year_type_idx
+            // – COUNT(DISTINCT CASE WHEN) remplace la double agrégation imbriquée
             $row = DB::selectOne("
                 SELECT
-                    COUNT(DISTINCT siren)                                                                 AS total_vendeurs,
-                    SUM(has_direction)                                                                    AS avec_changement_direction,
-                    SUM(has_capital)                                                                      AS avec_modification_capital,
-                    SUM(has_siege)                                                                        AS avec_changement_siege
+                    COUNT(DISTINCT m.siren) AS total_vendeurs,
+                    COUNT(DISTINCT CASE
+                        WHEN lower_modif LIKE '%dirigeant%'
+                          OR lower_modif LIKE '%administrat%'
+                          OR lower_modif LIKE '%gérant%'
+                        THEN m.siren
+                    END) AS avec_changement_direction,
+                    COUNT(DISTINCT CASE
+                        WHEN lower_modif LIKE '%capital%'
+                        THEN m.siren
+                    END) AS avec_modification_capital,
+                    COUNT(DISTINCT CASE
+                        WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%'
+                        THEN m.siren
+                    END) AS avec_changement_siege
                 FROM (
                     SELECT
-                        siren,
-                        MAX(CASE WHEN lower_modif LIKE '%dirigeant%' OR lower_modif LIKE '%administrat%' OR lower_modif LIKE '%gérant%' THEN 1 ELSE 0 END) AS has_direction,
-                        MAX(CASE WHEN lower_modif LIKE '%capital%'   THEN 1 ELSE 0 END) AS has_capital,
-                        MAX(CASE WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%' THEN 1 ELSE 0 END) AS has_siege
-                    FROM (
-                        SELECT
-                            siren,
-                            LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')), '')) AS lower_modif
+                        m.siren,
+                        LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) AS lower_modif
+                    FROM bodacc_scan AS m
+                    LEFT JOIN (
+                        SELECT DISTINCT siren AS cs
                         FROM bodacc_scan
-                        WHERE type_annonce = 'modification'
-                          AND date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
+                        WHERE type_annonce = 'cession_fonds'
+                          AND scan_year IN (2024, 2025)
                           AND siren IS NOT NULL AND siren != ''
-                          AND siren NOT IN (
-                              SELECT DISTINCT siren FROM bodacc_scan
-                              WHERE type_annonce = 'cession_fonds' AND scan_year IN (2024, 2025)
-                          )
-                    ) base
-                    GROUP BY siren
-                ) agg
+                    ) cessed ON cessed.cs = m.siren
+                    WHERE m.type_annonce = 'modification'
+                      AND m.scan_year IN ({$scanYearsStr})
+                      AND m.date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
+                      AND m.siren IS NOT NULL AND m.siren != ''
+                      AND cessed.cs IS NULL
+                ) base
             ");
 
             $nbAcq = DB::table('bodacc_scan')
@@ -84,8 +99,18 @@ class VendeurRepository
      */
     public function getTopVendeurs(int $limit = 10): Collection
     {
-        return Cache::remember("vendeur.top_{$limit}.v1", 900, function () use ($limit) {
+        return Cache::remember("vendeur.top_{$limit}.v2", 1800, function () use ($limit) {
+            $scanYears = $this->getModificationScanYears();
+
+            $cessionSub = DB::table('bodacc_scan')
+                ->selectRaw('DISTINCT siren AS cs')
+                ->where('type_annonce', 'cession_fonds')
+                ->whereIn('scan_year', [2024, 2025])
+                ->whereNotNull('siren')
+                ->where('siren', '!=', '');
+
             $rows = DB::table('bodacc_scan AS m')
+                ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
                 ->select([
                     'm.siren',
                     DB::raw("MAX(COALESCE(
@@ -97,21 +122,17 @@ class VendeurRepository
                     DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
                     DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
                     DB::raw('LEFT(MAX(m.code_postal), 2) AS code_postal'),
-                    DB::raw('COUNT(*) AS nb_signaux'),
+                    DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
                     DB::raw('MAX(m.date_publication) AS dernier_signal'),
                 ])
+                ->whereIn('m.scan_year', $scanYears)
                 ->where('m.type_annonce', 'modification')
                 ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
                 ->whereNotNull('m.siren')
                 ->where('m.siren', '!=', '')
-                ->whereNotIn('m.siren', function ($sub) {
-                    $sub->select('siren')
-                        ->from('bodacc_scan')
-                        ->where('type_annonce', 'cession_fonds')
-                        ->whereIn('scan_year', [2024, 2025]);
-                })
+                ->whereNull('cessed.cs')
                 ->groupBy('m.siren')
-                ->orderByDesc('nb_signaux')
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)'))
                 ->limit($limit)
                 ->get();
 
@@ -136,6 +157,17 @@ class VendeurRepository
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
+        // Années couvertes par la fenêtre 24 mois — permet d'utiliser bodacc_scan_year_type_idx
+        $scanYears = $this->getModificationScanYears();
+
+        // Sous-requête SIRENs déjà cédés — matérialisée une fois (non corrélée), remplace NOT IN(subquery)
+        $cessionSub = DB::table('bodacc_scan')
+            ->selectRaw('DISTINCT siren AS cs')
+            ->where('type_annonce', 'cession_fonds')
+            ->whereIn('scan_year', [2024, 2025])
+            ->whereNotNull('siren')
+            ->where('siren', '!=', '');
+
         $query = DB::table('bodacc_scan AS m')
             ->leftJoin('companies AS c', function ($join) {
                 $join->on('c.siren', '=', 'm.siren')
@@ -154,6 +186,7 @@ class VendeurRepository
                 }
             )
             ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
+            ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
             ->select([
                 'm.siren',
                 DB::raw("MAX(COALESCE(
@@ -193,16 +226,12 @@ class VendeurRepository
                 DB::raw('MAX(os.score) AS opportunity_score'),
                 DB::raw('MAX(os.level) AS opportunity_level'),
             ])
+            ->whereIn('m.scan_year', $scanYears)
             ->where('m.type_annonce', 'modification')
             ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
             ->whereNotNull('m.siren')
             ->where('m.siren', '!=', '')
-            ->whereNotIn('m.siren', function ($sub) {
-                $sub->select('siren')
-                    ->from('bodacc_scan')
-                    ->where('type_annonce', 'cession_fonds')
-                    ->whereIn('scan_year', [2024, 2025]);
-            });
+            ->whereNull('cessed.cs');
 
         // Filtre famille NAF
         if (!empty($filters['famille'])) {
@@ -493,6 +522,16 @@ class VendeurRepository
     // =========================================================================
     // Helpers privés
     // =========================================================================
+
+    /**
+     * Années couvertes par la fenêtre de 24 mois — permet d'utiliser bodacc_scan_year_type_idx.
+     */
+    private function getModificationScanYears(): array
+    {
+        $minYear = (int) now()->subMonths(24)->format('Y');
+        $maxYear = (int) now()->format('Y');
+        return range($minYear, $maxYear);
+    }
 
     private function attachOpportunityData(Collection $rows): Collection
     {

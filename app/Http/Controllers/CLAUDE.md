@@ -17,7 +17,7 @@ Controllers/
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
 ├── ModuleVendeur/     VendeurController ← 3 méthodes page Inertia + extractVendeurFilters() + extractAcquereurFilters()
-│                      page()       → 'ModuleVendeur/Dashboard'  (stats, top_vendeurs, year)
+│                      page()       → 'ModuleVendeur/Dashboard'  (stats, top_vendeurs différé via Inertia::defer())
 │                      vendeurs()   → 'ModuleVendeur/Vendeurs'   (vendeurs paginés, filters, familles, departements)
 │                      acquereurs() → 'ModuleVendeur/Acquereurs' (acquereurs, filters, familles, year)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)

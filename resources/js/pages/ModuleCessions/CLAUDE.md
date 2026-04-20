@@ -6,10 +6,10 @@
 
 | Fichier | Route | Description |
 |---------|-------|-------------|
-| `Dashboard.tsx` | `/module-cessions` | KPIs cross-module + Synthèse Marché (sélecteur d'année, partial reload `only: ['synthese']`) |
+| `Dashboard.tsx` | `/module-cessions` | 4 KPIs marché + signaux récents (7 jours) + top 5 secteurs + accordéon méthodologie (sections 2–8 supprimées avr 2026) |
 | `Entreprises.tsx` | `/module-cessions/entreprises` | Table des cessions avec filtres (partial reload `only: ['entreprises']`) — lignes cliquables → fiche cession |
 | `CessionDetail.tsx` | `/module-cessions/cessions/{siren}` | Fiche individuelle par SIREN — infos légales, dirigeant + âge, enrichissement SIRENE/INPI, signaux pré-cession, croisement Module Reprise |
-| `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison annuelle N vs N-1 (lazy props pour le mode compare) |
+| `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison 2024 vs 2025 — 3 KPIs + graphique mensuel + tableau sectoriel (mode réconciliation/filtres/sélecteur d'année supprimés avr 2026) |
 | `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Analyse sectorielle — 7 panels : bar chart familles, carte, évolution mensuelle, tableau détail, drilldown NAF, histogramme âge entreprise, **âge des dirigeants** (KPI moyen, tranches, bar chart par secteur) |
 | `Synthese.tsx` | `/module-cessions/synthese` | Synthèse Marché — page Inertia complète (stats KPIs, carte, top secteurs, valeur marché) avec sélecteur d'année |
 | `CsvImport.tsx` | `/module-cessions/import` | Import CSV DataInfogreffe (drag & drop, progress polling) |
@@ -27,7 +27,7 @@ export default function Dashboard({ vue_ensemble, synthese, year: initialYear }:
     const handleYearChange = (newYear: number) => {
         setSelectedYear(newYear);
         router.visit('/module-cessions?year=' + newYear, {
-            only: ['synthese'],      // ← recharge uniquement la synthèse
+            only: ['synthese', 'vue_ensemble'],      // ← recharge KPIs + synthèse
             preserveState: true,
         });
     };
@@ -46,6 +46,7 @@ interface DashboardPageProps {
     year: number;
 }
 ```
+- **Simplifié avr 2026** : recharts supprimé (plus de bar chart inline), `FunnelBar` + `ScoreBlock` + `ScoreData` supprimés, `pct()` supprimé — affichage textuel uniquement
 
 ### `Entreprises.tsx`
 ```typescript
@@ -64,17 +65,14 @@ interface EntreprisesPageProps {
 ### `Comparaison.tsx`
 ```typescript
 interface ComparaisonPageProps {
-    sous_types:       SousTypeItem[];         // Pour l'année courante
-    stats:            StatsData | null;        // Stats réconciliation
-    kpis?:            KpisData | null;         // Lazy — chargé en mode compare
-    mensuel_compare?: MensuelRow[] | null;     // Lazy
-    secteurs_compare?: SecteurRow[] | null;    // Lazy
-    year:             number;
+    kpis:             KpisData | null;        // { years: Record<number, YearKpi>; evolution: number|null; note_partiel: string|null }
+    mensuel_compare:  MensuelRow[] | null;    // Évolution mensuelle comparée 2024 vs 2025
+    secteurs_compare: SecteurRow[] | null;    // Volumes par secteur NAF 2024 vs 2025 + variation
 }
 ```
-- Changement d'année → `only: ['sous_types', 'stats']`
-- Changement de filtres → `only: ['stats']` (débounce 300ms)
-- Mode compare → `only: ['kpis', 'mensuel_compare', 'secteurs_compare']`
+- Props **synchrones** et **toutes nullables** — `Inertia::lazy()` supprimé, `sous_types`/`stats`/`year` retirés
+- Aucun `router.visit()` — page statique, aucun filtre
+- Supprimés : `SousTypeItem`, `StatsData`, `ViewMode`, `ALTARES_REF`, `EcartAltaresBadge`, `ReferencesMarche`, `SourcesMethodologie`, sélecteur de mode (réconciliation/année/compare), panel de filtres, debounce timer, `CATEGORIES`/`FORMES_OPTIONS`/`TRANCHES_OPTIONS`
 
 ### `Synthese.tsx`
 ```typescript
@@ -144,7 +142,7 @@ Les panels **Acheteurs actifs** et **Signaux pré-cession** ont été migrés de
 
 | Page | Route | Props Inertia |
 |------|-------|---------------|
-| `Dashboard.tsx` | `/module-vendeur` | `stats: VendeurStats`, `top_vendeurs: VendeurRow[]`, `year` |
+| `Dashboard.tsx` | `/module-vendeur` | `stats: VendeurStats`, `top_vendeurs: VendeurRow[] \| null` (différé via `Inertia::defer()` — skeleton affiché pendant le chargement) |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | `vendeurs: LengthAwarePaginator`, `filters`, `familles`, `departements` |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs: { data: AcquereurRow[], total: number, per_page: number, current_page: number, last_page: number }`, `filters`, `familles`, `year` |
 | `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ |
@@ -157,12 +155,9 @@ Filtres `Vendeurs.tsx` → `router.visit` avec `only: ['vendeurs', 'filters']`. 
 
 | Page | Déclencheur | `only:` |
 |------|-------------|---------|
-| Dashboard | Changement d'année | `['synthese']` |
+| Dashboard | Changement d'année | `['synthese', 'vue_ensemble']` |
 | Entreprises | Tout filtre/pagination | `['entreprises']` |
 | CessionDetail | Après enrichissement SIRENE/INPI | `['cession']` (via `router.reload`) |
-| Comparaison (réconciliation) | Filtre (débounce 300ms) | `['stats']` |
-| Comparaison (année) | Changement année | `['sous_types', 'stats']` |
-| Comparaison (compare) | Activation mode compare | `['kpis', 'mensuel_compare', 'secteurs_compare']` |
 | AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters']` |
 | Synthese | Changement d'année | `['stats', 'carte', 'year']` |
 
@@ -190,7 +185,9 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-19 (session 2) — Module Vendeur (`pages/ModuleVendeur/`) documenté : 4 pages, props Inertia, partial reloads. Classifieurs `CessionsRepository` passés `public static`. Historique nettoyé (références `AcquereurRow`/`doVisit 2-step` supprimées — panneaux migrés).
+> Dernière mise à jour : 2026-04-20 — `Comparaison.tsx` : props `sous_types`/`stats`/`year` supprimées, `Inertia::lazy()` retiré — `kpis`/`mensuel_compare`/`secteurs_compare` maintenant synchrones. `Dashboard.tsx` simplifié : recharts + `FunnelBar` + `ScoreBlock` + `pct()` supprimés.
+
+> 2026-04-19 (session 2) — Module Vendeur (`pages/ModuleVendeur/`) documenté : 4 pages, props Inertia, partial reloads. Classifieurs `CessionsRepository` passés `public static`. Historique nettoyé (références `AcquereurRow`/`doVisit 2-step` supprimées — panneaux migrés).
 
 > 2026-04-19 — `AnalyseSectorielle.tsx` : section "Âge des dirigeants" ajoutée (prop `age_dirigeants` synchrone — KPI global, répartition par tranche, bar chart horizontal par famille). `acquereurs`/`signaux` supprimés (panels migrés vers Module Vendeur). Cache key `v5`. Nouvelle page `CessionDetail.tsx` (fiche individuelle SIREN) : enrichissement inline SIRENE/INPI, signaux pré-cession timeline, croisement Module Reprise, âge dirigeant. `Entreprises.tsx` : lignes cliquables, colonnes réordonnées, `date_naissance_dirigeant` + `calcAge()`. `CessionsRepository::getSignauxParSiren()` + classifieurs `classifierModifBodacc` / `classifierChangementRcs`. Migration `date_naissance_dirigeant VARCHAR(10)` sur `bodacc_scan`. `InpiEnrichmentService::parseCompanyData()` retourne `date_naissance_dirigeant`.
 
