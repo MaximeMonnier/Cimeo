@@ -206,11 +206,11 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                                     role="link"
                                                     tabIndex={0}
                                                     className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                                    onClick={() => router.visit(`/module-cessions/cessions/${row.siren}`)}
+                                                    onClick={() => router.visit(route('module-vendeur.vendeur-detail', { siren: row.siren }))}
                                                     onKeyDown={(event) => {
                                                         if (event.key === 'Enter' || event.key === ' ') {
                                                             event.preventDefault();
-                                                            router.visit(`/module-cessions/cessions/${row.siren}`);
+                                                            router.visit(route('module-vendeur.vendeur-detail', { siren: row.siren }));
                                                         }
                                                     }}
                                                 >

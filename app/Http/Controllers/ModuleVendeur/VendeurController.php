@@ -43,6 +43,32 @@ class VendeurController extends Controller
     }
 
     /**
+     * Fiche détail d'un vendeur potentiel.
+     *
+     * GET /module-vendeur/vendeurs/{siren}
+     */
+    public function vendeurDetail(string $siren): Response
+    {
+        $detail = $this->repository->getVendeurDetail($siren);
+        abort_if($detail === null, 404);
+
+        return Inertia::render('ModuleVendeur/VendeurDetail', ['vendeur' => $detail]);
+    }
+
+    /**
+     * Fiche détail d'un acheteur actif.
+     *
+     * GET /module-vendeur/acquereurs/{siren}
+     */
+    public function acquereurDetail(string $siren): Response
+    {
+        $detail = $this->repository->getAcquereurDetail($siren);
+        abort_if($detail === null, 404);
+
+        return Inertia::render('ModuleVendeur/AcquereurDetail', ['acquereur' => $detail]);
+    }
+
+    /**
      * Page Acheteurs actifs.
      *
      * GET /module-vendeur/acquereurs

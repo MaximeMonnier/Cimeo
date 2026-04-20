@@ -3,13 +3,15 @@
 > Pattern identique aux autres modules : données via props Inertia + `router.visit()` pour les recharges partielles.
 > Backend : `VendeurController` + `VendeurRepository`.
 
-## Les 4 pages
+## Les 6 pages
 
 | Fichier | Route | Description |
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + top 10 vendeurs par nb de signaux |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, score M&A, timeline signaux BODACC + enrichissement INPI à la demande |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
+| `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique de toutes ses acquisitions |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
 ---
@@ -149,4 +151,6 @@ Les SIRENs sans score dans `companies` peuvent être visités via `/entreprise/{
 
 ---
 
-> Dernière mise à jour : 2026-04-19 (v2) — Vendeurs : colonnes triables (raison_sociale, nb_signaux, dernier_signal, age_dirigeant, score), sélecteur per_page (25/50/100), 3 nouvelles colonnes (health_status badge, effectifs, valuation_median) via LEFT JOIN companies/company_valuations/opportunity_scores dans VendeurRepository. Acquereurs : pagination complète, 5 nouveaux filtres (type_personne, departement, min_count, sort_by, per_page), 2 nouvelles colonnes (premiere_acquisition, derniere_acquisition), tri sur nom/count/derniere_acquisition.
+> Dernière mise à jour : 2026-04-20 — `VendeurDetail.tsx` (nouveau) : fiche détail vendeur potentiel — dirigeant+âge, capital+forme juridique, score M&A+valorisation, timeline signaux BODACC classifiés, enrichissement INPI à la demande (POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` → `router.reload({ only: ['vendeur'] })`). `AcquereurDetail.tsx` (nouveau) : fiche détail acheteur — identité, KPIs stats (total, dates, nb départements), top secteur, table historique acquisitions (avec liens `/entreprise/{siren}` sur les cédants). `Vendeurs.tsx` + `Acquereurs.tsx` + `Dashboard.tsx` : clicks redirectent vers les nouvelles pages détail (route nommée `module-vendeur.vendeur-detail` / `module-vendeur.acquereur-detail`).
+>
+> 2026-04-19 (v2) — Vendeurs : colonnes triables (raison_sociale, nb_signaux, dernier_signal, age_dirigeant, score), sélecteur per_page (25/50/100), 3 nouvelles colonnes (health_status badge, effectifs, valuation_median) via LEFT JOIN companies/company_valuations/opportunity_scores dans VendeurRepository. Acquereurs : pagination complète, 5 nouveaux filtres (type_personne, departement, min_count, sort_by, per_page), 2 nouvelles colonnes (premiere_acquisition, derniere_acquisition), tri sur nom/count/derniere_acquisition.

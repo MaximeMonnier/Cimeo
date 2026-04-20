@@ -16,10 +16,13 @@ Controllers/
 │                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
-├── ModuleVendeur/     VendeurController ← 3 méthodes page Inertia + extractVendeurFilters() + extractAcquereurFilters()
-│                      page()       → 'ModuleVendeur/Dashboard'  (stats, top_vendeurs différé via Inertia::defer())
-│                      vendeurs()   → 'ModuleVendeur/Vendeurs'   (vendeurs paginés, filters, familles, departements)
-│                      acquereurs() → 'ModuleVendeur/Acquereurs' (acquereurs, filters, familles, year)
+├── ModuleVendeur/     VendeurController ← 5 méthodes page Inertia + extractVendeurFilters() + extractAcquereurFilters()
+│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs différé via Inertia::defer())
+│                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements)
+│                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
+│                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
+│                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
+│                      VendeurEnrichmentController ← POST enrich/inpi vendeur (bodacc_scan + companies)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
 ├── DashboardController.php
@@ -278,7 +281,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-04-20 — `VendeurController` : `extractFilters()` scindé en `extractVendeurFilters()` + `extractAcquereurFilters()` (sort_by, sort_dir, per_page, type_personne, min_count, departement). `AnalyseSectorielleController` : cache `v5` (6 éléments, ajout ageDirigeants), panels acquereurs/signaux supprimés (migrés vers Module Vendeur). Section `Inertia::defer()` retirée (plus de panels différés dans AnalyseSectorielle).
+> Dernière mise à jour : 2026-04-20 (v2) — `VendeurController` : +`vendeurDetail()` + `acquereurDetail()` (fiches détail Inertia, abort_if 404). `VendeurEnrichmentController` (nouveau) : POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` — appelle `enrichSiren()` (bodacc_scan) puis `enrichCompany()` (companies si société connue). ⚠️ Différent de `CessionsEnrichmentController` qui n'enrichit que `bodacc_scan`.
+>
+> 2026-04-20 — `VendeurController` : `extractFilters()` scindé en `extractVendeurFilters()` + `extractAcquereurFilters()` (sort_by, sort_dir, per_page, type_personne, min_count, departement). `AnalyseSectorielleController` : cache `v5` (6 éléments, ajout ageDirigeants), panels acquereurs/signaux supprimés (migrés vers Module Vendeur). Section `Inertia::defer()` retirée (plus de panels différés dans AnalyseSectorielle).
 
 > 2026-04-19 — `CessionsDetailController` (nouveau) : fiche individuelle cession + `extractDateNaissance()` privée sur `inpi_raw`. `CessionsEnrichmentController` (nouveau) : enrichissement SIRENE+INPI ciblant `bodacc_scan` (≠ `CompanyEnrichmentController` qui cible `companies`). Routes throttle:10,1 ajoutées dans `module_cessions.php`.
 

@@ -337,15 +337,15 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                             return (
                                                 <tr
                                                     key={row.siren || row.nom + idx}
-                                                    className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.in_db ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
-                                                    role={row.in_db ? 'link' : undefined}
-                                                    tabIndex={row.in_db ? 0 : undefined}
-                                                    onClick={() => row.in_db && row.siren && router.visit(`/entreprise/${row.siren}`)}
+                                                    className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.siren ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
+                                                    role={row.siren ? 'link' : undefined}
+                                                    tabIndex={row.siren ? 0 : undefined}
+                                                    onClick={() => row.siren && router.visit(route('module-vendeur.acquereur-detail', { siren: row.siren }))}
                                                     onKeyDown={(event) => {
-                                                        if (!row.in_db || !row.siren) return;
+                                                        if (!row.siren) return;
                                                         if (event.key === 'Enter' || event.key === ' ') {
                                                             event.preventDefault();
-                                                            router.visit(`/entreprise/${row.siren}`);
+                                                            router.visit(route('module-vendeur.acquereur-detail', { siren: row.siren }));
                                                         }
                                                     }}
                                                 >
