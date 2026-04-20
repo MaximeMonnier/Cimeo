@@ -36,7 +36,7 @@ interface VendeurRow {
 
 interface PageProps {
     stats: VendeurStats;
-    top_vendeurs: VendeurRow[] | null;
+    top_vendeurs: VendeurRow[] | null | undefined;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                         </button>
                     </div>
                     <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
-                        {top_vendeurs === null ? (
+                        {top_vendeurs == null ? (
                             <div className="p-4 space-y-3">
                                 {Array.from({ length: 5 }).map((_, i) => (
                                     <div key={i} className="flex items-center gap-4">

@@ -36,20 +36,20 @@ class VendeurRepository
             // – COUNT(DISTINCT CASE WHEN) remplace la double agrégation imbriquée
             $row = DB::selectOne("
                 SELECT
-                    COUNT(DISTINCT m.siren) AS total_vendeurs,
+                    COUNT(DISTINCT siren) AS total_vendeurs,
                     COUNT(DISTINCT CASE
                         WHEN lower_modif LIKE '%dirigeant%'
                           OR lower_modif LIKE '%administrat%'
                           OR lower_modif LIKE '%gérant%'
-                        THEN m.siren
+                        THEN siren
                     END) AS avec_changement_direction,
                     COUNT(DISTINCT CASE
                         WHEN lower_modif LIKE '%capital%'
-                        THEN m.siren
+                        THEN siren
                     END) AS avec_modification_capital,
                     COUNT(DISTINCT CASE
                         WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%'
-                        THEN m.siren
+                        THEN siren
                     END) AS avec_changement_siege
                 FROM (
                     SELECT
@@ -627,11 +627,10 @@ class VendeurRepository
                 'bodacc_raw',
             ])
             ->where('type_annonce', 'cession_fonds')
-            ->whereIn('scan_year', [2024, 2025])
             ->whereNotNull('bodacc_raw')
             ->whereRaw(
-                "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) LIKE ?",
-                ['%"numeroIdentification":"' . $siren . '"%']
+                "REPLACE(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes.personne.numeroImmatriculation.numeroIdentification')), ''), ' ', '') = ?",
+                [$siren]
             )
             ->orderByDesc('date_publication')
             ->get();
