@@ -146,7 +146,7 @@ Les panels **Acheteurs actifs** et **Signaux pré-cession** ont été migrés de
 |------|-------|---------------|
 | `Dashboard.tsx` | `/module-vendeur` | `stats: VendeurStats`, `top_vendeurs: VendeurRow[]`, `year` |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | `vendeurs: LengthAwarePaginator`, `filters`, `familles`, `departements` |
-| `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs: { data: AcquereurRow[] }`, `filters`, `familles`, `year` |
+| `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs: { data: AcquereurRow[], total: number, per_page: number, current_page: number, last_page: number }`, `filters`, `familles`, `year` |
 | `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ |
 
 Filtres `Vendeurs.tsx` → `router.visit` avec `only: ['vendeurs', 'filters']`. Filtres `Acquereurs.tsx` → `only: ['acquereurs', 'filters', 'year']`.

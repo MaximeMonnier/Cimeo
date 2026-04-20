@@ -1,9 +1,5 @@
-<<<<<<< HEAD
 import { Link, router } from '@inertiajs/react';
-=======
-import { router } from '@inertiajs/react';
 import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
->>>>>>> 7ff25b6 (ajout de pagination pour filtre et tableaux)
 import { useState } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { route } from 'ziggy-js';
@@ -115,15 +111,22 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
 
     const hasActiveFilters = currentFamille || currentTypePersonne || currentDepartement || currentMinCount > 1;
 
-    const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => (
-        <th
-            className={`py-3 px-4 font-medium text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors ${className}`}
-            onClick={() => toggleSort(col)}
-        >
-            {label}
-            <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
-        </th>
-    );
+    const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => {
+        const ariaSort = currentSortBy === col ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+
+        return (
+            <th className={`py-3 px-4 font-medium text-muted-foreground ${className}`} aria-sort={ariaSort}>
+                <button
+                    type="button"
+                    className="inline-flex items-center hover:text-foreground transition-colors"
+                    onClick={() => toggleSort(col)}
+                >
+                    {label}
+                    <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
+                </button>
+            </th>
+        );
+    };
 
     return (
         <AppSidebarLayout>
@@ -280,77 +283,6 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                     ) : acquereurs.data.length === 0 ? (
                         <div className="py-12 text-center text-sm text-muted-foreground">Aucune donnée</div>
                     ) : (
-<<<<<<< HEAD
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead className="border-b bg-muted/10">
-                                    <tr>
-                                        <th className="py-3 px-4 text-left font-medium text-muted-foreground">Acquéreur</th>
-                                        <th className="py-3 px-4 text-left font-medium text-muted-foreground">SIREN</th>
-                                        <th className="py-3 px-4 text-right font-medium text-muted-foreground">Acquisitions</th>
-                                        <th className="py-3 px-4 text-right font-medium text-muted-foreground">Dép. principal</th>
-                                        <th className="py-3 px-4 text-right font-medium text-muted-foreground">Présence</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {acquereurs.data.map((row, idx) => (
-                                        <tr
-                                            key={row.siren || row.nom}
-                                            className={`border-b last:border-0 transition-colors ${row.siren ? 'cursor-pointer hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
-                                            role={row.siren ? 'link' : undefined}
-                                            tabIndex={row.siren ? 0 : undefined}
-                                            onClick={() => row.siren && router.visit(`/entreprise/${row.siren}`)}
-                                            onKeyDown={(event) => {
-                                                if (!row.siren) return;
-                                                if (event.key === 'Enter' || event.key === ' ') {
-                                                    event.preventDefault();
-                                                    router.visit(`/entreprise/${row.siren}`);
-                                                }
-                                            }}
-                                        >
-                                            <td className="py-3 px-4">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-xs text-muted-foreground w-5 text-right tabular-nums shrink-0">{idx + 1}</span>
-                                                    <span className="font-medium">{row.nom}</span>
-                                                    {row.type_personne === 'pp' && (
-                                                        <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                                                            Pers. physique
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="py-3 px-4">
-                                                {row.siren ? (
-                                                    <Link
-                                                        href={`/entreprise/${row.siren}`}
-                                                        className="text-xs font-mono text-primary hover:underline"
-                                                        onClick={event => {
-                                                            event.stopPropagation();
-                                                        }}
-                                                    >
-                                                        {row.siren}
-                                                    </Link>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">—</span>
-                                                )}
-                                            </td>
-                                            <td className="py-3 px-4 text-right">
-                                                <span className={`font-semibold tabular-nums ${
-                                                    row.count >= 5 ? 'text-blue-600' :
-                                                    row.count >= 3 ? 'text-green-600' : 'text-foreground'
-                                                }`}>
-                                                    {row.count}
-                                                </span>
-                                            </td>
-                                            <td className="py-3 px-4 text-right text-xs text-muted-foreground tabular-nums">
-                                                {row.top_departement ? `Dép. ${row.top_departement}` : '—'}
-                                            </td>
-                                            <td className="py-3 px-4 text-right">
-                                                <span className="text-xs text-muted-foreground">
-                                                    {row.nb_departements > 1 ? `${row.nb_departements} dép.` : 'local'}
-                                                </span>
-                                            </td>
-=======
                         <>
                             <div className="overflow-x-auto">
                                 <table className="w-full text-sm">
@@ -361,9 +293,8 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                             <SortTh col="count" label="Acquisitions" className="text-right" />
                                             <th className="py-3 px-4 text-right font-medium text-muted-foreground">Dép. principal</th>
                                             <th className="py-3 px-4 text-right font-medium text-muted-foreground">Présence</th>
-                                            <SortTh col="derniere_acquisition" label="Première acq." className="text-right" />
-                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Dernière acq.</th>
->>>>>>> 7ff25b6 (ajout de pagination pour filtre et tableaux)
+                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Première acq.</th>
+                                            <SortTh col="derniere_acquisition" label="Dernière acq." className="text-right" />
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -373,8 +304,17 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                             return (
                                                 <tr
                                                     key={row.siren || row.nom + idx}
-                                                    className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.in_db ? 'cursor-pointer' : ''}`}
-                                                    onClick={() => row.in_db && window.location.assign(`/entreprise/${row.siren}`)}
+                                                    className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${row.in_db ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2' : ''}`}
+                                                    role={row.in_db ? 'link' : undefined}
+                                                    tabIndex={row.in_db ? 0 : undefined}
+                                                    onClick={() => row.in_db && row.siren && router.visit(`/entreprise/${row.siren}`)}
+                                                    onKeyDown={(event) => {
+                                                        if (!row.in_db || !row.siren) return;
+                                                        if (event.key === 'Enter' || event.key === ' ') {
+                                                            event.preventDefault();
+                                                            router.visit(`/entreprise/${row.siren}`);
+                                                        }
+                                                    }}
                                                 >
                                                     {/* Acquéreur */}
                                                     <td className="py-3 px-4">
@@ -394,13 +334,13 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                                     {/* SIREN */}
                                                     <td className="py-3 px-4">
                                                         {row.siren ? (
-                                                            <a
+                                                            <Link
                                                                 href={`/entreprise/${row.siren}`}
                                                                 className="text-xs font-mono text-primary hover:underline"
                                                                 onClick={e => e.stopPropagation()}
                                                             >
                                                                 {row.siren}
-                                                            </a>
+                                                            </Link>
                                                         ) : (
                                                             <span className="text-xs text-muted-foreground">—</span>
                                                         )}

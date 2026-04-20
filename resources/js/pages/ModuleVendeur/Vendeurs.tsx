@@ -198,15 +198,22 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
 
     const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || searchInput;
 
-    const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => (
-        <th
-            className={`py-3 px-4 font-medium text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors ${className}`}
-            onClick={() => toggleSort(col)}
-        >
-            {label}
-            <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
-        </th>
-    );
+    const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => {
+        const ariaSort = currentSortBy === col ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+
+        return (
+            <th className={`py-3 px-4 font-medium text-muted-foreground ${className}`} aria-sort={ariaSort}>
+                <button
+                    type="button"
+                    className="inline-flex items-center hover:text-foreground transition-colors"
+                    onClick={() => toggleSort(col)}
+                >
+                    {label}
+                    <SortIcon col={col} sortBy={currentSortBy} sortDir={currentSortDir} />
+                </button>
+            </th>
+        );
+    };
 
     return (
         <AppSidebarLayout>
@@ -389,21 +396,16 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                             return (
                                                 <tr
                                                     key={row.siren}
-<<<<<<< HEAD
                                                     role="link"
                                                     tabIndex={0}
                                                     className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                                    onClick={() => router.visit(`/module-cessions/cessions/${row.siren}`)}
+                                                    onClick={() => router.visit(`/entreprise/${row.siren}`)}
                                                     onKeyDown={(event) => {
                                                         if (event.key === 'Enter' || event.key === ' ') {
                                                             event.preventDefault();
-                                                            router.visit(`/module-cessions/cessions/${row.siren}`);
+                                                            router.visit(`/entreprise/${row.siren}`);
                                                         }
                                                     }}
-=======
-                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer"
-                                                    onClick={() => window.location.assign(`/entreprise/${row.siren}`)}
->>>>>>> 7ff25b6 (ajout de pagination pour filtre et tableaux)
                                                 >
                                                     {/* Entreprise */}
                                                     <td className="py-3 px-4">

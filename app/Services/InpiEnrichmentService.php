@@ -75,8 +75,7 @@ class InpiEnrichmentService
                     $this->connector->invalidateToken();
 
                     if ($attempt >= 2) {
-                        Log::warning("INPI: token expiré pour {$siren}, impossible de se reconnecter.");
-                        return null;
+                        throw new InpiAuthException("INPI: token expiré pour {$siren}, impossible de se reconnecter.");
                     }
                     continue;
                 }
@@ -110,7 +109,7 @@ class InpiEnrichmentService
                 Log::warning("INPI: getCompanyData échoué pour {$siren}", [
                     'error' => $e->getMessage(),
                 ]);
-                return null;
+                throw $e;
             }
         }
 

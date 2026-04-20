@@ -141,7 +141,18 @@ class VendeurRepository
                 $join->on('c.siren', '=', 'm.siren')
                      ->whereNull('c.deleted_at');
             })
-            ->leftJoin('company_valuations AS cv', 'cv.company_id', '=', 'c.id')
+            ->leftJoinSub(
+                DB::table('company_valuations')
+                    ->select([
+                        'company_id',
+                        DB::raw('MAX(valuation_median) AS valuation_median'),
+                    ])
+                    ->groupBy('company_id'),
+                'cv',
+                function ($join) {
+                    $join->on('cv.company_id', '=', 'c.id');
+                }
+            )
             ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
             ->select([
                 'm.siren',
@@ -155,7 +166,7 @@ class VendeurRepository
                 DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
                 DB::raw('MAX(m.fonction_dirigeant) AS fonction_dirigeant'),
                 DB::raw('LEFT(MAX(m.code_postal), 2) AS code_postal'),
-                DB::raw('COUNT(*) AS nb_signaux'),
+                DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
                 DB::raw('MAX(m.date_publication) AS dernier_signal'),
                 DB::raw("GROUP_CONCAT(DISTINCT
                     CASE
@@ -221,7 +232,7 @@ class VendeurRepository
 
         // HAVING : nb_signaux_min
         if (!empty($filters['nb_signaux_min'])) {
-            $query->havingRaw('COUNT(*) >= ?', [(int) $filters['nb_signaux_min']]);
+            $query->havingRaw('COUNT(DISTINCT m.id) >= ?', [(int) $filters['nb_signaux_min']]);
         }
 
         // HAVING : filtres âge dirigeant (format INPI "YYYY-MM")
@@ -240,26 +251,14 @@ class VendeurRepository
             );
         }
 
-<<<<<<< HEAD
-        $paginator = (clone $query)
-            ->orderByDesc('nb_signaux')
-            ->orderByDesc('dernier_signal')
-            ->paginate($perPage, ['*'], 'page', $page)
-            ->withPath('/module-vendeur/vendeurs');
-
-        $rows = $this->attachOpportunityData($paginator->getCollection());
-        $paginator->setCollection($rows);
-
-        return $paginator;
-=======
         // ORDER BY dynamique
         match ($sortBy) {
             'raison_sociale' => $query
                 ->orderByRaw("MAX(m.raison_sociale) IS NULL ASC, MAX(m.raison_sociale) {$sortDir}")
-                ->orderByDesc(DB::raw('COUNT(*)')),
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
             'dernier_signal' => $query
                 ->orderBy(DB::raw('MAX(m.date_publication)'), $sortDir)
-                ->orderByDesc(DB::raw('COUNT(*)')),
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
             'age_dirigeant'  => $query->orderByRaw(
                 $sortDir === 'desc'
                     // DESC âge = plus âgé en premier = naissance plus ancienne = date ASC
@@ -268,9 +267,9 @@ class VendeurRepository
             ),
             'score' => $query
                 ->orderByRaw("MAX(os.score) IS NULL ASC, MAX(os.score) {$sortDir}")
-                ->orderByDesc(DB::raw('COUNT(*)')),
+                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
             default => $query
-                ->orderBy(DB::raw('COUNT(*)'), $sortDir)
+                ->orderBy(DB::raw('COUNT(DISTINCT m.id)'), $sortDir)
                 ->orderByDesc(DB::raw('MAX(m.date_publication)')),
         };
 
@@ -284,7 +283,6 @@ class VendeurRepository
         return new LengthAwarePaginator($rows, $total, $perPage, $page, [
             'path' => '/module-vendeur/vendeurs',
         ]);
->>>>>>> 7ff25b6 (ajout de pagination pour filtre et tableaux)
     }
 
     // =========================================================================
