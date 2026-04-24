@@ -28,6 +28,8 @@ class XxxConnector extends Connector {
     public function resolveBaseUrl(): string { return 'https://...'; }
     protected function defaultHeaders(): array { return ['Authorization' => '...']; }
     protected function defaultConfig(): array { return ['timeout' => 30, 'connect_timeout' => 10]; }
+    // Note : InpiConnector utilise timeout=15 / connect_timeout=5 (API lente mais pas de longs body)
+    // + 'force_ip_resolve' => 'v4' (l'API INPI bloque les connexions IPv6)
 }
 
 // Request : un fichier par endpoint
@@ -57,6 +59,7 @@ class GetXxxRequest extends Request {
 // POST /api/sso/login → token JWT, mis en cache 23h (TTL réel 24h, marge 1h)
 // Sur 401 : appeler InpiConnector::invalidateToken() puis réessayer
 // Quota : 10 000 appels/jour (API + IHM confondus) — surveiller en production
+// defaultConfig() : timeout=15, connect_timeout=5, force_ip_resolve='v4' (IPv6 bloqué par l'API)
 ```
 Lance `InpiAuthException` (dans `app/Exceptions/`) si le login échoue.
 
@@ -127,4 +130,4 @@ Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination 
 - Stocker des credentials en dur — toujours via `config('services.xxx.key')`
 - Appeler un connecteur directement depuis un Controller — toujours passer par un Service
 
-> Dernière mise à jour : 2026-04-09 — Ajout avertissement structure instable API INPI (v3/v4) dans §2 JWT login. Référence à `extractContent()`.
+> Dernière mise à jour : 2026-04-24 — `InpiConnector` : timeout 30→15s / connect_timeout 10→5s + `force_ip_resolve => 'v4'` (API INPI bloque IPv6).

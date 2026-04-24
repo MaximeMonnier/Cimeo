@@ -12,6 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` |
+| **INPI Open Data** | `inpi:import-comptes` |
 | **Logs** | `logs:purge` |
 
 ---
@@ -61,6 +62,10 @@ public function handle(MonService $service): int
 **`opportunities:enrich`** (Pappers — payant) — système de reprise via `storage/app/enrich_progress.txt`. Utiliser `--resume` si le batch a été interrompu pour ne pas repayer des appels déjà faits.
 
 **`companies:purge`** — purge définitive des soft-deleted. Toujours tester avec `--dry-run` avant. Planifié mensuellement (1er du mois à 2h).
+
+**`bodacc:enrich-inpi`** — circuit-breaker intégré : après `CIRCUIT_BREAKER = 15` erreurs consécutives, la commande stoppe (`$this->warn(...)` + `return Command::FAILURE`). Pensé pour éviter de bruler le quota INPI (10k appels/jour) sur un problème d'API persistant. Le compteur se reset à 0 à chaque succès.
+
+**`inpi:import-comptes`** — importe les données comptables INPI open-data (stock RNE, fichiers JSON téléchargés) dans la table `financial_data`. Lit les fichiers `storage/app/inpi_comptes/stock_*.json`. Codes liasse fiscale utilisés : CA=`EE`, Résultat=`HN`, Total actif=`DL`, Capitaux=`DI`. Système de reprise via `storage/app/inpi_import_progress.txt` + `--resume`. Options : `--dir` (dossier source), `--limit=N`, `--force`, `--dry-run`, `--resume`. Ne consomme pas le quota API INPI (source = fichiers locaux).
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
@@ -113,4 +118,4 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-04-17 — Ajout piège `--limit` incompatible avec `chunk()` (valuation:calculate) : early-exit dans la closure plutôt que `->limit()` sur le Builder.
+> Dernière mise à jour : 2026-04-24 — Ajout `inpi:import-comptes` (INPI open-data, codes liasse fiscale, --resume) ; circuit-breaker `bodacc:enrich-inpi` (15 erreurs consécutives → arrêt).

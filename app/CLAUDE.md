@@ -423,6 +423,7 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 | `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
 | `cessions:classify` | `ClassifyCessionsCommand.php` | Classifie les cessions par famille NAF |
 | `bodacc:backfill-fields` | `BackfillBodaccScanFieldsCommand.php` | Extrait prix_cession, siren_acheteur, nom_acheteur, categorie_vente (bodacc_raw) + date_creation_entreprise (sirene_raw) depuis les JSON déjà en base — `--dry-run` + `--chunk=500` |
+| `inpi:import-comptes` | `ImportInpiComptesCommand.php` | Importe les données comptables INPI open-data (stock RNE JSON locaux) dans `financial_data` — codes liasse fiscale CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI. `--dir`, `--limit`, `--force`, `--dry-run`, `--resume` |
 | `companies:purge` | `PurgeDeletedCompaniesCommand.php` | Purge définitive des entreprises soft-deleted (--days=90, --dry-run) |
 
 ---

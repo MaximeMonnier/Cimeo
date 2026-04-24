@@ -157,7 +157,9 @@ export default function ModuleCessionsGuide() {
                                             <p className="font-medium">Ce qu&rsquo;on extrait :</p>
                                             <ul className="text-muted-foreground space-y-0.5">
                                                 <li>• Nom vendeur, activité, localisation</li>
-                                                <li>• Date, acheteur potentiel</li>
+                                                <li>• Date, acheteur (SIREN + dénomination)</li>
+                                                <li>• Prix de cession déclaré (quand publié)</li>
+                                                <li>• Catégorie de vente (vente, apport, location-gérance…)</li>
                                             </ul>
                                         </div>
                                         <div className="flex items-center gap-1.5 rounded bg-green-50 border border-green-200 px-2 py-1">
@@ -615,10 +617,15 @@ export default function ModuleCessionsGuide() {
                             <CardContent className="space-y-5">
                                 <p className="text-sm text-muted-foreground">
                                     La page <a href="/module-cessions/analyse-sectorielle" className="text-primary underline underline-offset-2">Analyse Sectorielle</a> est
-                                    organisée en <strong>8 panels</strong> : répartition par famille NAF, carte département, évolution mensuelle,
-                                    tableau détail secteurs (avec capital moyen), drilldown codes NAF, acheteurs actifs, signaux pré-cession
-                                    et histogramme âge à la cession. Chaque panel supporte les filtres année, famille NAF, département,
-                                    plage de dates et <strong>type de cession</strong> (judiciaire / amiable).
+                                    organisée en <strong>7 panels</strong> : répartition par famille NAF, carte département, évolution mensuelle,
+                                    tableau détail secteurs (avec capital moyen), drilldown codes NAF, histogramme âge à la cession,
+                                    et <strong>âge des dirigeants</strong> (KPI moyen, tranches, répartition par famille). Chaque panel supporte les filtres
+                                    année, famille NAF, département, plage de dates et <strong>type de cession</strong> (judiciaire / amiable).
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                    Les panels <strong>acheteurs actifs</strong> et <strong>signaux pré-cession</strong> ont été migrés dans le{' '}
+                                    <a href="/module-vendeur" className="text-primary underline underline-offset-2">Module Vendeur</a> (avr 2026),
+                                    qui propose une analyse dédiée avec filtres avancés et fiches détail.
                                 </p>
 
                                 {/* Familles NAF */}
@@ -661,57 +668,43 @@ export default function ModuleCessionsGuide() {
                                     </div>
                                 </div>
 
-                                {/* Acheteurs actifs */}
+                                {/* Prix de cession */}
                                 <div className="rounded-lg border p-4 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="rounded bg-green-100 p-1.5">
+                                            <TrendingDown className="h-4 w-4 text-green-600" />
+                                        </div>
+                                        <p className="font-semibold text-sm">Prix de cession déclarés</p>
+                                        <Badge variant="outline" className="text-xs">BODACC — ~75% couverture</Badge>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Le prix de cession est extrait du champ <code className="bg-muted rounded px-1">origineFonds</code> de chaque annonce BODACC
+                                        (format : "80 000,00 euros"). Environ 75% des cessions publient ce prix.
+                                        Il est stocké dans la colonne <code className="bg-muted rounded px-1">prix_cession</code> de <code className="bg-muted rounded px-1">bodacc_scan</code>.
+                                    </p>
+                                    <ul className="text-xs text-muted-foreground space-y-0.5 mt-1">
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Filtrable dans la liste Entreprises (prix min / prix max)</li>
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Volume total déclaré visible dans la page Synthèse Marché</li>
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Top 10 acquéreurs par volume déclaré dans la page Synthèse</li>
+                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Répartition par tranche (&lt;100k, 100k–500k, 500k–2M, &gt;2M)</li>
+                                    </ul>
+                                </div>
+
+                                {/* Acheteurs & vendeurs — Module Vendeur */}
+                                <div className="rounded-lg border border-dashed p-4 space-y-2">
                                     <div className="flex items-center gap-2">
                                         <div className="rounded bg-blue-100 p-1.5">
                                             <Users className="h-4 w-4 text-blue-600" />
                                         </div>
-                                        <p className="font-semibold text-sm">Acheteurs actifs identifiés</p>
-                                        <Badge variant="outline" className="text-xs">BODACC — 100% couverture</Badge>
+                                        <p className="font-semibold text-sm">Acheteurs actifs & Vendeurs potentiels</p>
+                                        <Badge variant="outline" className="text-xs">→ Module Vendeur</Badge>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
-                                        Chaque annonce BODACC <code className="bg-muted rounded px-1">cession_fonds</code> contient
-                                        le nom et le SIREN de l'acquéreur dans le champ <code className="bg-muted rounded px-1">listepersonnes</code>
-                                        (JSON stringifié imbriqué). La plateforme extrait ces données pour identifier les acheteurs récurrents :
-                                        entreprises ou personnes ayant acquis plusieurs fonds de commerce sur la période.
-                                    </p>
-                                    <ul className="text-xs text-muted-foreground space-y-0.5 mt-1">
-                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> 100% des 90 000+ annonces cession_fonds contiennent ce champ</li>
-                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Filtrable par année et par famille sectorielle</li>
-                                        <li className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-green-500 shrink-0" /> Lien direct vers la fiche entreprise si le SIREN est dans le Module Reprise</li>
-                                    </ul>
-                                </div>
-
-                                {/* Signaux pré-cession */}
-                                <div className="rounded-lg border p-4 space-y-2">
-                                    <div className="flex items-center gap-2">
-                                        <div className="rounded bg-orange-100 p-1.5">
-                                            <AlertTriangle className="h-4 w-4 text-orange-600" />
-                                        </div>
-                                        <p className="font-semibold text-sm">Signaux pré-cession & vendeurs potentiels</p>
-                                        <Badge variant="outline" className="text-xs">BODACC modifications</Badge>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Analyse croisée entre les <code className="bg-muted rounded px-1">modification</code> BODACC
-                                        et les <code className="bg-muted rounded px-1">cession_fonds</code> pour le même SIREN dans les 12 mois.
-                                        Répond à la question : "Quels événements précèdent statistiquement une cession ?"
-                                    </p>
-                                    <div className="grid grid-cols-3 gap-2 mt-1">
-                                        {[
-                                            { label: 'Changement de direction', desc: '"Modification de l\'administration" dans bodacc_raw' },
-                                            { label: 'Modification de capital', desc: '"capital" dans le descriptif' },
-                                            { label: 'Transfert de siège', desc: '"siège" dans le descriptif' },
-                                        ].map(s => (
-                                            <div key={s.label} className="rounded bg-muted/50 p-2">
-                                                <p className="text-xs font-medium">{s.label}</p>
-                                                <p className="text-xs text-muted-foreground mt-0.5">{s.desc}</p>
-                                            </div>
-                                        ))}
-                                    </div>
-                                    <p className="text-xs text-muted-foreground border-t pt-2">
-                                        La section <strong>"Vendeurs potentiels"</strong> liste les entreprises ayant des modifications récentes
-                                        (12 derniers mois) sans cession enregistrée — première couche de prospection proactive.
+                                        Ces analyses ont été migrées dans le{' '}
+                                        <a href="/module-vendeur" className="text-primary underline underline-offset-2">Module Vendeur</a> (avr 2026)
+                                        avec des fonctionnalités étendues : fiches détail acquéreur (historique acquisitions, département principal),
+                                        liste vendeurs potentiels filtrée par famille/département/âge dirigeant/nb signaux,
+                                        et signaux pré-cession classifiés (direction, capital, siège, activité).
                                     </p>
                                 </div>
 
@@ -986,6 +979,10 @@ export default function ModuleCessionsGuide() {
                                                 Ces champs sont des <strong>JSON stringifiés imbriqués</strong> — il faut un double
                                                 <code className="font-mono text-xs bg-muted rounded px-1">json_decode</code> pour les exploiter.
                                                 La couverture est de 100% sur les 90 000+ annonces.
+                                                Le SIREN et la dénomination de l'acheteur sont également dénormalisés
+                                                dans les colonnes <code className="font-mono text-xs bg-muted rounded px-1">siren_acheteur</code> et{' '}
+                                                <code className="font-mono text-xs bg-muted rounded px-1">nom_acheteur</code> de{' '}
+                                                <code className="font-mono text-xs bg-muted rounded px-1">bodacc_scan</code> pour des requêtes rapides (pas de JSON parsing).
                                             </p>
                                         </AccordionContent>
                                     </AccordionItem>
@@ -1441,14 +1438,14 @@ export default function ModuleCessionsGuide() {
                                     {
                                         file: 'app/Repository/CessionsRepository.php',
                                         role: 'Repository',
-                                        methods: ['getSecteurs(filters)', 'getMensuel(filters, codes)', 'getCarte(filters)', 'getNafCodes(filters, famille)', 'getAcquereurs(filters)', 'getSignaux(filters)', 'getAgeDistribution(filters)', 'getComparaisonStats(filters)', 'getComparaisonKpis(year, yearN1)'],
-                                        note: 'Toutes les requêtes complexes Module Cessions passent ici — jamais dans les Controllers. Agrégation en une passe (Pattern 6 PATTERNS.md).',
+                                        methods: ['getSecteurs(filters)', 'getMensuel(filters, codes)', 'getCarte(filters)', 'getNafCodes(filters, famille)', 'getAcquereurs(filters)', 'getAgeDistribution(filters)', 'getAgeDirigeants(filters)', 'getSignauxParSiren(siren, date)', 'getTopAcquereursByVolume(year, top)', 'buildFilteredQuery(filters) → [bodaccQuery, rcsQuery]', 'attachOpportunityData(rows)'],
+                                        note: 'Toutes les requêtes complexes Module Cessions passent ici. getTopAcquereursByVolume() utilise les colonnes siren_acheteur/prix_cession — plus efficace que le JSON parsing. Agrégation en une passe (Pattern 6 PATTERNS.md).',
                                     },
                                     {
                                         file: 'app/Http/Controllers/ModuleCessions/AnalyseSectorielleController.php',
                                         role: 'Controller Inertia',
-                                        methods: ['page(CessionAnalyseRequest) → Inertia::render + Inertia::lazy() pour acquereurs et signaux', 'extractFilters(request) → tableau normalisé des filtres'],
-                                        note: 'Utilise ApiResponds. Les props acquereurs et signaux sont lazy — non incluses au chargement initial, demandées par le frontend en 2-step (panels rapides → panels lents dans onFinish).',
+                                        methods: ['page(CessionAnalyseRequest) → Inertia::render (6 props synchrones)', 'extractFilters(request) → tableau normalisé des filtres'],
+                                        note: 'Utilise ApiResponds. Les 6 props (secteurs, carte, mensuel, nafCodes, age, ageDirigeants) sont toutes synchrones. Les anciens panels acquereurs/signaux ont été migrés vers VendeurController.',
                                     },
                                 ].map(({ file, role, methods, note }) => (
                                     <div key={file} className="rounded-lg border p-4">
@@ -1513,7 +1510,13 @@ export default function ModuleCessionsGuide() {
                                     {
                                         method: 'GET',
                                         path: '/module-cessions/entreprises',
-                                        desc: 'Page Inertia Tableau Entreprises — filtre cession_type, badges SIR/RNE/PDF, partial reload only: [\'entreprises\']',
+                                        desc: 'Page Inertia Tableau Entreprises — filtres cession_type, prix_min/prix_max, badges SIR/RNE/PDF, colonne prix cession, partial reload only: [\'entreprises\']',
+                                        color: 'blue',
+                                    },
+                                    {
+                                        method: 'GET',
+                                        path: '/module-cessions/cessions/{siren}',
+                                        desc: 'Fiche individuelle cession — infos légales, dirigeant + âge, signaux pré-cession 24 mois, croisement Module Reprise, enrichissement inline SIRENE+INPI',
                                         color: 'blue',
                                     },
                                     {
@@ -1525,13 +1528,13 @@ export default function ModuleCessionsGuide() {
                                     {
                                         method: 'GET',
                                         path: '/module-cessions/synthese',
-                                        desc: 'Page Inertia Synthèse Marché — props stats, carte, year. Changement d\'année via only: [\'stats\', \'carte\', \'year\']',
+                                        desc: 'Page Inertia Synthèse Marché — props stats (KPIs + volume réel + tranches prix), carte, acquereurs (top 10 par volume), year. Changement d\'année via only: [\'stats\', \'carte\', \'acquereurs\', \'year\']',
                                         color: 'blue',
                                     },
                                     {
                                         method: 'GET',
                                         path: '/module-cessions/analyse-sectorielle',
-                                        desc: 'Page Inertia Analyse Sectorielle — 8 panels, lazy props acquereurs+signaux chargés en 2 étapes (onFinish)',
+                                        desc: 'Page Inertia Analyse Sectorielle — 7 panels synchrones (secteurs, carte, mensuel, nafCodes, age, ageDirigeants, filters). Filtres : année, famille NAF, département, date, cession_type.',
                                         color: 'blue',
                                     },
                                     {

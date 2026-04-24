@@ -246,7 +246,7 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
 | [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
 | [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 20 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
-| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 20 commandes Artisan — 6 catégories, `set_time_limit(0)`, `--resume` Pappers, crons dans `routes/console.php` |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 21 commandes Artisan — 7 catégories, `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `routes/console.php` |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 46+ migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
@@ -287,6 +287,12 @@ docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score
 
 # Module Cessions
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
+docker-compose exec app php artisan bodacc:backfill-fields   # Extrait prix_cession, siren_acheteur, etc. depuis JSON
+
+# INPI Open Data (source locale, aucun quota API)
+docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
+docker-compose exec app php artisan inpi:import-comptes --resume   # Reprendre si interrompu
+# Fichiers JSON à placer dans storage/app/inpi_comptes/stock_*.json
 
 # Scoring & Valorisation
 docker-compose exec app php artisan scoring:calculate
@@ -367,7 +373,7 @@ docker-compose logs -f                                   # Logs Docker
 ### Moyen terme
 - [ ] **Export PDF** fiche entreprise
 - [ ] **Alertes email** sur nouvelles opportunités correspondant à des critères
-- [ ] **Tests automatisés** — PHPUnit pour ValuationCalculator + OpportunityScorer, Jest pour composants React
+- [ ] **Tests automatisés** — PHPUnit pour ValuationCalculator + OpportunityScorer, Jest pour composants React *(partiellement amorcé : `InpiEnrichmentServiceTest.php` créé avr 2026)*
 
 ### Long terme (Phase 3 — Marketplace)
 - [ ] Authentification multi-utilisateurs (Laravel Breeze déjà installé, Fortify configuré)
@@ -388,7 +394,8 @@ docker-compose logs -f                                   # Logs Docker
 | Légifrance (enrich:legifrance) | Raisons de difficulté — analyse `bodacc_announcements.content` en base, aucun appel API | Gratuit | ✅ Production |
 | API DILA/PISTE (DilaConnector) | getArticle, searchCode, searchJurisprudence… — OAuth2 PISTE | Gratuit | ✅ Disponible (non utilisé en enrichissement) |
 | ~~BOAMP~~ | ~~Timeline événements procédure~~ | — | ❌ Non intégré — `ProcedureTimelineService` utilise les annonces BODACC locales (pas l'API BOAMP) |
-| INPI | Capital social, dirigeant, forme juridique, bilans PDF — `companies:enrich-inpi` (table companies) + `bodacc:enrich-inpi` (table bodacc_scan) | Gratuit | ✅ Production |
+| INPI (API) | Capital social, dirigeant, forme juridique, bilans PDF — `companies:enrich-inpi` (table companies) + `bodacc:enrich-inpi` (table bodacc_scan) | Gratuit | ✅ Production |
+| INPI Open Data (stock RNE) | Données comptables en masse — fichiers JSON locaux `stock_*.json` importés via `inpi:import-comptes` → `financial_data`. Codes liasse fiscale : CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI | Gratuit | ✅ Disponible |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
 
 **Rate limits à respecter :**
