@@ -335,6 +335,10 @@ class BodaccScanService
             return null;
         }
 
+        [$prixCession, $sirenAcheteur, $nomAcheteur, $categorieVente] = $typeAnnonce === 'cession_fonds'
+            ? $this->extractCessionData($fields)
+            : [null, null, null, null];
+
         return [
             'siren'                    => $siren,
             'raison_sociale'           => $this->truncate($fields['denomination'] ?? $fields['nomprenom'] ?? null, 255),
@@ -352,6 +356,10 @@ class BodaccScanService
             'bodacc_raw'               => $raw,
             'scan_year'                => $this->currentYear ?: 2025,
             'source'                   => 'bodacc_' . ($this->currentYear ?: 2025),
+            'prix_cession'             => $prixCession,
+            'siren_acheteur'           => $sirenAcheteur,
+            'nom_acheteur'             => $nomAcheteur,
+            'categorie_vente'          => $categorieVente,
         ];
     }
 
@@ -585,5 +593,89 @@ class BodaccScanService
             return null;
         }
         return mb_strlen($value) > $maxLength ? mb_substr($value, 0, $maxLength) : $value;
+    }
+
+    /**
+     * Extrait le prix, l'acquéreur et la catégorie de vente depuis fields BODACC.
+     *
+     * @return array{int|null, string|null, string|null, string|null}  [prix, siren_acheteur, nom_acheteur, categorie_vente]
+     */
+    private function extractCessionData(array $fields): array
+    {
+        $prix            = null;
+        $sirenAcheteur   = null;
+        $nomAcheteur     = null;
+        $categorieVente  = null;
+
+        // ── Catégorie de vente depuis acte.vente ──────────────────────────────
+        $acte = $fields['acte'] ?? null;
+        if (is_string($acte)) {
+            $acte = json_decode($acte, true);
+        }
+        if (is_array($acte)) {
+            $cat = $acte['vente']['categorieVente'] ?? null;
+            if ($cat) {
+                $categorieVente = $this->truncate($cat, 150);
+            }
+        }
+
+        // ── Prix depuis listeetablissements.origineFonds ──────────────────────
+        $etabs = $fields['listeetablissements'] ?? null;
+        if (is_string($etabs)) {
+            $etabs = json_decode($etabs, true);
+        }
+        if (is_array($etabs)) {
+            $etab = $etabs['etablissement'] ?? null;
+            if ($etab) {
+                $origines = isset($etab['origineFonds'])
+                    ? [$etab['origineFonds']]
+                    : (is_array($etab) ? array_column($etab, 'origineFonds') : []);
+
+                foreach ($origines as $texte) {
+                    if (!is_string($texte)) {
+                        continue;
+                    }
+                    if (preg_match('/([\d][\d\s]*(?:[,\.]\d+)?)\s*(?:euro|EUR|€)/i', $texte, $m)) {
+                        $clean = preg_replace('/\s/', '', $m[1]);
+                        $clean = str_replace(',', '.', $clean);
+                        $val   = (int) round((float) $clean);
+                        if ($val > 0 && $val < 500_000_000) {
+                            $prix = $val;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Acquéreur depuis listepersonnes ───────────────────────────────────
+        $lp = $fields['listepersonnes'] ?? null;
+        if (is_string($lp)) {
+            $lp = json_decode($lp, true);
+        }
+        if (is_array($lp)) {
+            $personne = $lp['personne'] ?? null;
+            if (is_array($personne)) {
+                // Tableau de personnes — prendre la première
+                if (isset($personne[0])) {
+                    $personne = $personne[0];
+                }
+                $sirenRaw = $personne['numeroImmatriculation']['numeroIdentification'] ?? null;
+                if ($sirenRaw) {
+                    $siren = preg_replace('/\s+/', '', $sirenRaw);
+                    if (preg_match('/^\d{9}$/', $siren)) {
+                        $sirenAcheteur = $siren;
+                        $nomAcheteur   = $this->truncate(
+                            $personne['denomination']
+                                ?? trim(($personne['prenom'] ?? '') . ' ' . ($personne['nom'] ?? ''))
+                                ?: null,
+                            255
+                        );
+                    }
+                }
+            }
+        }
+
+        return [$prix, $sirenAcheteur, $nomAcheteur, $categorieVente];
     }
 }

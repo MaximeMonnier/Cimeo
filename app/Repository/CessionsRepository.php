@@ -43,6 +43,7 @@ class CessionsRepository
             ->selectRaw($this->familleSql . " AS famille, COUNT(*) AS cnt,
                 SUM(CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END) AS inpi_cnt,
                 ROUND(AVG(CASE WHEN capital_social > 0 THEN capital_social END)) AS capital_moyen,
+                ROUND(AVG(CASE WHEN prix_cession > 0 THEN prix_cession END)) AS prix_moyen,
                 SUM(CASE WHEN cession_type = 'judiciaire' THEN 1 ELSE 0 END) AS judiciaire_cnt,
                 SUM(CASE WHEN cession_type = 'amiable' THEN 1 ELSE 0 END) AS amiable_cnt")
             ->groupBy('famille')
@@ -123,6 +124,7 @@ class CessionsRepository
             'variation_mensuelle'   => $variationMap[$r->famille] ?? null,
             'inpi_pct'              => $r->cnt > 0 ? round((int) $r->inpi_cnt / $r->cnt * 100, 1) : 0.0,
             'capital_moyen'         => $r->capital_moyen !== null ? (int) $r->capital_moyen : null,
+            'prix_moyen'            => $r->prix_moyen !== null ? (int) $r->prix_moyen : null,
             'reprise_count'         => (int) ($repriseData[$r->famille]?->reprise_count ?? 0),
             'reprise_avg_score'     => isset($repriseData[$r->famille]?->avg_score)
                                         ? (float) $repriseData[$r->famille]->avg_score
@@ -611,6 +613,46 @@ class CessionsRepository
         });
     }
 
+    /**
+     * Top acquéreurs par volume de cessions (SUM prix_cession) — utilise les colonnes dédiées.
+     *
+     * @param int $year
+     * @param int $top  Nombre de résultats (max 20)
+     */
+    public function getTopAcquereursByVolume(int $year, int $top = 10): array
+    {
+        $top = min(20, max(5, $top));
+
+        return Cache::remember("top_acquereurs_volume_{$year}_{$top}", 3600, function () use ($year, $top) {
+            $rows = DB::select("
+                SELECT
+                    siren_acheteur,
+                    MAX(nom_acheteur)         AS nom_acheteur,
+                    COUNT(*)                  AS nb_acquisitions,
+                    SUM(prix_cession)         AS volume_total,
+                    ROUND(AVG(prix_cession))  AS prix_moyen
+                FROM bodacc_scan
+                WHERE scan_year = ?
+                  AND type_annonce = 'cession_fonds'
+                  AND sous_type NOT IN ('rectificatif', 'annulation')
+                  AND siren_acheteur IS NOT NULL
+                  AND siren_acheteur != ''
+                  AND prix_cession > 0
+                GROUP BY siren_acheteur
+                ORDER BY volume_total DESC
+                LIMIT ?
+            ", [$year, $top]);
+
+            return array_map(fn ($r) => [
+                'siren_acheteur'  => $r->siren_acheteur,
+                'nom_acheteur'    => $r->nom_acheteur,
+                'nb_acquisitions' => (int)   $r->nb_acquisitions,
+                'volume_total'    => (float) $r->volume_total,
+                'prix_moyen'      => (float) $r->prix_moyen,
+            ], $rows);
+        });
+    }
+
     // =========================================================================
     // Helpers privés
     // =========================================================================
@@ -678,6 +720,8 @@ class CessionsRepository
         $naf      = $request->get('code_naf');
         $effectif = $request->get('tranche_effectif');
         $hasInpi  = filter_var($request->get('has_inpi', false), FILTER_VALIDATE_BOOLEAN);
+        $prixMin  = $request->get('prix_min') !== null ? (int) $request->get('prix_min') : null;
+        $prixMax  = $request->get('prix_max') !== null ? (int) $request->get('prix_max') : null;
 
         $cessionType   = $request->get('cession_type');
         if (!in_array($cessionType, ['judiciaire', 'amiable'], true)) {
@@ -738,6 +782,11 @@ class CessionsRepository
                     'nb_etablissements',
                     DB::raw('COALESCE(inpi_has_bilans_pdf, 0) AS inpi_has_bilans_pdf'),
                     DB::raw('CASE WHEN inpi_enriched_at IS NOT NULL THEN 1 ELSE 0 END AS is_inpi_enriched'),
+                    'prix_cession',
+                    'siren_acheteur',
+                    'nom_acheteur',
+                    'date_creation_entreprise',
+                    'categorie_vente',
                 ]);
 
             if ($hasBodacTypes) {
@@ -773,6 +822,12 @@ class CessionsRepository
             if ($cessionType) {
                 $bodaccQuery->where('cession_type', $cessionType);
             }
+            if ($prixMin !== null) {
+                $bodaccQuery->where('prix_cession', '>=', $prixMin);
+            }
+            if ($prixMax !== null) {
+                $bodaccQuery->where('prix_cession', '<=', $prixMax);
+            }
         }
 
         // ─── RCS query (2025 uniquement) ────────────────────────────────────────
@@ -798,6 +853,11 @@ class CessionsRepository
                     DB::raw('NULL AS nb_etablissements'),
                     DB::raw('0 AS inpi_has_bilans_pdf'),
                     DB::raw('0 AS is_inpi_enriched'),
+                    DB::raw('NULL AS prix_cession'),
+                    DB::raw('NULL AS siren_acheteur'),
+                    DB::raw('NULL AS nom_acheteur'),
+                    DB::raw('NULL AS date_creation_entreprise'),
+                    DB::raw('NULL AS categorie_vente'),
                 ]);
 
             if ($search !== '') {

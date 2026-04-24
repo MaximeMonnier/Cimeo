@@ -810,7 +810,7 @@ export default function CsvImport() {
         try {
             const res  = await fetch('/api/module-cessions/csv/history');
             const data = await res.json();
-            setHistory(data);
+            setHistory(Array.isArray(data.data) ? data.data : []);
         } catch {
             // ignore
         } finally {

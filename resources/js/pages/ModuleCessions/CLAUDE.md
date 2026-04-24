@@ -58,7 +58,9 @@ interface EntreprisesPageProps {
 }
 // Filtres en local state → router.visit avec only: ['entreprises']
 // Filtre cession_type : 'judiciaire' | 'amiable' | '' (vide = toutes)
+// Filtres prix_min / prix_max (string, en €) — backend CessionsRepository::buildFilteredQuery()
 // Chaque ligne affiche des badges d'enrichissement (SIR=SIRENE, RNE=INPI, PDF=bilans) via EnrichmentBadge
+// Colonne "Prix" affiche prix_cession en vert si disponible
 // CSV export inclut cession_type + score M&A + level
 ```
 
@@ -77,14 +79,18 @@ interface ComparaisonPageProps {
 ### `Synthese.tsx`
 ```typescript
 interface PageProps {
-    stats: SyntheseStats;   // KPIs cessions, procédures, intersection, valeur marché, top secteurs
-    carte: CarteData[];     // Volume par département (via CessionsRepository::getCarte)
-    year: number;           // Année sélectionnée (2024 | 2025)
+    stats: SyntheseStats;            // KPIs cessions, procédures, intersection, valeur marché, top secteurs, volume réel (volume_reel, volume_reel_nb, prix_moyen_reel, tranches_prix)
+    carte: CarteData[];              // Volume par département (via CessionsRepository::getCarte)
+    acquereurs: AcquereurVolume[];   // Top 10 acquéreurs par volume déclaré BODACC (via CessionsRepository::getTopAcquereursByVolume)
+    year: number;                    // Année sélectionnée (2024 | 2025)
 }
 ```
-- Changement d'année → `only: ['stats', 'carte', 'year']`
+- Changement d'année → `only: ['stats', 'carte', 'acquereurs', 'year']`
 - `CarteSection` est props-driven — ne fait plus de fetch interne
-- Backend : `SyntheseController::index()` injecte `CessionsRepository` pour la carte
+- Backend : `SyntheseController::index()` injecte `CessionsRepository` pour la carte et les acquéreurs
+- `SyntheseStats.volume_reel` : SUM(prix_cession) depuis bodacc_scan — distinct des estimations M&A (company_valuations)
+- `SyntheseStats.tranches_prix` : distribution des prix en 4 tranches (< 100k, 100k-500k, 500k-2M, > 2M)
+- `AcquereurVolume` utilise les colonnes `siren_acheteur` + `prix_cession` — plus efficace que JSON parsing
 
 ### `CessionDetail.tsx`
 ```typescript
@@ -159,7 +165,7 @@ Filtres `Vendeurs.tsx` → `router.visit` avec `only: ['vendeurs', 'filters']`. 
 | Entreprises | Tout filtre/pagination | `['entreprises']` |
 | CessionDetail | Après enrichissement SIRENE/INPI | `['cession']` (via `router.reload`) |
 | AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters']` |
-| Synthese | Changement d'année | `['stats', 'carte', 'year']` |
+| Synthese | Changement d'année | `['stats', 'carte', 'acquereurs', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
 
@@ -185,7 +191,9 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-20 — `Comparaison.tsx` : props `sous_types`/`stats`/`year` supprimées, `Inertia::lazy()` retiré — `kpis`/`mensuel_compare`/`secteurs_compare` maintenant synchrones. `Dashboard.tsx` simplifié : recharts + `FunnelBar` + `ScoreBlock` + `pct()` supprimés.
+> Dernière mise à jour : 2026-04-24 — `Synthese.tsx` : prop `acquereurs: AcquereurVolume[]` ajoutée (top 10 acquéreurs par volume déclaré BODACC via `CessionsRepository::getTopAcquereursByVolume`) + `SyntheseStats.volume_reel/tranches_prix` (SUM prix_cession). `Entreprises.tsx` : filtres `prix_min`/`prix_max` ajoutés (inputs numériques). Partial reload Synthese mis à jour : `only: ['stats', 'carte', 'acquereurs', 'year']`. Nouvelle commande `bodacc:backfill-fields` (extraits prix/acheteur/catégorie depuis JSON existant). Migration `categorie_vente` + colonnes `prix_cession`/`siren_acheteur`/`nom_acheteur` sur `bodacc_scan`.
+
+> 2026-04-20 — `Comparaison.tsx` : props `sous_types`/`stats`/`year` supprimées, `Inertia::lazy()` retiré — `kpis`/`mensuel_compare`/`secteurs_compare` maintenant synchrones. `Dashboard.tsx` simplifié : recharts + `FunnelBar` + `ScoreBlock` + `pct()` supprimés.
 
 > 2026-04-19 (session 2) — Module Vendeur (`pages/ModuleVendeur/`) documenté : 4 pages, props Inertia, partial reloads. Classifieurs `CessionsRepository` passés `public static`. Historique nettoyé (références `AcquereurRow`/`doVisit 2-step` supprimées — panneaux migrés).
 

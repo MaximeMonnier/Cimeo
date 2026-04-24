@@ -386,6 +386,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">% total</th>
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Top département</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Capital moy.</th>
+                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Prix moy.</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">INPI %</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Opp. Reprise</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Score moy.</th>
@@ -461,6 +462,19 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                     </td>
                                                     <td className="py-2.5 text-right pr-4 tabular-nums text-muted-foreground text-xs">
                                                         {capitalStr}
+                                                    </td>
+                                                    <td className="py-2.5 text-right pr-4 tabular-nums text-xs">
+                                                        {row.prix_moyen != null ? (
+                                                            <span className="text-green-700 dark:text-green-400 font-medium">
+                                                                {row.prix_moyen >= 1_000_000
+                                                                    ? (row.prix_moyen / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€'
+                                                                    : row.prix_moyen >= 1_000
+                                                                        ? Math.round(row.prix_moyen / 1_000).toLocaleString('fr-FR') + ' k€'
+                                                                        : row.prix_moyen.toLocaleString('fr-FR') + ' €'}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground/40">—</span>
+                                                        )}
                                                     </td>
                                                     <td className="py-2.5 text-right pr-4">
                                                         {row.inpi_pct != null ? (

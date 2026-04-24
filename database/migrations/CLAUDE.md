@@ -11,7 +11,7 @@
 | Fév 2026 | `bodacc_scan_jobs`, `data_coverage_stats` |
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
-| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535) |
+| Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535), `categorie_vente VARCHAR(150) nullable` sur `bodacc_scan` (+ index `bodacc_scan_categorie_vente_idx`) |
 
 ---
 

@@ -72,6 +72,11 @@ interface EntrepriseRow {
     company_id: number | null;
     opportunity_score: number | null;
     opportunity_level: string | null;
+    // Transaction
+    prix_cession: number | null;
+    siren_acheteur: string | null;
+    nom_acheteur: string | null;
+    date_creation_entreprise: string | null;
 }
 
 
@@ -88,6 +93,8 @@ interface Filters {
     tranche_effectif: string;
     has_inpi: boolean;
     has_opportunity: boolean;
+    prix_min: string;
+    prix_max: string;
     sort_by: string;
     sort_dir: 'asc' | 'desc';
     per_page: number;
@@ -148,6 +155,8 @@ const DEFAULT_FILTERS: Filters = {
     tranche_effectif: '',
     has_inpi: false,
     has_opportunity: false,
+    prix_min: '',
+    prix_max: '',
     sort_by: 'date_signal',
     sort_dir: 'desc',
     per_page: 25,
@@ -172,6 +181,8 @@ function parseInitialFilters(): Filters {
         tranche_effectif: params.get('tranche_effectif') ?? '',
         has_inpi:         params.get('has_inpi') === 'true',
         has_opportunity:  params.get('has_opportunity') === 'true',
+        prix_min:         params.get('prix_min') ?? '',
+        prix_max:         params.get('prix_max') ?? '',
         sort_by:          params.get('sort_by') ?? 'date_signal',
         sort_dir:         (params.get('sort_dir') as 'asc' | 'desc') ?? 'desc',
         per_page:         parseInt(params.get('per_page') ?? '25', 10),
@@ -192,6 +203,8 @@ function filtersToParams(filters: Filters, page: number): URLSearchParams {
     if (filters.tranche_effectif) params.set('tranche_effectif', filters.tranche_effectif);
     if (filters.has_inpi)         params.set('has_inpi', 'true');
     if (filters.has_opportunity)  params.set('has_opportunity', 'true');
+    if (filters.prix_min)         params.set('prix_min', filters.prix_min);
+    if (filters.prix_max)         params.set('prix_max', filters.prix_max);
     params.set('sort_by',  filters.sort_by);
     params.set('sort_dir', filters.sort_dir);
     params.set('per_page', String(filters.per_page));
@@ -390,7 +403,8 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
         filters.code_postal || filters.code_naf ||
         filters.tranche_effectif ||
         filters.has_inpi ||
-        filters.has_opportunity
+        filters.has_opportunity ||
+        filters.prix_min || filters.prix_max
     );
 
     const handleSearchChange = (value: string) => {
@@ -685,6 +699,36 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     </Select>
                                 </div>
 
+                                {/* Prix de cession min */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Prix min (€)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        value={filters.prix_min}
+                                        onChange={e => setFilter('prix_min', e.target.value)}
+                                        placeholder="ex: 100000"
+                                        min={0}
+                                        className="w-full px-2.5 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                    />
+                                </div>
+
+                                {/* Prix de cession max */}
+                                <div>
+                                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                                        Prix max (€)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        value={filters.prix_max}
+                                        onChange={e => setFilter('prix_max', e.target.value)}
+                                        placeholder="ex: 2000000"
+                                        min={0}
+                                        className="w-full px-2.5 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                                    />
+                                </div>
+
                                 {/* Filtre INPI */}
                                 <div>
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
@@ -792,6 +836,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                         <SortIcon col="capital_social" sortBy={filters.sort_by} sortDir={filters.sort_dir} />
                                     </button>
                                 </TableHead>
+                                <TableHead>Prix</TableHead>
                                 <TableHead>Dirigeant</TableHead>
                                 <TableHead>Enrichissement</TableHead>
                                 <TableHead>Opportunité M&A</TableHead>
@@ -802,7 +847,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                         <TableBody>
                             {isLoading ? (
                                 <TableRow>
-                                    <TableCell colSpan={13} className="h-48 text-center">
+                                    <TableCell colSpan={14} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-6 w-6 animate-spin" />
                                             <span className="text-sm">Chargement...</span>
@@ -811,7 +856,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                 </TableRow>
                             ) : entreprises.data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={13} className="h-48 text-center">
+                                    <TableCell colSpan={14} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Building2 className="h-8 w-8 opacity-30" />
                                             <p className="text-sm font-medium">Aucune entreprise trouvée</p>
@@ -908,6 +953,17 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                         {/* Capital social */}
                                         <TableCell className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">
                                             {formatCapital(row.capital_social)}
+                                        </TableCell>
+
+                                        {/* Prix de cession */}
+                                        <TableCell className="text-xs tabular-nums whitespace-nowrap">
+                                            {row.prix_cession ? (
+                                                <span className="font-medium text-green-700 dark:text-green-400">
+                                                    {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(row.prix_cession)}
+                                                </span>
+                                            ) : (
+                                                <span className="text-muted-foreground/40">—</span>
+                                            )}
                                         </TableCell>
 
                                         {/* Dirigeant */}

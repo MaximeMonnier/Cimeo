@@ -38,9 +38,10 @@ class SyntheseController extends Controller
             : 2025;
 
         return Inertia::render('ModuleCessions/Synthese', [
-            'stats' => $this->computeStats($year),
-            'carte' => $this->repository->getCarte(['year' => $year]),
-            'year'  => $year,
+            'stats'       => $this->computeStats($year),
+            'carte'       => $this->repository->getCarte(['year' => $year]),
+            'acquereurs'  => $this->repository->getTopAcquereursByVolume($year, 10),
+            'year'        => $year,
         ]);
     }
 
@@ -113,6 +114,22 @@ class SyntheseController extends Controller
                 ? round($nbValorisees / $intersectionCount * 100, 1)
                 : 0.0;
 
+            // ── 4c. Volume réel BODACC (prix_cession déclarés) ───────────────
+            $volumeReel = DB::selectOne("
+                SELECT
+                    COUNT(*)                                     AS nb_avec_prix,
+                    SUM(prix_cession)                            AS volume_total,
+                    ROUND(AVG(prix_cession))                     AS prix_moyen,
+                    SUM(CASE WHEN prix_cession < 100000   THEN 1 ELSE 0 END) AS tranche_inf_100k,
+                    SUM(CASE WHEN prix_cession BETWEEN 100000 AND 499999 THEN 1 ELSE 0 END) AS tranche_100k_500k,
+                    SUM(CASE WHEN prix_cession BETWEEN 500000 AND 1999999 THEN 1 ELSE 0 END) AS tranche_500k_2m,
+                    SUM(CASE WHEN prix_cession >= 2000000 THEN 1 ELSE 0 END) AS tranche_sup_2m
+                FROM bodacc_scan
+                WHERE scan_year = ?
+                  AND type_annonce = 'cession_fonds'
+                  AND prix_cession > 0
+            ", [$year]);
+
             // ── 4b. Top 5 secteurs par valeur médiane agrégée ─────────────────
             $valeurParSecteur = DB::table('bodacc_scan')
                 ->join('companies', 'bodacc_scan.siren', '=', 'companies.siren')
@@ -178,6 +195,15 @@ class SyntheseController extends Controller
                 'valeur_marche_max'     => (float) ($valeurs->valeur_max ?? 0),
                 'nb_valorisees'         => $nbValorisees,
                 'taux_couverture'       => $tauxCouverture,
+                'volume_reel'           => (float) ($volumeReel->volume_total ?? 0),
+                'volume_reel_nb'        => (int)   ($volumeReel->nb_avec_prix ?? 0),
+                'prix_moyen_reel'       => (float) ($volumeReel->prix_moyen   ?? 0),
+                'tranches_prix'         => [
+                    'inf_100k'   => (int) ($volumeReel->tranche_inf_100k   ?? 0),
+                    '100k_500k'  => (int) ($volumeReel->tranche_100k_500k  ?? 0),
+                    '500k_2m'    => (int) ($volumeReel->tranche_500k_2m    ?? 0),
+                    'sup_2m'     => (int) ($volumeReel->tranche_sup_2m     ?? 0),
+                ],
                 'disclaimer'            => "Basé sur {$nbValorisees} entreprises valorisées sur {$intersectionCount} détectées en intersection. Les cessions amiables non publiées ne sont pas incluses.",
                 'valeur_par_secteur'    => $valeurParSecteur,
                 'top_secteurs'          => $topSecteurs,

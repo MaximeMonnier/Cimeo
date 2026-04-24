@@ -32,6 +32,10 @@ class BodaccScan extends Model
         'sirene_raw',
         'source',
         'enriched_at',
+        'prix_cession',
+        'siren_acheteur',
+        'nom_acheteur',
+        'categorie_vente',
     ];
 
     protected $casts = [

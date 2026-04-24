@@ -243,8 +243,8 @@ class RevenueMultipleMethod implements ValuationStrategy
             return 1.0; // Pas de données de croissance
         }
 
-        $current = $financials[0];
-        $previous = $financials[1];
+        $current = $financials->first();
+        $previous = $financials->skip(1)->first();
 
         if ($previous->revenue <= 0) {
             return 1.0;

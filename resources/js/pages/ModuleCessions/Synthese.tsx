@@ -56,6 +56,15 @@ interface SyntheseStats {
     valeur_marche_max: number;
     nb_valorisees: number;
     taux_couverture: number;
+    volume_reel: number;
+    volume_reel_nb: number;
+    prix_moyen_reel: number;
+    tranches_prix: {
+        inf_100k: number;
+        '100k_500k': number;
+        '500k_2m': number;
+        sup_2m: number;
+    };
     disclaimer: string;
     valeur_par_secteur: ValeurSecteur[];
     top_secteurs: TopSecteur[];
@@ -276,6 +285,69 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                     </div>
                 )}
 
+                {/* Volume réel BODACC */}
+                {stats.volume_reel > 0 && (
+                    <div className="rounded-lg border bg-green-50/50 dark:bg-green-950/20 p-4">
+                        <p className="text-xs font-semibold text-green-800 dark:text-green-300 mb-3 uppercase tracking-wide">
+                            Volume réel déclaré au BODACC
+                        </p>
+                        <div className="grid gap-3 sm:grid-cols-3 mb-4">
+                            <div className="text-center">
+                                <p className="text-xs text-muted-foreground">Volume total</p>
+                                <p className="text-2xl font-bold text-green-700 dark:text-green-400 tabular-nums">
+                                    {formatValeur(stats.volume_reel)}
+                                </p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-xs text-muted-foreground">Prix moyen</p>
+                                <p className="text-xl font-semibold text-green-600 dark:text-green-400 tabular-nums">
+                                    {formatValeur(stats.prix_moyen_reel)}
+                                </p>
+                            </div>
+                            <div className="text-center">
+                                <p className="text-xs text-muted-foreground">Cessions avec prix</p>
+                                <p className="text-xl font-semibold text-green-600 dark:text-green-400 tabular-nums">
+                                    {stats.volume_reel_nb.toLocaleString('fr-FR')}
+                                </p>
+                            </div>
+                        </div>
+                        {/* Répartition par tranche */}
+                        {stats.tranches_prix && (() => {
+                            const t = stats.tranches_prix;
+                            const total = t.inf_100k + t['100k_500k'] + t['500k_2m'] + t.sup_2m;
+                            if (total === 0) return null;
+                            const pct = (n: number) => Math.round(n / total * 100);
+                            const tranches = [
+                                { label: '< 100k€',      n: t.inf_100k,     color: 'bg-green-300' },
+                                { label: '100k–500k€',   n: t['100k_500k'], color: 'bg-green-400' },
+                                { label: '500k–2M€',     n: t['500k_2m'],   color: 'bg-green-500' },
+                                { label: '> 2M€',        n: t.sup_2m,       color: 'bg-green-700' },
+                            ];
+                            return (
+                                <div>
+                                    <p className="text-xs text-muted-foreground mb-1">Répartition par tranche</p>
+                                    <div className="flex h-3 rounded-full overflow-hidden w-full mb-2">
+                                        {tranches.map(tr => tr.n > 0 && (
+                                            <div key={tr.label} className={`${tr.color}`} style={{ width: `${pct(tr.n)}%` }} title={`${tr.label}: ${tr.n}`} />
+                                        ))}
+                                    </div>
+                                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                                        {tranches.map(tr => (
+                                            <span key={tr.label} className="text-xs text-muted-foreground">
+                                                <span className={`inline-block w-2 h-2 rounded-sm mr-1 ${tr.color}`} />
+                                                {tr.label}: {tr.n.toLocaleString('fr-FR')} ({pct(tr.n)}%)
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })()}
+                        <p className="text-xs text-muted-foreground/60 mt-2">
+                            Basé sur les prix publiés au BODACC. ~{Math.round(stats.volume_reel_nb / stats.cessions_total * 100)}% des cessions ont un prix déclaré.
+                        </p>
+                    </div>
+                )}
+
                 {/* Graphique top 5 secteurs par valeur médiane */}
                 {(stats.valeur_par_secteur ?? []).length > 0 && (
                     <div>
@@ -443,9 +515,18 @@ function MethodologieBlock({ stats }: { stats: SyntheseStats }) {
 // Types — Props Inertia
 // =============================================================================
 
+interface AcquereurVolume {
+    siren_acheteur: string;
+    nom_acheteur: string | null;
+    nb_acquisitions: number;
+    volume_total: number;
+    prix_moyen: number;
+}
+
 interface PageProps {
     stats: SyntheseStats;
     carte: CarteData[];
+    acquereurs: AcquereurVolume[];
     year: number;
 }
 
@@ -453,14 +534,14 @@ interface PageProps {
 // Page principale
 // =============================================================================
 
-export default function SyntheseMarche({ stats, carte, year: initialYear }: PageProps) {
+export default function SyntheseMarche({ stats, carte, acquereurs, year: initialYear }: PageProps) {
     const [selectedYear, setSelectedYear] = useState<number>(initialYear);
 
     function handleYearChange(year: number) {
         setSelectedYear(year);
         router.visit('/module-cessions/synthese', {
             data: { year },
-            only: ['stats', 'carte', 'year'],
+            only: ['stats', 'carte', 'acquereurs', 'year'],
             preserveState: true,
             preserveScroll: true,
         });
@@ -584,10 +665,71 @@ export default function SyntheseMarche({ stats, carte, year: initialYear }: Page
                     <TopSecteursChart data={stats.top_secteurs} />
                 )}
 
-                {/* ── Row 4 — Carte ── */}
+                {/* ── Row 4 — Top acquéreurs par volume ── */}
+                {acquereurs.length > 0 && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <Building2 className="h-5 w-5" />
+                                Top acquéreurs par volume déclaré
+                            </CardTitle>
+                            <p className="text-sm text-muted-foreground">
+                                Acheteurs ayant déclaré le plus grand volume de transaction au BODACC en {selectedYear}
+                            </p>
+                        </CardHeader>
+                        <CardContent className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="border-b text-left text-xs text-muted-foreground">
+                                        <th className="pb-2 pr-4 font-medium">#</th>
+                                        <th className="pb-2 pr-4 font-medium">Acquéreur</th>
+                                        <th className="pb-2 pr-4 font-medium text-right">Acquisitions</th>
+                                        <th className="pb-2 pr-4 font-medium text-right">Volume total</th>
+                                        <th className="pb-2 font-medium text-right">Prix moyen</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {acquereurs.map((a, i) => (
+                                        <tr key={a.siren_acheteur} className="border-b last:border-0 hover:bg-muted/30">
+                                            <td className="py-2 pr-4 text-xs text-muted-foreground tabular-nums">{i + 1}</td>
+                                            <td className="py-2 pr-4">
+                                                <div className="flex flex-col gap-0">
+                                                    <a
+                                                        href={`/entreprise/${a.siren_acheteur}`}
+                                                        className="font-medium hover:underline text-foreground"
+                                                        onClick={e => e.stopPropagation()}
+                                                    >
+                                                        {a.nom_acheteur ?? a.siren_acheteur}
+                                                    </a>
+                                                    <span className="text-[10px] font-mono text-muted-foreground">{a.siren_acheteur}</span>
+                                                </div>
+                                            </td>
+                                            <td className="py-2 pr-4 text-right tabular-nums">
+                                                <span className="font-semibold">{a.nb_acquisitions.toLocaleString('fr-FR')}</span>
+                                            </td>
+                                            <td className="py-2 pr-4 text-right tabular-nums">
+                                                <span className="font-bold text-green-700 dark:text-green-400">
+                                                    {formatValeur(a.volume_total)}
+                                                </span>
+                                            </td>
+                                            <td className="py-2 text-right tabular-nums text-muted-foreground">
+                                                {formatValeur(a.prix_moyen)}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <p className="mt-3 text-xs text-muted-foreground/60">
+                                Basé uniquement sur les cessions avec prix déclaré au BODACC.
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
+
+                {/* ── Row 5 — Carte ── */}
                 <CarteSection carteData={carte} year={selectedYear} />
 
-                {/* ── Row 5 — Méthodologie ── */}
+                {/* ── Row 6 — Méthodologie ── */}
                 <MethodologieBlock stats={stats} />
             </div>
         </AppSidebarLayout>

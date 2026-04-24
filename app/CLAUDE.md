@@ -370,6 +370,9 @@ getSignaux(array $filters): array
 getAgeDistribution(array $filters): Collection
 getAgeDirigeants(array $filters): array       // Distribution âges dirigeants — {global: {tranches, moyenne, mediane}, par_famille: [...], couverture_pct: float}
 
+// Top acquéreurs par volume déclaré BODACC — utilise les colonnes dédiées (pas JSON parsing)
+getTopAcquereursByVolume(int $year, int $top = 10): array   // SUM(prix_cession) GROUP BY siren_acheteur. Cache 1h.
+
 // Fiche individuelle — signaux pré-cession sur 24 mois avant la date de cession
 getSignauxParSiren(string $siren, ?string $cessionDate): array
 // Retourne : { bodacc: Signal[], rcs: Signal[], total: int, par_type: [...] }
@@ -419,6 +422,7 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 | `scores:recalculate-with-financials` | `RecalculateScoresWithFinancials.php` | Recalcul après Pappers |
 | `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
 | `cessions:classify` | `ClassifyCessionsCommand.php` | Classifie les cessions par famille NAF |
+| `bodacc:backfill-fields` | `BackfillBodaccScanFieldsCommand.php` | Extrait prix_cession, siren_acheteur, nom_acheteur, categorie_vente (bodacc_raw) + date_creation_entreprise (sirene_raw) depuis les JSON déjà en base — `--dry-run` + `--chunk=500` |
 | `companies:purge` | `PurgeDeletedCompaniesCommand.php` | Purge définitive des entreprises soft-deleted (--days=90, --dry-run) |
 
 ---

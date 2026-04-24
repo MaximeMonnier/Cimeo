@@ -11,7 +11,7 @@
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
-| **Module Cessions** | `cessions:classify` |
+| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` |
 | **Logs** | `logs:purge` |
 
 ---

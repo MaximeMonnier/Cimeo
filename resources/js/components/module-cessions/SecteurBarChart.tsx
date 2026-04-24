@@ -18,6 +18,7 @@ export interface SecteurData {
     variation_mensuelle: number | null;
     inpi_pct?: number;
     capital_moyen?: number | null;
+    prix_moyen?: number | null;
     reprise_count?: number;
     reprise_avg_score?: number | null;
     reprise_sector_filter?: string;

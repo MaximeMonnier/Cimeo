@@ -15,6 +15,7 @@ import {
     Calendar,
     CheckCircle2,
     Database,
+    Euro,
     FileText,
     Fingerprint,
     Gavel,
@@ -84,6 +85,10 @@ interface Cession {
     opportunity_score: number | null;
     opportunity_level: string | null;
     source: string;
+    prix_cession: number | null;
+    siren_acheteur: string | null;
+    nom_acheteur: string | null;
+    date_creation_entreprise: string | null;
 }
 
 interface Annonce {
@@ -525,6 +530,57 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux 
                             )}
                         </CardContent>
                     </Card>
+
+                    {/* Transaction */}
+                    {(cession.prix_cession || cession.siren_acheteur || cession.date_creation_entreprise) && (
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-base flex items-center gap-2">
+                                    <Euro className="h-4 w-4 text-muted-foreground" />
+                                    Transaction
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                {cession.prix_cession && (
+                                    <InfoRow
+                                        label="Prix de cession"
+                                        value={
+                                            <span className="font-semibold text-green-700 dark:text-green-400">
+                                                {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cession.prix_cession)}
+                                            </span>
+                                        }
+                                    />
+                                )}
+                                {cession.nom_acheteur && (
+                                    <InfoRow label="Acquéreur" value={cession.nom_acheteur} />
+                                )}
+                                {cession.siren_acheteur && (
+                                    <InfoRow
+                                        label="SIREN acquéreur"
+                                        value={
+                                            <a
+                                                href={`/entreprise/${cession.siren_acheteur}`}
+                                                className="font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
+                                                {cession.siren_acheteur}
+                                            </a>
+                                        }
+                                    />
+                                )}
+                                {cession.date_creation_entreprise && (
+                                    <InfoRow
+                                        label="Création entreprise"
+                                        value={(() => {
+                                            const d = new Date(cession.date_creation_entreprise);
+                                            const age = Math.floor((Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000));
+                                            return `${d.toLocaleDateString('fr-FR')} (${age} ans)`;
+                                        })()}
+                                    />
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
 
                     {/* Signal BODACC */}
                     <Card>
