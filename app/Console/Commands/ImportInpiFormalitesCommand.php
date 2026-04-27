@@ -38,7 +38,7 @@ class ImportInpiFormalitesCommand extends Command
     public function handle(): int
     {
         set_time_limit(0);
-        ini_set('memory_limit', '512M');
+        ini_set('memory_limit', '2G');
 
         $zipPath       = $this->resolveZipPath();
         $sampleCount   = (int) $this->option('sample');
