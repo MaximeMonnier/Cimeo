@@ -258,6 +258,7 @@ Particularités :
 - **`extractDateNaissance(string $inpiRaw)`** — méthode privée qui lit `inpi_raw` JSON pour extraire `personneMorale.composition.pouvoirs[].individu.descriptionPersonne.dateDeNaissance` (premier dirigeant physique avec date) + fallback `personnePhysique`. Retourne `"YYYY-MM"` ou `null`. Ce pattern est justifié : la donnée est dans le JSON brut, pas dans une colonne dédiée sur `bodacc_scan` (la colonne `date_naissance_dirigeant` est renseignée lors du prochain enrichissement INPI, pas rétroactivement).
 - Appelle `CessionsRepository::getSignauxParSiren(siren, date_publication)` pour les signaux pré-cession.
 - Appelle `CessionsRepository::attachOpportunityData()` pour le croisement avec `opportunity_scores`.
+- **Prop `financial_data`** — `DB::table('financial_data')->where('company_id', $primary->company_id)->orderByDesc('fiscal_year')->limit(3)` — retourne les 3 derniers exercices (CA, résultat, effectifs, source). Retourné vide `[]` si `company_id` est null. Exception intentionnelle au Repository pattern : requête simple sans join ni logique réutilisable. Sources possibles : `datainfogreffe`, `pappers`, `inpi`.
 
 ## `CessionsEnrichmentController` — Enrichissement bodacc_scan (avr 2026)
 
@@ -281,7 +282,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-04-20 (v3) — `VendeurEnrichmentController` : 3 nouveaux endpoints ajoutés — `enrichVendeurAnnuaire()` (POST `/api/module-vendeur/vendeurs/{siren}/enrich/annuaire`, throttle:20,1), `enrichAcquereurAnnuaire()` et `enrichAcquereurInpi()` (throttle:20,1 / throttle:10,1). Pattern auto-create : `CompanySynchronizer::sync($siren)` si company absente avant enrichissement Annuaire. ⚠️ `enrichVendeurInpi()` (vendeurs) n'auto-crée pas — appelle `enrichSiren()` (bodacc_scan) uniquement.
+> Dernière mise à jour : 2026-04-27 — `CessionsDetailController` : prop `financial_data` ajoutée (3 derniers exercices depuis `financial_data` par `company_id` — sources datainfogreffe/pappers/inpi). Exception Repository pattern documentée.
+>
+> 2026-04-20 (v3) — `VendeurEnrichmentController` : 3 nouveaux endpoints ajoutés — `enrichVendeurAnnuaire()` (POST `/api/module-vendeur/vendeurs/{siren}/enrich/annuaire`, throttle:20,1), `enrichAcquereurAnnuaire()` et `enrichAcquereurInpi()` (throttle:20,1 / throttle:10,1). Pattern auto-create : `CompanySynchronizer::sync($siren)` si company absente avant enrichissement Annuaire. ⚠️ `enrichVendeurInpi()` (vendeurs) n'auto-crée pas — appelle `enrichSiren()` (bodacc_scan) uniquement.
 >
 > 2026-04-20 (v2) — `VendeurController` : +`vendeurDetail()` + `acquereurDetail()` (fiches détail Inertia, abort_if 404). `VendeurEnrichmentController` (nouveau) : POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` — appelle `enrichSiren()` (bodacc_scan) puis `enrichCompany()` (companies si société connue). ⚠️ Différent de `CessionsEnrichmentController` qui n'enrichit que `bodacc_scan`.
 >

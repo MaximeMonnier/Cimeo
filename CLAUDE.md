@@ -294,6 +294,14 @@ docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier a
 docker-compose exec app php artisan inpi:import-comptes --resume   # Reprendre si interrompu
 # Fichiers JSON à placer dans storage/app/inpi_comptes/stock_*.json
 
+# DataInfogreffe — Chiffres Clés (source locale, gratuit après inscription opendata.datainfogreffe.fr)
+docker-compose exec app php artisan datainfogreffe:import-chiffres-cles --dry-run           # Vérifier avant import
+docker-compose exec app php artisan datainfogreffe:import-chiffres-cles                     # Import CA/résultat/effectifs → financial_data
+docker-compose exec app php artisan datainfogreffe:import-chiffres-cles --update-companies  # + met à jour naf_code + effectifs sur companies
+# Fichiers CSV à placer dans storage/app/datainfogreffe/ puis supprimer après import
+# Procédure annuelle : télécharger "Chiffres Clés N-1" sur opendata.datainfogreffe.fr chaque début d'année
+# Après import : relancer scoring:calculate + valuation:calculate --no-interaction pour recalculer
+
 # Scoring & Valorisation
 docker-compose exec app php artisan scoring:calculate
 docker-compose exec app php artisan scoring:calculate --limit=100 --force

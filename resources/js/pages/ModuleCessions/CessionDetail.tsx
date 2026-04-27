@@ -101,6 +101,14 @@ interface Annonce {
     tribunal: string | null;
 }
 
+interface FinancialRow {
+    fiscal_year: number;
+    revenue: number | null;
+    profit: number | null;
+    employees: number | null;
+    source: string;
+}
+
 interface RcsChange {
     type_changement: string;
     ancien_dirigeant: string | null;
@@ -140,6 +148,7 @@ interface PageProps {
     annonces: Annonce[];
     rcs_changes: RcsChange[];
     signaux: SignauxData;
+    financial_data: FinancialRow[];
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -162,6 +171,15 @@ function calcAge(dateStr: string | null): { age: number; label: string } | null 
     if (now.getMonth() + 1 < birthMonth) age--;
     if (age < 18 || age > 110) return null;
     return { age, label: parts[1] ? `${age} ans` : `~${age} ans` };
+}
+
+function formatMontant(val: number | null): string {
+    if (val == null) return '—';
+    const abs = Math.abs(val);
+    const sign = val < 0 ? '−' : '';
+    if (abs >= 1_000_000) return sign + (abs / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M€';
+    if (abs >= 1_000)     return sign + (abs / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
+    return sign + abs.toLocaleString('fr-FR') + ' €';
 }
 
 function formatCapital(capital: number | null): string {
@@ -325,7 +343,7 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
 
 // ─── Composant principal ──────────────────────────────────────────────────────
 
-export default function CessionDetail({ cession, annonces, rcs_changes, signaux }: PageProps) {
+export default function CessionDetail({ cession, annonces, rcs_changes, signaux, financial_data }: PageProps) {
     const hasOpportunity = cession.opportunity_score !== null && cession.opportunity_level !== null;
     const hasInpiData    = cession.is_inpi_enriched;
     const showHistory    = annonces.length > 1;
@@ -578,6 +596,49 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux 
                                         })()}
                                     />
                                 )}
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {/* Données financières */}
+                    {financial_data.length > 0 && (
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-base flex items-center gap-2">
+                                    <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                                    Données financières
+                                    <span className="ml-auto text-xs font-normal text-muted-foreground">
+                                        source : {financial_data[0].source}
+                                    </span>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b text-muted-foreground text-xs">
+                                                <th className="text-left pb-2 font-medium">Année</th>
+                                                <th className="text-right pb-2 font-medium">Chiffre d'affaires</th>
+                                                <th className="text-right pb-2 font-medium">Résultat</th>
+                                                <th className="text-right pb-2 font-medium">Effectif</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {financial_data.map((row) => (
+                                                <tr key={row.fiscal_year} className="border-b last:border-0">
+                                                    <td className="py-2 font-medium">{row.fiscal_year}</td>
+                                                    <td className="py-2 text-right">{formatMontant(row.revenue)}</td>
+                                                    <td className={`py-2 text-right font-medium ${row.profit != null && row.profit < 0 ? 'text-red-600' : row.profit != null ? 'text-green-700' : ''}`}>
+                                                        {formatMontant(row.profit)}
+                                                    </td>
+                                                    <td className="py-2 text-right text-muted-foreground">
+                                                        {row.employees != null ? row.employees.toLocaleString('fr-FR') : '—'}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </CardContent>
                         </Card>
                     )}

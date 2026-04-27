@@ -65,6 +65,24 @@ class CessionsDetailController extends Controller
 
         $signaux = $this->repository->getSignauxParSiren($siren, $primary->date_publication);
 
+        $financialData = [];
+        if ($primary->company_id) {
+            $financialData = DB::table('financial_data')
+                ->where('company_id', $primary->company_id)
+                ->orderByDesc('fiscal_year')
+                ->limit(3)
+                ->get(['fiscal_year', 'revenue', 'profit', 'employees', 'source'])
+                ->map(fn ($r) => [
+                    'fiscal_year' => $r->fiscal_year,
+                    'revenue'     => $r->revenue,
+                    'profit'      => $r->profit,
+                    'employees'   => $r->employees,
+                    'source'      => $r->source,
+                ])
+                ->values()
+                ->toArray();
+        }
+
         return Inertia::render('ModuleCessions/CessionDetail', [
             'cession' => [
                 'siren'               => $primary->siren,
@@ -98,9 +116,10 @@ class CessionsDetailController extends Controller
                 'nom_acheteur'            => $primary->nom_acheteur,
                 'date_creation_entreprise' => $primary->date_creation_entreprise,
             ],
-            'annonces'    => $annonces,
-            'rcs_changes' => $rcsChanges->values(),
-            'signaux'     => $signaux,
+            'annonces'       => $annonces,
+            'rcs_changes'    => $rcsChanges->values(),
+            'signaux'        => $signaux,
+            'financial_data' => $financialData,
         ]);
     }
 
