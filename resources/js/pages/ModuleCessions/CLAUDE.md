@@ -94,13 +94,24 @@ interface PageProps {
 
 ### `CessionDetail.tsx`
 ```typescript
+interface FinancialRow {
+    fiscal_year: number;
+    revenue: number | null;    // Chiffre d'affaires
+    profit: number | null;     // Résultat net
+    employees: number | null;
+    source: string;            // 'datainfogreffe' | 'pappers' | 'inpi'
+}
+
 interface PageProps {
-    cession: Cession;       // infos légales, dirigeant, enrichissement, score M&A
-    annonces: Annonce[];    // historique BODACC (si > 1 annonce)
-    rcs_changes: RcsChange[]; // changements RCS 2025
-    signaux: SignauxData;   // signaux pré-cession (24 mois avant la cession)
+    cession: Cession;           // infos légales, dirigeant, enrichissement, score M&A
+    annonces: Annonce[];        // historique BODACC (si > 1 annonce)
+    rcs_changes: RcsChange[];   // changements RCS 2025
+    signaux: SignauxData;       // signaux pré-cession (24 mois avant la cession)
+    financial_data: FinancialRow[]; // 3 derniers exercices (vide si company_id null)
 }
 ```
+- `financial_data` — affichée dans une card "Données financières" (masquée si `length === 0`). Colonnes : Année / CA / Résultat / Effectif. Résultat rouge si négatif, vert si positif. `formatMontant()` helper local (M€ / k€ selon ordre de grandeur).
+- Placée entre la card "Dirigeant & Capital" et la card "Signal BODACC".
 - Props `cession` inclut `date_naissance_dirigeant: string | null` (format INPI `"YYYY-MM"`)
 - Âge calculé côté React via `calcAge(dateStr)` — affiché en texte (`{age} ans`) lorsque disponible
 - Enrichissement inline : boutons `SIRENE` + `INPI` → POST `/api/module-cessions/cessions/{siren}/enrich/{type}` — après succès : `router.reload({ only: ['cession'] })`
@@ -191,7 +202,9 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-24 — `Synthese.tsx` : prop `acquereurs: AcquereurVolume[]` ajoutée (top 10 acquéreurs par volume déclaré BODACC via `CessionsRepository::getTopAcquereursByVolume`) + `SyntheseStats.volume_reel/tranches_prix` (SUM prix_cession). `Entreprises.tsx` : filtres `prix_min`/`prix_max` ajoutés (inputs numériques). Partial reload Synthese mis à jour : `only: ['stats', 'carte', 'acquereurs', 'year']`. Nouvelle commande `bodacc:backfill-fields` (extraits prix/acheteur/catégorie depuis JSON existant). Migration `categorie_vente` + colonnes `prix_cession`/`siren_acheteur`/`nom_acheteur` sur `bodacc_scan`.
+> Dernière mise à jour : 2026-04-27 — `CessionDetail.tsx` : prop `financial_data: FinancialRow[]` ajoutée (3 derniers exercices CA/résultat/effectifs depuis `financial_data` — sources datainfogreffe/pappers/inpi). Card "Données financières" masquée si vide. `formatMontant()` helper local (M€/k€).
+
+> 2026-04-24 — `Synthese.tsx` : prop `acquereurs: AcquereurVolume[]` ajoutée (top 10 acquéreurs par volume déclaré BODACC via `CessionsRepository::getTopAcquereursByVolume`) + `SyntheseStats.volume_reel/tranches_prix` (SUM prix_cession). `Entreprises.tsx` : filtres `prix_min`/`prix_max` ajoutés (inputs numériques). Partial reload Synthese mis à jour : `only: ['stats', 'carte', 'acquereurs', 'year']`. Nouvelle commande `bodacc:backfill-fields` (extraits prix/acheteur/catégorie depuis JSON existant). Migration `categorie_vente` + colonnes `prix_cession`/`siren_acheteur`/`nom_acheteur` sur `bodacc_scan`.
 
 > 2026-04-20 — `Comparaison.tsx` : props `sous_types`/`stats`/`year` supprimées, `Inertia::lazy()` retiré — `kpis`/`mensuel_compare`/`secteurs_compare` maintenant synchrones. `Dashboard.tsx` simplifié : recharts + `FunnelBar` + `ScoreBlock` + `pct()` supprimés.
 
