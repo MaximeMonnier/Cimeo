@@ -317,7 +317,8 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement SIRENE BODACC 2025** (`bodacc:enrich-sirene --year=2025`) : quotidien à 02h
 - **Enrichissement SIRENE BODACC 2024** (`bodacc:enrich-sirene --year=2024`) : quotidien à 03h
 - **Géocodage adresses** (`enrich:geocode --limit=500`) : quotidien à 04h
-- **Enrichissement INPI** (`companies:enrich-inpi --limit=5000`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max
+- **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
+- **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h

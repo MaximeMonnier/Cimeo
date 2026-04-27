@@ -42,6 +42,7 @@ Utilisé par `NafService::getLibelle()` en priorité sur `naf.divisions`.
 | `services.pappers.api_key` | `PAPPERS_API_KEY` | Oui (payant) | Financiers + dirigeants |
 | `services.inpi.username` | `INPI_USERNAME` | Oui | Capital social, dirigeant, forme juridique, bilans PDF |
 | `services.inpi.password` | `INPI_PASSWORD` | Oui | Capital social, dirigeant, forme juridique, bilans PDF |
+| `services.inpi.proxy` | `INPI_PROXY` | Non | Proxy optionnel pour contourner le blocage IP INPI sur IPs datacenter (ex: `socks5://user:pass@host:port`) |
 | `services.dila.client_id` | `DILA_CLIENT_ID` | Non (non utilisé en prod) | Légifrance OAuth2 |
 | `services.dila.client_secret` | `DILA_CLIENT_SECRET` | Non (non utilisé en prod) | Légifrance OAuth2 |
 | `services.infogreffe.api_key` | `INFOGREFFE_API_KEY` | Oui | Données judiciaires |
