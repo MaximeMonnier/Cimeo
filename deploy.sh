@@ -61,8 +61,8 @@ log_info "Conteneurs arrêtés"
 echo ""
 
 # 2. Build de l'image
-echo "Build de l'image Docker (5-10 minutes)..."
-docker compose -f docker-compose.prod.yml --env-file .env build --no-cache
+echo "Build de l'image Docker..."
+docker compose -f docker-compose.prod.yml --env-file .env build
 log_info "Image buildée avec succès"
 echo ""
 
