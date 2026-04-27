@@ -25,11 +25,13 @@ use Illuminate\Support\Facades\Log;
 class EnrichBodaccInpiCommand extends Command
 {
     protected $signature = 'bodacc:enrich-inpi
-                            {year?          : Année des enregistrements (défaut : tous)}
-                            {--offset=0     : Point de départ dans la liste des SIREN non enrichis}
-                            {--limit=999999 : Nombre maximum de SIREN à traiter}
-                            {--force        : Re-enrichit même si inpi_enriched_at est déjà renseigné}
-                            {--dry-run      : Affiche les données sans écrire en base}';
+                            {year?               : Année des enregistrements (défaut : tous)}
+                            {--offset=0          : Point de départ dans la liste des SIREN non enrichis}
+                            {--limit=999999      : Nombre maximum de SIREN à traiter}
+                            {--force             : Re-enrichit même si inpi_enriched_at est déjà renseigné}
+                            {--dry-run           : Affiche les données sans écrire en base}
+                            {--session-size=200  : Nombre de SIREN par session avant une pause anti-blocage INPI}
+                            {--session-pause=600 : Durée de pause entre sessions en secondes (défaut 10 min)}';
 
     protected $description = 'Enrichit les enregistrements BODACC avec les données INPI (capital, dirigeant, bilans PDF)';
 
@@ -39,11 +41,13 @@ class EnrichBodaccInpiCommand extends Command
 
     public function handle(InpiEnrichmentService $service): int
     {
-        $year    = $this->argument('year') ? (int) $this->argument('year') : null;
-        $offset  = max(0, (int) $this->option('offset'));
-        $limit   = max(1, (int) $this->option('limit'));
-        $force   = (bool) $this->option('force');
-        $dryRun  = (bool) $this->option('dry-run');
+        $year         = $this->argument('year') ? (int) $this->argument('year') : null;
+        $offset       = max(0, (int) $this->option('offset'));
+        $limit        = max(1, (int) $this->option('limit'));
+        $force        = (bool) $this->option('force');
+        $dryRun       = (bool) $this->option('dry-run');
+        $sessionSize  = max(50, (int) $this->option('session-size'));
+        $sessionPause = max(0, (int) $this->option('session-pause'));
 
         if ($dryRun) {
             $this->info('[DRY-RUN] Aucune écriture en base.');
@@ -74,7 +78,7 @@ class EnrichBodaccInpiCommand extends Command
         $toProcess = min($limit, $available);
 
         $yearLabel = $year ?? 'toutes années';
-        $this->info("Année : {$yearLabel} | Disponibles : {$total} | Offset : {$offset} | Traitement : {$toProcess}");
+        $this->info("Année : {$yearLabel} | Disponibles : {$total} | Offset : {$offset} | Traitement : {$toProcess} | Session : {$sessionSize} SIRENs / pause {$sessionPause}s");
 
         if ($toProcess === 0) {
             $this->info('Rien à enrichir.');
@@ -135,6 +139,18 @@ class EnrichBodaccInpiCommand extends Command
                 . " | {$stats['errors']} err | {$stats['skipped']} skip"
             );
             $bar->advance();
+
+            // Pause anti-blocage INPI : toutes les N requêtes, marquer une pause
+            // L'INPI bloque les IPs datacenter après ~230 requêtes consécutives
+            if ($sessionPause > 0
+                && $stats['processed'] % $sessionSize === 0
+                && $stats['processed'] < $toProcess
+            ) {
+                $bar->clear();
+                $this->info("⏸ Pause {$sessionPause}s (session {$sessionSize} SIRENs atteinte — anti-blocage INPI)...");
+                sleep($sessionPause);
+                $bar->display();
+            }
 
             // Circuit-breaker : INPI semble hors ligne, inutile de continuer
             if ($consecutiveErrors >= self::CIRCUIT_BREAKER) {

@@ -46,6 +46,7 @@ return [
     'inpi' => [
         'username' => env('INPI_USERNAME'),
         'password' => env('INPI_PASSWORD'),
+        'proxy'    => env('INPI_PROXY'),
     ],
 
     'dila' => [

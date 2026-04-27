@@ -91,7 +91,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Pour le Module Reprise, lancer manuellement :
         //   php artisan companies:enrich-inpi --limit=5000
         // ========================
-        $schedule->command('bodacc:enrich-inpi --limit=5000')
+        $schedule->command('bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600')
             ->dailyAt('05:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(3600)

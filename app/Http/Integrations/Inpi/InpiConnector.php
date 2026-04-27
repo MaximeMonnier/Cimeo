@@ -42,12 +42,20 @@ class InpiConnector extends Connector
 
     protected function defaultConfig(): array
     {
-        return [
-            'timeout'         => 15,
-            'connect_timeout' => 5,
-            // INPI bloque les connexions IPv6 — forcer IPv4
+        $config = [
+            'timeout'          => 15,
+            'connect_timeout'  => 5,
             'force_ip_resolve' => 'v4',
         ];
+
+        // Proxy optionnel — utile si l'IP du serveur est bloquée par l'INPI (ex: datacenter OVH)
+        // Configurer INPI_PROXY dans .env : socks5://user:pass@host:port ou http://host:port
+        $proxy = config('services.inpi.proxy');
+        if (!empty($proxy)) {
+            $config['proxy'] = $proxy;
+        }
+
+        return $config;
     }
 
     /**
@@ -58,8 +66,14 @@ class InpiConnector extends Connector
     public function getToken(): string
     {
         return Cache::remember(self::TOKEN_CACHE_KEY, self::TOKEN_TTL_SECONDS, function () {
+            $httpOptions = ['force_ip_resolve' => 'v4'];
+            $proxy = config('services.inpi.proxy');
+            if (!empty($proxy)) {
+                $httpOptions['proxy'] = $proxy;
+            }
+
             $response = Http::timeout(15)
-                ->withOptions(['force_ip_resolve' => 'v4'])
+                ->withOptions($httpOptions)
                 ->post(self::BASE_URL . '/api/sso/login', [
                     'username' => config('services.inpi.username'),
                     'password' => config('services.inpi.password'),
