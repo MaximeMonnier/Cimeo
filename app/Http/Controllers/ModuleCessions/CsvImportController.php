@@ -23,13 +23,21 @@ class CsvImportController extends Controller
         'modification_capital',
         'dissolution',
         'mise_en_liquidation',
+        // Radiations (exports INPI / Datainfogreffe "entreprises radiées")
+        'radiation',
+        'radie',
+        'radiee',
+        'radié',
+        'radiée',
     ];
 
-    // Candidats de colonnes pour chaque champ cible
+    // Candidats de colonnes pour chaque champ cible.
+    // La comparaison normalise les noms (espaces/tirets → underscores, lowercase)
+    // donc "Date radiation" matche "date_radiation", "Dénomination" matche "denomination", etc.
     private const COLUMN_MAP = [
         'siren'             => ['siren', 'numero_siren'],
-        'raison_sociale'    => ['denomination', 'raison_sociale', 'nom'],
-        'type_changement'   => ['type', 'nature', 'type_acte'],
+        'raison_sociale'    => ['denomination', 'dénomination', 'denomination_sociale', 'raison_sociale', 'nom'],
+        'type_changement'   => ['type', 'nature', 'type_acte', 'statut', 'etat'],
         'date_changement'   => ['date', 'date_effet', 'date_changement', 'date_acte', 'date_depot', 'date_enregistrement', 'date_greffe', 'date_publication', 'date_radiation', 'date_immatriculation'],
         'ancien_dirigeant'  => ['ancien_gerant', 'ancien_dirigeant'],
         'nouveau_dirigeant' => ['nouveau_gerant', 'nouveau_dirigeant'],
@@ -66,7 +74,14 @@ class CsvImportController extends Controller
             return $this->apiError('CSV vide ou en-tête manquant.', 422);
         }
 
-        $header  = array_map('trim', $rawHeader);
+        // Trim + supprime le BOM UTF-8 (EF BB BF) parfois présent sur le 1er caractère
+        $header = array_map(function (string $col): string {
+            $col = trim($col);
+            if (str_starts_with($col, "\xEF\xBB\xBF")) {
+                $col = substr($col, 3);
+            }
+            return $col;
+        }, $rawHeader);
         $mapping = $this->buildMapping($header);
 
         if ($mapping['siren'] === null) {
@@ -80,7 +95,8 @@ class CsvImportController extends Controller
         if ($mapping['date_changement'] === null) {
             fclose($handle);
             return $this->apiError(
-                'Colonne date introuvable. Colonnes trouvées : ' . implode(', ', $header) . '. Colonnes acceptées : date, date_effet, date_changement, date_acte, date_depot.',
+                'Colonne date introuvable. Colonnes trouvées : ' . implode(', ', $header)
+                . '. Colonnes acceptées : ' . implode(', ', self::COLUMN_MAP['date_changement']) . '.',
                 422
             );
         }
@@ -252,16 +268,22 @@ class CsvImportController extends Controller
         return (string) array_key_first($counts);
     }
 
-    /** Construit le mapping colonne-cible → colonne-CSV en comparaison insensible à la casse. */
+    /**
+     * Construit le mapping colonne-cible → colonne-CSV.
+     * Normalise les noms : espaces/tirets → underscores, mb_strtolower.
+     * Permet de matcher "Date radiation" → "date_radiation", "Dénomination" → "denomination", etc.
+     */
     public static function buildMapping(array $header): array
     {
-        $lower   = array_map('strtolower', $header);
-        $mapping = [];
+        $normalize = fn(string $s): string => str_replace([' ', '-', '.'], '_', mb_strtolower(trim($s)));
+
+        $normalized = array_map($normalize, $header);
+        $mapping    = [];
 
         foreach (self::COLUMN_MAP as $target => $candidates) {
             $found = null;
             foreach ($candidates as $candidate) {
-                $idx = array_search(strtolower($candidate), $lower, true);
+                $idx = array_search($normalize($candidate), $normalized, true);
                 if ($idx !== false) {
                     $found = $header[$idx];
                     break;
@@ -302,17 +324,13 @@ class CsvImportController extends Controller
             return false;
         }
 
-        try {
-            $date = new \DateTime($data['date_changement']);
-            if ($data['date_changement'] !== '' && $date->format('Y') !== '2025') {
-                return false;
-            }
-        } catch (\Exception) {
+        $date = self::parseDate($data['date_changement']);
+        if ($date === null || $date->format('Y') !== '2025') {
             return false;
         }
 
-        // Type de changement dans la liste des signaux
-        $type = strtolower(str_replace([' ', '-'], '_', $data['type_changement']));
+        // Type de changement dans la liste des signaux (mb_strtolower pour les accents)
+        $type = str_replace([' ', '-'], '_', mb_strtolower($data['type_changement']));
         foreach (self::SIGNAL_TYPES as $signal) {
             if ($type === $signal || str_contains($type, $signal)) {
                 return true;
@@ -320,6 +338,30 @@ class CsvImportController extends Controller
         }
 
         return false;
+    }
+
+    /**
+     * Parse une date en gérant les formats ISO (YYYY-MM-DD) et français (DD/MM/YYYY).
+     * Retourne null si la date est invalide.
+     */
+    private static function parseDate(string $value): ?\DateTime
+    {
+        // Format français JJ/MM/AAAA (ex: 15/01/2025)
+        $date = \DateTime::createFromFormat('d/m/Y', $value);
+        if ($date !== false) {
+            return $date;
+        }
+        // Format JJ/MM/AAAA HH:MM:SS
+        $date = \DateTime::createFromFormat('d/m/Y H:i:s', $value);
+        if ($date !== false) {
+            return $date;
+        }
+        // Fallback : laisser DateTime inférer (gère ISO 8601, YYYY-MM-DD, etc.)
+        try {
+            return new \DateTime($value);
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /**

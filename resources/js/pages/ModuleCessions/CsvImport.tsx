@@ -1,14 +1,13 @@
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useCsrfToken } from '@/hooks/useCsrfToken';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
     AlertCircle,
     AlertTriangle,
     CheckCircle2,
     ChevronRight,
-    Clock,
     Download,
     FileText,
     RefreshCw,
@@ -17,14 +16,6 @@ import {
     X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-// =============================================================================
-// Helpers
-// =============================================================================
-
-function getCsrfToken(): string {
-    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-}
 
 // =============================================================================
 // Types
@@ -188,11 +179,14 @@ function StatCard({
 // Step 1 — Upload & Analyse
 // =============================================================================
 
+const SESSION_EXPIRED = '__session_expired__';
+
 function UploadStep({
     onAnalysisComplete,
 }: {
     onAnalysisComplete: (result: AnalysisResult, file: File) => void;
 }) {
+    const csrfToken               = useCsrfToken();
     const [file, setFile]         = useState<File | null>(null);
     const [dragging, setDragging] = useState(false);
     const [loading, setLoading]   = useState(false);
@@ -231,8 +225,13 @@ function UploadStep({
             const res = await fetch('/api/module-cessions/csv/analyze', {
                 method: 'POST',
                 body:   formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
             });
+
+            if (res.status === 419) {
+                setError(SESSION_EXPIRED);
+                return;
+            }
 
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
@@ -302,12 +301,26 @@ function UploadStep({
                 )}
             </div>
 
-            {error && (
+            {error === SESSION_EXPIRED ? (
+                <div className="flex items-center gap-2 rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-orange-700">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Votre session a expiré. Rechargez la page pour continuer.</span>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="ml-auto shrink-0 border-orange-300 text-orange-700 hover:bg-orange-100"
+                        onClick={() => window.location.reload()}
+                    >
+                        <RefreshCw className="w-3 h-3 mr-1" />
+                        Recharger
+                    </Button>
+                </div>
+            ) : error ? (
                 <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     {error}
                 </div>
-            )}
+            ) : null}
 
             <Button
                 className="w-full"
@@ -516,13 +529,15 @@ function ProgressStep({
         };
     }, [fetchStatus]);
 
+    const csrfToken = useCsrfToken();
+
     const handleRollback = async () => {
         if (!confirm('Supprimer toutes les lignes importées par ce batch ? Cette action est irréversible.')) return;
         setRolling(true);
         try {
             const res = await fetch(`/api/module-cessions/csv/import/${importId}`, {
                 method:  'DELETE',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
             });
             if (res.ok) {
                 await fetchStatus();
@@ -704,6 +719,7 @@ function HistoryTable({
     history: HistoryItem[];
     onRefresh: () => void;
 }) {
+    const csrfToken = useCsrfToken();
     const [rolling, setRolling] = useState<number | null>(null);
 
     const handleRollback = async (id: number) => {
@@ -712,7 +728,7 @@ function HistoryTable({
         try {
             await fetch(`/api/module-cessions/csv/import/${id}`, {
                 method:  'DELETE',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
             });
             onRefresh();
         } finally {
@@ -828,6 +844,8 @@ export default function CsvImport() {
         setStep(2);
     };
 
+    const csrfToken = useCsrfToken();
+
     const handleConfirm = async (mapping: ColumnMapping) => {
         if (!file) return;
 
@@ -839,8 +857,15 @@ export default function CsvImport() {
             const res = await fetch('/api/module-cessions/csv/import', {
                 method:  'POST',
                 body:    formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': getCsrfToken() },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrfToken },
             });
+
+            if (res.status === 419) {
+                if (confirm('Votre session a expiré. Rechargez la page pour continuer.\n\nRecharger maintenant ?')) {
+                    window.location.reload();
+                }
+                return;
+            }
 
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));

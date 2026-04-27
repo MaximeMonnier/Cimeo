@@ -13,6 +13,7 @@
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` |
 | **INPI Open Data** | `inpi:import-comptes` |
+| **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
 
 ---
@@ -72,6 +73,8 @@ Deux options anti-blocage IP ajoutées (avr 2026) — l'INPI bloque temporaireme
 Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sessions × (60s traitement + 600s pause) ≈ **4h35** pour 5 000 SIRENs (05h00→09h35).
 
 ⚠️ **Quota INPI = 10 000 appels/jour**. Chaque SIREN = 2 appels (`/api/companies/{siren}` + `/attachments`). Max **5 000 SIRENs/jour**. Ne jamais passer `--limit` > 5000 sans second compte INPI.
+
+**`datainfogreffe:import-chiffres-cles`** — importe les Chiffres Clés DataInfogreffe (CSV) dans `financial_data`. Source : fichiers CSV téléchargés sur opendata.datainfogreffe.fr (Chiffres Clés 2020–2024), placés dans `storage/app/datainfogreffe/`. Lit 3 millesimes par ligne (CA, Résultat, Effectif). Ignore les valeurs "Confidentiel". Protège les exercices déjà enrichis par Pappers. Options : `--dry-run`, `--limit=N`, `--force`, `--update-companies` (met aussi à jour `naf_code` et `effectifs` dans `companies`). Différent de `inpi:import-comptes` (JSON INPI) — les deux commandes coexistent, sources complémentaires.
 
 **`inpi:import-comptes`** — importe les données comptables INPI open-data (stock RNE, fichiers JSON téléchargés) dans la table `financial_data`. Lit les fichiers `storage/app/inpi_comptes/stock_*.json`. Codes liasse fiscale utilisés : CA=`EE`, Résultat=`HN`, Total actif=`DL`, Capitaux=`DI`. Système de reprise via `storage/app/inpi_import_progress.txt` + `--resume`. Options : `--dir` (dossier source), `--limit=N`, `--force`, `--dry-run`, `--resume`. Ne consomme pas le quota API INPI (source = fichiers locaux).
 
