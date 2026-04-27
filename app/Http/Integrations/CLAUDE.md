@@ -60,6 +60,9 @@ class GetXxxRequest extends Request {
 // Sur 401 : appeler InpiConnector::invalidateToken() puis réessayer
 // Quota : 10 000 appels/jour (API + IHM confondus) — surveiller en production
 // defaultConfig() : timeout=15, connect_timeout=5, force_ip_resolve='v4' (IPv6 bloqué par l'API)
+// Proxy optionnel : config('services.inpi.proxy') → env INPI_PROXY (ex: socks5://user:pass@host:port)
+//   Utile si l'IP du serveur est bloquée par l'INPI (IPs datacenter bloquées après ~230 requêtes)
+//   Sans INPI_PROXY défini : comportement inchangé (pas de proxy)
 ```
 Lance `InpiAuthException` (dans `app/Exceptions/`) si le login échoue.
 
@@ -130,4 +133,4 @@ Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination 
 - Stocker des credentials en dur — toujours via `config('services.xxx.key')`
 - Appeler un connecteur directement depuis un Controller — toujours passer par un Service
 
-> Dernière mise à jour : 2026-04-24 — `InpiConnector` : timeout 30→15s / connect_timeout 10→5s + `force_ip_resolve => 'v4'` (API INPI bloque IPv6).
+> Dernière mise à jour : 2026-04-27 — `InpiConnector` : proxy optionnel `config('services.inpi.proxy')` / `INPI_PROXY` ajouté dans `defaultConfig()` et l'appel `Http::` du login. Sans variable définie : comportement inchangé.

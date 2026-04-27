@@ -65,6 +65,14 @@ public function handle(MonService $service): int
 
 **`bodacc:enrich-inpi`** — circuit-breaker intégré : après `CIRCUIT_BREAKER = 15` erreurs consécutives, la commande stoppe (`$this->warn(...)` + `return Command::FAILURE`). Pensé pour éviter de bruler le quota INPI (10k appels/jour) sur un problème d'API persistant. Le compteur se reset à 0 à chaque succès.
 
+Deux options anti-blocage IP ajoutées (avr 2026) — l'INPI bloque temporairement (~10 min) les IPs datacenter après ~230 requêtes consécutives :
+- `--session-size=200` : nombre de SIRENs par session avant une pause (défaut 200, seuil sûr sous les ~230)
+- `--session-pause=600` : durée de pause en secondes entre chaque session (défaut 600s = 10 min)
+
+Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sessions × (60s traitement + 600s pause) ≈ **4h35** pour 5 000 SIRENs (05h00→09h35).
+
+⚠️ **Quota INPI = 10 000 appels/jour**. Chaque SIREN = 2 appels (`/api/companies/{siren}` + `/attachments`). Max **5 000 SIRENs/jour**. Ne jamais passer `--limit` > 5000 sans second compte INPI.
+
 **`inpi:import-comptes`** — importe les données comptables INPI open-data (stock RNE, fichiers JSON téléchargés) dans la table `financial_data`. Lit les fichiers `storage/app/inpi_comptes/stock_*.json`. Codes liasse fiscale utilisés : CA=`EE`, Résultat=`HN`, Total actif=`DL`, Capitaux=`DI`. Système de reprise via `storage/app/inpi_import_progress.txt` + `--resume`. Options : `--dir` (dossier source), `--limit=N`, `--force`, `--dry-run`, `--resume`. Ne consomme pas le quota API INPI (source = fichiers locaux).
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
@@ -118,4 +126,4 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-04-24 — Ajout `inpi:import-comptes` (INPI open-data, codes liasse fiscale, --resume) ; circuit-breaker `bodacc:enrich-inpi` (15 erreurs consécutives → arrêt).
+> Dernière mise à jour : 2026-04-27 — `bodacc:enrich-inpi` : ajout `--session-size` (défaut 200) et `--session-pause` (défaut 600s) pour contourner le blocage IP INPI sur IPs datacenter (~230 requêtes → bloc ~10 min). Cron mis à jour : `--session-size=200 --session-pause=600` (~4h35 pour 5k SIRENs).
