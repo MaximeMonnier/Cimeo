@@ -29,7 +29,8 @@ class ImportInpiFormalitesCommand extends Command
                             {--force       : Écraser les valeurs non-null existantes}
                             {--dry-run     : Simulation sans écriture en base}
                             {--only-bodacc : Mettre à jour uniquement bodacc_scan}
-                            {--only-companies : Mettre à jour uniquement companies + company_officers}';
+                            {--only-companies : Mettre à jour uniquement companies + company_officers}
+                            {--skip-indices= : Indices ZIP à ignorer (ex: 131,250,400)}';
 
     protected $description = 'Importe dirigeants/capital depuis le stock RNE formalités (ZIP streamé, sans extraction)';
 
@@ -48,6 +49,9 @@ class ImportInpiFormalitesCommand extends Command
         $dryRun        = (bool) $this->option('dry-run');
         $onlyBodacc    = (bool) $this->option('only-bodacc');
         $onlyCompanies = (bool) $this->option('only-companies');
+        $skipIndices   = $this->option('skip-indices')
+            ? array_flip(array_map('intval', explode(',', $this->option('skip-indices'))))
+            : [];
 
         if (! $zipPath) {
             $this->error('Aucun fichier ZIP trouvé. Copiez stock_RNE_formalites_*.zip dans storage/app/inpi_formalites/');
@@ -131,6 +135,15 @@ class ImportInpiFormalitesCommand extends Command
                 continue;
             }
 
+            if (isset($skipIndices[$fileIdx])) {
+                $this->line("\n  <comment>Index {$fileIdx} ({$name}) ignoré via --skip-indices.</comment>");
+                if (! $dryRun) {
+                    file_put_contents($progressPath, $fileIdx);
+                }
+                $bar->advance();
+                continue;
+            }
+
             $bar->setMessage(basename($name));
 
             try {
@@ -160,9 +173,15 @@ class ImportInpiFormalitesCommand extends Command
                     continue;
                 }
 
-                $content = $zip->getFromIndex($fileIdx);
+                $content = $this->readFileFromZip($zipPath, $name);
                 if ($content === false) {
                     $stats['errors']++;
+                    Log::warning('inpi:import-formalites : lecture impossible (timeout ou erreur unzip)', [
+                        'file' => $name, 'index' => $fileIdx,
+                    ]);
+                    if (! $dryRun) {
+                        file_put_contents($progressPath, $fileIdx);
+                    }
                     $bar->advance();
                     continue;
                 }
@@ -671,6 +690,39 @@ class ImportInpiFormalitesCommand extends Command
 
         $zip->close();
         return self::SUCCESS;
+    }
+
+    /**
+     * Lit une entrée du ZIP via `timeout unzip -p` pour éviter que getFromIndex()
+     * bloque indéfiniment sur des entrées corrompues ou mal compressées.
+     * Retourne false si le fichier ne peut pas être lu ou si le timeout est atteint.
+     */
+    private function readFileFromZip(string $zipPath, string $name, int $maxSeconds = 45): string|false
+    {
+        $cmd = sprintf(
+            'timeout %d unzip -p %s %s 2>/dev/null',
+            $maxSeconds,
+            escapeshellarg($zipPath),
+            escapeshellarg($name),
+        );
+
+        $process = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+
+        if (! is_resource($process)) {
+            return false;
+        }
+
+        $content  = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+
+        // timeout retourne 124 si le process a été tué ; unzip retourne 0 en succès
+        if ($exitCode !== 0 || $content === '' || $content === false) {
+            return false;
+        }
+
+        return $content;
     }
 
     private function resolveZipPath(): ?string
