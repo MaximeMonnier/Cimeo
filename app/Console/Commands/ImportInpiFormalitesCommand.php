@@ -117,6 +117,9 @@ class ImportInpiFormalitesCommand extends Command
         $companyBatch  = [];
         $officerBatch  = [];
 
+        $debugLogPath = '/tmp/inpi_debug.log';
+        $this->dlog($debugLogPath, "=== DÉMARRAGE (resume depuis #{$lastProcessed}) ===");
+
         $bar = $this->output->createProgressBar($numFiles);
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% | %message%');
         $bar->setMessage('Démarrage...');
@@ -145,25 +148,24 @@ class ImportInpiFormalitesCommand extends Command
             }
 
             $bar->setMessage(basename($name));
+            $mem = round(memory_get_usage(true) / 1024 / 1024);
+            $this->dlog($debugLogPath, "[#{$fileIdx}] START {$name} | mem={$mem}Mo");
 
             try {
                 // statIndex() peut retourner false si l'index est invalide
                 $stat             = $zip->statIndex($fileIdx);
                 $uncompressedSize = is_array($stat) ? ($stat['size'] ?? 0) : 0;
                 $compressedSize   = is_array($stat) ? ($stat['comp_size'] ?? 0) : 0;
+                $sizeMB           = round($uncompressedSize / 1024 / 1024, 1);
 
                 // Fichiers ≥ 80 Mo (ou compressé ≥ 20 Mo) : ignorés.
-                // extractTo() bloque indéfiniment sur ce type de ZIP pour les très gros fichiers.
-                // getFromIndex() sur plusieurs centaines de Mo cause un OOM non rattrapable.
                 $isTooLarge = ($uncompressedSize >= 80 * 1024 * 1024)
                     || ($uncompressedSize === 0 && $compressedSize >= 20 * 1024 * 1024);
 
                 if ($isTooLarge) {
-                    $sizeMB = $uncompressedSize > 0
-                        ? number_format($uncompressedSize / 1024 / 1024, 0) . ' Mo'
-                        : number_format($compressedSize / 1024 / 1024, 0) . ' Mo compressé';
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] SKIP too_large {$sizeMB}Mo");
                     Log::warning("inpi:import-formalites : fichier trop volumineux ignoré", [
-                        'file' => $name, 'size' => $sizeMB,
+                        'file' => $name, 'size' => "{$sizeMB}Mo",
                     ]);
                     $stats['large_skipped']++;
                     if (! $dryRun) {
@@ -173,8 +175,13 @@ class ImportInpiFormalitesCommand extends Command
                     continue;
                 }
 
+                $t0 = microtime(true);
+                $this->dlog($debugLogPath, "[#{$fileIdx}] READ_START {$sizeMB}Mo");
                 $content = $this->readFileFromZip($zipPath, $name);
+                $elapsed = round(microtime(true) - $t0, 2);
+
                 if ($content === false) {
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] READ_FAIL timeout/erreur après {$elapsed}s");
                     $stats['errors']++;
                     Log::warning('inpi:import-formalites : lecture impossible (timeout ou erreur unzip)', [
                         'file' => $name, 'index' => $fileIdx,
@@ -186,8 +193,31 @@ class ImportInpiFormalitesCommand extends Command
                     continue;
                 }
 
-                $fileStats = $this->processContent(
-                    content        : $content,
+                $this->dlog($debugLogPath, "[#{$fileIdx}] READ_OK {$elapsed}s (" . strlen($content) . " octets)");
+
+                $t1 = microtime(true);
+                $this->dlog($debugLogPath, "[#{$fileIdx}] JSON_DECODE_START");
+                $decoded = json_decode($content, true);
+                unset($content);
+                $elapsed = round(microtime(true) - $t1, 2);
+
+                if (! is_array($decoded)) {
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] JSON_DECODE_FAIL ({$elapsed}s)");
+                    $stats['errors']++;
+                    if (! $dryRun) {
+                        file_put_contents($progressPath, $fileIdx);
+                    }
+                    $bar->advance();
+                    continue;
+                }
+
+                $nbEntries = count($decoded);
+                $this->dlog($debugLogPath, "[#{$fileIdx}] JSON_DECODE_OK {$elapsed}s | {$nbEntries} entrées");
+
+                $t2 = microtime(true);
+                $this->dlog($debugLogPath, "[#{$fileIdx}] PROCESS_START");
+                $fileStats = $this->processContentArray(
+                    entries        : $decoded,
                     companySirenMap: $companySirenMap,
                     bodaccSirens   : $bodaccSirens,
                     bodaccBatch    : $bodaccBatch,
@@ -198,8 +228,9 @@ class ImportInpiFormalitesCommand extends Command
                     limit          : $limit,
                     totalRead      : $stats['entries_read'],
                 );
-
-                unset($content);
+                unset($decoded);
+                $elapsed = round(microtime(true) - $t2, 2);
+                $this->dlog($debugLogPath, "[#{$fileIdx}] PROCESS_OK {$elapsed}s | matched={$fileStats['matched']}");
 
                 $stats['entries_read'] += $fileStats['read'];
                 $stats['matched']      += $fileStats['matched'];
@@ -208,21 +239,28 @@ class ImportInpiFormalitesCommand extends Command
 
                 // Flush si batch plein
                 if (count($bodaccBatch) >= self::BATCH_SIZE) {
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_BODACC_START (" . count($bodaccBatch) . ")");
                     $stats['bodacc_updated'] += $this->flushBodacc($bodaccBatch, $dryRun);
                     $bodaccBatch = [];
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_BODACC_OK");
                 }
                 if (count($companyBatch) >= self::BATCH_SIZE) {
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_COMPANIES_START (" . count($companyBatch) . ")");
                     $stats['company_updated'] += $this->flushCompanies($companyBatch, $dryRun);
                     $companyBatch = [];
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_COMPANIES_OK");
                 }
                 if (count($officerBatch) >= self::BATCH_SIZE) {
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_OFFICERS_START (" . count($officerBatch) . ")");
                     $stats['officer_upserted'] += $this->flushOfficers($officerBatch, $dryRun);
                     $officerBatch = [];
+                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_OFFICERS_OK");
                 }
 
                 if (! $dryRun) {
                     file_put_contents($progressPath, $fileIdx);
                 }
+                $this->dlog($debugLogPath, "[#{$fileIdx}] DONE");
 
                 if ($limit !== null && $stats['entries_read'] >= $limit) {
                     $this->newLine();
@@ -283,8 +321,8 @@ class ImportInpiFormalitesCommand extends Command
     // Streaming
     // =========================================================================
 
-    private function processContent(
-        string $content,
+    private function processContentArray(
+        array $entries,
         array $companySirenMap,
         array $bodaccSirens,
         array &$bodaccBatch,
@@ -296,11 +334,6 @@ class ImportInpiFormalitesCommand extends Command
         int $totalRead,
     ): array {
         $stats = ['read' => 0, 'matched' => 0, 'skipped' => 0, 'errors' => 0];
-
-        $entries = json_decode($content, true);
-        if (! is_array($entries)) {
-            return $stats;
-        }
 
         foreach ($entries as $entry) {
             if ($limit !== null && ($totalRead + $stats['read']) >= $limit) {
@@ -692,6 +725,11 @@ class ImportInpiFormalitesCommand extends Command
         return self::SUCCESS;
     }
 
+    private function dlog(string $path, string $message): void
+    {
+        file_put_contents($path, date('H:i:s') . ' ' . $message . PHP_EOL, FILE_APPEND);
+    }
+
     /**
      * Lit une entrée du ZIP via `timeout unzip -p` pour éviter que getFromIndex()
      * bloque indéfiniment sur des entrées corrompues ou mal compressées.
@@ -706,7 +744,13 @@ class ImportInpiFormalitesCommand extends Command
             escapeshellarg($name),
         );
 
-        $process = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        // stdin explicitement fermé (/dev/null) — évite que unzip attende une saisie
+        // interactive sur le terminal quand il rencontre une entrée ZIP problématique.
+        $process = proc_open($cmd, [
+            0 => ['file', '/dev/null', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ], $pipes);
 
         if (! is_resource($process)) {
             return false;
