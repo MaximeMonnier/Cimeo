@@ -17,7 +17,9 @@ use ZipArchive;
  *   - companies   : capital, forme_juridique_inpi, nb_etablissements, nb_representants
  *   - company_officers : upsert du dirigeant principal (name, role, birth_date)
  *
- * Le ZIP n'est jamais extrait sur disque — chaque entrée est streamée en mémoire.
+ * Fichiers < 80 Mo : chargés en mémoire via getFromIndex() + json_decode.
+ * Fichiers ≥ 80 Mo : extraits vers /tmp (un seul fichier à la fois), lus ligne à ligne,
+ *                    puis supprimés immédiatement.
  */
 class ImportInpiFormalitesCommand extends Command
 {
@@ -132,27 +134,65 @@ class ImportInpiFormalitesCommand extends Command
             $bar->setMessage(basename($name));
 
             try {
-                $content = $zip->getFromIndex($fileIdx);
-                if ($content === false) {
-                    $stats['errors']++;
-                    $bar->advance();
-                    continue;
+                // statIndex() peut retourner false si l'index est invalide
+                $stat             = $zip->statIndex($fileIdx);
+                $uncompressedSize = is_array($stat) ? ($stat['size'] ?? 0) : 0;
+
+                // Fichiers ≥ 80 Mo : extraction /tmp + lecture ligne à ligne
+                // (getFromIndex bloque PHP sur les très gros fichiers en décompression)
+                if ($uncompressedSize >= 80 * 1024 * 1024) {
+                    $tmpDir = sys_get_temp_dir() . '/inpi_fmt_' . $fileIdx;
+                    @mkdir($tmpDir, 0700, true);
+
+                    if (! $zip->extractTo($tmpDir, $name)) {
+                        // Extraction échouée — compter comme erreur, ne pas marquer comme traité
+                        $stats['errors']++;
+                        $this->cleanTmpDir($tmpDir);
+                        Log::warning('inpi:import-formalites : extractTo échoué', ['file' => $name]);
+                        $bar->advance();
+                        continue;
+                    }
+
+                    // Le chemin réel créé par extractTo respecte le nom d'entrée (avec sous-dirs éventuels)
+                    $tmpPath = rtrim($tmpDir, '/') . '/' . ltrim($name, '/');
+
+                    $fileStats = $this->processLargeFile(
+                        filePath       : $tmpPath,
+                        companySirenMap: $companySirenMap,
+                        bodaccSirens   : $bodaccSirens,
+                        bodaccBatch    : $bodaccBatch,
+                        companyBatch   : $companyBatch,
+                        officerBatch   : $officerBatch,
+                        onlyBodacc     : $onlyBodacc,
+                        onlyCompanies  : $onlyCompanies,
+                        limit          : $limit,
+                        totalRead      : $stats['entries_read'],
+                    );
+
+                    $this->cleanTmpDir($tmpDir);
+                } else {
+                    $content = $zip->getFromIndex($fileIdx);
+                    if ($content === false) {
+                        $stats['errors']++;
+                        $bar->advance();
+                        continue;
+                    }
+
+                    $fileStats = $this->processContent(
+                        content        : $content,
+                        companySirenMap: $companySirenMap,
+                        bodaccSirens   : $bodaccSirens,
+                        bodaccBatch    : $bodaccBatch,
+                        companyBatch   : $companyBatch,
+                        officerBatch   : $officerBatch,
+                        onlyBodacc     : $onlyBodacc,
+                        onlyCompanies  : $onlyCompanies,
+                        limit          : $limit,
+                        totalRead      : $stats['entries_read'],
+                    );
+
+                    unset($content);
                 }
-
-                $fileStats = $this->processContent(
-                    content        : $content,
-                    companySirenMap: $companySirenMap,
-                    bodaccSirens   : $bodaccSirens,
-                    bodaccBatch    : $bodaccBatch,
-                    companyBatch   : $companyBatch,
-                    officerBatch   : $officerBatch,
-                    onlyBodacc     : $onlyBodacc,
-                    onlyCompanies  : $onlyCompanies,
-                    limit          : $limit,
-                    totalRead      : $stats['entries_read'],
-                );
-
-                unset($content);
 
                 $stats['entries_read'] += $fileStats['read'];
                 $stats['matched']      += $fileStats['matched'];
@@ -269,6 +309,79 @@ class ImportInpiFormalitesCommand extends Command
             }
         }
 
+        return $stats;
+    }
+
+    // Traitement des gros fichiers (> 80 Mo) extraits sur disque.
+    // fgets() fonctionne correctement sur les fichiers réguliers (pas sur les streams ZIP).
+    // Utilise le comptage d'accolades pour détecter les objets JSON multi-lignes.
+    private function processLargeFile(
+        string $filePath,
+        array $companySirenMap,
+        array $bodaccSirens,
+        array &$bodaccBatch,
+        array &$companyBatch,
+        array &$officerBatch,
+        bool $onlyBodacc,
+        bool $onlyCompanies,
+        ?int $limit,
+        int $totalRead,
+    ): array {
+        $stats = ['read' => 0, 'matched' => 0, 'skipped' => 0, 'errors' => 0];
+
+        $fh = @fopen($filePath, 'r');
+        if (! $fh) {
+            return $stats;
+        }
+
+        $buffer = '';
+        $depth  = 0;
+
+        while (! feof($fh)) {
+            if ($limit !== null && ($totalRead + $stats['read']) >= $limit) {
+                break;
+            }
+
+            $line = fgets($fh, 65536);
+            if ($line === false) {
+                break;
+            }
+
+            $trimmed = trim($line);
+            if ($trimmed === '' || $trimmed === '[' || $trimmed === ']') {
+                continue;
+            }
+
+            $depth += substr_count($line, '{') - substr_count($line, '}');
+            $buffer .= $line;
+
+            if ($depth <= 0 && $buffer !== '') {
+                $depth     = 0;
+                $candidate = rtrim(trim($buffer), ',');
+                $buffer    = '';
+
+                if ($candidate === '' || $candidate[0] !== '{') {
+                    continue;
+                }
+
+                $entry = json_decode($candidate, true);
+                if (! is_array($entry)) {
+                    continue;
+                }
+
+                $stats['read']++;
+                $parsed = $this->parseEntry($entry);
+                if ($parsed !== null) {
+                    $this->addToBatches(
+                        $parsed, $companySirenMap, $bodaccSirens,
+                        $bodaccBatch, $companyBatch, $officerBatch,
+                        $onlyBodacc, $onlyCompanies, $stats
+                    );
+                }
+            }
+        }
+
+        fclose($fh);
         return $stats;
     }
 
@@ -637,6 +750,22 @@ class ImportInpiFormalitesCommand extends Command
 
         $zip->close();
         return self::SUCCESS;
+    }
+
+    // Suppression récursive d'un dossier temporaire (gère les sous-répertoires créés par extractTo)
+    private function cleanTmpDir(string $dir): void
+    {
+        if (! is_dir($dir)) {
+            return;
+        }
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($items as $item) {
+            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($dir);
     }
 
     private function resolveZipPath(): ?string
