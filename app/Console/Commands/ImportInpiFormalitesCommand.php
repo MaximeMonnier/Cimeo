@@ -132,15 +132,15 @@ class ImportInpiFormalitesCommand extends Command
             $bar->setMessage(basename($name));
 
             try {
-                $stream = $zip->getStream($name);
-                if ($stream === false) {
+                $content = $zip->getFromIndex($fileIdx);
+                if ($content === false) {
                     $stats['errors']++;
                     $bar->advance();
                     continue;
                 }
 
-                $fileStats = $this->processStream(
-                    stream         : $stream,
+                $fileStats = $this->processContent(
+                    content        : $content,
                     companySirenMap: $companySirenMap,
                     bodaccSirens   : $bodaccSirens,
                     bodaccBatch    : $bodaccBatch,
@@ -152,7 +152,7 @@ class ImportInpiFormalitesCommand extends Command
                     totalRead      : $stats['entries_read'],
                 );
 
-                fclose($stream);
+                unset($content);
 
                 $stats['entries_read'] += $fileStats['read'];
                 $stats['matched']      += $fileStats['matched'];
@@ -230,8 +230,8 @@ class ImportInpiFormalitesCommand extends Command
     // Streaming
     // =========================================================================
 
-    private function processStream(
-        mixed $stream,
+    private function processContent(
+        string $content,
         array $companySirenMap,
         array $bodaccSirens,
         array &$bodaccBatch,
@@ -244,57 +244,28 @@ class ImportInpiFormalitesCommand extends Command
     ): array {
         $stats = ['read' => 0, 'matched' => 0, 'skipped' => 0, 'errors' => 0];
 
-        // Lecture ligne par ligne avec comptage de profondeur d'accolades.
-        // json_decode n'est appelé qu'une fois par objet complet (depth = 0).
-        // Gère les objets JSON multi-lignes sans charger le fichier entier en mémoire.
-        $buffer = '';
-        $depth  = 0;
+        $entries = json_decode($content, true);
+        if (! is_array($entries)) {
+            return $stats;
+        }
 
-        while (! feof($stream)) {
+        foreach ($entries as $entry) {
             if ($limit !== null && ($totalRead + $stats['read']) >= $limit) {
                 break;
             }
 
-            $line = fgets($stream, 65536);
-            if ($line === false) {
-                break;
-            }
-
-            $trimmed = trim($line);
-
-            // Ignorer les délimiteurs d'array et lignes vides
-            if ($trimmed === '' || $trimmed === '[' || $trimmed === ']') {
+            if (! is_array($entry)) {
                 continue;
             }
 
-            // Compter les accolades pour détecter la fin d'un objet
-            $depth += substr_count($line, '{') - substr_count($line, '}');
-            $buffer .= $line;
-
-            // Objet complet quand depth revient à 0
-            if ($depth <= 0 && $buffer !== '') {
-                $depth = 0;
-                $candidate = rtrim(trim($buffer), ',');
-                $buffer    = '';
-
-                if ($candidate === '' || $candidate[0] !== '{') {
-                    continue;
-                }
-
-                $entry = json_decode($candidate, true);
-                if (! is_array($entry)) {
-                    continue;
-                }
-
-                $stats['read']++;
-                $parsed = $this->parseEntry($entry);
-                if ($parsed !== null) {
-                    $this->addToBatches(
-                        $parsed, $companySirenMap, $bodaccSirens,
-                        $bodaccBatch, $companyBatch, $officerBatch,
-                        $onlyBodacc, $onlyCompanies, $stats
-                    );
-                }
+            $stats['read']++;
+            $parsed = $this->parseEntry($entry);
+            if ($parsed !== null) {
+                $this->addToBatches(
+                    $parsed, $companySirenMap, $bodaccSirens,
+                    $bodaccBatch, $companyBatch, $officerBatch,
+                    $onlyBodacc, $onlyCompanies, $stats
+                );
             }
         }
 
