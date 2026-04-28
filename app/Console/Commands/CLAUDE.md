@@ -1,6 +1,6 @@
 # CLAUDE.md — `app/Console/Commands/` : Commandes Artisan
 
-> 20 commandes réparties en 5 catégories. Point d'entrée des pipelines de données.
+> 21 commandes réparties en 5 catégories. Point d'entrée des pipelines de données.
 > La liste complète avec exemples d'usage est dans le `CLAUDE.md` racine (section 6).
 
 ## Catalogue par catégorie
@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` |
-| **INPI Open Data** | `inpi:import-comptes` |
+| **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
 
@@ -78,6 +78,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`inpi:import-comptes`** — importe les données comptables INPI open-data (stock RNE, fichiers JSON téléchargés) dans la table `financial_data`. Lit les fichiers `storage/app/inpi_comptes/stock_*.json`. Codes liasse fiscale utilisés : CA=`EE`, Résultat=`HN`, Total actif=`DL`, Capitaux=`DI`. Système de reprise via `storage/app/inpi_import_progress.txt` + `--resume`. Options : `--dir` (dossier source), `--limit=N`, `--force`, `--dry-run`, `--resume`. Ne consomme pas le quota API INPI (source = fichiers locaux).
 
+**`inpi:import-formalites`** — importe les données dirigeants/capital depuis le stock RNE formalités INPI (ZIP ~15 Go compressé, ~117 Go décompressé). Source : FTP INPI → `storage/app/inpi_formalites/stock_RNE_formalites_*.zip`. Cibles : `bodacc_scan` (nom_dirigeant, fonction_dirigeant, date_naissance_dirigeant, capital_social, forme_juridique_inpi, nb_etablissements, nb_representants), `companies` (capital, forme_juridique_inpi, nb_etablissements, nb_representants), `company_officers` (upsert dirigeant principal avec birth_date). **Ne jamais extraire le ZIP entier sur disque** (117 Go). Technique : fichiers < 80 Mo → `getFromIndex()` + `json_decode` ; fichiers ≥ 80 Mo → `extractTo(/tmp)` + lecture ligne à ligne avec comptage d'accolades (`fgets` ne fonctionne pas sur les streams ZipArchive, uniquement sur fichiers réguliers). Auto-resume sans flag : le fichier `storage/app/inpi_formalites_progress.txt` enregistre l'index du dernier fichier ZIP traité — supprimez-le pour repartir de zéro. Options : `--zip=` (chemin ZIP explicite), `--sample=N` (inspecter N entrées brutes), `--limit=N`, `--force`, `--dry-run`, `--only-bodacc`, `--only-companies`. Mémoire requise : 2G minimum (`ini_set('memory_limit', '2G')`). Différent de `inpi:import-comptes` (comptes annuels → `financial_data`) — les deux coexistent, sources complémentaires.
+
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
 **`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
@@ -129,4 +131,4 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-04-27 — `datainfogreffe:import-chiffres-cles` : description complétée (SIREN HashMap, batch flush 500/1000, normalisation NAF, protection Pappers, option `--dir`). `bodacc:enrich-inpi` : ajout `--session-size` (défaut 200) et `--session-pause` (défaut 600s) pour contourner le blocage IP INPI sur IPs datacenter (~230 requêtes → bloc ~10 min). Cron mis à jour : `--session-size=200 --session-pause=600` (~4h35 pour 5k SIRENs).
+> Dernière mise à jour : 2026-04-28 — `inpi:import-formalites` ajouté (stock RNE formalités, ZIP 15 Go, dirigeants/capital → bodacc_scan + companies + company_officers). Technique : getFromIndex < 80 Mo, extractTo+fgets ≥ 80 Mo. Auto-resume via progress file. ⚠️ fgets ne fonctionne pas sur ZipArchive streams, uniquement sur fichiers réguliers extraits.
