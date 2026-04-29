@@ -237,24 +237,37 @@ class ImportInpiFormalitesCommand extends Command
                 $stats['skipped']      += $fileStats['skipped'];
                 $stats['errors']       += $fileStats['errors'];
 
-                // Flush si batch plein
+                // Flush si batch plein — reset systématique même en cas d'erreur
                 if (count($bodaccBatch) >= self::BATCH_SIZE) {
                     $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_BODACC_START (" . count($bodaccBatch) . ")");
-                    $stats['bodacc_updated'] += $this->flushBodacc($bodaccBatch, $dryRun);
+                    try {
+                        $stats['bodacc_updated'] += $this->flushBodacc($bodaccBatch, $dryRun);
+                        $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_BODACC_OK");
+                    } catch (\Throwable $e) {
+                        $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_BODACC_ERROR " . $e->getMessage());
+                        Log::error('inpi:import-formalites flush bodacc', ['error' => $e->getMessage()]);
+                    }
                     $bodaccBatch = [];
-                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_BODACC_OK");
                 }
                 if (count($companyBatch) >= self::BATCH_SIZE) {
                     $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_COMPANIES_START (" . count($companyBatch) . ")");
-                    $stats['company_updated'] += $this->flushCompanies($companyBatch, $dryRun);
+                    try {
+                        $stats['company_updated'] += $this->flushCompanies($companyBatch, $dryRun);
+                        $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_COMPANIES_OK");
+                    } catch (\Throwable $e) {
+                        $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_COMPANIES_ERROR " . $e->getMessage());
+                    }
                     $companyBatch = [];
-                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_COMPANIES_OK");
                 }
                 if (count($officerBatch) >= self::BATCH_SIZE) {
                     $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_OFFICERS_START (" . count($officerBatch) . ")");
-                    $stats['officer_upserted'] += $this->flushOfficers($officerBatch, $dryRun);
+                    try {
+                        $stats['officer_upserted'] += $this->flushOfficers($officerBatch, $dryRun);
+                        $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_OFFICERS_OK");
+                    } catch (\Throwable $e) {
+                        $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_OFFICERS_ERROR " . $e->getMessage());
+                    }
                     $officerBatch = [];
-                    $this->dlog($debugLogPath, "[#{$fileIdx}] FLUSH_OFFICERS_OK");
                 }
 
                 if (! $dryRun) {
@@ -533,52 +546,65 @@ class ImportInpiFormalitesCommand extends Command
             return count($batch);
         }
 
-        $updated = 0;
-        $force   = (bool) $this->option('force');
+        $force = (bool) $this->option('force');
 
-        foreach (array_chunk(array_keys($batch), 100) as $sirenChunk) {
-            // Récupérer l'état actuel (1 ligne par siren suffit pour savoir si null)
-            $existing = DB::table('bodacc_scan')
-                ->whereIn('siren', $sirenChunk)
-                ->select(['siren', 'nom_dirigeant', 'fonction_dirigeant', 'date_naissance_dirigeant',
-                          'capital_social', 'forme_juridique_inpi', 'nb_etablissements', 'nb_representants'])
-                ->get()
-                ->groupBy('siren');
+        // Table temporaire + 1 seul UPDATE JOIN = N requêtes → 4 requêtes.
+        DB::statement('CREATE TEMPORARY TABLE IF NOT EXISTS _inpi_tmp (
+            siren                    VARCHAR(9)   NOT NULL COLLATE utf8mb4_unicode_ci,
+            nom_dirigeant            VARCHAR(255) NULL     COLLATE utf8mb4_unicode_ci,
+            fonction_dirigeant       VARCHAR(100) NULL     COLLATE utf8mb4_unicode_ci,
+            date_naissance_dirigeant VARCHAR(10)  NULL     COLLATE utf8mb4_unicode_ci,
+            capital_social           INT          NULL,
+            forme_juridique_inpi     VARCHAR(10)  NULL     COLLATE utf8mb4_unicode_ci,
+            nb_etablissements        TINYINT UNSIGNED NULL,
+            nb_representants         TINYINT UNSIGNED NULL,
+            PRIMARY KEY (siren)
+        ) ENGINE=MEMORY DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
 
+        DB::statement('DELETE FROM _inpi_tmp');
+
+        // INSERT par chunks de 200 pour rester sous max_allowed_packet
+        foreach (array_chunk(array_keys($batch), 200) as $sirenChunk) {
+            $placeholders = implode(',', array_fill(0, count($sirenChunk), '(?,?,?,?,?,?,?,?)'));
+            $params = [];
             foreach ($sirenChunk as $siren) {
                 $data = $batch[$siren];
-                $rows = $existing->get($siren);
-                if (! $rows || $rows->isEmpty()) {
-                    continue;
-                }
-
-                $first  = $rows->first();
-                $update = [];
-
-                $mapping = [
-                    'nom_dirigeant'            => $data['nom_dirigeant'],
-                    'fonction_dirigeant'       => $data['fonction_dirigeant'],
-                    'date_naissance_dirigeant' => $data['date_naissance_dirigeant'],
-                    'capital_social'           => $data['capital'],
-                    'forme_juridique_inpi'     => $data['forme_juridique_inpi'],
-                    'nb_etablissements'        => $data['nb_etablissements'],
-                    'nb_representants'         => $data['nb_representants'],
-                ];
-
-                foreach ($mapping as $col => $val) {
-                    if ($val === null) {
-                        continue;
-                    }
-                    if ($first->$col === null || $force) {
-                        $update[$col] = $val;
-                    }
-                }
-
-                if (! empty($update)) {
-                    $cnt = DB::table('bodacc_scan')->where('siren', $siren)->update($update);
-                    $updated += $cnt;
-                }
+                array_push($params,
+                    $siren,
+                    $data['nom_dirigeant'],
+                    $data['fonction_dirigeant'],
+                    $data['date_naissance_dirigeant'],
+                    $data['capital'],
+                    $data['forme_juridique_inpi'],
+                    $data['nb_etablissements'],
+                    $data['nb_representants'],
+                );
             }
+            DB::statement("INSERT INTO _inpi_tmp VALUES {$placeholders}", $params);
+        }
+
+        if ($force) {
+            $updated = DB::affectingStatement('
+                UPDATE bodacc_scan b JOIN _inpi_tmp t ON b.siren = t.siren SET
+                    b.nom_dirigeant            = COALESCE(t.nom_dirigeant,            b.nom_dirigeant),
+                    b.fonction_dirigeant       = COALESCE(t.fonction_dirigeant,       b.fonction_dirigeant),
+                    b.date_naissance_dirigeant = COALESCE(t.date_naissance_dirigeant, b.date_naissance_dirigeant),
+                    b.capital_social           = COALESCE(t.capital_social,           b.capital_social),
+                    b.forme_juridique_inpi     = COALESCE(t.forme_juridique_inpi,     b.forme_juridique_inpi),
+                    b.nb_etablissements        = COALESCE(t.nb_etablissements,        b.nb_etablissements),
+                    b.nb_representants         = COALESCE(t.nb_representants,         b.nb_representants)
+            ');
+        } else {
+            $updated = DB::affectingStatement('
+                UPDATE bodacc_scan b JOIN _inpi_tmp t ON b.siren = t.siren SET
+                    b.nom_dirigeant            = IF(b.nom_dirigeant            IS NULL, t.nom_dirigeant,            b.nom_dirigeant),
+                    b.fonction_dirigeant       = IF(b.fonction_dirigeant       IS NULL, t.fonction_dirigeant,       b.fonction_dirigeant),
+                    b.date_naissance_dirigeant = IF(b.date_naissance_dirigeant IS NULL, t.date_naissance_dirigeant, b.date_naissance_dirigeant),
+                    b.capital_social           = IF(b.capital_social           IS NULL, t.capital_social,           b.capital_social),
+                    b.forme_juridique_inpi     = IF(b.forme_juridique_inpi     IS NULL, t.forme_juridique_inpi,     b.forme_juridique_inpi),
+                    b.nb_etablissements        = IF(b.nb_etablissements        IS NULL, t.nb_etablissements,        b.nb_etablissements),
+                    b.nb_representants         = IF(b.nb_representants         IS NULL, t.nb_representants,         b.nb_representants)
+            ');
         }
 
         return $updated;
