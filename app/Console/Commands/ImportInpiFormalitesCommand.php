@@ -690,6 +690,18 @@ class ImportInpiFormalitesCommand extends Command
 
         $toInsert = array_filter($batch, fn($r) => ! isset($existingIds[$r['company_id']]));
 
+        // Normalise birth_date : INPI fournit "YYYY-MM", MySQL DATE attend "YYYY-MM-DD"
+        // Valeurs invalides ("?", null, vide) → NULL
+        $toInsert = array_map(function (array $r): array {
+            $d = $r['birth_date'] ?? null;
+            if ($d && preg_match('/^\d{4}-\d{2}$/', $d)) {
+                $r['birth_date'] = $d . '-01';
+            } elseif (! $d || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
+                $r['birth_date'] = null;
+            }
+            return $r;
+        }, $toInsert);
+
         if (! empty($toInsert)) {
             DB::table('company_officers')->insert(array_values($toInsert));
         }
