@@ -105,6 +105,8 @@ interface FinancialRow {
     fiscal_year: number;
     revenue: number | null;
     profit: number | null;
+    total_assets: number | null;
+    equity: number | null;
     employees: number | null;
     source: string;
 }
@@ -620,6 +622,8 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux,
                                                 <th className="text-left pb-2 font-medium">Année</th>
                                                 <th className="text-right pb-2 font-medium">Chiffre d'affaires</th>
                                                 <th className="text-right pb-2 font-medium">Résultat</th>
+                                                <th className="text-right pb-2 font-medium">Total bilan</th>
+                                                <th className="text-right pb-2 font-medium">Capitaux propres</th>
                                                 <th className="text-right pb-2 font-medium">Effectif</th>
                                             </tr>
                                         </thead>
@@ -630,6 +634,10 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux,
                                                     <td className="py-2 text-right">{formatMontant(row.revenue)}</td>
                                                     <td className={`py-2 text-right font-medium ${row.profit != null && row.profit < 0 ? 'text-red-600' : row.profit != null ? 'text-green-700' : ''}`}>
                                                         {formatMontant(row.profit)}
+                                                    </td>
+                                                    <td className="py-2 text-right text-muted-foreground">{formatMontant(row.total_assets)}</td>
+                                                    <td className={`py-2 text-right text-muted-foreground ${row.equity != null && row.equity < 0 ? 'text-red-500' : ''}`}>
+                                                        {formatMontant(row.equity)}
                                                     </td>
                                                     <td className="py-2 text-right text-muted-foreground">
                                                         {row.employees != null ? row.employees.toLocaleString('fr-FR') : '—'}

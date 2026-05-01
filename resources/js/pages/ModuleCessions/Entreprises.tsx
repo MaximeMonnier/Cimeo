@@ -77,6 +77,10 @@ interface EntrepriseRow {
     siren_acheteur: string | null;
     nom_acheteur: string | null;
     date_creation_entreprise: string | null;
+    // Données financières
+    latest_revenue: number | null;
+    latest_profit: number | null;
+    latest_fiscal_year: number | null;
 }
 
 
@@ -837,6 +841,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     </button>
                                 </TableHead>
                                 <TableHead>Prix</TableHead>
+                                <TableHead>CA</TableHead>
                                 <TableHead>Dirigeant</TableHead>
                                 <TableHead>Enrichissement</TableHead>
                                 <TableHead>Opportunité M&A</TableHead>
@@ -847,7 +852,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                         <TableBody>
                             {isLoading ? (
                                 <TableRow>
-                                    <TableCell colSpan={14} className="h-48 text-center">
+                                    <TableCell colSpan={15} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-6 w-6 animate-spin" />
                                             <span className="text-sm">Chargement...</span>
@@ -856,7 +861,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                 </TableRow>
                             ) : entreprises.data.length === 0 ? (
                                 <TableRow>
-                                    <TableCell colSpan={14} className="h-48 text-center">
+                                    <TableCell colSpan={15} className="h-48 text-center">
                                         <div className="flex flex-col items-center gap-2 text-muted-foreground">
                                             <Building2 className="h-8 w-8 opacity-30" />
                                             <p className="text-sm font-medium">Aucune entreprise trouvée</p>
@@ -961,6 +966,20 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                                 <span className="font-medium text-green-700 dark:text-green-400">
                                                     {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(row.prix_cession)}
                                                 </span>
+                                            ) : (
+                                                <span className="text-muted-foreground/40">—</span>
+                                            )}
+                                        </TableCell>
+
+                                        {/* CA dernier exercice */}
+                                        <TableCell className="text-xs tabular-nums whitespace-nowrap">
+                                            {row.latest_revenue != null ? (
+                                                <div className="flex flex-col gap-0">
+                                                    <span className="font-medium">{formatCapital(row.latest_revenue)}</span>
+                                                    {row.latest_fiscal_year && (
+                                                        <span className="text-[10px] text-muted-foreground">{row.latest_fiscal_year}</span>
+                                                    )}
+                                                </div>
                                             ) : (
                                                 <span className="text-muted-foreground/40">—</span>
                                             )}

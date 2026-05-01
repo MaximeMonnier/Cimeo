@@ -117,6 +117,7 @@ class EntreprisesController extends Controller
 
         // Enrichissement M&A : une seule requête pour tous les SIRENs de la page
         $rows = $this->repository->attachOpportunityData($rows);
+        $rows = $this->repository->attachFinancialData($rows);
 
         return [
             'data'         => $rows,
@@ -159,6 +160,7 @@ class EntreprisesController extends Controller
 
         $rows = $wrapper->orderBy('date_signal', 'desc')->get();
         $rows = $this->repository->attachOpportunityData($rows);
+        $rows = $this->repository->attachFinancialData($rows);
 
         $filename = 'entreprises_cessions_' . date('Y-m-d_His') . '.csv';
         $headers  = [
@@ -177,6 +179,7 @@ class EntreprisesController extends Controller
                 'Capital social (€)', 'Dirigeant', 'Fonction dirigeant',
                 'Nb établissements', 'Bilans PDF INPI', 'INPI enrichi',
                 'Score M&A', 'Niveau M&A',
+                'CA dernier exercice (€)', 'Résultat dernier exercice (€)', 'Année exercice',
             ], ';');
             foreach ($rows as $row) {
                 fputcsv($file, [
@@ -200,6 +203,9 @@ class EntreprisesController extends Controller
                     ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
                     $row->opportunity_score ?? '',
                     $this->sanitizeCsvField((string) ($row->opportunity_level ?? '')),
+                    $row->latest_revenue ?? '',
+                    $row->latest_profit ?? '',
+                    $row->latest_fiscal_year ?? '',
                 ], ';');
             }
             fclose($file);

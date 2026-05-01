@@ -917,6 +917,48 @@ class CessionsRepository
         });
     }
 
+    /**
+     * Enrichit une collection de rows avec les dernières données financières
+     * disponibles par company_id (CA, résultat, total bilan, capitaux propres).
+     * Requiert que attachOpportunityData() ait été appelé avant (pour company_id).
+     */
+    public function attachFinancialData(Collection $rows): Collection
+    {
+        $companyIds = $rows->pluck('company_id')->filter()->unique()->values()->toArray();
+
+        if (empty($companyIds)) {
+            return $rows->map(function ($row) {
+                $row->latest_revenue     = null;
+                $row->latest_profit      = null;
+                $row->latest_fiscal_year = null;
+                return $row;
+            });
+        }
+
+        $financialMap = DB::table('financial_data as fd')
+            ->joinSub(
+                DB::table('financial_data')
+                    ->selectRaw('company_id, MAX(fiscal_year) as max_year')
+                    ->whereIn('company_id', $companyIds)
+                    ->groupBy('company_id'),
+                'latest',
+                fn ($join) => $join->on('fd.company_id', '=', 'latest.company_id')
+                                   ->on('fd.fiscal_year', '=', 'latest.max_year')
+            )
+            ->whereIn('fd.company_id', $companyIds)
+            ->select(['fd.company_id', 'fd.revenue', 'fd.profit', 'fd.fiscal_year'])
+            ->get()
+            ->keyBy('company_id');
+
+        return $rows->map(function ($row) use ($financialMap) {
+            $fd = $row->company_id ? ($financialMap[$row->company_id] ?? null) : null;
+            $row->latest_revenue     = $fd?->revenue;
+            $row->latest_profit      = $fd?->profit;
+            $row->latest_fiscal_year = $fd?->fiscal_year;
+            return $row;
+        });
+    }
+
     // =========================================================================
     // Signaux pré-cession par SIREN (fiche détail)
     // =========================================================================

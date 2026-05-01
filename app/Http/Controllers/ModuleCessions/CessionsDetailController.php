@@ -71,13 +71,15 @@ class CessionsDetailController extends Controller
                 ->where('company_id', $primary->company_id)
                 ->orderByDesc('fiscal_year')
                 ->limit(3)
-                ->get(['fiscal_year', 'revenue', 'profit', 'employees', 'source'])
+                ->get(['fiscal_year', 'revenue', 'profit', 'total_assets', 'equity', 'employees', 'source'])
                 ->map(fn ($r) => [
-                    'fiscal_year' => $r->fiscal_year,
-                    'revenue'     => $r->revenue,
-                    'profit'      => $r->profit,
-                    'employees'   => $r->employees,
-                    'source'      => $r->source,
+                    'fiscal_year'  => $r->fiscal_year,
+                    'revenue'      => $r->revenue,
+                    'profit'       => $r->profit,
+                    'total_assets' => $r->total_assets,
+                    'equity'       => $r->equity,
+                    'employees'    => $r->employees,
+                    'source'       => $r->source,
                 ])
                 ->values()
                 ->toArray();
