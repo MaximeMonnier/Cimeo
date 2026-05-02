@@ -289,10 +289,20 @@ docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
 docker-compose exec app php artisan bodacc:backfill-fields   # Extrait prix_cession, siren_acheteur, etc. depuis JSON
 
-# INPI Open Data (source locale, aucun quota API)
+# INPI Open Data — Comptes annuels (source locale, aucun quota API)
 docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
 docker-compose exec app php artisan inpi:import-comptes --resume   # Reprendre si interrompu
 # Fichiers JSON à placer dans storage/app/inpi_comptes/stock_*.json
+
+# INPI Open Data — Formalités RNE (dirigeants/capital, source locale, aucun quota API)
+docker-compose exec app php artisan inpi:import-formalites --dry-run           # Vérifier avant import
+docker-compose exec app php artisan inpi:import-formalites --limit=500 --dry-run  # Test sur 500 entrées
+docker-compose exec app php artisan inpi:import-formalites                     # Import complet (auto-resume)
+docker-compose exec app php artisan inpi:import-formalites --sample=2          # Inspecter la structure JSON
+# ZIP (~15 Go) à placer dans storage/app/inpi_formalites/stock_RNE_formalites_*.zip
+# ⚠️ Ne JAMAIS extraire le ZIP entier (117 Go décompressé) — la commande gère l'extraction à la volée
+# Auto-resume : supprimez storage/app/inpi_formalites_progress.txt pour repartir de zéro
+# Après import : relancer bodacc:enrich-sirene --year=XXXX pour couvrir les nouveaux SIRENs
 
 # DataInfogreffe — Chiffres Clés (source locale, gratuit après inscription opendata.datainfogreffe.fr)
 docker-compose exec app php artisan datainfogreffe:import-chiffres-cles --dry-run           # Vérifier avant import
@@ -324,6 +334,8 @@ docker-compose logs -f                                   # Logs Docker
 - **Valorisation** (`valuation:calculate --only-targets --no-interaction`) : quotidien à 01h
 - **Enrichissement SIRENE BODACC 2025** (`bodacc:enrich-sirene --year=2025`) : quotidien à 02h
 - **Enrichissement SIRENE BODACC 2024** (`bodacc:enrich-sirene --year=2024`) : quotidien à 03h
+- **Enrichissement SIRENE BODACC 2023** (`bodacc:enrich-sirene --year=2023`) : à lancer manuellement après backfill historique 2023 (avr 2026) — à ajouter en cron si besoin
+- **Enrichissement SIRENE BODACC 2022** (`bodacc:enrich-sirene --year=2022`) : à lancer manuellement après backfill historique 2022 (avr 2026) — à ajouter en cron si besoin
 - **Géocodage adresses** (`enrich:geocode --limit=500`) : quotidien à 04h
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
@@ -336,7 +348,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 8. État Actuel (1 avr 2026 — v1.6.0)
+## 8. État Actuel (28 avr 2026 — v1.7.0)
 
 | Métrique | Valeur |
 |----------|--------|
@@ -348,6 +360,8 @@ docker-compose logs -f                                   # Logs Docker
 | Liquidations | 3 862 |
 | Score moyen | 60.4/100 |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
+| BODACC historique | Backfill 2022-2023 effectué (avr 2026) : +5 887 nouvelles annonces, +569k màj — enrichissement SIRENE 2022/2023 en cours |
+| Formalités INPI | Import stock RNE formalités en cours (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan (979k SIRENs) + companies (46k) + company_officers |
 **Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).
 
 ---
@@ -404,7 +418,8 @@ docker-compose logs -f                                   # Logs Docker
 | API DILA/PISTE (DilaConnector) | getArticle, searchCode, searchJurisprudence… — OAuth2 PISTE | Gratuit | ✅ Disponible (non utilisé en enrichissement) |
 | ~~BOAMP~~ | ~~Timeline événements procédure~~ | — | ❌ Non intégré — `ProcedureTimelineService` utilise les annonces BODACC locales (pas l'API BOAMP) |
 | INPI (API) | Capital social, dirigeant, forme juridique, bilans PDF — `companies:enrich-inpi` (table companies) + `bodacc:enrich-inpi` (table bodacc_scan) | Gratuit | ✅ Production |
-| INPI Open Data (stock RNE) | Données comptables en masse — fichiers JSON locaux `stock_*.json` importés via `inpi:import-comptes` → `financial_data`. Codes liasse fiscale : CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI | Gratuit | ✅ Disponible |
+| INPI Open Data — Comptes annuels (stock RNE) | Données comptables en masse — fichiers JSON locaux `stock_*.json` importés via `inpi:import-comptes` → `financial_data`. Codes liasse fiscale : CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI | Gratuit | ✅ Disponible |
+| INPI Open Data — Formalités RNE | Dirigeants + capital en masse — ZIP `stock_RNE_formalites_*.zip` (~15 Go) importé via `inpi:import-formalites` → `bodacc_scan` (nom_dirigeant, date_naissance_dirigeant, capital_social…) + `companies` + `company_officers`. Technique : `proc_open` + `timeout unzip -p` avec stdin `/dev/null` (`ZipArchive::getFromIndex()` bloque sur certaines entrées). Auto-resume via progress file. | Gratuit | ✅ Importé (avr 2026) |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
 
 **Rate limits à respecter :**

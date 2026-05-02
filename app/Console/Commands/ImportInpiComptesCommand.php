@@ -167,8 +167,14 @@ class ImportInpiComptesCommand extends Command
         $stats = ['entries' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
 
         $json = file_get_contents($filePath);
+        // Certains fichiers INPI sont tronqués (téléchargement partiel) et se terminent
+        // par une virgule orpheline sans fermeture du tableau — on répare avant de décoder.
+        $trimmed = rtrim($json);
+        if (str_ends_with($trimmed, ',')) {
+            $json = substr($trimmed, 0, -1) . ']';
+        }
         $entries = json_decode($json, true);
-        unset($json); // Libère la mémoire immédiatement
+        unset($json, $trimmed);
 
         if (! is_array($entries)) {
             throw new \RuntimeException("JSON invalide dans " . basename($filePath));
