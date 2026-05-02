@@ -32,6 +32,9 @@ class EnrichBodaccSireneCommand extends Command
 
     public function handle(BodaccScanService $service): int
     {
+        set_time_limit(0);
+        ini_set('memory_limit', '512M');
+
         $allYears = (bool) $this->option('all-years');
         $year     = $allYears ? null : (int) $this->option('year');
         $delay    = max(100, (int) $this->option('delay'));
@@ -80,9 +83,8 @@ class EnrichBodaccSireneCommand extends Command
         $success = 0;
         $failed  = 0;
 
-        $sirens = $query->pluck('siren');
-
-        foreach ($sirens as $siren) {
+        foreach ($query->cursor() as $row) {
+            $siren = $row->siren;
             $bar->setMessage("SIREN {$siren}");
 
             $beforeQuery = BodaccScan::where('siren', $siren)->whereNotNull('enriched_at');
@@ -110,6 +112,7 @@ class EnrichBodaccSireneCommand extends Command
         }
 
         $bar->setMessage('Terminé');
+
         $bar->finish();
         $this->newLine(2);
 

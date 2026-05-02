@@ -1,5 +1,5 @@
 # Multi-stage build pour optimiser la taille de l'image
-FROM node:20 AS node-builder
+FROM node:20-alpine AS node-builder
 
 WORKDIR /app
 
