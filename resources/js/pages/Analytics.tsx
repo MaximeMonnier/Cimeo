@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     TrendingUp,
@@ -44,6 +45,7 @@ interface AnalyticsProps {
     topRegions: Record<string, { count: number; avg_score: number; department: string }>;
     geographicData: GeographicDataPoint[];
     timelineData: TimelineDataPoint[];
+    timeline_months: number;
 }
 
 // Mapping complet des 96 départements métropolitains + Corse + DOM-TOM
@@ -156,6 +158,7 @@ function Analytics({
     topRegions,
     geographicData,
     timelineData,
+    timeline_months,
 }: AnalyticsProps) {
     const [favorites, setFavorites] = useState<Record<number, boolean>>(
         () => Object.fromEntries(topOpportunities.map(c => [c.id, c.is_favorite]))
@@ -165,6 +168,15 @@ function Analytics({
     const csrfToken = useCsrfToken();
     const geoMapRef   = useRef<GeographicMapHandle>(null);
     const mapSectionRef = useRef<HTMLDivElement>(null);
+
+    const handleMonthsChange = (months: number) => {
+        router.visit(route('analytics'), {
+            data: { timeline_months: months },
+            only: ['timelineData', 'timeline_months'],
+            preserveState: true,
+            preserveScroll: true,
+        });
+    };
 
     const flyToDept = (dept: string) => {
         mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -322,7 +334,11 @@ function Analytics({
                 </div>
 
                 {/* Graphique d'évolution temporelle */}
-                <TimelineChart data={timelineData} />
+                <TimelineChart
+                    data={timelineData}
+                    months={timeline_months}
+                    onMonthsChange={handleMonthsChange}
+                />
 
                 {/* Carte géographique */}
                 <div ref={mapSectionRef}>

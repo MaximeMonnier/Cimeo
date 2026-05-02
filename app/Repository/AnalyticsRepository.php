@@ -117,10 +117,10 @@ class AnalyticsRepository
             ->values();
     }
 
-    public function getTimelineData(): Collection
+    public function getTimelineData(int $months = 6): Collection
     {
         return BodaccAnnouncement::query()
-            ->where('date', '>=', Carbon::now()->subMonths(6))
+            ->where('date', '>=', Carbon::now()->subMonths($months))
             ->whereNotNull('date')
             ->select(
                 DB::raw('DATE_FORMAT(date, "%Y-%m") as month'),

@@ -67,13 +67,19 @@ interface EntreprisesPageProps {
 ### `Comparaison.tsx`
 ```typescript
 interface ComparaisonPageProps {
-    kpis:             KpisData | null;        // { years: Record<number, YearKpi>; evolution: number|null; note_partiel: string|null }
-    mensuel_compare:  MensuelRow[] | null;    // Évolution mensuelle comparée 2024 vs 2025
-    secteurs_compare: SecteurRow[] | null;    // Volumes par secteur NAF 2024 vs 2025 + variation
+    kpis:             KpisData | null;        // { years: Record<number, YearKpi>; evolution: number|null; year_a: number; year_b: number; note_partiel: string|null }
+    mensuel_compare:  MensuelRow[] | null;    // Évolution mensuelle — clés numériques dynamiques [year_a] et [year_b]
+    secteurs_compare: SecteurRow[] | null;    // Volumes par secteur NAF + variation
+    year_a:           number;                 // Année de référence (la plus ancienne)
+    year_b:           number;                 // Année courante (la plus récente)
+    available_years:  number[];               // Années disponibles dans bodacc_scan pour les cessions
 }
 ```
-- Props **synchrones** et **toutes nullables** — `Inertia::lazy()` supprimé, `sous_types`/`stats`/`year` retirés
-- Aucun `router.visit()` — page statique, aucun filtre
+- Sélecteur d'années **dynamique** — deux `<YearSelect>` en header, chaque dropdown exclut l'année de l'autre
+- Navigation : `router.visit(route('module-cessions.comparaison'), { data: { year_a, year_b }, only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b'], preserveState: true, preserveScroll: true })`
+- Recharts : `dataKey={year_a}` et `dataKey={year_b}` — clés numériques dynamiques, pas de hardcoding `2024`/`2025`
+- `MensuelRow` et `SecteurRow` utilisent un index signature `[year: number]: number` pour accepter n'importe quelle année
+- Backend : `ComparaisonController::getAvailableYears()` + `resolveYearPair()` — défaut = les deux années les plus récentes
 - Supprimés : `SousTypeItem`, `StatsData`, `ViewMode`, `ALTARES_REF`, `EcartAltaresBadge`, `ReferencesMarche`, `SourcesMethodologie`, sélecteur de mode (réconciliation/année/compare), panel de filtres, debounce timer, `CATEGORIES`/`FORMES_OPTIONS`/`TRANCHES_OPTIONS`
 
 ### `Synthese.tsx`
@@ -202,7 +208,9 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-27 — `CessionDetail.tsx` : prop `financial_data: FinancialRow[]` ajoutée (3 derniers exercices CA/résultat/effectifs depuis `financial_data` — sources datainfogreffe/pappers/inpi). Card "Données financières" masquée si vide. `formatMontant()` helper local (M€/k€).
+> Dernière mise à jour : 2026-05-02 — `Comparaison.tsx` : sélecteur d'années dynamique — props `year_a`, `year_b`, `available_years` ajoutées ; `YearSelect` composant inline ; `router.visit()` avec `only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b']` ; Recharts `dataKey={year_a}` / `dataKey={year_b}` (clés numériques dynamiques). Backend : `ComparaisonController::getAvailableYears()` + `resolveYearPair()`.
+
+> 2026-04-27 — `CessionDetail.tsx` : prop `financial_data: FinancialRow[]` ajoutée (3 derniers exercices CA/résultat/effectifs depuis `financial_data` — sources datainfogreffe/pappers/inpi). Card "Données financières" masquée si vide. `formatMontant()` helper local (M€/k€).
 
 > 2026-04-24 — `Synthese.tsx` : prop `acquereurs: AcquereurVolume[]` ajoutée (top 10 acquéreurs par volume déclaré BODACC via `CessionsRepository::getTopAcquereursByVolume`) + `SyntheseStats.volume_reel/tranches_prix` (SUM prix_cession). `Entreprises.tsx` : filtres `prix_min`/`prix_max` ajoutés (inputs numériques). Partial reload Synthese mis à jour : `only: ['stats', 'carte', 'acquereurs', 'year']`. Nouvelle commande `bodacc:backfill-fields` (extraits prix/acheteur/catégorie depuis JSON existant). Migration `categorie_vente` + colonnes `prix_cession`/`siren_acheteur`/`nom_acheteur` sur `bodacc_scan`.
 

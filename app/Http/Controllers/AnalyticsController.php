@@ -25,12 +25,16 @@ class AnalyticsController extends Controller
     /**
      * Affiche le dashboard analytics avec les statistiques de scoring
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $timelineMonths = (int) $request->input('timeline_months', 6);
+        $timelineMonths = in_array($timelineMonths, [6, 12, 24], true) ? $timelineMonths : 6;
+
         $data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, function () {
             // ──────────────────────────────────────────────────────────────
             // NOTE : topOpportunities est mis en cache séparément et enrichi
             // avec is_favorite HORS du cache (donnée per-user).
+            // timelineData est calculé hors cache (dépend de timeline_months).
             // ──────────────────────────────────────────────────────────────
             $scoreDistribution      = $this->analyticsRepository->getScoreDistribution();
             $scoreRanges            = $this->analyticsRepository->getScoreRanges();
@@ -38,7 +42,6 @@ class AnalyticsController extends Controller
             $topSectors             = $this->analyticsRepository->getTopSectors();
             $topRegions             = $this->analyticsRepository->getTopRegions();
             $geographicData         = $this->analyticsRepository->getGeographicData();
-            $timelineData           = $this->analyticsRepository->getTimelineData();
 
             $stats = [
                 'total_companies'       => Company::where('is_target', true)->count(),
@@ -60,9 +63,12 @@ class AnalyticsController extends Controller
                 'topSectors'             => $topSectors,
                 'topRegions'             => $topRegions,
                 'geographicData'         => $geographicData,
-                'timelineData'           => $timelineData,
             ];
         });
+
+        // timelineData hors cache — dépend de timeline_months (paramètre dynamique)
+        $data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths);
+        $data['timeline_months'] = $timelineMonths;
 
         // Top 10 mis en cache séparément (sans is_favorite, donnée globale) — v2: plain array
         $topOpportunities = Cache::remember(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES, CacheKeys::TTL_MEDIUM, function () {

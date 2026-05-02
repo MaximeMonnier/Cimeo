@@ -93,7 +93,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 |
 | Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Toutes les entreprises — liste filtrée + pagination. Uniquement le mode `viewMode="all"` (`/api/companies`). Le toggle "Opportunités M&A" a été supprimé — utiliser la page `Opportunites.tsx` dédiée. |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
-| Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
+| Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData`, `timeline_months` | Carte + charts. `timeline_months` (6/12/24) envoyé via `router.visit()` → `only: ['timelineData', 'timeline_months']` |
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
 | Opportunités | `Opportunites.tsx` | _(fetch client-side `/api/opportunites`)_ | Liste opportunités M&A, favoris, export CSV |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
@@ -224,7 +224,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 |-----------|------------------|
 | `HealthStatusCard` | Statut procédure + date + badge "Cible identifiée" |
 | `CompanyInfoCard` | SIREN, activité, effectifs, adresse, date création |
-| `OfficersListCard` | Tableau des dirigeants (Pappers) |
+| `OfficersListCard` | Tableau des dirigeants (Pappers) — affiche l'âge calculé depuis `birth_date` (format `Y-m-d`, cast date Eloquent) via `calcAge()` local ; âge affiché entre 18 et 110 ans uniquement |
 | `FinancialDataCard` | CA, résultat, EBITDA, ratios (Pappers) |
 | `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
 | `ProcedureTimelineCard` | Timeline événements procédure (source: BODACC local via ProcedureTimelineService) |
@@ -250,7 +250,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 
 | Composant | Bibliothèque | Rendu |
 |-----------|-------------|-------|
-| `TimelineChart` | recharts `LineChart` | Évolution 6 derniers mois |
+| `TimelineChart` | recharts `LineChart` | Évolution N derniers mois — props `months` (6/12/24, défaut 6) et `onMonthsChange` (callback → `router.visit()` dans Analytics.tsx). Dropdown `<select>` affiché si `onMonthsChange` fourni |
 | `SectorChart` | recharts `BarChart` | Opportunités par code NAF |
 | `GeographicMap` | react-leaflet | Carte France avec CircleMarkers par département + markers individuels géolocalisés au zoom ≥ 8 |
 
@@ -537,6 +537,8 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
+> Dernière mise à jour : 2026-05-02 — `TimelineChart` : props `months` et `onMonthsChange` ajoutées (sélecteur 6/12/24 mois). `Analytics.tsx` : prop `timeline_months` + `handleMonthsChange` via `router.visit()` + `only: ['timelineData', 'timeline_months']`. `OfficersListCard` : `birth_date?` dans l'interface `Officer`, `calcAge()` local, affichage de l'âge.
+
+> 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
 
 > 2026-04-19 — `ModuleVendeur/` ajouté dans l'arborescence (4 pages). Description `AnalyseSectorielle.tsx` corrigée : "7 panels" + âge dirigeants (suppression "acheteurs actifs" et "signaux pré-cession" migrés vers Module Vendeur).

@@ -322,7 +322,7 @@ getConfidenceDistribution(): Collection
 getTopSectors(): Collection             // Top 10 secteurs (score ≥ 60)
 getTopRegions(): Collection             // Top 10 départements (score ≥ 60)
 getGeographicData(): Collection         // Données carte par département
-getTimelineData(): Collection           // Évolution 6 derniers mois (annonces BODACC)
+getTimelineData(int $months = 6): Collection  // Évolution N derniers mois (6/12/24 — paramètre dynamique, hors cache)
 getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
 ```
 
@@ -497,7 +497,9 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-04-20 (v2) — `VendeurRepository` : +`getVendeurDetail()` + `getAcquereurDetail()`. ⚠️ `listepersonnes` dans `bodacc_raw` est un JSON-string double-encodé — JSON_EXTRACT MySQL ne traverse pas ce boundary ; utiliser LIKE pré-filtre + vérification PHP. `VendeurEnrichmentController` : 4 endpoints ajoutés (Annuaire+INPI pour vendeurs et acquereurs) — auto-create company via `CompanySynchronizer::sync()` avant l'enrichissement Annuaire.
+> Dernière mise à jour : 2026-05-02 — `AnalyticsRepository::getTimelineData()` : signature `(int $months = 6)` — paramètre dynamique, exécuté hors cache dans `AnalyticsController`.
+
+> 2026-04-20 (v2) — `VendeurRepository` : +`getVendeurDetail()` + `getAcquereurDetail()`. ⚠️ `listepersonnes` dans `bodacc_raw` est un JSON-string double-encodé — JSON_EXTRACT MySQL ne traverse pas ce boundary ; utiliser LIKE pré-filtre + vérification PHP. `VendeurEnrichmentController` : 4 endpoints ajoutés (Annuaire+INPI pour vendeurs et acquereurs) — auto-create company via `CompanySynchronizer::sync()` avant l'enrichissement Annuaire.
 >
 > 2026-04-19 — `VendeurRepository` ajouté (4ème repository — Module Vendeur). `ModuleVendeur/VendeurController` ajouté dans la structure `app/Http/Controllers/`. Classifieurs `CessionsRepository::classifierModifBodacc` / `classifierChangementRcs` passés `public static`.
 
