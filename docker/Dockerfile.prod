@@ -51,10 +51,13 @@ WORKDIR /var/www
 
 # Copier uniquement composer.json/lock en premier — layer caché tant que les dépendances ne changent pas
 COPY composer.json composer.lock ./
-RUN composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist
+# --no-scripts : artisan n'est pas encore copié, on ne peut pas exécuter package:discover ici
+RUN composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist --no-scripts
 
 # Copier le reste de l'application (invalide le cache si n'importe quel fichier change)
 COPY . /var/www
+# Exécuter les post-install scripts maintenant qu'artisan est disponible
+RUN composer dump-autoload --optimize && php artisan package:discover --ansi
 
 # Copy built assets from node-builder
 COPY --from=node-builder /app/public/build /var/www/public/build
