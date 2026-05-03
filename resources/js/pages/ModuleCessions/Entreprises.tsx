@@ -173,7 +173,7 @@ function parseInitialFilters(): Filters {
     const year = parseInt(params.get('scan_year') ?? '2025', 10);
     const ct = params.get('cession_type') ?? '';
     return {
-        scan_year:        [2024, 2025].includes(year) ? year : 2025,
+        scan_year:        [0, 2022, 2023, 2024, 2025].includes(year) ? year : 2025,
         search:           params.get('search') ?? '',
         type_annonce:     params.getAll('type_annonce[]'),
         sous_type:        params.getAll('sous_type[]'),
@@ -398,7 +398,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
     };
 
     const hasActiveFilters: boolean = !!(
-        filters.scan_year !== 2025 ||
+        filters.scan_year !== 0 ||
         filters.search ||
         filters.type_annonce.length > 0 ||
         filters.sous_type.length > 0 ||
@@ -474,7 +474,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                         </p>
                         <h1 className="text-2xl font-bold flex items-center gap-2">
                             <Building2 className="h-6 w-6 text-primary" />
-                            Entreprises détectées — {filters.scan_year}
+                            Entreprises détectées{filters.scan_year === 0 ? ' — Toutes années' : ` — ${filters.scan_year}`}
                         </h1>
                         <p className="text-sm text-muted-foreground mt-1">
                             {entreprises.total.toLocaleString('fr-FR')} entreprise{entreprises.total > 1 ? 's' : ''} trouvée{entreprises.total > 1 ? 's' : ''}
@@ -513,18 +513,18 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
                                         Année de scan
                                     </label>
-                                    <div className="flex items-center gap-1 rounded-lg border bg-muted p-1">
-                                        {[2025, 2024].map(y => (
+                                    <div className="flex items-center gap-1 rounded-lg border bg-muted p-1 flex-wrap">
+                                        {[0, 2025, 2024, 2023, 2022].map(y => (
                                             <button
                                                 key={y}
                                                 onClick={() => setFilter('scan_year', y)}
-                                                className={`flex-1 rounded-md px-3 py-1 text-sm font-medium transition-colors ${
+                                                className={`rounded-md px-3 py-1 text-sm font-medium transition-colors ${
                                                     filters.scan_year === y
                                                         ? 'bg-background text-foreground shadow-sm'
                                                         : 'text-muted-foreground hover:text-foreground'
                                                 }`}
                                             >
-                                                {y}
+                                                {y === 0 ? 'Toutes' : y}
                                             </button>
                                         ))}
                                     </div>
@@ -562,7 +562,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     </label>
                                     <div className="flex flex-wrap gap-1.5">
                                         {TYPE_OPTIONS
-                                            .filter(opt => opt.value !== 'rcs' || filters.scan_year === 2025)
+                                            .filter(opt => opt.value !== 'rcs' || filters.scan_year === 0 || filters.scan_year === 2025)
                                             .map(opt => (
                                                 <button
                                                     key={opt.value}

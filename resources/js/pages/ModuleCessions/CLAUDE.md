@@ -67,19 +67,29 @@ interface EntreprisesPageProps {
 ### `Comparaison.tsx`
 ```typescript
 interface ComparaisonPageProps {
-    kpis:             KpisData | null;        // { years: Record<number, YearKpi>; evolution: number|null; year_a: number; year_b: number; note_partiel: string|null }
-    mensuel_compare:  MensuelRow[] | null;    // Évolution mensuelle — clés numériques dynamiques [year_a] et [year_b]
-    secteurs_compare: SecteurRow[] | null;    // Volumes par secteur NAF + variation
-    year_a:           number;                 // Année de référence (la plus ancienne)
-    year_b:           number;                 // Année courante (la plus récente)
-    available_years:  number[];               // Années disponibles dans bodacc_scan pour les cessions
+    // Vue comparaison (paire d'années)
+    kpis:              KpisData | null;          // { years: Record<number, YearKpi>; evolution: number|null; year_a; year_b; note_partiel }
+    mensuel_compare:   MensuelRow[] | null;      // Évolution mensuelle — clés numériques dynamiques [year_a] et [year_b]
+    secteurs_compare:  SecteurRow[] | null;      // Volumes par secteur NAF + variation
+    year_a:            number;                   // Année de référence (la plus ancienne)
+    year_b:            number;                   // Année courante (la plus récente)
+    // Vue globale (toutes les années)
+    all_years_kpis:    AllYearsKpiRow[];         // { year, total, ref_altares, ecart_pct, is_partial }[] — ordre chronologique croissant
+    all_years_mensuel: MensuelRow[];             // 12 mois × toutes les années (clés numériques par année)
+    // Commun
+    available_years:   number[];                 // Années disponibles dans bodacc_scan pour les cessions
+    view_mode:         'global' | 'compare';     // Mode actif — 'global' par défaut
 }
 ```
-- Sélecteur d'années **dynamique** — deux `<YearSelect>` en header, chaque dropdown exclut l'année de l'autre
-- Navigation : `router.visit(route('module-cessions.comparaison'), { data: { year_a, year_b }, only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b'], preserveState: true, preserveScroll: true })`
-- Recharts : `dataKey={year_a}` et `dataKey={year_b}` — clés numériques dynamiques, pas de hardcoding `2024`/`2025`
-- `MensuelRow` et `SecteurRow` utilisent un index signature `[year: number]: number` pour accepter n'importe quelle année
-- Backend : `ComparaisonController::getAvailableYears()` + `resolveYearPair()` — défaut = les deux années les plus récentes
+- **Deux modes** via toggle en header : `'global'` (défaut, toutes les années) et `'compare'` (paire year_a/year_b)
+- **Vue globale** : KPI cards par année avec référence Altares + badge écart signé, graphique `<LineChart>` multi-lignes (une `<Line>` par année, couleur par `YEAR_PALETTE`), tableau comparaison Cimeo vs Altares
+- **Vue comparaison** : sélecteur `<YearSelect>` dynamique, graphique 2 lignes, tableau sectoriel — identique à l'ancien comportement
+- Changement de mode : `router.visit('/module-cessions/comparaison', { data: { mode }, only: ['view_mode'], preserveState: true })`
+- Changement de paire : `router.visit('/module-cessions/comparaison', { data: { mode: 'compare', year_a, year_b }, only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b', 'view_mode'], preserveState: true })`
+- Les deux datasets (global + compare) sont **toujours calculés** côté backend — pas de reload lors du toggle de mode
+- Recharts : `dataKey={year_a}` / `dataKey={year_b}` en mode compare ; `dataKey={year}` dynamique en mode global
+- `YEAR_PALETTE` : `['#94a3b8', '#64748b', '#3b82f6', '#10b981', ...]` — index = position dans `available_years` trié croissant
+- ⚠️ Navigation via URL hardcodée `/module-cessions/comparaison` (pas `route()` Ziggy) — cohérent avec les autres pages ModuleCessions
 - Supprimés : `SousTypeItem`, `StatsData`, `ViewMode`, `ALTARES_REF`, `EcartAltaresBadge`, `ReferencesMarche`, `SourcesMethodologie`, sélecteur de mode (réconciliation/année/compare), panel de filtres, debounce timer, `CATEGORIES`/`FORMES_OPTIONS`/`TRANCHES_OPTIONS`
 
 ### `Synthese.tsx`
@@ -182,6 +192,8 @@ Filtres `Vendeurs.tsx` → `router.visit` avec `only: ['vendeurs', 'filters']`. 
 | Entreprises | Tout filtre/pagination | `['entreprises']` |
 | CessionDetail | Après enrichissement SIRENE/INPI | `['cession']` (via `router.reload`) |
 | AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters']` |
+| Comparaison | Toggle mode global/compare | `['view_mode']` — pas de reload données (tout est déjà chargé) |
+| Comparaison | Changement paire year_a/year_b | `['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b', 'view_mode']` |
 | Synthese | Changement d'année | `['stats', 'carte', 'acquereurs', 'year']` |
 
 Toujours passer `preserveState: true` pour ne pas remounter le composant React.
@@ -202,13 +214,13 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 - Exception autorisée : `CessionDetail.tsx` utilise `fetch` pour les POST d'enrichissement (pas de données de page, juste une action)
 - Ajouter des props Inertia à `CsvImport.tsx` (le polling de job garde son `fetch`)
 - Oublier `preserveState: true` sur les `router.visit` — sinon le composant est remounté
-- Oublier le sélecteur d'année `2024 | 2025` — toutes les requêtes doivent l'inclure
+- Oublier le sélecteur d'année — toutes les requêtes doivent l'inclure (désormais `0 | 2022 | 2023 | 2024 | 2025`, défaut `0` = toutes années)
 - Créer une 9ème page sans l'ajouter dans `layouts/app-sidebar-layout.tsx` (menu `analyseItems`)
 - Hardcoder la date de naissance INPI — toujours passer par `calcAge(dateStr)` (format `"YYYY-MM"`, pas `"YYYY-MM-DD"`)
 
 ---
 
-> Dernière mise à jour : 2026-05-02 — `Comparaison.tsx` : sélecteur d'années dynamique — props `year_a`, `year_b`, `available_years` ajoutées ; `YearSelect` composant inline ; `router.visit()` avec `only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b']` ; Recharts `dataKey={year_a}` / `dataKey={year_b}` (clés numériques dynamiques). Backend : `ComparaisonController::getAvailableYears()` + `resolveYearPair()`.
+> Dernière mise à jour : 2026-05-03 — `Comparaison.tsx` : mode toggle "Toutes les années" (global, défaut) / "Comparer 2 années" — props `view_mode`, `all_years_kpis`, `all_years_mensuel` ajoutées ; graphique multi-lignes dynamique (`YEAR_PALETTE`) en mode global ; tableau comparaison Cimeo vs Altares avec écart signé ; `setMode()` via `only: ['view_mode']` (pas de reload données). `Dashboard.tsx` + `Entreprises.tsx` : défaut `year=0` (toutes années), filtre par année 0/2022/2023/2024/2025.
 
 > 2026-04-27 — `CessionDetail.tsx` : prop `financial_data: FinancialRow[]` ajoutée (3 derniers exercices CA/résultat/effectifs depuis `financial_data` — sources datainfogreffe/pappers/inpi). Card "Données financières" masquée si vide. `formatMontant()` helper local (M€/k€).
 

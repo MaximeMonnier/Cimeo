@@ -88,7 +88,7 @@ interface SyntheseData {
 // Constantes & helpers
 // =============================================================================
 
-const AVAILABLE_YEARS = [2025, 2024];
+const AVAILABLE_YEARS = [0, 2025, 2024, 2023, 2022];
 
 const SECTEUR_COLORS = [
     '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
@@ -128,7 +128,7 @@ function YearSelector({ selected, onChange }: { selected: number; onChange: (y: 
                             : 'text-muted-foreground hover:text-foreground'
                     }`}
                 >
-                    {y}
+                    {y === 0 ? 'Toutes' : y}
                 </button>
             ))}
         </div>
@@ -183,7 +183,9 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                     <div>
                         <h1 className="text-3xl font-bold mb-1">Vue d'ensemble</h1>
                         <p className="text-muted-foreground">
-                            Marché des cessions {selectedYear} · Module Reprise M&A
+                            {selectedYear === 0
+                                ? 'Toutes les années · Module Reprise M&A'
+                                : `Marché des cessions ${selectedYear} · Module Reprise M&A`}
                         </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -208,7 +210,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                         <p className="text-3xl font-bold text-blue-600 tabular-nums">
                             {loading ? '…' : fmt(synthese.cessions_total)}
                         </p>
-                        {!loading && synthese.evolution_cessions !== undefined && (
+                        {!loading && synthese.evolution_cessions != null && (
                             <div className="mt-2 flex items-center gap-2">
                                 <EvolutionBadge value={synthese.evolution_cessions} prevYear={selectedYear - 1} />
                                 <span className="text-xs text-muted-foreground">
@@ -228,7 +230,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                         <p className="text-3xl font-bold text-orange-600 tabular-nums">
                             {loading ? '…' : fmt(synthese.procedures_total)}
                         </p>
-                        {!loading && synthese.evolution_procedures !== undefined && (
+                        {!loading && synthese.evolution_procedures != null && (
                             <div className="mt-2 flex items-center gap-2">
                                 <EvolutionBadge value={synthese.evolution_procedures} prevYear={selectedYear - 1} />
                                 <span className="text-xs text-muted-foreground">
@@ -340,7 +342,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                             <div className="flex items-center justify-between mb-4">
                                 <div className="flex items-center gap-2">
                                     <BarChart2 className="h-5 w-5" />
-                                    <h2 className="font-semibold">Top secteurs — {selectedYear}</h2>
+                                    <h2 className="font-semibold">Top secteurs — {selectedYear === 0 ? 'Toutes années' : selectedYear}</h2>
                                 </div>
                                 <a
                                     href="/module-cessions/analyse-sectorielle"
