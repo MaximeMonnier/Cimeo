@@ -108,6 +108,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     const [favLoading, setFavLoading] = useState(false);
     const [enriching, setEnriching] = useState<'annuaire' | 'pappers' | 'inpi' | null>(null);
     const [enrichFeedback, setEnrichFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+    const [enrichedTypes, setEnrichedTypes] = useState<Set<string>>(new Set());
 
     const csrf = useCsrfToken;
 
@@ -139,17 +140,26 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
         try {
             const res = await fetch(`/api/companies/${company.siren}/enrich/${type}`, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrf(), 'Content-Type': 'application/json' },
+                headers: {
+                    'X-CSRF-TOKEN': csrf(),
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
             });
-            const data = await res.json();
+            const text = await res.text();
+            let data: { message?: string; error?: string } = {};
+            try { data = JSON.parse(text); } catch { /* réponse HTML inattendue */ }
             if (res.ok) {
                 setEnrichFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' });
+                setEnrichedTypes(prev => new Set(prev).add(type));
                 loadEnrichment();
+            } else if (res.status === 419) {
+                setEnrichFeedback({ ok: false, msg: 'Session expirée. Rechargez la page.' });
             } else {
-                setEnrichFeedback({ ok: false, msg: data.message ?? data.error ?? 'Erreur lors de l\'enrichissement.' });
+                setEnrichFeedback({ ok: false, msg: data.message ?? data.error ?? `Erreur ${res.status}.` });
             }
         } catch {
-            setEnrichFeedback({ ok: false, msg: 'Erreur réseau.' });
+            setEnrichFeedback({ ok: false, msg: 'Erreur réseau — vérifiez votre connexion.' });
         } finally {
             setEnriching(null);
         }
@@ -172,8 +182,9 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
     };
 
     // Indicateurs "déjà enrichi"
-    const annuaireDone = !!(company.city || (company as any).address || (company as any).postal_code);
-    const pappersDone = !!(enrichmentData?.enrichment_stats.has_financials || enrichmentData?.enrichment_stats.has_officers);
+    const annuaireDone = enrichedTypes.has('annuaire') || !!(company.city || (company as any).address || (company as any).postal_code);
+    const pappersDone  = enrichedTypes.has('pappers')  || !!(enrichmentData?.enrichment_stats.has_financials || enrichmentData?.enrichment_stats.has_officers);
+    const inpiDone     = enrichedTypes.has('inpi')     || !!(company as any).inpi_enriched_at;
 
     return (
         <AppSidebarLayout>
@@ -237,11 +248,13 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                         <button
                             onClick={() => enrich('inpi')}
                             disabled={!!enriching}
-                            title="Brevets et marques (gratuit)"
+                            title="Capital, dirigeant, forme juridique (gratuit)"
                             className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {enriching === 'inpi' ? (
                                 <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : inpiDone ? (
+                                <CheckCircle2 className="h-3 w-3 text-green-500" />
                             ) : (
                                 <BookMarked className="h-3 w-3" />
                             )}

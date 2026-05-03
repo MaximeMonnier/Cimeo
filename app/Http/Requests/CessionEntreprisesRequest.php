@@ -22,7 +22,7 @@ class CessionEntreprisesRequest extends FormRequest
             'per_page'      => ['sometimes', 'integer', 'in:25,50,100'],
             'sort_by'       => ['sometimes', 'nullable', 'string', 'in:date_signal,raison_sociale,type_signal,capital_social'],
             'sort_dir'      => ['sometimes', 'in:asc,desc'],
-            'scan_year'     => ['sometimes', 'integer', 'in:2024,2025'],
+            'scan_year'     => ['sometimes', 'integer', 'in:0,2022,2023,2024,2025'],
             'type_annonce'  => ['sometimes', 'array', 'max:20'],
             'type_annonce.*'=> ['string', 'max:50'],
             'sous_type'     => ['sometimes', 'array', 'max:20'],

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class BodaccScan extends Model
 {
+    use HasFactory;
+
     protected $table = 'bodacc_scan';
 
     protected $fillable = [

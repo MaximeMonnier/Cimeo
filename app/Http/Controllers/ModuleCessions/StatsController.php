@@ -160,8 +160,8 @@ class StatsController extends Controller
      */
     public function page(Request $request): Response
     {
-        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025) : 2025;
+        $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
+            ? (int) $request->get('year', 0) : 0;
 
         return Inertia::render('ModuleCessions/Dashboard', [
             'vue_ensemble' => $this->buildVueEnsembleData($year),
@@ -178,17 +178,18 @@ class StatsController extends Controller
      */
     public function vueEnsemble(Request $request): JsonResponse
     {
-        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025) : 2025;
+        $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
+            ? (int) $request->get('year', 0) : 0;
         return $this->apiSuccess($this->buildVueEnsembleData($year));
     }
 
-    private function buildVueEnsembleData(int $year = 2025): array
+    private function buildVueEnsembleData(int $year = 0): array
     {
         return Cache::remember("module_cessions_vue_ensemble_{$year}", 600, function () use ($year) {
             $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
+            $allYears     = $year === 0;
 
-            // --- 1. Companies : 3 requêtes séparées → 1 agrégation conditionnelle ---
+            // --- 1. Companies : agrégation conditionnelle (inchangée, scope global) ---
             $c = DB::selectOne("
                 SELECT
                     SUM(deleted_at IS NULL)                                              AS total,
@@ -198,7 +199,7 @@ class StatsController extends Controller
                 FROM companies
             ", [$sevenDaysAgo]);
 
-            // --- 2. Opportunity scores : 6 requêtes séparées → 1 agrégation ---
+            // --- 2. Opportunity scores (inchangé, scope global) ---
             $s = DB::selectOne("
                 SELECT
                     COUNT(*)                     AS total,
@@ -212,42 +213,69 @@ class StatsController extends Controller
 
             $valorisees = DB::table('company_valuations')->count();
 
-            // --- 3a. BodaccScan : UNION ALL par (scan_year + type_annonce) — force bodacc_scan_year_type_idx ---
-            // ⚠️ SUM(type_annonce = ...) avec WHERE scan_year = ? → full scan ~280k lignes (~2.3s).
-            //    UNION ALL avec WHERE scan_year = ? AND type_annonce = '...' → index ref (~10ms/type).
-            $bRows = DB::select("
-                SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds'
-                UNION ALL SELECT 'judiciaire',   COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND cession_type = 'judiciaire'
-                UNION ALL SELECT 'amiable',      COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND cession_type = 'amiable'
-                UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'modification'
-                UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'radiation'
-            ", [$year, $year, $year, $year, $year]);
-            $bCounts     = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
-            $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = ?", [$year])->m;
-
-            // --- 3b. Signaux récents — filtre scan_year + created_at ---
-            $bRecent = DB::selectOne("
-                SELECT COUNT(*) AS nouvelles_cessions_7j
-                FROM bodacc_scan
-                WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND created_at >= ?
-            ", [$year, $sevenDaysAgo]);
+            // --- 3a. BodaccScan counts ---
+            if (!$allYears) {
+                // Index-optimisé : WHERE scan_year=? AND type_annonce=? → index ref (~10ms/type)
+                $bRows = DB::select("
+                    SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds'
+                    UNION ALL SELECT 'judiciaire',   COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND cession_type = 'judiciaire'
+                    UNION ALL SELECT 'amiable',      COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND cession_type = 'amiable'
+                    UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'modification'
+                    UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'radiation'
+                ", [$year, $year, $year, $year, $year]);
+                $bCounts     = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
+                $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = ?", [$year])->m;
+                $bRecent     = DB::selectOne("
+                    SELECT COUNT(*) AS nouvelles_cessions_7j FROM bodacc_scan
+                    WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND created_at >= ?
+                ", [$year, $sevenDaysAgo]);
+            } else {
+                // Toutes les années — une seule passe agrégée (full scan, mis en cache)
+                $row = DB::selectOne("
+                    SELECT
+                        SUM(type_annonce = 'cession_fonds')                                  AS cession_fonds,
+                        SUM(type_annonce = 'cession_fonds' AND cession_type = 'judiciaire') AS judiciaire,
+                        SUM(type_annonce = 'cession_fonds' AND cession_type = 'amiable')    AS amiable,
+                        SUM(type_annonce = 'modification')                                   AS modification,
+                        SUM(type_annonce = 'radiation')                                      AS radiation
+                    FROM bodacc_scan
+                ");
+                $bCounts = [
+                    'cession_fonds' => (int) ($row->cession_fonds ?? 0),
+                    'judiciaire'    => (int) ($row->judiciaire    ?? 0),
+                    'amiable'       => (int) ($row->amiable       ?? 0),
+                    'modification'  => (int) ($row->modification  ?? 0),
+                    'radiation'     => (int) ($row->radiation     ?? 0),
+                ];
+                $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan")->m;
+                $bRecent     = DB::selectOne("
+                    SELECT COUNT(*) AS nouvelles_cessions_7j FROM bodacc_scan
+                    WHERE type_annonce = 'cession_fonds' AND created_at >= ?
+                ", [$sevenDaysAgo]);
+            }
 
             $cessionsTotal = $bCounts['cession_fonds'] ?? 0;
 
-            // --- 4. Intersection : INNER JOIN (zéro mémoire PHP) ---
-            $intersectionCount = DB::table('bodacc_scan as bs')
+            // --- 4. Intersection ---
+            $intersectionQuery = DB::table('bodacc_scan as bs')
                 ->join('companies as c', 'c.siren', '=', 'bs.siren')
                 ->where('bs.type_annonce', 'cession_fonds')
-                ->where('bs.scan_year', $year)
                 ->where('c.is_target', true)
-                ->whereNull('c.deleted_at')
-                ->count();
+                ->whereNull('c.deleted_at');
+            if (!$allYears) {
+                $intersectionQuery->where('bs.scan_year', $year);
+            }
+            $intersectionCount = $allYears
+                ? $intersectionQuery->distinct()->count('c.id')
+                : $intersectionQuery->count();
 
             // --- 5. Scan history & status ---
             $lastScanDate = ScanHistory::latest()->value('created_at');
-            $scanStatus   = BodaccScanJob::where('scan_year', $year)
-                ->orderBy('type_annonce')
-                ->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
+            $statusQuery  = BodaccScanJob::orderByDesc('scan_year')->orderBy('type_annonce');
+            if (!$allYears) {
+                $statusQuery->where('scan_year', $year);
+            }
+            $scanStatus = $statusQuery->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
 
             return [
                 'module_reprise' => [

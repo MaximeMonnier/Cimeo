@@ -222,19 +222,25 @@ class CessionsRepository
      */
     public function getNafCodes(array $filters): Collection
     {
-        $year        = $filters['year'] ?? 2025;
+        $year        = (int) ($filters['year'] ?? 0);
         $famille     = $filters['famille'] ?? null;
         $top         = min(100, max(5, (int) ($filters['top'] ?? 30)));
         $cessionType = $filters['cession_type'] ?? null;
+        $yearKey     = in_array($year, self::VALID_YEARS) ? $year : 'all';
 
-        $cacheKey = "naf_codes_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        $cacheKey = "naf_codes_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
-            $query = BodaccScan::where('scan_year', $year)
-                ->where('type_annonce', 'cession_fonds')
+            $query = BodaccScan::where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
                 ->whereNotNull('code_naf')
                 ->where('code_naf', '!=', '');
+
+            if (in_array($year, self::VALID_YEARS)) {
+                $query->where('scan_year', $year);
+            } else {
+                $query->whereIn('scan_year', self::VALID_YEARS);
+            }
 
             if ($famille) {
                 $query->whereRaw($this->familleSql . ' = ?', [$famille]);
@@ -268,19 +274,33 @@ class CessionsRepository
      */
     public function getAgeDistribution(array $filters): Collection
     {
-        $year        = $filters['year'] ?? 2025;
+        $year        = (int) ($filters['year'] ?? 0);
         $famille     = $filters['famille'] ?? '';
         $cessionType = $filters['cession_type'] ?? null;
+        $yearKey     = in_array($year, self::VALID_YEARS) ? $year : 'all';
 
-        $cacheKey = "age_distribution_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : ''));
+        $cacheKey = "age_distribution_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : ''));
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
-            $query = BodaccScan::where('scan_year', $year)
-                ->where('type_annonce', 'cession_fonds')
+            $query = BodaccScan::where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
                 ->whereNotNull('date_publication')
-                ->whereRaw("JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale') IS NOT NULL")
-                ->selectRaw("
+                ->whereRaw("JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale') IS NOT NULL");
+
+            if (in_array($year, self::VALID_YEARS)) {
+                $query->where('scan_year', $year);
+            } else {
+                $query->whereIn('scan_year', self::VALID_YEARS);
+            }
+
+            if ($famille) {
+                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+            }
+            if ($cessionType) {
+                $query->where('cession_type', $cessionType);
+            }
+
+            $query->selectRaw("
                     FLOOR(
                         DATEDIFF(date_publication, STR_TO_DATE(
                             JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale')),
@@ -291,13 +311,6 @@ class CessionsRepository
                 ")
                 ->groupBy('bucket')
                 ->orderBy('bucket');
-
-            if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
-            }
-            if ($cessionType) {
-                $query->where('cession_type', $cessionType);
-            }
 
             return $query->get()
                 ->filter(fn($r) => $r->bucket >= 0 && $r->bucket <= 100)
@@ -318,19 +331,25 @@ class CessionsRepository
      */
     public function getAgeDirigeants(array $filters): array
     {
-        $year        = $filters['year'] ?? 2025;
+        $year        = (int) ($filters['year'] ?? 0);
         $famille     = $filters['famille'] ?? '';
         $cessionType = $filters['cession_type'] ?? null;
+        $yearKey     = in_array($year, self::VALID_YEARS) ? $year : 'all';
 
-        $cacheKey = "age_dirigeants_{$year}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+        $cacheKey = "age_dirigeants_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
             $ageSql = "COALESCE(YEAR(date_publication), scan_year) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
 
             $scopeQuery = DB::table('bodacc_scan')
-                ->where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
+
+            if (in_array($year, self::VALID_YEARS)) {
+                $scopeQuery->where('scan_year', $year);
+            } else {
+                $scopeQuery->whereIn('scan_year', self::VALID_YEARS);
+            }
 
             if ($famille) {
                 $scopeQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
@@ -661,15 +680,21 @@ class CessionsRepository
      * Construit la requête de base pour AnalyseSectorielle
      * (type_annonce = cession_fonds + filtres communs).
      */
+    private const VALID_YEARS = [2022, 2023, 2024, 2025];
+
     private function buildBaseQuery(array $filters, bool $withDept = true)
     {
-        $year = in_array((int) ($filters['year'] ?? 2025), [2024, 2025])
-            ? (int) ($filters['year'] ?? 2025)
-            : 2025;
+        $year = (int) ($filters['year'] ?? 0);
 
-        $query = BodaccScan::where('scan_year', $year)
-            ->where('type_annonce', 'cession_fonds')
+        $query = BodaccScan::where('type_annonce', 'cession_fonds')
             ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
+
+        if (in_array($year, self::VALID_YEARS)) {
+            $query->where('scan_year', $year);
+        } else {
+            // year=0 = toutes années — whereIn pour garder l'index bodacc_scan_year_type_idx
+            $query->whereIn('scan_year', self::VALID_YEARS);
+        }
 
         if ($dateMin = ($filters['date_min'] ?? null)) {
             $query->where('date_publication', '>=', Carbon::createFromFormat('Y-m', $dateMin)->startOfMonth()->toDateString());
@@ -705,7 +730,7 @@ class CessionsRepository
      */
     public function buildFilteredQuery(Request $request): array
     {
-        $year      = in_array((int) $request->get('scan_year', 2025), [2024, 2025])
+        $year      = in_array((int) $request->get('scan_year', 2025), [0, 2022, 2023, 2024, 2025])
             ? (int) $request->get('scan_year', 2025)
             : 2025;
         $types     = (array) $request->input('type_annonce', []);
@@ -733,7 +758,8 @@ class CessionsRepository
         $typesFiltered = !empty($types);
 
         $includeBodacc = !$typesFiltered || $hasBodacTypes;
-        $includeRcs    = $year === 2025 && (!$typesFiltered || $hasRcsType);
+        // RCS disponible uniquement pour 2025 ; inclus aussi sur "toutes années" (year=0)
+        $includeRcs    = ($year === 0 || $year === 2025) && (!$typesFiltered || $hasRcsType);
 
         if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes) || $hasInpi) {
             $includeRcs = false;
@@ -745,7 +771,6 @@ class CessionsRepository
         // ─── BODACC query ──────────────────────────────────────────────────────
         if ($includeBodacc) {
             $bodaccQuery = DB::table('bodacc_scan')
-                ->where('scan_year', $year)
                 ->select([
                     'siren',
                     DB::raw("COALESCE(
@@ -788,6 +813,11 @@ class CessionsRepository
                     'date_creation_entreprise',
                     'categorie_vente',
                 ]);
+
+            // year=0 → toutes les années confondues (full scan, aucun filtre scan_year)
+            if ($year > 0) {
+                $bodaccQuery->where('scan_year', $year);
+            }
 
             if ($hasBodacTypes) {
                 $bodaccQuery->whereIn('type_annonce', array_values(array_diff($types, ['rcs'])));

@@ -82,6 +82,18 @@ Après un `scoring:calculate` ou `valuation:calculate`, invalider manuellement :
 Cache::forget(CacheKeys::DASHBOARD_STATS);
 ```
 
+**⚠️ Données dépendant d'un paramètre dynamique — sortir du cache :**
+`AnalyticsController::index()` lit `?timeline_months=6|12|24` et place `timelineData` **en dehors** du bloc `Cache::remember` — car le contenu change selon le paramètre. Les autres données (scoreDistribution, topSectors…) restent dans le cache.
+```php
+// ✅ Pattern correct — timelineData hors cache, tout le reste en cache
+$data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, fn() => [
+    'stats' => ..., 'scoreDistribution' => ..., // etc.
+]);
+$data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths);
+$data['timeline_months'] = $timelineMonths;
+```
+Appliquer ce pattern à tout controller qui lit un paramètre utilisateur affectant un sous-ensemble des données cachées.
+
 **Invalidation après enrichissement à la demande (`MesDonneesController`) :**
 Après chaque enrichissement réussi (annuaire, Pappers, INPI, Infogreffe), invalider les caches top opportunités via un helper privé :
 ```php
@@ -150,6 +162,25 @@ return Inertia::render('ModuleCessions/Synthese', [
 Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. `NafService` génère `$familleSql` et `$familleSqlJoin` — les constantes hardcodées ont été supprimées (avr 2026).
 
 `ComparaisonController` injecte `NafService` en constructeur et génère `$familleSql = buildFamilleSQL('code_naf', withDot: false)` — utilisé dans `computeSecteurs()`. La constante `FAMILLE_CASE` hardcodée a été supprimée (avr 2026). Le trait `ApiResponds` a également été ajouté — tous les `response()->json()` (`stats()`, `sousTypes()`, `kpis()`, `mensuel()`, `secteurs()`) migrent vers `apiSuccess()` / `apiSuccess(['data' => ...])` selon le shape retourné.
+
+**`ComparaisonController::page()` — mode global/compare (mai 2026) :**
+`page()` accepte désormais `?mode=global|compare` (défaut `global`). Il calcule **toujours les deux datasets** et les passe tous en props :
+- `all_years_kpis` / `all_years_mensuel` — calculés par `computeAllYearsKpis()` + `computeAllYearsMensuel()` (toutes les années disponibles)
+- `kpis` / `mensuel_compare` / `secteurs_compare` — paire year_a/year_b (inchangés)
+- `view_mode` — transmis tel quel depuis le param `?mode`
+
+Méthodes privées ajoutées : `computeAllYearsKpis(array $years)` et `computeAllYearsMensuel(array $years)`.
+`ALTARES_REF` étendu à 2022–2025 (valeurs null pour 2022/2023 — à compléter depuis rapports Altares).
+`resolveYear()` étendu : accepte désormais 2022–2025 (était 2024–2025).
+
+**`StatsController` + `SyntheseController` — year=0 (mai 2026) :**
+Les méthodes `page()`, `vueEnsemble()` (`StatsController`) et `index()`, `stats()` (`SyntheseController`) acceptent désormais `year=0` comme valeur par défaut ("toutes les années confondues"). Validation : `in_array($year, [0, 2022, 2023, 2024, 2025])`.
+- `buildVueEnsembleData(int $year = 0)` : branche `$allYears = $year === 0` — agrégation `SUM(type_annonce = ...)` en une passe pour year=0 (évite le full scan × 5) ; UNION ALL index-optimisé pour year > 0
+- `computeStats(int $year)` : même pattern `$allYears` — requêtes sans `scan_year` pour year=0, `COUNT(DISTINCT c.id)` pour l'intersection (évite le double-comptage multi-années)
+- **Cache keys** : `module_cessions_vue_ensemble_0` et `module_cessions_synthese_0` pour la vue toutes années
+
+**`CessionsRepository::buildFilteredQuery()` — year=0 (mai 2026) :**
+`scan_year` validé contre `[0, 2022, 2023, 2024, 2025]`, défaut `0`. Le filtre `->where('scan_year', $year)` n'est appliqué à la query BODACC que si `$year > 0`. RCS inclus pour `year=0` et `year=2025`.
 
 ---
 
@@ -295,5 +326,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 > 2026-04-19 (antérieur) — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
+
+> Dernière mise à jour : 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
+
+> 2026-05-02 — `AnalyticsController` : paramètre `timeline_months` (6/12/24, défaut 6) — `timelineData` sorti du bloc `Cache::remember` (pattern documenté dans la section Cache). `CompanyEnrichmentController` : `birth_date` ajouté au mapping officers (`$officer->birth_date?->format('Y-m-d')`).
 
 > 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).

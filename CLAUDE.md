@@ -312,6 +312,11 @@ docker-compose exec app php artisan datainfogreffe:import-chiffres-cles --update
 # Procédure annuelle : télécharger "Chiffres Clés N-1" sur opendata.datainfogreffe.fr chaque début d'année
 # Après import : relancer scoring:calculate + valuation:calculate --no-interaction pour recalculer
 
+# Données de développement local (simule les données prod : BODACC 2022-2025, INPI, DataInfogreffe)
+docker-compose exec app php artisan db:seed --class=DevDataSeeder
+# Crée ~1 200 entrées bodacc_scan (2022-2025) + ~250 companies avec relations complètes
+# ⚠️ Guard env intégré — refuse de s'exécuter si APP_ENV n'est pas local ou testing (abort immédiat)
+
 # Scoring & Valorisation
 docker-compose exec app php artisan scoring:calculate
 docker-compose exec app php artisan scoring:calculate --limit=100 --force

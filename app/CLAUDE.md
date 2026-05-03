@@ -298,6 +298,10 @@ getDistinctDepartments(bool $onlyScoredCompanies): Collection
 getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
 // ⚠️ Tri : les noms non-diffusables ([ND], [NON-DIFFUSIBLE], tout [xxx], vide/null) sont toujours
 //          poussés en fin de liste via orderByRaw CASE WHEN, quel que soit le sort_by demandé.
+// ⚠️ sort_buffer_size : le CASE WHEN empêche MySQL d'utiliser l'index `name`, forçant un filesort.
+//    Sur 33k+ lignes avec sort_buffer_size=256KB (défaut MySQL 5.7), cela provoque HY001 (Out of sort memory).
+//    Solution : if (DB::getDriverName() === 'mysql') { DB::statement('SET SESSION sort_buffer_size = 33554432'); }
+//    Guard obligatoire — ce SET échoue sur SQLite (tests). Scoped à la connexion courante.
 
 // Opportunités filtrées (P-2) — $filters extrait depuis OpportunityFilterRequest
 getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int $perPage): LengthAwarePaginator
@@ -322,7 +326,7 @@ getConfidenceDistribution(): Collection
 getTopSectors(): Collection             // Top 10 secteurs (score ≥ 60)
 getTopRegions(): Collection             // Top 10 départements (score ≥ 60)
 getGeographicData(): Collection         // Données carte par département
-getTimelineData(): Collection           // Évolution 6 derniers mois (annonces BODACC)
+getTimelineData(int $months = 6): Collection  // Évolution N derniers mois (6/12/24 — paramètre dynamique, hors cache)
 getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
 ```
 
@@ -497,7 +501,13 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-04-20 (v2) — `VendeurRepository` : +`getVendeurDetail()` + `getAcquereurDetail()`. ⚠️ `listepersonnes` dans `bodacc_raw` est un JSON-string double-encodé — JSON_EXTRACT MySQL ne traverse pas ce boundary ; utiliser LIKE pré-filtre + vérification PHP. `VendeurEnrichmentController` : 4 endpoints ajoutés (Annuaire+INPI pour vendeurs et acquereurs) — auto-create company via `CompanySynchronizer::sync()` avant l'enrichissement Annuaire.
+> Dernière mise à jour : 2026-05-03 — `CompanyRepository::getPaginatedCompanies()` : guard `DB::getDriverName() === 'mysql'` ajouté avant `SET SESSION sort_buffer_size` (évite l'erreur sur SQLite en tests).
+
+> 2026-05-02 (v2) — `CompanyRepository::getPaginatedCompanies()` : ajout `DB::statement('SET SESSION sort_buffer_size = 33554432')` avant le filesort CASE WHEN. Nécessaire sur MySQL 5.7 avec sort_buffer_size=256KB par défaut dès que la table dépasse ~33k lignes. SET SESSION — scoped à la connexion, sans impact global.
+
+> 2026-05-02 — `AnalyticsRepository::getTimelineData()` : signature `(int $months = 6)` — paramètre dynamique, exécuté hors cache dans `AnalyticsController`.
+
+> 2026-04-20 (v2) — `VendeurRepository` : +`getVendeurDetail()` + `getAcquereurDetail()`. ⚠️ `listepersonnes` dans `bodacc_raw` est un JSON-string double-encodé — JSON_EXTRACT MySQL ne traverse pas ce boundary ; utiliser LIKE pré-filtre + vérification PHP. `VendeurEnrichmentController` : 4 endpoints ajoutés (Annuaire+INPI pour vendeurs et acquereurs) — auto-create company via `CompanySynchronizer::sync()` avant l'enrichissement Annuaire.
 >
 > 2026-04-19 — `VendeurRepository` ajouté (4ème repository — Module Vendeur). `ModuleVendeur/VendeurController` ajouté dans la structure `app/Http/Controllers/`. Classifieurs `CessionsRepository::classifierModifBodacc` / `classifierChangementRcs` passés `public static`.
 
