@@ -24,6 +24,11 @@ class DevDataSeeder extends Seeder
 {
     public function run(): void
     {
+        if (!app()->environment('local', 'testing')) {
+            $this->command->error('DevDataSeeder must only run in local or testing environments. Aborting.');
+            return;
+        }
+
         $this->command->info('Seeding dev data...');
 
         $this->seedBodaccScan();

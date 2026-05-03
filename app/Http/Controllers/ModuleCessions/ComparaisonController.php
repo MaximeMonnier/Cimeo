@@ -391,14 +391,19 @@ class ComparaisonController extends Controller
      */
     private function resolveYearPair(Request $request, array $availableYears): array
     {
-        $defaultB = $availableYears[0] ?? date('Y');
-        $defaultA = $availableYears[1] ?? ($defaultB - 1);
+        $defaultB = $availableYears[0] ?? (int) date('Y');
+        // When only one scanned year exists, default year_a to the same year (no fabricated year)
+        $defaultA = $availableYears[1] ?? $defaultB;
 
-        $yearB = (int) $request->input('year_b', $defaultB);
-        $yearA = (int) $request->input('year_a', $defaultA);
+        $reqB = (int) $request->input('year_b', $defaultB);
+        $reqA = (int) $request->input('year_a', $defaultA);
 
-        // Sanity : year_b doit être > year_a
-        if ($yearB <= $yearA) {
+        // Reject years not present in bodacc_scan; fall back to defaults
+        $yearB = (!empty($availableYears) && in_array($reqB, $availableYears, true)) ? $reqB : $defaultB;
+        $yearA = (!empty($availableYears) && in_array($reqA, $availableYears, true)) ? $reqA : $defaultA;
+
+        // Sanity: when multiple years are available, year_b must be strictly > year_a
+        if (count($availableYears) > 1 && $yearB <= $yearA) {
             $yearB = $defaultB;
             $yearA = $defaultA;
         }

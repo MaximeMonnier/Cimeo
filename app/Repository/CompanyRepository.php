@@ -128,7 +128,9 @@ class CompanyRepository
         // Pousser les noms non-diffusables ([ND], [NON-DIFFUSIBLE], tout [xxx], vide/null) en fin de liste.
         // Le CASE WHEN force un filesort MySQL — augmenter le sort_buffer_size de session pour éviter
         // l'erreur HY001 (Out of sort memory) sur les grandes tables (33k+ lignes, sort_buffer=256KB par défaut).
-        DB::statement('SET SESSION sort_buffer_size = 33554432'); // 32 MB pour ce filesort
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET SESSION sort_buffer_size = 33554432'); // 32 MB pour ce filesort
+        }
         $query->orderByRaw("CASE WHEN name IS NULL OR name = '' OR name LIKE '[%]' THEN 1 ELSE 0 END ASC");
 
         return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);

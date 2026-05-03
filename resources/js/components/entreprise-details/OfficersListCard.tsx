@@ -12,10 +12,13 @@ interface Officer {
 }
 
 function calcAge(dateStr: string): number | null {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return null;
-    const age = new Date().getFullYear() - d.getFullYear()
-        - (new Date() < new Date(new Date().getFullYear(), d.getMonth(), d.getDate()) ? 1 : 0);
+    // Parse as local date to avoid UTC offset shifting the day around birthdays
+    const parts = dateStr.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
+    const [year, month, day] = parts;
+    const today = new Date();
+    const age = today.getFullYear() - year
+        - (today < new Date(today.getFullYear(), month - 1, day) ? 1 : 0);
     return age >= 18 && age <= 110 ? age : null;
 }
 

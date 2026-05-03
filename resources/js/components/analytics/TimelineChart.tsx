@@ -80,6 +80,7 @@ export default function TimelineChart({ data, months = 6, onMonthsChange }: Time
                         </div>
                         {onMonthsChange && (
                             <select
+                                aria-label="Période d'analyse"
                                 value={months}
                                 onChange={e => onMonthsChange(Number(e.target.value))}
                                 className="rounded-md border border-input bg-background px-2 py-1 text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"

@@ -99,6 +99,7 @@ function YearSelect({
         <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground whitespace-nowrap">{label}</span>
             <select
+                aria-label={label}
                 value={value}
                 onChange={e => onChange(Number(e.target.value))}
                 className="rounded-md border border-input bg-background px-2 py-1 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
