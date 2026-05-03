@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, LabelList } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import SourcesMethodologie from '@/components/module-cessions/SourcesMethodologie';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -67,30 +67,35 @@ interface AnalyseSectoriellePage {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
         date_min: string; date_max: string;
-        cession_type: string | null;
+        cession_type: 'judiciaire' | 'amiable' | null;
     };
 }
 
+const YEARS = [0, 2022, 2023, 2024, 2025] as const;
+type Year = typeof YEARS[number];
+
 export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age, age_dirigeants, filters: initialFilters }: AnalyseSectoriellePage) {
-    const [year,            setYear]           = useState<2024 | 2025>(initialFilters.year as 2024 | 2025);
+    const [year,            setYear]           = useState<Year>((initialFilters.year as Year) ?? 0);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
     const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
     const [selectedFamille, setSelectedFamille] = useState<string | null>(initialFilters.famille);
     const [selectedDept,    setSelectedDept]   = useState<string | null>(initialFilters.departement);
-    const [dateMin,         setDateMin]        = useState(initialFilters.date_min);
-    const [dateMax,         setDateMax]        = useState(initialFilters.date_max);
+    const [dateMin,         setDateMin]        = useState(initialFilters.date_min ?? '');
+    const [dateMax,         setDateMax]        = useState(initialFilters.date_max ?? '');
     const [isLoading,       setIsLoading]      = useState(false);
 
-    const doVisit = (updates?: { year?: number; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
-        const y    = updates?.year        ?? year;
+    const doVisit = (updates?: { year?: Year; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
+        const y    = updates?.year        !== undefined ? updates.year : year;
         const ta   = updates?.typeActe    ?? typeActe;
         const ct   = updates?.cessionType !== undefined ? updates.cessionType : cessionType;
-        const fam  = updates?.famille     ?? selectedFamille;
-        const dept = updates?.dept        ?? selectedDept;
+        const fam  = updates?.famille     !== undefined ? updates.famille : selectedFamille;
+        const dept = updates?.dept        !== undefined ? updates.dept    : selectedDept;
         const dMin = updates?.dateMin     ?? dateMin;
         const dMax = updates?.dateMax     ?? dateMax;
 
-        const params = new URLSearchParams({ year: String(y) });
+        const params = new URLSearchParams();
+        // year=0 signifie "toutes les années" — pas besoin de le passer (défaut serveur)
+        if (y > 0) params.set('year', String(y));
         if (ta)   params.set('type_acte',    ta);
         if (ct)   params.set('cession_type', ct);
         if (fam)  params.set('famille',      fam);
@@ -98,7 +103,8 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         if (dMin) params.set('date_min',     dMin);
         if (dMax) params.set('date_max',     dMax);
 
-        const url = '/module-cessions/analyse-sectorielle?' + params.toString();
+        const qs  = params.toString();
+        const url = '/module-cessions/analyse-sectorielle' + (qs ? '?' + qs : '');
 
         router.visit(url, {
             only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters'],
@@ -133,7 +139,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     <p className="text-xs text-muted-foreground mb-1">
                         Module Cessions &rsaquo; Analyse Sectorielle
                     </p>
-                    <h1 className="text-2xl font-bold">Analyse Sectorielle — {year}</h1>
+                    <h1 className="text-2xl font-bold">
+                        Analyse Sectorielle — {year === 0 ? '2022–2025' : year}
+                    </h1>
                     <p className="text-sm text-muted-foreground mt-0.5">
                         Répartition des cessions de fonds par secteur NAF
                     </p>
@@ -141,7 +149,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
 
                 {/* Sélecteur d'année */}
                 <div className="flex rounded-lg border overflow-hidden ml-auto">
-                    {([2025, 2024] as const).map(y => (
+                    {([0, 2022, 2023, 2024, 2025] as const).map(y => (
                         <button
                             key={y}
                             onClick={() => { setYear(y); setSelectedFamille(null); setSelectedDept(null); doVisit({ year: y, famille: null, dept: null }); }}
@@ -151,7 +159,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                     : 'hover:bg-muted text-muted-foreground'
                             }`}
                         >
-                            {y}
+                            {y === 0 ? 'Toutes' : y}
                         </button>
                     ))}
                 </div>
@@ -692,20 +700,24 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
             {/* ── Row 6 : Âge des dirigeants ────────────────────────────── */}
             {age_dirigeants && (
             <Card className="mt-4">
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        Âge des dirigeants au moment de la cession
-                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
-                    </CardTitle>
-                    <p className="text-xs text-muted-foreground">
-                        Calculé depuis la date de naissance INPI (format YYYY-MM — précision ±1 an)
-                        {selectedFamille && ` · ${selectedFamille}`}
+                <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between flex-wrap gap-2">
+                        <div>
+                            <CardTitle className="text-sm font-medium flex items-center gap-2">
+                                Profil d'âge des dirigeants cédants
+                                {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
+                            </CardTitle>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                                Source : date de naissance INPI · précision ±1 an
+                                {selectedFamille && ` · ${selectedFamille}`}
+                            </p>
+                        </div>
                         {age_dirigeants.couverture_pct > 0 && (
-                            <span className="ml-1">
-                                · {age_dirigeants.couverture_pct}% des cessions enrichies INPI
-                            </span>
+                            <Badge variant="outline" className="text-xs font-normal">
+                                {age_dirigeants.couverture_pct}% des cessions enrichies INPI
+                            </Badge>
                         )}
-                    </p>
+                    </div>
                 </CardHeader>
                 <CardContent className="pt-0">
                     {age_dirigeants.global.avec_age === 0 && !isLoading ? (
@@ -714,109 +726,182 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         </div>
                     ) : (
                         <>
-                            {/* KPI global */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                                <div className="bg-muted/40 rounded-lg p-3 text-center">
-                                    <p className="text-2xl font-bold tabular-nums">
+                            {/* ── KPI + distribution globale ───────────────── */}
+                            <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-6 mb-6 items-center">
+                                {/* Âge moyen */}
+                                <div className="flex flex-col items-center justify-center bg-gradient-to-b from-muted/60 to-muted/20 rounded-xl px-8 py-5 min-w-[120px]">
+                                    <span className="text-5xl font-bold tabular-nums leading-none">
                                         {age_dirigeants.global.age_moyen != null
                                             ? Math.round(age_dirigeants.global.age_moyen)
                                             : '—'}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground mt-0.5">Âge moyen</p>
+                                    </span>
+                                    <span className="text-sm text-muted-foreground mt-1.5">ans en moyenne</span>
+                                    <span className="text-xs text-muted-foreground/70 mt-0.5">
+                                        {age_dirigeants.global.avec_age.toLocaleString('fr-FR')} dirigeants
+                                    </span>
                                 </div>
-                                {(
-                                    [
-                                        { label: '< 45 ans', value: age_dirigeants.global.age_moins_45, color: 'text-blue-600' },
-                                        { label: '45–54 ans', value: age_dirigeants.global.age_45_54, color: 'text-indigo-600' },
-                                        { label: '55–64 ans', value: age_dirigeants.global.age_55_64, color: 'text-orange-600' },
-                                    ] as const
-                                ).map(seg => {
-                                    const total = age_dirigeants.global.avec_age;
-                                    const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
-                                    return (
-                                        <div key={seg.label} className="bg-muted/40 rounded-lg p-3 text-center">
-                                            <p className={`text-2xl font-bold tabular-nums ${seg.color}`}>{pct}%</p>
-                                            <p className="text-xs text-muted-foreground mt-0.5">{seg.label}</p>
-                                        </div>
-                                    );
-                                })}
-                            </div>
 
-                            {/* Répartition par tranche d'âge */}
-                            <div className="mb-4">
+                                {/* Barres par tranche */}
                                 {(() => {
                                     const g = age_dirigeants.global;
                                     const total = g.avec_age;
                                     const segments = [
-                                        { label: '< 45 ans',  value: g.age_moins_45, color: '#3b82f6' },
-                                        { label: '45–54 ans', value: g.age_45_54,    color: '#6366f1' },
-                                        { label: '55–64 ans', value: g.age_55_64,    color: '#f97316' },
-                                        { label: '65+ ans',   value: g.age_65_plus,  color: '#ef4444' },
+                                        { label: 'Moins de 45 ans', value: g.age_moins_45, color: '#3b82f6', bg: 'bg-blue-500' },
+                                        { label: '45 à 54 ans',     value: g.age_45_54,    color: '#6366f1', bg: 'bg-indigo-500' },
+                                        { label: '55 à 64 ans',     value: g.age_55_64,    color: '#f97316', bg: 'bg-orange-500' },
+                                        { label: '65 ans et plus',  value: g.age_65_plus,  color: '#ef4444', bg: 'bg-red-500' },
                                     ];
                                     return (
-                                        <div className="space-y-1.5">
+                                        <div className="space-y-2">
                                             {segments.map(seg => {
                                                 const pct = total > 0 ? (seg.value / total) * 100 : 0;
+                                                const pctRound = Math.round(pct);
                                                 return (
-                                                    <div key={seg.label} className="flex items-center gap-2">
-                                                        <span className="text-xs text-muted-foreground w-16 text-right flex-shrink-0">
-                                                            {seg.label}
-                                                        </span>
-                                                        <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden relative">
+                                                    <div key={seg.label} className="flex items-center gap-3">
+                                                        <span className="text-xs text-muted-foreground w-30 flex-shrink-0">{seg.label}</span>
+                                                        <div className="relative flex-1 h-6 bg-muted/50 rounded-md overflow-hidden">
                                                             <div
-                                                                className="h-full rounded-full transition-all"
-                                                                style={{ width: `${pct}%`, background: seg.color }}
+                                                                className="h-full rounded-md transition-all duration-500"
+                                                                style={{ width: `${pct}%`, background: seg.color, opacity: 0.88 }}
                                                             />
+                                                            {pct >= 10 && (
+                                                                <span className="absolute inset-0 flex items-center pl-2.5 text-xs font-semibold text-white">
+                                                                    {pctRound}%
+                                                                </span>
+                                                            )}
                                                         </div>
-                                                        <span className="text-xs tabular-nums font-medium w-10 text-right flex-shrink-0">
-                                                            {Math.round(pct)}%
-                                                        </span>
-                                                        <span className="text-xs text-muted-foreground w-12 flex-shrink-0">
-                                                            ({seg.value.toLocaleString('fr-FR')})
+                                                        {pct < 10 && (
+                                                            <span className="text-xs font-semibold tabular-nums w-7 flex-shrink-0" style={{ color: seg.color }}>
+                                                                {pctRound}%
+                                                            </span>
+                                                        )}
+                                                        {pct >= 10 && <span className="w-7 flex-shrink-0" />}
+                                                        <span className="text-xs text-muted-foreground w-16 text-right flex-shrink-0 tabular-nums">
+                                                            {seg.value.toLocaleString('fr-FR')}
                                                         </span>
                                                     </div>
                                                 );
                                             })}
+                                            {/* Barre empilée résumé */}
+                                            <div className="flex h-2 rounded-full overflow-hidden mt-1">
+                                                {segments.map(s => (
+                                                    <div
+                                                        key={s.label}
+                                                        style={{ width: `${total > 0 ? (s.value / total) * 100 : 0}%`, background: s.color }}
+                                                    />
+                                                ))}
+                                            </div>
                                         </div>
                                     );
                                 })()}
                             </div>
 
-                            {/* Bar chart par famille */}
-                            {(age_dirigeants.par_famille ?? []).length > 0 && (
-                                <>
-                                    <p className="text-xs font-medium text-muted-foreground mb-2">Âge moyen par secteur</p>
-                                    <ResponsiveContainer width="100%" height={200}>
-                                        <BarChart
-                                            data={age_dirigeants.par_famille}
-                                            layout="vertical"
-                                            margin={{ top: 0, right: 60, left: 0, bottom: 0 }}
-                                        >
-                                            <XAxis type="number" domain={[0, 'dataMax']} tick={{ fontSize: 10 }} width={30} />
-                                            <YAxis
-                                                type="category"
-                                                dataKey="famille"
-                                                tick={{ fontSize: 10 }}
-                                                width={140}
-                                            />
-                                            <Tooltip
-                                                formatter={(value: number, name: string) => [
-                                                    name === 'age_moyen' ? `${Math.round(value)} ans` : `${value}%`,
-                                                    name === 'age_moyen' ? 'Âge moyen' : '% dirigeants ≥ 55 ans',
-                                                ]}
-                                            />
-                                            <Bar dataKey="age_moyen" radius={[0, 3, 3, 0]} maxBarSize={14}>
-                                                {(age_dirigeants.par_famille ?? []).map(row => (
-                                                    <Cell
-                                                        key={row.famille}
-                                                        fill={familleColor(row.famille)}
+                            {/* ── Âge moyen par secteur ────────────────────── */}
+                            {(age_dirigeants.par_famille ?? []).length > 0 && (() => {
+                                const sorted = [...age_dirigeants.par_famille].sort((a, b) => b.age_moyen - a.age_moyen);
+                                const ageMoyenGlobal = age_dirigeants.global.age_moyen != null
+                                    ? Math.round(age_dirigeants.global.age_moyen)
+                                    : null;
+                                const chartH = Math.max(240, sorted.length * 38);
+
+                                return (
+                                    <>
+                                        <div className="flex items-center gap-3 mb-3">
+                                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide whitespace-nowrap">
+                                                Âge moyen par secteur
+                                            </p>
+                                            <div className="flex-1 border-t border-border/40" />
+                                            {ageMoyenGlobal && (
+                                                <span className="text-xs text-muted-foreground whitespace-nowrap flex items-center gap-1">
+                                                    <span className="inline-block w-5 border-t border-dashed border-muted-foreground" />
+                                                    Moyenne globale ({ageMoyenGlobal} ans)
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <ResponsiveContainer width="100%" height={chartH}>
+                                            <BarChart
+                                                data={sorted}
+                                                layout="vertical"
+                                                margin={{ top: 2, right: 72, left: 4, bottom: 2 }}
+                                                barCategoryGap="28%"
+                                            >
+                                                <XAxis
+                                                    type="number"
+                                                    domain={[30, 75]}
+                                                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                                                    tickLine={false}
+                                                    axisLine={false}
+                                                    tickFormatter={v => `${v}`}
+                                                />
+                                                <YAxis
+                                                    type="category"
+                                                    dataKey="famille"
+                                                    tick={{ fontSize: 10.5, fill: 'hsl(var(--muted-foreground))' }}
+                                                    width={148}
+                                                    tickLine={false}
+                                                    axisLine={false}
+                                                />
+                                                <Tooltip
+                                                    cursor={{ fill: 'hsl(var(--muted))', opacity: 0.5, radius: 4 }}
+                                                    content={({ payload, label }) => {
+                                                        if (!payload?.length) return null;
+                                                        const r = payload[0].payload as typeof sorted[0];
+                                                        return (
+                                                            <div className="bg-popover border border-border rounded-md shadow-md px-3 py-2 text-xs space-y-0.5">
+                                                                <p className="font-semibold mb-1">{label}</p>
+                                                                <p>Âge moyen : <strong>{r.age_moyen} ans</strong></p>
+                                                                <p>Dirigeants ≥ 55 ans : <strong className="text-orange-600">{r.pct_senior}%</strong> ({r.age_senior.toLocaleString('fr-FR')})</p>
+                                                                <p className="text-muted-foreground pt-0.5">{r.avec_age.toLocaleString('fr-FR')} dirigeants avec données</p>
+                                                            </div>
+                                                        );
+                                                    }}
+                                                />
+                                                {ageMoyenGlobal && (
+                                                    <ReferenceLine
+                                                        x={ageMoyenGlobal}
+                                                        stroke="hsl(var(--muted-foreground))"
+                                                        strokeDasharray="4 3"
+                                                        strokeWidth={1.5}
                                                     />
-                                                ))}
-                                            </Bar>
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </>
-                            )}
+                                                )}
+                                                <Bar dataKey="age_moyen" radius={[0, 4, 4, 0]} maxBarSize={22}>
+                                                    {sorted.map(row => (
+                                                        <Cell key={row.famille} fill={familleColor(row.famille)} fillOpacity={0.85} />
+                                                    ))}
+                                                    <LabelList
+                                                        dataKey="age_moyen"
+                                                        position="right"
+                                                        formatter={(v: unknown) => `${Math.round(v as number)} ans`}
+                                                        style={{ fontSize: 11, fontWeight: 600 }}
+                                                    />
+                                                </Bar>
+                                            </BarChart>
+                                        </ResponsiveContainer>
+
+                                        {/* % seniors par secteur */}
+                                        <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
+                                            {[...sorted].sort((a, b) => b.pct_senior - a.pct_senior).map(row => (
+                                                <div key={row.famille} className="flex items-center gap-2 bg-muted/30 rounded-lg px-2.5 py-1.5">
+                                                    <span
+                                                        className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                                                        style={{ background: familleColor(row.famille) }}
+                                                    />
+                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{row.famille}</span>
+                                                    <span className={`text-xs font-semibold tabular-nums flex-shrink-0 ${
+                                                        row.pct_senior >= 60 ? 'text-red-600' :
+                                                        row.pct_senior >= 45 ? 'text-orange-600' :
+                                                        'text-muted-foreground'
+                                                    }`}>
+                                                        {row.pct_senior}%
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground mt-2 text-right">% de dirigeants ≥ 55 ans par secteur</p>
+                                    </>
+                                );
+                            })()}
                         </>
                     )}
                 </CardContent>

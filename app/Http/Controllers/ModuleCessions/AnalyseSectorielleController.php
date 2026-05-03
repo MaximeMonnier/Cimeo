@@ -35,7 +35,7 @@ class AnalyseSectorielleController extends Controller
     public function page(CessionAnalyseRequest $request): Response
     {
         $filters  = $this->extractFilters($request);
-        $cacheKey = 'analyse_sectorielle.v5.' . md5(serialize($filters));
+        $cacheKey = 'analyse_sectorielle.v6.' . md5(serialize($filters));
 
         [$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, function () use ($filters) {
             return [
@@ -133,9 +133,9 @@ class AnalyseSectorielleController extends Controller
      */
     private function extractFilters(CessionAnalyseRequest $request): array
     {
+        $year = (int) $request->get('year', 0);
         return [
-            'year'         => in_array((int) $request->get('year', 2025), [2024, 2025])
-                                 ? (int) $request->get('year', 2025) : 2025,
+            'year'         => in_array($year, [2022, 2023, 2024, 2025]) ? $year : 0,
             'type_acte'    => $request->get('type_acte'),
             'famille'      => $request->get('famille', ''),
             'departement'  => $request->get('departement'),

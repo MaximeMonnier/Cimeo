@@ -18,7 +18,7 @@ class CessionAnalyseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'year'        => ['nullable', 'integer', 'in:2024,2025'],
+            'year'        => ['nullable', 'integer', 'in:0,2022,2023,2024,2025'],
             'type_acte'   => ['nullable', 'string', 'in:vente,location_gerance,apport,'],
             'famille'     => ['nullable', 'string', 'max:100'],
             'departement' => ['nullable', 'string', 'max:3'],

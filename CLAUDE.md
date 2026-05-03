@@ -315,7 +315,7 @@ docker-compose exec app php artisan datainfogreffe:import-chiffres-cles --update
 # Données de développement local (simule les données prod : BODACC 2022-2025, INPI, DataInfogreffe)
 docker-compose exec app php artisan db:seed --class=DevDataSeeder
 # Crée ~1 200 entrées bodacc_scan (2022-2025) + ~250 companies avec relations complètes
-# ⚠️ À utiliser uniquement en local — jamais en production
+# ⚠️ Guard env intégré — refuse de s'exécuter si APP_ENV n'est pas local ou testing (abort immédiat)
 
 # Scoring & Valorisation
 docker-compose exec app php artisan scoring:calculate
