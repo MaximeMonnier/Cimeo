@@ -730,9 +730,9 @@ class CessionsRepository
      */
     public function buildFilteredQuery(Request $request): array
     {
-        $year      = in_array((int) $request->get('scan_year', 0), [0, 2022, 2023, 2024, 2025])
-            ? (int) $request->get('scan_year', 0)
-            : 0;
+        $year      = in_array((int) $request->get('scan_year', 2025), [0, 2022, 2023, 2024, 2025])
+            ? (int) $request->get('scan_year', 2025)
+            : 2025;
         $types     = (array) $request->input('type_annonce', []);
         $sousTypes = (array) $request->input('sous_type', []);
         $search    = trim((string) $request->get('search', ''));

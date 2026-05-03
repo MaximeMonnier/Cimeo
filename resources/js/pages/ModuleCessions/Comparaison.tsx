@@ -44,13 +44,13 @@ interface AllYearsKpiRow {
 
 interface MensuelRow {
     mois: string;
-    [year: number]: number;
+    [k: string]: number | string;
 }
 
 interface SecteurRow {
     famille: string;
     variation: number | null;
-    [year: number]: number;
+    [k: string]: number | string | null;
 }
 
 interface ComparaisonPageProps {
@@ -147,11 +147,11 @@ export default function Comparaison({
 }: ComparaisonPageProps) {
     const mensuelData = (mensuel_compare ?? []).map(r => ({ ...r, label: MONTH_LABELS[r.mois] ?? r.mois }));
     const allYearsMensuelData = all_years_mensuel.map(r => ({ ...r, label: MONTH_LABELS[r.mois] ?? r.mois }));
-    const hasDataA = (mensuel_compare ?? []).some(r => (r[year_a] ?? 0) > 0);
+    const hasDataA = (mensuel_compare ?? []).some(r => ((r[year_a] as number) ?? 0) > 0);
     const sortedYears = [...available_years].sort((a, b) => a - b);
 
     function navigate(newYearA: number, newYearB: number) {
-        router.visit('/module-cessions/comparaison', {
+        router.visit(route('module-cessions.comparaison'), {
             data: { mode: 'compare', year_a: newYearA, year_b: newYearB },
             only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b', 'view_mode'],
             preserveState: true,
@@ -160,7 +160,7 @@ export default function Comparaison({
     }
 
     function setMode(mode: 'global' | 'compare') {
-        router.visit('/module-cessions/comparaison', {
+        router.visit(route('module-cessions.comparaison'), {
             data: { mode, year_a, year_b },
             only: ['view_mode'],
             preserveState: true,
@@ -510,8 +510,8 @@ export default function Comparaison({
                                                 {(secteurs_compare ?? []).map(row => (
                                                     <tr key={row.famille} className="border-b last:border-0 hover:bg-muted/40">
                                                         <td className="py-2 pr-4 font-medium">{row.famille}</td>
-                                                        <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN(row[year_a] ?? 0)}</td>
-                                                        <td className="py-2 pr-4 text-right tabular-nums font-semibold text-blue-600">{fmtN(row[year_b] ?? 0)}</td>
+                                                        <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN((row[year_a] as number) ?? 0)}</td>
+                                                        <td className="py-2 pr-4 text-right tabular-nums font-semibold text-blue-600">{fmtN((row[year_b] as number) ?? 0)}</td>
                                                         <td className="py-2 text-right"><EvoBadge value={row.variation} /></td>
                                                     </tr>
                                                 ))}

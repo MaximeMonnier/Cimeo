@@ -53,6 +53,7 @@ export function OfficersListCard({ officers }: OfficersListCardProps) {
                 <div className="space-y-3">
                     {officers.map((officer) => {
                         const roleConfig = ROLE_TYPE_LABELS[officer.role_type ?? 'officer'] || ROLE_TYPE_LABELS.officer;
+                        const age = officer.birth_date ? calcAge(officer.birth_date) : null;
 
                         return (
                             <div
@@ -66,9 +67,9 @@ export function OfficersListCard({ officers }: OfficersListCardProps) {
                                     <div className="space-y-1">
                                         <div className="flex items-center gap-2">
                                             <p className="font-semibold">{officer.full_name}</p>
-                                            {officer.birth_date && calcAge(officer.birth_date) !== null && (
+                                            {age !== null && (
                                                 <span className="text-xs text-muted-foreground">
-                                                    {calcAge(officer.birth_date)} ans
+                                                    {age} ans
                                                 </span>
                                             )}
                                         </div>

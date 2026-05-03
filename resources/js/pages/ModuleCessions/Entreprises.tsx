@@ -147,7 +147,7 @@ const EFFECTIF_OPTIONS = [
 ];
 
 const DEFAULT_FILTERS: Filters = {
-    scan_year: 0,
+    scan_year: 2025,
     search: '',
     type_annonce: [],
     sous_type: [],
@@ -170,10 +170,10 @@ const DEFAULT_FILTERS: Filters = {
 
 function parseInitialFilters(): Filters {
     const params = new URLSearchParams(window.location.search);
-    const year = parseInt(params.get('scan_year') ?? '0', 10);
+    const year = parseInt(params.get('scan_year') ?? '2025', 10);
     const ct = params.get('cession_type') ?? '';
     return {
-        scan_year:        [0, 2022, 2023, 2024, 2025].includes(year) ? year : 0,
+        scan_year:        [0, 2022, 2023, 2024, 2025].includes(year) ? year : 2025,
         search:           params.get('search') ?? '',
         type_annonce:     params.getAll('type_annonce[]'),
         sous_type:        params.getAll('sous_type[]'),
