@@ -72,10 +72,11 @@ docker builder prune -f --keep-storage=5gb
 log_info "Nettoyage terminé"
 echo ""
 
-# 3. Démarrer les services (--force-recreate garantit que scheduler utilise la nouvelle image)
-echo "Démarrage des services..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate
-log_info "Services démarrés"
+# 3. Démarrer app, db, scheduler, phpmyadmin — nginx démarré après la synchro des assets
+# (évite que nginx serve les anciens assets pendant le déploiement)
+echo "Démarrage des services (hors nginx)..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db scheduler phpmyadmin
+log_info "Services app/db/scheduler démarrés"
 echo ""
 
 # 3b. Synchroniser TOUT le dossier public/ depuis la nouvelle image vers le volume
@@ -91,6 +92,12 @@ docker exec laravel-inertia-app-prod bash -c "rm -rf /var/www/public/* /var/www/
 docker cp /tmp/new_public/. laravel-inertia-app-prod:/var/www/public/
 rm -rf /tmp/new_public
 log_info "Assets publics synchronisés (favicon, logo, build/...)"
+echo ""
+
+# 3c. Démarrer nginx maintenant que les assets sont à jour dans le volume
+echo "Démarrage de nginx..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate nginx
+log_info "nginx démarré avec les nouveaux assets"
 echo ""
 
 # 4. Attendre que la base de données soit prête

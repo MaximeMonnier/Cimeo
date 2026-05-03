@@ -49,14 +49,15 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 # Set working directory
 WORKDIR /var/www
 
-# Copy application files
+# Copier uniquement composer.json/lock en premier — layer caché tant que les dépendances ne changent pas
+COPY composer.json composer.lock ./
+RUN composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist
+
+# Copier le reste de l'application (invalide le cache si n'importe quel fichier change)
 COPY . /var/www
 
 # Copy built assets from node-builder
 COPY --from=node-builder /app/public/build /var/www/public/build
-
-# Install composer dependencies (production only)
-RUN composer install --optimize-autoloader --no-dev --no-interaction --prefer-dist
 
 # Set permissions
 RUN chown -R www-data:www-data /var/www \
