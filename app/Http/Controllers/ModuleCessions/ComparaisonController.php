@@ -23,10 +23,12 @@ class ComparaisonController extends Controller
 {
     use ApiResponds;
 
-    /** Référence Altares par année */
+    /** Référence Altares — cessions de fonds BODACC (source : Baromètre Altares) */
     private const ALTARES_REF = [
-        2025 => 31700,
-        2024 => 31703,
+        2025 => 31700,   // Baromètre Altares — Cessions de Fonds 2025
+        2024 => 31703,   // Baromètre Altares — Cessions de Fonds 2024
+        2023 => null,    // Non disponible — à compléter depuis rapport Altares 2023
+        2022 => null,    // Non disponible — à compléter depuis rapport Altares 2022
     ];
 
     /** Codes SIRENE par forme juridique */
@@ -57,22 +59,34 @@ class ComparaisonController extends Controller
     // =========================================================================
 
     /**
-     * Page Inertia de comparaison / réconciliation.
+     * Page Inertia de comparaison.
      *
-     * GET /module-cessions/comparaison?year_a=2023&year_b=2024
+     * GET /module-cessions/comparaison?mode=global|compare&year_a=2023&year_b=2024
+     *
+     * mode=global (défaut) → vue toutes les années + graphique multi-lignes
+     * mode=compare         → vue paire d'années + graphique mensuel 2 lignes
      */
     public function page(Request $request): InertiaResponse
     {
         $availableYears = $this->getAvailableYears();
         [$yearA, $yearB] = $this->resolveYearPair($request, $availableYears);
+        $viewMode = in_array($request->input('mode'), ['global', 'compare'], true)
+            ? $request->input('mode')
+            : 'global';
 
         return Inertia::render('ModuleCessions/Comparaison', [
-            'kpis'             => $this->computeKpis($yearA, $yearB),
-            'mensuel_compare'  => $this->computeMensuel($yearA, $yearB),
-            'secteurs_compare' => $this->computeSecteurs($yearA, $yearB),
-            'year_a'           => $yearA,
-            'year_b'           => $yearB,
-            'available_years'  => $availableYears,
+            // Vue globale — toutes les années
+            'all_years_kpis'    => $this->computeAllYearsKpis($availableYears),
+            'all_years_mensuel' => $this->computeAllYearsMensuel($availableYears),
+            // Vue comparaison — paire d'années
+            'kpis'              => $this->computeKpis($yearA, $yearB),
+            'mensuel_compare'   => $this->computeMensuel($yearA, $yearB),
+            'secteurs_compare'  => $this->computeSecteurs($yearA, $yearB),
+            // Commun
+            'year_a'            => $yearA,
+            'year_b'            => $yearB,
+            'available_years'   => $availableYears,
+            'view_mode'         => $viewMode,
         ]);
     }
 
@@ -369,7 +383,81 @@ class ComparaisonController extends Controller
     private function resolveYear(Request $request): int
     {
         $year = (int) $request->input('year', 2025);
-        return in_array($year, [2024, 2025], true) ? $year : 2025;
+        return in_array($year, [2022, 2023, 2024, 2025], true) ? $year : 2025;
+    }
+
+    /** KPIs par année pour la vue globale, incluant la référence Altares. */
+    private function computeAllYearsKpis(array $availableYears): array
+    {
+        if (empty($availableYears)) {
+            return [];
+        }
+
+        $rows = BodaccScan::whereIn('scan_year', $availableYears)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw('scan_year, COUNT(*) as total')
+            ->groupBy('scan_year')
+            ->get()
+            ->keyBy('scan_year');
+
+        $result = [];
+        foreach ($availableYears as $year) {
+            $row   = $rows->get($year);
+            $total = (int) ($row?->total ?? 0);
+            $ref   = self::ALTARES_REF[$year] ?? null;
+
+            $result[] = [
+                'year'        => $year,
+                'total'       => $total,
+                'ref_altares' => $ref,
+                'ecart_pct'   => ($ref !== null && $ref > 0)
+                    ? round(($total - $ref) / $ref * 100, 1)
+                    : null,
+                'is_partial'  => $this->isPartialYear($year),
+            ];
+        }
+
+        // Ordre chronologique croissant pour le graphique
+        usort($result, fn ($a, $b) => $a['year'] <=> $b['year']);
+
+        return $result;
+    }
+
+    /** Évolution mensuelle pour toutes les années disponibles (graphique multi-lignes). */
+    private function computeAllYearsMensuel(array $availableYears): array
+    {
+        if (empty($availableYears)) {
+            return [];
+        }
+
+        $sortedYears = $availableYears;
+        sort($sortedYears);
+
+        $rows = BodaccScan::whereIn('scan_year', $sortedYears)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw("scan_year, DATE_FORMAT(date_publication, '%m') AS mois, COUNT(*) AS count")
+            ->groupBy('scan_year', DB::raw("DATE_FORMAT(date_publication, '%m')"))
+            ->orderBy('mois')
+            ->get();
+
+        // Initialise 12 mois × toutes les années à 0
+        $pivot = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $key = str_pad($m, 2, '0', STR_PAD_LEFT);
+            $pivot[$key] = ['mois' => $key];
+            foreach ($sortedYears as $year) {
+                $pivot[$key][$year] = 0;
+            }
+        }
+
+        foreach ($rows as $row) {
+            $m = $row->mois;
+            if (isset($pivot[$m])) {
+                $pivot[$m][(int) $row->scan_year] = (int) $row->count;
+            }
+        }
+
+        return array_values($pivot);
     }
 
     /** Années disponibles dans bodacc_scan pour les cessions. */

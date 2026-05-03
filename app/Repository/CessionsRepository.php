@@ -705,9 +705,9 @@ class CessionsRepository
      */
     public function buildFilteredQuery(Request $request): array
     {
-        $year      = in_array((int) $request->get('scan_year', 2025), [2024, 2025])
-            ? (int) $request->get('scan_year', 2025)
-            : 2025;
+        $year      = in_array((int) $request->get('scan_year', 0), [0, 2022, 2023, 2024, 2025])
+            ? (int) $request->get('scan_year', 0)
+            : 0;
         $types     = (array) $request->input('type_annonce', []);
         $sousTypes = (array) $request->input('sous_type', []);
         $search    = trim((string) $request->get('search', ''));
@@ -733,7 +733,8 @@ class CessionsRepository
         $typesFiltered = !empty($types);
 
         $includeBodacc = !$typesFiltered || $hasBodacTypes;
-        $includeRcs    = $year === 2025 && (!$typesFiltered || $hasRcsType);
+        // RCS disponible uniquement pour 2025 ; inclus aussi sur "toutes années" (year=0)
+        $includeRcs    = ($year === 0 || $year === 2025) && (!$typesFiltered || $hasRcsType);
 
         if (!empty($cp) || !empty($naf) || !empty($effectif) || !empty($sousTypes) || $hasInpi) {
             $includeRcs = false;
@@ -745,7 +746,6 @@ class CessionsRepository
         // ─── BODACC query ──────────────────────────────────────────────────────
         if ($includeBodacc) {
             $bodaccQuery = DB::table('bodacc_scan')
-                ->where('scan_year', $year)
                 ->select([
                     'siren',
                     DB::raw("COALESCE(
@@ -788,6 +788,11 @@ class CessionsRepository
                     'date_creation_entreprise',
                     'categorie_vente',
                 ]);
+
+            // year=0 → toutes les années confondues (full scan, aucun filtre scan_year)
+            if ($year > 0) {
+                $bodaccQuery->where('scan_year', $year);
+            }
 
             if ($hasBodacTypes) {
                 $bodaccQuery->whereIn('type_annonce', array_values(array_diff($types, ['rcs'])));
