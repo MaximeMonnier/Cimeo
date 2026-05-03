@@ -20,9 +20,11 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           command_timeout: 60m
+          script_stop: true
           script: |
             cd ${{ secrets.DEPLOY_PATH }}
-            git pull origin ${{ github.ref_name }}
+            git fetch origin
+            git reset --hard origin/${{ github.ref_name }}
             ./deploy.sh
 
   # Ce job ne tourne QUE sur main, après un deploy réussi
