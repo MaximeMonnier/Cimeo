@@ -93,7 +93,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 |
 | Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Toutes les entreprises — liste filtrée + pagination. Uniquement le mode `viewMode="all"` (`/api/companies`). Le toggle "Opportunités M&A" a été supprimé — utiliser la page `Opportunites.tsx` dédiée. |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
-| Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData` | Carte + charts |
+| Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData`, `timeline_months` | Carte + charts. `timeline_months` (6/12/24) envoyé via `router.visit()` → `only: ['timelineData', 'timeline_months']` |
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
 | Opportunités | `Opportunites.tsx` | _(fetch client-side `/api/opportunites`)_ | Liste opportunités M&A, favoris, export CSV |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
@@ -224,7 +224,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 |-----------|------------------|
 | `HealthStatusCard` | Statut procédure + date + badge "Cible identifiée" |
 | `CompanyInfoCard` | SIREN, activité, effectifs, adresse, date création |
-| `OfficersListCard` | Tableau des dirigeants (Pappers) |
+| `OfficersListCard` | Tableau des dirigeants (Pappers) — affiche l'âge calculé depuis `birth_date` (format `Y-m-d`, cast date Eloquent) via `calcAge()` local ; âge affiché entre 18 et 110 ans uniquement |
 | `FinancialDataCard` | CA, résultat, EBITDA, ratios (Pappers) |
 | `DifficultyReasonsCard` | Raisons de difficulté avec score de confiance (Legifrance) |
 | `ProcedureTimelineCard` | Timeline événements procédure (source: BODACC local via ProcedureTimelineService) |
@@ -250,7 +250,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 
 | Composant | Bibliothèque | Rendu |
 |-----------|-------------|-------|
-| `TimelineChart` | recharts `LineChart` | Évolution 6 derniers mois |
+| `TimelineChart` | recharts `LineChart` | Évolution N derniers mois — props `months` (6/12/24, défaut 6) et `onMonthsChange` (callback → `router.visit()` dans Analytics.tsx). Dropdown `<select>` affiché si `onMonthsChange` fourni |
 | `SectorChart` | recharts `BarChart` | Opportunités par code NAF |
 | `GeographicMap` | react-leaflet | Carte France avec CircleMarkers par département + markers individuels géolocalisés au zoom ≥ 8 |
 
@@ -429,6 +429,56 @@ useEffect(() => {
 {enrichmentData?.difficulty_reasons && <DifficultyReasonsCard ... />}
 ```
 
+### Pattern 3b : Actions d'enrichissement POST (boutons Annuaire / Pappers / INPI)
+
+Règles obligatoires pour les fetch POST vers les endpoints d'enrichissement :
+
+1. **`Accept: application/json`** — sans ce header, Laravel retourne du HTML pour les erreurs (419 CSRF, 500…). `res.json()` sur du HTML lève une `SyntaxError`, catchée comme "erreur réseau".
+2. **`res.text()` + `JSON.parse()`** — lire le corps en texte brut, puis tenter le parse JSON dans un `try/catch`. Permet de gérer les réponses HTML inattendues sans crash.
+3. **Cas 419 explicite** — détecter `res.status === 419` avant le catch générique et afficher "Session expirée. Rechargez la page."
+4. **`Set` state pour feedback immédiat** — après succès, ajouter le type à un `enrichedTypes: Set<string>` pour afficher `CheckCircle2` instantanément, sans attendre `loadEnrichment()`.
+
+```typescript
+// ✅ Pattern complet — EntrepriseDetails.tsx
+const [enrichedTypes, setEnrichedTypes] = useState<Set<string>>(new Set())
+
+const enrich = async (type: 'annuaire' | 'pappers' | 'inpi') => {
+  setEnriching(type)
+  try {
+    const res = await fetch(`/api/companies/${company.siren}/enrich/${type}`, {
+      method: 'POST',
+      headers: {
+        'X-CSRF-TOKEN': csrf(),
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',   // ← obligatoire, sinon erreur HTML non-parseable
+      },
+    })
+    const text = await res.text()       // ← res.text() pas res.json() — robuste aux réponses HTML
+    let data: { message?: string; error?: string } = {}
+    try { data = JSON.parse(text) } catch { /* HTML inattendu — data reste {} */ }
+
+    if (res.ok) {
+      setEnrichFeedback({ ok: true, msg: data.message ?? 'Enrichissement réussi.' })
+      setEnrichedTypes(prev => new Set(prev).add(type))  // ← feedback immédiat sans rechargement
+      loadEnrichment()
+    } else if (res.status === 419) {
+      setEnrichFeedback({ ok: false, msg: 'Session expirée. Rechargez la page.' })
+    } else {
+      setEnrichFeedback({ ok: false, msg: data.message ?? data.error ?? `Erreur ${res.status}.` })
+    }
+  } catch {
+    setEnrichFeedback({ ok: false, msg: 'Erreur réseau — vérifiez votre connexion.' })
+  } finally {
+    setEnriching(null)
+  }
+}
+
+// Indicateurs "déjà enrichi" — combinent le state Inertia (champ BDD) et le state local (session)
+const annuaireDone = enrichedTypes.has('annuaire') || !!(company.city || company.postal_code)
+const pappersDone  = enrichedTypes.has('pappers')  || !!(enrichmentData?.enrichment_stats.has_financials || enrichmentData?.enrichment_stats.has_officers)
+const inpiDone     = enrichedTypes.has('inpi')     || !!(company as any).inpi_enriched_at
+```
+
 ### Pattern 4 : Loading State
 
 ```typescript
@@ -537,6 +587,10 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
+> Dernière mise à jour : 2026-05-02 (v2) — `EntrepriseDetails.tsx` : Pattern 3b ajouté — fetch POST enrichissement avec `Accept: application/json` + `res.text()`+`JSON.parse()` + cas 419 explicite + `enrichedTypes` Set state pour checkmark immédiat. `inpiDone` basé sur `company.inpi_enriched_at` (prop Inertia) + `enrichedTypes.has('inpi')`.
+
+> 2026-05-02 — `TimelineChart` : props `months` et `onMonthsChange` ajoutées (sélecteur 6/12/24 mois). `Analytics.tsx` : prop `timeline_months` + `handleMonthsChange` via `router.visit()` + `only: ['timelineData', 'timeline_months']`. `OfficersListCard` : `birth_date?` dans l'interface `Officer`, `calcAge()` local, affichage de l'âge.
+
+> 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
 
 > 2026-04-19 — `ModuleVendeur/` ajouté dans l'arborescence (4 pages). Description `AnalyseSectorielle.tsx` corrigée : "7 panels" + âge dirigeants (suppression "acheteurs actifs" et "signaux pré-cession" migrés vers Module Vendeur).

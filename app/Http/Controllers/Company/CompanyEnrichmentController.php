@@ -86,6 +86,7 @@ class CompanyEnrichmentController extends Controller
                 'role' => $officer->role,
                 'role_type' => $officer->role_type,
                 'appointment_date' => $officer->appointment_date,
+                'birth_date' => $officer->birth_date?->format('Y-m-d'),
             ]);
 
         $documents = $company->documents()

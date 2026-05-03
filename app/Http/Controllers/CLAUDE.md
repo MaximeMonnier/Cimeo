@@ -82,6 +82,18 @@ Après un `scoring:calculate` ou `valuation:calculate`, invalider manuellement :
 Cache::forget(CacheKeys::DASHBOARD_STATS);
 ```
 
+**⚠️ Données dépendant d'un paramètre dynamique — sortir du cache :**
+`AnalyticsController::index()` lit `?timeline_months=6|12|24` et place `timelineData` **en dehors** du bloc `Cache::remember` — car le contenu change selon le paramètre. Les autres données (scoreDistribution, topSectors…) restent dans le cache.
+```php
+// ✅ Pattern correct — timelineData hors cache, tout le reste en cache
+$data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, fn() => [
+    'stats' => ..., 'scoreDistribution' => ..., // etc.
+]);
+$data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths);
+$data['timeline_months'] = $timelineMonths;
+```
+Appliquer ce pattern à tout controller qui lit un paramètre utilisateur affectant un sous-ensemble des données cachées.
+
 **Invalidation après enrichissement à la demande (`MesDonneesController`) :**
 Après chaque enrichissement réussi (annuaire, Pappers, INPI, Infogreffe), invalider les caches top opportunités via un helper privé :
 ```php
@@ -295,5 +307,7 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 > 2026-04-19 (antérieur) — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
+
+> 2026-05-02 — `AnalyticsController` : paramètre `timeline_months` (6/12/24, défaut 6) — `timelineData` sorti du bloc `Cache::remember` (pattern documenté dans la section Cache). `CompanyEnrichmentController` : `birth_date` ajouté au mapping officers (`$officer->birth_date?->format('Y-m-d')`).
 
 > 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).

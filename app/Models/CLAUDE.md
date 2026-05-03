@@ -118,9 +118,33 @@ Company::with([
 
 ---
 
+---
+
+## Factories disponibles (`database/factories/`)
+
+6 factories créées pour le développement local (`DevDataSeeder`) :
+
+| Factory | Modèle | States disponibles |
+|---------|--------|--------------------|
+| `CompanyFactory` | `Company` | `liquidation()`, `redressement()`, `healthy()`, `withInpi()` |
+| `OpportunityScoreFactory` | `OpportunityScore` | `excellent()`, `good()`, `low()` |
+| `CompanyValuationFactory` | `CompanyValuation` | _(aucun state)_ |
+| `FinancialDataFactory` | `FinancialData` | `forYear(int)`, `fromInfogreffe()`, `fromInpi()`, `deficitaire()` |
+| `CompanyOfficerFactory` | `CompanyOfficer` | `ageSenior()`, `liquidateur()` |
+| `BodaccScanFactory` | `BodaccScan` | `cession()`, `forYear(int)`, `withInpi()` |
+
+Les modèles `Company`, `OpportunityScore`, `CompanyValuation` et `BodaccScan` ont le trait `HasFactory`.
+
+⚠️ **`cession_type`** sur `BodaccScan` est `NOT NULL` — utiliser `'unknown'` pour les non-cessions (pas `null`).
+⚠️ **`recommendation`** sur `OpportunityScore` est `NOT NULL` — toujours fournir une valeur.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Ajouter une colonne `opportunity_score` ou `valuation` sur `companies` — ce sont des relations
 - Mettre de la logique métier dans un modèle — utiliser les Services
 - Oublier `withTrashed()` dans `upsertFromDto()` (réactive les soft-deleted au lieu de créer un doublon)
 - Utiliser `BodaccScan` pour des requêtes 2025 seules sans ajouter `where('scan_year', 2025)`
+
+> Dernière mise à jour : 2026-05-02 — Section "Factories disponibles" ajoutée : 6 factories créées pour `DevDataSeeder` (Company, OpportunityScore, CompanyValuation, FinancialData, CompanyOfficer, BodaccScan). `HasFactory` ajouté sur `Company`, `OpportunityScore`, `CompanyValuation`, `BodaccScan`. Pièges `cession_type NOT NULL` et `recommendation NOT NULL` documentés.

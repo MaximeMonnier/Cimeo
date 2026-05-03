@@ -59,14 +59,20 @@ class ComparaisonController extends Controller
     /**
      * Page Inertia de comparaison / réconciliation.
      *
-     * GET /module-cessions/comparaison
+     * GET /module-cessions/comparaison?year_a=2023&year_b=2024
      */
     public function page(Request $request): InertiaResponse
     {
+        $availableYears = $this->getAvailableYears();
+        [$yearA, $yearB] = $this->resolveYearPair($request, $availableYears);
+
         return Inertia::render('ModuleCessions/Comparaison', [
-            'kpis'             => $this->computeKpis(),
-            'mensuel_compare'  => $this->computeMensuel(),
-            'secteurs_compare' => $this->computeSecteurs(),
+            'kpis'             => $this->computeKpis($yearA, $yearB),
+            'mensuel_compare'  => $this->computeMensuel($yearA, $yearB),
+            'secteurs_compare' => $this->computeSecteurs($yearA, $yearB),
+            'year_a'           => $yearA,
+            'year_b'           => $yearB,
+            'available_years'  => $availableYears,
         ]);
     }
 
@@ -214,18 +220,20 @@ class ComparaisonController extends Controller
     // =========================================================================
 
     /**
-     * KPIs de comparaison 2024 vs 2025.
+     * KPIs de comparaison (années dynamiques).
      *
      * GET /api/module-cessions/comparaison/kpis
      */
-    public function kpis(): JsonResponse
+    public function kpis(Request $request): JsonResponse
     {
-        return $this->apiSuccess($this->computeKpis());
+        $availableYears = $this->getAvailableYears();
+        [$yearA, $yearB] = $this->resolveYearPair($request, $availableYears);
+        return $this->apiSuccess($this->computeKpis($yearA, $yearB));
     }
 
-    private function computeKpis(): array
+    private function computeKpis(int $yearA, int $yearB): array
     {
-        $years = [2025, 2024];
+        $years = [$yearB, $yearA];
 
         $rows = BodaccScan::whereIn('scan_year', $years)
             ->where('type_annonce', 'cession_fonds')
@@ -251,32 +259,36 @@ class ComparaisonController extends Controller
             ];
         }
 
-        $n   = $data[2025]['total'];
-        $n1  = $data[2024]['total'];
+        $n   = $data[$yearB]['total'];
+        $n1  = $data[$yearA]['total'];
         $evo = ($n1 > 0) ? round(($n - $n1) / $n1 * 100, 1) : null;
 
         return [
             'years'        => $data,
             'evolution'    => $evo,
-            'note_partiel' => ($data[2025]['is_partial'] || $data[2024]['is_partial'])
+            'year_a'       => $yearA,
+            'year_b'       => $yearB,
+            'note_partiel' => ($data[$yearB]['is_partial'] || $data[$yearA]['is_partial'])
                 ? 'Une ou plusieurs années sont partiellement scannées — les totaux sont provisoires.'
                 : null,
         ];
     }
 
     /**
-     * Évolution mensuelle 2024 vs 2025.
+     * Évolution mensuelle (années dynamiques).
      *
      * GET /api/module-cessions/comparaison/mensuel
      */
-    public function mensuel(): JsonResponse
+    public function mensuel(Request $request): JsonResponse
     {
-        return $this->apiSuccess(['data' => $this->computeMensuel()]);
+        $availableYears = $this->getAvailableYears();
+        [$yearA, $yearB] = $this->resolveYearPair($request, $availableYears);
+        return $this->apiSuccess(['data' => $this->computeMensuel($yearA, $yearB)]);
     }
 
-    private function computeMensuel(): array
+    private function computeMensuel(int $yearA, int $yearB): array
     {
-        $years = [2024, 2025];
+        $years = [$yearA, $yearB];
 
         $rows = BodaccScan::whereIn('scan_year', $years)
             ->where('type_annonce', 'cession_fonds')
@@ -289,7 +301,7 @@ class ComparaisonController extends Controller
         foreach ($rows as $row) {
             $m = $row->mois;
             if (!isset($pivot[$m])) {
-                $pivot[$m] = ['mois' => $m, 2024 => 0, 2025 => 0];
+                $pivot[$m] = ['mois' => $m, $yearA => 0, $yearB => 0];
             }
             $pivot[$m][(int) $row->scan_year] = (int) $row->count;
         }
@@ -297,7 +309,7 @@ class ComparaisonController extends Controller
         for ($m = 1; $m <= 12; $m++) {
             $key = str_pad($m, 2, '0', STR_PAD_LEFT);
             if (!isset($pivot[$key])) {
-                $pivot[$key] = ['mois' => $key, 2024 => 0, 2025 => 0];
+                $pivot[$key] = ['mois' => $key, $yearA => 0, $yearB => 0];
             }
         }
 
@@ -307,18 +319,20 @@ class ComparaisonController extends Controller
     }
 
     /**
-     * Comparaison sectorielle 2024 vs 2025.
+     * Comparaison sectorielle (années dynamiques).
      *
      * GET /api/module-cessions/comparaison/secteurs
      */
-    public function secteurs(): JsonResponse
+    public function secteurs(Request $request): JsonResponse
     {
-        return $this->apiSuccess(['data' => $this->computeSecteurs()]);
+        $availableYears = $this->getAvailableYears();
+        [$yearA, $yearB] = $this->resolveYearPair($request, $availableYears);
+        return $this->apiSuccess(['data' => $this->computeSecteurs($yearA, $yearB)]);
     }
 
-    private function computeSecteurs(): array
+    private function computeSecteurs(int $yearA, int $yearB): array
     {
-        $years = [2024, 2025];
+        $years = [$yearA, $yearB];
 
         $rows = BodaccScan::whereIn('scan_year', $years)
             ->where('type_annonce', 'cession_fonds')
@@ -331,16 +345,16 @@ class ComparaisonController extends Controller
         foreach ($rows as $row) {
             $f = $row->famille;
             if (!isset($pivot[$f])) {
-                $pivot[$f] = ['famille' => $f, 2024 => 0, 2025 => 0];
+                $pivot[$f] = ['famille' => $f, $yearA => 0, $yearB => 0];
             }
             $pivot[$f][(int) $row->scan_year] = (int) $row->count;
         }
 
-        uasort($pivot, fn ($a, $b) => $b[2025] <=> $a[2025]);
+        uasort($pivot, fn ($a, $b) => $b[$yearB] <=> $a[$yearB]);
 
         foreach ($pivot as &$row) {
-            $row['variation'] = $row[2024] > 0
-                ? round(($row[2025] - $row[2024]) / $row[2024] * 100, 1)
+            $row['variation'] = $row[$yearA] > 0
+                ? round(($row[$yearB] - $row[$yearA]) / $row[$yearA] * 100, 1)
                 : null;
         }
         unset($row);
@@ -356,6 +370,45 @@ class ComparaisonController extends Controller
     {
         $year = (int) $request->input('year', 2025);
         return in_array($year, [2024, 2025], true) ? $year : 2025;
+    }
+
+    /** Années disponibles dans bodacc_scan pour les cessions. */
+    private function getAvailableYears(): array
+    {
+        return BodaccScan::where('type_annonce', 'cession_fonds')
+            ->distinct()
+            ->orderByDesc('scan_year')
+            ->pluck('scan_year')
+            ->map(fn ($y) => (int) $y)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Résout la paire (year_a, year_b) depuis la requête.
+     * year_a = année de référence (plus ancienne), year_b = année courante (plus récente).
+     * Par défaut : les deux années les plus récentes disponibles.
+     */
+    private function resolveYearPair(Request $request, array $availableYears): array
+    {
+        $defaultB = $availableYears[0] ?? (int) date('Y');
+        // When only one scanned year exists, default year_a to the same year (no fabricated year)
+        $defaultA = $availableYears[1] ?? $defaultB;
+
+        $reqB = (int) $request->input('year_b', $defaultB);
+        $reqA = (int) $request->input('year_a', $defaultA);
+
+        // Reject years not present in bodacc_scan; fall back to defaults
+        $yearB = (!empty($availableYears) && in_array($reqB, $availableYears, true)) ? $reqB : $defaultB;
+        $yearA = (!empty($availableYears) && in_array($reqA, $availableYears, true)) ? $reqA : $defaultA;
+
+        // Sanity: when multiple years are available, year_b must be strictly > year_a
+        if (count($availableYears) > 1 && $yearB <= $yearA) {
+            $yearB = $defaultB;
+            $yearA = $defaultA;
+        }
+
+        return [$yearA, $yearB];
     }
 
     private function buildFilteredQuery(Request $request, int $year)

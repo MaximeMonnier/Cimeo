@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { router } from '@inertiajs/react';
 import { GitCompareArrows } from 'lucide-react';
 import {
     Bar,
@@ -28,26 +29,29 @@ interface YearKpi {
 interface KpisData {
     years: Record<number, YearKpi>;
     evolution: number | null;
+    year_a: number;
+    year_b: number;
     note_partiel: string | null;
 }
 
 interface MensuelRow {
     mois: string;
-    2024: number;
-    2025: number;
+    [year: number]: number;
 }
 
 interface SecteurRow {
     famille: string;
-    2024: number;
-    2025: number;
     variation: number | null;
+    [year: number]: number;
 }
 
 interface ComparaisonPageProps {
     kpis: KpisData | null;
     mensuel_compare: MensuelRow[] | null;
     secteurs_compare: SecteurRow[] | null;
+    year_a: number;
+    year_b: number;
+    available_years: number[];
 }
 
 // ─── Constantes & helpers ─────────────────────────────────────────────────────
@@ -58,8 +62,8 @@ const MONTH_LABELS: Record<string, string> = {
     '09': 'Sep', '10': 'Oct', '11': 'Nov', '12': 'Déc',
 };
 
-const COLOR_2024 = '#94a3b8';
-const COLOR_2025 = '#3b82f6';
+const COLOR_A = '#94a3b8';
+const COLOR_B = '#3b82f6';
 
 function fmtN(n: number): string {
     return n.toLocaleString('fr-FR');
@@ -76,29 +80,100 @@ function EvoBadge({ value }: { value: number | null }) {
     return <Badge className={`${cls} font-mono text-xs`}>{sign}{value}%</Badge>;
 }
 
+// ─── Sélecteur d'années ───────────────────────────────────────────────────────
+
+function YearSelect({
+    label,
+    value,
+    exclude,
+    options,
+    onChange,
+}: {
+    label: string;
+    value: number;
+    exclude: number;
+    options: number[];
+    onChange: (y: number) => void;
+}) {
+    return (
+        <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground whitespace-nowrap">{label}</span>
+            <select
+                aria-label={label}
+                value={value}
+                onChange={e => onChange(Number(e.target.value))}
+                className="rounded-md border border-input bg-background px-2 py-1 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+                {options.filter(y => y !== exclude).map(y => (
+                    <option key={y} value={y}>{y}</option>
+                ))}
+            </select>
+        </div>
+    );
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }: ComparaisonPageProps) {
+export default function Comparaison({
+    kpis,
+    mensuel_compare,
+    secteurs_compare,
+    year_a,
+    year_b,
+    available_years,
+}: ComparaisonPageProps) {
     const mensuelData = (mensuel_compare ?? []).map(r => ({
         ...r,
         label: MONTH_LABELS[r.mois] ?? r.mois,
     }));
 
-    const has2024Data = (mensuel_compare ?? []).some(r => r[2024] > 0);
+    const hasDataA = (mensuel_compare ?? []).some(r => (r[year_a] ?? 0) > 0);
+
+    function navigate(newYearA: number, newYearB: number) {
+        router.visit(route('module-cessions.comparaison'), {
+            data: { year_a: newYearA, year_b: newYearB },
+            only: ['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b'],
+            preserveState: true,
+            preserveScroll: true,
+        });
+    }
 
     return (
         <AppSidebarLayout>
             <div className="space-y-6">
 
                 {/* ── En-tête ── */}
-                <div>
-                    <h1 className="text-3xl font-bold mb-1 flex items-center gap-2">
-                        <GitCompareArrows className="h-7 w-7 text-primary" />
-                        Comparaison 2024 / 2025
-                    </h1>
-                    <p className="text-muted-foreground">
-                        Évolution annuelle des cessions de fonds BODACC.
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-bold mb-1 flex items-center gap-2">
+                            <GitCompareArrows className="h-7 w-7 text-primary" />
+                            Comparaison annuelle
+                        </h1>
+                        <p className="text-muted-foreground">
+                            Évolution des cessions de fonds BODACC entre deux années.
+                        </p>
+                    </div>
+
+                    {/* Sélecteur d'années */}
+                    {available_years.length >= 2 && (
+                        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-4 py-2">
+                            <YearSelect
+                                label="Référence"
+                                value={year_a}
+                                exclude={year_b}
+                                options={available_years}
+                                onChange={y => navigate(y, year_b)}
+                            />
+                            <span className="text-muted-foreground">→</span>
+                            <YearSelect
+                                label="Comparaison"
+                                value={year_b}
+                                exclude={year_a}
+                                options={available_years}
+                                onChange={y => navigate(year_a, y)}
+                            />
+                        </div>
+                    )}
                 </div>
 
                 {/* Avertissement année partielle */}
@@ -114,21 +189,21 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                     <Card>
                         <CardHeader className="pb-2">
                             <p className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                                Cessions 2025
-                                {kpis?.years[2025]?.is_partial && (
+                                Cessions {year_b}
+                                {kpis?.years[year_b]?.is_partial && (
                                     <Badge className="bg-amber-100 text-amber-800 text-[10px]">partiel</Badge>
                                 )}
                             </p>
                         </CardHeader>
                         <CardContent>
                             <p className="text-3xl font-bold text-blue-600 tabular-nums">
-                                {kpis?.years[2025] ? fmtN(kpis.years[2025].total) : '–'}
+                                {kpis?.years[year_b] ? fmtN(kpis.years[year_b].total) : '–'}
                             </p>
-                            {kpis?.years[2025]?.altares_ref && (
+                            {kpis?.years[year_b]?.altares_ref && (
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Réf. Altares : {fmtN(kpis.years[2025].altares_ref!)}
-                                    {kpis.years[2025].ecart_pct !== null && (
-                                        <span className="ml-1">({kpis.years[2025].ecart_pct}% d'écart)</span>
+                                    Réf. Altares : {fmtN(kpis.years[year_b].altares_ref!)}
+                                    {kpis.years[year_b].ecart_pct !== null && (
+                                        <span className="ml-1">({kpis.years[year_b].ecart_pct}% d'écart)</span>
                                     )}
                                 </p>
                             )}
@@ -138,19 +213,19 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                     <Card>
                         <CardHeader className="pb-2">
                             <p className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                                Cessions 2024
-                                {kpis?.years[2024]?.is_partial && (
+                                Cessions {year_a}
+                                {kpis?.years[year_a]?.is_partial && (
                                     <Badge className="bg-amber-100 text-amber-800 text-[10px]">partiel</Badge>
                                 )}
                             </p>
                         </CardHeader>
                         <CardContent>
                             <p className="text-3xl font-bold text-slate-500 tabular-nums">
-                                {kpis?.years[2024] ? fmtN(kpis.years[2024].total) : '–'}
+                                {kpis?.years[year_a] ? fmtN(kpis.years[year_a].total) : '–'}
                             </p>
-                            {kpis?.years[2024]?.altares_ref && (
+                            {kpis?.years[year_a]?.altares_ref && (
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Réf. Altares : {fmtN(kpis.years[2024].altares_ref!)}
+                                    Réf. Altares : {fmtN(kpis.years[year_a].altares_ref!)}
                                 </p>
                             )}
                         </CardContent>
@@ -164,10 +239,10 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                             <div className="text-3xl font-bold">
                                 <EvoBadge value={kpis?.evolution ?? null} />
                             </div>
-                            {kpis?.years[2024] && kpis?.years[2025] && (
+                            {kpis?.years[year_a] && kpis?.years[year_b] && (
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    Δ {kpis.years[2025].total - kpis.years[2024].total > 0 ? '+' : ''}
-                                    {fmtN(kpis.years[2025].total - kpis.years[2024].total)} cessions
+                                    Δ {kpis.years[year_b].total - kpis.years[year_a].total > 0 ? '+' : ''}
+                                    {fmtN(kpis.years[year_b].total - kpis.years[year_a].total)} cessions
                                 </p>
                             )}
                         </CardContent>
@@ -180,11 +255,11 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                         <CardTitle>Évolution mensuelle</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        {!has2024Data ? (
+                        {!hasDataA ? (
                             <div className="flex h-48 items-center justify-center text-center text-sm text-muted-foreground">
-                                Données 2024 non disponibles.<br />
+                                Données {year_a} non disponibles.<br />
                                 Lancez : <code className="ml-1 rounded bg-muted px-1 py-0.5 font-mono text-xs">
-                                    php artisan bodacc:scan-year 2024 --resume
+                                    php artisan bodacc:scan-year {year_a} --resume
                                 </code>
                             </div>
                         ) : (
@@ -195,8 +270,8 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                                     <YAxis tick={{ fontSize: 12 }} />
                                     <Tooltip formatter={(v: number, n: string) => [fmtN(v), `Cessions ${n}`]} />
                                     <Legend />
-                                    <Line type="monotone" dataKey="2024" name="2024" stroke={COLOR_2024} strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                                    <Line type="monotone" dataKey="2025" name="2025" stroke={COLOR_2025} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                                    <Line type="monotone" dataKey={year_a} name={String(year_a)} stroke={COLOR_A} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                                    <Line type="monotone" dataKey={year_b} name={String(year_b)} stroke={COLOR_B} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
                                 </LineChart>
                             </ResponsiveContainer>
                         )}
@@ -217,8 +292,8 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                                     <YAxis type="category" dataKey="famille" tick={{ fontSize: 11 }} width={120} />
                                     <Tooltip formatter={(v: number, n: string) => [fmtN(v), `Cessions ${n}`]} />
                                     <Legend />
-                                    <Bar dataKey="2024" name="2024" fill={COLOR_2024} radius={[0, 2, 2, 0]} />
-                                    <Bar dataKey="2025" name="2025" fill={COLOR_2025} radius={[0, 2, 2, 0]} />
+                                    <Bar dataKey={year_a} name={String(year_a)} fill={COLOR_A} radius={[0, 2, 2, 0]} />
+                                    <Bar dataKey={year_b} name={String(year_b)} fill={COLOR_B} radius={[0, 2, 2, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
                             <div className="overflow-x-auto">
@@ -226,8 +301,8 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                                     <thead>
                                         <tr className="border-b text-left text-xs text-muted-foreground">
                                             <th className="py-2 pr-4 font-medium">Secteur</th>
-                                            <th className="py-2 pr-4 text-right font-medium" style={{ color: COLOR_2024 }}>2024</th>
-                                            <th className="py-2 pr-4 text-right font-medium" style={{ color: COLOR_2025 }}>2025</th>
+                                            <th className="py-2 pr-4 text-right font-medium" style={{ color: COLOR_A }}>{year_a}</th>
+                                            <th className="py-2 pr-4 text-right font-medium" style={{ color: COLOR_B }}>{year_b}</th>
                                             <th className="py-2 text-right font-medium">Évolution</th>
                                         </tr>
                                     </thead>
@@ -235,8 +310,8 @@ export default function Comparaison({ kpis, mensuel_compare, secteurs_compare }:
                                         {(secteurs_compare ?? []).map(row => (
                                             <tr key={row.famille} className="border-b last:border-0 hover:bg-muted/40">
                                                 <td className="py-2 pr-4 font-medium">{row.famille}</td>
-                                                <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN(row[2024])}</td>
-                                                <td className="py-2 pr-4 text-right tabular-nums font-semibold text-blue-600">{fmtN(row[2025])}</td>
+                                                <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN(row[year_a] ?? 0)}</td>
+                                                <td className="py-2 pr-4 text-right tabular-nums font-semibold text-blue-600">{fmtN(row[year_b] ?? 0)}</td>
                                                 <td className="py-2 text-right"><EvoBadge value={row.variation} /></td>
                                             </tr>
                                         ))}

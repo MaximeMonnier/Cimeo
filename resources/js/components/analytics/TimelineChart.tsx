@@ -13,7 +13,15 @@ import type { TimelineDataPoint } from '@/types';
 
 interface TimelineChartProps {
     data: TimelineDataPoint[];
+    months?: number;
+    onMonthsChange?: (months: number) => void;
 }
+
+const MONTHS_OPTIONS = [
+    { value: 6, label: '6 mois' },
+    { value: 12, label: '12 mois' },
+    { value: 24, label: '24 mois' },
+];
 
 interface TooltipPayload {
     value: number;
@@ -36,9 +44,9 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
     );
 }
 
-export default function TimelineChart({ data }: TimelineChartProps) {
+export default function TimelineChart({ data, months = 6, onMonthsChange }: TimelineChartProps) {
     const total = data.reduce((sum, d) => sum + d.count, 0);
-    const max = Math.max(...data.map((d) => d.count));
+    const max = Math.max(...data.map((d) => d.count), 1);
     const last = data[data.length - 1]?.count ?? 0;
     const prev = data[data.length - 2]?.count ?? 0;
     const trend = prev > 0 ? Math.round(((last - prev) / prev) * 100) : 0;
@@ -46,7 +54,7 @@ export default function TimelineChart({ data }: TimelineChartProps) {
     return (
         <Card className="overflow-hidden">
             <CardHeader className="pb-2">
-                <div className="flex items-start justify-between">
+                <div className="flex items-start justify-between gap-4">
                     <div>
                         <CardTitle className="flex items-center gap-2">
                             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
@@ -55,19 +63,33 @@ export default function TimelineChart({ data }: TimelineChartProps) {
                             Évolution des Annonces BODACC
                         </CardTitle>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Procédures collectives détectées par mois — 6 derniers mois
+                            Procédures collectives détectées par mois — {months} derniers mois
                         </p>
                     </div>
-                    <div className="text-right">
-                        <div className="text-2xl font-bold">{total.toLocaleString('fr-FR')}</div>
-                        <div className="flex items-center justify-end gap-1 text-xs">
-                            {trend !== 0 && (
-                                <span className={trend > 0 ? 'text-red-500' : 'text-green-600'}>
-                                    {trend > 0 ? '↑' : '↓'} {Math.abs(trend)}%
-                                </span>
-                            )}
-                            <span className="text-muted-foreground">vs mois précédent</span>
+                    <div className="flex flex-col items-end gap-2">
+                        <div className="text-right">
+                            <div className="text-2xl font-bold">{total.toLocaleString('fr-FR')}</div>
+                            <div className="flex items-center justify-end gap-1 text-xs">
+                                {trend !== 0 && (
+                                    <span className={trend > 0 ? 'text-red-500' : 'text-green-600'}>
+                                        {trend > 0 ? '↑' : '↓'} {Math.abs(trend)}%
+                                    </span>
+                                )}
+                                <span className="text-muted-foreground">vs mois précédent</span>
+                            </div>
                         </div>
+                        {onMonthsChange && (
+                            <select
+                                aria-label="Période d'analyse"
+                                value={months}
+                                onChange={e => onMonthsChange(Number(e.target.value))}
+                                className="rounded-md border border-input bg-background px-2 py-1 text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                            >
+                                {MONTHS_OPTIONS.map(o => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
+                            </select>
+                        )}
                     </div>
                 </div>
             </CardHeader>

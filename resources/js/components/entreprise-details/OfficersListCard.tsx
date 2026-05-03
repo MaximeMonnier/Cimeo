@@ -8,6 +8,18 @@ interface Officer {
     role: string | null;
     role_type: string | null;
     appointment_date: string | null;
+    birth_date?: string | null;
+}
+
+function calcAge(dateStr: string): number | null {
+    // Parse as local date to avoid UTC offset shifting the day around birthdays
+    const parts = dateStr.split('-').map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
+    const [year, month, day] = parts;
+    const today = new Date();
+    const age = today.getFullYear() - year
+        - (today < new Date(today.getFullYear(), month - 1, day) ? 1 : 0);
+    return age >= 18 && age <= 110 ? age : null;
 }
 
 interface OfficersListCardProps {
@@ -52,7 +64,14 @@ export function OfficersListCard({ officers }: OfficersListCardProps) {
                                         <User className="h-4 w-4 text-muted-foreground" />
                                     </div>
                                     <div className="space-y-1">
-                                        <p className="font-semibold">{officer.full_name}</p>
+                                        <div className="flex items-center gap-2">
+                                            <p className="font-semibold">{officer.full_name}</p>
+                                            {officer.birth_date && calcAge(officer.birth_date) !== null && (
+                                                <span className="text-xs text-muted-foreground">
+                                                    {calcAge(officer.birth_date)} ans
+                                                </span>
+                                            )}
+                                        </div>
                                         <p className="text-sm text-muted-foreground">{officer.role}</p>
                                         {officer.appointment_date && (
                                             <p className="text-xs text-muted-foreground">
