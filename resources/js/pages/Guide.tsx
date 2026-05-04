@@ -100,14 +100,14 @@ export default function Guide() {
                                     <div className="rounded-lg border bg-muted/50 p-4">
                                         <h3 className="font-semibold mb-2 flex items-center gap-2">
                                             <Database className="h-4 w-4 text-primary" />
-                                            Données actuelles
+                                            Données actuelles (mai 2026)
                                         </h3>
                                         <ul className="text-sm space-y-1 text-muted-foreground">
-                                            <li>• 6 889 entreprises analysées</li>
-                                            <li>• 4 588 scores M&A calculés (66.6%)</li>
-                                            <li>• 2 347 valorisations (51%)</li>
-                                            <li>• 430 opportunités excellentes (≥75)</li>
-                                            <li>• 96 départements couverts</li>
+                                            <li>• 47 119 entreprises en base</li>
+                                            <li>• 34 453 scores M&A calculés (73.1%)</li>
+                                            <li>• 23 559 valorisations (68.4% des scorées)</li>
+                                            <li>• 1 120 215 annonces BODACC</li>
+                                            <li>• 14 familles NAF couvertes</li>
                                         </ul>
                                     </div>
                                     <div className="rounded-lg border bg-muted/50 p-4">
@@ -120,6 +120,8 @@ export default function Guide() {
                                             <li>• Enrichissement multi-sources (12h–14h)</li>
                                             <li>• Scoring M&A quotidien (00h)</li>
                                             <li>• Valorisation quotidienne (01h)</li>
+                                            <li>• INPI bodacc_scan quotidien (05h)</li>
+                                            <li>• Correction NAF manquants (06h)</li>
                                         </ul>
                                     </div>
                                 </div>
@@ -256,7 +258,10 @@ export default function Guide() {
                                             </p>
                                             <div className="flex flex-wrap gap-2 mt-2">
                                                 <Badge variant="outline">Annuaire Entreprises</Badge>
-                                                <Badge variant="outline">INPI</Badge>
+                                                <Badge variant="outline">INPI API (RNE)</Badge>
+                                                <Badge variant="outline">INPI Open Data — Comptes annuels</Badge>
+                                                <Badge variant="outline">INPI Open Data — Formalités RNE</Badge>
+                                                <Badge variant="outline">DataInfogreffe — Chiffres Clés</Badge>
                                                 <Badge variant="outline">Infogreffe</Badge>
                                                 <Badge variant="outline">Pappers (payant)</Badge>
                                                 <Badge variant="outline">Timeline BODACC</Badge>
@@ -491,6 +496,73 @@ export default function Guide() {
                                                     <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
                                                     <code className="text-xs">php artisan enrich:legifrance</code>
                                                     <p className="text-sm text-muted-foreground mt-1">Cron quotidien à 14h.</p>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+
+                                    <AccordionItem value="inpi-bulk">
+                                        <AccordionTrigger>
+                                            <div className="flex items-center gap-2">
+                                                <Database className="h-5 w-5 text-blue-600" />
+                                                <span className="font-semibold">INPI Open Data — Comptes annuels + Formalités RNE</span>
+                                                <Badge variant="outline">Gratuit — Importé avr 2026</Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Deux imports bulk depuis data.inpi.fr — sources locales, aucun quota API, données de masse.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4 space-y-3">
+                                                    <div>
+                                                        <h4 className="font-semibold mb-2">Comptes annuels (stock RNE) :</h4>
+                                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                            <li>Chiffre d'affaires, résultat net (codes liasse EE / HN)</li>
+                                                            <li>Total actif (DL), capitaux propres (DI)</li>
+                                                            <li>Table cible : <code className="text-xs bg-muted px-1 rounded">financial_data</code></li>
+                                                        </ul>
+                                                        <code className="text-xs block mt-2">php artisan inpi:import-comptes [--resume]</code>
+                                                    </div>
+                                                    <div className="border-t pt-3">
+                                                        <h4 className="font-semibold mb-2">Formalités RNE (ZIP ~15 Go) :</h4>
+                                                        <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                            <li>Nom du dirigeant, date de naissance (format YYYY-MM)</li>
+                                                            <li>Capital social, forme juridique</li>
+                                                            <li>Tables cibles : <code className="text-xs bg-muted px-1 rounded">bodacc_scan</code>, <code className="text-xs bg-muted px-1 rounded">companies</code>, <code className="text-xs bg-muted px-1 rounded">company_officers</code></li>
+                                                        </ul>
+                                                        <code className="text-xs block mt-2">php artisan inpi:import-formalites [--resume]</code>
+                                                        <p className="text-xs text-muted-foreground mt-1">Auto-resume via fichier de progression. Ne jamais extraire le ZIP entier (117 Go décompressé).</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
+
+                                    <AccordionItem value="datainfogreffe">
+                                        <AccordionTrigger>
+                                            <div className="flex items-center gap-2">
+                                                <Server className="h-5 w-5 text-teal-600" />
+                                                <span className="font-semibold">DataInfogreffe — Chiffres Clés</span>
+                                                <Badge variant="outline">Gratuit — Import annuel</Badge>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Fichiers CSV "Chiffres Clés N-1" publiés annuellement sur <strong>opendata.datainfogreffe.fr</strong> — couvrent CA, résultat et effectifs des entreprises ayant déposé leurs comptes au greffe.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4">
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
+                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                        <li>Chiffre d'affaires par exercice</li>
+                                                        <li>Résultat net</li>
+                                                        <li>Effectifs déclarés</li>
+                                                        <li>Mise à jour des colonnes NAF + effectifs sur <code className="text-xs bg-muted px-1 rounded">companies</code> (option)</li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
+                                                    <code className="text-xs">php artisan datainfogreffe:import-chiffres-cles [--update-companies]</code>
+                                                    <p className="text-sm text-muted-foreground mt-1">Procédure annuelle — télécharger le CSV sur opendata.datainfogreffe.fr chaque début d'année. Après import : relancer scoring + valuation.</p>
                                                 </div>
                                             </div>
                                         </AccordionContent>
@@ -833,10 +905,14 @@ export default function Guide() {
                                         <div className="space-y-2">
                                             {[
                                                 { cmd: 'php artisan enrich:annuaire', desc: 'Adresse, effectifs, NAF via Annuaire Entreprises (gratuit)' },
-                                                { cmd: 'php artisan enrich:inpi', desc: 'Capital social, dirigeant, forme juridique (gratuit, quota 5k/j)' },
+                                                { cmd: 'php artisan bodacc:enrich-inpi --limit=5000', desc: 'Capital social, dirigeant via INPI (quota 10k/j) — table bodacc_scan' },
                                                 { cmd: 'php artisan enrich:legifrance', desc: 'Raisons de difficulté — analyse BODACC local (0 appel API)' },
                                                 { cmd: 'php artisan enrich:boamp', desc: 'Timeline procédures depuis BODACC local' },
                                                 { cmd: 'php artisan enrich:geocode --limit=500', desc: 'Géocodage lat/lng via API BAN' },
+                                                { cmd: 'php artisan bodacc:fix-naf --api-limit=5000', desc: 'Correction codes NAF manquants — 4 passes (SQL A/B/C + API Annuaire)' },
+                                                { cmd: 'php artisan inpi:import-comptes [--resume]', desc: 'Import bulk comptes annuels INPI — fichiers stock_*.json dans storage/app/inpi_comptes/' },
+                                                { cmd: 'php artisan inpi:import-formalites [--resume]', desc: 'Import bulk formalités RNE — ZIP stock_RNE_formalites_*.zip (~15 Go)' },
+                                                { cmd: 'php artisan datainfogreffe:import-chiffres-cles', desc: 'Import CSV DataInfogreffe Chiffres Clés N-1 (annuel)' },
                                                 { cmd: 'php artisan opportunities:enrich --limit=500 --min-score=60', desc: 'Enrichissement Pappers top opportunités (~0.10€/appel)' },
                                             ].map(({ cmd, desc }) => (
                                                 <div key={cmd} className="rounded-md bg-muted/50 p-3">
@@ -978,7 +1054,8 @@ export default function Guide() {
                                                         ['bodacc_announcements', 'Annonces BODACC brutes — HasMany depuis Company'],
                                                         ['difficulty_reasons', 'Raisons de difficulté (SoftDeletes) — source : analyse BODACC local'],
                                                         ['procedure_timeline', 'Timeline événements procédure (SoftDeletes) — source : BODACC local'],
-                                                        ['company_officers', 'Dirigeants — source : Pappers/INPI'],
+                                                        ['company_officers', 'Dirigeants — source : INPI Formalités / Pappers. Inclut date_naissance (format Y-m-d)'],
+                                                        ['bodacc_sync_queue', 'File de staging BODACC → sync SIRENE (ADR-003 — chunking mémoire)'],
                                                         ['scan_history', 'Historique des scans BODACC (started_at, sirens_detected, companies_synced, status)'],
                                                         ['favorites', 'Favoris par cookie visiteur (session_id)'],
                                                     ].map(([table, desc]) => (
@@ -1046,7 +1123,8 @@ export default function Guide() {
                                         ['02h', 'bodacc:enrich-sirene --year=2025', 'Enrichissement SIRENE BODACC 2025'],
                                         ['03h', 'bodacc:enrich-sirene --year=2024', 'Enrichissement SIRENE BODACC 2024'],
                                         ['04h', 'enrich:geocode --limit=500', 'Géocodage adresses (API BAN)'],
-                                        ['05h', 'enrich:inpi --limit=5000', 'Enrichissement INPI (quota 10k/j)'],
+                                        ['05h', 'bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600', 'Enrichissement INPI bodacc_scan (quota 10k/j — pauses anti-blocage IP)'],
+                                        ['06h', 'bodacc:fix-naf --api-limit=5000', 'Correction NAF manquants — passes SQL A/B/C + API Annuaire (~5 000 SIREN/j)'],
                                         ['11h', 'bodacc:scan', 'Scan BODACC quotidien'],
                                         ['12h', 'enrich:annuaire', 'Enrichissement Annuaire Entreprises'],
                                         ['13h', 'enrich:boamp', 'Timeline procédures (BODACC local)'],
@@ -1066,9 +1144,75 @@ export default function Guide() {
                     </div>
                 )}
 
+                        {/* Sources à venir */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Clock className="h-5 w-5 text-primary" />
+                                    Sources de données à venir
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="space-y-3">
+                                    {[
+                                        {
+                                            title: 'DECP — Marchés publics',
+                                            badge: 'Priorité 1 — Faible effort',
+                                            color: 'green',
+                                            desc: 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV direct ~2 Go, SIREN titulaire présent. Permet d\'ajouter un bonus "revenus contractualisés" dans ValuationCalculator : une PME en redressement avec un contrat public actif vaut significativement plus.',
+                                        },
+                                        {
+                                            title: 'Nantissements INPI (RNE)',
+                                            badge: 'Priorité 1 — Effort nul',
+                                            color: 'green',
+                                            desc: 'Les nantissements sur matériel, véhicules et fonds de commerce font partie du flux RNE déjà importé. Extraire les actes de type "nantissement" permet d\'approcher la valeur des actifs physiques (montant garanti = estimation basse) sans Pappers.',
+                                        },
+                                        {
+                                            title: 'Marques et Brevets INPI',
+                                            badge: 'Priorité 1 — Effort moyen',
+                                            color: 'blue',
+                                            desc: 'Open Data INPI via FTP (format XML, inscription gratuite). 3 M+ de marques depuis 1976. Permet d\'identifier les actifs immatériels d\'une cible : une PME tech en liquidation avec des brevets actifs vaut 3 à 10× plus qu\'une PME sans PI.',
+                                        },
+                                        {
+                                            title: 'Journal Officiel DILA',
+                                            badge: 'Priorité 2 — Connecteur prêt',
+                                            color: 'purple',
+                                            desc: 'DilaConnector déjà codé dans le projet. Détecte les AGE convoquées et modifications statutaires publiées au JO, qui précèdent une cession de 6 à 18 mois — signal pré-cession plus précoce que le BODACC.',
+                                        },
+                                        {
+                                            title: 'ICPE — Installations Classées (Géorisques)',
+                                            badge: 'Priorité 2 — Faible effort',
+                                            color: 'orange',
+                                            desc: 'CSV national sur georisques.gouv.fr (SIRET présent, mis à jour quotidiennement). Révèle les entreprises avec installations industrielles lourdes (régime Autorisation ou Seveso) — signal d\'actifs physiques substantiels.',
+                                        },
+                                        {
+                                            title: 'INSEE ESANE — Benchmarks sectoriels',
+                                            badge: 'Priorité 3 — Effort moyen',
+                                            color: 'gray',
+                                            desc: 'Marges, CA médians et taux de survie par code NAF (data.gouv.fr). Permet de remplacer les multiples de valorisation codés en dur dans ValuationCalculator par de vrais ratios sectoriels mis à jour annuellement.',
+                                        },
+                                    ].map(({ title, badge, color, desc }) => (
+                                        <div key={title} className={`rounded-lg border p-3 ${
+                                            color === 'green'  ? 'border-green-200 bg-green-50/50'   :
+                                            color === 'blue'   ? 'border-blue-200 bg-blue-50/50'     :
+                                            color === 'purple' ? 'border-purple-200 bg-purple-50/50' :
+                                            color === 'orange' ? 'border-orange-200 bg-orange-50/50' :
+                                            'border-gray-200 bg-gray-50/50'
+                                        }`}>
+                                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                                <span className="font-medium text-sm">{title}</span>
+                                                <Badge variant="outline" className="text-xs">{badge}</Badge>
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">{desc}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            </CardContent>
+                        </Card>
+
                 {/* Footer */}
                 <div className="text-center text-sm text-muted-foreground pb-8 pt-4">
-                    <p>Plateforme M&A • Version 1.6.0 • Avril 2026</p>
+                    <p>Plateforme M&A • Version 1.7.x • Mai 2026</p>
                     <p className="text-xs mt-1">
                         Laravel 12 • React 19 • TypeScript • Inertia.js • Tailwind CSS v4
                     </p>

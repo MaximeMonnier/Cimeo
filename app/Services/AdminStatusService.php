@@ -141,6 +141,7 @@ class AdminStatusService
             UNION ALL SELECT 'rcs_changes_2025',    COUNT(*) FROM rcs_changes_2025
             UNION ALL SELECT 'csv_imports',         COUNT(*) FROM csv_imports
             UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
+            UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
         ");
 
         return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
@@ -177,6 +178,7 @@ class AdminStatusService
             ['table' => 'rcs_changes_2025',   'label' => 'Changements RCS 2025',       'count' => $tableCounts['rcs_changes_2025'] ?? 0],
             ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
             ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
+            ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
         ];
     }
 
@@ -296,6 +298,30 @@ class AdminStatusService
                 'log_source'  => 'boamp',
                 'note'        => 'Classe PHP : ProcedureTimelineService. Commande Artisan : enrich:boamp (nom conservé pour compatibilité cron). Pas d\'appel au vrai site BOAMP.',
             ],
+            [
+                'key'         => 'inpi_open_data',
+                'name'        => 'INPI Open Data — Formalités RNE',
+                'description' => 'Fichiers bulk INPI stock_RNE_formalites_*.zip (~15 Go) importés localement via inpi:import-formalites → bodacc_scan (nom_dirigeant, date_naissance_dirigeant, capital_social) + companies + company_officers. Importé avr 2026.',
+                'env_keys'    => [],
+                'free'        => true,
+                'rate_limit'  => 'Sans objet — fichiers locaux, aucun appel API',
+                'base_url'    => null,
+                'base_label'  => 'stock RNE (fichiers locaux storage/app/inpi_formalites/)',
+                'log_source'  => null,
+                'note'        => 'Import ponctuel via inpi:import-formalites (auto-resume). Complété en continu par bodacc:enrich-inpi (cron 05h) — quota 10k appels/jour.',
+            ],
+            [
+                'key'         => 'datainfogreffe',
+                'name'        => 'DataInfogreffe — Chiffres Clés',
+                'description' => 'Fichiers CSV opendata.datainfogreffe.fr importés localement via datainfogreffe:import-chiffres-cles → financial_data (CA, résultat, effectifs). Procédure annuelle — télécharger "Chiffres Clés N-1" chaque début d\'année.',
+                'env_keys'    => [],
+                'free'        => true,
+                'rate_limit'  => 'Sans objet — fichiers locaux, aucun appel API',
+                'base_url'    => null,
+                'base_label'  => 'CSV opendata.datainfogreffe.fr (storage/app/datainfogreffe/)',
+                'log_source'  => null,
+                'note'        => 'Import annuel. Après import : supprimer les CSV puis relancer scoring:calculate + valuation:calculate.',
+            ],
         ];
 
         return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
@@ -352,17 +378,19 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',     'command' => 'scoring:calculate',                                        'description' => 'Score M&A 0-100'],
-            ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',     'command' => 'valuation:calculate --only-targets',                        'description' => 'Fourchette de prix'],
-            ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',     'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
-            ['name' => 'SIRENE BODACC 2024',        'schedule' => 'Quotidien à 03h',     'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300', 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],
-            ['name' => 'Géocodage adresses',        'schedule' => 'Quotidien à 04h',     'command' => 'enrich:geocode --limit=500',                                'description' => 'Coordonnées GPS des entreprises'],
-            ['name' => 'Enrichissement INPI',       'schedule' => 'Quotidien à 05h',     'command' => 'companies:enrich-inpi --limit=4000',                        'description' => 'Capital, dirigeant, bilans PDF (is_target)'],
-            ['name' => 'Scan BODACC',               'schedule' => 'Quotidien à 11h',     'command' => 'bodacc:scan',                                               'description' => '7 derniers jours — Module Reprise'],
-            ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',     'command' => 'enrich:annuaire',                                           'description' => 'Adresse, effectifs, NAF, dirigeants'],
-            ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',     'command' => 'enrich:boamp',                                              'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
-            ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',     'command' => 'enrich:legifrance',                                         'description' => 'Raisons de difficulté'],
-            ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30', 'command' => 'companies:purge --days=90',                                 'description' => 'Suppression définitive des soft-deleted'],
+            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score M&A 0-100'],
+            ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',          'command' => 'valuation:calculate --only-targets',                                         'description' => 'Fourchette de prix'],
+            ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',          'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
+            ['name' => 'SIRENE BODACC 2024',        'schedule' => 'Quotidien à 03h',          'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],
+            ['name' => 'Géocodage adresses',        'schedule' => 'Quotidien à 04h',          'command' => 'enrich:geocode --limit=500',                                                 'description' => 'Coordonnées GPS des entreprises'],
+            ['name' => 'Enrichissement INPI bodacc_scan', 'schedule' => 'Quotidien à 05h',    'command' => 'bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600',     'description' => '5 000 SIRENs/jour (~4h35 avec pauses anti-blocage) — quota 10k appels/jour INPI'],
+            ['name' => 'Correction NAF manquants',  'schedule' => 'Quotidien à 06h',          'command' => 'bodacc:fix-naf --api-limit=5000',                                            'description' => 'Passes SQL A/B/C (instantanées) + passe D API Annuaire (~25 min) — ~5 000 SIRENs/jour'],
+            ['name' => 'Scan BODACC',               'schedule' => 'Quotidien à 11h',          'command' => 'bodacc:scan',                                                                'description' => '7 derniers jours — Module Reprise'],
+            ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',          'command' => 'enrich:annuaire',                                                            'description' => 'Adresse, effectifs, NAF, dirigeants'],
+            ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',          'command' => 'enrich:boamp',                                                               'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
+            ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',          'command' => 'enrich:legifrance',                                                          'description' => 'Raisons de difficulté — lecture locale bodacc_announcements, aucun appel API'],
+            ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
+            ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],
         ];
     }
 }

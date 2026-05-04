@@ -133,7 +133,7 @@ export default function ModuleCessionsGuide() {
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <div className="grid gap-4 md:grid-cols-3">
+                                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
 
                                     {/* BODACC */}
                                     <div className="rounded-lg border p-4 space-y-3">
@@ -230,9 +230,11 @@ export default function ModuleCessionsGuide() {
                                             <p className="font-medium">Ce qu&rsquo;on extrait :</p>
                                             <ul className="text-muted-foreground space-y-0.5">
                                                 <li>• Capital social, nom &amp; fonction du dirigeant</li>
+                                                <li>• <strong>Date de naissance dirigeant</strong> (format YYYY-MM)</li>
                                                 <li>• Forme juridique précise (INPI)</li>
                                                 <li>• Nombre d&rsquo;établissements, représentants</li>
                                                 <li>• Indicateur bilans PDF disponibles</li>
+                                                <li>• <strong>Formalités RNE bulk</strong> importées avr 2026 (ZIP ~15 Go)</li>
                                             </ul>
                                         </div>
                                         <div className="flex items-center gap-1.5 rounded bg-purple-50 border border-purple-200 px-2 py-1">
@@ -244,6 +246,40 @@ export default function ModuleCessionsGuide() {
                                         <p className="text-xs text-muted-foreground italic border-t pt-2">
                                             Quota API INPI : 10 000 appels/jour. Idempotent via{' '}
                                             <span className="font-mono">inpi_enriched_at</span>.
+                                        </p>
+                                    </div>
+
+                                    {/* DataInfogreffe Chiffres Clés */}
+                                    <div className="rounded-lg border border-teal-200 p-4 space-y-3">
+                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                            <div className="flex items-center gap-2">
+                                                <div className="rounded bg-teal-100 p-1.5">
+                                                    <Server className="h-4 w-4 text-teal-600" />
+                                                </div>
+                                                <p className="font-semibold text-sm">DataInfogreffe</p>
+                                            </div>
+                                            <Badge className="bg-teal-100 text-teal-800 hover:bg-teal-100 text-xs shrink-0">
+                                                Import annuel
+                                            </Badge>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            Fichiers CSV "Chiffres Clés" publiés sur opendata.datainfogreffe.fr — données financières des entreprises ayant déposé leurs comptes au greffe.
+                                        </p>
+                                        <div className="text-xs space-y-1">
+                                            <p className="font-medium">Ce qu&rsquo;on extrait :</p>
+                                            <ul className="text-muted-foreground space-y-0.5">
+                                                <li>• Chiffre d&rsquo;affaires par exercice</li>
+                                                <li>• Résultat net</li>
+                                                <li>• Effectifs déclarés</li>
+                                                <li>• <strong>Mise à jour NAF + effectifs</strong> sur companies (option)</li>
+                                            </ul>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 rounded bg-teal-50 border border-teal-200 px-2 py-1">
+                                            <CheckCircle2 className="h-3 w-3 text-teal-600 shrink-0" />
+                                            <span className="text-xs text-teal-800">Importé avr 2026 — stock initial intégré</span>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground italic border-t pt-2">
+                                            Procédure annuelle — télécharger "Chiffres Clés N-1" chaque début d&rsquo;année puis relancer scoring + valuation.
                                         </p>
                                     </div>
 
@@ -276,9 +312,12 @@ export default function ModuleCessionsGuide() {
                                         <ul className="text-sm space-y-1 text-muted-foreground">
                                             <li>• BODACC A — API DILA officielle</li>
                                             <li>• BODACC B — Modifications & Radiations</li>
-                                            <li>• DataInfogreffe — Import CSV (RCS)</li>
+                                            <li>• DataInfogreffe — Import CSV (RCS changements)</li>
+                                            <li>• DataInfogreffe — Chiffres Clés (financiers annuels)</li>
                                             <li>• SIRENE INSEE — Enrichissement identité</li>
-                                            <li>• INPI RNE — Capital, dirigeant, bilans</li>
+                                            <li>• INPI RNE API — Capital, dirigeant, bilans</li>
+                                            <li>• INPI Open Data — Formalités bulk (date naissance, capital)</li>
+                                            <li>• INPI Open Data — Comptes annuels bulk (CA, résultat, bilan)</li>
                                         </ul>
                                     </div>
                                     <div className="rounded-lg border bg-muted/50 p-4">
@@ -357,6 +396,13 @@ export default function ModuleCessionsGuide() {
                                             desc: "Pour chaque cession_fonds avec SIREN, l'API INPI RNE est appelée pour enrichir capital social, dirigeant, forme juridique, nb établissements et disponibilité des bilans PDF. Idempotent via inpi_enriched_at. Quota : 10 000 appels/jour.",
                                             badge: 'API INPI',
                                             color: 'purple',
+                                        },
+                                        {
+                                            step: '7',
+                                            title: 'Données financières bulk (annuel)',
+                                            desc: "Deux sources bulk importées annuellement sans quota API : INPI Open Data Comptes annuels (stock_*.json → financial_data) et DataInfogreffe Chiffres Clés (CSV → financial_data + companies). Ces données alimentent la card \"Données financières\" dans CessionDetail et la colonne CA dans le tableau Entreprises.",
+                                            badge: 'INPI / DataInfogreffe',
+                                            color: 'orange',
                                         },
                                     ].map(({ step, title, desc, badge, color }) => (
                                         <div key={step} className="flex gap-4 items-start">

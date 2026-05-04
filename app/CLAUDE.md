@@ -360,7 +360,7 @@ getDistinctDepartements(): array               // Départements dispos
 
 Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s).
 
-Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: false)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
+Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: true)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
 ### `CessionsRepository` — données Module Cessions
 
@@ -395,12 +395,14 @@ attachOpportunityData(Collection $rows): Collection
 attachFinancialData(Collection $rows): Collection
 ```
 
-Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
+Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: true)` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-04-30 — `CessionsRepository` : `attachFinancialData()` ajouté — lookup SIREN→company_id sans filtre `is_target`, joinSub latest fiscal_year, alimente `latest_revenue`/`latest_profit`/`latest_fiscal_year` sur chaque ligne. Utilisé par `EntreprisesController` (liste + CSV export).
+> Dernière mise à jour : 2026-05-04 — `CessionsRepository` + `VendeurRepository` : `buildFamilleSQL('code_naf', withDot: false)` corrigé en `withDot: true` — les codes NAF de `bodacc_scan` contiennent un point (`56.10A`), `withDot: false` empêchait le matching des préfixes 3-4 chars (`471`, `4773`…), causant ~80k cessions classées "Autres / Non classé".
+>
+> 2026-04-30 — `CessionsRepository` : `attachFinancialData()` ajouté — lookup SIREN→company_id sans filtre `is_target`, joinSub latest fiscal_year, alimente `latest_revenue`/`latest_profit`/`latest_fiscal_year` sur chaque ligne. Utilisé par `EntreprisesController` (liste + CSV export).
 >
 > 2026-04-20 (v2) — `VendeurRepository` : optimisation perf — `NOT IN(subquery)` corrélé → `LEFT JOIN IS NULL` dans `getVendeursPotentiels` + `getStats` ; `whereIn scan_year` pour activer `bodacc_scan_year_type_idx` ; `getStats` cache key `v1→v2` TTL 900→1800s ; `getModificationScanYears()` helper privé ajouté. 2 nouveaux index migration : `bodacc_scan_year_type_siren_idx` + `bodacc_scan_year_type_date_idx`.
 
