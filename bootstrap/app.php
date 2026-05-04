@@ -110,6 +110,19 @@ return Application::configure(basePath: dirname(__DIR__))
         //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
 
         // ========================
+        // CORRECTION NAF MANQUANTS — 06:00
+        // Pass A-C : SQL (rapide). Pass D : API Annuaire (300ms/req, ~5000/j = ~25 min).
+        // 480k sans NAF au départ → ~96 jours pour couvrir tout le stock via pass D.
+        // ========================
+        $schedule->command('bodacc:fix-naf --api-limit=5000')
+            ->dailyAt('06:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+
+        // ========================
         // SCAN BODACC — 11:00
         // ========================
         $schedule->command('bodacc:scan')

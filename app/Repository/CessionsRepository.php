@@ -17,7 +17,7 @@ class CessionsRepository
 
     public function __construct(private NafService $nafService)
     {
-        $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: false);
+        $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: true);
         $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code', withDot: true);
     }
 

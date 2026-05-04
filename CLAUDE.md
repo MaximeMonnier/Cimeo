@@ -353,20 +353,17 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 8. État Actuel (28 avr 2026 — v1.7.0)
+## 8. État Actuel (4 mai 2026 — v1.7.x)
 
 | Métrique | Valeur |
 |----------|--------|
-| Entreprises en base | 6 889 |
-| Scores calculés | 4 588 (66.6%) |
-| Valorisations | 2 347 (51.1% des scorées) |
-| Opportunités excellentes (≥75) | 430 |
-| Opportunités good (60-74) | 1 546 |
-| Liquidations | 3 862 |
-| Score moyen | 60.4/100 |
+| Entreprises en base | 47 119 |
+| Scores calculés | 34 453 (73.1%) |
+| Valorisations | 23 559 (68.4% des scorées) |
+| Annonces BODACC | 1 120 215 |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
-| BODACC historique | Backfill 2022-2023 effectué (avr 2026) : +5 887 nouvelles annonces, +569k màj — enrichissement SIRENE 2022/2023 en cours |
-| Formalités INPI | Import stock RNE formalités en cours (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan (979k SIRENs) + companies (46k) + company_officers |
+| BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
+| Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
 **Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).
 
 ---
