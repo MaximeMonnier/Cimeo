@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Models\Company;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class ImportDecpContractsCommand extends Command
 {
@@ -155,17 +154,9 @@ class ImportDecpContractsCommand extends Command
                 $inserted = $this->flush($batch, $force, $dryRun);
                 $stats['inserted'] += $inserted;
                 if (! $force) {
-                    // Avec insertOrIgnore(), les lignes non insérées sont traitées comme "ignorées"
-                    // (doublons uid et/ou autres contraintes uniques éventuelles).
-                    $skippedInBatch = count($batch) - $inserted;
-                    if ($skippedInBatch < 0) {
-                        Log::warning('DECP import: insert count exceeded batch size', [
-                            'batch_size' => count($batch),
-                            'inserted' => $inserted,
-                        ]);
-                        $skippedInBatch = 0;
-                    }
-                    $stats['skipped'] += $skippedInBatch;
+                    // Avec insertOrIgnore(), les lignes non insérées = conflits de contraintes uniques
+                    // (uid et/ou autres index uniques éventuels).
+                    $stats['skipped'] += count($batch) - $inserted;
                 }
                 $batch = [];
                 DB::reconnect();
@@ -182,16 +173,8 @@ class ImportDecpContractsCommand extends Command
             $inserted = $this->flush($batch, $force, $dryRun);
             $stats['inserted'] += $inserted;
             if (! $force) {
-                // Même logique que ci-dessus : non-insérées = ignorées (conflits de contraintes uniques).
-                $skippedInBatch = count($batch) - $inserted;
-                if ($skippedInBatch < 0) {
-                    Log::warning('DECP import: insert count exceeded batch size', [
-                        'batch_size' => count($batch),
-                        'inserted' => $inserted,
-                    ]);
-                    $skippedInBatch = 0;
-                }
-                $stats['skipped'] += $skippedInBatch;
+                // Même logique que ci-dessus : non-insérées = conflits de contraintes uniques.
+                $stats['skipped'] += count($batch) - $inserted;
             }
         }
 
@@ -206,7 +189,7 @@ class ImportDecpContractsCommand extends Command
                 ['Lignes lues',               number_format($stats['read'])],
                 ['Matchées (SIREN connu)',     number_format($stats['matched'])],
                 ['Insérées / mises à jour',    '<fg=green>' . number_format($stats['inserted']) . '</>'],
-                ['Ignorées (déjà présentes)',  number_format($stats['skipped'])],
+                ['Ignorées (conflits uniques)', number_format($stats['skipped'])],
                 ['Erreurs',                    $stats['errors'] > 0 ? '<fg=red>' . $stats['errors'] . '</>' : '0'],
             ]
         );
