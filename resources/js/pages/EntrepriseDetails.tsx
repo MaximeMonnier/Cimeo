@@ -72,6 +72,27 @@ interface CompanyDocument {
     source: string | null;
 }
 
+interface ValuationMethodDetails {
+    effectifs?: number;
+    secteur?: string;
+    prix_par_employe?: number;
+    valeur_base?: number;
+    coefficient_sante?: number;
+    ajustement_difficultes?: number;
+    ajustement_financier?: number;
+    coefficient_final?: number;
+    [key: string]: unknown;
+}
+
+interface ValuationDetail {
+    method: string;
+    min: number;
+    median: number;
+    max: number;
+    confidence: string;
+    details: ValuationMethodDetails;
+}
+
 interface CompanyValuation {
     id: number;
     valuation_min: number;
@@ -80,7 +101,7 @@ interface CompanyValuation {
     confidence: string;
     methods_used: string[];
     explanation: string | null;
-    details: Record<string, unknown> | null;
+    details: ValuationDetail[] | null;
     calculated_at: string;
 }
 
@@ -324,54 +345,52 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     </div>
                 )}
 
-                {/* Carte statut santé */}
+                {/* 1. Statut de santé judiciaire */}
                 <HealthStatusCard company={company} />
 
-                {/* Score d'opportunité */}
+                {/* 2. Informations générales */}
+                <CompanyInfoCard company={company} />
+
+                {/* 3. Dirigeants & Mandataires — juste après l'identité */}
+                {!isLoading && enrichmentData && enrichmentData.officers.length > 0 && (
+                    <OfficersListCard officers={enrichmentData.officers} />
+                )}
+
+                {/* 4. Score d'opportunité M&A */}
                 <OpportunityScoreCard score={company.opportunity_score || null} />
 
-                {/* Valorisation estimée */}
+                {/* 5. Valorisation estimée */}
                 {!isLoading && enrichmentData && (
                     <ValuationCard valuation={enrichmentData.valuation} />
                 )}
 
-                {/* Carte informations générales */}
-                <CompanyInfoCard company={company} />
-
-                {/* Données enrichies */}
+                {/* 6. Situation judiciaire détaillée */}
                 {!isLoading && enrichmentData && (
                     <>
-                        {/* Raisons des difficultés */}
                         {enrichmentData.difficulty_reasons.length > 0 && (
                             <DifficultyReasonsCard reasons={enrichmentData.difficulty_reasons} />
                         )}
 
-                        {/* Timeline des procédures */}
                         {enrichmentData.procedure_timeline.length > 0 && (
                             <ProcedureTimelineCard events={enrichmentData.procedure_timeline} />
-                        )}
-
-                        {/* Données financières */}
-                        {enrichmentData.financial_data.length > 0 && (
-                            <FinancialDataCard data={enrichmentData.financial_data} />
-                        )}
-
-                        {/* Dirigeants */}
-                        {enrichmentData.officers.length > 0 && (
-                            <OfficersListCard officers={enrichmentData.officers} />
-                        )}
-
-                        {/* Marchés publics */}
-                        {enrichmentData.public_contracts?.length > 0 && (
-                            <PublicContractsCard
-                                contracts={enrichmentData.public_contracts}
-                                stats={enrichmentData.contracts_stats}
-                            />
                         )}
                     </>
                 )}
 
-                {/* Annonces BODACC */}
+                {/* 7. Données financières */}
+                {!isLoading && enrichmentData && enrichmentData.financial_data.length > 0 && (
+                    <FinancialDataCard data={enrichmentData.financial_data} />
+                )}
+
+                {/* 8. Marchés publics */}
+                {!isLoading && enrichmentData && enrichmentData.public_contracts?.length > 0 && (
+                    <PublicContractsCard
+                        contracts={enrichmentData.public_contracts}
+                        stats={enrichmentData.contracts_stats}
+                    />
+                )}
+
+                {/* 9. Annonces BODACC */}
                 <AnnouncementsList annonces={company.bodacc_announcements || []} />
             </div>
         </AppSidebarLayout>

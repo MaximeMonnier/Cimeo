@@ -10,7 +10,9 @@ use App\Models\Favorite;
 use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
+use App\Support\CacheKeys;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Saloon\Exceptions\Request\FatalRequestException;
@@ -52,12 +54,17 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        $sectors = $this->repository->getDistinctSectors();
+        $sectors     = $this->repository->getDistinctSectors();
         $departments = $this->repository->getDistinctDepartments(false);
+        $stats       = Cache::remember(CacheKeys::OPPORTUNITIES_STATS, CacheKeys::TTL_SHORT, fn() =>
+            $this->repository->getOpportunitiesStats()
+        );
 
         return Inertia::render('Entreprises', [
-            'sectors' => $sectors,
-            'departments' => $departments,
+            'sectors'      => $sectors,
+            'departments'  => $departments,
+            'stats'        => $stats,
+            'initial_mode' => 'opportunities',
         ]);
     }
     public function show(string $siren)

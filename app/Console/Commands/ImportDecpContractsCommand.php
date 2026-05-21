@@ -18,24 +18,40 @@ class ImportDecpContractsCommand extends Command
 
     private const CSV_URL = 'https://www.data.gouv.fr/api/1/datasets/r/22847056-61df-452d-837d-8b8ceadbfc52';
 
-    // Mapping des noms de colonnes DECP (format peut varier selon l'année)
+    // Mapping des noms de colonnes DECP (format varie selon l'année et la source)
     private const COL_ALIASES = [
+        // Titulaire — toutes variantes connues
         'titulaires.id'          => 'titulaire_id',
         'titulaire.id'           => 'titulaire_id',
         'titulaireId'            => 'titulaire_id',
+        'titulaire_id'           => 'titulaire_id',  // format consolidé underscore (format actuel)
+        'titulaireid'            => 'titulaire_id',
+        // Acheteur
         'acheteur.id'            => 'acheteur_id',
         'acheteurId'             => 'acheteur_id',
+        'acheteur_id'            => 'acheteur_id',   // format consolidé underscore (format actuel)
+        'acheteurid'             => 'acheteur_id',
+        // Montant / durée
         'montant'                => 'montant',
         'dureeMois'              => 'duree_mois',
         'dureemois'              => 'duree_mois',
+        'duree_mois'             => 'duree_mois',
+        'dureemoisestimee'       => 'duree_mois',
+        'dureeenmoisdumarcheouaccord' => 'duree_mois',
+        // Date
         'dateNotification'       => 'date_notification',
         'datenotification'       => 'date_notification',
+        'date_notification'      => 'date_notification',
+        // Objet
         'objet'                  => 'objet',
+        // UID
         'uid'                    => 'uid',
         'id'                     => 'uid',
+        // Modification
         'modification'           => 'modification',
         'modificationId'         => 'modification',
         'modification_id'        => 'modification',
+        'modificationidentifiant' => 'modification',
     ];
 
     public function handle(): int
@@ -98,10 +114,13 @@ class ImportDecpContractsCommand extends Command
                 $headers = array_map('trim', $row);
                 $colMap  = $this->buildColMap($headers);
                 if (empty($colMap)) {
-                    $this->error('Colonnes DECP non reconnues : ' . implode(', ', array_slice($headers, 0, 10)));
+                    $this->error('Colonnes DECP non reconnues. En-têtes détectés :');
+                    $this->line(implode(', ', $headers));
+                    $this->line('Colonnes mappées : ' . implode(', ', array_keys($colMap)));
                     fclose($fh);
                     return self::FAILURE;
                 }
+                $this->info('Colonnes mappées : ' . implode(', ', array_keys($colMap)));
                 continue;
             }
 
@@ -110,11 +129,12 @@ class ImportDecpContractsCommand extends Command
                 break;
             }
 
-            $data = array_combine($headers, $row);
-            if ($data === false) {
+            // Lignes malformées (colonnes manquantes ou en trop) — skip silencieux
+            if (count($row) !== count($headers)) {
                 $stats['errors']++;
                 continue;
             }
+            $data = array_combine($headers, $row);
 
             // Extraire le SIREN depuis titulaire_id (SIREN 9 car. ou SIRET 14 car.)
             $titulaire = trim($data[$colMap['titulaire_id'] ?? ''] ?? '');
@@ -254,16 +274,29 @@ class ImportDecpContractsCommand extends Command
     private function buildColMap(array $headers): array
     {
         $map = [];
+        $explicitUidHeader = null;
         foreach ($headers as $h) {
             $normalized = self::COL_ALIASES[$h] ?? self::COL_ALIASES[strtolower($h)] ?? null;
-            if ($normalized) {
+            if ($normalized === 'uid' && strtolower($h) === 'uid') {
+                $explicitUidHeader = $h;
+            }
+            // Premier match gagne pour les colonnes hors UID.
+            // UID explicite est priorisé après boucle si présent.
+            // Sinon, l'alias `id` reste un fallback valide vers `uid`.
+            if ($normalized && ! isset($map[$normalized])) {
                 $map[$normalized] = $h;
             }
         }
+
+        if ($explicitUidHeader !== null) {
+            $map['uid'] = $explicitUidHeader;
+        }
+
         // Vérifier les colonnes minimales requises
-        if (! isset($map['titulaire_id']) || ! isset($map['date_notification'])) {
+        if (! isset($map['titulaire_id']) || ! isset($map['uid'])) {
             return [];
         }
+
         return $map;
     }
 

@@ -27,6 +27,7 @@
 | `BodaccScan2025` | `bodacc_scan` | Cessions 2025 uniquement — **global scope `scan_year=2025`** |
 | `RcsChange2025` | `rcs_changes_2025` | Changements RCS (direction, capital, siège) |
 | `CsvImport` | `csv_imports` | Métadonnées d'un import CSV |
+| `PublicContract` | `public_contracts` | Marchés publics DECP — siren, uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id |
 
 ### Infrastructure
 `BodaccScanJob`, `ScanHistory`, `DataCoverageStat`, `User`, `BodaccSyncQueue`
@@ -147,4 +148,6 @@ Les modèles `Company`, `OpportunityScore`, `CompanyValuation` et `BodaccScan` o
 - Oublier `withTrashed()` dans `upsertFromDto()` (réactive les soft-deleted au lieu de créer un doublon)
 - Utiliser `BodaccScan` pour des requêtes 2025 seules sans ajouter `where('scan_year', 2025)`
 
-> Dernière mise à jour : 2026-05-02 — Section "Factories disponibles" ajoutée : 6 factories créées pour `DevDataSeeder` (Company, OpportunityScore, CompanyValuation, FinancialData, CompanyOfficer, BodaccScan). `HasFactory` ajouté sur `Company`, `OpportunityScore`, `CompanyValuation`, `BodaccScan`. Pièges `cession_type NOT NULL` et `recommendation NOT NULL` documentés.
+> Dernière mise à jour : 2026-05-21 — `PublicContract` ajouté dans Module Cessions (table `public_contracts`, clé `uid`, jointure via `siren`).
+>
+> 2026-05-02 — Section "Factories disponibles" ajoutée : 6 factories créées pour `DevDataSeeder` (Company, OpportunityScore, CompanyValuation, FinancialData, CompanyOfficer, BodaccScan). `HasFactory` ajouté sur `Company`, `OpportunityScore`, `CompanyValuation`, `BodaccScan`. Pièges `cession_type NOT NULL` et `recommendation NOT NULL` documentés.

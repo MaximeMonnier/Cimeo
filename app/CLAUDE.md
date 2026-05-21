@@ -91,9 +91,11 @@ procedureTimeline()   → HasMany ProcedureTimeline    // timeline procédures (
 documents()           → HasMany CompanyDocument      // documents liés
 enrichmentLogs()      → HasMany EnrichmentLog        // logs enrichissement
 favorites()           → HasMany Favorite             // favoris utilisateur
+publicContracts()     → HasMany PublicContract       // marchés publics DECP (FK via siren)
 ```
 
 **Autres modèles existants (hors relations Company) :**
+- `PublicContract` — marchés publics DECP (`public_contracts`). Jointure via `siren` (pas `id`). uid unique.
 - `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
 - `ScanHistory` — historique des scans
 - `DataCoverageStat` — statistiques de couverture données
@@ -160,6 +162,15 @@ CompanyQualifier       Analyse annonces → attribue health_status + is_target
 | Patrimoniale | `PatrimonialMethod.php` | Si bilan complet (Pappers) | Liquidation: 0.30 / Saine: 1.0 |
 
 Résultat = moyenne pondérée → `ValuationResult` (min/médiane/max + confiance).
+
+**Bonus marchés publics** — `computePublicContractsBonus()` appliqué en post-calcul si des contrats DECP actifs existent (table `public_contracts`, `date_fin_estimee >= today`, FK via `siren`) :
+
+| Montant contrats actifs | Multiplicateur |
+|------------------------|---------------|
+| < 100k€ | ×1.05 |
+| 100k–500k€ | ×1.10 |
+| 500k–2M€ | ×1.20 |
+| > 2M€ | ×1.30 |
 
 Guards de sécurité : `MAX_VALUATION = 500M€`, `MAX_EMPLOYEES = 10 000`.
 
@@ -309,7 +320,7 @@ getOpportunitiesForExport(array $filters): Builder   // prêt pour ->chunk(500)
 getOpportunitiesStats(): array                       // KPIs — Pattern 6 : LEFT JOIN DISTINCT (1 requête au lieu de 6)
 ```
 
-Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `sectors[]`, `departments[]`,
+Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `naf_search`, `departments[]`,
 `effectifs_min`, `effectifs_max`, `health_status[]`, `valuation_min`, `valuation_max`,
 `has_valuation`, `has_financial_data`, `procedure_freshness`, `favorites_only`, `search`, `_visitor_id`.
 
@@ -342,6 +353,10 @@ getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : donné
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
 getDistinctDepartements(): array               // Départements dispos
+searchVendeurs(string $q, int $limit = 8): array
+                                               // Recherche vendeurs potentiels par SIREN (prefix) ou nom (LIKE)
+                                               // Stratégie 1 : cache chaud → PHP filter sur la liste pré-agrégée (<5ms)
+                                               // Stratégie 2 : cache froid → SQL simplifié sur bodacc_scan (pas de LEFT JOIN cession)
 ```
 
 **Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025).
@@ -426,6 +441,8 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 > 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
 
+> 2026-05-21 — `CompanyRepository` : filtre `sectors[]` remplacé par `naf_search` (texte libre, dual LIKE `naf_code LIKE '{naf}%' OR REPLACE(naf_code, '.', '') LIKE '{naf}%'`). `Company` : relation `publicContracts()` ajoutée (HasMany PublicContract via siren). `ValuationCalculator` : bonus marchés publics (`computePublicContractsBonus()`, ×1.05–×1.30 selon montant contrats DECP actifs).
+>
 > 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
 
 ---
@@ -453,6 +470,7 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 | `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
 | `cessions:classify` | `ClassifyCessionsCommand.php` | Classifie les cessions par famille NAF |
 | `bodacc:backfill-fields` | `BackfillBodaccScanFieldsCommand.php` | Extrait prix_cession, siren_acheteur, nom_acheteur, categorie_vente (bodacc_raw) + date_creation_entreprise (sirene_raw) depuis les JSON déjà en base — `--dry-run` + `--chunk=500` |
+| `decp:import` | `ImportDecpCommand.php` | Télécharge le CSV DECP depuis data.gouv.fr + upsert `public_contracts` (uid unique). Options : `--file=`, `--force`, `--dry-run`. Alimente le bonus valorisation marchés publics. |
 | `inpi:import-comptes` | `ImportInpiComptesCommand.php` | Importe les données comptables INPI open-data (stock RNE JSON locaux) dans `financial_data` — codes liasse fiscale CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI. `--dir`, `--limit`, `--force`, `--dry-run`, `--resume` |
 | `companies:purge` | `PurgeDeletedCompaniesCommand.php` | Purge définitive des entreprises soft-deleted (--days=90, --dry-run) |
 

@@ -31,6 +31,7 @@ import {
     Shield,
     Sun,
     Tag,
+    Target,
     TrendingUp,
     Upload,
     Users,
@@ -74,8 +75,7 @@ interface ModuleConfig {
 
 const opportunitesItems: MenuItem[] = [
     { title: "Vue d'ensemble", url: route('home'), icon: Home },
-    { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
-    { title: 'Opportunités', url: route('opportunites'), icon: TrendingUp },
+    { title: 'Opportunités', url: route('show.entreprise'), icon: Target },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
