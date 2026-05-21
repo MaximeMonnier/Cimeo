@@ -47,6 +47,25 @@ Pour ajouter un critère : implémenter l'interface, injecter dans `OpportunityS
 
 ⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection).
 
+### 10. `VendeurScorer` — Probabilité de cession
+
+Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScorer` : évalue la probabilité qu'une entreprise soit mise en vente, pas son attractivité M&A.
+
+**Interface :** `VendeurCriterionInterface` (dans `Criteria/Vendeur/`) — `evaluate(array $data): array{score, max, details}`. Input = array de données brutes bodacc_scan (pas un objet `Company`).
+
+| Critère | Fichier | Points | Logique |
+|---------|---------|--------|---------|
+| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | 60-70 ans = 30pts (zone optimale) |
+| Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | ≥5 signaux = 25pts |
+| Types signaux | `TypeSignauxCriterion.php` | 20 | direction=12, capital=8, siège=4, activité=3 |
+| Ancienneté | `AncienneteCriterion.php` | 15 | ≥20 ans = 15pts |
+| Secteur cession | `SecteurCessionCriterion.php` | 10 | Commerce/CHR/Industrie = 10pts |
+
+Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
+Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
+
+**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
+
 ### 2. Stratégie de valorisation — `ValuationStrategy`
 ```php
 interface ValuationStrategy {
@@ -196,13 +215,16 @@ private function extractContent(array $raw): ?array
 
 ```bash
 php artisan scoring:calculate          # Lance OpportunityScorer sur tous les is_target=true
+php artisan vendeur:calculate-scores   # Lance VendeurScorer sur tous les vendeurs potentiels (cron 00h30)
 php artisan valuation:calculate        # Lance ValuationCalculator
 php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
 
-> Dernière mise à jour : 2026-05-21 — `ValuationCalculator` : `computePublicContractsBonus(Company $company): float` ajouté. Multiplicateur post-calcul ×1.05–×1.30 selon montant total des contrats DECP actifs (table `public_contracts`, `date_fin_estimee >= today()`). Seuils : <100k→×1.05 / 100k–500k→×1.10 / 500k–2M→×1.20 / >2M→×1.30.
+> Dernière mise à jour : 2026-05-21 (v2) — `VendeurScorer` ajouté (`Services/Scoring/VendeurScorer.php`) avec 5 critères dans `Criteria/Vendeur/` et DTO `DTOs/VendeurScore.php`. Commande `vendeur:calculate-scores` (cron 00h30). Table `vendeur_scores` créée. Voir section 10 pour la documentation complète.
+>
+> 2026-05-21 — `ValuationCalculator` : `computePublicContractsBonus(Company $company): float` ajouté. Multiplicateur post-calcul ×1.05–×1.30 selon montant total des contrats DECP actifs (table `public_contracts`, `date_fin_estimee >= today()`). Seuils : <100k→×1.05 / 100k–500k→×1.10 / 500k–2M→×1.20 / >2M→×1.30.
 >
 > 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
 

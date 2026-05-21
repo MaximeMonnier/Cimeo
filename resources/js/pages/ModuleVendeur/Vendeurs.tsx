@@ -32,10 +32,12 @@ interface VendeurRow {
     opportunity_score: number | null;
     opportunity_level: string | null;
     company_id: number | null;
-    // Nouvelles colonnes
     health_status: string | null;
     effectifs: number | null;
     valuation_median: number | null;
+    vendeur_score: number | null;
+    vendeur_level: string | null;
+    vendeur_confidence: string | null;
 }
 
 interface Filters {
@@ -99,6 +101,20 @@ const HEALTH_LABEL: Record<string, string> = {
     in_difficulty:        'Difficulté',
     healthy:              'Saine',
     unknown:              'Inconnu',
+};
+
+const VENDEUR_LEVEL_BADGE: Record<string, string> = {
+    tres_probable: 'bg-green-100 text-green-700 border-green-300',
+    probable:      'bg-blue-100 text-blue-700 border-blue-200',
+    possible:      'bg-yellow-100 text-yellow-700 border-yellow-200',
+    faible:        'bg-gray-100 text-gray-600 border-gray-200',
+};
+
+const VENDEUR_LEVEL_LABEL: Record<string, string> = {
+    tres_probable: 'Très probable',
+    probable:      'Probable',
+    possible:      'Possible',
+    faible:        'Faible',
 };
 
 function calcAge(dateStr: string | null): number | null {
@@ -418,6 +434,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                             <SortTh col="nb_signaux" label="Signaux" className="text-left" />
                                             <SortTh col="dernier_signal" label="Dernier signal" className="text-right" />
                                             <th className="py-3 px-4 text-right font-medium text-muted-foreground">Valorisation</th>
+                                            <SortTh col="vendeur_score" label="Prob. cession" className="text-right" />
                                             <SortTh col="score" label="Score M&A" className="text-right" />
                                         </tr>
                                     </thead>
@@ -534,6 +551,23 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                     <td className="py-3 px-4 text-right">
                                                         {valStr ? (
                                                             <span className="text-xs tabular-nums text-muted-foreground">{valStr}</span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">—</span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Prob. cession */}
+                                                    <td className="py-3 px-4 text-right">
+                                                        {row.vendeur_score !== null && row.vendeur_level ? (
+                                                            <div className="flex flex-col items-end gap-0.5">
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className={`text-xs px-1.5 py-0 ${VENDEUR_LEVEL_BADGE[row.vendeur_level] ?? VENDEUR_LEVEL_BADGE.faible}`}
+                                                                >
+                                                                    {VENDEUR_LEVEL_LABEL[row.vendeur_level] ?? row.vendeur_level}
+                                                                </Badge>
+                                                                <span className="text-[10px] tabular-nums text-muted-foreground">{row.vendeur_score}/100</span>
+                                                            </div>
                                                         ) : (
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}

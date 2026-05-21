@@ -1,9 +1,9 @@
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
+import { VendeurScoreCard, type VendeurScoreData } from '@/components/module-vendeur/VendeurScoreCard';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
@@ -85,7 +85,13 @@ interface VendeurDetailData {
     company_id: number | null;
     opportunity_score: number | null;
     opportunity_level: string | null;
+    vendeur_score: number | null;
+    vendeur_level: string | null;
+    vendeur_confidence: string | null;
+    vendeur_details: VendeurScoreData['criteria'] | null;
+    vendeur_recommendation: string | null;
     valuation_median: number | null;
+    date_creation_entreprise: string | null;
     signaux: SignalItem[];
 }
 
@@ -126,6 +132,34 @@ function formatValuation(v: number): string {
     if (v >= 1_000_000) return (v / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€';
     return (v / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
 }
+
+function calcCompanyAge(dateStr: string | null): number | null {
+    if (!dateStr) return null;
+    try {
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return null;
+        const now = new Date();
+        let years = now.getFullYear() - d.getFullYear();
+        if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) years--;
+        return years >= 0 ? years : null;
+    } catch {
+        return null;
+    }
+}
+
+const HEALTH_STATUS_LABEL: Record<string, string> = {
+    liquidation:          'Liquidation judiciaire',
+    judicial_recovery:    'Redressement judiciaire',
+    collective_procedure: 'Procédure collective',
+    in_difficulty:        'En difficulté',
+};
+
+const HEALTH_STATUS_BADGE: Record<string, string> = {
+    liquidation:          'bg-red-50 text-red-700 border-red-200',
+    judicial_recovery:    'bg-orange-50 text-orange-700 border-orange-200',
+    collective_procedure: 'bg-yellow-50 text-yellow-700 border-yellow-200',
+    in_difficulty:        'bg-amber-50 text-amber-700 border-amber-200',
+};
 
 const COULEUR_CLASSES: Record<SignalCouleur, { badge: string; dot: string }> = {
     blue:   { badge: 'bg-blue-100 text-blue-700 border-blue-200',      dot: 'bg-blue-500' },
@@ -211,7 +245,7 @@ function EnrichBtn({
 
 // ─── Section Signaux BODACC ───────────────────────────────────────────────────
 
-function SignauxSection({ signaux }: { signaux: SignalItem[] }) {
+function SignauxSection({ signaux, siren }: { signaux: SignalItem[]; siren: string }) {
     if (signaux.length === 0) {
         return (
             <div className="rounded-lg border bg-card p-6 shadow-sm">
@@ -220,6 +254,16 @@ function SignauxSection({ signaux }: { signaux: SignalItem[] }) {
                     <h3 className="text-xl font-semibold">Signaux BODACC</h3>
                 </div>
                 <p className="text-sm text-muted-foreground">Aucun signal de modification détecté.</p>
+                <a
+                    href={`https://www.bodacc.fr/search/?query=${siren}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                    <Globe2 className="h-3 w-3" />
+                    Consulter le BODACC officiel
+                    <ArrowRight className="h-3 w-3" />
+                </a>
             </div>
         );
     }
@@ -295,6 +339,20 @@ function SignauxSection({ signaux }: { signaux: SignalItem[] }) {
                     })}
                 </div>
             </div>
+
+            {/* Lien BODACC officiel */}
+            <div className="mt-4 pt-4 border-t">
+                <a
+                    href={`https://www.bodacc.fr/search/?query=${siren}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                    <Globe2 className="h-3 w-3" />
+                    Consulter les annonces officielles sur bodacc.fr
+                    <ArrowRight className="h-3 w-3" />
+                </a>
+            </div>
         </div>
     );
 }
@@ -307,12 +365,23 @@ export default function VendeurDetail({ vendeur }: PageProps) {
     const hasInpiData    = vendeur.inpi_enriched_at !== null;
     const hasOpportunity = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
 
+    const vendeurScoreData: VendeurScoreData | null = vendeur.vendeur_score !== null && vendeur.vendeur_details
+        ? {
+            score:          vendeur.vendeur_score,
+            level:          vendeur.vendeur_level ?? 'faible',
+            confidence:     vendeur.vendeur_confidence ?? 'low',
+            criteria:       vendeur.vendeur_details,
+            recommendation: vendeur.vendeur_recommendation ?? '',
+        }
+        : null;
+
     const deptCode = vendeur.code_postal
         ? (vendeur.code_postal.startsWith('97') ? vendeur.code_postal.slice(0, 3) : vendeur.code_postal.slice(0, 2))
         : null;
     const deptName = deptCode ? DEPARTEMENTS[deptCode] : null;
 
     const age = calcAge(vendeur.date_naissance_dirigeant);
+    const companyAge = calcCompanyAge(vendeur.date_creation_entreprise);
 
     return (
         <AppSidebarLayout>
@@ -369,6 +438,12 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 <Users className="h-3 w-3" />
                                 {vendeur.effectifs} emp.
                             </Badge>
+                        )}
+                        {vendeur.health_status && HEALTH_STATUS_BADGE[vendeur.health_status] && (
+                            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${HEALTH_STATUS_BADGE[vendeur.health_status]}`}>
+                                <AlertTriangle className="h-3 w-3" />
+                                {HEALTH_STATUS_LABEL[vendeur.health_status]}
+                            </span>
                         )}
                     </div>
 
@@ -452,6 +527,17 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 <p className="font-medium">{vendeur.code_postal}</p>
                             </div>
                         )}
+                        {vendeur.date_creation_entreprise && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Création</p>
+                                <p className="font-medium">
+                                    {formatDate(vendeur.date_creation_entreprise)}
+                                    {companyAge !== null && (
+                                        <span className="ml-2 text-sm text-muted-foreground">({companyAge} ans)</span>
+                                    )}
+                                </p>
+                            </div>
+                        )}
                         {vendeur.code_naf && (
                             <div className="sm:col-span-2 lg:col-span-3">
                                 <p className="text-sm text-muted-foreground">Code APE / Label</p>
@@ -464,7 +550,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                     </div>
                 </div>
 
-                {/* ── Grille 2 colonnes : Dirigeant + Score M&A ── */}
+                {/* ── Grille 2 colonnes : Dirigeant + Score M&A (si dispo) ── */}
                 <div className={`grid grid-cols-1 gap-6 ${hasOpportunity ? 'md:grid-cols-2' : ''}`}>
 
                     {/* Dirigeant & Capital */}
@@ -522,7 +608,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                         )}
                     </div>
 
-                    {/* Score M&A — affiché uniquement si disponible */}
+                    {/* Score M&A — compact, affiché uniquement si disponible */}
                     {hasOpportunity && (
                         <div className="rounded-lg border bg-card p-6 shadow-sm">
                             <div className="mb-4 flex items-center gap-2">
@@ -557,8 +643,11 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                     )}
                 </div>
 
+                {/* ── Score de probabilité de cession (full width, toujours affiché) ── */}
+                <VendeurScoreCard vendeurScore={vendeurScoreData} />
+
                 {/* ── Signaux BODACC (full width) ── */}
-                <SignauxSection signaux={vendeur.signaux} />
+                <SignauxSection signaux={vendeur.signaux} siren={vendeur.siren} />
 
             </div>
         </AppSidebarLayout>

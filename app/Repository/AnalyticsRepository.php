@@ -5,12 +5,16 @@ namespace App\Repository;
 use App\Models\BodaccAnnouncement;
 use App\Models\Company;
 use App\Models\OpportunityScore;
+use App\Services\NafService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class AnalyticsRepository
 {
+    public function __construct(protected NafService $nafService) {}
+
     public function getScoreDistribution(): Collection
     {
         return OpportunityScore::query()
@@ -133,6 +137,48 @@ class AnalyticsRepository
                 'month' => Carbon::createFromFormat('Y-m', $item->month)->format('M Y'),
                 'count' => $item->count,
             ]);
+    }
+
+    /**
+     * Top codes NAF détaillés pour les entreprises-cibles scorées.
+     *
+     * Retourne pour chaque code NAF : volume, % du total, score moyen,
+     * nb d'opportunités "excellent" et "good", famille M&A.
+     */
+    public function getTopNafCodes(int $limit = 30): Collection
+    {
+        return Cache::remember('analytics.top_naf_codes.v1', 3600, function () use ($limit) {
+            $rows = DB::table('companies')
+                ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
+                ->where('companies.is_target', true)
+                ->whereNotNull('companies.naf_code')
+                ->where('companies.naf_code', '!=', '')
+                ->selectRaw('
+                    companies.naf_code AS code,
+                    COUNT(*) AS cnt,
+                    ROUND(AVG(opportunity_scores.score), 1) AS avg_score,
+                    SUM(CASE WHEN opportunity_scores.level = "excellent" THEN 1 ELSE 0 END) AS excellent_cnt,
+                    SUM(CASE WHEN opportunity_scores.level = "good"      THEN 1 ELSE 0 END) AS good_cnt
+                ')
+                ->groupBy('companies.naf_code')
+                ->orderByDesc('cnt')
+                ->limit($limit)
+                ->get();
+
+            $total = $rows->sum('cnt');
+
+            return $rows->map(fn($r) => [
+                'code'          => $r->code,
+                'label'         => $this->nafService->getLibelle($r->code),
+                'famille'       => $this->nafService->famille($r->code),
+                'count'         => (int) $r->cnt,
+                'pct'           => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
+                'avg_score'     => (float) $r->avg_score,
+                'excellent_cnt' => (int) $r->excellent_cnt,
+                'good_cnt'      => (int) $r->good_cnt,
+            ])->values();
+        });
     }
 
     /**
