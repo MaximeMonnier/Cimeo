@@ -110,6 +110,16 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
         }, 4000);
     };
 
+    const parseJsonResponse = async <T,>(response: Response): Promise<T | null> => {
+        const body = await response.text();
+        if (!body) return null;
+        try {
+            return JSON.parse(body) as T;
+        } catch {
+            return null;
+        }
+    };
+
     useEffect(() => {
         return () => {
             if (errorTimeoutRef.current !== null) clearTimeout(errorTimeoutRef.current);
@@ -128,10 +138,18 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
         try {
             const response = await fetch(`/api/opportunites/${companyId}/favorite`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
             });
-            const result = await response.json();
-            if (result.success) {
+            const result = await parseJsonResponse<{ success?: boolean; is_favorite?: boolean; favorite_note?: string | null }>(response);
+            if (response.status === 419) {
+                showError('Votre session a expiré. Rechargez la page puis réessayez.');
+                return;
+            }
+            if (!response.ok || !result?.success) {
+                showError('Impossible de modifier le favori. Vérifiez votre connexion.');
+                return;
+            }
+            if (result.is_favorite !== undefined) {
                 setFavoriteOverrides((prev) => {
                     const next = new Map(prev);
                     next.set(companyId, { is_favorite: result.is_favorite, favorite_note: result.favorite_note });
@@ -147,12 +165,19 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
         try {
             const response = await fetch(`/api/opportunites/${companyId}/favorite/note`, {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                 body: JSON.stringify({ notes: note }),
             });
-            if (!response.ok) { showError('Impossible de sauvegarder la note. Réessayez.'); return; }
-            const result = await response.json();
-            if (result.success) {
+            const result = await parseJsonResponse<{ success?: boolean; favorite_note?: string | null }>(response);
+            if (response.status === 419) {
+                showError('Votre session a expiré. Rechargez la page puis réessayez.');
+                return;
+            }
+            if (!response.ok || !result?.success) {
+                showError('Impossible de sauvegarder la note. Réessayez.');
+                return;
+            }
+            if (result.favorite_note !== undefined) {
                 setFavoriteOverrides((prev) => {
                     const next = new Map(prev);
                     const existing = next.get(companyId);

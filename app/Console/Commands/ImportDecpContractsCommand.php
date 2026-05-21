@@ -274,17 +274,28 @@ class ImportDecpContractsCommand extends Command
     private function buildColMap(array $headers): array
     {
         $map = [];
+        $explicitUidHeader = null;
         foreach ($headers as $h) {
             $normalized = self::COL_ALIASES[$h] ?? self::COL_ALIASES[strtolower($h)] ?? null;
-            // Premier match gagne — évite que 'id' écrase 'uid' (deux colonnes distinctes dans le CSV)
+            if (strtolower($h) === 'uid') {
+                $explicitUidHeader = $h;
+            }
+            // Premier match gagne pour les colonnes hors UID.
+            // UID explicite est priorisé après boucle si présent.
             if ($normalized && ! isset($map[$normalized])) {
                 $map[$normalized] = $h;
             }
         }
+
+        if ($explicitUidHeader !== null) {
+            $map['uid'] = $explicitUidHeader;
+        }
+
         // Vérifier les colonnes minimales requises
-        if (! isset($map['titulaire_id'])) {
+        if (! isset($map['titulaire_id']) || ! isset($map['uid'])) {
             return [];
         }
+
         return $map;
     }
 

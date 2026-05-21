@@ -222,11 +222,18 @@ class VendeurRepository
         // – cache froid : buildVendeurAggregation() + sérialisation 177k objets ≈ 600MB
         // – cache chaud : désérialisation du blob fichier ≈ 300MB
         // Sans ce SET avant le remember(), un cache chaud dépassait la limite 512MB par défaut.
+        $previousMemoryLimit = ini_get('memory_limit');
         ini_set('memory_limit', '1024M');
 
-        $allRows = Cache::store('file')->remember($cacheKey, 1800, function () use ($sqlFilters) {
-            return $this->buildVendeurAggregation($sqlFilters);
-        });
+        try {
+            $allRows = Cache::store('file')->remember($cacheKey, 1800, function () use ($sqlFilters) {
+                return $this->buildVendeurAggregation($sqlFilters);
+            });
+        } finally {
+            if ($previousMemoryLimit !== false) {
+                ini_set('memory_limit', (string) $previousMemoryLimit);
+            }
+        }
 
         // ── FILTRES PHP (nb_signaux_min, age_min, age_max) ───────────────────────
         $filtered = $allRows;
