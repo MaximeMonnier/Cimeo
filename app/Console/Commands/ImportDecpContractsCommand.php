@@ -155,6 +155,8 @@ class ImportDecpContractsCommand extends Command
                 $inserted = $this->flush($batch, $force, $dryRun);
                 $stats['inserted'] += $inserted;
                 if (! $force) {
+                    // Avec insertOrIgnore(), les lignes non insérées sont traitées comme "ignorées"
+                    // (principalement doublons sur uid dans ce flux d'import).
                     $stats['skipped'] += max(0, count($batch) - $inserted);
                 }
                 $batch = [];
@@ -172,6 +174,7 @@ class ImportDecpContractsCommand extends Command
             $inserted = $this->flush($batch, $force, $dryRun);
             $stats['inserted'] += $inserted;
             if (! $force) {
+                // Même logique que ci-dessus : non-insérées = ignorées (doublons uid attendus).
                 $stats['skipped'] += max(0, count($batch) - $inserted);
             }
         }
@@ -336,6 +339,7 @@ class ImportDecpContractsCommand extends Command
             return count($batch);
         } else {
             // insertOrIgnore : skip les doublons uid sans toucher aux existants
+            // Retourne le nombre de lignes réellement insérées (pas tentées).
             return DB::table('public_contracts')->insertOrIgnore($batch);
         }
     }

@@ -112,6 +112,8 @@ class CompanyEnrichmentController extends Controller
             ->get()
             ->map(fn ($c) => [
                 'id'                => $c->id,
+                // PublicContract::montant est casté en decimal:2 (string) côté modèle :
+                // on renvoie explicitement un float pour rester cohérent avec le frontend TypeScript.
                 'montant'           => $c->montant !== null ? (float) $c->montant : null,
                 'duree_mois'        => $c->duree_mois,
                 'date_notification' => $c->date_notification?->toDateString(),
