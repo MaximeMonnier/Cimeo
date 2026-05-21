@@ -277,11 +277,12 @@ class ImportDecpContractsCommand extends Command
         $explicitUidHeader = null;
         foreach ($headers as $h) {
             $normalized = self::COL_ALIASES[$h] ?? self::COL_ALIASES[strtolower($h)] ?? null;
-            if (strtolower($h) === 'uid') {
+            if ($normalized === 'uid' && strtolower($h) === 'uid') {
                 $explicitUidHeader = $h;
             }
             // Premier match gagne pour les colonnes hors UID.
             // UID explicite est priorisé après boucle si présent.
+            // Sinon, l'alias `id` reste un fallback valide vers `uid`.
             if ($normalized && ! isset($map[$normalized])) {
                 $map[$normalized] = $h;
             }

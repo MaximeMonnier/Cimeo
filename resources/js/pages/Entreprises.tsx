@@ -110,15 +110,17 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
         }, 4000);
     };
 
-    const parseJsonResponse = async <T,>(response: Response): Promise<T | null> => {
+    const parseJsonResponse = async (response: Response): Promise<unknown> => {
         const body = await response.text();
         if (!body) return null;
         try {
-            return JSON.parse(body) as T;
+            return JSON.parse(body);
         } catch {
             return null;
         }
     };
+
+    const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
     useEffect(() => {
         return () => {
@@ -140,19 +142,21 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
             });
-            const result = await parseJsonResponse<{ success?: boolean; is_favorite?: boolean; favorite_note?: string | null }>(response);
+            const result = await parseJsonResponse(response);
             if (response.status === 419) {
                 showError('Votre session a expiré. Rechargez la page puis réessayez.');
                 return;
             }
-            if (!response.ok || !result?.success) {
+            if (!response.ok || !isRecord(result) || result.success !== true) {
                 showError('Impossible de modifier le favori. Vérifiez votre connexion.');
                 return;
             }
-            if (result.is_favorite !== undefined) {
+            const isFavorite = typeof result.is_favorite === 'boolean' ? result.is_favorite : undefined;
+            const favoriteNote = typeof result.favorite_note === 'string' || result.favorite_note === null ? result.favorite_note : null;
+            if (isFavorite !== undefined) {
                 setFavoriteOverrides((prev) => {
                     const next = new Map(prev);
-                    next.set(companyId, { is_favorite: result.is_favorite, favorite_note: result.favorite_note });
+                    next.set(companyId, { is_favorite: isFavorite, favorite_note: favoriteNote });
                     return next;
                 });
             }
@@ -168,22 +172,23 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, 'Accept': 'application/json' },
                 body: JSON.stringify({ notes: note }),
             });
-            const result = await parseJsonResponse<{ success?: boolean; favorite_note?: string | null }>(response);
+            const result = await parseJsonResponse(response);
             if (response.status === 419) {
                 showError('Votre session a expiré. Rechargez la page puis réessayez.');
                 return;
             }
-            if (!response.ok || !result?.success) {
+            if (!response.ok || !isRecord(result) || result.success !== true) {
                 showError('Impossible de sauvegarder la note. Réessayez.');
                 return;
             }
-            if (result.favorite_note !== undefined) {
+            const favoriteNote = typeof result.favorite_note === 'string' || result.favorite_note === null ? result.favorite_note : undefined;
+            if (favoriteNote !== undefined) {
                 setFavoriteOverrides((prev) => {
                     const next = new Map(prev);
                     const existing = next.get(companyId);
                     next.set(companyId, {
                         is_favorite: existing?.is_favorite ?? pagedData.find((c) => c.id === companyId)?.is_favorite ?? false,
-                        favorite_note: result.favorite_note,
+                        favorite_note: favoriteNote,
                     });
                     return next;
                 });
