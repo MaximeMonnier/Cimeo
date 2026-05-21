@@ -20,6 +20,12 @@ class CalculateVendeurScoresCommand extends Command
         set_time_limit(0);
         ini_set('memory_limit', '512M');
 
+        if (DB::getDriverName() !== 'mysql') {
+            $this->warn('Commande vendeur:calculate-scores non supportée hors MySQL (requêtes JSON/GROUP_CONCAT spécifiques).');
+
+            return self::SUCCESS;
+        }
+
         $this->info('Calcul des scores de probabilité de cession (Module Vendeur)...');
         $this->newLine();
 

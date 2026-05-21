@@ -973,19 +973,20 @@ class VendeurRepository
         return Cache::remember('vendeur.analyse.v1', 1800, function () {
             $scanYears    = $this->getModificationScanYears();
             $scanYearsStr = implode(',', $scanYears);
+            $driver       = DB::getDriverName();
 
             // 1. Distribution des 4 niveaux + confiance (vendeur_scores seule — table légère)
             $distRows = DB::select("
                 SELECT
-                    SUM(level = 'tres_probable') AS tres_probable,
-                    SUM(level = 'probable')      AS probable,
-                    SUM(level = 'possible')      AS possible,
-                    SUM(level = 'faible')        AS faible,
+                    SUM(CASE WHEN level = 'tres_probable' THEN 1 ELSE 0 END) AS tres_probable,
+                    SUM(CASE WHEN level = 'probable' THEN 1 ELSE 0 END)      AS probable,
+                    SUM(CASE WHEN level = 'possible' THEN 1 ELSE 0 END)      AS possible,
+                    SUM(CASE WHEN level = 'faible' THEN 1 ELSE 0 END)        AS faible,
                     COUNT(*)                     AS total,
                     ROUND(AVG(score), 1)         AS avg_score,
-                    SUM(confidence = 'high')     AS high_conf,
-                    SUM(confidence = 'medium')   AS medium_conf,
-                    SUM(confidence = 'low')      AS low_conf
+                    SUM(CASE WHEN confidence = 'high' THEN 1 ELSE 0 END)     AS high_conf,
+                    SUM(CASE WHEN confidence = 'medium' THEN 1 ELSE 0 END)   AS medium_conf,
+                    SUM(CASE WHEN confidence = 'low' THEN 1 ELSE 0 END)      AS low_conf
                 FROM vendeur_scores
             ");
             $dist = $distRows[0] ?? null;
@@ -1023,20 +1024,60 @@ class VendeurRepository
             ");
 
             // 3. Répartition âge des dirigeants (scorés uniquement, par décennie)
-            $ageRows = DB::select("
-                SELECT
-                    FLOOR(TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(m.date_naissance_dirigeant, '-01'), '%Y-%m-%d'), NOW()) / 10) * 10 AS tranche,
-                    COUNT(DISTINCT m.siren) AS count
-                FROM bodacc_scan AS m
-                INNER JOIN vendeur_scores vs ON vs.siren = m.siren
-                WHERE m.type_annonce = 'modification'
-                  AND m.scan_year IN ({$scanYearsStr})
-                  AND m.date_naissance_dirigeant IS NOT NULL
-                  AND m.date_naissance_dirigeant REGEXP '^[0-9]{4}-[0-9]{2}$'
-                GROUP BY tranche
-                HAVING tranche BETWEEN 20 AND 90
-                ORDER BY tranche ASC
-            ");
+            if ($driver === 'mysql') {
+                $ageRows = DB::select("
+                    SELECT
+                        FLOOR(TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(m.date_naissance_dirigeant, '-01'), '%Y-%m-%d'), NOW()) / 10) * 10 AS tranche,
+                        COUNT(DISTINCT m.siren) AS count
+                    FROM bodacc_scan AS m
+                    INNER JOIN vendeur_scores vs ON vs.siren = m.siren
+                    WHERE m.type_annonce = 'modification'
+                      AND m.scan_year IN ({$scanYearsStr})
+                      AND m.date_naissance_dirigeant IS NOT NULL
+                      AND m.date_naissance_dirigeant REGEXP '^[0-9]{4}-[0-9]{2}$'
+                    GROUP BY tranche
+                    HAVING tranche BETWEEN 20 AND 90
+                    ORDER BY tranche ASC
+                ");
+            } else {
+                $ageBaseRows = DB::table('bodacc_scan AS m')
+                    ->join('vendeur_scores AS vs', 'vs.siren', '=', 'm.siren')
+                    ->where('m.type_annonce', 'modification')
+                    ->whereIn('m.scan_year', $scanYears)
+                    ->whereNotNull('m.date_naissance_dirigeant')
+                    ->select(['m.siren', DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant')])
+                    ->groupBy('m.siren')
+                    ->get();
+
+                $ageBuckets = [];
+                $currentYear = (int) now()->format('Y');
+
+                foreach ($ageBaseRows as $row) {
+                    $birth = (string) ($row->date_naissance_dirigeant ?? '');
+                    if (! preg_match('/^\d{4}-\d{2}$/', $birth)) {
+                        continue;
+                    }
+
+                    $year = (int) substr($birth, 0, 4);
+                    if ($year <= 0 || $year > $currentYear) {
+                        continue;
+                    }
+
+                    $age = $currentYear - $year;
+                    $tranche = (int) (floor($age / 10) * 10);
+                    if ($tranche < 20 || $tranche > 90) {
+                        continue;
+                    }
+
+                    $ageBuckets[$tranche] = ($ageBuckets[$tranche] ?? 0) + 1;
+                }
+
+                ksort($ageBuckets);
+                $ageRows = [];
+                foreach ($ageBuckets as $tranche => $count) {
+                    $ageRows[] = (object) ['tranche' => $tranche, 'count' => $count];
+                }
+            }
 
             // 4. Top 10 départements par nb de vendeurs "très probables"
             $deptRows = DB::select("
@@ -1089,22 +1130,52 @@ class VendeurRepository
      */
     public function getSignauxMensuel(int $months = 12): array
     {
-        $scanYears    = $this->getModificationScanYears();
-        $scanYearsStr = implode(',', $scanYears);
+        $scanYears = $this->getModificationScanYears();
+        $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
+        $driver    = DB::getDriverName();
 
-        $rows = DB::select("
-            SELECT
-                DATE_FORMAT(date_publication, '%Y-%m') AS month,
-                COUNT(*) AS count
-            FROM bodacc_scan
-            WHERE type_annonce = 'modification'
-              AND scan_year IN ({$scanYearsStr})
-              AND date_publication >= DATE_SUB(NOW(), INTERVAL {$months} MONTH)
-            GROUP BY month
-            ORDER BY month ASC
-        ");
+        $monthExpr = match ($driver) {
+            'mysql'  => "DATE_FORMAT(date_publication, '%Y-%m')",
+            'sqlite' => "strftime('%Y-%m', date_publication)",
+            'pgsql'  => "TO_CHAR(date_publication, 'YYYY-MM')",
+            default  => null,
+        };
 
-        return array_map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count], $rows);
+        if ($monthExpr === null) {
+            $rawRows = DB::table('bodacc_scan')
+                ->where('type_annonce', 'modification')
+                ->whereIn('scan_year', $scanYears)
+                ->whereDate('date_publication', '>=', $startDate)
+                ->select(['date_publication'])
+                ->get();
+
+            $grouped = [];
+            foreach ($rawRows as $row) {
+                $month = substr((string) $row->date_publication, 0, 7);
+                if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
+                    continue;
+                }
+                $grouped[$month] = ($grouped[$month] ?? 0) + 1;
+            }
+            ksort($grouped);
+
+            return array_map(
+                fn ($count, $month) => ['month' => $month, 'count' => $count],
+                array_values($grouped),
+                array_keys($grouped)
+            );
+        }
+
+        $rows = DB::table('bodacc_scan')
+            ->selectRaw("{$monthExpr} AS month, COUNT(*) AS count")
+            ->where('type_annonce', 'modification')
+            ->whereIn('scan_year', $scanYears)
+            ->whereDate('date_publication', '>=', $startDate)
+            ->groupBy('month')
+            ->orderBy('month')
+            ->get();
+
+        return $rows->map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count])->all();
     }
 
     // =========================================================================
