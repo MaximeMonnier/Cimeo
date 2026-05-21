@@ -1160,9 +1160,9 @@ class VendeurRepository
             ksort($grouped);
 
             return array_map(
-                fn ($count, $month) => ['month' => $month, 'count' => $count],
-                array_values($grouped),
-                array_keys($grouped)
+                fn ($month, $count) => ['month' => $month, 'count' => $count],
+                array_keys($grouped),
+                array_values($grouped)
             );
         }
 
