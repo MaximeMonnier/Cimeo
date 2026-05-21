@@ -156,7 +156,7 @@ class ImportDecpContractsCommand extends Command
                 $stats['inserted'] += $inserted;
                 if (! $force) {
                     // Avec insertOrIgnore(), les lignes non insérées sont traitées comme "ignorées"
-                    // (principalement doublons sur uid dans ce flux d'import).
+                    // (doublons uid et/ou autres contraintes uniques éventuelles).
                     $stats['skipped'] += max(0, count($batch) - $inserted);
                 }
                 $batch = [];
@@ -174,7 +174,7 @@ class ImportDecpContractsCommand extends Command
             $inserted = $this->flush($batch, $force, $dryRun);
             $stats['inserted'] += $inserted;
             if (! $force) {
-                // Même logique que ci-dessus : non-insérées = ignorées (doublons uid attendus).
+                // Même logique que ci-dessus : non-insérées = ignorées (conflits de contraintes uniques).
                 $stats['skipped'] += max(0, count($batch) - $inserted);
             }
         }

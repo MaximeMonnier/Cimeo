@@ -124,19 +124,19 @@ class CompanyEnrichmentController extends Controller
                 'is_active'         => $c->date_fin_estimee === null || $c->date_fin_estimee->toDateString() >= $today,
             ]);
 
-        $baseContractsQuery = $company->publicContracts();
+        $contractsStatsRow = $company->publicContracts()
+            ->selectRaw('COUNT(*) as total')
+            ->selectRaw(
+                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs',
+                [$today]
+            )
+            ->selectRaw('COALESCE(SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END), 0) as montant_total')
+            ->first();
+
         $contractsStats = [
-            'total' => (clone $baseContractsQuery)->count(),
-            'actifs' => (clone $baseContractsQuery)
-                ->where('modification_id', 0)
-                ->where(function ($q) use ($today) {
-                    $q->whereNull('date_fin_estimee')
-                        ->orWhereDate('date_fin_estimee', '>=', $today);
-                })
-                ->count(),
-            'montant_total' => (float) (clone $baseContractsQuery)
-                ->where('modification_id', 0)
-                ->sum('montant'),
+            'total' => (int) ($contractsStatsRow?->total ?? 0),
+            'actifs' => (int) ($contractsStatsRow?->actifs ?? 0),
+            'montant_total' => (float) ($contractsStatsRow?->montant_total ?? 0),
         ];
 
         return $this->apiSuccess([
