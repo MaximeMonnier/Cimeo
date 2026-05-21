@@ -42,13 +42,14 @@ resources/
     │   ├── entreprise-details/          # 7 cards : HealthStatusCard, CompanyInfoCard, OfficersListCard, FinancialDataCard, DifficultyReasonsCard, ProcedureTimelineCard, AnnouncementsList
     │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
     │   ├── opportunites/                # OpportunitiesStatsBar, FavoriteNoteModal
-    │   └── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
+    │   ├── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
+│   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit)
     └── pages/
         ├── Dashboard.tsx
-        ├── Entreprises.tsx
+        ├── Entreprises.tsx              # Page duale — toggle "Toutes les entreprises" / "Opportunités". Mode par défaut : opportunités. Props : sectors, departments, stats?, initial_mode?
         ├── EntrepriseDetails.tsx
         ├── Analytics.tsx
-        ├── Opportunites.tsx             # Liste opportunités M&A + favoris + export CSV
+        ├── Opportunites.tsx             # ⚠️ INUTILISÉE — OpportunitiesController rend Entreprises.tsx depuis mai 2026
         ├── MesDonnees.tsx               # Entreprises suivies + favoris + recherches récentes (3 onglets)
         ├── Admin.tsx                    # Page /admin — vue dev (services, scans, DB, crons)
         ├── Guide.tsx
@@ -91,11 +92,11 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | Page | Fichier | Props Inertia | Description |
 |------|---------|--------------|-------------|
 | Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 |
-| Entreprises | `Entreprises.tsx` | `sectors`, `departments` | Toutes les entreprises — liste filtrée + pagination. Uniquement le mode `viewMode="all"` (`/api/companies`). Le toggle "Opportunités M&A" a été supprimé — utiliser la page `Opportunites.tsx` dédiée. |
+| Entreprises | `Entreprises.tsx` | `sectors`, `departments`, `stats?`, `initial_mode?` | Page duale — les deux routes (`/entreprise` et `/opportunites`) passent `initial_mode='opportunities'` (mode par défaut). Toggle `viewMode: 'all' \| 'opportunities'` : mode `all` → `/api/companies` (tri nom), mode `opportunities` → `/api/opportunites` (tri score, filtres M&A complets, stats bar, favoris, export). Filtres communs incluent `has_public_contracts` (marchés DECP). |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData`, `timeline_months` | Carte + charts. `timeline_months` (6/12/24) envoyé via `router.visit()` → `only: ['timelineData', 'timeline_months']` |
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
-| Opportunités | `Opportunites.tsx` | _(fetch client-side `/api/opportunites`)_ | Liste opportunités M&A, favoris, export CSV |
+| ~~Opportunités~~ | `Opportunites.tsx` | _(inutilisée)_ | ⚠️ Page rendue obsolète — `OpportunitiesController::index()` rend désormais `Entreprises.tsx` avec `initial_mode='opportunities'`. Le fichier existe toujours mais n'est rendu par aucun contrôleur. |
 | Guide | `Guide.tsx` | _(aucune)_ | Documentation 2-onglets |
 | Presentation | `Presentation.tsx` | _(aucune)_ | Landing page marketing |
 | Administration | `Admin.tsx` | _(aucune — fetch client-side `/api/admin/status`)_ | Vue dev : état services, scans, DB, crons — accessible via bouton Settings |
@@ -323,7 +324,7 @@ const csrfToken = useCsrfToken()
 ## 7. Layout Principal (`layouts/app-sidebar-layout.tsx`)
 
 Deux modules dans la même sidebar :
-- **Module Reprise** : Dashboard, Entreprises, Analytics, Guide
+- **Module Reprise** : Dashboard, Opportunités, Analytics, Guide
 - **Module Cession** : Vue d'ensemble, Tableau, Comparaison, Analyse Sectorielle, Import CSV, Guide
 
 Sélection du module active stockée dans `localStorage`. Détection automatique par correspondance d'URL.
@@ -587,7 +588,13 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-05-02 (v2) — `EntrepriseDetails.tsx` : Pattern 3b ajouté — fetch POST enrichissement avec `Accept: application/json` + `res.text()`+`JSON.parse()` + cas 419 explicite + `enrichedTypes` Set state pour checkmark immédiat. `inpiDone` basé sur `company.inpi_enriched_at` (prop Inertia) + `enrichedTypes.has('inpi')`.
+> Dernière mise à jour : 2026-05-21 (v3) — `Entreprises.tsx` : mode par défaut passé à `'opportunities'` — les deux routes (`/entreprise` et `/opportunites`) ouvrent en mode opportunités. Sidebar : item "Entreprises" renommé "Opportunités" (icône `Target`). Item sidebar "Opportunités M&A" supprimé.
+>
+> 2026-05-21 (v2) — `Entreprises.tsx` : toggle `viewMode` restauré avec prop `initial_mode` — `CompanyController` et `OpportunitiesController` passent tous deux `'opportunities'`. `Opportunites.tsx` rendue obsolète (aucun contrôleur ne la rend). `FiltersPanel` : `sectors: string[]` → `naf_search: string`. Filtre `has_public_contracts` ajouté (marchés DECP).
+>
+> 2026-05-21 — `FiltersPanel` (`components/entreprises/`) : interface `Filters` — `sectors: string[]` remplacé par `naf_search: string` (input texte libre, ex: "47.11Z" ou "4711"). Prop `sectors` supprimée du composant. Pages `Entreprises.tsx` et `Opportunites.tsx` mises à jour : `defaultFilters` + `fetchParams` + appel FiltersPanel. `CompanyRepository` : filtre NAF dual LIKE (format avec et sans point).
+>
+> 2026-05-02 (v2) — `EntrepriseDetails.tsx` : Pattern 3b ajouté — fetch POST enrichissement avec `Accept: application/json` + `res.text()`+`JSON.parse()` + cas 419 explicite + `enrichedTypes` Set state pour checkmark immédiat. `inpiDone` basé sur `company.inpi_enriched_at` (prop Inertia) + `enrichedTypes.has('inpi')`.
 
 > 2026-05-02 — `TimelineChart` : props `months` et `onMonthsChange` ajoutées (sélecteur 6/12/24 mois). `Analytics.tsx` : prop `timeline_months` + `handleMonthsChange` via `router.visit()` + `only: ['timelineData', 'timeline_months']`. `OfficersListCard` : `birth_date?` dans l'interface `Officer`, `calcAge()` local, affichage de l'âge.
 

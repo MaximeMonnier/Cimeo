@@ -218,15 +218,14 @@ class VendeurRepository
         // Ces colonnes sont rechargées en post-query sur les 25 lignes de la page (≤ 5ms).
         // Cache file (pas database) — le blob sérialisé de 177k objets dépasse
         // max_allowed_packet MySQL (64MB). Le driver file n'a pas cette contrainte.
+        // Limite mémoire élevée avant toute opération sur le cache :
+        // – cache froid : buildVendeurAggregation() + sérialisation 177k objets ≈ 600MB
+        // – cache chaud : désérialisation du blob fichier ≈ 300MB
+        // Sans ce SET avant le remember(), un cache chaud dépassait la limite 512MB par défaut.
+        ini_set('memory_limit', '1024M');
+
         $allRows = Cache::store('file')->remember($cacheKey, 1800, function () use ($sqlFilters) {
-            // Limite mémoire temporairement élevée pour la sérialisation du cache
-            // (177k stdClass × ~250 bytes + overhead sérialisation PHP ≈ 600MB).
-            $prevLimit = ini_set('memory_limit', '1024M');
-            try {
-                return $this->buildVendeurAggregation($sqlFilters);
-            } finally {
-                ini_set('memory_limit', $prevLimit);
-            }
+            return $this->buildVendeurAggregation($sqlFilters);
         });
 
         // ── FILTRES PHP (nb_signaux_min, age_min, age_max) ───────────────────────

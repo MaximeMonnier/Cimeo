@@ -567,6 +567,37 @@ export default function Guide() {
                                             </div>
                                         </AccordionContent>
                                     </AccordionItem>
+
+                                    <AccordionItem value="decp">
+                                        <AccordionTrigger className="text-sm font-medium">
+                                            <div className="flex items-center gap-2">
+                                                <span>DECP — Marchés Publics</span>
+                                                <span className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">Gratuit · Hebdomadaire</span>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Données Essentielles de la Commande Publique publiées sur <strong>data.gouv.fr</strong> — CSV direct ~2 Go couvrant tous les marchés publics notifiés depuis 2019.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4">
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
+                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                        <li>Montant du marché</li>
+                                                        <li>Durée en mois + date de fin estimée</li>
+                                                        <li>Objet du marché (description)</li>
+                                                        <li>SIRET de l'acheteur public</li>
+                                                        <li>Indicateur de marché actif (<code className="text-xs bg-muted px-1 rounded">date_fin_estimee ≥ aujourd'hui</code>)</li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">Impact valorisation :</h4>
+                                                    <p className="text-sm text-muted-foreground">Bonus multiplicateur appliqué dans <code className="text-xs bg-muted px-1 rounded">ValuationCalculator</code> selon le montant total des contrats actifs : ×1.05 (&lt;100k€) / ×1.10 (100k–500k€) / ×1.20 (500k–2M€) / ×1.30 (&gt;2M€).</p>
+                                                    <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
+                                                    <code className="text-xs">php artisan decp:import [--force] [--file=path] [--dry-run]</code>
+                                                    <p className="text-sm text-muted-foreground mt-1">Import hebdomadaire automatique (lundi 07h30). Téléchargement CSV (~2 Go) + jointure SIREN avec <code className="text-xs bg-muted px-1 rounded">companies</code>. Après import : relancer valuation:calculate pour recalculer les bonus.</p>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
                                 </Accordion>
                             </CardContent>
                         </Card>
@@ -1155,12 +1186,6 @@ export default function Guide() {
                             <CardContent>
                                 <div className="space-y-3">
                                     {[
-                                        {
-                                            title: 'DECP — Marchés publics',
-                                            badge: 'Priorité 1 — Faible effort',
-                                            color: 'green',
-                                            desc: 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV direct ~2 Go, SIREN titulaire présent. Permet d\'ajouter un bonus "revenus contractualisés" dans ValuationCalculator : une PME en redressement avec un contrat public actif vaut significativement plus.',
-                                        },
                                         {
                                             title: 'Nantissements INPI (RNE)',
                                             badge: 'Priorité 1 — Effort nul',

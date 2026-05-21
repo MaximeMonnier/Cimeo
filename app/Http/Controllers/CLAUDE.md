@@ -16,12 +16,13 @@ Controllers/
 │                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
-├── ModuleVendeur/     VendeurController ← 5 méthodes page Inertia + extractVendeurFilters() + extractAcquereurFilters()
-│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs différé via Inertia::defer())
+├── ModuleVendeur/     VendeurController ← trait ApiResponds + 5 méthodes Inertia + 1 JSON + extractVendeurFilters() + extractAcquereurFilters()
+│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 30 min, ⚠️ pas de Inertia::defer())
 │                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements)
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
+│                      search()          → JSON GET /api/module-vendeur/search?q= (throttle:60,1 — stratégie cache-first via VendeurRepository::searchVendeurs())
 │                      VendeurEnrichmentController ← 4 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
@@ -62,7 +63,7 @@ return $this->apiError('Message erreur', 404);
 
 | Trait | Usage | Utilisé dans |
 |-------|-------|-------------|
-| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, ModuleCessions/* |
+| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
 | `HandlesVisitorCookie` | Cookie visiteur `ma_visitor_id` (90j) pour les favoris (sans auth) | OpportunitiesController, MesDonneesController |
 | `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection CSV sur export | OpportunitiesController |
 
@@ -316,7 +317,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-04-30 — `CessionsDetailController` : prop `financial_data` étendue avec `total_assets` et `equity` (total bilan + capitaux propres). `EntreprisesController` : `attachFinancialData()` documenté — lookup sans filtre `is_target`, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice).
+> Dernière mise à jour : 2026-05-21 — `VendeurController` : trait `ApiResponds` ajouté ; `search()` JSON ajouté (GET `/api/module-vendeur/search?q=`, throttle:60,1, stratégie cache-first) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré — non fonctionnel dans ce projet, données cachées 30 min).
+>
+> 2026-04-30 — `CessionsDetailController` : prop `financial_data` étendue avec `total_assets` et `equity` (total bilan + capitaux propres). `EntreprisesController` : `attachFinancialData()` documenté — lookup sans filtre `is_target`, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice).
 >
 > 2026-04-27 — `CessionsDetailController` : prop `financial_data` ajoutée (3 derniers exercices depuis `financial_data` par `company_id` — sources datainfogreffe/pappers/inpi). Exception Repository pattern documentée.
 >

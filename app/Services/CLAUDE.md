@@ -202,6 +202,8 @@ php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
 ```
 
-> Dernière mise à jour : 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
+> Dernière mise à jour : 2026-05-21 — `ValuationCalculator` : `computePublicContractsBonus(Company $company): float` ajouté. Multiplicateur post-calcul ×1.05–×1.30 selon montant total des contrats DECP actifs (table `public_contracts`, `date_fin_estimee >= today()`). Seuils : <100k→×1.05 / 100k–500k→×1.10 / 500k–2M→×1.20 / >2M→×1.30.
+>
+> 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
 
 > 2026-04-10 — Anti-pattern ajouté : N requêtes COUNT séquentielles interdites → agrégation conditionnelle obligatoire (PATTERNS.md section 6). Référence : optimisation `AdminStatusService` (31 requêtes → 8).

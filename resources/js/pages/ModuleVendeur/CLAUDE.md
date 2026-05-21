@@ -7,7 +7,7 @@
 
 | Fichier | Route | Description |
 |---------|-------|-------------|
-| `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + top 10 vendeurs par nb de signaux |
+| `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, score M&A, timeline signaux BODACC + boutons **Annuaire + INPI** (créent automatiquement la company si absente) |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
@@ -21,11 +21,12 @@
 ### `Dashboard.tsx`
 ```typescript
 interface PageProps {
-    stats: VendeurStats;       // total_vendeurs, avec_changement_direction/capital/siege, nb_acquereurs, pct_*
-    top_vendeurs: VendeurRow[]; // Top 10 par nb de signaux, enrichis avec opportunity_score
-    year: number;
+    stats: VendeurStats;        // total_vendeurs, avec_changement_direction/capital/siege, nb_acquereurs, pct_*
+    top_vendeurs: VendeurRow[]; // Top 10 par nb de signaux, chargé synchroniquement (cache 30 min)
 }
 ```
+⚠️ `top_vendeurs` est toujours `VendeurRow[]` (jamais null/undefined) — données synchrones, `Inertia::defer()` non utilisé dans ce projet.
+Le widget `VendeurSearchWidget` (`components/module-vendeur/VendeurSearchWidget.tsx`) gère sa propre recherche via fetch vers `/api/module-vendeur/search` — exception documentée ADR-001 (action ponctuelle, pas données de page).
 
 ### `Vendeurs.tsx`
 ```typescript
@@ -202,7 +203,9 @@ Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé
 
 ---
 
-> Dernière mise à jour : 2026-04-20 (v2) — Enrichissement à la demande ajouté sur les deux fiches détail : `VendeurDetail.tsx` : boutons Annuaire + INPI (toujours affichés — endpoints créent la company automatiquement) ; `AcquereurDetail.tsx` : idem + "Voir fiche reprise" + carte "Informations entreprise" (raison_sociale_db, effectifs, naf_code depuis companies). 3 nouveaux endpoints backend : `enrichVendeurAnnuaire`, `enrichAcquereurAnnuaire`, `enrichAcquereurInpi`.
+> Dernière mise à jour : 2026-05-21 — `Dashboard.tsx` : `VendeurSearchWidget` ajouté (recherche live SIREN/nom, suggestions dropdown debounced 300ms, résultats après submit) ; top 10 redesigné en card-list (style Module Reprise : rang + nom + SIREN mono + NAF + département + âge dirigeant + badge niveau + nb_signaux) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré).
+>
+> 2026-04-20 (v2) — Enrichissement à la demande ajouté sur les deux fiches détail : `VendeurDetail.tsx` : boutons Annuaire + INPI (toujours affichés — endpoints créent la company automatiquement) ; `AcquereurDetail.tsx` : idem + "Voir fiche reprise" + carte "Informations entreprise" (raison_sociale_db, effectifs, naf_code depuis companies). 3 nouveaux endpoints backend : `enrichVendeurAnnuaire`, `enrichAcquereurAnnuaire`, `enrichAcquereurInpi`.
 >
 > 2026-04-20 — `VendeurDetail.tsx` (nouveau) : fiche détail vendeur potentiel — dirigeant+âge, capital+forme juridique, score M&A+valorisation, timeline signaux BODACC classifiés, enrichissement INPI à la demande (POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` → `router.reload({ only: ['vendeur'] })`). `AcquereurDetail.tsx` (nouveau) : fiche détail acheteur — identité, KPIs stats (total, dates, nb départements), top secteur, table historique acquisitions (avec liens `/entreprise/{siren}` sur les cédants). `Vendeurs.tsx` + `Acquereurs.tsx` + `Dashboard.tsx` : clicks redirectent vers les nouvelles pages détail (route nommée `module-vendeur.vendeur-detail` / `module-vendeur.acquereur-detail`).
 >

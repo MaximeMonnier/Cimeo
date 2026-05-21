@@ -11,7 +11,7 @@
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
-| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` |
+| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -93,6 +93,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - **Binary logs MySQL** : un import massif (1M+ lignes) génère 20-25 Go de binlogs si `--skip-log-bin` n'est pas configuré. Ajouter `--skip-log-bin` à la commande MySQL dans `docker-compose.prod.yml`. Purger les binlogs existants : `PURGE BINARY LOGS BEFORE NOW()` (nécessite SUPER/BINLOG_ADMIN), ou supprimer les fichiers `binlog.*` directement dans le volume sauf le dernier actif.
 - **stdin unzip** : `docker exec -it` connecte le terminal à stdin du processus PHP, que `unzip` hérite et attend — toujours fermer stdin avec `0 => ['file', '/dev/null', 'r']` dans `proc_open`.
 
+**`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
+
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
 **`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
@@ -144,6 +146,8 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-04-30 — `inpi:import-comptes` : 3 pièges documentés (JSON tronqué fin `,` → fix `str_ends_with`; scope SIRENs chargé au démarrage → relancer sans `--resume` après ajout companies; contrainte unique `(company_id, fiscal_year_end)` — DataInfogreffe met à jour revenue/profit sur records INPI existants). `datainfogreffe:import-chiffres-cles` : correction documentation contrainte unique (clé réelle = `(company_id, fiscal_year_end)`, pas `(company_id, fiscal_year, source)`).
+> Dernière mise à jour : 2026-05-21 — `decp:import` ajouté (import CSV marchés publics DECP → `public_contracts`).
+>
+> 2026-04-30 — `inpi:import-comptes` : 3 pièges documentés (JSON tronqué fin `,` → fix `str_ends_with`; scope SIRENs chargé au démarrage → relancer sans `--resume` après ajout companies; contrainte unique `(company_id, fiscal_year_end)` — DataInfogreffe met à jour revenue/profit sur records INPI existants). `datainfogreffe:import-chiffres-cles` : correction documentation contrainte unique (clé réelle = `(company_id, fiscal_year_end)`, pas `(company_id, fiscal_year, source)`).
 >
 > 2026-04-29 — `inpi:import-formalites` : technique de lecture ZIP remplacée par `proc_open` + `timeout unzip -p` + stdin `/dev/null` (abandon de `ZipArchive::getFromIndex()` qui bloque sur certaines entrées). 3 pièges documentés : collation `utf8mb4_unicode_ci` sur table temporaire MEMORY, `birth_date` INPI format `YYYY-MM` → normaliser en `YYYY-MM-01`, binary logs MySQL à désactiver avec `--skip-log-bin`.

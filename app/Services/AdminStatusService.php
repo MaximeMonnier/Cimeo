@@ -322,6 +322,18 @@ class AdminStatusService
                 'log_source'  => null,
                 'note'        => 'Import annuel. Après import : supprimer les CSV puis relancer scoring:calculate + valuation:calculate.',
             ],
+            [
+                'key'         => 'decp',
+                'name'        => 'DECP — Marchés Publics',
+                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV consolidé ~2 Go téléchargé et importé via decp:import → public_contracts (siren, montant, durée, date_fin_estimee, objet). Bonus "revenus contractualisés" dans ValuationCalculator (+5% à +30% selon montant actif).',
+                'env_keys'    => [],
+                'free'        => true,
+                'rate_limit'  => 'Sans objet — téléchargement CSV direct, aucun quota API',
+                'base_url'    => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
+                'base_label'  => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
+                'log_source'  => null,
+                'note'        => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Après import : relancer valuation:calculate --no-interaction. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
+            ],
         ];
 
         return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
@@ -389,6 +401,7 @@ class AdminStatusService
             ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',          'command' => 'enrich:annuaire',                                                            'description' => 'Adresse, effectifs, NAF, dirigeants'],
             ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',          'command' => 'enrich:boamp',                                                               'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
             ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',          'command' => 'enrich:legifrance',                                                          'description' => 'Raisons de difficulté — lecture locale bodacc_announcements, aucun appel API'],
+            ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'decp:import --force',                                                       'description' => 'Téléchargement CSV ~2 Go + import public_contracts — rechargement complet hebdomadaire'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],
         ];

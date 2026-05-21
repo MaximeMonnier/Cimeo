@@ -5,20 +5,22 @@ import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
 import { router } from '@inertiajs/react';
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
     Activity,
     AlertTriangle,
     ArrowLeft,
+    ArrowRight,
     Building2,
     CheckCircle2,
     Fingerprint,
     Globe2,
     Loader2,
+    MapPin,
     Star,
     TrendingUp,
     User,
+    Users,
 } from 'lucide-react';
 
 // ─── Mapping départements ─────────────────────────────────────────────────────
@@ -28,28 +30,29 @@ const DEPARTEMENTS: Record<string, string> = {
     '05': 'Hautes-Alpes', '06': 'Alpes-Maritimes', '07': 'Ardèche', '08': 'Ardennes',
     '09': 'Ariège', '10': 'Aube', '11': 'Aude', '12': 'Aveyron',
     '13': 'Bouches-du-Rhône', '14': 'Calvados', '15': 'Cantal', '16': 'Charente',
-    '17': 'Charente-Maritime', '18': 'Cher', '19': 'Corrèze', '21': 'Côte-d\'Or',
-    '22': 'Côtes-d\'Armor', '23': 'Creuse', '24': 'Dordogne', '25': 'Doubs',
+    '17': 'Charente-Maritime', '18': 'Cher', '19': 'Corrèze', '21': "Côte-d'Or",
+    '22': "Côtes-d'Armor", '23': 'Creuse', '24': 'Dordogne', '25': 'Doubs',
     '26': 'Drôme', '27': 'Eure', '28': 'Eure-et-Loir', '29': 'Finistère',
-    '20': 'Corse (2A/2B)', '2A': 'Corse-du-Sud', '2B': 'Haute-Corse', '30': 'Gard', '31': 'Haute-Garonne',
-    '32': 'Gers', '33': 'Gironde', '34': 'Hérault', '35': 'Ille-et-Vilaine',
-    '36': 'Indre', '37': 'Indre-et-Loire', '38': 'Isère', '39': 'Jura',
-    '40': 'Landes', '41': 'Loir-et-Cher', '42': 'Loire', '43': 'Haute-Loire',
-    '44': 'Loire-Atlantique', '45': 'Loiret', '46': 'Lot', '47': 'Lot-et-Garonne',
-    '48': 'Lozère', '49': 'Maine-et-Loire', '50': 'Manche', '51': 'Marne',
-    '52': 'Haute-Marne', '53': 'Mayenne', '54': 'Meurthe-et-Moselle', '55': 'Meuse',
-    '56': 'Morbihan', '57': 'Moselle', '58': 'Nièvre', '59': 'Nord',
-    '60': 'Oise', '61': 'Orne', '62': 'Pas-de-Calais', '63': 'Puy-de-Dôme',
-    '64': 'Pyrénées-Atlantiques', '65': 'Hautes-Pyrénées', '66': 'Pyrénées-Orientales',
-    '67': 'Bas-Rhin', '68': 'Haut-Rhin', '69': 'Rhône', '70': 'Haute-Saône',
-    '71': 'Saône-et-Loire', '72': 'Sarthe', '73': 'Savoie', '74': 'Haute-Savoie',
-    '75': 'Paris', '76': 'Seine-Maritime', '77': 'Seine-et-Marne', '78': 'Yvelines',
+    '20': 'Corse (2A/2B)', '2A': 'Corse-du-Sud', '2B': 'Haute-Corse',
+    '30': 'Gard', '31': 'Haute-Garonne', '32': 'Gers', '33': 'Gironde',
+    '34': 'Hérault', '35': 'Ille-et-Vilaine', '36': 'Indre', '37': 'Indre-et-Loire',
+    '38': 'Isère', '39': 'Jura', '40': 'Landes', '41': 'Loir-et-Cher',
+    '42': 'Loire', '43': 'Haute-Loire', '44': 'Loire-Atlantique', '45': 'Loiret',
+    '46': 'Lot', '47': 'Lot-et-Garonne', '48': 'Lozère', '49': 'Maine-et-Loire',
+    '50': 'Manche', '51': 'Marne', '52': 'Haute-Marne', '53': 'Mayenne',
+    '54': 'Meurthe-et-Moselle', '55': 'Meuse', '56': 'Morbihan', '57': 'Moselle',
+    '58': 'Nièvre', '59': 'Nord', '60': 'Oise', '61': 'Orne',
+    '62': 'Pas-de-Calais', '63': 'Puy-de-Dôme', '64': 'Pyrénées-Atlantiques',
+    '65': 'Hautes-Pyrénées', '66': 'Pyrénées-Orientales', '67': 'Bas-Rhin',
+    '68': 'Haut-Rhin', '69': 'Rhône', '70': 'Haute-Saône', '71': 'Saône-et-Loire',
+    '72': 'Sarthe', '73': 'Savoie', '74': 'Haute-Savoie', '75': 'Paris',
+    '76': 'Seine-Maritime', '77': 'Seine-et-Marne', '78': 'Yvelines',
     '79': 'Deux-Sèvres', '80': 'Somme', '81': 'Tarn', '82': 'Tarn-et-Garonne',
     '83': 'Var', '84': 'Vaucluse', '85': 'Vendée', '86': 'Vienne',
     '87': 'Haute-Vienne', '88': 'Vosges', '89': 'Yonne', '90': 'Territoire de Belfort',
-    '91': 'Essonne', '92': 'Hauts-de-Seine', '93': 'Seine-Saint-Denis', '94': 'Val-de-Marne',
-    '95': 'Val-d\'Oise', '971': 'Guadeloupe', '972': 'Martinique', '973': 'Guyane',
-    '974': 'La Réunion', '976': 'Mayotte',
+    '91': 'Essonne', '92': 'Hauts-de-Seine', '93': 'Seine-Saint-Denis',
+    '94': 'Val-de-Marne', '95': "Val-d'Oise", '971': 'Guadeloupe',
+    '972': 'Martinique', '973': 'Guyane', '974': 'La Réunion', '976': 'Mayotte',
 };
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -99,7 +102,7 @@ function formatDate(date: string | null): string {
     return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
-function calcAge(dateStr: string | null): { age: number; label: string } | null {
+function calcAge(dateStr: string | null): { age: number; label: string; raw: string } | null {
     if (!dateStr) return null;
     const parts = dateStr.split('-').map(Number);
     if (!parts[0]) return null;
@@ -109,7 +112,7 @@ function calcAge(dateStr: string | null): { age: number; label: string } | null 
     let age = now.getFullYear() - birthYear;
     if (now.getMonth() + 1 < birthMonth) age--;
     if (age < 18 || age > 110) return null;
-    return { age, label: parts[1] ? `${age} ans` : `~${age} ans` };
+    return { age, label: parts[1] ? `${age} ans` : `~${age} ans`, raw: dateStr };
 }
 
 function formatCapital(capital: number | null): string {
@@ -119,134 +122,20 @@ function formatCapital(capital: number | null): string {
     return capital.toLocaleString('fr-FR') + ' €';
 }
 
-const HEALTH_LABELS: Record<string, { label: string; cls: string }> = {
-    liquidation:          { label: 'Liquidation',           cls: 'bg-red-100 text-red-800 border-red-200' },
-    judicial_recovery:    { label: 'Redressement',          cls: 'bg-orange-100 text-orange-800 border-orange-200' },
-    collective_procedure: { label: 'Procédure collective',  cls: 'bg-yellow-100 text-yellow-800 border-yellow-200' },
-    in_difficulty:        { label: 'En difficulté',         cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-    healthy:              { label: 'Saine',                  cls: 'bg-green-100 text-green-800 border-green-200' },
-    unknown:              { label: 'Inconnu',                cls: 'bg-gray-100 text-gray-600 border-gray-200' },
-};
+function formatValuation(v: number): string {
+    if (v >= 1_000_000) return (v / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€';
+    return (v / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
+}
 
 const COULEUR_CLASSES: Record<SignalCouleur, { badge: string; dot: string }> = {
-    blue:   { badge: 'bg-blue-100 text-blue-700 border-blue-200',     dot: 'bg-blue-500' },
+    blue:   { badge: 'bg-blue-100 text-blue-700 border-blue-200',      dot: 'bg-blue-500' },
     yellow: { badge: 'bg-yellow-100 text-yellow-700 border-yellow-200', dot: 'bg-yellow-500' },
     orange: { badge: 'bg-orange-100 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
     purple: { badge: 'bg-purple-100 text-purple-700 border-purple-200', dot: 'bg-purple-500' },
-    gray:   { badge: 'bg-gray-100 text-gray-600 border-gray-200',      dot: 'bg-gray-400' },
+    gray:   { badge: 'bg-gray-100 text-gray-600 border-gray-200',       dot: 'bg-gray-400' },
 };
 
-function InfoRow({ label, value }: { label: string; value: ReactNode }) {
-    return (
-        <div className="flex justify-between items-start gap-4 py-2 border-b last:border-0">
-            <span className="text-sm text-muted-foreground shrink-0">{label}</span>
-            <span className="text-sm font-medium text-right">{value}</span>
-        </div>
-    );
-}
-
-// ─── Composant Signaux ────────────────────────────────────────────────────────
-
-function SignauxSection({ signaux }: { signaux: SignalItem[] }) {
-    if (signaux.length === 0) {
-        return (
-            <Card>
-                <CardHeader className="pb-3">
-                    <CardTitle className="text-base flex items-center gap-2">
-                        <Activity className="h-4 w-4 text-muted-foreground" />
-                        Signaux BODACC
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <p className="text-sm text-muted-foreground">Aucun signal de modification détecté.</p>
-                </CardContent>
-            </Card>
-        );
-    }
-
-    const typeCounts: Record<string, { label: string; couleur: SignalCouleur; count: number }> = {};
-    for (const s of signaux) {
-        if (!typeCounts[s.type]) {
-            typeCounts[s.type] = { label: s.label, couleur: s.couleur, count: 0 };
-        }
-        typeCounts[s.type].count++;
-    }
-    const parType = Object.values(typeCounts);
-    const niveau = signaux.length >= 4 ? 'eleve' : signaux.length >= 2 ? 'moyen' : 'faible';
-
-    return (
-        <Card>
-            <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                    <Activity className="h-4 w-4 text-muted-foreground" />
-                    Signaux BODACC
-                    <span className="ml-auto text-xs font-normal text-muted-foreground">
-                        {signaux.length} signal{signaux.length > 1 ? 'x' : ''}
-                    </span>
-                </CardTitle>
-            </CardHeader>
-            <CardContent>
-                <div className="flex flex-col gap-4">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        {niveau === 'eleve' && (
-                            <div className="flex items-center gap-1.5 rounded-md bg-red-50 border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700">
-                                <AlertTriangle className="h-3.5 w-3.5" />
-                                Activité élevée
-                            </div>
-                        )}
-                        {parType.map((t, i) => (
-                            <span
-                                key={i}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${COULEUR_CLASSES[t.couleur].badge}`}
-                            >
-                                {t.label}
-                                <span className="ml-0.5 font-bold">×{t.count}</span>
-                            </span>
-                        ))}
-                    </div>
-
-                    <div className="relative">
-                        <div className="absolute left-2 top-0 bottom-0 w-px bg-border" />
-                        <div className="flex flex-col gap-0">
-                            {signaux.map((s, i) => {
-                                const cls = COULEUR_CLASSES[s.couleur];
-                                return (
-                                    <div key={i} className="relative flex gap-4 pb-4 last:pb-0">
-                                        <div className={`relative z-10 mt-1 h-4 w-4 shrink-0 rounded-full border-2 border-background ${cls.dot}`} />
-                                        <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${cls.badge}`}>
-                                                    {s.label}
-                                                </span>
-                                                <span className="text-xs text-muted-foreground/70 ml-auto">
-                                                    {formatDate(s.date)}
-                                                </span>
-                                            </div>
-                                            {s.detail && (
-                                                <p className="text-xs text-muted-foreground mt-0.5 truncate" title={s.detail}>
-                                                    {s.detail}
-                                                </p>
-                                            )}
-                                            {s.numero_annonce && (
-                                                <span className="text-[10px] font-mono text-muted-foreground/50">
-                                                    #{s.numero_annonce}
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                </div>
-            </CardContent>
-        </Card>
-    );
-}
-
-// ─── Composant principal ──────────────────────────────────────────────────────
-
-// ─── Enrichment button ────────────────────────────────────────────────────────
+// ─── Bouton d'enrichissement ──────────────────────────────────────────────────
 
 type EnrichType = 'annuaire' | 'inpi';
 
@@ -275,14 +164,23 @@ function EnrichBtn({
         try {
             const res = await fetch(`/api/module-vendeur/vendeurs/${siren}/enrich/${type}`, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrf(), 'Content-Type': 'application/json' },
+                headers: {
+                    'X-CSRF-TOKEN': csrf(),
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                },
             });
-            const data = await res.json();
+            const text = await res.text();
+            let data: { message?: string } = {};
+            try { data = JSON.parse(text); } catch { /* réponse HTML inattendue */ }
+
             if (res.ok) {
                 onDone(data.message ?? 'Enrichissement réussi.');
                 router.reload({ only: ['vendeur'] });
+            } else if (res.status === 419) {
+                onError('Session expirée. Rechargez la page.');
             } else {
-                onError(data.message ?? 'Erreur lors de l\'enrichissement.');
+                onError(data.message ?? `Erreur ${res.status}.`);
             }
         } catch {
             onError('Erreur réseau.');
@@ -306,7 +204,98 @@ function EnrichBtn({
                 icon
             )}
             {label}
+            {done && <span className="text-green-500 text-[10px]">✓</span>}
         </button>
+    );
+}
+
+// ─── Section Signaux BODACC ───────────────────────────────────────────────────
+
+function SignauxSection({ signaux }: { signaux: SignalItem[] }) {
+    if (signaux.length === 0) {
+        return (
+            <div className="rounded-lg border bg-card p-6 shadow-sm">
+                <div className="mb-4 flex items-center gap-2">
+                    <Activity className="h-5 w-5 text-primary" />
+                    <h3 className="text-xl font-semibold">Signaux BODACC</h3>
+                </div>
+                <p className="text-sm text-muted-foreground">Aucun signal de modification détecté.</p>
+            </div>
+        );
+    }
+
+    const typeCounts: Record<string, { label: string; couleur: SignalCouleur; count: number }> = {};
+    for (const s of signaux) {
+        if (!typeCounts[s.type]) typeCounts[s.type] = { label: s.label, couleur: s.couleur, count: 0 };
+        typeCounts[s.type].count++;
+    }
+    const parType = Object.values(typeCounts);
+    const niveau = signaux.length >= 4 ? 'eleve' : signaux.length >= 2 ? 'moyen' : 'faible';
+
+    return (
+        <div className="rounded-lg border bg-card p-6 shadow-sm">
+            <div className="mb-4 flex items-center gap-2">
+                <Activity className="h-5 w-5 text-primary" />
+                <h3 className="text-xl font-semibold">Signaux BODACC</h3>
+                <span className="ml-auto text-sm text-muted-foreground">
+                    {signaux.length} signal{signaux.length > 1 ? 'x' : ''}
+                </span>
+            </div>
+
+            {/* Résumé par type */}
+            <div className="mb-5 flex items-center gap-2 flex-wrap">
+                {niveau === 'eleve' && (
+                    <div className="flex items-center gap-1.5 rounded-md bg-red-50 border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        Activité élevée
+                    </div>
+                )}
+                {parType.map((t, i) => (
+                    <span
+                        key={i}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${COULEUR_CLASSES[t.couleur].badge}`}
+                    >
+                        {t.label}
+                        <span className="ml-0.5 font-bold">×{t.count}</span>
+                    </span>
+                ))}
+            </div>
+
+            {/* Timeline */}
+            <div className="relative">
+                <div className="absolute left-2 top-0 bottom-0 w-px bg-border" />
+                <div className="flex flex-col">
+                    {signaux.map((s, i) => {
+                        const cls = COULEUR_CLASSES[s.couleur];
+                        return (
+                            <div key={i} className="relative flex gap-4 pb-4 last:pb-0">
+                                <div className={`relative z-10 mt-1 h-4 w-4 shrink-0 rounded-full border-2 border-background ${cls.dot}`} />
+                                <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${cls.badge}`}>
+                                            {s.label}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground/70 ml-auto">
+                                            {formatDate(s.date)}
+                                        </span>
+                                    </div>
+                                    {s.detail && (
+                                        <p className="text-xs text-muted-foreground mt-0.5 truncate" title={s.detail}>
+                                            {s.detail}
+                                        </p>
+                                    )}
+                                    {s.numero_annonce && (
+                                        <span className="text-[10px] font-mono text-muted-foreground/50">
+                                            #{s.numero_annonce}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </div>
     );
 }
 
@@ -315,15 +304,15 @@ function EnrichBtn({
 export default function VendeurDetail({ vendeur }: PageProps) {
     const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-    const hasOpportunity = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
     const hasInpiData    = vendeur.inpi_enriched_at !== null;
+    const hasOpportunity = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
 
     const deptCode = vendeur.code_postal
         ? (vendeur.code_postal.startsWith('97') ? vendeur.code_postal.slice(0, 3) : vendeur.code_postal.slice(0, 2))
         : null;
     const deptName = deptCode ? DEPARTEMENTS[deptCode] : null;
 
-    const healthCfg = vendeur.health_status ? (HEALTH_LABELS[vendeur.health_status] ?? HEALTH_LABELS['unknown']) : null;
+    const age = calcAge(vendeur.date_naissance_dirigeant);
 
     return (
         <AppSidebarLayout>
@@ -346,8 +335,8 @@ export default function VendeurDetail({ vendeur }: PageProps) {
 
                 {/* En-tête */}
                 <div className="space-y-3">
-                    <div className="flex items-start gap-4">
-                        <div className="flex-1">
+                    <div className="flex items-start justify-between gap-4 flex-wrap">
+                        <div>
                             <h1 className="text-2xl font-bold flex items-center gap-2">
                                 <Building2 className="h-6 w-6 text-primary shrink-0" />
                                 {vendeur.raison_sociale ?? '—'}
@@ -356,23 +345,31 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 SIREN : {vendeur.siren}
                             </p>
                         </div>
-                        <div className="flex flex-wrap gap-2 items-center pt-1">
-                            {healthCfg && (
-                                <Badge className={`${healthCfg.cls} hover:${healthCfg.cls}`}>
-                                    {healthCfg.label}
-                                </Badge>
-                            )}
-                            {vendeur.code_naf && (
-                                <Badge variant="outline" className="font-mono text-xs">
-                                    {vendeur.code_naf}
-                                </Badge>
-                            )}
-                            {deptCode && (
-                                <Badge variant="outline" className="text-xs">
-                                    {deptName ? `${deptName} (${deptCode})` : deptCode}
-                                </Badge>
-                            )}
-                        </div>
+                        {/* Badge vendeur potentiel — symétrique au "Cible identifiée" du Module Reprise */}
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
+                            <TrendingUp className="h-4 w-4" />
+                            Vendeur potentiel
+                        </span>
+                    </div>
+
+                    {/* Badges secondaires */}
+                    <div className="flex flex-wrap gap-2">
+                        {vendeur.code_naf && (
+                            <Badge variant="outline" className="font-mono text-xs">
+                                {vendeur.code_naf}
+                            </Badge>
+                        )}
+                        {deptCode && (
+                            <Badge variant="outline" className="text-xs">
+                                {deptName ? `${deptName} (${deptCode})` : deptCode}
+                            </Badge>
+                        )}
+                        {vendeur.effectifs != null && (
+                            <Badge variant="outline" className="text-xs gap-1">
+                                <Users className="h-3 w-3" />
+                                {vendeur.effectifs} emp.
+                            </Badge>
+                        )}
                     </div>
 
                     {/* Boutons d'enrichissement */}
@@ -398,7 +395,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                         />
                     </div>
 
-                    {/* Feedback */}
+                    {/* Feedback enrichissement */}
                     {feedback && (
                         <div className={`rounded-md px-3 py-2 text-sm ${
                             feedback.ok
@@ -410,127 +407,157 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                     )}
                 </div>
 
-                {/* Grille principale */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* ── Informations générales (full width, style CompanyInfoCard) ── */}
+                <div className="rounded-lg border bg-card p-6 shadow-sm">
+                    <div className="mb-4 flex items-center gap-2">
+                        <Building2 className="h-5 w-5 text-primary" />
+                        <h3 className="text-xl font-semibold">Informations générales</h3>
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <div>
+                            <p className="text-sm text-muted-foreground">SIREN</p>
+                            <p className="font-mono text-lg font-medium">{vendeur.siren}</p>
+                        </div>
+                        <div>
+                            <p className="text-sm text-muted-foreground">Raison sociale</p>
+                            <p className="font-medium">{vendeur.raison_sociale ?? '—'}</p>
+                        </div>
+                        {vendeur.effectifs != null && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Effectifs</p>
+                                <p className="flex items-center gap-1 font-medium">
+                                    <Users className="h-4 w-4" />
+                                    {vendeur.effectifs} salarié{vendeur.effectifs > 1 ? 's' : ''}
+                                </p>
+                            </div>
+                        )}
+                        {vendeur.forme_juridique && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Forme juridique</p>
+                                <p className="font-medium">{vendeur.forme_juridique}</p>
+                            </div>
+                        )}
+                        {deptCode && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Département</p>
+                                <p className="flex items-center gap-1 font-medium">
+                                    <MapPin className="h-4 w-4" />
+                                    {deptName ? `${deptName} (${deptCode})` : deptCode}
+                                </p>
+                            </div>
+                        )}
+                        {vendeur.code_postal && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Code postal</p>
+                                <p className="font-medium">{vendeur.code_postal}</p>
+                            </div>
+                        )}
+                        {vendeur.code_naf && (
+                            <div className="sm:col-span-2 lg:col-span-3">
+                                <p className="text-sm text-muted-foreground">Code APE / Label</p>
+                                <p className="font-medium">
+                                    {nafLabel(vendeur.code_naf)}
+                                    <span className="ml-2 text-sm text-muted-foreground font-mono">({vendeur.code_naf})</span>
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* ── Grille 2 colonnes : Dirigeant + Score M&A ── */}
+                <div className={`grid grid-cols-1 gap-6 ${hasOpportunity ? 'md:grid-cols-2' : ''}`}>
 
                     {/* Dirigeant & Capital */}
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <User className="h-4 w-4 text-muted-foreground" />
-                                Dirigeant & Capital
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            {vendeur.nom_dirigeant ? (
-                                <>
-                                    <InfoRow label="Nom"      value={vendeur.nom_dirigeant} />
-                                    <InfoRow label="Fonction" value={vendeur.fonction_dirigeant ?? '—'} />
-                                    {(() => {
-                                        const age = calcAge(vendeur.date_naissance_dirigeant);
-                                        if (!age) return null;
-                                        return (
-                                            <InfoRow
-                                                label="Âge"
-                                                value={
-                                                    <span>
-                                                        {age.label}
-                                                        <span className="ml-1.5 text-xs text-muted-foreground font-mono">
-                                                            (né {vendeur.date_naissance_dirigeant})
-                                                        </span>
-                                                    </span>
-                                                }
-                                            />
-                                        );
-                                    })()}
-                                </>
-                            ) : (
-                                <p className="text-sm text-muted-foreground py-2">
-                                    Pas de données dirigeant — enrichissement INPI requis.
-                                </p>
-                            )}
-                            <InfoRow label="Capital social"  value={formatCapital(vendeur.capital_social)} />
-                            <InfoRow label="Forme juridique" value={vendeur.forme_juridique ?? '—'} />
-                            {!hasInpiData && (
-                                <p className="text-xs text-muted-foreground/70 mt-2">
-                                    Capital et dirigeant disponibles après enrichissement INPI.
-                                </p>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <div className="rounded-lg border bg-card p-6 shadow-sm">
+                        <div className="mb-4 flex items-center gap-2">
+                            <User className="h-5 w-5 text-primary" />
+                            <h3 className="text-xl font-semibold">Dirigeant & Capital</h3>
+                        </div>
 
-                    {/* Informations légales */}
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <Building2 className="h-4 w-4 text-muted-foreground" />
-                                Informations légales
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <InfoRow
-                                label="Activité (NAF)"
-                                value={
-                                    vendeur.code_naf ? (
-                                        <span className="text-right">
-                                            {nafLabel(vendeur.code_naf)}
-                                            <span className="ml-1.5 text-xs text-muted-foreground font-mono">({vendeur.code_naf})</span>
-                                        </span>
-                                    ) : '—'
-                                }
-                            />
-                            <InfoRow label="Effectifs" value={vendeur.effectifs != null ? `${vendeur.effectifs} salariés` : '—'} />
-                            {deptCode && (
-                                <InfoRow
-                                    label="Département"
-                                    value={deptName ? `${deptName} (${deptCode})` : deptCode}
-                                />
-                            )}
-                            {vendeur.code_postal && (
-                                <InfoRow label="Code postal" value={vendeur.code_postal} />
-                            )}
-                        </CardContent>
-                    </Card>
+                        {vendeur.nom_dirigeant ? (
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <p className="text-sm text-muted-foreground">Nom</p>
+                                    <p className="font-medium">{vendeur.nom_dirigeant}</p>
+                                </div>
+                                {vendeur.fonction_dirigeant && (
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Fonction</p>
+                                        <p className="font-medium">{vendeur.fonction_dirigeant}</p>
+                                    </div>
+                                )}
+                                {age && (
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Âge</p>
+                                        <p className="font-medium">
+                                            {age.label}
+                                            <span className="ml-2 text-xs text-muted-foreground font-mono">(né {age.raw})</span>
+                                        </p>
+                                    </div>
+                                )}
+                                {vendeur.capital_social != null && (
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Capital social</p>
+                                        <p className="font-medium">{formatCapital(vendeur.capital_social)}</p>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-2">
+                                <p className="text-sm text-muted-foreground">
+                                    Données dirigeant non disponibles.
+                                </p>
+                                {!hasInpiData && (
+                                    <p className="text-xs text-muted-foreground/70">
+                                        Enrichissement INPI requis pour accéder au nom, à la fonction et à l'âge du dirigeant.
+                                    </p>
+                                )}
+                                {vendeur.capital_social != null && (
+                                    <div className="mt-2">
+                                        <p className="text-sm text-muted-foreground">Capital social</p>
+                                        <p className="font-medium">{formatCapital(vendeur.capital_social)}</p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
 
-                    {/* Score M&A */}
+                    {/* Score M&A — affiché uniquement si disponible */}
                     {hasOpportunity && (
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-base flex items-center gap-2">
-                                    <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                                    Score M&amp;A
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent>
+                        <div className="rounded-lg border bg-card p-6 shadow-sm">
+                            <div className="mb-4 flex items-center gap-2">
+                                <Star className="h-5 w-5 text-primary" />
+                                <h3 className="text-xl font-semibold">Score M&amp;A</h3>
+                            </div>
+                            <div className="flex flex-col gap-4">
                                 <div className="flex items-center justify-between">
                                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${getLevelBadgeClass(vendeur.opportunity_level!)}`}>
                                         <Star className="h-3.5 w-3.5" />
                                         {vendeur.opportunity_score}/100
                                     </span>
                                     {vendeur.valuation_median != null && (
-                                        <span className="text-sm text-muted-foreground">
-                                            Valorisation : <span className="font-medium text-foreground">
-                                                {(vendeur.valuation_median / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} k€
-                                            </span>
-                                        </span>
+                                        <div className="text-right">
+                                            <p className="text-xs text-muted-foreground">Valorisation estimée</p>
+                                            <p className="font-semibold">{formatValuation(vendeur.valuation_median)}</p>
+                                        </div>
                                     )}
                                 </div>
-                                <div className="mt-3">
-                                    <a
-                                        href={`/entreprise/${vendeur.siren}`}
-                                        className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 hover:bg-amber-700 px-4 py-2 text-sm font-medium text-white transition-colors"
-                                    >
-                                        Voir la fiche reprise
-                                        <ArrowLeft className="h-3.5 w-3.5 rotate-180" />
-                                    </a>
-                                </div>
-                            </CardContent>
-                        </Card>
+                                <p className="text-sm text-muted-foreground">
+                                    Cette entreprise est également référencée dans le Module Reprise avec un score d'opportunité calculé.
+                                </p>
+                                <a
+                                    href={`/entreprise/${vendeur.siren}`}
+                                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary hover:bg-primary/90 px-4 py-2 text-sm font-medium text-primary-foreground transition-colors"
+                                >
+                                    Voir la fiche complète
+                                    <ArrowRight className="h-3.5 w-3.5" />
+                                </a>
+                            </div>
+                        </div>
                     )}
-
                 </div>
 
-                {/* Signaux BODACC */}
+                {/* ── Signaux BODACC (full width) ── */}
                 <SignauxSection signaux={vendeur.signaux} />
 
             </div>

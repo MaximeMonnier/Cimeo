@@ -127,6 +127,16 @@ Niveaux : `excellent` ≥ 75 / `good` 60-74 / `medium` 40-59 / `low` < 40
 
 Résultat = moyenne pondérée des méthodes applicables → fourchette Min/Médiane/Max + niveau de confiance.
 
+**Bonus marchés publics actifs** (`computePublicContractsBonus`) — appliqué après la moyenne pondérée si `public_contracts` contient des contrats actifs (`modification_id=0`, `date_fin_estimee >= today`) :
+
+| Montant total contrats actifs | Multiplicateur |
+|-------------------------------|---------------|
+| ≥ 1 000 000 € | ×1.30 (+30 %) |
+| ≥ 500 000 € | ×1.20 (+20 %) |
+| ≥ 100 000 € | ×1.10 (+10 %) |
+| > 0 € | ×1.05 (+5 %) |
+| 0 € / aucun | ×1.0 (pas de bonus) |
+
 ---
 
 ## Décisions d'architecture
@@ -177,14 +187,15 @@ app/
 │   ├── CompanyOfficer.php             # Dirigeants
 │   ├── DifficultyReason.php           # Raisons difficulté (Legifrance) — SoftDeletes
 │   ├── ProcedureTimeline.php          # Timeline événements procédure (source: BODACC local) — SoftDeletes
+│   ├── PublicContract.php             # Marchés publics DECP (jointure siren→siren)
 │   └── BodaccSyncQueue.php            # File de staging scan BODACC → sync SIRENE (ADR-003)
 
 resources/js/pages/
 ├── Dashboard.tsx                      # KPIs globaux + top opportunités
-├── Entreprises.tsx                    # Liste recherchable
+├── Entreprises.tsx                    # Page duale — toggle "Toutes les entreprises" / "Opportunités" (défaut). Props : sectors, departments, stats?, initial_mode?
 ├── EntrepriseDetails.tsx              # Fiche complète entreprise
 ├── Analytics.tsx                      # Carte France + charts
-├── Opportunites.tsx                   # Liste opportunités M&A + favoris + export CSV
+├── Opportunites.tsx                   # ⚠️ INUTILISÉE depuis mai 2026 — OpportunitiesController rend Entreprises.tsx avec initial_mode='opportunities'
 ├── MesDonnees.tsx                     # Entreprises suivies + favoris + recherches récentes
 ├── Admin.tsx                          # Page /admin — vue dev (services, scans, DB, crons)
 ├── Guide.tsx                          # Documentation intégrée (2 onglets)
@@ -228,6 +239,7 @@ bodaccAnnouncements() → HasMany BodaccAnnouncement   // Annonces brutes
 documents()           → HasMany CompanyDocument      // Documents liés
 favorites()           → HasMany Favorite             // Favoris utilisateur
 enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
+publicContracts()     → HasMany PublicContract       // Marchés publics DECP (clé : siren→siren)
 ```
 
 **Autres modèles :** `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`, `BodaccSyncQueue`
@@ -284,6 +296,13 @@ docker-compose exec app php artisan bodacc:fix-naf           # Correction codes 
 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
+
+# Marchés publics DECP (data.gouv.fr → public_contracts)
+docker-compose exec app php artisan decp:import --dry-run    # Simulation
+docker-compose exec app php artisan decp:import              # Import complet (téléchargement auto CSV)
+docker-compose exec app php artisan decp:import --file=/path/to/file.csv  # CSV local
+docker-compose exec app php artisan decp:import --force      # Écrase les enregistrements existants (uid unique)
+# Le CSV est téléchargé depuis data.gouv.fr si --file non spécifié
 
 # Module Cessions
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
@@ -345,6 +364,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
+- **Import marchés publics DECP** (`decp:import --force`) : quotidien à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
@@ -424,6 +444,7 @@ docker-compose logs -f                                   # Logs Docker
 | INPI Open Data — Comptes annuels (stock RNE) | Données comptables en masse — fichiers JSON locaux `stock_*.json` importés via `inpi:import-comptes` → `financial_data`. Codes liasse fiscale : CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI | Gratuit | ✅ Disponible |
 | INPI Open Data — Formalités RNE | Dirigeants + capital en masse — ZIP `stock_RNE_formalites_*.zip` (~15 Go) importé via `inpi:import-formalites` → `bodacc_scan` (nom_dirigeant, date_naissance_dirigeant, capital_social…) + `companies` + `company_officers`. Technique : `proc_open` + `timeout unzip -p` avec stdin `/dev/null` (`ZipArchive::getFromIndex()` bloque sur certaines entrées). Auto-resume via progress file. | Gratuit | ✅ Importé (avr 2026) |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
+| DECP (data.gouv.fr) | Marchés publics actifs — `decp:import` → table `public_contracts`. Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs) | Gratuit | ✅ Production |
 
 **Rate limits à respecter :**
 - SIRENE : 500ms entre appels (géré automatiquement, pause 60s si 429)
@@ -468,3 +489,5 @@ DB_PASSWORD=root
 INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.fr)
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
 ```
+
+> Dernière mise à jour : 2026-05-21 — Section 11 : DECP ajouté (marchés publics data.gouv.fr, `public_contracts`). Section 4.3 : bonus valorisation marchés publics (×1.05–×1.30). Section 5 : `PublicContract` + `publicContracts()` relation. Section 7 : commandes `decp:import` + cron 07h30.
