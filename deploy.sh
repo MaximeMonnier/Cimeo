@@ -72,10 +72,11 @@ docker builder prune -f --keep-storage=5gb
 log_info "Nettoyage terminé"
 echo ""
 
-# 3. Démarrer les services (--force-recreate garantit que scheduler utilise la nouvelle image)
-echo "Démarrage des services..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate
-log_info "Services démarrés"
+# 3. Démarrer app, db, scheduler, phpmyadmin — nginx démarré après la synchro des assets
+# (évite que nginx serve les anciens assets pendant le déploiement)
+echo "Démarrage des services (hors nginx)..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db scheduler phpmyadmin
+log_info "Services app/db/scheduler démarrés"
 echo ""
 
 # 3b. Synchroniser TOUT le dossier public/ depuis la nouvelle image vers le volume
@@ -84,13 +85,34 @@ echo ""
 echo "Synchronisation des assets publics vers le volume..."
 rm -rf /tmp/new_public  # Nettoyage défensif si un deploy précédent a planté
 TEMP_CONTAINER=$(docker create laravel-inertia-app-prod true)
-docker cp "${TEMP_CONTAINER}:/var/www/public" /tmp/new_public
+if ! docker cp "${TEMP_CONTAINER}:/var/www/public" /tmp/new_public; then
+    log_error "Impossible de copier public/ depuis l'image !"
+    docker rm "${TEMP_CONTAINER}" > /dev/null 2>&1 || true
+    exit 1
+fi
 docker rm "${TEMP_CONTAINER}" > /dev/null
-# Remplacer tout le contenu du volume par les fichiers de la nouvelle image
-docker exec laravel-inertia-app-prod bash -c "rm -rf /var/www/public/* /var/www/public/.[!.]*" 2>/dev/null || true
-docker cp /tmp/new_public/. laravel-inertia-app-prod:/var/www/public/
+# Vider le volume via le conteneur en cours (find évite les erreurs sur répertoires)
+docker exec laravel-inertia-app-prod sh -c 'find /var/www/public -mindepth 1 -delete'
+# Copier les nouveaux fichiers dans le volume
+if ! docker cp /tmp/new_public/. laravel-inertia-app-prod:/var/www/public/; then
+    log_error "Impossible de copier les assets dans le volume !"
+    rm -rf /tmp/new_public
+    exit 1
+fi
 rm -rf /tmp/new_public
-log_info "Assets publics synchronisés (favicon, logo, build/...)"
+# Vérification : le manifest Vite doit être présent
+if ! docker exec laravel-inertia-app-prod test -f /var/www/public/build/manifest.json; then
+    log_error "manifest.json absent après sync — les assets ne sont pas à jour !"
+    exit 1
+fi
+MANIFEST_DATE=$(docker exec laravel-inertia-app-prod stat -c '%y' /var/www/public/build/manifest.json 2>/dev/null || echo "?")
+log_info "Assets publics synchronisés (manifest.json : ${MANIFEST_DATE})"
+echo ""
+
+# 3c. Démarrer nginx maintenant que les assets sont à jour dans le volume
+echo "Démarrage de nginx..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate nginx
+log_info "nginx démarré avec les nouveaux assets"
 echo ""
 
 # 4. Attendre que la base de données soit prête

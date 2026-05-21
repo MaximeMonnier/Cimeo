@@ -333,8 +333,8 @@ getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
 ### `VendeurRepository` — données Module Vendeur
 
 ```php
-getStats(): array                              // KPIs dashboard (Pattern 6 — une seule requête SQL agrégée)
-getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard)
+getStats(): array                              // KPIs dashboard (Pattern 6 — une seule requête SQL agrégée). ⚠️ nb_acquereurs = COUNT(DISTINCT siren) sans JSON_EXTRACT — 18× plus rapide, résultat identique.
+getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard). Requête principale sans JSON fallback raison_sociale (trop lent sur GROUP BY) — post-query sur N lignes.
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
                                                // Vendeurs potentiels paginés — LEFT JOIN companies + company_valuations + opportunity_scores (tri SQL-level sur score possible)
 getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}
@@ -356,11 +356,21 @@ getDistinctDepartements(): array               // Départements dispos
 
 **Pas d'`attachOpportunityData()`** — `opportunity_score`/`opportunity_level` chargés via `LEFT JOIN opportunity_scores AS os` dans la requête principale, ce qui permet le tri SQL-level par score. Même logique pour `health_status`, `effectifs`, `valuation_median` (LEFT JOIN companies + company_valuations).
 
-**`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `usort` + `array_slice`. `in_db` lookup uniquement sur la page courante.
+**`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`, driver **file**), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice).
 
-Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s).
+Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v3.{md5(sqlFilters)}` (1800s — driver **file**).
 
-Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: false)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
+**`getVendeursPotentiels()` — pattern cache complet (mai 2026)** : même pattern que `getAcquereurs()`. Agrégation SQL complète (sans GROUP_CONCAT ni JSON fallback raison_sociale) mise en cache file, filtres PHP (nb_signaux_min, age_min/max) et tri (`array_multisort`) appliqués en mémoire. Valuation + types_signaux rechargés en post-query sur les 25 lignes de la page (≤ 5ms). Bug corrigé : `count(DISTINCT m.siren)` sur une requête GROUP BY retournait toujours 1 — remplacé par `count(\$allRows)` après PHP filter.
+
+**Contraintes techniques importantes** :
+- Driver **file** obligatoire sur **tous les caches acquereurs et vendeurs** (pas `database`) : blob sérialisé peut dépasser `max_allowed_packet` MySQL (64MB) selon le volume annuel. `getAcquereurs()` : 9.57 MB aujourd'hui pour 37k acquéreurs (mai 2026) ; `getVendeursPotentiels()` : 177k lignes, dépasse la limite.
+- `memory_limit` montée à 1024M dans la closure cache de `getVendeursPotentiels()` : sérialisation 177k stdClass ≈ 600MB pic.
+- `SET SESSION sort_buffer_size = 33554432` dans `buildVendeurAggregation()` pour le filesort GROUP BY.
+- `SET SESSION group_concat_max_len = 65536` dans le post-query pour éviter la troncature GROUP_CONCAT.
+- Cache pré-trié par le critère par défaut → tri par défaut = 0ms (direct array_slice).
+- `array_multisort` sur clés pré-extraites au lieu de `usort` closure : 6× plus rapide sur `nom` (20ms vs 126ms), 2.8× sur `derniere_acquisition` (27ms vs 76ms) sur 37k lignes.
+
+Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: true)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
 ### `CessionsRepository` — données Module Cessions
 
@@ -389,14 +399,30 @@ getSignauxParSiren(string $siren, ?string $cessionDate): array
 // Liste filtrée — buildFilteredQuery() inclut date_naissance_dirigeant (VARCHAR 10, "YYYY-MM")
 // depuis bodacc_scan + NULL pour la branche rcs_changes_2025
 attachOpportunityData(Collection $rows): Collection
+// Lookup direct SIREN→company_id (sans filtre is_target) → joinSub latest fiscal_year
+// Ajoute latest_revenue, latest_profit, latest_fiscal_year sur chaque ligne
+// Utilisé par EntreprisesController (liste + CSV) pour afficher le CA dans la table
+attachFinancialData(Collection $rows): Collection
 ```
 
-Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: false)` pour
+Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: true)` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-04-20 (v2) — `VendeurRepository` : optimisation perf — `NOT IN(subquery)` corrélé → `LEFT JOIN IS NULL` dans `getVendeursPotentiels` + `getStats` ; `whereIn scan_year` pour activer `bodacc_scan_year_type_idx` ; `getStats` cache key `v1→v2` TTL 900→1800s ; `getModificationScanYears()` helper privé ajouté. 2 nouveaux index migration : `bodacc_scan_year_type_siren_idx` + `bodacc_scan_year_type_date_idx`.
+> Dernière mise à jour : 2026-05-04 — `CessionsRepository` + `VendeurRepository` : `buildFamilleSQL('code_naf', withDot: false)` corrigé en `withDot: true` — les codes NAF de `bodacc_scan` contiennent un point (`56.10A`), `withDot: false` empêchait le matching des préfixes 3-4 chars (`471`, `4773`…), causant ~80k cessions classées "Autres / Non classé".
+>
+> 2026-04-30 — `CessionsRepository` : `attachFinancialData()` ajouté — lookup SIREN→company_id sans filtre `is_target`, joinSub latest fiscal_year, alimente `latest_revenue`/`latest_profit`/`latest_fiscal_year` sur chaque ligne. Utilisé par `EntreprisesController` (liste + CSV export).
+>
+> 2026-05-20 — `VendeurRepository::getStats()` : `whereRaw("JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes') IS NOT NULL")` supprimé du comptage `nb_acquereurs` — résultat identique (79015), 18× plus rapide (1646ms → 90ms). Temps froid total : 6559ms → 5345ms.
+>
+> 2026-05-20 — `VendeurRepository::getTopVendeurs()` : JSON fallback `commercant`/`denomination` retiré de la requête GROUP BY principale (économise ~1900ms) — rechargé en post-query `whereIn(siren, N)` sur les N lignes résultantes (≤ 10ms). Temps froid : 5730ms → 3587ms.
+>
+> 2026-05-20 — `VendeurRepository::getAcquereurs()` : migration cache `database` → `file` (cohérence avec le pattern etabli, sécurité croissance dataset) ; `usort` → `array_multisort` pour sorts `nom` et `derniere_acquisition` (6× plus rapide, 20ms vs 126ms sur 37k lignes). Cache chaud : 182ms → 57–103ms selon le tri.
+>
+> 2026-05-20 — `VendeurRepository::getVendeursPotentiels()` : refactoring complet perf (9.6s → 262ms cache chaud). Bug count=1 corrigé (count() sur GROUP BY retournait 1). Pattern cache complet adopté : agrégation SQL sans GROUP_CONCAT/JSON dans `buildVendeurAggregation()` (helper privé), cache **file** (db dépassait max_allowed_packet 64MB), memory_limit 1024M temporaire, pré-tri nb_signaux DESC, `array_multisort` sur clés extraites (400ms vs 1100ms usort), post-query valuation+types_signaux sur 25 lignes (≤ 5ms).
+
+> 2026-04-20 (v2) — `VendeurRepository` : optimisation perf — `NOT IN(subquery)` corrélé → `LEFT JOIN IS NULL` dans `getVendeursPotentiels` + `getStats` ; `whereIn scan_year` pour activer `bodacc_scan_year_type_idx` ; `getStats` cache key `v1→v2` TTL 900→1800s ; `getModificationScanYears()` helper privé ajouté. 2 nouveaux index migration : `bodacc_scan_year_type_siren_idx` + `bodacc_scan_year_type_date_idx`.
 
 > 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
 
@@ -444,7 +470,7 @@ Cache::forget('dashboard.stats');
 Cache::forget('analytics.index');
 ```
 
-Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + table counts).
+Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + UNION ALL table counts incluant `bodacc_sync_queue` + liste des services affichés dans `/admin` : BODACC, SIRENE, Annuaire, Legifrance, INPI API, INPI Open Data Formalités RNE, DataInfogreffe Chiffres Clés, Pappers, BAN, Infogreffe).
 
 ---
 
@@ -501,7 +527,9 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-03 — `CompanyRepository::getPaginatedCompanies()` : guard `DB::getDriverName() === 'mysql'` ajouté avant `SET SESSION sort_buffer_size` (évite l'erreur sur SQLite en tests).
+> Dernière mise à jour : 2026-05-20 — `VendeurRepository` : refactoring complet perf `getVendeursPotentiels()` (9.6s → 262ms cache chaud) — pattern cache file complet, bug `count()` sur GROUP BY corrigé, `array_multisort`, post-query valuation+types_signaux. `getStats()` 18× plus rapide (suppression JSON_EXTRACT). `getTopVendeurs()` post-query JSON fallback. `getAcquereurs()` migration cache database→file + array_multisort. Voir section 9 VendeurRepository pour le détail complet.
+
+> 2026-05-03 — `CompanyRepository::getPaginatedCompanies()` : guard `DB::getDriverName() === 'mysql'` ajouté avant `SET SESSION sort_buffer_size` (évite l'erreur sur SQLite en tests).
 
 > 2026-05-02 (v2) — `CompanyRepository::getPaginatedCompanies()` : ajout `DB::statement('SET SESSION sort_buffer_size = 33554432')` avant le filesort CASE WHEN. Nécessaire sur MySQL 5.7 avec sort_buffer_size=256KB par défaut dès que la table dépasse ~33k lignes. SET SESSION — scoped à la connexion, sans impact global.
 

@@ -234,7 +234,10 @@ $rows = $bodaccRows->concat($rcsRows)
     ->values();
 
 $rows = $this->repository->attachOpportunityData($rows);
+$rows = $this->repository->attachFinancialData($rows); // latest_revenue/profit/fiscal_year — lookup direct SIREN→company_id, sans filtre is_target
 ```
+
+**`attachFinancialData()`** — appelée après `attachOpportunityData()` dans `buildPageData()` et `export()`. Alimente `latest_revenue`, `latest_profit`, `latest_fiscal_year` sur chaque ligne. Le CSV export inclut 3 colonnes supplémentaires : "CA dernier exercice (€)", "Résultat dernier exercice (€)", "Année exercice". Important : utilise un lookup SIREN→company_id **sans** filtre `is_target` (contrairement à `attachOpportunityData` qui filtre sur `companies.is_target = true`) — couverture élargie aux cessions non qualifiées M&A.
 
 ⚠️ **Alias `raison_sociale`** — le SELECT utilise `COALESCE(...) AS raison_sociale`. Pour ORDER BY et le tri PHP, toujours utiliser l'alias (pas la colonne brute `bodacc_scan.raison_sociale`) — sinon les lignes où la colonne brute est NULL mais le COALESCE produit une valeur seraient mal classées.
 
@@ -289,7 +292,7 @@ Particularités :
 - **`extractDateNaissance(string $inpiRaw)`** — méthode privée qui lit `inpi_raw` JSON pour extraire `personneMorale.composition.pouvoirs[].individu.descriptionPersonne.dateDeNaissance` (premier dirigeant physique avec date) + fallback `personnePhysique`. Retourne `"YYYY-MM"` ou `null`. Ce pattern est justifié : la donnée est dans le JSON brut, pas dans une colonne dédiée sur `bodacc_scan` (la colonne `date_naissance_dirigeant` est renseignée lors du prochain enrichissement INPI, pas rétroactivement).
 - Appelle `CessionsRepository::getSignauxParSiren(siren, date_publication)` pour les signaux pré-cession.
 - Appelle `CessionsRepository::attachOpportunityData()` pour le croisement avec `opportunity_scores`.
-- **Prop `financial_data`** — `DB::table('financial_data')->where('company_id', $primary->company_id)->orderByDesc('fiscal_year')->limit(3)` — retourne les 3 derniers exercices (CA, résultat, effectifs, source). Retourné vide `[]` si `company_id` est null. Exception intentionnelle au Repository pattern : requête simple sans join ni logique réutilisable. Sources possibles : `datainfogreffe`, `pappers`, `inpi`.
+- **Prop `financial_data`** — `DB::table('financial_data')->where('company_id', $primary->company_id)->orderByDesc('fiscal_year')->limit(3)` — retourne les 3 derniers exercices (CA, résultat, total bilan, capitaux propres, effectifs, source). Retourné vide `[]` si `company_id` est null. Exception intentionnelle au Repository pattern : requête simple sans join ni logique réutilisable. Sources possibles : `datainfogreffe`, `pappers`, `inpi`. Colonnes retournées : `fiscal_year`, `revenue`, `profit`, `total_assets`, `equity`, `employees`, `source`.
 
 ## `CessionsEnrichmentController` — Enrichissement bodacc_scan (avr 2026)
 
@@ -313,7 +316,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-04-27 — `CessionsDetailController` : prop `financial_data` ajoutée (3 derniers exercices depuis `financial_data` par `company_id` — sources datainfogreffe/pappers/inpi). Exception Repository pattern documentée.
+> Dernière mise à jour : 2026-04-30 — `CessionsDetailController` : prop `financial_data` étendue avec `total_assets` et `equity` (total bilan + capitaux propres). `EntreprisesController` : `attachFinancialData()` documenté — lookup sans filtre `is_target`, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice).
+>
+> 2026-04-27 — `CessionsDetailController` : prop `financial_data` ajoutée (3 derniers exercices depuis `financial_data` par `company_id` — sources datainfogreffe/pappers/inpi). Exception Repository pattern documentée.
 >
 > 2026-04-20 (v3) — `VendeurEnrichmentController` : 3 nouveaux endpoints ajoutés — `enrichVendeurAnnuaire()` (POST `/api/module-vendeur/vendeurs/{siren}/enrich/annuaire`, throttle:20,1), `enrichAcquereurAnnuaire()` et `enrichAcquereurInpi()` (throttle:20,1 / throttle:10,1). Pattern auto-create : `CompanySynchronizer::sync($siren)` si company absente avant enrichissement Annuaire. ⚠️ `enrichVendeurInpi()` (vendeurs) n'auto-crée pas — appelle `enrichSiren()` (bodacc_scan) uniquement.
 >

@@ -246,7 +246,7 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
 | [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
 | [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 20 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
-| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 21 commandes Artisan — 7 catégories, `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `routes/console.php` |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 21 commandes Artisan — 7 catégories, `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php` |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 46+ migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
@@ -344,6 +344,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Géocodage adresses** (`enrich:geocode --limit=500`) : quotidien à 04h
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
+- **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
@@ -353,27 +354,24 @@ docker-compose logs -f                                   # Logs Docker
 
 ---
 
-## 8. État Actuel (28 avr 2026 — v1.7.0)
+## 8. État Actuel (4 mai 2026 — v1.7.x)
 
 | Métrique | Valeur |
 |----------|--------|
-| Entreprises en base | 6 889 |
-| Scores calculés | 4 588 (66.6%) |
-| Valorisations | 2 347 (51.1% des scorées) |
-| Opportunités excellentes (≥75) | 430 |
-| Opportunités good (60-74) | 1 546 |
-| Liquidations | 3 862 |
-| Score moyen | 60.4/100 |
+| Entreprises en base | 47 119 |
+| Scores calculés | 34 453 (73.1%) |
+| Valorisations | 23 559 (68.4% des scorées) |
+| Annonces BODACC | 1 120 215 |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
-| BODACC historique | Backfill 2022-2023 effectué (avr 2026) : +5 887 nouvelles annonces, +569k màj — enrichissement SIRENE 2022/2023 en cours |
-| Formalités INPI | Import stock RNE formalités en cours (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan (979k SIRENs) + companies (46k) + company_officers |
+| BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
+| Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
 **Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).
 
 ---
 
 ## 9. Dette Technique Ouverte
 
-> Items non encore résolus. Historique des dettes résolues → [`HISTORY.md`](HISTORY.md)
+> Items non encore résolus. Historique des dettes résolues → `git log`
 
 ### Sécurité — Critique / Haute priorité
 - **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
@@ -390,7 +388,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ## 10. Ce Qui Reste à Faire
 
-> Historique des features réalisées → [`HISTORY.md`](HISTORY.md)
+> Historique des features réalisées → `git log`
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)

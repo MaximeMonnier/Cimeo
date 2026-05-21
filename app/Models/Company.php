@@ -154,4 +154,12 @@ class Company extends Model
     {
         return $this->hasMany(Favorite::class);
     }
+
+    /**
+     * Marchés publics DECP (jointure sur siren)
+     */
+    public function publicContracts()
+    {
+        return $this->hasMany(PublicContract::class, 'siren', 'siren');
+    }
 }

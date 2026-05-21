@@ -13,7 +13,6 @@ import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
 
 interface Props {
-    sectors?: Array<{ value: string; label: string }>;
     departments?: string[];
     stats: OpportunityStats;
 }
@@ -21,7 +20,7 @@ interface Props {
 const defaultFilters = (): Filters => ({
     score_range: [0, 100],
     level: '',
-    sectors: [],
+    naf_search: '',
     departments: [],
     effectifs_min: '',
     effectifs_max: '',
@@ -29,6 +28,7 @@ const defaultFilters = (): Filters => ({
     valuation_max: '',
     has_valuation: false,
     has_financial_data: false,
+    has_public_contracts: false,
     favorites_only: false,
     health_status: '',
     procedure_freshness: '',
@@ -36,7 +36,7 @@ const defaultFilters = (): Filters => ({
     sort_order: 'desc',
 });
 
-export default function Opportunites({ sectors = [], departments = [], stats }: Props) {
+export default function Opportunites({ departments = [], stats }: Props) {
     const [filters, setFilters] = useState<Filters>(defaultFilters);
     const [showFilters, setShowFilters] = useState(true);
     const [searchInput, setSearchInput] = useState('');
@@ -49,7 +49,7 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
             sort_by: filters.sort_by,
             sort_order: filters.sort_order,
             search: search || undefined,
-            'sectors[]': filters.sectors.length > 0 ? filters.sectors : undefined,
+            naf_search: filters.naf_search || undefined,
             'departments[]': filters.departments.length > 0 ? filters.departments : undefined,
             effectifs_min: filters.effectifs_min || undefined,
             effectifs_max: filters.effectifs_max || undefined,
@@ -64,6 +64,7 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
         if (filters.valuation_max) p.valuation_max = filters.valuation_max;
         if (filters.has_valuation) p.has_valuation = true;
         if (filters.has_financial_data) p.has_financial_data = true;
+        if (filters.has_public_contracts) p.has_public_contracts = true;
         if (filters.favorites_only) p.favorites_only = true;
 
         return p;
@@ -164,6 +165,7 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
         if (filters.level) params.append('level[]', filters.level);
         if (filters.favorites_only) params.append('favorites_only', 'true');
         if (filters.has_financial_data) params.append('has_financial_data', 'true');
+        if (filters.has_public_contracts) params.append('has_public_contracts', 'true');
         if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
         if (filters.health_status) params.append('health_status', filters.health_status);
         window.location.href = `/api/opportunites/export?${params}`;
@@ -189,7 +191,7 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
                     <div>
                         <div className="flex items-center gap-2">
                             <Target className="h-6 w-6 text-primary" />
-                            <h2 className="text-3xl font-bold">Opportunités M&A</h2>
+                            <h2 className="text-3xl font-bold">Opportunités de reprise</h2>
                         </div>
                         <p className="mt-1 text-muted-foreground">
                             {pagination.total.toLocaleString('fr-FR')} opportunités scorées
@@ -219,7 +221,6 @@ export default function Opportunites({ sectors = [], departments = [], stats }: 
                         searchInput={searchInput}
                         setSearchInput={setSearchInput}
                         onReset={resetFilters}
-                        sectors={sectors}
                         departments={departments}
                     />
                 )}

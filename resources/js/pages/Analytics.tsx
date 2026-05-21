@@ -223,7 +223,7 @@ function Analytics({
                 <div>
                     <h2 className="text-3xl font-bold">Analytics Dashboard</h2>
                     <p className="text-muted-foreground mt-1">
-                        Analyse des opportunités M&A et scoring des entreprises
+                        Analyse des opportunités de reprise et scoring des entreprises
                         cibles
                     </p>
                 </div>
@@ -264,7 +264,7 @@ function Analytics({
                         <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-violet-200/40 dark:bg-violet-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium text-violet-800 dark:text-violet-300">
-                                Score Moyen M&A
+                                Score Moyen
                             </CardTitle>
                             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/15">
                                 <TrendingUp className="h-4 w-4 text-violet-600 dark:text-violet-400" />
@@ -462,8 +462,7 @@ function Analytics({
                         <p className="text-sm text-muted-foreground mt-1">
                             Répartition détaillée des entreprises par tranche de
                             10 points. Plus le score est élevé, plus
-                            l'opportunité est attractive pour une acquisition
-                            M&A.
+                            l'opportunité est attractive pour une reprise.
                         </p>
                     </CardHeader>
                     <CardContent>
@@ -565,7 +564,7 @@ function Analytics({
                         </CardTitle>
                         <p className="text-sm text-muted-foreground mt-1">
                             Les 10 entreprises avec les meilleurs scores
-                            d'opportunité M&A. Cliquez pour voir les détails
+                            d'opportunité. Cliquez pour voir les détails
                             complets.
                         </p>
                     </CardHeader>

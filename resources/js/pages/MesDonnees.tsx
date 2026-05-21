@@ -113,7 +113,7 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
                 <Heart className="h-12 w-12 text-muted-foreground/30 mb-3" />
                 <p className="font-medium text-muted-foreground">Aucun favori</p>
                 <p className="text-sm text-muted-foreground/70 mt-1">
-                    Marquez des opportunités en favori depuis la page Opportunités M&A.
+                    Marquez des opportunités en favori depuis la page Opportunités.
                 </p>
                 <Link
                     href="/opportunites"

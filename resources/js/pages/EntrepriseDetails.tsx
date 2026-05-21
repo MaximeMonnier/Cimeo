@@ -6,6 +6,7 @@ import { DifficultyReasonsCard } from '@/components/entreprise-details/Difficult
 import { ProcedureTimelineCard } from '@/components/entreprise-details/ProcedureTimelineCard';
 import { FinancialDataCard } from '@/components/entreprise-details/FinancialDataCard';
 import { OfficersListCard } from '@/components/entreprise-details/OfficersListCard';
+import { PublicContractsCard } from '@/components/entreprise-details/PublicContractsCard';
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
@@ -83,6 +84,24 @@ interface CompanyValuation {
     calculated_at: string;
 }
 
+interface PublicContract {
+    id: number;
+    montant: number | null;
+    duree_mois: number | null;
+    date_notification: string | null;
+    date_fin_estimee: string | null;
+    objet: string | null;
+    acheteur_siret: string | null;
+    modification_id: number;
+    is_active: boolean;
+}
+
+interface ContractsStats {
+    total: number;
+    actifs: number;
+    montant_total: number;
+}
+
 interface EnrichmentData {
     difficulty_reasons: DifficultyReason[];
     procedure_timeline: ProcedureEvent[];
@@ -90,12 +109,15 @@ interface EnrichmentData {
     officers: Officer[];
     documents: CompanyDocument[];
     valuation: CompanyValuation | null;
+    public_contracts: PublicContract[];
+    contracts_stats: ContractsStats;
     enrichment_stats: {
         has_difficulty_reasons: boolean;
         has_timeline: boolean;
         has_financials: boolean;
         has_officers: boolean;
         has_valuation: boolean;
+        has_public_contracts: boolean;
         last_enriched: string | null;
     };
 }
@@ -305,7 +327,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                 {/* Carte statut santé */}
                 <HealthStatusCard company={company} />
 
-                {/* Score d'opportunité M&A */}
+                {/* Score d'opportunité */}
                 <OpportunityScoreCard score={company.opportunity_score || null} />
 
                 {/* Valorisation estimée */}
@@ -337,6 +359,14 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                         {/* Dirigeants */}
                         {enrichmentData.officers.length > 0 && (
                             <OfficersListCard officers={enrichmentData.officers} />
+                        )}
+
+                        {/* Marchés publics */}
+                        {enrichmentData.public_contracts?.length > 0 && (
+                            <PublicContractsCard
+                                contracts={enrichmentData.public_contracts}
+                                stats={enrichmentData.contracts_stats}
+                            />
                         )}
                     </>
                 )}

@@ -105,6 +105,40 @@ class CompanyEnrichmentController extends Controller
 
         $valuation = $company->valuation;
 
+        $today = now()->toDateString();
+        $publicContracts = $company->publicContracts()
+            ->orderBy('date_notification', 'desc')
+            ->limit(20)
+            ->get()
+            ->map(fn ($c) => [
+                'id'                => $c->id,
+                // PublicContract::montant est casté en decimal:2 (string) côté modèle :
+                // on renvoie explicitement un float pour rester cohérent avec le frontend TypeScript.
+                'montant'           => $c->montant !== null ? (float) $c->montant : null,
+                'duree_mois'        => $c->duree_mois,
+                'date_notification' => $c->date_notification?->toDateString(),
+                'date_fin_estimee'  => $c->date_fin_estimee?->toDateString(),
+                'objet'             => $c->objet,
+                'acheteur_siret'    => $c->acheteur_siret,
+                'modification_id'   => $c->modification_id,
+                'is_active'         => $c->date_fin_estimee === null || $c->date_fin_estimee->toDateString() >= $today,
+            ]);
+
+        $contractsStatsRow = $company->publicContracts()
+            ->selectRaw(
+                'COUNT(*) as total, ' .
+                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs, ' .
+                'COALESCE(SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END), 0) as montant_total',
+                [$today]
+            )
+            ->first();
+
+        $contractsStats = [
+            'total' => (int) ($contractsStatsRow?->total ?? 0),
+            'actifs' => (int) ($contractsStatsRow?->actifs ?? 0),
+            'montant_total' => (float) ($contractsStatsRow?->montant_total ?? 0),
+        ];
+
         return $this->apiSuccess([
             'difficulty_reasons' => $difficultyReasons,
             'procedure_timeline' => $procedureTimeline,
@@ -112,14 +146,17 @@ class CompanyEnrichmentController extends Controller
             'officers'           => $officers,
             'documents'          => $documents,
             'valuation'          => $valuation,
+            'public_contracts'   => $publicContracts,
+            'contracts_stats'    => $contractsStats,
 
             'enrichment_stats' => [
-                'has_difficulty_reasons' => $difficultyReasons->isNotEmpty(),
-                'has_timeline'           => $procedureTimeline->isNotEmpty(),
-                'has_financials'         => $financialData->isNotEmpty(),
-                'has_officers'           => $officers->isNotEmpty(),
-                'has_valuation'          => $valuation !== null,
-                'last_enriched'          => $company->enrichmentLogs()->latest()->value('created_at'),
+                'has_difficulty_reasons'  => $difficultyReasons->isNotEmpty(),
+                'has_timeline'            => $procedureTimeline->isNotEmpty(),
+                'has_financials'          => $financialData->isNotEmpty(),
+                'has_officers'            => $officers->isNotEmpty(),
+                'has_valuation'           => $valuation !== null,
+                'has_public_contracts'    => $publicContracts->isNotEmpty(),
+                'last_enriched'           => $company->enrichmentLogs()->latest()->value('created_at'),
             ],
         ]);
     }

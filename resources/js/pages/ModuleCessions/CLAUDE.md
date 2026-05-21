@@ -61,7 +61,9 @@ interface EntreprisesPageProps {
 // Filtres prix_min / prix_max (string, en €) — backend CessionsRepository::buildFilteredQuery()
 // Chaque ligne affiche des badges d'enrichissement (SIR=SIRENE, RNE=INPI, PDF=bilans) via EnrichmentBadge
 // Colonne "Prix" affiche prix_cession en vert si disponible
-// CSV export inclut cession_type + score M&A + level
+// Colonne "CA" affiche latest_revenue (formatCapital) + année sous-titre — alimentée par attachFinancialData()
+// CSV export inclut cession_type + score M&A + level + CA/Résultat/Année exercice (3 colonnes ajoutées avr 2026)
+// EntrepriseRow inclut : latest_revenue: number|null, latest_profit: number|null, latest_fiscal_year: number|null
 ```
 
 ### `Comparaison.tsx`
@@ -112,10 +114,12 @@ interface PageProps {
 ```typescript
 interface FinancialRow {
     fiscal_year: number;
-    revenue: number | null;    // Chiffre d'affaires
-    profit: number | null;     // Résultat net
+    revenue: number | null;      // Chiffre d'affaires
+    profit: number | null;       // Résultat net (rouge si négatif, vert si positif)
+    total_assets: number | null; // Total bilan
+    equity: number | null;       // Capitaux propres (rouge si négatif)
     employees: number | null;
-    source: string;            // 'datainfogreffe' | 'pappers' | 'inpi'
+    source: string;              // 'datainfogreffe' | 'pappers' | 'inpi'
 }
 
 interface PageProps {
@@ -126,7 +130,7 @@ interface PageProps {
     financial_data: FinancialRow[]; // 3 derniers exercices (vide si company_id null)
 }
 ```
-- `financial_data` — affichée dans une card "Données financières" (masquée si `length === 0`). Colonnes : Année / CA / Résultat / Effectif. Résultat rouge si négatif, vert si positif. `formatMontant()` helper local (M€ / k€ selon ordre de grandeur).
+- `financial_data` — affichée dans une card "Données financières" (masquée si `length === 0`). Colonnes : Année / CA / Résultat / Total bilan / Capitaux propres / Effectif. Résultat rouge si négatif, vert si positif. Capitaux propres rouge si négatifs. `formatMontant()` helper local (M€ / k€ selon ordre de grandeur).
 - Placée entre la card "Dirigeant & Capital" et la card "Signal BODACC".
 - Props `cession` inclut `date_naissance_dirigeant: string | null` (format INPI `"YYYY-MM"`)
 - Âge calculé côté React via `calcAge(dateStr)` — affiché en texte (`{age} ans`) lorsque disponible
@@ -220,8 +224,8 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-05-03 — `Comparaison.tsx` : mode toggle "Toutes les années" (global, défaut) / "Comparer 2 années" — props `view_mode`, `all_years_kpis`, `all_years_mensuel` ajoutées ; graphique multi-lignes dynamique (`YEAR_PALETTE`) en mode global ; tableau comparaison Cimeo vs Altares avec écart signé ; `setMode()` via `only: ['view_mode']` (pas de reload données). `Dashboard.tsx` + `Entreprises.tsx` : défaut `year=0` (toutes années), filtre par année 0/2022/2023/2024/2025.
-
+> Dernière mise à jour : 2026-04-30 — `CessionDetail.tsx` : `FinancialRow` étendu avec `total_assets` et `equity` (Total bilan + Capitaux propres — rouge si négatifs). Card "Données financières" : 2 colonnes supplémentaires. `Entreprises.tsx` : `EntrepriseRow` étendu avec `latest_revenue`/`latest_profit`/`latest_fiscal_year`, colonne "CA" ajoutée dans la table, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice via `attachFinancialData()`).
+>
 > 2026-04-27 — `CessionDetail.tsx` : prop `financial_data: FinancialRow[]` ajoutée (3 derniers exercices CA/résultat/effectifs depuis `financial_data` — sources datainfogreffe/pappers/inpi). Card "Données financières" masquée si vide. `formatMontant()` helper local (M€/k€).
 
 > 2026-04-24 — `Synthese.tsx` : prop `acquereurs: AcquereurVolume[]` ajoutée (top 10 acquéreurs par volume déclaré BODACC via `CessionsRepository::getTopAcquereursByVolume`) + `SyntheseStats.volume_reel/tranches_prix` (SUM prix_cession). `Entreprises.tsx` : filtres `prix_min`/`prix_max` ajoutés (inputs numériques). Partial reload Synthese mis à jour : `only: ['stats', 'carte', 'acquereurs', 'year']`. Nouvelle commande `bodacc:backfill-fields` (extraits prix/acheteur/catégorie depuis JSON existant). Migration `categorie_vente` + colonnes `prix_cession`/`siren_acheteur`/`nom_acheteur` sur `bodacc_scan`.

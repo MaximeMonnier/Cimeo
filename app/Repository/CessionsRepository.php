@@ -17,7 +17,7 @@ class CessionsRepository
 
     public function __construct(private NafService $nafService)
     {
-        $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: false);
+        $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: true);
         $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code', withDot: true);
     }
 
@@ -952,9 +952,31 @@ class CessionsRepository
      * disponibles par company_id (CA, résultat, total bilan, capitaux propres).
      * Requiert que attachOpportunityData() ait été appelé avant (pour company_id).
      */
+    /**
+     * Enrichit une collection de rows avec les dernières données financières
+     * disponibles par SIREN (CA, résultat, année). Lookup direct SIREN → companies
+     * sans filtre is_target pour couvrir toutes les cessions, pas seulement les cibles M&A.
+     */
     public function attachFinancialData(Collection $rows): Collection
     {
-        $companyIds = $rows->pluck('company_id')->filter()->unique()->values()->toArray();
+        $sirens = $rows->pluck('siren')->filter()->unique()->values()->toArray();
+
+        if (empty($sirens)) {
+            return $rows->map(function ($row) {
+                $row->latest_revenue     = null;
+                $row->latest_profit      = null;
+                $row->latest_fiscal_year = null;
+                return $row;
+            });
+        }
+
+        // SIREN → company_id sans filtre is_target (couvre toutes les entreprises)
+        $sirenToCompanyId = DB::table('companies')
+            ->whereNull('deleted_at')
+            ->whereIn('siren', $sirens)
+            ->pluck('id', 'siren');
+
+        $companyIds = $sirenToCompanyId->values()->filter()->unique()->toArray();
 
         if (empty($companyIds)) {
             return $rows->map(function ($row) {
@@ -980,8 +1002,9 @@ class CessionsRepository
             ->get()
             ->keyBy('company_id');
 
-        return $rows->map(function ($row) use ($financialMap) {
-            $fd = $row->company_id ? ($financialMap[$row->company_id] ?? null) : null;
+        return $rows->map(function ($row) use ($sirenToCompanyId, $financialMap) {
+            $companyId = $sirenToCompanyId[$row->siren] ?? null;
+            $fd = $companyId ? ($financialMap[$companyId] ?? null) : null;
             $row->latest_revenue     = $fd?->revenue;
             $row->latest_profit      = $fd?->profit;
             $row->latest_fiscal_year = $fd?->fiscal_year;
