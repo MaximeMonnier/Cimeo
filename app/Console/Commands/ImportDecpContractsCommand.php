@@ -157,7 +157,15 @@ class ImportDecpContractsCommand extends Command
                 if (! $force) {
                     // Avec insertOrIgnore(), les lignes non insérées sont traitées comme "ignorées"
                     // (doublons uid et/ou autres contraintes uniques éventuelles).
-                    $stats['skipped'] += max(0, count($batch) - $inserted);
+                    $skippedInBatch = count($batch) - $inserted;
+                    if ($skippedInBatch < 0) {
+                        Log::warning('DECP import: insert count exceeded batch size', [
+                            'batch_size' => count($batch),
+                            'inserted' => $inserted,
+                        ]);
+                        $skippedInBatch = 0;
+                    }
+                    $stats['skipped'] += $skippedInBatch;
                 }
                 $batch = [];
                 DB::reconnect();
@@ -175,7 +183,15 @@ class ImportDecpContractsCommand extends Command
             $stats['inserted'] += $inserted;
             if (! $force) {
                 // Même logique que ci-dessus : non-insérées = ignorées (conflits de contraintes uniques).
-                $stats['skipped'] += max(0, count($batch) - $inserted);
+                $skippedInBatch = count($batch) - $inserted;
+                if ($skippedInBatch < 0) {
+                    Log::warning('DECP import: insert count exceeded batch size', [
+                        'batch_size' => count($batch),
+                        'inserted' => $inserted,
+                    ]);
+                    $skippedInBatch = 0;
+                }
+                $stats['skipped'] += $skippedInBatch;
             }
         }
 
@@ -339,7 +355,8 @@ class ImportDecpContractsCommand extends Command
             return count($batch);
         } else {
             // insertOrIgnore : skip les doublons uid sans toucher aux existants
-            // Retourne le nombre de lignes réellement insérées (pas tentées).
+            // Retourne le nombre de lignes réellement insérées (pas tentées),
+            // en excluant celles ignorées par conflit de contrainte unique (uid notamment).
             return DB::table('public_contracts')->insertOrIgnore($batch);
         }
     }

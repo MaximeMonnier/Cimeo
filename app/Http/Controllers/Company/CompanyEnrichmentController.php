@@ -125,12 +125,12 @@ class CompanyEnrichmentController extends Controller
             ]);
 
         $contractsStatsRow = $company->publicContracts()
-            ->selectRaw('COUNT(*) as total')
             ->selectRaw(
-                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs',
+                'COUNT(*) as total, ' .
+                'SUM(CASE WHEN modification_id = 0 AND (date_fin_estimee IS NULL OR date_fin_estimee >= ?) THEN 1 ELSE 0 END) as actifs, ' .
+                'COALESCE(SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END), 0) as montant_total',
                 [$today]
             )
-            ->selectRaw('COALESCE(SUM(CASE WHEN modification_id = 0 THEN montant ELSE 0 END), 0) as montant_total')
             ->first();
 
         $contractsStats = [
