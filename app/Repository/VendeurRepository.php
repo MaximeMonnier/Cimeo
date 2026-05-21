@@ -793,6 +793,94 @@ class VendeurRepository
     }
 
     // =========================================================================
+    // Recherche rapide (widget dashboard)
+    // =========================================================================
+
+    /**
+     * Recherche textuelle dans les vendeurs potentiels — par SIREN (préfixe) ou raison_sociale.
+     *
+     * Stratégie cache-first :
+     * 1. Si le cache de la liste complète (sans filtres) est chaud → filtrage PHP en mémoire (<5ms).
+     * 2. Si cache froid → requête SQL simplifiée sans exclusion cession (GROUP BY seul, pas de JOIN).
+     *    L'approximation est acceptable pour de l'autocomplétion.
+     */
+    public function searchVendeurs(string $q, int $limit = 8): array
+    {
+        $q = trim($q);
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+
+        $isSiren  = (bool) preg_match('/^\d+$/', $q);
+        $qLower   = mb_strtolower($q);
+
+        // ── Stratégie 1 : cache chaud — filtrage PHP sur la liste pré-agrégée ──────
+        $defaultCacheKey = 'vendeur.potentiels.all.v3.' . md5(serialize([
+            'famille' => '', 'departement' => '', 'has_score' => false, 'search' => '',
+        ]));
+
+        $allRows = Cache::store('file')->get($defaultCacheKey);
+
+        if ($allRows !== null) {
+            $results = [];
+            foreach ($allRows as $row) {
+                if ($isSiren) {
+                    $match = str_starts_with($row->siren ?? '', $q);
+                } else {
+                    $match = str_contains(mb_strtolower($row->raison_sociale ?? ''), $qLower);
+                }
+                if ($match) {
+                    $results[] = [
+                        'siren'          => $row->siren,
+                        'raison_sociale' => $row->raison_sociale,
+                        'code_naf'       => $row->code_naf,
+                        'nb_signaux'     => (int) $row->nb_signaux,
+                    ];
+                    if (count($results) >= $limit) {
+                        break; // le cache est pré-trié nb_signaux DESC — on s'arrête dès la limite
+                    }
+                }
+            }
+            return $results;
+        }
+
+        // ── Stratégie 2 : cache froid — SQL simplifié (sans JOIN cession) ──────────
+        $search    = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+        $scanYears = $this->getModificationScanYears();
+
+        $rows = DB::table('bodacc_scan')
+            ->select([
+                'siren',
+                DB::raw("NULLIF(MAX(NULLIF(TRIM(raison_sociale), '')), '') AS raison_sociale"),
+                DB::raw('MAX(code_naf) AS code_naf'),
+                DB::raw('COUNT(DISTINCT id) AS nb_signaux'),
+            ])
+            ->whereIn('scan_year', $scanYears)
+            ->where('type_annonce', 'modification')
+            ->where('date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+            ->whereNotNull('siren')
+            ->where('siren', '!=', '')
+            ->where(function ($qb) use ($search, $isSiren) {
+                if ($isSiren) {
+                    $qb->where('siren', 'LIKE', "{$search}%");
+                } else {
+                    $qb->where('raison_sociale', 'LIKE', "%{$search}%");
+                }
+            })
+            ->groupBy('siren')
+            ->orderByDesc(DB::raw('COUNT(DISTINCT id)'))
+            ->limit($limit)
+            ->get();
+
+        return $rows->map(fn ($r) => [
+            'siren'          => $r->siren,
+            'raison_sociale' => $r->raison_sociale,
+            'code_naf'       => $r->code_naf,
+            'nb_signaux'     => (int) $r->nb_signaux,
+        ])->all();
+    }
+
+    // =========================================================================
     // Données filtres
     // =========================================================================
 

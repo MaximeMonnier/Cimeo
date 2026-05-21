@@ -41,12 +41,18 @@ export default function MaPage() {
 
 ## Les 4 modules (`MODULES` array)
 
-| Id | Label | État | Items |
-|----|-------|------|-------|
-| `opportunites` | Opportunités | ✅ Actif | Dashboard, Entreprises, Opportunités M&A, Analytics, Mes Données, Guide |
-| `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
-| `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur |
-| `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
+Ordre dans le rail (mai 2026) — du haut vers le bas :
+
+| Position | Id | Label | État | Items |
+|----------|----|-------|------|-------|
+| 1 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur |
+| 2 | `opportunites` | Opportunités | ✅ Actif | Dashboard, Entreprises, Opportunités M&A, Analytics, Mes Données, Guide |
+| 3 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
+| 4 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
+
+**Logique de l'ordre** : Vendeur en premier (meilleure opportunité — entreprise saine, arrivée avant la concurrence), Opportunités en second (procédures collectives — encore actionnable mais tardif), Cessions en dernier (analyse de marché rétrospective — non actionnable directement).
+
+**Module par défaut** : `'vendeur'` — utilisé quand aucune URL ne correspond et qu'aucun `localStorage` n'est présent (nouveaux utilisateurs).
 
 ⚠️ Le module `analyse` a l'`id: 'analyse'` mais s'affiche avec `label: 'Cessions'` et `groupLabel: 'Module Cessions'` depuis avr 2026. Ne pas renommer l'`id` sans mettre à jour le `localStorage` associé.
 
@@ -97,7 +103,9 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
-> Dernière mise à jour : 2026-04-19 — Module `vendeur` activé (4 pages réelles : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur). Module `analyse` renommé `Cessions` (label + groupLabel) ; `id` conservé `'analyse'` pour compatibilité localStorage.
+> Dernière mise à jour : 2026-05-21 — Ordre des modules révisé : Vendeur → Opportunités → Cessions → Acheteur (logique métier : meilleure opportunité en premier). Module par défaut changé de `'opportunites'` → `'vendeur'`.
+>
+> 2026-04-19 — Module `vendeur` activé (4 pages réelles : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur). Module `analyse` renommé `Cessions` (label + groupLabel) ; `id` conservé `'analyse'` pour compatibilité localStorage.
 
 ## Ce que Claude NE doit PAS faire ici
 

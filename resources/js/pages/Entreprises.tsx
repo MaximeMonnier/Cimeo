@@ -11,14 +11,13 @@ import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
 
 interface EntreprisesProps {
-    sectors?: Array<{ value: string; label: string }>;
     departments?: string[];
 }
 
 const defaultFilters = (): Filters => ({
     score_range: [0, 100],
     level: '',
-    sectors: [],
+    naf_search: '',
     departments: [],
     effectifs_min: '',
     effectifs_max: '',
@@ -33,7 +32,7 @@ const defaultFilters = (): Filters => ({
     sort_order: 'asc',
 });
 
-function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
+function Entreprises({ departments = [] }: EntreprisesProps) {
     const [filters, setFilters] = useState<Filters>(defaultFilters);
     const [showFilters, setShowFilters] = useState(true);
     const [searchInput, setSearchInput] = useState('');
@@ -46,7 +45,7 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
         sort_by: filters.sort_by,
         sort_order: filters.sort_order,
         search: search || undefined,
-        'sectors[]': filters.sectors.length > 0 ? filters.sectors : undefined,
+        naf_search: filters.naf_search || undefined,
         'departments[]': filters.departments.length > 0 ? filters.departments : undefined,
         effectifs_min: filters.effectifs_min || undefined,
         effectifs_max: filters.effectifs_max || undefined,
@@ -158,7 +157,6 @@ function Entreprises({ sectors = [], departments = [] }: EntreprisesProps) {
                         searchInput={searchInput}
                         setSearchInput={setSearchInput}
                         onReset={resetFilters}
-                        sectors={sectors}
                         departments={departments}
                     />
                 )}

@@ -167,6 +167,17 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
 
         // ========================
+        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après les enrichissements INPI/NAF)
+        // ========================
+        $schedule->command('decp:import --force')
+            ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(14400) // Téléchargement 2 Go + import ~1h — overlap 4h max
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 decp:import FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ decp:import COMPLETED at ' . now()));
+
+        // ========================
         // PURGE SOFT-DELETES — 1er du mois à 03:30
         // ========================
         $schedule->command('companies:purge --days=90')

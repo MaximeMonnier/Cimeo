@@ -30,7 +30,7 @@ class CompanyController extends Controller
             'search'        => trim($request->query('search', '')),
             'health_status' => $request->query('health_status'),
             'is_target'     => $request->query('is_target'),
-            'sectors'       => $request->query('sectors', []),
+            'naf_search'    => trim($request->query('naf_search', '')),
             'departments'   => $request->query('departments', []),
             'effectifs_min' => $request->query('effectifs_min'),
             'effectifs_max' => $request->query('effectifs_max'),
@@ -52,7 +52,7 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        $sectors = $this->repository->getDistinctSectors(false);
+        $sectors = $this->repository->getDistinctSectors();
         $departments = $this->repository->getDistinctDepartments(false);
 
         return Inertia::render('Entreprises', [

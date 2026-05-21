@@ -105,6 +105,28 @@ class CompanyEnrichmentController extends Controller
 
         $valuation = $company->valuation;
 
+        $publicContracts = $company->publicContracts()
+            ->orderBy('date_notification', 'desc')
+            ->limit(20)
+            ->get()
+            ->map(fn ($c) => [
+                'id'                => $c->id,
+                'montant'           => $c->montant,
+                'duree_mois'        => $c->duree_mois,
+                'date_notification' => $c->date_notification?->toDateString(),
+                'date_fin_estimee'  => $c->date_fin_estimee?->toDateString(),
+                'objet'             => $c->objet,
+                'acheteur_siret'    => $c->acheteur_siret,
+                'modification_id'   => $c->modification_id,
+                'is_active'         => $c->date_fin_estimee === null || $c->date_fin_estimee->isFuture(),
+            ]);
+
+        $contractsStats = [
+            'total'         => $publicContracts->count(),
+            'actifs'        => $publicContracts->filter(fn ($c) => $c['is_active'] && $c['modification_id'] === 0)->count(),
+            'montant_total' => $publicContracts->where('modification_id', 0)->sum('montant'),
+        ];
+
         return $this->apiSuccess([
             'difficulty_reasons' => $difficultyReasons,
             'procedure_timeline' => $procedureTimeline,
@@ -112,14 +134,17 @@ class CompanyEnrichmentController extends Controller
             'officers'           => $officers,
             'documents'          => $documents,
             'valuation'          => $valuation,
+            'public_contracts'   => $publicContracts,
+            'contracts_stats'    => $contractsStats,
 
             'enrichment_stats' => [
-                'has_difficulty_reasons' => $difficultyReasons->isNotEmpty(),
-                'has_timeline'           => $procedureTimeline->isNotEmpty(),
-                'has_financials'         => $financialData->isNotEmpty(),
-                'has_officers'           => $officers->isNotEmpty(),
-                'has_valuation'          => $valuation !== null,
-                'last_enriched'          => $company->enrichmentLogs()->latest()->value('created_at'),
+                'has_difficulty_reasons'  => $difficultyReasons->isNotEmpty(),
+                'has_timeline'            => $procedureTimeline->isNotEmpty(),
+                'has_financials'          => $financialData->isNotEmpty(),
+                'has_officers'            => $officers->isNotEmpty(),
+                'has_valuation'           => $valuation !== null,
+                'has_public_contracts'    => $publicContracts->isNotEmpty(),
+                'last_enriched'           => $company->enrichmentLogs()->latest()->value('created_at'),
             ],
         ]);
     }

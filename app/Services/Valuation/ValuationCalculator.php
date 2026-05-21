@@ -77,6 +77,14 @@ class ValuationCalculator
         $avgMedian = (int) (array_sum(array_column($results, 'median')) / $count);
         $avgMax = (int) (array_sum(array_column($results, 'max')) / $count);
 
+        // Bonus marchés publics actifs (revenus contractualisés récurrents)
+        $contractBonus = $this->computePublicContractsBonus($company);
+        if ($contractBonus > 1.0) {
+            $avgMin    = (int) ($avgMin    * $contractBonus);
+            $avgMedian = (int) ($avgMedian * $contractBonus);
+            $avgMax    = (int) ($avgMax    * $contractBonus);
+        }
+
         // Extraire les noms des méthodes utilisées
         $methods = array_map(fn($result) => $result->method, $results);
 
@@ -193,5 +201,37 @@ class ValuationCalculator
         }
 
         return $applicable;
+    }
+
+    /**
+     * Calcule le multiplicateur de bonus lié aux marchés publics actifs (DECP).
+     *
+     * Un contrat public actif = revenus futurs contractualisés garantis.
+     * La valeur totale des contrats actifs (date_fin_estimee >= today, attribution initiale)
+     * est utilisée pour corriger à la hausse la valorisation de base.
+     *
+     * Paliers :
+     *   ≥ 1 000 000 € → +30 %
+     *   ≥   500 000 € → +20 %
+     *   ≥   100 000 € → +10 %
+     *   >         0 € → + 5 %
+     */
+    protected function computePublicContractsBonus(Company $company): float
+    {
+        $totalActif = (float) $company->publicContracts()
+            ->where('modification_id', 0)
+            ->where(function ($q) {
+                $q->whereNull('date_fin_estimee')
+                  ->orWhere('date_fin_estimee', '>=', now()->toDateString());
+            })
+            ->sum('montant');
+
+        return match (true) {
+            $totalActif >= 1_000_000 => 1.30,
+            $totalActif >= 500_000   => 1.20,
+            $totalActif >= 100_000   => 1.10,
+            $totalActif > 0          => 1.05,
+            default                  => 1.0,
+        };
     }
 }

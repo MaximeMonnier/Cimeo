@@ -17,6 +17,10 @@ Route::get('/module-vendeur/acquereurs/{siren}', [VendeurController::class, 'acq
     ->where('siren', '\d{9}')
     ->name('module-vendeur.acquereur-detail');
 
+Route::get('/api/module-vendeur/search', [VendeurController::class, 'search'])
+    ->middleware('throttle:60,1')
+    ->name('module-vendeur.search');
+
 Route::prefix('api/module-vendeur')->group(function () {
     Route::post('/vendeurs/{siren}/enrich/annuaire', [VendeurEnrichmentController::class, 'enrichVendeurAnnuaire'])
         ->where('siren', '\d{9}')

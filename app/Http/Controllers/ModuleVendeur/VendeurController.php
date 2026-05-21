@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers\ModuleVendeur;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Repository\VendeurRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class VendeurController extends Controller
 {
+    use ApiResponds;
+
     public function __construct(private VendeurRepository $repository) {}
 
     /**
@@ -21,7 +25,7 @@ class VendeurController extends Controller
     {
         return Inertia::render('ModuleVendeur/Dashboard', [
             'stats'        => $this->repository->getStats(),
-            'top_vendeurs' => Inertia::defer(fn() => $this->repository->getTopVendeurs(10)),
+            'top_vendeurs' => $this->repository->getTopVendeurs(10),
         ]);
     }
 
@@ -83,6 +87,24 @@ class VendeurController extends Controller
             'familles'   => $this->repository->getDistinctFamilles(),
             'year'       => $filters['year'],
         ]);
+    }
+
+    /**
+     * Recherche rapide de vendeurs potentiels — utilisée par le widget du dashboard.
+     *
+     * GET /api/module-vendeur/search?q=
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        if (mb_strlen($q) < 2) {
+            return $this->apiSuccess(['results' => []]);
+        }
+
+        $results = $this->repository->searchVendeurs($q);
+
+        return $this->apiSuccess(['results' => $results]);
     }
 
     // =========================================================================

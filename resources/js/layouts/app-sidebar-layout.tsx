@@ -73,9 +73,9 @@ interface ModuleConfig {
 // ─── Données de navigation ────────────────────────────────────────────────────
 
 const opportunitesItems: MenuItem[] = [
-    { title: 'Dashboard', url: route('home'), icon: Home },
+    { title: "Vue d'ensemble", url: route('home'), icon: Home },
     { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
-    { title: 'Opportunités M&A', url: route('opportunites'), icon: TrendingUp },
+    { title: 'Opportunités', url: route('opportunites'), icon: TrendingUp },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
@@ -130,6 +130,13 @@ const acheteurItems: MenuItem[] = [
 
 const MODULES: ModuleConfig[] = [
     {
+        id: 'vendeur',
+        label: 'Vendeur',
+        icon: Tag,
+        groupLabel: 'Module Vendeur',
+        items: vendeurItems,
+    },
+    {
         id: 'opportunites',
         label: 'Opportunités',
         icon: TrendingUp,
@@ -142,13 +149,6 @@ const MODULES: ModuleConfig[] = [
         icon: BarChart3,
         groupLabel: 'Module Cessions',
         items: analyseItems,
-    },
-    {
-        id: 'vendeur',
-        label: 'Vendeur',
-        icon: Tag,
-        groupLabel: 'Module Vendeur',
-        items: vendeurItems,
     },
     {
         id: 'acheteur',
@@ -344,7 +344,7 @@ function MessagingButton() {
                         <p className="text-xs leading-relaxed text-muted-foreground">
                             Le système de messagerie sera disponible
                             prochainement. Vous pourrez échanger directement
-                            avec vos contacts M&A depuis ce panneau.
+                            avec vos contacts depuis ce panneau.
                         </p>
                     </div>
                 </SheetContent>
@@ -709,7 +709,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         try {
             return (
                 (localStorage.getItem('active_module') as Module) ||
-                'opportunites'
+                'vendeur'
             );
         } catch {
             return 'opportunites';

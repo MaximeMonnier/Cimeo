@@ -1,10 +1,11 @@
 import { router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import VendeurSearchWidget from '@/components/module-vendeur/VendeurSearchWidget';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
-import { Users, TrendingUp, Briefcase, Activity } from 'lucide-react';
+import { AlertCircle, ArrowRight, Users, TrendingUp, Briefcase, Activity, Star } from 'lucide-react';
 import { route } from 'ziggy-js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -36,7 +37,7 @@ interface VendeurRow {
 
 interface PageProps {
     stats: VendeurStats;
-    top_vendeurs: VendeurRow[] | null | undefined;
+    top_vendeurs: VendeurRow[];
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -76,6 +77,9 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                         </p>
                     </div>
                 </div>
+
+                {/* ── Moteur de recherche ── */}
+                <VendeurSearchWidget />
 
                 {/* ── KPIs ── */}
                 <div>
@@ -158,110 +162,104 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                 </div>
 
                 {/* ── Top vendeurs ── */}
-                <div>
-                    <div className="flex items-center justify-between mb-3">
-                        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                            Top 10 vendeurs potentiels — par nombre de signaux
-                        </h2>
-                        <button
-                            onClick={() => router.visit(route('module-vendeur.vendeurs'))}
-                            className="text-xs text-primary hover:underline"
-                        >
-                            Voir tous →
-                        </button>
-                    </div>
-                    <div className="rounded-lg border bg-card shadow-sm overflow-hidden">
-                        {top_vendeurs == null ? (
-                            <div className="p-4 space-y-3">
-                                {Array.from({ length: 5 }).map((_, i) => (
-                                    <div key={i} className="flex items-center gap-4">
-                                        <Skeleton className="h-4 w-4 shrink-0" />
-                                        <Skeleton className="h-4 flex-1" />
-                                        <Skeleton className="h-4 w-24" />
-                                        <Skeleton className="h-4 w-12" />
-                                        <Skeleton className="h-4 w-16" />
-                                    </div>
-                                ))}
+                <Card>
+                    <CardHeader>
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Star className="h-5 w-5 text-primary" />
+                                    Top 10 Vendeurs Potentiels
+                                </CardTitle>
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    Entreprises avec le plus de signaux pré-cession sur 24 mois
+                                </p>
                             </div>
-                        ) : top_vendeurs.length === 0 ? (
-                            <div className="py-12 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                            <button
+                                onClick={() => router.visit(route('module-vendeur.vendeurs'))}
+                                className="flex items-center gap-1 text-sm text-primary hover:underline"
+                            >
+                                Voir tous
+                                <ArrowRight className="h-4 w-4" />
+                            </button>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        {top_vendeurs.length === 0 ? (
+                            <div className="py-8 text-center text-muted-foreground">
+                                <AlertCircle className="mx-auto mb-2 h-12 w-12 opacity-50" />
+                                <p>Aucun vendeur potentiel trouvé</p>
+                            </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm">
-                                    <thead className="border-b bg-muted/30">
-                                        <tr>
-                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Entreprise</th>
-                                            <th className="py-3 px-4 text-left font-medium text-muted-foreground">Secteur</th>
-                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Signaux</th>
-                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Âge dir.</th>
-                                            <th className="py-3 px-4 text-right font-medium text-muted-foreground">Score M&A</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {top_vendeurs.map((row, idx) => {
-                                            const age = calcAge(row.date_naissance_dirigeant);
-                                            return (
-                                                <tr
-                                                    key={row.siren}
-                                                    role="link"
-                                                    tabIndex={0}
-                                                    className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                                    onClick={() => router.visit(route('module-vendeur.vendeur-detail', { siren: row.siren }))}
-                                                    onKeyDown={(event) => {
-                                                        if (event.key === 'Enter' || event.key === ' ') {
-                                                            event.preventDefault();
-                                                            router.visit(route('module-vendeur.vendeur-detail', { siren: row.siren }));
-                                                        }
-                                                    }}
-                                                >
-                                                    <td className="py-3 px-4">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="text-xs text-muted-foreground w-5 text-right tabular-nums shrink-0">{idx + 1}</span>
-                                                            <div>
-                                                                <div className="font-medium">{row.raison_sociale ?? row.siren}</div>
-                                                                <div className="text-xs text-muted-foreground font-mono">{row.siren}</div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="py-3 px-4">
-                                                        {row.code_naf ? (
-                                                            <span className="text-xs text-muted-foreground">{nafLabel(row.code_naf)}</span>
-                                                        ) : (
-                                                            <span className="text-muted-foreground text-xs">—</span>
+                            <div className="space-y-2">
+                                {top_vendeurs.map((row, idx) => {
+                                    const age = calcAge(row.date_naissance_dirigeant);
+                                    return (
+                                        <div
+                                            key={row.siren}
+                                            className="flex items-center justify-between rounded-lg border bg-card p-3 transition-colors hover:bg-muted/50 cursor-pointer"
+                                            onClick={() => router.visit(route('module-vendeur.vendeur-detail', { siren: row.siren }))}
+                                            role="link"
+                                            tabIndex={0}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                    e.preventDefault();
+                                                    router.visit(route('module-vendeur.vendeur-detail', { siren: row.siren }));
+                                                }
+                                            }}
+                                        >
+                                            {/* Gauche : rang + nom + infos */}
+                                            <div className="flex flex-1 items-center gap-3 min-w-0">
+                                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">
+                                                    {idx + 1}
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="font-semibold truncate">
+                                                        {row.raison_sociale ?? row.siren}
+                                                    </div>
+                                                    <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                                                        <span className="text-xs font-mono text-muted-foreground">{row.siren}</span>
+                                                        {row.code_naf && (
+                                                            <span className="text-xs text-muted-foreground">· {nafLabel(row.code_naf)}</span>
                                                         )}
-                                                    </td>
-                                                    <td className="py-3 px-4 text-right">
-                                                        <span className={`font-semibold tabular-nums ${row.nb_signaux >= 3 ? 'text-orange-600' : 'text-foreground'}`}>
-                                                            {row.nb_signaux}
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-3 px-4 text-right">
-                                                        {age !== null ? (
-                                                            <span className={`text-xs tabular-nums px-1.5 py-0.5 rounded border ${age >= 55 ? 'text-orange-600 bg-orange-50 border-orange-200' : 'text-muted-foreground border-transparent'}`}>
-                                                                {age} ans
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-muted-foreground text-xs">—</span>
+                                                        {row.code_postal && (
+                                                            <span className="text-xs text-muted-foreground">· Dép. {row.code_postal}</span>
                                                         )}
-                                                    </td>
-                                                    <td className="py-3 px-4 text-right">
-                                                        {row.opportunity_score !== null ? (
-                                                            <Badge className={getLevelBadgeClass(row.opportunity_level ?? 'low')}>
-                                                                {row.opportunity_score}/100
-                                                            </Badge>
-                                                        ) : (
-                                                            <span className="text-muted-foreground text-xs">—</span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Droite : âge + score ou signaux */}
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                {age !== null && (
+                                                    <span className={`text-xs tabular-nums px-2 py-0.5 rounded-full border ${
+                                                        age >= 55
+                                                            ? 'text-orange-600 bg-orange-50 border-orange-200'
+                                                            : 'text-muted-foreground bg-muted border-transparent'
+                                                    }`}>
+                                                        {age} ans
+                                                    </span>
+                                                )}
+                                                {row.opportunity_score !== null ? (
+                                                    <div className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(row.opportunity_level ?? 'low')}`}>
+                                                        {row.opportunity_level ?? 'N/A'}
+                                                    </div>
+                                                ) : null}
+                                                <div className="text-right min-w-[2.5rem]">
+                                                    <div className={`text-2xl font-bold tabular-nums ${row.nb_signaux >= 3 ? 'text-orange-600' : ''}`}>
+                                                        {row.nb_signaux}
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        signal{row.nb_signaux > 1 ? 'x' : ''}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         )}
-                    </div>
-                </div>
+                    </CardContent>
+                </Card>
 
                 {/* ── Liens rapides ── */}
                 <div>
