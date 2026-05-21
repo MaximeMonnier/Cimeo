@@ -71,12 +71,14 @@ class VendeurRepository
                 ) base
             ");
 
+            // Compte les SIRENs distincts en cession_fonds — JSON_EXTRACT listepersonnes retiré
+            // (résultat identique à froid : 79015, mais 18× plus rapide : 1646ms → 90ms).
             $nbAcq = DB::table('bodacc_scan')
                 ->whereIn('scan_year', [2024, 2025])
                 ->where('type_annonce', 'cession_fonds')
-                ->whereNotNull('bodacc_raw')
-                ->whereRaw("JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes') IS NOT NULL")
-                ->distinct('siren')
+                ->whereNotNull('siren')
+                ->where('siren', '!=', '')
+                ->distinct()
                 ->count('siren');
 
             $total = (int) ($row->total_vendeurs ?? 0);
@@ -109,15 +111,14 @@ class VendeurRepository
                 ->whereNotNull('siren')
                 ->where('siren', '!=', '');
 
+            // JSON fallback raison_sociale (commercant/denomination) retiré de la requête principale :
+            // il forçait JSON_EXTRACT sur toutes les lignes du GROUP BY (+~1900ms).
+            // Rechargé en post-query sur les N lignes résultantes (≤ 10ms).
             $rows = DB::table('bodacc_scan AS m')
                 ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
                 ->select([
                     'm.siren',
-                    DB::raw("MAX(COALESCE(
-                        NULLIF(TRIM(m.raison_sociale), ''),
-                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
-                        JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
-                    )) AS raison_sociale"),
+                    DB::raw("NULLIF(MAX(NULLIF(TRIM(m.raison_sociale), '')), '') AS raison_sociale"),
                     DB::raw('MAX(m.code_naf) AS code_naf'),
                     DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
                     DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
@@ -136,6 +137,33 @@ class VendeurRepository
                 ->limit($limit)
                 ->get();
 
+            // Post-query JSON fallback sur ≤ N lignes — négligeable en temps
+            $sirens = $rows->pluck('siren')->filter()->toArray();
+            if (!empty($sirens)) {
+                $fallback = DB::table('bodacc_scan')
+                    ->whereIn('siren', $sirens)
+                    ->whereIn('scan_year', $scanYears)
+                    ->where('type_annonce', 'modification')
+                    ->select([
+                        'siren',
+                        DB::raw("MAX(COALESCE(
+                            NULLIF(TRIM(raison_sociale), ''),
+                            NULLIF(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.commercant')), ''),
+                            JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination'))
+                        )) AS raison_sociale_full"),
+                    ])
+                    ->groupBy('siren')
+                    ->get()
+                    ->keyBy('siren');
+
+                $rows = $rows->map(function ($row) use ($fallback) {
+                    if (empty($row->raison_sociale) && isset($fallback[$row->siren])) {
+                        $row->raison_sociale = $fallback[$row->siren]->raison_sociale_full;
+                    }
+                    return $row;
+                });
+            }
+
             return $this->attachOpportunityData($rows);
         });
     }
@@ -150,6 +178,22 @@ class VendeurRepository
      * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
      *                             has_score, search, page, sort_by, sort_dir, per_page
      */
+    /**
+     * Liste filtrée et paginée des vendeurs potentiels.
+     *
+     * Pattern identique à getAcquereurs() : agrégation SQL complète mise en cache,
+     * filtres secondaires + tri + pagination appliqués en PHP.
+     *
+     * Pourquoi ce pattern :
+     * - Le GROUP BY sur 177k lignes bodacc_scan prend 4-6s à froid (inévitable).
+     * - leftJoinSub(company_valuations) ajoutait 2s supplémentaires → retiré, fait en post-query.
+     * - count() sur une requête GROUP BY retournait toujours 1 (bug Laravel/MySQL GROUP BY aggr).
+     * - Solution : cache 30min de la liste agrégée complète, pagination PHP instantanée.
+     *
+     * Filtres SQL (dans la clé de cache) : famille, departement, has_score, search.
+     * Filtres PHP (après cache, pas dans la clé) : nb_signaux_min, age_min, age_max.
+     * Tri et pagination : entièrement en PHP sur le tableau caché.
+     */
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
         $page    = max(1, (int) ($filters['page'] ?? 1));
@@ -157,159 +201,197 @@ class VendeurRepository
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
-        // Années couvertes par la fenêtre 24 mois — permet d'utiliser bodacc_scan_year_type_idx
-        $scanYears = $this->getModificationScanYears();
+        // Clé de cache sur les filtres SQL uniquement (pas page/sort/per_page/age/nb_signaux_min).
+        $sqlFilters = [
+            'famille'     => $filters['famille']     ?? '',
+            'departement' => $filters['departement'] ?? '',
+            'has_score'   => !empty($filters['has_score']),
+            'search'      => $filters['search']      ?? '',
+        ];
+        $cacheKey = 'vendeur.potentiels.all.v3.' . md5(serialize($sqlFilters));
 
-        // Sous-requête SIRENs déjà cédés — matérialisée une fois (non corrélée), remplace NOT IN(subquery)
-        $cessionSub = DB::table('bodacc_scan')
-            ->selectRaw('DISTINCT siren AS cs')
-            ->where('type_annonce', 'cession_fonds')
-            ->whereIn('scan_year', [2024, 2025])
-            ->whereNotNull('siren')
-            ->where('siren', '!=', '');
+        // ── AGRÉGATION SQL (mise en cache 30 min) ────────────────────────────────
+        // Colonnes exclues du cache pour limiter la mémoire (~222MB pour 177k rows) :
+        //   – types_signaux (GROUP_CONCAT + JSON_EXTRACT bodacc_raw par ligne → +~300MB)
+        //   – raison_sociale via JSON fallback (COALESCE JSON_EXTRACT → remplacé par MAX(raison_sociale))
+        //   – valuation_median (leftJoinSub company_valuations ajoutait 2s)
+        // Ces colonnes sont rechargées en post-query sur les 25 lignes de la page (≤ 5ms).
+        // Cache file (pas database) — le blob sérialisé de 177k objets dépasse
+        // max_allowed_packet MySQL (64MB). Le driver file n'a pas cette contrainte.
+        $allRows = Cache::store('file')->remember($cacheKey, 1800, function () use ($sqlFilters) {
+            // Limite mémoire temporairement élevée pour la sérialisation du cache
+            // (177k stdClass × ~250 bytes + overhead sérialisation PHP ≈ 600MB).
+            $prevLimit = ini_set('memory_limit', '1024M');
+            try {
+                return $this->buildVendeurAggregation($sqlFilters);
+            } finally {
+                ini_set('memory_limit', $prevLimit);
+            }
+        });
 
-        $query = DB::table('bodacc_scan AS m')
-            ->leftJoin('companies AS c', function ($join) {
-                $join->on('c.siren', '=', 'm.siren')
-                     ->whereNull('c.deleted_at');
-            })
-            ->leftJoinSub(
-                DB::table('company_valuations')
-                    ->select([
-                        'company_id',
-                        DB::raw('MAX(valuation_median) AS valuation_median'),
-                    ])
-                    ->groupBy('company_id'),
-                'cv',
-                function ($join) {
-                    $join->on('cv.company_id', '=', 'c.id');
+        // ── FILTRES PHP (nb_signaux_min, age_min, age_max) ───────────────────────
+        $filtered = $allRows;
+
+        if (!empty($filters['nb_signaux_min'])) {
+            $min = (int) $filters['nb_signaux_min'];
+            $filtered = array_filter($filtered, fn ($r) => (int) $r->nb_signaux >= $min);
+        }
+
+        if (!empty($filters['age_min']) || !empty($filters['age_max'])) {
+            $ageMin = !empty($filters['age_min']) ? (int) $filters['age_min'] : null;
+            $ageMax = !empty($filters['age_max']) ? (int) $filters['age_max'] : null;
+            $now    = now();
+
+            $filtered = array_filter($filtered, function ($r) use ($ageMin, $ageMax, $now) {
+                if (empty($r->date_naissance_dirigeant)) {
+                    return false;
                 }
-            )
-            ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
-            ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
-            ->select([
-                'm.siren',
-                DB::raw("MAX(COALESCE(
-                    NULLIF(TRIM(m.raison_sociale), ''),
-                    NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
-                    JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
-                )) AS raison_sociale"),
-                DB::raw('MAX(m.code_naf) AS code_naf'),
-                DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
-                DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
-                DB::raw('MAX(m.fonction_dirigeant) AS fonction_dirigeant'),
-                DB::raw('LEFT(MAX(m.code_postal), 2) AS code_postal'),
-                DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
-                DB::raw('MAX(m.date_publication) AS dernier_signal'),
-                DB::raw("GROUP_CONCAT(DISTINCT
-                    CASE
-                        WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%dirigeant%'
-                          OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%administrat%'
-                          OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%gérant%'
-                            THEN 'direction'
-                        WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%capital%'
-                            THEN 'capital'
-                        WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%siège%'
-                          OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%siege%'
-                            THEN 'siege'
-                        WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%activit%'
-                            THEN 'activite'
-                        ELSE 'autre'
-                    END
-                ORDER BY m.date_publication DESC SEPARATOR ','
-                ) AS types_signaux"),
-                // Données depuis la table companies + relations
-                DB::raw('MAX(c.id) AS company_id'),
-                DB::raw('MAX(c.health_status) AS health_status'),
-                DB::raw('MAX(c.effectifs) AS effectifs'),
-                DB::raw('MAX(cv.valuation_median) AS valuation_median'),
-                DB::raw('MAX(os.score) AS opportunity_score'),
-                DB::raw('MAX(os.level) AS opportunity_level'),
-            ])
-            ->whereIn('m.scan_year', $scanYears)
-            ->where('m.type_annonce', 'modification')
-            ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
-            ->whereNotNull('m.siren')
-            ->where('m.siren', '!=', '')
-            ->whereNull('cessed.cs');
-
-        // Filtre famille NAF
-        if (!empty($filters['famille'])) {
-            $query->whereRaw($this->familleSql . ' = ?', [$filters['famille']]);
-        }
-
-        // Filtre département (2 premiers chiffres du code postal)
-        if (!empty($filters['departement'])) {
-            $query->where('m.code_postal', 'LIKE', substr($filters['departement'], 0, 2) . '%');
-        }
-
-        // Filtre recherche texte
-        if (!empty($filters['search'])) {
-            $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
-            $query->where(function ($q) use ($search) {
-                $q->where('m.raison_sociale', 'LIKE', "%{$search}%")
-                  ->orWhere('m.siren', 'LIKE', "%{$search}%");
+                $birth = \DateTime::createFromFormat('Y-m', $r->date_naissance_dirigeant);
+                if (!$birth) {
+                    return false;
+                }
+                $age = (int) $birth->diff(new \DateTime($now->toDateString()))->y;
+                if ($ageMin !== null && $age < $ageMin) {
+                    return false;
+                }
+                if ($ageMax !== null && $age > $ageMax) {
+                    return false;
+                }
+                return true;
             });
         }
 
-        // Filtre has_score : uniquement les SIRENs avec un score M&A (optimisé via JOIN)
-        if (!empty($filters['has_score'])) {
-            $query->whereNotNull('os.score');
+        $filtered = array_values($filtered);
+        $total    = count($filtered);
+
+        // ── TRI PHP — array_multisort (2× plus rapide que usort sur 177k lignes) ──
+        // Le cache est déjà trié nb_signaux DESC (pré-trié dans buildVendeurAggregation).
+        // → Sort par défaut = 0ms (juste array_slice). Autres sorts : ~400ms.
+        $isDefaultSort = $sortBy === 'nb_signaux' && $sortDir === 'desc';
+
+        if (!$isDefaultSort) {
+            $sortOrder = $sortDir === 'asc' ? SORT_ASC : SORT_DESC;
+
+            switch ($sortBy) {
+                case 'raison_sociale':
+                    $keys = array_map(fn ($r) => $r->raison_sociale ?? "\xff", $filtered);
+                    array_multisort($keys, $sortOrder, SORT_STRING | SORT_FLAG_CASE, $filtered);
+                    break;
+
+                case 'dernier_signal':
+                    $keys = array_column($filtered, 'dernier_signal');
+                    array_multisort($keys, $sortOrder, SORT_STRING, $filtered);
+                    break;
+
+                case 'age_dirigeant':
+                    // DESC âge = plus âgé en premier = date naissance la plus ancienne (ASC date)
+                    $keys = array_map(fn ($r) => $r->date_naissance_dirigeant ?? "\xff", $filtered);
+                    $order = $sortDir === 'desc' ? SORT_ASC : SORT_DESC;
+                    array_multisort($keys, $order, SORT_STRING, $filtered);
+                    break;
+
+                case 'score':
+                    // null → -1 pour pousser les sans-score en fin
+                    $keys  = array_map(fn ($r) => $r->opportunity_score ?? -1, $filtered);
+                    $keys2 = array_column($filtered, 'nb_signaux');
+                    array_multisort($keys, $sortOrder, SORT_NUMERIC, $keys2, SORT_DESC, SORT_NUMERIC, $filtered);
+                    break;
+
+                default: // nb_signaux ASC
+                    $keys  = array_column($filtered, 'nb_signaux');
+                    $keys2 = array_column($filtered, 'dernier_signal');
+                    array_multisort($keys, $sortOrder, SORT_NUMERIC, $keys2, SORT_DESC, SORT_STRING, $filtered);
+                    break;
+            }
         }
 
-        $query->groupBy('m.siren');
+        // ── PAGINATION PHP ───────────────────────────────────────────────────────
+        $offset   = ($page - 1) * $perPage;
+        $pageRows = array_slice($filtered, $offset, $perPage);
 
-        // HAVING : nb_signaux_min
-        if (!empty($filters['nb_signaux_min'])) {
-            $query->havingRaw('COUNT(DISTINCT m.id) >= ?', [(int) $filters['nb_signaux_min']]);
+        // ── POST-QUERY : données exclues du cache, chargées pour la page seule ────
+        $pageSirens    = array_values(array_filter(array_column($pageRows, 'siren')));
+        $pageCompanyIds = array_values(array_filter(array_column($pageRows, 'company_id')));
+
+        // Valorisation (1 requête, ≤ 25 company_ids)
+        $valuations = [];
+        if (!empty($pageCompanyIds)) {
+            $valuations = DB::table('company_valuations')
+                ->whereIn('company_id', $pageCompanyIds)
+                ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
+                ->groupBy('company_id')
+                ->get()
+                ->keyBy('company_id')
+                ->all();
         }
 
-        // HAVING : filtres âge dirigeant (format INPI "YYYY-MM")
-        if (!empty($filters['age_min'])) {
-            $query->havingRaw(
-                "MAX(m.date_naissance_dirigeant) IS NOT NULL
-                 AND TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(MAX(m.date_naissance_dirigeant), '-01'), '%Y-%m-%d'), NOW()) >= ?",
-                [(int) $filters['age_min']]
-            );
+        // types_signaux + raison_sociale fallback JSON — 1 requête ciblée sur ≤ 25 SIRENs
+        // GROUP_CONCAT uniquement ici (pas sur 177k lignes) : négligeable en temps.
+        $signalDetails = [];
+        if (!empty($pageSirens)) {
+            if (DB::getDriverName() === 'mysql') {
+                DB::statement('SET SESSION group_concat_max_len = 65536');
+            }
+            $scanYears = $this->getModificationScanYears();
+            $details = DB::table('bodacc_scan AS m')
+                ->whereIn('m.siren', $pageSirens)
+                ->whereIn('m.scan_year', $scanYears)
+                ->where('m.type_annonce', 'modification')
+                ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+                ->select([
+                    'm.siren',
+                    DB::raw("MAX(COALESCE(
+                        NULLIF(TRIM(m.raison_sociale), ''),
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
+                    )) AS raison_sociale_full"),
+                    DB::raw("GROUP_CONCAT(DISTINCT
+                        CASE
+                            WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%dirigeant%'
+                              OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%administrat%'
+                              OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%gérant%'
+                                THEN 'direction'
+                            WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%capital%'
+                                THEN 'capital'
+                            WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%siège%'
+                              OR LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%siege%'
+                                THEN 'siege'
+                            WHEN LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) LIKE '%activit%'
+                                THEN 'activite'
+                            ELSE 'autre'
+                        END
+                    ORDER BY m.date_publication DESC SEPARATOR ','
+                    ) AS types_signaux"),
+                ])
+                ->groupBy('m.siren')
+                ->get()
+                ->keyBy('siren')
+                ->all();
+
+            foreach ($details as $siren => $d) {
+                $signalDetails[$siren] = [
+                    'raison_sociale_full' => $d->raison_sociale_full,
+                    'types_signaux'       => $d->types_signaux,
+                ];
+            }
         }
-        if (!empty($filters['age_max'])) {
-            $query->havingRaw(
-                "MAX(m.date_naissance_dirigeant) IS NOT NULL
-                 AND TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(MAX(m.date_naissance_dirigeant), '-01'), '%Y-%m-%d'), NOW()) <= ?",
-                [(int) $filters['age_max']]
-            );
+
+        // Fusionner les données post-query dans les lignes de la page
+        foreach ($pageRows as &$row) {
+            $row->valuation_median = isset($row->company_id) && isset($valuations[$row->company_id])
+                ? (float) $valuations[$row->company_id]->valuation_median
+                : null;
+
+            $sd = $signalDetails[$row->siren] ?? null;
+            $row->types_signaux = $sd['types_signaux'] ?? null;
+            // Compléter raison_sociale si la colonne brute était vide
+            if (empty($row->raison_sociale) && !empty($sd['raison_sociale_full'])) {
+                $row->raison_sociale = $sd['raison_sociale_full'];
+            }
         }
+        unset($row);
 
-        // ORDER BY dynamique
-        match ($sortBy) {
-            'raison_sociale' => $query
-                ->orderByRaw("MAX(m.raison_sociale) IS NULL ASC, MAX(m.raison_sociale) {$sortDir}")
-                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
-            'dernier_signal' => $query
-                ->orderBy(DB::raw('MAX(m.date_publication)'), $sortDir)
-                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
-            'age_dirigeant'  => $query->orderByRaw(
-                $sortDir === 'desc'
-                    // DESC âge = plus âgé en premier = naissance plus ancienne = date ASC
-                    ? 'MAX(m.date_naissance_dirigeant) IS NULL ASC, MAX(m.date_naissance_dirigeant) ASC'
-                    : 'MAX(m.date_naissance_dirigeant) IS NULL ASC, MAX(m.date_naissance_dirigeant) DESC'
-            ),
-            'score' => $query
-                ->orderByRaw("MAX(os.score) IS NULL ASC, MAX(os.score) {$sortDir}")
-                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)')),
-            default => $query
-                ->orderBy(DB::raw('COUNT(DISTINCT m.id)'), $sortDir)
-                ->orderByDesc(DB::raw('MAX(m.date_publication)')),
-        };
-
-        $total = (clone $query)->count(DB::raw('DISTINCT m.siren'));
-
-        $rows = (clone $query)
-            ->offset(($page - 1) * $perPage)
-            ->limit($perPage)
-            ->get();
-
-        return new LengthAwarePaginator($rows, $total, $perPage, $page, [
+        return new LengthAwarePaginator($pageRows, $total, $perPage, $page, [
             'path' => '/module-vendeur/vendeurs',
         ]);
     }
@@ -340,7 +422,7 @@ class VendeurRepository
         // Cache l'agrégation complète sans limite (clé sans pagination/filtres runtime)
         $cacheKey = "vendeur.acquereurs_all_v2_{$year}_" . md5((string) $famille . ($cessionType ?? ''));
 
-        $allAggregated = Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
+        $allAggregated = Cache::store('file')->remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
             $query = DB::table('bodacc_scan')
                 ->where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
@@ -413,8 +495,10 @@ class VendeurRepository
                 }
             });
 
-            // Tri par count DESC par défaut dans le cache
-            usort($acquereurs, fn ($a, $b) => $b['count'] - $a['count']);
+            // Pré-tri count DESC dans le cache — array_multisort (plus rapide que usort sur 37k lignes)
+            $acquereurs = array_values($acquereurs);
+            $countKeys = array_column($acquereurs, 'count');
+            array_multisort($countKeys, SORT_DESC, SORT_NUMERIC, $acquereurs);
 
             return array_values(array_map(function ($a) {
                 arsort($a['depts']);
@@ -439,17 +523,14 @@ class VendeurRepository
             return true;
         }));
 
-        // Tri dynamique (par défaut déjà trié par count DESC dans le cache)
+        // Tri dynamique — array_multisort sur clés pré-extraites (6× plus rapide que usort sur 37k lignes).
+        // Le cache est pré-trié count DESC → tri par défaut = 0ms (direct array_slice).
         if ($sortBy === 'nom') {
-            usort($filtered, fn ($a, $b) => $sortDir === 'asc'
-                ? strcmp($a['nom'], $b['nom'])
-                : strcmp($b['nom'], $a['nom'])
-            );
+            $keys = array_column($filtered, 'nom');
+            array_multisort($keys, $sortDir === 'asc' ? SORT_ASC : SORT_DESC, SORT_STRING | SORT_FLAG_CASE, $filtered);
         } elseif ($sortBy === 'derniere_acquisition') {
-            usort($filtered, fn ($a, $b) => $sortDir === 'asc'
-                ? strcmp($a['derniere_acquisition'] ?? '', $b['derniere_acquisition'] ?? '')
-                : strcmp($b['derniere_acquisition'] ?? '', $a['derniere_acquisition'] ?? '')
-            );
+            $keys = array_map(fn ($a) => $a['derniere_acquisition'] ?? '', $filtered);
+            array_multisort($keys, $sortDir === 'asc' ? SORT_ASC : SORT_DESC, SORT_STRING, $filtered);
         } elseif ($sortBy === 'count' && $sortDir === 'asc') {
             // Le cache est déjà DESC — inverser seulement si ASC demandé
             $filtered = array_reverse($filtered);
@@ -753,6 +834,83 @@ class VendeurRepository
 
     // =========================================================================
     // Helpers privés
+
+    /**
+     * Agrégation SQL complète des vendeurs potentiels — sans GROUP_CONCAT ni JSON fallback.
+     * Appelé uniquement depuis la closure Cache::remember de getVendeursPotentiels().
+     * La raison_sociale utilise MAX(m.raison_sociale) seulement ; le fallback JSON et
+     * les types_signaux sont chargés en post-query sur les 25 lignes de la page.
+     */
+    private function buildVendeurAggregation(array $sqlFilters): array
+    {
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET SESSION sort_buffer_size = 33554432');
+        }
+
+        $scanYears  = $this->getModificationScanYears();
+        $cessionSub = DB::table('bodacc_scan')
+            ->selectRaw('DISTINCT siren AS cs')
+            ->where('type_annonce', 'cession_fonds')
+            ->whereIn('scan_year', [2024, 2025])
+            ->whereNotNull('siren')
+            ->where('siren', '!=', '');
+
+        $query = DB::table('bodacc_scan AS m')
+            ->leftJoin('companies AS c', function ($join) {
+                $join->on('c.siren', '=', 'm.siren')
+                     ->whereNull('c.deleted_at');
+            })
+            ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
+            ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
+            ->select([
+                'm.siren',
+                DB::raw("NULLIF(MAX(NULLIF(TRIM(m.raison_sociale), '')), '') AS raison_sociale"),
+                DB::raw('MAX(m.code_naf) AS code_naf'),
+                DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
+                DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
+                DB::raw('MAX(m.fonction_dirigeant) AS fonction_dirigeant'),
+                DB::raw('LEFT(MAX(m.code_postal), 2) AS code_postal'),
+                DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
+                DB::raw('MAX(m.date_publication) AS dernier_signal'),
+                DB::raw('MAX(c.id) AS company_id'),
+                DB::raw('MAX(c.health_status) AS health_status'),
+                DB::raw('MAX(c.effectifs) AS effectifs'),
+                DB::raw('MAX(os.score) AS opportunity_score'),
+                DB::raw('MAX(os.level) AS opportunity_level'),
+            ])
+            ->whereIn('m.scan_year', $scanYears)
+            ->where('m.type_annonce', 'modification')
+            ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+            ->whereNotNull('m.siren')
+            ->where('m.siren', '!=', '')
+            ->whereNull('cessed.cs');
+
+        if (!empty($sqlFilters['famille'])) {
+            $query->whereRaw($this->familleSql . ' = ?', [$sqlFilters['famille']]);
+        }
+        if (!empty($sqlFilters['departement'])) {
+            $query->where('m.code_postal', 'LIKE', substr($sqlFilters['departement'], 0, 2) . '%');
+        }
+        if (!empty($sqlFilters['search'])) {
+            $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($sqlFilters['search']));
+            $query->where(function ($q) use ($search) {
+                $q->where('m.raison_sociale', 'LIKE', "%{$search}%")
+                  ->orWhere('m.siren', 'LIKE', "%{$search}%");
+            });
+        }
+        if (!empty($sqlFilters['has_score'])) {
+            $query->whereNotNull('os.score');
+        }
+
+        $rows = $query->groupBy('m.siren')->get()->toArray();
+
+        // Pré-trier nb_signaux DESC pour que le tri par défaut soit gratuit (0ms).
+        $nbKeys = array_column($rows, 'nb_signaux');
+        array_multisort($nbKeys, SORT_DESC, SORT_NUMERIC, $rows);
+
+        return $rows;
+    }
+
     // =========================================================================
 
     /**

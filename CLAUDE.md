@@ -246,7 +246,7 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
 | [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
 | [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 20 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
-| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 21 commandes Artisan — 7 catégories, `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `routes/console.php` |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 21 commandes Artisan — 7 catégories, `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php` |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 46+ migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
@@ -371,7 +371,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ## 9. Dette Technique Ouverte
 
-> Items non encore résolus. Historique des dettes résolues → [`HISTORY.md`](HISTORY.md)
+> Items non encore résolus. Historique des dettes résolues → `git log`
 
 ### Sécurité — Critique / Haute priorité
 - **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
@@ -388,7 +388,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ## 10. Ce Qui Reste à Faire
 
-> Historique des features réalisées → [`HISTORY.md`](HISTORY.md)
+> Historique des features réalisées → `git log`
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
