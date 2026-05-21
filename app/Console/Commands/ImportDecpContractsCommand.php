@@ -73,18 +73,6 @@ class ImportDecpContractsCommand extends Command
             ->all();
         $this->info(number_format(count($knownSirens)) . ' SIRENs chargés.');
 
-        // ── Pré-chargement des UIDs existants si --force désactivé ───────────
-        $existingUids = [];
-        if (! $force) {
-            $this->info('Chargement des UIDs existants...');
-            $existingUids = DB::table('public_contracts')
-                ->whereNotNull('uid')
-                ->pluck('uid')
-                ->flip()
-                ->all();
-            $this->info(number_format(count($existingUids)) . ' contrats existants.');
-        }
-
         // ── Parsing CSV en streaming ─────────────────────────────────────────
         $this->info("Import CSV" . ($dryRun ? ' [DRY-RUN]' : '') . " ...");
 
@@ -139,10 +127,6 @@ class ImportDecpContractsCommand extends Command
             $stats['matched']++;
 
             $uid = trim($data[$colMap['uid'] ?? ''] ?? '') ?: null;
-            if ($uid && isset($existingUids[$uid]) && ! $force) {
-                $stats['skipped']++;
-                continue;
-            }
 
             $montant          = $this->parseAmount($data[$colMap['montant'] ?? ''] ?? '');
             $dureeMois        = $this->parseInt($data[$colMap['duree_mois'] ?? ''] ?? '');
@@ -168,7 +152,11 @@ class ImportDecpContractsCommand extends Command
             ];
 
             if (count($batch) >= 500) {
-                $stats['inserted'] += $this->flush($batch, $force, $dryRun);
+                $inserted = $this->flush($batch, $force, $dryRun);
+                $stats['inserted'] += $inserted;
+                if (! $force) {
+                    $stats['skipped'] += max(0, count($batch) - $inserted);
+                }
                 $batch = [];
                 DB::reconnect();
 
@@ -181,7 +169,11 @@ class ImportDecpContractsCommand extends Command
         fclose($fh);
 
         if (! empty($batch)) {
-            $stats['inserted'] += $this->flush($batch, $force, $dryRun);
+            $inserted = $this->flush($batch, $force, $dryRun);
+            $stats['inserted'] += $inserted;
+            if (! $force) {
+                $stats['skipped'] += max(0, count($batch) - $inserted);
+            }
         }
 
         if ($tmpFile) {
@@ -341,11 +333,10 @@ class ImportDecpContractsCommand extends Command
 
         if ($force) {
             DB::table('public_contracts')->upsert($batch, ['uid'], $updateCols);
+            return count($batch);
         } else {
             // insertOrIgnore : skip les doublons uid sans toucher aux existants
-            DB::table('public_contracts')->insertOrIgnore($batch);
+            return DB::table('public_contracts')->insertOrIgnore($batch);
         }
-
-        return count($batch);
     }
 }

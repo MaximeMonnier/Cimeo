@@ -378,7 +378,7 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score M&A 0-100'],
+            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score Reprise 0-100'],
             ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',          'command' => 'valuation:calculate --only-targets',                                         'description' => 'Fourchette de prix'],
             ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',          'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
             ['name' => 'SIRENE BODACC 2024',        'schedule' => 'Quotidien à 03h',          'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],

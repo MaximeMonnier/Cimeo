@@ -30,7 +30,7 @@ class CompanyRepository
             ->get();
     }
 
-    public function getDistinctSectors(): \Illuminate\Support\Collection
+    public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
         return collect(config('naf.familles', []))
             ->reject(fn($prefixes) => empty($prefixes)) // exclure le catch-all sans préfixes

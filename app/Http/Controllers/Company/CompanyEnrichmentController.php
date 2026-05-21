@@ -105,26 +105,36 @@ class CompanyEnrichmentController extends Controller
 
         $valuation = $company->valuation;
 
+        $today = now()->toDateString();
         $publicContracts = $company->publicContracts()
             ->orderBy('date_notification', 'desc')
             ->limit(20)
             ->get()
             ->map(fn ($c) => [
                 'id'                => $c->id,
-                'montant'           => $c->montant,
+                'montant'           => $c->montant !== null ? (float) $c->montant : null,
                 'duree_mois'        => $c->duree_mois,
                 'date_notification' => $c->date_notification?->toDateString(),
                 'date_fin_estimee'  => $c->date_fin_estimee?->toDateString(),
                 'objet'             => $c->objet,
                 'acheteur_siret'    => $c->acheteur_siret,
                 'modification_id'   => $c->modification_id,
-                'is_active'         => $c->date_fin_estimee === null || $c->date_fin_estimee->isFuture(),
+                'is_active'         => $c->date_fin_estimee === null || $c->date_fin_estimee->toDateString() >= $today,
             ]);
 
+        $baseContractsQuery = $company->publicContracts();
         $contractsStats = [
-            'total'         => $publicContracts->count(),
-            'actifs'        => $publicContracts->filter(fn ($c) => $c['is_active'] && $c['modification_id'] === 0)->count(),
-            'montant_total' => $publicContracts->where('modification_id', 0)->sum('montant'),
+            'total' => (clone $baseContractsQuery)->count(),
+            'actifs' => (clone $baseContractsQuery)
+                ->where('modification_id', 0)
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('date_fin_estimee')
+                        ->orWhereDate('date_fin_estimee', '>=', $today);
+                })
+                ->count(),
+            'montant_total' => (float) (clone $baseContractsQuery)
+                ->where('modification_id', 0)
+                ->sum('montant'),
         ];
 
         return $this->apiSuccess([
