@@ -42,6 +42,17 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ scoring:calculate COMPLETED at ' . now()));
 
         // ========================
+        // SCORING VENDEUR — 00:30
+        // ========================
+        $schedule->command('vendeur:calculate-scores')
+            ->dailyAt('00:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
+
+        // ========================
         // VALORISATION — 01:00
         // ========================
         $schedule->command('valuation:calculate --only-targets --no-interaction')

@@ -9,7 +9,7 @@
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
-| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, score M&A, timeline signaux BODACC + boutons **Annuaire + INPI** (créent automatiquement la company si absente) |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI** |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
@@ -83,6 +83,10 @@ interface VendeurRow {
     health_status: string | null;               // badge statut procédure
     effectifs: number | null;
     valuation_median: number | null;
+    // Depuis JOIN vendeur_scores
+    vendeur_score: number | null;               // 0-100 probabilité de cession
+    vendeur_level: string | null;               // tres_probable|probable|possible|faible
+    vendeur_confidence: string | null;          // high|medium|low
 }
 
 interface AcquereurRow {
@@ -116,6 +120,12 @@ interface VendeurDetailData {
     company_id: number | null;
     opportunity_score: number | null;
     opportunity_level: string | null;
+    // Score vendeur (probabilité de cession)
+    vendeur_score: number | null;
+    vendeur_level: string | null;
+    vendeur_confidence: string | null;
+    vendeur_details: Record<string, { score: number; max: number; label: string; details: string }> | null;
+    vendeur_recommendation: string | null;
     valuation_median: number | null;
     signaux: SignalItem[];
 }
@@ -191,6 +201,22 @@ Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé
 
 ---
 
+## VendeurScoreCard — Composant probabilité de cession
+
+`components/module-vendeur/VendeurScoreCard.tsx` — clone adapté de `OpportunityScoreCard` avec palette verte/bleue/jaune/grise et niveaux FR.
+
+| Prop | Type | Description |
+|------|------|-------------|
+| `vendeurScore` | `VendeurScoreData \| null` | null → carte "non calculé" (border-dashed) |
+
+Niveaux : `tres_probable` (≥70) → vert / `probable` (50-69) → bleu / `possible` (30-49) → jaune / `faible` (<30) → gris.
+
+Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur 5 critères : âge dirigeant (30pts), intensité signaux (25pts), types signaux (20pts), ancienneté (15pts), secteur cession (10pts).
+
+**`VendeurDetail.tsx` :** `VendeurScoreCard` est **toujours** affiché (même si score = null → message "pas encore calculé"). Ne jamais le conditionner à `vendeur_score !== null`.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Utiliser `fetch()` pour charger des données de page — toutes les données viennent via props Inertia
@@ -200,10 +226,13 @@ Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé
 - Oublier `e.stopPropagation()` sur les liens enfants dans les lignes cliquables
 - Hardcoder la logique "vendeur potentiel" dans la page — elle est dans `VendeurRepository`
 - Conditionner l'affichage des boutons Annuaire/INPI à `canEnrich` — les endpoints créent la company automatiquement
+- Conditionner l'affichage de `VendeurScoreCard` — il doit toujours être rendu (gère lui-même l'état null)
 
 ---
 
-> Dernière mise à jour : 2026-05-21 — `Dashboard.tsx` : `VendeurSearchWidget` ajouté (recherche live SIREN/nom, suggestions dropdown debounced 300ms, résultats après submit) ; top 10 redesigné en card-list (style Module Reprise : rang + nom + SIREN mono + NAF + département + âge dirigeant + badge niveau + nb_signaux) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré).
+> Dernière mise à jour : 2026-05-21 (v2) — Système de scoring vendeur implémenté : table `vendeur_scores`, `VendeurScorer` (5 critères : âge dirigeant 30pts, intensité signaux 25pts, types signaux 20pts, ancienneté 15pts, secteur cession 10pts), commande `vendeur:calculate-scores` (cron 00h30), `VendeurScoreCard.tsx` composant. `VendeurDetail.tsx` : `VendeurScoreCard` intégré (toujours affiché). `Vendeurs.tsx` : colonne "Prob. cession" + tri `vendeur_score`. `Dashboard.tsx` : badge score vendeur en priorité sur le badge M&A dans la card-list top 10. `VendeurRepository` : `buildVendeurAggregation()` + `getVendeurDetail()` + `getTopVendeurs()` + `attachVendeurScoreData()` — cache key v3→v4.
+>
+> 2026-05-21 — `Dashboard.tsx` : `VendeurSearchWidget` ajouté (recherche live SIREN/nom, suggestions dropdown debounced 300ms, résultats après submit) ; top 10 redesigné en card-list (style Module Reprise : rang + nom + SIREN mono + NAF + département + âge dirigeant + badge niveau + nb_signaux) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré).
 >
 > 2026-04-20 (v2) — Enrichissement à la demande ajouté sur les deux fiches détail : `VendeurDetail.tsx` : boutons Annuaire + INPI (toujours affichés — endpoints créent la company automatiquement) ; `AcquereurDetail.tsx` : idem + "Voir fiche reprise" + carte "Informations entreprise" (raison_sociale_db, effectifs, naf_code depuis companies). 3 nouveaux endpoints backend : `enrichVendeurAnnuaire`, `enrichAcquereurAnnuaire`, `enrichAcquereurInpi`.
 >

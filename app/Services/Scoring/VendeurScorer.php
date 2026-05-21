@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Services\Scoring;
+
+use App\Services\Scoring\Criteria\Vendeur\AgeDirigeantCriterion;
+use App\Services\Scoring\Criteria\Vendeur\AncienneteCriterion;
+use App\Services\Scoring\Criteria\Vendeur\IntensiteSignauxCriterion;
+use App\Services\Scoring\Criteria\Vendeur\SecteurCessionCriterion;
+use App\Services\Scoring\Criteria\Vendeur\TypeSignauxCriterion;
+use App\Services\Scoring\Criteria\Vendeur\VendeurCriterionInterface;
+use App\Services\Scoring\DTOs\VendeurScore;
+
+class VendeurScorer
+{
+    /** @var VendeurCriterionInterface[] */
+    private array $criteria;
+
+    public function __construct(
+        AgeDirigeantCriterion $ageDirigeant,
+        IntensiteSignauxCriterion $intensite,
+        TypeSignauxCriterion $typeSignaux,
+        AncienneteCriterion $anciennete,
+        SecteurCessionCriterion $secteur,
+    ) {
+        $this->criteria = [$ageDirigeant, $intensite, $typeSignaux, $anciennete, $secteur];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data  Row depuis bodacc_scan (+ LEFT JOIN companies)
+     */
+    public function score(array $data): VendeurScore
+    {
+        $totalScore = 0;
+        $totalMax   = 0;
+        $criteria   = [];
+
+        foreach ($this->criteria as $criterion) {
+            $result = $criterion->evaluate($data);
+            $totalScore += $result['score'];
+            $totalMax   += $result['max'];
+
+            $criteria[$criterion->getName()] = [
+                'score'   => $result['score'],
+                'max'     => $result['max'],
+                'label'   => $this->getCriterionLabel($criterion->getName()),
+                'details' => $result['details'],
+            ];
+        }
+
+        $score      = $totalMax > 0 ? (int) round(($totalScore / $totalMax) * 100) : 0;
+        $level      = $this->resolveLevel($score);
+        $confidence = $this->resolveConfidence($data);
+
+        return new VendeurScore(
+            score: $score,
+            level: $level,
+            confidence: $confidence,
+            criteria: $criteria,
+            recommendation: $this->buildRecommendation($score, $level, $data),
+        );
+    }
+
+    private function resolveLevel(int $score): string
+    {
+        return match (true) {
+            $score >= 70 => 'tres_probable',
+            $score >= 50 => 'probable',
+            $score >= 30 => 'possible',
+            default      => 'faible',
+        };
+    }
+
+    private function resolveConfidence(array $data): string
+    {
+        $knownFields = 0;
+
+        if (! empty($data['date_naissance_dirigeant'])) {
+            $knownFields++;
+        }
+        if (! empty($data['date_creation_entreprise'])) {
+            $knownFields++;
+        }
+        if (! empty($data['code_naf'])) {
+            $knownFields++;
+        }
+        if ((int) ($data['nb_signaux'] ?? 0) > 0) {
+            $knownFields++;
+        }
+
+        return match (true) {
+            $knownFields >= 4 => 'high',
+            $knownFields >= 2 => 'medium',
+            default           => 'low',
+        };
+    }
+
+    private function buildRecommendation(int $score, string $level, array $data): string
+    {
+        $nom    = $data['raison_sociale'] ?? $data['siren'] ?? 'Cette entreprise';
+        $siren  = $data['siren'] ?? '';
+        $nbSig  = (int) ($data['nb_signaux'] ?? 0);
+
+        return match ($level) {
+            'tres_probable' => "{$nom} présente de forts signaux de cession imminente. Plusieurs indicateurs convergent (âge dirigeant, signaux BODACC). Contacter rapidement.",
+            'probable'      => "{$nom} montre des signaux significatifs de préparation à la cession. Un contact proactif est recommandé.",
+            'possible'      => "{$nom} affiche {$nbSig} signal(s) de modification. La cession est possible à moyen terme — surveiller l'évolution.",
+            default         => "{$nom} ne présente pas de signaux forts de cession imminente. À surveiller dans le temps.",
+        };
+    }
+
+    private function getCriterionLabel(string $name): string
+    {
+        return match ($name) {
+            'age_dirigeant'    => 'Âge du dirigeant',
+            'intensite_signaux' => 'Intensité des signaux',
+            'type_signaux'     => 'Types de signaux',
+            'anciennete'       => 'Ancienneté entreprise',
+            'secteur_cession'  => 'Secteur & activité de cession',
+            default            => $name,
+        };
+    }
+}

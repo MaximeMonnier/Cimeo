@@ -119,6 +119,7 @@ const vendeurItems: MenuItem[] = [
     { title: "Vue d'ensemble",     url: route('module-vendeur.dashboard'),  icon: TrendingUp, exact: true },
     { title: 'Vendeurs potentiels', url: route('module-vendeur.vendeurs'),  icon: Users },
     { title: 'Acheteurs actifs',   url: route('module-vendeur.acquereurs'), icon: Briefcase },
+    { title: 'Analyse',            url: route('module-vendeur.analyse'),    icon: BarChart2 },
     { title: 'Guide Vendeur',      url: route('module-vendeur.guide'),      icon: BookOpen },
 ];
 

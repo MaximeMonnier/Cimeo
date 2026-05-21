@@ -90,6 +90,24 @@ class VendeurController extends Controller
     }
 
     /**
+     * Page Analyse Module Vendeur.
+     *
+     * GET /module-vendeur/analyse
+     */
+    public function analyse(Request $request): Response
+    {
+        $months = in_array((int) $request->get('months', 12), [6, 12, 24])
+            ? (int) $request->get('months', 12) : 12;
+
+        $aggregates = $this->repository->getAnalyseAggregates();
+
+        return Inertia::render('ModuleVendeur/Analyse', array_merge($aggregates, [
+            'signaux_mensuel' => $this->repository->getSignauxMensuel($months),
+            'months'          => $months,
+        ]));
+    }
+
+    /**
      * Recherche rapide de vendeurs potentiels — utilisée par le widget du dashboard.
      *
      * GET /api/module-vendeur/search?q=

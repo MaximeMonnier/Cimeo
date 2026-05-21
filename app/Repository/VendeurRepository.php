@@ -26,7 +26,7 @@ class VendeurRepository
      */
     public function getStats(): array
     {
-        return Cache::remember('vendeur.stats.v2', 1800, function () {
+        return Cache::remember('vendeur.stats.v3', 1800, function () {
             $scanYears    = $this->getModificationScanYears();
             $scanYearsStr = implode(',', $scanYears);
 
@@ -81,6 +81,14 @@ class VendeurRepository
                 ->distinct()
                 ->count('siren');
 
+            // Comptages sur vendeur_scores (table légère — 1 ligne par SIREN)
+            $scoreRow = DB::selectOne("
+                SELECT
+                    COUNT(*) AS nb_scores,
+                    SUM(level = 'tres_probable') AS nb_tres_probable
+                FROM vendeur_scores
+            ");
+
             $total = (int) ($row->total_vendeurs ?? 0);
 
             return [
@@ -92,6 +100,8 @@ class VendeurRepository
                 'pct_direction'             => $total > 0 ? round(($row->avec_changement_direction / $total) * 100, 1) : 0.0,
                 'pct_capital'               => $total > 0 ? round(($row->avec_modification_capital / $total) * 100, 1) : 0.0,
                 'pct_siege'                 => $total > 0 ? round(($row->avec_changement_siege / $total) * 100, 1) : 0.0,
+                'nb_scores'                 => (int) ($scoreRow->nb_scores ?? 0),
+                'nb_tres_probable'          => (int) ($scoreRow->nb_tres_probable ?? 0),
             ];
         });
     }
@@ -164,7 +174,8 @@ class VendeurRepository
                 });
             }
 
-            return $this->attachOpportunityData($rows);
+            $rows = $this->attachOpportunityData($rows);
+            return $this->attachVendeurScoreData($rows);
         });
     }
 
@@ -197,7 +208,7 @@ class VendeurRepository
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
         $page    = max(1, (int) ($filters['page'] ?? 1));
-        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
+        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score'])
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -208,7 +219,7 @@ class VendeurRepository
             'has_score'   => !empty($filters['has_score']),
             'search'      => $filters['search']      ?? '',
         ];
-        $cacheKey = 'vendeur.potentiels.all.v3.' . md5(serialize($sqlFilters));
+        $cacheKey = 'vendeur.potentiels.all.v4.' . md5(serialize($sqlFilters));
 
         // ── AGRÉGATION SQL (mise en cache 30 min) ────────────────────────────────
         // Colonnes exclues du cache pour limiter la mémoire (~222MB pour 177k rows) :
@@ -299,6 +310,12 @@ class VendeurRepository
                 case 'score':
                     // null → -1 pour pousser les sans-score en fin
                     $keys  = array_map(fn ($r) => $r->opportunity_score ?? -1, $filtered);
+                    $keys2 = array_column($filtered, 'nb_signaux');
+                    array_multisort($keys, $sortOrder, SORT_NUMERIC, $keys2, SORT_DESC, SORT_NUMERIC, $filtered);
+                    break;
+
+                case 'vendeur_score':
+                    $keys  = array_map(fn ($r) => $r->vendeur_score ?? -1, $filtered);
                     $keys2 = array_column($filtered, 'nb_signaux');
                     array_multisort($keys, $sortOrder, SORT_NUMERIC, $keys2, SORT_DESC, SORT_NUMERIC, $filtered);
                     break;
@@ -593,6 +610,7 @@ class VendeurRepository
                      ->whereNull('c.deleted_at');
             })
             ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
+            ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'm.siren')
             ->leftJoinSub(
                 DB::table('company_valuations')
                     ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
@@ -627,8 +645,16 @@ class VendeurRepository
                 // Score M&A
                 DB::raw('MAX(os.score) AS opportunity_score'),
                 DB::raw('MAX(os.level) AS opportunity_level'),
+                // Score vendeur
+                DB::raw('MAX(vs.score) AS vendeur_score'),
+                DB::raw('MAX(vs.level) AS vendeur_level'),
+                DB::raw('MAX(vs.confidence) AS vendeur_confidence'),
+                DB::raw('MAX(vs.details) AS vendeur_details'),
+                DB::raw('MAX(vs.recommendation) AS vendeur_recommendation'),
                 // Valorisation
                 DB::raw('MAX(cv.valuation_median) AS valuation_median'),
+                // Date de création
+                DB::raw('MAX(m.date_creation_entreprise) AS date_creation_entreprise'),
             ])
             ->where('m.siren', $siren)
             ->where('m.type_annonce', 'modification')
@@ -681,7 +707,13 @@ class VendeurRepository
             'company_id'               => $first->company_id !== null ? (int) $first->company_id : null,
             'opportunity_score'        => $first->opportunity_score !== null ? (int) $first->opportunity_score : null,
             'opportunity_level'        => $first->opportunity_level,
+            'vendeur_score'            => $first->vendeur_score !== null ? (int) $first->vendeur_score : null,
+            'vendeur_level'            => $first->vendeur_level,
+            'vendeur_confidence'       => $first->vendeur_confidence,
+            'vendeur_details'          => $first->vendeur_details ? json_decode($first->vendeur_details, true) : null,
+            'vendeur_recommendation'   => $first->vendeur_recommendation,
             'valuation_median'         => $first->valuation_median !== null ? (float) $first->valuation_median : null,
+            'date_creation_entreprise' => $first->date_creation_entreprise,
             'signaux'                  => $signaux,
         ];
     }
@@ -927,6 +959,226 @@ class VendeurRepository
     }
 
     // =========================================================================
+    // =========================================================================
+    // Méthodes Analyse
+    // =========================================================================
+
+    /**
+     * Agrégats pour la page Analyse — distribution scores, score moyen par famille,
+     * répartition âge dirigeants, top départements très probables.
+     * Tout en cache 30 min — indépendant des paramètres utilisateur.
+     */
+    public function getAnalyseAggregates(): array
+    {
+        return Cache::remember('vendeur.analyse.v1', 1800, function () {
+            $scanYears    = $this->getModificationScanYears();
+            $scanYearsStr = implode(',', $scanYears);
+            $driver       = DB::getDriverName();
+
+            // 1. Distribution des 4 niveaux + confiance (vendeur_scores seule — table légère)
+            $distRows = DB::select("
+                SELECT
+                    SUM(CASE WHEN level = 'tres_probable' THEN 1 ELSE 0 END) AS tres_probable,
+                    SUM(CASE WHEN level = 'probable' THEN 1 ELSE 0 END)      AS probable,
+                    SUM(CASE WHEN level = 'possible' THEN 1 ELSE 0 END)      AS possible,
+                    SUM(CASE WHEN level = 'faible' THEN 1 ELSE 0 END)        AS faible,
+                    COUNT(*)                     AS total,
+                    ROUND(AVG(score), 1)         AS avg_score,
+                    SUM(CASE WHEN confidence = 'high' THEN 1 ELSE 0 END)     AS high_conf,
+                    SUM(CASE WHEN confidence = 'medium' THEN 1 ELSE 0 END)   AS medium_conf,
+                    SUM(CASE WHEN confidence = 'low' THEN 1 ELSE 0 END)      AS low_conf
+                FROM vendeur_scores
+            ");
+            $dist = $distRows[0] ?? null;
+            $distTotal = (int) ($dist->total ?? 0);
+
+            $distribution = [
+                ['level' => 'tres_probable', 'label' => 'Très probable', 'count' => (int) ($dist->tres_probable ?? 0), 'pct' => $distTotal > 0 ? round(($dist->tres_probable / $distTotal) * 100, 1) : 0],
+                ['level' => 'probable',      'label' => 'Probable',      'count' => (int) ($dist->probable      ?? 0), 'pct' => $distTotal > 0 ? round(($dist->probable      / $distTotal) * 100, 1) : 0],
+                ['level' => 'possible',      'label' => 'Possible',      'count' => (int) ($dist->possible      ?? 0), 'pct' => $distTotal > 0 ? round(($dist->possible      / $distTotal) * 100, 1) : 0],
+                ['level' => 'faible',        'label' => 'Faible',        'count' => (int) ($dist->faible        ?? 0), 'pct' => $distTotal > 0 ? round(($dist->faible        / $distTotal) * 100, 1) : 0],
+            ];
+
+            // 2. Score moyen par famille NAF — INNER JOIN bodacc_scan + vendeur_scores
+            // Une ligne par SIREN (MAX code_naf pour éviter doublons GROUP BY famille)
+            $familleSql  = $this->familleSql; // buildFamilleSQL('code_naf', withDot: true)
+            $scoreByFamille = DB::select("
+                SELECT
+                    famille,
+                    ROUND(AVG(vs_score), 1) AS avg_score,
+                    COUNT(*) AS count
+                FROM (
+                    SELECT
+                        m.siren,
+                        {$familleSql} AS famille,
+                        MAX(vs.score) AS vs_score
+                    FROM bodacc_scan AS m
+                    INNER JOIN vendeur_scores vs ON vs.siren = m.siren
+                    WHERE m.type_annonce = 'modification'
+                      AND m.scan_year IN ({$scanYearsStr})
+                    GROUP BY m.siren, famille
+                ) base
+                WHERE famille != 'Autres / Non classé'
+                GROUP BY famille
+                ORDER BY avg_score DESC
+            ");
+
+            // 3. Répartition âge des dirigeants (scorés uniquement, par décennie)
+            if ($driver === 'mysql') {
+                $ageRows = DB::select("
+                    SELECT
+                        FLOOR(TIMESTAMPDIFF(YEAR, STR_TO_DATE(CONCAT(m.date_naissance_dirigeant, '-01'), '%Y-%m-%d'), NOW()) / 10) * 10 AS tranche,
+                        COUNT(DISTINCT m.siren) AS count
+                    FROM bodacc_scan AS m
+                    INNER JOIN vendeur_scores vs ON vs.siren = m.siren
+                    WHERE m.type_annonce = 'modification'
+                      AND m.scan_year IN ({$scanYearsStr})
+                      AND m.date_naissance_dirigeant IS NOT NULL
+                      AND m.date_naissance_dirigeant REGEXP '^[0-9]{4}-[0-9]{2}$'
+                    GROUP BY tranche
+                    HAVING tranche BETWEEN 20 AND 90
+                    ORDER BY tranche ASC
+                ");
+            } else {
+                $ageBaseRows = DB::table('bodacc_scan AS m')
+                    ->join('vendeur_scores AS vs', 'vs.siren', '=', 'm.siren')
+                    ->where('m.type_annonce', 'modification')
+                    ->whereIn('m.scan_year', $scanYears)
+                    ->whereNotNull('m.date_naissance_dirigeant')
+                    ->select(['m.siren', DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant')])
+                    ->groupBy('m.siren')
+                    ->get();
+
+                $ageBuckets = [];
+                $currentYear = (int) now()->format('Y');
+
+                foreach ($ageBaseRows as $row) {
+                    $birth = (string) ($row->date_naissance_dirigeant ?? '');
+                    if (! preg_match('/^\d{4}-\d{2}$/', $birth)) {
+                        continue;
+                    }
+
+                    $year = (int) substr($birth, 0, 4);
+                    if ($year <= 0 || $year > $currentYear) {
+                        continue;
+                    }
+
+                    $age = $currentYear - $year;
+                    $tranche = (int) (floor($age / 10) * 10);
+                    if ($tranche < 20 || $tranche > 90) {
+                        continue;
+                    }
+
+                    $ageBuckets[$tranche] = ($ageBuckets[$tranche] ?? 0) + 1;
+                }
+
+                ksort($ageBuckets);
+                $ageRows = [];
+                foreach ($ageBuckets as $tranche => $count) {
+                    $ageRows[] = (object) ['tranche' => $tranche, 'count' => $count];
+                }
+            }
+
+            // 4. Top 10 départements par nb de vendeurs "très probables"
+            $deptRows = DB::select("
+                SELECT
+                    IF(LEFT(m.code_postal, 2) IN ('97', '98'),
+                        LEFT(m.code_postal, 3),
+                        LEFT(m.code_postal, 2)) AS dept,
+                    COUNT(DISTINCT m.siren) AS count
+                FROM bodacc_scan AS m
+                INNER JOIN vendeur_scores vs ON vs.siren = m.siren AND vs.level = 'tres_probable'
+                WHERE m.type_annonce = 'modification'
+                  AND m.scan_year IN ({$scanYearsStr})
+                  AND m.code_postal IS NOT NULL
+                  AND m.code_postal != ''
+                GROUP BY dept
+                ORDER BY count DESC
+                LIMIT 10
+            ");
+
+            return [
+                'distribution'    => $distribution,
+                'score_by_famille'=> array_map(fn ($r) => [
+                    'famille'   => $r->famille,
+                    'avg_score' => (float) $r->avg_score,
+                    'count'     => (int) $r->count,
+                ], $scoreByFamille),
+                'age_dirigeant'   => array_map(fn ($r) => [
+                    'tranche' => (int) $r->tranche,
+                    'label'   => $r->tranche . '–' . ($r->tranche + 9) . ' ans',
+                    'count'   => (int) $r->count,
+                ], $ageRows),
+                'top_departements'=> array_map(fn ($r) => [
+                    'dept'  => $r->dept,
+                    'count' => (int) $r->count,
+                ], $deptRows),
+                'total_scores'    => $distTotal,
+                'avg_score'       => (float) ($dist->avg_score ?? 0),
+                'confidence'      => [
+                    'high'   => (int) ($dist->high_conf   ?? 0),
+                    'medium' => (int) ($dist->medium_conf ?? 0),
+                    'low'    => (int) ($dist->low_conf    ?? 0),
+                ],
+            ];
+        });
+    }
+
+    /**
+     * Évolution mensuelle des signaux BODACC sur N mois.
+     * Non caché — dépend du paramètre $months choisi par l'utilisateur.
+     */
+    public function getSignauxMensuel(int $months = 12): array
+    {
+        $scanYears = $this->getModificationScanYears();
+        $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
+        $driver    = DB::getDriverName();
+
+        $monthExpr = match ($driver) {
+            'mysql'  => "DATE_FORMAT(date_publication, '%Y-%m')",
+            'sqlite' => "strftime('%Y-%m', date_publication)",
+            'pgsql'  => "TO_CHAR(date_publication, 'YYYY-MM')",
+            default  => null,
+        };
+
+        if ($monthExpr === null) {
+            $rawRows = DB::table('bodacc_scan')
+                ->where('type_annonce', 'modification')
+                ->whereIn('scan_year', $scanYears)
+                ->whereDate('date_publication', '>=', $startDate)
+                ->select(['date_publication'])
+                ->get();
+
+            $grouped = [];
+            foreach ($rawRows as $row) {
+                $month = substr((string) $row->date_publication, 0, 7);
+                if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
+                    continue;
+                }
+                $grouped[$month] = ($grouped[$month] ?? 0) + 1;
+            }
+            ksort($grouped);
+
+            return array_map(
+                fn ($month, $count) => ['month' => $month, 'count' => $count],
+                array_keys($grouped),
+                array_values($grouped)
+            );
+        }
+
+        $rows = DB::table('bodacc_scan')
+            ->selectRaw("{$monthExpr} AS month, COUNT(*) AS count")
+            ->where('type_annonce', 'modification')
+            ->whereIn('scan_year', $scanYears)
+            ->whereDate('date_publication', '>=', $startDate)
+            ->groupBy('month')
+            ->orderBy('month')
+            ->get();
+
+        return $rows->map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count])->all();
+    }
+
+    // =========================================================================
     // Helpers privés
 
     /**
@@ -955,6 +1207,7 @@ class VendeurRepository
                      ->whereNull('c.deleted_at');
             })
             ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
+            ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'm.siren')
             ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
             ->select([
                 'm.siren',
@@ -971,6 +1224,9 @@ class VendeurRepository
                 DB::raw('MAX(c.effectifs) AS effectifs'),
                 DB::raw('MAX(os.score) AS opportunity_score'),
                 DB::raw('MAX(os.level) AS opportunity_level'),
+                DB::raw('MAX(vs.score) AS vendeur_score'),
+                DB::raw('MAX(vs.level) AS vendeur_level'),
+                DB::raw('MAX(vs.confidence) AS vendeur_confidence'),
             ])
             ->whereIn('m.scan_year', $scanYears)
             ->where('m.type_annonce', 'modification')
@@ -1059,6 +1315,32 @@ class VendeurRepository
             $row->company_id        = $opp?->company_id;
             $row->opportunity_score = $opp?->opportunity_score;
             $row->opportunity_level = $opp?->opportunity_level;
+            return $row;
+        });
+    }
+
+    private function attachVendeurScoreData(Collection $rows): Collection
+    {
+        $sirens = $rows->pluck('siren')->filter()->unique()->values()->toArray();
+
+        if (empty($sirens)) {
+            return $rows->map(function ($row) {
+                $row->vendeur_score = null;
+                $row->vendeur_level = null;
+                return $row;
+            });
+        }
+
+        $vsMap = DB::table('vendeur_scores')
+            ->whereIn('siren', $sirens)
+            ->select(['siren', 'score as vendeur_score', 'level as vendeur_level'])
+            ->get()
+            ->keyBy('siren');
+
+        return $rows->map(function ($row) use ($vsMap) {
+            $vs = $vsMap[$row->siren] ?? null;
+            $row->vendeur_score = $vs?->vendeur_score;
+            $row->vendeur_level = $vs?->vendeur_level;
             return $row;
         });
     }

@@ -5,7 +5,7 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import VendeurSearchWidget from '@/components/module-vendeur/VendeurSearchWidget';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
-import { AlertCircle, ArrowRight, Users, TrendingUp, Briefcase, Activity, Star } from 'lucide-react';
+import { AlertCircle, ArrowRight, Users, TrendingUp, Briefcase, Activity, Star, Zap } from 'lucide-react';
 import { route } from 'ziggy-js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -19,6 +19,8 @@ interface VendeurStats {
     pct_direction: number;
     pct_capital: number;
     pct_siege: number;
+    nb_scores: number;
+    nb_tres_probable: number;
 }
 
 interface VendeurRow {
@@ -33,6 +35,8 @@ interface VendeurRow {
     opportunity_score: number | null;
     opportunity_level: string | null;
     company_id: number | null;
+    vendeur_score: number | null;
+    vendeur_level: string | null;
 }
 
 interface PageProps {
@@ -86,7 +90,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
                         Vue d'ensemble
                     </h2>
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
 
                         <div className="rounded-lg border bg-card p-5 shadow-sm">
                             <div className="flex items-center gap-3 mb-3">
@@ -130,6 +134,21 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                             </div>
                             <p className="text-3xl font-bold text-green-600 tabular-nums">{fmt(stats.nb_acquereurs)}</p>
                             <p className="mt-1 text-xs text-muted-foreground">acquéreurs actifs (2024–2025)</p>
+                        </div>
+
+                        <div className="rounded-lg border bg-card p-5 shadow-sm">
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-emerald-500/10 p-2.5">
+                                    <Zap className="h-5 w-5 text-emerald-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Très probables</p>
+                            </div>
+                            <p className="text-3xl font-bold text-emerald-600 tabular-nums">{fmt(stats.nb_tres_probable)}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {stats.nb_scores > 0
+                                    ? `sur ${fmt(stats.nb_scores)} scorés`
+                                    : 'calcul en cours…'}
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -239,7 +258,16 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                                         {age} ans
                                                     </span>
                                                 )}
-                                                {row.opportunity_score !== null ? (
+                                                {row.vendeur_score !== null && row.vendeur_level ? (
+                                                    <div className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                                                        row.vendeur_level === 'tres_probable' ? 'bg-green-100 text-green-700 border-green-300' :
+                                                        row.vendeur_level === 'probable'      ? 'bg-blue-100 text-blue-700 border-blue-200' :
+                                                        row.vendeur_level === 'possible'      ? 'bg-yellow-100 text-yellow-700 border-yellow-200' :
+                                                                                                'bg-gray-100 text-gray-600 border-gray-200'
+                                                    }`}>
+                                                        {row.vendeur_score}/100
+                                                    </div>
+                                                ) : row.opportunity_score !== null ? (
                                                     <div className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(row.opportunity_level ?? 'low')}`}>
                                                         {row.opportunity_level ?? 'N/A'}
                                                     </div>

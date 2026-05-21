@@ -3,49 +3,42 @@ import { router } from '@inertiajs/react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import {
     TrendingUp,
-    Award,
     Target,
-    ArrowRight,
     Sparkles,
     CheckCircle2,
-    Star,
     MapPin,
+    BarChart2,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
 import SectorChart from '@/components/analytics/SectorChart';
 import GeographicMap, { type GeographicMapHandle } from '@/components/analytics/GeographicMap';
-import { getLevelBadgeClass } from '@/lib/utils';
-import { useCsrfToken } from '@/hooks/useCsrfToken';
+import { familleColor } from '@/utils/nafUtils';
+
 import type { AnalyticsStats, GeographicDataPoint, TimelineDataPoint } from '@/types';
 
-interface AnalyticsTopOpportunity {
-    id: number;
-    siren: string;
-    name: string;
-    city: string;
-    score: number;
-    level: string;
-    level_label: string;
-    confidence: string;
-    confidence_label: string;
-    naf_code: string;
-    ape_label: string;
-    effectifs: number;
-    is_favorite: boolean;
+interface NafCodeRow {
+    code: string;
+    label: string;
+    famille: string;
+    count: number;
+    pct: number;
+    avg_score: number;
+    excellent_cnt: number;
+    good_cnt: number;
 }
 
 interface AnalyticsProps {
     stats: AnalyticsStats;
     scoreDistribution: Record<string, number>;
     scoreRanges: Record<string, number>;
-    topOpportunities: AnalyticsTopOpportunity[];
     confidenceDistribution: Record<string, number>;
     topSectors: Record<string, { count: number; avg_score: number; label?: string }>;
     topRegions: Record<string, { count: number; avg_score: number; department: string }>;
     geographicData: GeographicDataPoint[];
     timelineData: TimelineDataPoint[];
     timeline_months: number;
+    topNafCodes: NafCodeRow[];
 }
 
 // Mapping complet des 96 départements métropolitains + Corse + DOM-TOM
@@ -148,24 +141,150 @@ const departmentNames: Record<string, string> = {
     '97': 'DOM-TOM',
 };
 
+function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
+    const [selectedFamille, setSelectedFamille] = useState<string | null>(null);
+
+    const displayed = selectedFamille
+        ? rows.filter(r => r.famille === selectedFamille)
+        : rows;
+
+    const maxCount = Math.max(...displayed.map(r => r.count), 1);
+
+    return (
+        <Card>
+            <CardHeader className="pb-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <BarChart2 className="h-5 w-5" />
+                        {selectedFamille ? (
+                            <>
+                                <span
+                                    className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
+                                    style={{ background: familleColor(selectedFamille) }}
+                                />
+                                Codes NAF — {selectedFamille}
+                            </>
+                        ) : (
+                            'Top codes NAF — Opportunités M&A'
+                        )}
+                    </CardTitle>
+                    <div className="flex items-center gap-3">
+                        {selectedFamille && (
+                            <button
+                                onClick={() => setSelectedFamille(null)}
+                                className="text-xs text-muted-foreground hover:text-foreground underline"
+                            >
+                                Voir toutes les familles
+                            </button>
+                        )}
+                        <span className="text-xs text-muted-foreground">
+                            {selectedFamille
+                                ? 'Cliquez sur une famille pour changer le filtre'
+                                : 'Cliquez sur une famille pour filtrer'}
+                        </span>
+                    </div>
+                </div>
+                <p className="text-sm text-muted-foreground mt-1">
+                    Top {rows.length} codes NAF parmi les entreprises-cibles avec un score M&A calculé
+                </p>
+            </CardHeader>
+            <CardContent className="pt-0">
+                {displayed.length === 0 ? (
+                    <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b text-left">
+                                    <th className="pb-2 font-medium text-muted-foreground w-24">Code NAF</th>
+                                    <th className="pb-2 font-medium text-muted-foreground">Activité</th>
+                                    {!selectedFamille && (
+                                        <th className="pb-2 font-medium text-muted-foreground">Famille</th>
+                                    )}
+                                    <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
+                                    <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Score moy.</th>
+                                    <th className="pb-2 font-medium text-muted-foreground text-right">% du total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {displayed.map((row) => {
+                                    const color = familleColor(row.famille);
+                                    const barWidth = Math.min(100, (row.count / maxCount) * 100);
+                                    const scoreColor =
+                                        row.avg_score >= 75 ? 'text-green-600 dark:text-green-400' :
+                                        row.avg_score >= 60 ? 'text-blue-600 dark:text-blue-400' :
+                                        row.avg_score >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
+                                                              'text-red-600 dark:text-red-400';
+                                    return (
+                                        <tr key={row.code} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                                            <td className="py-2 pr-3">
+                                                <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-foreground">
+                                                    {row.code}
+                                                </code>
+                                            </td>
+                                            <td className="py-2 pr-4 max-w-xs">
+                                                <span className="text-sm">{row.label}</span>
+                                            </td>
+                                            {!selectedFamille && (
+                                                <td className="py-2 pr-4">
+                                                    <button
+                                                        className="flex items-center gap-1.5 text-xs hover:underline"
+                                                        onClick={() => setSelectedFamille(row.famille)}
+                                                    >
+                                                        <span
+                                                            className="inline-block w-2 h-2 rounded-full flex-shrink-0"
+                                                            style={{ background: color }}
+                                                        />
+                                                        {row.famille}
+                                                    </button>
+                                                </td>
+                                            )}
+                                            <td className="py-2 text-right pr-4 tabular-nums font-medium">
+                                                <div className="flex items-center justify-end gap-2">
+                                                    <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+                                                        <div
+                                                            className="h-full rounded-full transition-all"
+                                                            style={{ width: `${barWidth}%`, background: color }}
+                                                        />
+                                                    </div>
+                                                    {row.count.toLocaleString('fr-FR')}
+                                                </div>
+                                            </td>
+                                            <td className="py-2 text-right pr-4 tabular-nums">
+                                                <span className={`font-semibold ${scoreColor}`}>
+                                                    {row.avg_score}
+                                                </span>
+                                                <span className="text-xs text-muted-foreground">/100</span>
+                                            </td>
+                                            <td className="py-2 text-right">
+                                                <span className="text-xs tabular-nums text-muted-foreground">
+                                                    {row.pct}%
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
 function Analytics({
     stats,
     scoreDistribution,
     scoreRanges,
-    topOpportunities,
     confidenceDistribution,
     topSectors,
     topRegions,
     geographicData,
     timelineData,
     timeline_months,
+    topNafCodes,
 }: AnalyticsProps) {
-    const [favorites, setFavorites] = useState<Record<number, boolean>>(
-        () => Object.fromEntries(topOpportunities.map(c => [c.id, c.is_favorite]))
-    );
-    const [favLoading, setFavLoading] = useState<Record<number, boolean>>({});
-
-    const csrfToken = useCsrfToken();
     const geoMapRef   = useRef<GeographicMapHandle>(null);
     const mapSectionRef = useRef<HTMLDivElement>(null);
 
@@ -181,24 +300,6 @@ function Analytics({
     const flyToDept = (dept: string) => {
         mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         setTimeout(() => geoMapRef.current?.flyToDepartment(dept), 400);
-    };
-
-    const toggleFavorite = async (e: React.MouseEvent, id: number) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setFavLoading(p => ({ ...p, [id]: true }));
-        try {
-            const res = await fetch(`/api/opportunites/${id}/favorite`, {
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrfToken },
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setFavorites(p => ({ ...p, [id]: data.is_favorite }));
-            }
-        } finally {
-            setFavLoading(p => ({ ...p, [id]: false }));
-        }
     };
 
     const getLevelColor = (level: string) => {
@@ -555,72 +656,8 @@ function Analytics({
                 {/* Graphique par secteur */}
                 <SectorChart data={topSectors} />
 
-                {/* Top 10 Opportunités */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Award className="h-5 w-5" />
-                            Top 10 Meilleures Opportunités
-                        </CardTitle>
-                        <p className="text-sm text-muted-foreground mt-1">
-                            Les 10 entreprises avec les meilleurs scores
-                            d'opportunité. Cliquez pour voir les détails
-                            complets.
-                        </p>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-3">
-                            {topOpportunities.map((company, index) => (
-                                <a
-                                    key={company.id}
-                                    href={`/entreprise/${company.siren}`}
-                                    className="group flex items-center justify-between rounded-lg border p-4 transition-colors hover:bg-accent"
-                                >
-                                    <div className="flex items-center gap-4">
-                                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 font-bold text-primary">
-                                            {index + 1}
-                                        </div>
-                                        <div>
-                                            <h4 className="font-semibold group-hover:text-primary">
-                                                {company.name}
-                                            </h4>
-                                            <p className="text-sm text-muted-foreground">
-                                                {company.city}
-                                                {company.ape_label &&
-                                                    ` • ${company.ape_label.substring(0, 40)}${company.ape_label.length > 40 ? '...' : ''}`}
-                                            </p>
-                                            <p className="text-xs text-muted-foreground">
-                                                SIREN: {company.siren} •{' '}
-                                                {company.effectifs} employés
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            onClick={(e) => toggleFavorite(e, company.id)}
-                                            disabled={favLoading[company.id]}
-                                            title={favorites[company.id] ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-                                            className="rounded-md p-1.5 transition-colors hover:bg-muted disabled:opacity-50"
-                                        >
-                                            <Star className={`h-4 w-4 ${favorites[company.id] ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'}`} />
-                                        </button>
-                                        <div className="text-right">
-                                            <div className="text-2xl font-bold">
-                                                {company.score}
-                                            </div>
-                                            <span
-                                                className={`inline-block rounded-full border px-2 py-1 text-xs font-medium ${getLevelBadgeClass(company.level)}`}
-                                            >
-                                                {company.level_label}
-                                            </span>
-                                        </div>
-                                        <ArrowRight className="h-5 w-5 text-muted-foreground group-hover:text-primary" />
-                                    </div>
-                                </a>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
+                {/* Top codes NAF détaillés */}
+                <NafCodesTable rows={topNafCodes} />
             </div>
         </AppSidebarLayout>
     );
