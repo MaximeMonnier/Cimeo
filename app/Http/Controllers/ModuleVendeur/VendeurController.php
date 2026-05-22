@@ -145,6 +145,41 @@ class VendeurController extends Controller
         return $this->apiSuccess(['results' => $results]);
     }
 
+    /**
+     * Page Annonces officielles — plans de cession BODACC.
+     *
+     * GET /module-vendeur/annonces
+     */
+    public function annonces(Request $request): Response
+    {
+        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+
+        $filters = [
+            'search'      => trim((string) $request->get('search', '')),
+            'departement' => trim((string) $request->get('departement', '')),
+            'famille'     => trim((string) $request->get('famille', '')),
+            'page'        => max(1, (int) $request->get('page', 1)),
+        ];
+
+        return Inertia::render('ModuleVendeur/Annonces', [
+            'annonces'      => $this->repository->getAnnonces($filters, $perPage),
+            'filters'       => array_merge($filters, ['per_page' => $perPage]),
+            'departements'  => $this->repository->getAnnoncesDepartements(),
+            'familles'      => $this->repository->getDistinctFamilles(),
+        ]);
+    }
+
+    /**
+     * Page Presse M&A — veille grandes opérations (placeholder).
+     *
+     * GET /module-vendeur/presse-ma
+     */
+    public function presseMA(): Response
+    {
+        return Inertia::render('ModuleVendeur/PresseMA');
+    }
+
     // =========================================================================
     // Private
     // =========================================================================

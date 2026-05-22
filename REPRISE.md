@@ -73,11 +73,32 @@
 - [x] Cron lundi 07h30 (`decp:import --force`)
 - [x] Intégré dans `ValuationCalculator` : `computePublicContractsBonus()` (×1.05–×1.30)
 - [x] Affiché dans fiche entreprise (`PublicContractsCard`)
-- [ ] Ajouter filtre "A des marchés publics actifs" sur page Opportunités
+- [x] Filtre "A des marchés publics actifs" sur page Opportunités (`has_public_contracts` — implémenté dans `FiltersPanel` + `CompanyRepository`)
 
 ---
 
-### 2. Nantissements et Privilèges (INPI Open Data — RNE)
+### 2. Infogreffe — Données judiciaires complémentaires
+
+**Effort : zéro développement — connecteur et service déjà en place**
+**Verdict : ✅ Activer immédiatement**
+
+`InfogreffeConnector.php` + `InfogreffeService.php` + commande `enrich:infogreffe` existent dans le projet. Le cron n'est pas activé.
+
+**Ce que ça apporte :**
+- Numéro RCS précis + tribunal compétent (utile pour contacter le mandataire judiciaire)
+- Statut procédure plus granulaire que BODACC seul
+- Données complémentaires sur la forme juridique et l'historique
+
+**Plan d'action :**
+- [ ] Vérifier que `InfogreffeService::enrichCompany()` fonctionne sur quelques SIRENs test (via Tinker)
+- [ ] Activer le cron `enrich:infogreffe` dans `bootstrap/app.php` (à planifier après 06h00 — ex: 09h)
+- [ ] Limiter aux `is_target = true` dans un premier temps
+
+**Effort estimé :** 1h — test + activation cron
+
+---
+
+### 3. Nantissements et Privilèges (INPI Open Data — RNE)
 
 **Effort : faible — même pipeline que `inpi:import-formalites` déjà en place**
 **Verdict : ✅ Haute priorité — valorisation sans Pappers**
@@ -111,14 +132,15 @@
 - [ ] Vérifier que le flux SFTP RNE contient les actes de nantissement (inspecter structure JSON)
 - [ ] Créer table `company_liens` : `siren`, `type`, `montant_garanti`, `creancier`, `date_constitution`, `date_echeance`, `statut`
 - [ ] Étendre `inpi:import-formalites` (ou créer `inpi:import-nantissements`) pour extraire ces actes
-- [ ] Intégrer dans `ValuationCalculator` : déduire les nantissements actifs de l'actif net estimé
+- [ ] Intégrer dans `ValuationCalculator` : déduire les nantissements actifs de l'actif net estimé — implémenter comme nouvelle `ValuationStrategy` (`LienMethod.php`) ou enrichir `PatrimonialMethod`
 - [ ] Afficher dans fiche entreprise (section "Sûretés et garanties")
+- [ ] Après import : déclencher `scoring:calculate` + `valuation:calculate` sur les SIRENs concernés pour recalculer les scores avec les nouvelles données
 
 **Effort estimé :** Faible — même infrastructure que `inpi:import-formalites` déjà en place
 
 ---
 
-### 3. RNCS — Retard de dépôt de comptes
+### 4. RNCS — Retard de dépôt de comptes
 
 **Effort : faible — CSV simple**
 **Verdict : ✅ Signal fort, à intégrer rapidement**
@@ -305,9 +327,14 @@ Pour les actifs physiques précis, les seules sources restantes sont :
 ## Ordre d'intégration recommandé (mai 2026)
 
 ```
+Aujourd'hui     →  Infogreffe (Priorité 1 — zéro développement)
+                   Effort : 1h — test Tinker + activation cron
+                   Impact : données judiciaires complémentaires sur les 47k cibles
+
 Cette semaine   →  Nantissements INPI (Priorité 1)
                    Effort : faible — même pipeline que formalités déjà importées
                    Impact : valorisation sans Pappers (actifs physiques approchés)
+                   ⚠️ Après import : relancer scoring:calculate + valuation:calculate sur SIRENs concernés
 
 Semaine 2       →  RNCS dépôts de comptes (Priorité 1)
                    Effort : faible — CSV simple
@@ -338,3 +365,4 @@ Module Vendeur (200k entreprises, signaux pré-cession volontaire) → voir `VEN
 
 *Créé le 2026-05-22 — Renommé depuis `ENRICHISSEMENT.md` et restructuré :*
 *Périmètre clarifié : Module Reprise uniquement (47k entreprises judiciaires). JO DILA retiré (appartient au Module Vendeur → `VENTE.md`). Nantissements + RNCS confirmés Priorité 1. ESANE confirmé Priorité 2. ICPE + SIRENE Historique Priorité 3 / reporter.*
+*2026-05-22 (v2) — Infogreffe ajouté en Priorité 1 (zéro développement — connecteur + service déjà prêts). Filtre `has_public_contracts` marqué [x] (déjà implémenté dans FiltersPanel + CompanyRepository). Nantissements : note boucle de feedback scoring ajoutée. RNCS renuméroté 4. Ordre d'intégration mis à jour.*

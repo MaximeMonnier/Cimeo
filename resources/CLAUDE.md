@@ -56,7 +56,7 @@ resources/
         ├── Presentation.tsx
         ├── Documentation.tsx
         └── ModuleCessions/              # 7 pages : Dashboard.tsx (Vue d'ensemble), Entreprises.tsx, Comparaison.tsx, AnalyseSectorielle.tsx, Synthese.tsx, CsvImport.tsx, Guide.tsx
-└── ModuleVendeur/               # 5 pages : Dashboard.tsx (KPIs + VendeurSearchWidget + top vendeurs), Vendeurs.tsx (liste paginée filtrée), Acquereurs.tsx (acheteurs actifs), Analyse.tsx (scoring vendeur), Guide.tsx
+└── ModuleVendeur/               # 7 pages : Dashboard.tsx (KPIs + VendeurSearchWidget + top vendeurs), Vendeurs.tsx (liste paginée filtrée), VendeurDetail.tsx (fiche vendeur), Acquereurs.tsx (acheteurs actifs), AcquereurDetail.tsx (fiche acheteur), Analyse.tsx (scoring vendeur), Guide.tsx
 ```
 
 ---
@@ -120,7 +120,9 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Dashboard.tsx` | `/module-vendeur` | `stats`, `top_vendeurs` | KPIs signaux + `VendeurSearchWidget` (recherche live SIREN/nom) + top 10 vendeurs potentiels |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | `vendeurs`, `filters`, `familles`, `departements` | Liste paginée filtrée — filtre famille/département/âge/nb signaux/has_score |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs`, `filters`, `familles`, `year` | Acheteurs actifs BODACC (sélecteur année + famille) |
-| `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_famille`, `age_dirigeants`, `top_familles`, `signaux_mensuel`, `months` | Analytics scoring vendeur — distribution niveaux `vendeur_scores`, score moyen par famille, âge dirigeants, évolution mensuelle signaux. `months` (6/12/24) via `router.visit()` |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | `vendeur` | Fiche détail vendeur potentiel — dirigeant, capital, VendeurScoreCard, score M&A compact, timeline signaux, boutons enrichissement |
+| `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | `acquereur` | Fiche détail acheteur — identité, stats, historique acquisitions, boutons enrichissement + "Voir fiche reprise" |
+| `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_by_famille`, `age_dirigeant`, `top_departements`, `signaux_mensuel`, `carte_data`, `total_scores`, `total_vendeurs`, `avg_score`, `confidence`, `signal_types`, `months`, `familles`, `filters` | Analytics scoring vendeur — sélecteur famille NAF (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, taux couverture), distribution niveaux, types de signaux (direction/capital/siège), évolution mensuelle (TimelineChart), carte géographique (GeographicMap, endpoint `/api/module-vendeur/companies-map`), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements. `months` (6/12/24) + `famille` via `router.visit()` |
 | `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ | Documentation module Vendeur |
 
 ---
@@ -598,7 +600,9 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-05-21 (v4) — `ModuleVendeur/Analyse.tsx` ajoutée (5ème page — analytics scoring vendeur, props `distribution`/`score_famille`/`age_dirigeants`/`signaux_mensuel`/`months`). `VendeurScoreCard` documenté dans `module-vendeur/`. `Analytics.tsx` : prop `topNafCodes` ajoutée, card "Top 10" supprimée, `topOpportunities` retirée. Section 3 : tableau Module Vendeur pages ajouté.
+> Dernière mise à jour : 2026-05-22 (v5) — `ModuleVendeur/` : compteur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés dans le listing). `Analyse.tsx` : props corrigées (`score_by_famille`, `age_dirigeant`, `top_departements`) + props manquantes ajoutées (`carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`) + description enrichie (sélecteur famille NAF, carte géographique, taux couverture, types signaux).
+>
+> 2026-05-21 (v4) — `ModuleVendeur/Analyse.tsx` ajoutée (5ème page — analytics scoring vendeur). `VendeurScoreCard` documenté dans `module-vendeur/`. `Analytics.tsx` : prop `topNafCodes` ajoutée, card "Top 10" supprimée, `topOpportunities` retirée. Section 3 : tableau Module Vendeur pages ajouté.
 >
 > 2026-05-21 (v3) — `Entreprises.tsx` : mode par défaut passé à `'opportunities'` — les deux routes (`/entreprise` et `/opportunites`) ouvrent en mode opportunités. Sidebar : item "Entreprises" renommé "Opportunités" (icône `Target`). Item sidebar "Opportunités M&A" supprimé.
 >

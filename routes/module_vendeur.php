@@ -48,6 +48,9 @@ Route::prefix('api/module-vendeur')->group(function () {
         ->name('module-vendeur.acquereur.enrich.inpi');
 });
 
+Route::get('/module-vendeur/annonces', [VendeurController::class, 'annonces'])->name('module-vendeur.annonces');
+Route::get('/module-vendeur/presse-ma', [VendeurController::class, 'presseMA'])->name('module-vendeur.presse-ma');
+
 Route::get('/module-vendeur/guide', function () {
     return Inertia::render('ModuleVendeur/Guide');
 })->name('module-vendeur.guide');

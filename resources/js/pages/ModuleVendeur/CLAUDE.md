@@ -3,16 +3,18 @@
 > Pattern identique aux autres modules : données via props Inertia + `router.visit()` pour les recharges partielles.
 > Backend : `VendeurController` + `VendeurRepository`.
 
-## Les 6 pages
+## Les 9 pages
 
 | Fichier | Route | Description |
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
-| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI** |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté) |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, **taux de couverture**), distribution niveaux, **répartition types de signaux** (direction/capital/siège), évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), **carte géographique** (GeographicMap réutilisé — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements |
+| `Annonces.tsx` | `/module-vendeur/annonces` | **[NEW]** Feed chronologique des plans de cession BODACC — source `bodacc_announcements` (content LIKE '%plan de cession%'). Filtres : recherche texte, département, famille NAF. Badge procédure (liquidation/redressement/sauvegarde). Badge score cession si SIREN connu. Lien "Voir la fiche" → VendeurDetail si SIREN résolu. Props : `annonces` (paginée), `filters`, `departements`, `familles`. |
+| `PresseMA.tsx` | `/module-vendeur/presse-ma` | **[Placeholder]** Veille grandes opérations M&A via flux RSS + extraction Claude Haiku. Page "bientôt disponible" avec liste des sources prévues. |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
 ---
@@ -247,6 +249,41 @@ Niveaux : `tres_probable` (≥70) → vert / `probable` (50-69) → bleu / `poss
 Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur 5 critères : âge dirigeant (30pts), intensité signaux (25pts), types signaux (20pts), ancienneté (15pts), secteur cession (10pts).
 
 **`VendeurDetail.tsx` :** `VendeurScoreCard` est **toujours** affiché (même si score = null → message "pas encore calculé"). Ne jamais le conditionner à `vendeur_score !== null`.
+
+---
+
+### `Annonces.tsx`
+```typescript
+interface PageProps {
+    annonces: {
+        data: AnnonceRow[];
+        total: number; per_page: number; current_page: number; last_page: number;
+    };
+    filters: { search: string; departement: string; famille: string; page: number; per_page: number };
+    departements: string[];
+    familles: string[];
+}
+
+interface AnnonceRow {
+    id: number;
+    date: string | null;
+    siren: string | null;          // null si entreprise non identifiée dans companies
+    raison_sociale: string | null;
+    code_naf: string | null;
+    departement: string | null;
+    city: string | null;
+    nature: string;                // extrait du JSON content (nature: "Jugement arrêtant un plan de cession")
+    category: string | null;       // liquidation | judicial_recovery | safeguard | other
+    vendeur_score: number | null;
+    vendeur_level: string | null;
+}
+```
+
+Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data: filters, only: ['annonces', 'filters'], preserveState: true })`.
+
+**Source données :** `bodacc_announcements.content LIKE '%plan de cession%'` — LEFT JOIN companies (via company_id) pour SIREN + NAF + département. ~486 annonces en base (mai 2026).
+
+**Lien "Voir la fiche"** — affiché uniquement si `siren !== null`. Redirige vers `/module-vendeur/vendeurs/{siren}`.
 
 ---
 

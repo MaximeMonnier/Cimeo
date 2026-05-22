@@ -23,6 +23,7 @@ import {
     LogOut,
     MessageSquare,
     Moon,
+    Newspaper,
     Palette,
     PanelLeft,
     Scale,
@@ -61,6 +62,7 @@ interface MenuItem {
     icon: LucideIcon;
     soon?: boolean;
     exact?: boolean;
+    separator?: boolean;
 }
 
 interface ModuleConfig {
@@ -120,6 +122,8 @@ const vendeurItems: MenuItem[] = [
     { title: 'Vendeurs potentiels', url: route('module-vendeur.vendeurs'),  icon: Users },
     { title: 'Acheteurs actifs',   url: route('module-vendeur.acquereurs'), icon: Briefcase },
     { title: 'Analyse',            url: route('module-vendeur.analyse'),    icon: BarChart2 },
+    { title: 'Annonces officielles', url: route('module-vendeur.annonces'), icon: Building2, separator: true },
+    { title: 'Presse M&A',         url: route('module-vendeur.presse-ma'), icon: Newspaper },
     { title: 'Guide Vendeur',      url: route('module-vendeur.guide'),      icon: BookOpen },
 ];
 
@@ -629,6 +633,9 @@ function AppSidebarPanel({
                                 const active = isItemActive(item, currentUrl);
                                 return (
                                     <li key={item.title}>
+                                        {item.separator && (
+                                            <div className="my-1.5 border-t border-border/60" />
+                                        )}
                                         {item.soon ? (
                                             <div className="flex w-full cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground opacity-50">
                                                 <item.icon className="h-4 w-4 flex-shrink-0" />

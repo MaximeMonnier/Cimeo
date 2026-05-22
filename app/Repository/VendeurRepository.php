@@ -715,7 +715,19 @@ class VendeurRepository
             'valuation_median'         => $first->valuation_median !== null ? (float) $first->valuation_median : null,
             'date_creation_entreprise' => $first->date_creation_entreprise,
             'signaux'                  => $signaux,
+            'has_plan_cession'         => $this->checkHasPlanCession($first->company_id),
         ];
+    }
+
+    private function checkHasPlanCession(mixed $companyId): bool
+    {
+        if ($companyId === null) {
+            return false;
+        }
+        return DB::table('bodacc_announcements')
+            ->where('company_id', (int) $companyId)
+            ->where('content', 'LIKE', '%plan de cession%')
+            ->exists();
     }
 
     /**
@@ -853,7 +865,7 @@ class VendeurRepository
         $qLower   = mb_strtolower($q);
 
         // ── Stratégie 1 : cache chaud — filtrage PHP sur la liste pré-agrégée ──────
-        $defaultCacheKey = 'vendeur.potentiels.all.v3.' . md5(serialize([
+        $defaultCacheKey = 'vendeur.potentiels.all.v4.' . md5(serialize([
             'famille' => '', 'departement' => '', 'has_score' => false, 'search' => '',
         ]));
 
@@ -1500,6 +1512,126 @@ class VendeurRepository
             $row->vendeur_level = $vs?->vendeur_level;
             return $row;
         });
+    }
+
+    /**
+     * Feed d'annonces officielles BODACC — plans de cession.
+     * Source : bodacc_announcements (content LIKE '%plan de cession%')
+     * jointure companies pour SIREN + NAF + département.
+     *
+     * @return array{data: list<array>, total: int, per_page: int, current_page: int, last_page: int}
+     */
+    public function getAnnonces(array $filters, int $perPage = 25): array
+    {
+        $page    = max(1, (int) ($filters['page'] ?? 1));
+        $search  = trim($filters['search'] ?? '');
+        $dept    = trim($filters['departement'] ?? '');
+        $famille = trim($filters['famille'] ?? '');
+
+        $query = DB::table('bodacc_announcements AS ba')
+            ->leftJoin('companies AS c', function ($join) {
+                $join->on('c.id', '=', 'ba.company_id')
+                     ->whereNull('c.deleted_at');
+            })
+            ->leftJoinSub(
+                DB::table('vendeur_scores')->select(['siren', 'score', 'level']),
+                'vs',
+                fn ($j) => $j->on('vs.siren', '=', 'c.siren')
+            )
+            ->where('ba.content', 'LIKE', '%plan de cession%')
+            ->select([
+                'ba.id',
+                'ba.date',
+                'ba.content',
+                'ba.category',
+                'c.siren',
+                'c.name AS raison_sociale',
+                'c.naf_code AS code_naf',
+                DB::raw("LEFT(c.postal_code, 2) AS departement"),
+                'c.city',
+                'vs.score AS vendeur_score',
+                'vs.level AS vendeur_level',
+            ]);
+
+        if ($search !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $query->where(function ($q) use ($escaped) {
+                $q->where('c.name', 'LIKE', "%{$escaped}%")
+                  ->orWhere('c.siren', 'LIKE', "{$escaped}%");
+            });
+        }
+
+        if ($dept !== '') {
+            $query->where(DB::raw("LEFT(c.postal_code, 2)"), $dept);
+        }
+
+        if ($famille !== '') {
+            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code', withDot: true);
+            $query->whereRaw("({$familleSql}) = ?", [$famille]);
+        }
+
+        $total  = (clone $query)->count();
+        $offset = ($page - 1) * $perPage;
+
+        $rows = $query->orderByDesc('ba.date')
+            ->offset($offset)
+            ->limit($perPage)
+            ->get();
+
+        $data = $rows->map(function ($row) {
+            $nature = null;
+            $parts  = explode(' | ', $row->content ?? '', 4);
+            foreach ($parts as $part) {
+                $decoded = json_decode($part, true);
+                if (is_array($decoded) && isset($decoded['nature'])) {
+                    $nature = $decoded['nature'];
+                    break;
+                }
+            }
+
+            return [
+                'id'             => $row->id,
+                'date'           => $row->date,
+                'siren'          => $row->siren,
+                'raison_sociale' => $row->raison_sociale,
+                'code_naf'       => $row->code_naf,
+                'departement'    => $row->departement,
+                'city'           => $row->city,
+                'nature'         => $nature ?? 'Plan de cession',
+                'category'       => $row->category,
+                'vendeur_score'  => $row->vendeur_score !== null ? (int) $row->vendeur_score : null,
+                'vendeur_level'  => $row->vendeur_level,
+            ];
+        })->values()->all();
+
+        return [
+            'data'         => $data,
+            'total'        => $total,
+            'per_page'     => $perPage,
+            'current_page' => $page,
+            'last_page'    => max(1, (int) ceil($total / $perPage)),
+        ];
+    }
+
+    /**
+     * Départements distincts présents dans les annonces officielles.
+     */
+    public function getAnnoncesDepartements(): array
+    {
+        return DB::table('bodacc_announcements AS ba')
+            ->join('companies AS c', function ($join) {
+                $join->on('c.id', '=', 'ba.company_id')
+                     ->whereNull('c.deleted_at');
+            })
+            ->where('ba.content', 'LIKE', '%plan de cession%')
+            ->whereNotNull('c.postal_code')
+            ->where('c.postal_code', '!=', '')
+            ->selectRaw("LEFT(c.postal_code, 2) AS dept")
+            ->groupBy(DB::raw("LEFT(c.postal_code, 2)"))
+            ->orderBy('dept')
+            ->pluck('dept')
+            ->values()
+            ->all();
     }
 
 }

@@ -44,7 +44,8 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 
 | Niveau | Description | Statut | Fiabilité |
 |--------|-------------|--------|-----------|
-| 1 | Signaux prédictifs PME | 🟡 Partiel (Module Vendeur en place) | ★★★★★ |
+| 1a | Signaux prédictifs BODACC passifs | 🟡 Partiel (Module Vendeur en place) | ★★★★★ |
+| 1b | Signaux intentionnels explicites (CCI Bourses, JO DILA) | ❌ À construire | ★★★★★ |
 | 2 | Annonces officielles PME (JAL + Greffes) | ❌ À construire | ★★★★ |
 | 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
 
@@ -57,7 +58,9 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 
 ### 1.1 Activer DilaConnector JO (Journal Officiel)
 **Statut : ❌ À faire — connecteur déjà codé dans `app/Http/Integrations/Dila/`**
-**Effort : quasi nul — juste activer les credentials**
+**Effort : faible — credentials + vérification des endpoints JO**
+
+> ⚠️ **Point de vigilance avant de commencer :** Le `DilaConnector` existant expose `getArticle`, `searchCode`, `searchJurisprudence` — des endpoints Legifrance. Les publications JO (AGE, dissolutions) passent par des endpoints différents de l'API PISTE (`/journauxofficielsgouv`). Vérifier la disponibilité de ces endpoints dans votre niveau d'accès PISTE avant de créer `JournalOfficielService`.
 
 Le Journal Officiel publie les signaux les plus précoces disponibles en open data :
 - Convocations d'assemblées générales extraordinaires (AGE)
@@ -68,8 +71,9 @@ Le Journal Officiel publie les signaux les plus précoces disponibles en open da
 Ces événements précèdent souvent une cession ou une liquidation de **6 à 18 mois**.
 
 **Plan d'action :**
+- [ ] Vérifier les endpoints JO disponibles sur api.piste.gouv.fr avec un compte test
 - [ ] Ajouter `DILA_CLIENT_ID` et `DILA_CLIENT_SECRET` dans `.env` (inscription sur api.piste.gouv.fr)
-- [ ] Créer `JournalOfficielService` — surveille les SIRENs de `companies` sur l'API DILA
+- [ ] Créer `JournalOfficielService` — surveille les SIRENs de `companies` sur l'API DILA (ou étendre `DilaConnector` avec les nouvelles `Request`)
 - [ ] Alimenter `procedure_timeline` avec les événements JO détectés
 - [ ] Ajouter un score de signal pré-cession basé sur les publications JO récentes
 - [ ] Cron quotidien à 15h00 (après enrichissements existants)
@@ -94,7 +98,32 @@ Le retard de dépôt de comptes précède la procédure BODACC de 12 à 24 mois.
 
 ---
 
-### 1.3 Vérifier extraction BODACC plans de cession
+### 1.3 CCI — Bourses d'opportunités
+**Statut : ❌ À faire**
+**Effort : faible — données structurées, signal très fort**
+
+Les Chambres de Commerce et d'Industrie publient des "bourses d'opportunités" où des dirigeants s'inscrivent **volontairement** pour signaler leur intention de vendre. C'est le signal le plus précoce et le plus fiable disponible en open data — bien plus fort que les modifications BODACC passives.
+
+- **URL centrale :** https://bourse-opportunites.cci.fr (portail national des CCI)
+- Données disponibles : nom, secteur, département, CA approximatif, motif (retraite, départ), date de publication
+- SIREN rarement présent directement — mais résolvable via `SirenResolverService` (nom + commune, déjà prévu en 2.1)
+- **Fiabilité : ★★★★★** — intention explicite de vendre (vs probabilité calculée)
+- **Horizon :** 6–24 mois avant la cession effective
+
+**Ce que ça apporte :**
+> Un dirigeant inscrit sur la bourse CCI a pris la décision de vendre. C'est incomparablement plus fort que 3 modifications BODACC passives. Alimenter directement `vendeur_score` avec un bonus maximal si le SIREN est retrouvé dans la bourse CCI.
+
+**Plan d'action :**
+- [ ] Explorer l'API ou le flux de `bourse-opportunites.cci.fr` (vérifier si flux RSS ou CSV disponible)
+- [ ] Créer `CciScraperService` — parse les annonces CCI (ou consomme l'API si disponible)
+- [ ] Réutiliser `SirenResolverService` pour résoudre nom + commune → SIREN
+- [ ] Stocker dans table `listings` (déjà définie en 2.1) avec `source = 'cci'`
+- [ ] Bonus `vendeur_score` maximal si SIREN trouvé dans la bourse CCI — à intégrer dans `VendeurScorer`
+- [ ] Cron quotidien (planifier après les enrichissements existants)
+
+---
+
+### 1.4 Vérifier extraction BODACC plans de cession
 **Statut : ✅ Données en base — à vérifier**
 **Effort : quasi nul**
 
@@ -238,7 +267,7 @@ Les flux RSS sont conçus pour être consommés par des machines. Aucune CGU ne 
 | Challenges | https://www.challenges.fr/rss.xml | PME, entrepreneurs |
 
 **Ce qu'on extrait d'un flux RSS (titre + résumé — toujours disponibles) :**
-- Noms des entreprises citées (NLP basique — regex + dictionnaire)
+- Noms des entreprises citées
 - Montant de la transaction si mentionné ("pour X millions d'euros")
 - Type d'opération (acquisition, fusion, cession, rachat)
 - Date et source de l'article
@@ -252,18 +281,22 @@ RssWatcherService.php
     → Fetch RSS des sources configurées
     → Parse titre + résumé (pas le corps de l'article)
     ↓
-MaNewsExtractor.php (NLP basique)
-    → Détecte mots-clés M&A : "rachat", "acquisition", "cède", "reprend", "fusion"
-    → Extrait montant (regex : "X millions d'euros" / "Xm€")
-    → Extrait noms entreprises (NER basique)
+MaNewsExtractor.php (via API Claude — Haiku 4.5)
+    → Prompt structuré : "Extrais de ce titre/résumé les entités M&A"
+    → Retourne JSON : { type_operation, montant_euros, acheteur, cible, ville }
+    → Coût : ~0.001€/article (Haiku 4.5) — soit <1€/mois pour 1000 articles
+    → Remplace le NLP regex fragile par une extraction fiable en 30 lignes SDK
     ↓
 SirenResolverService.php
-    → Tente matching nom → SIREN (Annuaire Entreprises)
+    → Tente matching nom cible → SIREN (Annuaire Entreprises)
     → Confiance souvent < 70% sur ce niveau — conservé sans SIREN si nécessaire
     ↓
 Table `ma_news`
     → Affiché dans onglet "Grandes opérations" avec lien vers article original
 ```
+
+> **Pourquoi l'API Claude plutôt que du regex :**
+> L'extraction d'entités nommées depuis du texte journalistique est un problème de NLP difficile. "Schneider Electric reprend la lyonnaise Voltalia pour 45M€" → regex ne peut pas distinguer l'acheteur du cédant, ni parser toutes les formulations de montants. Un appel Haiku résout ça en une seule ligne de prompt, pour un coût négligeable. Implémenter `MaNewsExtractor` comme un wrapper du SDK Anthropic (`claude-haiku-4-5`) avec un prompt JSON structuré.
 
 **Nouvelle table `ma_news` :**
 
@@ -290,7 +323,7 @@ CREATE TABLE ma_news (
 **Plan d'action :**
 - [ ] Créer migration `create_ma_news_table`
 - [ ] Créer `RssWatcherService` — fetch + parse les flux RSS configurés
-- [ ] Créer `MaNewsExtractor` — détection mots-clés M&A + extraction montant + entités
+- [ ] Créer `MaNewsExtractor` — wrapper SDK Anthropic (Haiku 4.5), prompt JSON structuré, extraction type/montant/entités
 - [ ] Réutiliser `SirenResolverService` (déjà créé à l'étape 2.1)
 - [ ] Créer commande `ma:watch-rss` — `--dry-run`, `--source=lesechos|all`
 - [ ] Cron quotidien à 07h00
@@ -301,9 +334,10 @@ CREATE TABLE ma_news (
 ## Ordre d'implémentation récapitulatif
 
 ```
-Semaine 1    →  1.1 DilaConnector JO (activer credentials, créer JournalOfficielService)
-                1.3 Vérifier extraction BODACC plans de cession
-                Résultat : signaux prédictifs opérationnels à 90%
+Semaine 1    →  1.1 DilaConnector JO (vérifier endpoints PISTE + activer credentials)
+                1.3 CCI Bourses d'opportunités (explorer API/flux + CciScraperService)
+                1.4 Vérifier extraction BODACC plans de cession
+                Résultat : signaux prédictifs opérationnels à 90% (dont signal intentionnel CCI)
 
 Semaine 2    →  1.2 RNCS retard dépôt de comptes
                 Résultat : signaux prédictifs complets (Module Vendeur)
@@ -311,8 +345,10 @@ Semaine 2    →  1.2 RNCS retard dépôt de comptes
 Semaine 3    →  2.1 JAL annonces légales (JalScraperService + SirenResolverService)
                 2.2 Greffes tribunaux de commerce
                 Résultat : onglet "Annonces officielles" en production
+                ⚠️ Boucle de feedback : si SIREN du Module Vendeur trouvé dans une annonce JAL/CCI
+                   → recalculer son vendeur_score immédiatement avec bonus "annonce de vente détectée"
 
-Semaine 4    →  3.1 RSS presse économique (RssWatcherService + MaNewsExtractor)
+Semaine 4    →  3.1 RSS presse économique (RssWatcherService + MaNewsExtractor Claude API)
                 Résultat : onglet "Grandes opérations" en production
 
 En parallèle →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module Reprise)
@@ -342,3 +378,4 @@ En parallèle →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module
 
 *Créé le 2026-05-22 — Plan initial basé sur l'analyse des sources officielles françaises disponibles.*
 *2026-05-22 (v2) — Périmètre clarifié : Module Vendeur uniquement (~200k entreprises signaux). Nantissements + ESANE + ICPE déplacés vers `REPRISE.md` (Module Reprise). Références SCRAPPER.md et ENRICHISSEMENT.md supprimées.*
+*2026-05-22 (v3) — CCI Bourses d'opportunités ajoutée en 1.3 (signal intentionnel explicite ★★★★★ — portail national bourse-opportunites.cci.fr). DilaConnector : avertissement sur les endpoints JO vs Legifrance ajouté. MaNewsExtractor : NLP regex remplacé par API Claude (Haiku 4.5, ~0.001€/article). Boucle de feedback cross-module ajoutée (recalcul vendeur_score si SIREN trouvé en JAL/CCI). Statut global : niveau 1 séparé en 1a (signaux passifs) et 1b (signaux intentionnels). Ordre d'implémentation mis à jour.*
