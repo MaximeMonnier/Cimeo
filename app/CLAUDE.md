@@ -330,6 +330,8 @@ Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `naf_sear
 
 ### `AnalyticsRepository` — données page Analytics
 
+Injecte `NafService` via constructeur (ajout mai 2026).
+
 ```php
 getScoreDistribution(): Collection      // Répartition par niveau
 getScoreRanges(): array                 // Histogramme par tranches de 10 pts
@@ -339,6 +341,7 @@ getTopRegions(): Collection             // Top 10 départements (score ≥ 60)
 getGeographicData(): Collection         // Données carte par département
 getTimelineData(int $months = 6): Collection  // Évolution N derniers mois (6/12/24 — paramètre dynamique, hors cache)
 getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
+getTopNafCodes(int $limit = 30): Collection // Top codes NAF détaillés (is_target + scorés) — code, label, famille, count, pct, avg_score, excellent_cnt, good_cnt. Cache 1h (analytics.top_naf_codes.v1)
 ```
 
 ### `VendeurRepository` — données Module Vendeur
@@ -357,6 +360,14 @@ searchVendeurs(string $q, int $limit = 8): array
                                                // Recherche vendeurs potentiels par SIREN (prefix) ou nom (LIKE)
                                                // Stratégie 1 : cache chaud → PHP filter sur la liste pré-agrégée (<5ms)
                                                // Stratégie 2 : cache froid → SQL simplifié sur bodacc_scan (pas de LEFT JOIN cession)
+getAnalyseAggregates(string $famille = ''): array
+                                               // Données page Analyse — distribution niveaux, score/famille, âge dirigeants, top depts, total_vendeurs, signal_types. Cache 30 min (vendeur.analyse.v2.{md5($famille)})
+getSignauxMensuel(int $months = 12, string $famille = ''): array
+                                               // Évolution mensuelle signaux BODACC (6/12/24 mois). Hors cache — paramètre dynamique
+getVendeurGeographicData(string $famille = ''): Collection
+                                               // Agrégation vendeurs potentiels par département (cercles carte). Cache 30 min (vendeur.carte_geo.v2.{md5($famille)}). Même fenêtre 24 mois + exclusion cédants que getVendeursPotentiels.
+getVendeurCompaniesMap(array $departments): array
+                                               // Vendeurs géolocalisés pour markers individuels (zoom ≥ 8). JOIN companies + vendeur_scores, filtre lat/lng + postal_code. Max 300, triés score DESC. Cache 1h (vendeur.companies_map.v1.{md5(depts)})
 ```
 
 **Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025).
@@ -373,7 +384,7 @@ searchVendeurs(string $q, int $limit = 8): array
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`, driver **file**), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice).
 
-Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v3.{md5(sqlFilters)}` (1800s — driver **file**).
+Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v4.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v1` (1800s).
 
 **`getVendeursPotentiels()` — pattern cache complet (mai 2026)** : même pattern que `getAcquereurs()`. Agrégation SQL complète (sans GROUP_CONCAT ni JSON fallback raison_sociale) mise en cache file, filtres PHP (nb_signaux_min, age_min/max) et tri (`array_multisort`) appliqués en mémoire. Valuation + types_signaux rechargés en post-query sur les 25 lignes de la page (≤ 5ms). Bug corrigé : `count(DISTINCT m.siren)` sur une requête GROUP BY retournait toujours 1 — remplacé par `count(\$allRows)` après PHP filter.
 
@@ -545,7 +556,11 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-20 — `VendeurRepository` : refactoring complet perf `getVendeursPotentiels()` (9.6s → 262ms cache chaud) — pattern cache file complet, bug `count()` sur GROUP BY corrigé, `array_multisort`, post-query valuation+types_signaux. `getStats()` 18× plus rapide (suppression JSON_EXTRACT). `getTopVendeurs()` post-query JSON fallback. `getAcquereurs()` migration cache database→file + array_multisort. Voir section 9 VendeurRepository pour le détail complet.
+> Dernière mise à jour : 2026-05-22 — `VendeurRepository` : `getAnalyseAggregates(string $famille = '')` (cache `v1→v2`, clé `md5($famille)`, ajout `total_vendeurs` + `signal_types` dans le retour) ; `getSignauxMensuel()` accepte `string $famille = ''` ; `getVendeurGeographicData(string $famille = '')` ajoutée (cache `v1→v2`) ; `getVendeurCompaniesMap(array $departments)` ajoutée. `VendeurController::analyse()` : validation `$famille` + passage aux 3 méthodes + props `familles`, `filters`, `carte_data`.
+>
+> 2026-05-21 — `AnalyticsRepository` : constructeur `NafService` ajouté + `getTopNafCodes(30)` (prop `topNafCodes` page Analytics, cache 1h). `VendeurRepository` : cache keys bumped (`stats.v2→v3`, `potentiels.v3→v4`), nouvelles méthodes `getAnalyseAggregates()` + `getSignauxMensuel()` (page Analyse). `VendeurScorer` ajouté (5 critères, table `vendeur_scores`, commande `vendeur:calculate-scores`, cron 00h30).
+>
+> 2026-05-20 — `VendeurRepository` : refactoring complet perf `getVendeursPotentiels()` (9.6s → 262ms cache chaud) — pattern cache file complet, bug `count()` sur GROUP BY corrigé, `array_multisort`, post-query valuation+types_signaux. `getStats()` 18× plus rapide (suppression JSON_EXTRACT). `getTopVendeurs()` post-query JSON fallback. `getAcquereurs()` migration cache database→file + array_multisort. Voir section 9 VendeurRepository pour le détail complet.
 
 > 2026-05-03 — `CompanyRepository::getPaginatedCompanies()` : guard `DB::getDriverName() === 'mysql'` ajouté avant `SET SESSION sort_buffer_size` (évite l'erreur sur SQLite en tests).
 

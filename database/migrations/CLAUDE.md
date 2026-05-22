@@ -1,6 +1,6 @@
 # CLAUDE.md — `database/migrations/` : Migrations
 
-> 49 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
+> 51 migrations de nov 2025 à mai 2026. Ne jamais modifier une migration déjà exécutée en production.
 
 ## Chronologie des tables principales
 
@@ -12,7 +12,7 @@
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
 | Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535), `categorie_vente VARCHAR(150) nullable` sur `bodacc_scan` (+ index `bodacc_scan_categorie_vente_idx`) |
-| Mai 2026 | `public_contracts` (marchés publics DECP — `uid VARCHAR(100) UNIQUE`, `siren VARCHAR(9)`, `montant DECIMAL(15,2)`, `date_fin_estimee DATE`, index composé `pc_siren_fin_modif_idx`) |
+| Mai 2026 | `public_contracts` (marchés publics DECP — `uid VARCHAR(100) UNIQUE`, `siren VARCHAR(9)`, `montant DECIMAL(15,2)`, `date_fin_estimee DATE`, index composé `pc_siren_fin_modif_idx`) · `vendeur_scores` (probabilité de cession — `siren VARCHAR(9) UNIQUE`, `score TINYINT UNSIGNED`, `level ENUM(tres_probable,probable,possible,faible)`, `confidence ENUM(high,medium,low)`, `details JSON`, `recommendation TEXT`, index sur `score` et `level`) |
 
 ---
 
@@ -77,7 +77,9 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-05-21 — `create_public_contracts_table` : table `public_contracts` (uid UNIQUE, siren, montant, date_fin_estimee, index composé). Migrations total : 50.
+> Dernière mise à jour : 2026-05-21 (v2) — `create_vendeur_scores_table` : table `vendeur_scores` (siren UNIQUE, score, level, confidence, details JSON, recommendation, index score+level). Migrations total : 51.
+>
+> 2026-05-21 — `create_public_contracts_table` : table `public_contracts` (uid UNIQUE, siren, montant, date_fin_estimee, index composé). Migrations total : 50.
 >
 > 2026-04-20 (v2) — `fix_nb_etablissements_column_type` : `companies.nb_etablissements` `tinyint` → `smallint unsigned` (débordement CARREFOUR 1470 établissements). Migrations total : 49.
 >

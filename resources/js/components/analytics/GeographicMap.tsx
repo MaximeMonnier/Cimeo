@@ -9,6 +9,10 @@ import type { GeographicDataPoint } from '@/types';
 
 interface GeographicMapProps {
     data: GeographicDataPoint[];
+    apiEndpoint?: string;
+    title?: string;
+    entityLabel?: string;
+    detailUrlPrefix?: string;
 }
 
 interface CompanyMapData {
@@ -226,7 +230,16 @@ export interface GeographicMapHandle {
 
 // ─── Composant principal ────────────────────────────────────────────────────
 
-const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(function GeographicMap({ data }, ref) {
+const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(function GeographicMap(
+    {
+        data,
+        apiEndpoint    = '/api/analytics/companies-map',
+        title          = 'Carte Géographique des Opportunités',
+        entityLabel    = 'opportunités',
+        detailUrlPrefix = '/entreprise/',
+    },
+    ref
+) {
     const [mounted, setMounted]                   = useState(false);
     const [zoom, setZoom]                         = useState(6);
     const [bounds, setBounds]                     = useState<{ north: number; south: number; east: number; west: number } | null>(null);
@@ -335,7 +348,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
             try {
                 const params = new URLSearchParams();
                 visibleDepts.forEach(d => params.append('departments[]', d));
-                const res = await fetch(`/api/analytics/companies-map?${params}`);
+                const res = await fetch(`${apiEndpoint}?${params}`);
                 if (res.ok) {
                     const json = await res.json();
                     setCompanies(json.data ?? []);
@@ -358,7 +371,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <MapPin className="h-5 w-5" />
-                        Carte Géographique des Opportunités
+                        {title}
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -377,7 +390,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
                     <div>
                         <CardTitle className="flex items-center gap-2">
                             <MapPin className="h-5 w-5" />
-                            Carte Géographique des Opportunités
+                            {title}
                         </CardTitle>
                         <p className="text-sm text-muted-foreground mt-1">
                             {zoom < 8
@@ -514,7 +527,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
                                                 {dept.department} — {departmentCoordinates[dept.department]?.name}
                                             </h4>
                                             <p className="mt-1 text-sm">
-                                                <strong>{dept.count} opportunités</strong>
+                                                <strong>{dept.count} {entityLabel}</strong>
                                             </p>
                                             <p className="text-sm">
                                                 Score moyen : <strong>{dept.avg_score}/100</strong>
@@ -543,7 +556,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
                                         icon={createCompanyIcon(company.score, company.level)}
                                     >
                                         <Popup>
-                                            <CompanyPopup company={company} />
+                                            <CompanyPopup company={company} detailUrlPrefix={detailUrlPrefix} />
                                         </Popup>
                                     </Marker>
                                 ))}
@@ -610,7 +623,7 @@ function getCompanyPhotoUrl(company: CompanyMapData, useFallback: boolean): stri
     return `https://picsum.photos/seed/${company.siren}/320/110`;
 }
 
-function CompanyPopup({ company }: { company: CompanyMapData }) {
+function CompanyPopup({ company, detailUrlPrefix = '/entreprise/' }: { company: CompanyMapData; detailUrlPrefix?: string }) {
     const badge = getScoreBadge(company.score);
     const [useFallback, setUseFallback] = useState(false);
 
@@ -697,7 +710,7 @@ function CompanyPopup({ company }: { company: CompanyMapData }) {
                 )}
 
                 <a
-                    href={`/entreprise/${company.siren}`}
+                    href={`${detailUrlPrefix}${company.siren}`}
                     style={{
                         display: 'block', textAlign: 'center',
                         background: '#2563eb', color: 'white',

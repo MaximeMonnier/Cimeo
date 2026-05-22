@@ -99,12 +99,32 @@ class VendeurController extends Controller
         $months = in_array((int) $request->get('months', 12), [6, 12, 24])
             ? (int) $request->get('months', 12) : 12;
 
-        $aggregates = $this->repository->getAnalyseAggregates();
+        $validFamilles = $this->repository->getDistinctFamilles();
+        $famille       = in_array($request->get('famille', ''), $validFamilles, true)
+            ? $request->get('famille', '') : '';
+
+        $aggregates = $this->repository->getAnalyseAggregates($famille);
 
         return Inertia::render('ModuleVendeur/Analyse', array_merge($aggregates, [
-            'signaux_mensuel' => $this->repository->getSignauxMensuel($months),
+            'carte_data'      => $this->repository->getVendeurGeographicData($famille),
+            'signaux_mensuel' => $this->repository->getSignauxMensuel($months, $famille),
             'months'          => $months,
+            'familles'        => $validFamilles,
+            'filters'         => ['famille' => $famille, 'months' => $months],
         ]));
+    }
+
+    /**
+     * Vendeurs potentiels géolocalisés pour la carte détaillée (zoom >= 8).
+     *
+     * GET /api/module-vendeur/companies-map?departments[]=75&departments[]=92
+     */
+    public function companiesMap(Request $request): JsonResponse
+    {
+        $departments = array_slice($request->input('departments', []), 0, 10);
+        $companies   = $this->repository->getVendeurCompaniesMap($departments);
+
+        return $this->apiSuccess(['data' => $companies]);
     }
 
     /**

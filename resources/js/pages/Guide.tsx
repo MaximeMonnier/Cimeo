@@ -962,7 +962,11 @@ export default function Guide() {
                                         <div className="space-y-2">
                                             <div className="rounded-md bg-muted/50 p-3">
                                                 <code className="text-xs font-mono">php artisan scoring:calculate [--limit=100] [--force]</code>
-                                                <p className="text-xs text-muted-foreground mt-1">Calcule les scores pour toutes les cibles (<code>is_target=true</code>).</p>
+                                                <p className="text-xs text-muted-foreground mt-1">Calcule les scores de reprise pour toutes les cibles (<code>is_target=true</code>).</p>
+                                            </div>
+                                            <div className="rounded-md bg-muted/50 p-3">
+                                                <code className="text-xs font-mono">php artisan vendeur:calculate-scores [--limit=N] [--force]</code>
+                                                <p className="text-xs text-muted-foreground mt-1">Calcule la probabilité de cession (Module Vendeur) — 5 critères, table <code>vendeur_scores</code>. Cron 00h30.</p>
                                             </div>
                                             <div className="rounded-md bg-muted/50 p-3">
                                                 <code className="text-xs font-mono">php artisan valuation:calculate --no-interaction</code>
@@ -1086,6 +1090,8 @@ export default function Guide() {
                                                         ['difficulty_reasons', 'Raisons de difficulté (SoftDeletes) — source : analyse BODACC local'],
                                                         ['procedure_timeline', 'Timeline événements procédure (SoftDeletes) — source : BODACC local'],
                                                         ['company_officers', 'Dirigeants — source : INPI Formalités / Pappers. Inclut date_naissance (format Y-m-d)'],
+                                                        ['vendeur_scores', 'Probabilité de cession Module Vendeur — siren UNIQUE, score (0-100), level, confidence, details JSON. Calculé par vendeur:calculate-scores (cron 00h30)'],
+                                                        ['public_contracts', 'Marchés publics DECP — uid UNIQUE, siren, montant, date_fin_estimee. Alimente le bonus valorisation (+5% à +30%)'],
                                                         ['bodacc_sync_queue', 'File de staging BODACC → sync SIRENE (ADR-003 — chunking mémoire)'],
                                                         ['scan_history', 'Historique des scans BODACC (started_at, sirens_detected, companies_synced, status)'],
                                                         ['favorites', 'Favoris par cookie visiteur (session_id)'],
@@ -1119,12 +1125,14 @@ export default function Guide() {
                                         { cls: 'App\\Services\\PappersService', desc: 'Données financières + dirigeants (payant)' },
                                         { cls: 'App\\Services\\InpiEnrichmentService', desc: 'Capital social, dirigeant, forme juridique, bilans PDF' },
                                         { cls: 'App\\Services\\InfogreffeService', desc: 'Comptes annuels (CA, résultat, bilan) depuis Infogreffe Open Data' },
-                                        { cls: 'App\\Services\\Scoring\\OpportunityScorer', desc: 'Calcul du score de reprise (0-100) — 5 critères pondérés' },
-                                        { cls: 'App\\Services\\Valuation\\ValuationCalculator', desc: 'Calcul des valorisations (3 méthodes + moyenne pondérée)' },
+                                        { cls: 'App\\Services\\Scoring\\OpportunityScorer', desc: 'Calcul du score de reprise (0-100) — 5 critères pondérés (is_target=true)' },
+                                        { cls: 'App\\Services\\Scoring\\VendeurScorer', desc: 'Probabilité de cession (0-100) — 5 critères, input array bodacc_scan. Table vendeur_scores.' },
+                                        { cls: 'App\\Services\\Valuation\\ValuationCalculator', desc: 'Calcul des valorisations (3 méthodes + moyenne pondérée + bonus marchés publics DECP)' },
                                         { cls: 'App\\Services\\NafService', desc: 'Logique NAF centralisée — familles, scores, labels (singleton)' },
                                         { cls: 'App\\Services\\BanGeocoderService', desc: 'Géocodage lat/lng via API BAN (adresse.data.gouv.fr)' },
                                         { cls: 'App\\Repository\\CompanyRepository', desc: 'Requêtes complexes — opportunités filtrées, stats, pipeline BODACC' },
                                         { cls: 'App\\Repository\\AnalyticsRepository', desc: 'Données page Analytics — scores, carte, timeline' },
+                                        { cls: 'App\\Repository\\VendeurRepository', desc: 'Module Vendeur — vendeurs potentiels, acquereurs, stats, analyse agrégée' },
                                     ].map(({ cls, desc }) => (
                                         <div key={cls} className="rounded-lg border p-3">
                                             <code className="text-xs font-semibold">{cls}</code>
@@ -1149,13 +1157,15 @@ export default function Guide() {
                                 </p>
                                 <div className="space-y-2 text-sm">
                                     {[
-                                        ['00h', 'scoring:calculate', 'Calcul des scores de reprise'],
+                                        ['00h', 'scoring:calculate', 'Calcul des scores de reprise (Module Reprise)'],
+                                        ['00h30', 'vendeur:calculate-scores', 'Probabilité de cession — Module Vendeur (table vendeur_scores)'],
                                         ['01h', 'valuation:calculate --only-targets --no-interaction', 'Calcul des valorisations'],
                                         ['02h', 'bodacc:enrich-sirene --year=2025', 'Enrichissement SIRENE BODACC 2025'],
                                         ['03h', 'bodacc:enrich-sirene --year=2024', 'Enrichissement SIRENE BODACC 2024'],
                                         ['04h', 'enrich:geocode --limit=500', 'Géocodage adresses (API BAN)'],
                                         ['05h', 'bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600', 'Enrichissement INPI bodacc_scan (quota 10k/j — pauses anti-blocage IP)'],
                                         ['06h', 'bodacc:fix-naf --api-limit=5000', 'Correction NAF manquants — passes SQL A/B/C + API Annuaire (~5 000 SIREN/j)'],
+                                        ['07h30', 'decp:import --force', 'Import marchés publics DECP — public_contracts (bonus valorisation)'],
                                         ['11h', 'bodacc:scan', 'Scan BODACC quotidien'],
                                         ['12h', 'enrich:annuaire', 'Enrichissement Annuaire Entreprises'],
                                         ['13h', 'enrich:boamp', 'Timeline procédures (BODACC local)'],

@@ -9,7 +9,7 @@
 | `web.php` | Dashboard, Analytics, Opportunités, MesDonnées, Admin, Settings |
 | `company.php` | `/entreprise`, `/api/companies`, `/api/lookup` |
 | `module_cessions.php` | Pages Inertia + API JSON du Module Cessions |
-| `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, guide) + fiches détail vendeur/acheteur + 1 endpoint recherche JSON (`GET /api/module-vendeur/search`, throttle:60,1) + 4 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs) — routes nommées `module-vendeur.*` |
+| `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, **analyse**, guide) + fiches détail vendeur/acheteur + 2 endpoints JSON lecture (`GET /api/module-vendeur/search` throttle:60,1, `GET /api/module-vendeur/companies-map` throttle:60,1) + 4 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs) — routes nommées `module-vendeur.*` |
 | `bodacc.php` | `/bodacc/{siren}` — proxy debug BODACC |
 | `insee.php` | `/insee/{siren}` — proxy debug SIRENE |
 | `inpi.php` | `/inpi/{siren}` — proxy debug INPI |
@@ -64,7 +64,11 @@ Ne jamais modifier `app/Console/Kernel.php` pour les crons.
 - Ajouter un endpoint d'enrichissement INPI sans `throttle:10,1` ou Annuaire sans `throttle:20,1`
 - Oublier de nommer les routes (`->name(...)`) — utilisé dans les redirections et tests
 
-> Dernière mise à jour : 2026-05-21 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/search` (throttle:60,1, `module-vendeur.search`) — widget de recherche live du Dashboard Vendeur.
+> Dernière mise à jour : 2026-05-22 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/companies-map` (throttle:60,1, `module-vendeur.companies-map`) — markers individuels carte vendeurs potentiels (zoom ≥ 8).
+>
+> 2026-05-21 (v2) — `module_vendeur.php` : +1 route Inertia `GET /module-vendeur/analyse` (`module-vendeur.analyse`) — page analytics scoring vendeur.
+>
+> 2026-05-21 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/search` (throttle:60,1, `module-vendeur.search`) — widget de recherche live du Dashboard Vendeur.
 >
 > 2026-04-20 (v2) — `module_vendeur.php` : +3 routes API POST enrichissement (throttle:20,1 pour Annuaire vendeurs/acquereurs, throttle:10,1 pour INPI acquereurs). Total API enrichissement : 4 routes. `throttle:20,1` ajouté au tableau de rate limiting.
 >

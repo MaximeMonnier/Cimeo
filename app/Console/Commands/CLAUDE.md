@@ -1,6 +1,6 @@
 # CLAUDE.md — `app/Console/Commands/` : Commandes Artisan
 
-> 21 commandes réparties en 5 catégories. Point d'entrée des pipelines de données.
+> 22 commandes réparties en 6 catégories. Point d'entrée des pipelines de données.
 > La liste complète avec exemples d'usage est dans le `CLAUDE.md` racine (section 6).
 
 ## Catalogue par catégorie
@@ -12,6 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
+| **Module Vendeur** | `vendeur:calculate-scores` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -93,6 +94,13 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - **Binary logs MySQL** : un import massif (1M+ lignes) génère 20-25 Go de binlogs si `--skip-log-bin` n'est pas configuré. Ajouter `--skip-log-bin` à la commande MySQL dans `docker-compose.prod.yml`. Purger les binlogs existants : `PURGE BINARY LOGS BEFORE NOW()` (nécessite SUPER/BINLOG_ADMIN), ou supprimer les fichiers `binlog.*` directement dans le volume sauf le dernier actif.
 - **stdin unzip** : `docker exec -it` connecte le terminal à stdin du processus PHP, que `unzip` hérite et attend — toujours fermer stdin avec `0 => ['file', '/dev/null', 'r']` dans `proc_open`.
 
+**`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
+
+⚠️ **Pièges connus `vendeur:calculate-scores`** :
+- **`count()` sur GROUP BY retourne toujours 1** dans Laravel : la requête principale utilise `GROUP BY m.siren`. Un `(clone $query)->count()` ou `->count(DB::raw('DISTINCT m.siren'))` sur ce builder retourne le nombre de groupes (= 1). Fix : construire un `$countQuery` séparé **sans GROUP BY**, avec les mêmes filtres WHERE, puis `->distinct()->count('m.siren')`.
+- **`types_signaux` obligatoire dans le SELECT** : le critère `TypeSignauxCriterion` (20pts) lit `$data['types_signaux']`. Si ce champ est absent du SELECT, il retourne toujours `''` → toujours 0pts, tous les scores sont sous-estimés de ~20pts. Le SELECT doit inclure un `GROUP_CONCAT(DISTINCT CASE WHEN … END ORDER BY … SEPARATOR ',') AS types_signaux` basé sur `JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')`. Toujours activer `SET SESSION group_concat_max_len = 65536` avant la requête (guard `DB::getDriverName() === 'mysql'`).
+- **`sous_type` inutilisable pour classifier les signaux** : les valeurs de `bodacc_scan.sous_type` sont uniquement `"annonce"` / `"rectificatif"` / `"annulation"` — elles ne distinguent pas `direction`/`capital`/`siege`/`activite`. Toujours lire `bodacc_raw.fields.modificationsgenerales` (JSON) pour la classification.
+
 **`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
@@ -146,7 +154,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-05-21 — `decp:import` ajouté (import CSV marchés publics DECP → `public_contracts`).
+> Dernière mise à jour : 2026-05-21 (v2) — `vendeur:calculate-scores` ajouté (calcul probabilité de cession → `vendeur_scores`, cron 00h30). 3 pièges documentés : count() sur GROUP BY = 1 (→ countQuery séparé), `types_signaux` absent du SELECT = TypeSignauxCriterion 0pts, `sous_type` inutilisable pour classifier les signaux.
+>
+> 2026-05-21 — `decp:import` ajouté (import CSV marchés publics DECP → `public_contracts`).
 >
 > 2026-04-30 — `inpi:import-comptes` : 3 pièges documentés (JSON tronqué fin `,` → fix `str_ends_with`; scope SIRENs chargé au démarrage → relancer sans `--resume` après ajout companies; contrainte unique `(company_id, fiscal_year_end)` — DataInfogreffe met à jour revenue/profit sur records INPI existants). `datainfogreffe:import-chiffres-cles` : correction documentation contrainte unique (clé réelle = `(company_id, fiscal_year_end)`, pas `(company_id, fiscal_year, source)`).
 >

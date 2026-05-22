@@ -17,13 +17,13 @@ class OpportunityScorer
     public function __construct(SectorCriterion $sectorCriterion)
     {
         $this->criteria = [
-            $sectorCriterion,           // 30 points (résolu par le container avec NafService)
-            new SizeCriterion(),        // 20 points
-            new HealthCriterion(),      // 25 points
-            new TimelineCriterion(),    // 15 points
-            new DifficultyCriterion(),  // 10 points
+            $sectorCriterion,       // 30 points (résolu par le container avec NafService)
+            new SizeCriterion(),    // 20 points
+            new HealthCriterion(),  // 25 points
+            new TimelineCriterion(), // 15 points
+            new DifficultyCriterion(), // 10 points
         ];
-        // Total : 100 points
+        // Total max : 100 points — normalisé sur 100 via ($totalScore / $maxScore) * 100
     }
 
     /**

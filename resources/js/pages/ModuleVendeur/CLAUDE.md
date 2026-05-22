@@ -12,6 +12,7 @@
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI** |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
+| `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, **taux de couverture**), distribution niveaux, **répartition types de signaux** (direction/capital/siège), évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), **carte géographique** (GeographicMap réutilisé — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
 ---
@@ -43,6 +44,36 @@ interface PageProps {
 ```
 
 Changement de filtre → `router.visit(route('module-vendeur.vendeurs'), { data: filters, only: ['vendeurs', 'filters'], preserveState: true })`.
+
+### `Analyse.tsx`
+```typescript
+interface PageProps {
+    distribution: { level: string; label: string; count: number; pct: number }[];
+    score_by_famille: { famille: string; avg_score: number; count: number }[];
+    age_dirigeant: { tranche: number; label: string; count: number }[];
+    top_departements: { dept: string; count: number }[];
+    signaux_mensuel: TimelineDataPoint[];   // hors cache — dépend de months + famille
+    carte_data: GeographicDataPoint[];      // agrégation par département, filtrée par famille
+    total_scores: number;
+    total_vendeurs: number;                 // pour le taux de couverture (total_scores / total_vendeurs)
+    avg_score: number;
+    confidence: { high: number; medium: number; low: number };
+    signal_types: { direction: number; capital: number; siege: number };
+    months: number;   // 6 | 12 | 24
+    familles: string[];                     // liste des familles NAF disponibles
+    filters: { famille: string; months: number };  // filtres actifs (pour préserver l'état)
+}
+```
+
+**Filtre famille** — sélecteur `<select>` en haut à droite de l'en-tête. Déclenche `handleFamilleChange(famille)` → `router.visit()` avec `only:` sur tous les panels sauf `familles` (liste statique).
+
+**Taux de couverture** — 4e KPI : `Math.round(total_scores / total_vendeurs * 100)%`. Représente la part des vendeurs potentiels ayant un score calculé.
+
+**Carte géographique** — `<GeographicMap ref={geoMapRef} apiEndpoint="/api/module-vendeur/companies-map" detailUrlPrefix="/module-vendeur/vendeurs/" />`. Clic sur une barre du top-départements → `geoMapRef.current?.flyToDepartment(dept, 9)`.
+
+**`handleMonthsChange`** préserve le filtre famille actif (`filters.famille`) — passe `{ months: m, famille }` dans `data`.
+
+`score_by_famille` est adapté pour `SectorChart` : `Record<string, { count, avg_score, label? }>` — réduction via `.reduce()` avant passage au composant.
 
 ### `Acquereurs.tsx`
 ```typescript
@@ -174,6 +205,8 @@ Le nombre de signaux (`nb_signaux`) est le COUNT des annonces de modification po
 |------|-------------|---------|
 | Vendeurs | Tout filtre/pagination/tri | `['vendeurs', 'filters']` |
 | Acquereurs | Tout filtre/pagination/tri | `['acquereurs', 'filters', 'year']` |
+| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'filters', 'months']` |
+| Analyse | Sélecteur mois (6/12/24) | `['signaux_mensuel', 'months', 'filters']` |
 
 Toujours passer `preserveState: true`.
 
@@ -230,7 +263,11 @@ Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur 5 critère
 
 ---
 
-> Dernière mise à jour : 2026-05-21 (v2) — Système de scoring vendeur implémenté : table `vendeur_scores`, `VendeurScorer` (5 critères : âge dirigeant 30pts, intensité signaux 25pts, types signaux 20pts, ancienneté 15pts, secteur cession 10pts), commande `vendeur:calculate-scores` (cron 00h30), `VendeurScoreCard.tsx` composant. `VendeurDetail.tsx` : `VendeurScoreCard` intégré (toujours affiché). `Vendeurs.tsx` : colonne "Prob. cession" + tri `vendeur_score`. `Dashboard.tsx` : badge score vendeur en priorité sur le badge M&A dans la card-list top 10. `VendeurRepository` : `buildVendeurAggregation()` + `getVendeurDetail()` + `getTopVendeurs()` + `attachVendeurScoreData()` — cache key v3→v4.
+> Dernière mise à jour : 2026-05-22 — `Analyse.tsx` enrichie : sélecteur famille NAF (filtre toute la page via partial reload), 4e KPI "Taux de couverture" (`total_scores / total_vendeurs`), carte géographique `GeographicMap` (apiEndpoint `/api/module-vendeur/companies-map`, detailUrlPrefix `/module-vendeur/vendeurs/`), card "Types de signaux" (direction/capital/siège — barres de progression), clic barre département → `flyToDepartment()`. Props ajoutées : `carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`. `handleMonthsChange` préserve le filtre famille.
+>
+> 2026-05-21 (v3) — `Analyse.tsx` ajoutée (page `/module-vendeur/analyse`) : distribution niveaux, score moyen par secteur (SectorChart), évolution signaux (TimelineChart, sélecteur 6/12/24 mois), âge dirigeants, top 10 départements très probables. `VendeurRepository` : `getAnalyseAggregates()` (cached 1800s, Pattern 6 agrégation en une passe) + `getSignauxMensuel()` (hors cache, dépend du paramètre months). `VendeurController::analyse()` ajouté. Partial reload : `only: ['signaux_mensuel', 'months']`.
+>
+> 2026-05-21 (v2) — Système de scoring vendeur implémenté : table `vendeur_scores`, `VendeurScorer` (5 critères : âge dirigeant 30pts, intensité signaux 25pts, types signaux 20pts, ancienneté 15pts, secteur cession 10pts), commande `vendeur:calculate-scores` (cron 00h30), `VendeurScoreCard.tsx` composant. `VendeurDetail.tsx` : `VendeurScoreCard` intégré (toujours affiché). `Vendeurs.tsx` : colonne "Prob. cession" + tri `vendeur_score`. `Dashboard.tsx` : badge score vendeur en priorité sur le badge M&A dans la card-list top 10. `VendeurRepository` : `buildVendeurAggregation()` + `getVendeurDetail()` + `getTopVendeurs()` + `attachVendeurScoreData()` — cache key v3→v4.
 >
 > 2026-05-21 — `Dashboard.tsx` : `VendeurSearchWidget` ajouté (recherche live SIREN/nom, suggestions dropdown debounced 300ms, résultats après submit) ; top 10 redesigné en card-list (style Module Reprise : rang + nom + SIREN mono + NAF + département + âge dirigeant + badge niveau + nb_signaux) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré).
 >

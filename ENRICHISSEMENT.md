@@ -54,12 +54,12 @@
 > Signal inversé : une PME qui perd un gros marché public 6 mois avant une procédure BODACC = signal pré-cession fort.
 
 **Plan d'action :**
-- [ ] Télécharger le Parquet (197 Mo — préférer CSV si Parquet non supporté par PHP)
-- [ ] Créer table `public_contracts` : `siren`, `montant`, `duree_mois`, `date_notification`, `date_fin_estimee`, `objet`, `acheteur_siret`
-- [ ] Créer commande `decp:import` pour l'import bulk
-- [ ] Créer cron quotidien (téléchargement du delta ou rechargement complet)
-- [ ] Intégrer dans `ValuationCalculator` : bonus si marchés actifs en cours
-- [ ] Afficher dans fiche entreprise (section "Contrats publics")
+- [x] Télécharger le Parquet (197 Mo — préférer CSV si Parquet non supporté par PHP) → CSV téléchargé automatiquement par la commande
+- [x] Créer table `public_contracts` : `siren`, `montant`, `duree_mois`, `date_notification`, `date_fin_estimee`, `objet`, `acheteur_siret`
+- [x] Créer commande `decp:import` pour l'import bulk (options `--dry-run`, `--file`, `--force`)
+- [x] Créer cron quotidien (téléchargement du delta ou rechargement complet) → cron à 07h30
+- [x] Intégrer dans `ValuationCalculator` : bonus si marchés actifs en cours (×1.05 à ×1.30 selon montant)
+- [x] Afficher dans fiche entreprise (section "Contrats publics") → relation `publicContracts()` sur `Company`
 - [ ] Ajouter filtre "A des marchés publics actifs" sur page Opportunités
 
 **Effort estimé :** Faible — format standardisé, SIREN présent, CSV direct
