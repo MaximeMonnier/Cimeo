@@ -44,9 +44,9 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 
 | Niveau | Description | Statut | Fiabilité |
 |--------|-------------|--------|-----------|
-| 1a | Signaux prédictifs BODACC passifs | 🟡 Partiel (Module Vendeur en place) | ★★★★★ |
+| 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion) | ★★★★★ |
 | 1b | Signaux intentionnels explicites (CCI Bourses, JO DILA) | ❌ À construire | ★★★★★ |
-| 2 | Annonces officielles PME (JAL + Greffes) | ❌ À construire | ★★★★ |
+| 2 | Annonces officielles PME (BODACC plans ✅ — JAL + Greffes ❌) | 🟡 Partiel | ★★★★ |
 | 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
 
 ---
@@ -85,16 +85,19 @@ Ces événements précèdent souvent une cession ou une liquidation de **6 à 18
 ---
 
 ### 1.2 RNCS — Retard de dépôt de comptes
-**Statut : ❌ À faire**
-**Effort : faible — CSV simple, signal fort**
+**Statut : ✅ Implémenté (2026-05-22)**
+**Source utilisée : `financial_data` (déjà importée — INPI Open Data + DataInfogreffe)**
 
-Le retard de dépôt de comptes précède la procédure BODACC de 12 à 24 mois. L'entreprise n'a plus les moyens de payer son expert-comptable ou fuit l'obligation légale. Signal très prédictif.
+Pas d'import CSV supplémentaire nécessaire : les 52 840 enregistrements de `financial_data` (sources `inpi` + `datainfogreffe`, exercices 2012–2025) permettent de calculer le retard directement. 7 712 entreprises ont leur dernier exercice connu avant 2023.
 
-**Plan d'action :**
-- [ ] Télécharger le fichier CSV RNCS sur https://opendata-rncs.inpi.fr
-- [ ] Créer commande `rncs:import` — upsert `dernier_depot_comptes` + `retard_depot` sur `companies`
-- [ ] Intégrer dans `OpportunityScorer` : pénalité si retard > 12 mois
-- [ ] Afficher dans fiche entreprise (section "Obligations légales")
+**Ce qui a été fait :**
+- [x] `RetardDepotCriterion` créé (`app/Services/Scoring/Criteria/Vendeur/RetardDepotCriterion.php`) — 6e critère du `VendeurScorer`, max 15 pts
+  - Retard ≥ 24 mois → +15 pts / ≥ 18 mois → +10 pts / ≥ 12 mois → +5 pts / à jour → 0 pt
+  - Requête `MAX(fiscal_year)` sur `financial_data` via `company_id`
+- [x] `VendeurScorer` mis à jour — `RetardDepotCriterion` injecté (total max : 115 pts, score normalisé sur 100)
+- [x] `CalculateVendeurScoresCommand` mis à jour — `MAX(c.id) AS company_id` ajouté via LEFT JOIN companies
+- [x] `VendeurRepository::getVendeurDetail()` mis à jour — LEFT JOIN `financial_data` + `dernier_exercice` retourné
+- [x] `VendeurDetail.tsx` mis à jour — champ "Dernier exercice connu" + badge ambre "Retard comptable (N+ ans)" si délai ≥ 2 ans
 
 ---
 

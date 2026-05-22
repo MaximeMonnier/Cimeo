@@ -618,6 +618,13 @@ class VendeurRepository
                 'cv',
                 fn ($j) => $j->on('cv.company_id', '=', 'c.id')
             )
+            ->leftJoinSub(
+                DB::table('financial_data')
+                    ->select(['company_id', DB::raw('MAX(fiscal_year) AS dernier_exercice')])
+                    ->groupBy('company_id'),
+                'fd',
+                fn ($j) => $j->on('fd.company_id', '=', 'c.id')
+            )
             ->select([
                 'm.siren',
                 DB::raw("COALESCE(
@@ -653,6 +660,8 @@ class VendeurRepository
                 DB::raw('MAX(vs.recommendation) AS vendeur_recommendation'),
                 // Valorisation
                 DB::raw('MAX(cv.valuation_median) AS valuation_median'),
+                // Dernier exercice comptable
+                DB::raw('MAX(fd.dernier_exercice) AS dernier_exercice'),
                 // Date de création
                 DB::raw('MAX(m.date_creation_entreprise) AS date_creation_entreprise'),
             ])
@@ -714,6 +723,7 @@ class VendeurRepository
             'vendeur_recommendation'   => $first->vendeur_recommendation,
             'valuation_median'         => $first->valuation_median !== null ? (float) $first->valuation_median : null,
             'date_creation_entreprise' => $first->date_creation_entreprise,
+            'dernier_exercice'         => $first->dernier_exercice !== null ? (int) $first->dernier_exercice : null,
             'signaux'                  => $signaux,
             'has_plan_cession'         => $this->checkHasPlanCession($first->company_id),
         ];
