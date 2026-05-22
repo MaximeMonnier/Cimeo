@@ -127,15 +127,17 @@ Les Chambres de Commerce et d'Industrie publient des "bourses d'opportunités" o
 ---
 
 ### 1.4 Vérifier extraction BODACC plans de cession
-**Statut : ✅ Données en base — à vérifier**
-**Effort : quasi nul**
+**Statut : ✅ Implémenté (2026-05-22)**
 
-Les BODACC contiennent des "appels à candidature" publiés par les mandataires judiciaires quand ils cherchent un repreneur. Ces annonces sont déjà dans `bodacc_announcements`. Vérifier que `type_annonce = 'plan_de_cession'` est bien extrait et affiché.
+Les plans de cession sont dans `bodacc_announcements.content` (LIKE `%plan de cession%`) — ~486 annonces en base. `type_annonce` dans `bodacc_scan` ne contient pas de valeur dédiée (seulement `modification`, `cession_fonds`, `radiation`).
 
-**Plan d'action :**
-- [ ] Vérifier les valeurs distinctes de `type_annonce` dans `bodacc_scan` et `bodacc_announcements`
-- [ ] S'assurer que les plans de cession sont bien filtrés et remontés dans l'interface
-- [ ] Ajouter badge "Repreneur recherché" dans la fiche entreprise si plan de cession actif
+**Ce qui a été fait :**
+- [x] Page `Annonces.tsx` créée (`/module-vendeur/annonces`) — feed paginé en cards (grille 3 colonnes), filtres recherche/département/famille, badge procédure coloré, score cession si SIREN résolu, CTA "Voir la fiche vendeur"
+- [x] `VendeurRepository::getAnnonces()` + `getAnnoncesDepartements()` ajoutés
+- [x] `VendeurController::annonces()` ajouté
+- [x] Badge "Repreneur recherché" (vert) ajouté dans `VendeurDetail.tsx` si plan de cession BODACC détecté
+- [x] `VendeurRepository::checkHasPlanCession()` + `has_plan_cession` dans `getVendeurDetail()`
+- [x] Route `GET /module-vendeur/annonces` + entrée sidebar avec séparateur visuel
 
 ---
 
