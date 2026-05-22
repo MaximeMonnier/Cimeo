@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
-| **Module Vendeur** | `vendeur:calculate-scores` |
+| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -93,6 +93,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - **`birth_date` format** : l'INPI fournit `YYYY-MM` (sans jour), MySQL `DATE` attend `YYYY-MM-DD`. Normaliser dans `flushOfficers()` : `1969-08` → `1969-08-01`, valeurs `?`/vide/invalides → `NULL`.
 - **Binary logs MySQL** : un import massif (1M+ lignes) génère 20-25 Go de binlogs si `--skip-log-bin` n'est pas configuré. Ajouter `--skip-log-bin` à la commande MySQL dans `docker-compose.prod.yml`. Purger les binlogs existants : `PURGE BINARY LOGS BEFORE NOW()` (nécessite SUPER/BINLOG_ADMIN), ou supprimer les fichiers `binlog.*` directement dans le volume sauf le dernier actif.
 - **stdin unzip** : `docker exec -it` connecte le terminal à stdin du processus PHP, que `unzip` hérite et attend — toujours fermer stdin avec `0 => ['file', '/dev/null', 'r']` dans `proc_open`.
+
+**`bodacc:sync-vendeurs`** — crée les `companies` manquantes pour les vendeurs potentiels (bodacc_scan type=modification → companies). Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : `--months=24` (fenêtre temporelle), `--batch=10000`, `--dry-run`. Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
 
 **`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
 

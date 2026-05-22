@@ -177,7 +177,7 @@ app/
 │   ├── MesDonneesController.php       # Entreprises suivies + enrichissement à la demande
 │   ├── AdminController.php            # Page /admin — état services, scans, DB, crons
 │   └── ModuleVendeur/
-│       └── VendeurController.php      # Vendeurs potentiels + Acheteurs actifs + Dashboard + Analyse
+│       └── VendeurController.php      # Module Vendeur (184 583 SIRENs signaux) — Vendeurs + Acheteurs + Dashboard + Analyse
 ├── Models/
 │   ├── Company.php                    # Modèle principal (relations ci-dessous)
 │   ├── OpportunityScore.php           # Score M&A
@@ -210,10 +210,12 @@ resources/js/pages/
     ├── Synthese.tsx                   # Synthèse Marché — props Inertia : stats, carte, year (sélecteur d'année + router.visit)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
-└── ModuleVendeur/                     # Module Vendeur (5 pages)
+└── ModuleVendeur/                     # Module Vendeur (184 583 SIRENs avec signaux, 7 pages)
     ├── Dashboard.tsx                  # KPIs signaux + VendeurSearchWidget + top vendeurs potentiels
     ├── Vendeurs.tsx                   # Liste paginée filtrée (famille, département, âge, nb signaux, score)
+    ├── VendeurDetail.tsx              # Fiche détail vendeur potentiel — dirigeant, signaux, VendeurScoreCard, enrichissement à la demande
     ├── Acquereurs.tsx                 # Acheteurs actifs BODACC (sélecteur année + famille)
+    ├── AcquereurDetail.tsx            # Fiche détail acheteur — identité, historique acquisitions, lien "Voir fiche reprise"
     ├── Analyse.tsx                    # Analytics scoring vendeur — distribution niveaux, score/famille, âge dirigeants, évolution mensuelle
     └── Guide.tsx                      # Documentation module Vendeur
 
@@ -267,10 +269,12 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
-| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 5 pages Module Vendeur — Dashboard (KPIs + VendeurSearchWidget), Vendeurs, Acquereurs, Analyse (scoring vendeur), Guide |
+| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 7 pages Module Vendeur (184 583 SIRENs) — Dashboard, Vendeurs, VendeurDetail, Acquereurs, AcquereurDetail, Analyse, Guide |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
 | [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
+| [`REPRISE.md`](REPRISE.md) | Feuille de route enrichissement **Module Reprise** (47k entreprises judiciaires) — Nantissements, RNCS, ESANE, ICPE |
+| [`VENTE.md`](VENTE.md) | Feuille de route enrichissement **Module Vendeur** (184 583 SIRENs signaux) — JO DILA, RNCS, JAL listings, RSS presse |
 
 ---
 
@@ -344,9 +348,11 @@ docker-compose exec app php artisan valuation:calculate --no-interaction
 docker-compose exec app php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 
 # Module Vendeur — Scoring probabilité de cession
-docker-compose exec app php artisan vendeur:calculate-scores              # Tous les vendeurs potentiels
+docker-compose exec app php artisan bodacc:sync-vendeurs --dry-run         # Vérifie les vendeurs manquants dans companies
+docker-compose exec app php artisan bodacc:sync-vendeurs                   # Sync bodacc_scan → companies (sans API)
+docker-compose exec app php artisan vendeur:calculate-scores               # Tous les vendeurs potentiels
 docker-compose exec app php artisan vendeur:calculate-scores --limit=500
-docker-compose exec app php artisan vendeur:calculate-scores --force      # Recalcul même si score existant
+docker-compose exec app php artisan vendeur:calculate-scores --force       # Recalcul même si score existant
 
 # Debug
 docker-compose exec app php artisan tinker
@@ -385,8 +391,9 @@ docker-compose logs -f                                   # Logs Docker
 
 | Métrique | Valeur |
 |----------|--------|
-| Entreprises en base | 47 119 |
-| Scores calculés | 34 453 (73.1%) |
+| **Module Reprise** — Entreprises en procédure judiciaire | 47 119 (is_target=true) |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | 184 583 (toutes dans `companies` depuis mai 2026 — `bodacc:sync-vendeurs`) |
+| Scores M&A calculés | 34 453 (73.1% des 47k) |
 | Valorisations | 23 559 (68.4% des scorées) |
 | Annonces BODACC | 1 120 215 |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
@@ -496,7 +503,9 @@ INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.f
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
 ```
 
-> Dernière mise à jour : 2026-05-21 (v3) — Section 10 : item "Page Vendeurs potentiels dédiée" retiré (✅ livré — `Analyse.tsx` + `Vendeurs.tsx` + `VendeurDetail.tsx`).
+> Dernière mise à jour : 2026-05-22 (v4) — Section 5 : Module Vendeur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés). Section 6 : REPRISE.md + VENTE.md ajoutés, ModuleVendeur CLAUDE.md 7 pages + ~200k. Section 8 : distinction Module Reprise (47k) / Module Vendeur (~200k) clarifiée. SCRAPPER.md + ENRICHISSEMENT.md supprimés (remplacés par REPRISE.md + VENTE.md).
+>
+> 2026-05-21 (v3) — Section 10 : item "Page Vendeurs potentiels dédiée" retiré (✅ livré — `Analyse.tsx` + `Vendeurs.tsx` + `VendeurDetail.tsx`).
 >
 > 2026-05-21 (v2) — Section 5 : `Analyse.tsx` ajouté (Module Vendeur, 5ème page), `Analytics.tsx` mis à jour (prop `topNafCodes`, top 10 retiré), routes `module_vendeur.php`. Section 6 : compteur commandes 21→22, ModuleVendeur CLAUDE.md 5 pages. Section 7 : commande `vendeur:calculate-scores` + cron 00h30 (`vendeur_scores`). `AnalyticsRepository` : constructeur `NafService` + `getTopNafCodes()`.
 >

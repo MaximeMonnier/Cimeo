@@ -1,8 +1,11 @@
-# ENRICHISSEMENT.md — Sources de données à intégrer
+# REPRISE.md — Module Reprise : Enrichissement des données
 
-> Plan d'action pour enrichir la plateforme avec des données gratuites.
-> Classé par priorité réelle (analyse mai 2026) — impact sur scoring/valorisation vs effort d'intégration.
+> Plan d'enrichissement du Module Reprise (47k entreprises en procédure collective judiciaire).
+> Objectif : améliorer le scoring M&A (`OpportunityScorer`) et la précision des valorisations (`ValuationCalculator`).
 > À mettre à jour au fur et à mesure des intégrations.
+>
+> ⚠️ Ce fichier couvre uniquement le **Module Reprise** (entreprises en liquidation / redressement judiciaire).
+> Pour le Module Vendeur (200k entreprises avec signaux pré-cession volontaire) → voir [`VENTE.md`](VENTE.md).
 
 ---
 
@@ -29,13 +32,12 @@
 
 | # | Source | Effort | Impact | Verdict |
 |---|--------|--------|--------|---------|
-| 1 | Journal Officiel DILA | Quasi nul | ⭐⭐⭐ Signal pré-cession avant BODACC | ✅ Faire maintenant |
-| 2 | Nantissements INPI | Faible | ⭐⭐⭐ Valorisation sans Pappers | ✅ Faire maintenant |
-| 3 | RNCS — Retard dépôt comptes | Faible | ⭐⭐⭐ Signal difficulté précoce | ✅ Court terme |
-| 4 | INSEE ESANE — Benchmarks | Moyen | ⭐⭐ Multiples valorisation réels | ✅ Court terme |
-| 5 | ICPE — Installations classées | Faible | ⭐ Actifs industriels (périmètre étroit) | ⚠️ Plus tard |
-| 6 | SIRENE Historique | Moyen | ⭐ Redondant avec signaux existants | ❌ Reporter |
-| 7 | Marques & Brevets INPI | Moyen | ✗ <5% des PMEs concernées | ❌ Abandonné |
+| 1 | Nantissements INPI | Faible | ⭐⭐⭐ Valorisation sans Pappers | ✅ Faire maintenant |
+| 2 | RNCS — Retard dépôt comptes | Faible | ⭐⭐⭐ Pénalité scoring + signal difficulté | ✅ Faire maintenant |
+| 3 | INSEE ESANE — Benchmarks | Moyen | ⭐⭐ Multiples valorisation réels | ✅ Court terme |
+| 4 | ICPE — Installations classées | Faible | ⭐ Actifs industriels (périmètre étroit) | ⚠️ Plus tard |
+| 5 | SIRENE Historique | Moyen | ⭐ Redondant avec signaux existants | ❌ Reporter |
+| 6 | Marques & Brevets INPI | Moyen | ✗ <5% des PMEs concernées | ❌ Abandonné |
 
 ---
 
@@ -75,40 +77,10 @@
 
 ---
 
-### 2. Journal Officiel (DILA/Légifrance) — Signaux pré-cession
-
-**Effort : quasi nul — `DilaConnector` déjà codé dans le projet**
-**Verdict : ✅ Priorité absolue**
-
-**URL API :** https://api.piste.gouv.fr
-**Connecteur :** `DilaConnector` disponible dans `app/Http/Integrations/Dila/`
-**Format :** API REST OAuth2 (client_id + client_secret dans `.env`)
-**Fréquence :** Quotidienne
-**Coût :** Gratuit (quota généreux)
-
-**Données disponibles :**
-- Convocations d'assemblées générales extraordinaires (AGE)
-- Modifications statutaires (objet social, capital, durée)
-- Projets de fusion / scission / apport partiel d'actif
-- Dissolution amiable (précède souvent la liquidation de 6 à 18 mois)
-
-**Pourquoi c'est la priorité absolue :**
-> Le BODACC détecte la procédure judiciaire *après* le tribunal. Le JO détecte les signaux *avant* : une AGE convoquée pour réduire le capital ou modifier l'objet social précède souvent une cession ou une liquidation de plusieurs mois. C'est le **signal pré-cession le plus fiable disponible en open data** — et le connecteur est déjà codé. Il suffit d'activer les credentials.
-
-**Plan d'action :**
-- [ ] Activer `DilaConnector` en production (ajouter `DILA_CLIENT_ID` et `DILA_CLIENT_SECRET` dans `.env`)
-- [ ] Créer service `JournalOfficielService` qui surveille les SIRENs présents dans `companies`
-- [ ] Alimenter `procedure_timeline` avec les événements JO
-- [ ] Ajouter score de signal pré-cession basé sur les publications JO récentes
-
-**Effort estimé :** Très faible — connecteur déjà codé, API gratuite
-
----
-
-### 3. Nantissements et Privilèges (INPI Open Data — RNE)
+### 2. Nantissements et Privilèges (INPI Open Data — RNE)
 
 **Effort : faible — même pipeline que `inpi:import-formalites` déjà en place**
-**Verdict : ✅ Haute priorité**
+**Verdict : ✅ Haute priorité — valorisation sans Pappers**
 
 **URL portail :** https://data.inpi.fr
 **Accès :** data.inpi.fr → compte → "Mes accès API/SFTP" → serveur SFTP entreprises
@@ -131,7 +103,7 @@
 | `statut` | `en_vigueur`, `radie` |
 
 **Pourquoi c'est prioritaire :**
-> Pour ton cœur de métier (valorisation d'entreprises en liquidation), c'est la réponse partielle au problème "on n'a pas de bilan Pappers". Un nantissement sur matériel publié au RNE te dit : l'entreprise possède des actifs physiques d'une valeur minimale connue, et elle est endettée à hauteur du montant garanti. `ValuationCalculator` peut s'en servir directement sans Pappers.
+> Pour le Module Reprise (valorisation d'entreprises en liquidation), c'est la réponse partielle au problème "on n'a pas de bilan Pappers". Un nantissement sur matériel publié au RNE dit : l'entreprise possède des actifs physiques d'une valeur minimale connue, et elle est endettée à hauteur du montant garanti. `ValuationCalculator` peut s'en servir directement sans Pappers.
 >
 > Exemple : PME BTP en liquidation, 3 nantissements sur matériel = 450k€ → la méthode patrimoniale s'appuie sur cette donnée même sans bilan complet.
 
@@ -146,9 +118,7 @@
 
 ---
 
-## Priorité 2 — Court terme
-
-### 4. RNCS — Retard de dépôt de comptes
+### 3. RNCS — Retard de dépôt de comptes
 
 **Effort : faible — CSV simple**
 **Verdict : ✅ Signal fort, à intégrer rapidement**
@@ -162,20 +132,25 @@
 - Retard par rapport à l'obligation légale
 - Type de comptes déposés (complets / simplifiés / consolidés)
 
-**Pourquoi c'est important :**
-> Le retard de dépôt de comptes est l'un des premiers signaux de difficulté financière — l'entreprise n'a plus les moyens de payer un expert-comptable ou fuit l'obligation légale. Ce signal précède la procédure BODACC de 12 à 24 mois dans la majorité des cas. Intégration directe dans `OpportunityScorer` comme pénalité.
+**Pourquoi c'est important pour le Module Reprise :**
+> Le retard de dépôt est l'un des premiers signaux de difficulté financière — l'entreprise n'a plus les moyens de payer un expert-comptable ou fuit l'obligation légale. Précède la procédure BODACC de 12 à 24 mois. Intégration directe dans `OpportunityScorer` comme pénalité sur le critère "Santé".
+>
+> Note : ce signal alimente également le Module Vendeur (signaux pré-cession volontaire) — voir `VENTE.md`.
 
 **Plan d'action :**
-- [ ] Télécharger le fichier RNCS open data
-- [ ] Ajouter colonnes `dernier_depot_comptes`, `retard_depot` sur `companies`
-- [ ] Intégrer comme signal dans le scoring (pénalité si retard > 12 mois)
-- [ ] Afficher dans fiche entreprise
+- [ ] Télécharger le fichier CSV RNCS open data (opendata-rncs.inpi.fr)
+- [ ] Ajouter colonnes `dernier_depot_comptes` et `retard_depot` sur `companies`
+- [ ] Créer commande `rncs:import` — upsert sur ces colonnes
+- [ ] Intégrer dans `OpportunityScorer` : pénalité si retard > 12 mois sur le critère "Santé"
+- [ ] Afficher dans fiche entreprise (section "Obligations légales")
 
 **Effort estimé :** Faible
 
 ---
 
-### 5. INSEE ESANE — Benchmarks sectoriels
+## Priorité 2 — Court terme
+
+### 4. INSEE ESANE — Benchmarks sectoriels
 
 **Effort : moyen — mais données stables une fois importées (annuelles)**
 **Verdict : ✅ Améliore la qualité des valorisations**
@@ -201,7 +176,7 @@
 | `nb_entreprises` | Nombre d'entreprises dans l'échantillon |
 
 **Pourquoi c'est important :**
-> Actuellement `ValuationCalculator` utilise des multiples fixes codés en dur (même multiple pour toute la restauration, tout le commerce…). Avec les vraies médianes sectorielles ESANE, la valorisation devient sectoriellement précise. Import annuel, pas de maintenance continue. C'est aussi la fondation des comparaisons sectorielles Phase 2 SaaS.
+> Actuellement `ValuationCalculator` utilise des multiples fixes codés en dur (même multiple pour toute la restauration, tout le commerce…). Avec les vraies médianes sectorielles ESANE, la valorisation devient sectoriellement précise. Import annuel, pas de maintenance continue.
 
 **Plan d'action :**
 - [ ] Télécharger les CSV ESANE agrégés sur data.gouv.fr ou les fiches sectorielles insee.fr
@@ -216,7 +191,7 @@
 
 ## Priorité 3 — Plus tard (périmètre étroit ou effort élevé)
 
-### 6. ICPE — Installations Classées pour la Protection de l'Environnement
+### 5. ICPE — Installations Classées pour la Protection de l'Environnement
 
 **Effort : faible — mais périmètre étroit (5–10% des entreprises)**
 **Verdict : ⚠️ Utile uniquement pour le secteur industriel**
@@ -261,7 +236,7 @@
 
 ---
 
-### 7. SIRENE Historique — Événements entreprise
+### 6. SIRENE Historique — Événements entreprise
 
 **Effort : moyen — pour un gain marginal**
 **Verdict : ❌ Reporter — signaux déjà couverts par BODACC et INPI**
@@ -270,7 +245,7 @@
 **Signaux potentiels :** changement de dirigeant, modification objet social, réduction de capital, changement d'adresse, effectifs → 0
 
 **Pourquoi reporter :**
-> La majorité de ces signaux sont déjà captés via BODACC modifications (Module Vendeur) et INPI formalités. L'effort de développement est moyen pour un apport différentiel faible. À reconsidérer si les signaux JO et RNCS s'avèrent insuffisants.
+> La majorité de ces signaux sont déjà captés via BODACC modifications (Module Vendeur) et INPI formalités. L'effort de développement est moyen pour un apport différentiel faible.
 
 ---
 
@@ -279,16 +254,16 @@
 ### Marques et Brevets INPI (Open Data)
 **Statut : ❌ Abandonné (mai 2026)**
 
-**Raison :** Moins de 5% des PMEs en procédure collective (liquidation, redressement) possèdent des marques ou brevets actifs. Sur 47k entreprises en base, le critère scoring PI resterait neutre (5/10) pour plus de 90% des cas. L'effort de parsing XML INPI + accès FTP + inscription licence n'est pas justifié par la valeur ajoutée marginale. Les PMEs tech avec des actifs immatériels significatifs sont l'exception, pas la règle dans notre cible.
+**Raison :** Moins de 5% des PMEs en procédure collective possèdent des marques ou brevets actifs. Sur 47k entreprises en base, le critère scoring PI resterait neutre pour plus de 90% des cas. L'effort de parsing XML INPI + accès FTP + inscription licence n'est pas justifié.
 
 ---
 
 ### RBE — Bénéficiaires Effectifs
 **Statut : ❌ Plus accessible en open data depuis le 31 juillet 2024**
 
-Suite à l'arrêt CJUE du 22 novembre 2022, l'accès public au RBE est fermé. L'accès est réservé aux personnes justifiant d'un intérêt légitime (journalistes, chercheurs…). Pas compatible avec une intégration automatisée.
+Suite à l'arrêt CJUE du 22 novembre 2022, l'accès public au RBE est fermé. L'accès est réservé aux personnes justifiant d'un intérêt légitime.
 
-**Alternative en place :** Dirigeants légaux disponibles via `company_officers` (INPI Formalités, avr 2026). Capital social importé via `inpi:import-formalites`.
+**Alternative en place :** Dirigeants légaux disponibles via `company_officers` (INPI Formalités, avr 2026).
 
 ---
 
@@ -298,9 +273,9 @@ Suite à l'arrêt CJUE du 22 novembre 2022, l'accès public au RBE est fermé. L
 
 | Ce qu'on cherche | Ce qu'on peut avoir | Source |
 |-----------------|---------------------|--------|
-| Véhicules de société | ❌ SIV non public (réservé aux autorités) | — |
+| Véhicules de société | ❌ SIV non public | — |
 | Bâtiments / foncier possédé | Transactions historiques (DVF) mais pas la propriété courante | data.gouv.fr/DVF |
-| Machines / outillage | Nantissements sur matériel (valeur approchée si gagé) | INPI (Priorité 2) |
+| Machines / outillage | Nantissements sur matériel (valeur approchée si gagé) | INPI (Priorité 1) |
 | Installations industrielles | ICPE (existence et taille, pas la valeur) | Géorisques (Priorité 3) |
 | Revenus contractualisés | Marchés publics attribués (proxy revenus récurrents) | DECP (✅ fait) |
 
@@ -330,23 +305,19 @@ Pour les actifs physiques précis, les seules sources restantes sont :
 ## Ordre d'intégration recommandé (mai 2026)
 
 ```
-Cette semaine   →  Journal Officiel DILA (Priorité 1.2)
-                   Effort : quasi nul — connecteur déjà codé
-                   Impact : radar pré-cession avant BODACC (6–18 mois d'avance)
-
-Semaine 2       →  Nantissements INPI (Priorité 1.3)
+Cette semaine   →  Nantissements INPI (Priorité 1)
                    Effort : faible — même pipeline que formalités déjà importées
                    Impact : valorisation sans Pappers (actifs physiques approchés)
 
-Semaine 3       →  RNCS dépôts de comptes (Priorité 2.1)
+Semaine 2       →  RNCS dépôts de comptes (Priorité 1)
                    Effort : faible — CSV simple
-                   Impact : signal difficulté précoce dans le scoring
+                   Impact : pénalité scoring si retard > 12 mois + signal difficulté
 
-Semaine 4-5     →  INSEE ESANE benchmarks (Priorité 2.2)
+Semaine 3-4     →  INSEE ESANE benchmarks (Priorité 2)
                    Effort : moyen — mais stable une fois importé (annuel)
                    Impact : multiples valorisation sectoriels réels (remplace hardcoded)
 
-Plus tard       →  ICPE Géorisques (Priorité 3.1)
+Plus tard       →  ICPE Géorisques (Priorité 3)
                    Périmètre étroit — uniquement si cible sectorielle industrielle
 
 Reporter        →  SIRENE Historique — signaux déjà couverts par BODACC + INPI
@@ -361,8 +332,9 @@ Abandonné       →  RBE — accès fermé légalement depuis juil. 2024
 Sources déjà intégrées → voir `CLAUDE.md` section 11 "Sources de données".
 Sources payantes (Pappers) → disponibles mais non activées, voir `config/services.php`.
 Décisions d'architecture → voir `DECISIONS.md`.
+Module Vendeur (200k entreprises, signaux pré-cession volontaire) → voir `VENTE.md`.
 
 ---
 
-*Créé le 2026-04-10 — Mis à jour le 2026-05-22 :*
-*Révision complète des priorités après analyse ROI réelle. DECP marqué ✅ intégré. Marques & Brevets INPI abandonné (<5% des PMEs concernées). Journal Officiel DILA monté en priorité 1 (connecteur déjà codé). Nantissements INPI confirmé priorité 1 (même pipeline formalités). RNCS et ESANE confirmés priorité 2. ICPE et SIRENE Historique déclassés. RBE confirmé inaccessible (loi avr. 2025).*
+*Créé le 2026-05-22 — Renommé depuis `ENRICHISSEMENT.md` et restructuré :*
+*Périmètre clarifié : Module Reprise uniquement (47k entreprises judiciaires). JO DILA retiré (appartient au Module Vendeur → `VENTE.md`). Nantissements + RNCS confirmés Priorité 1. ESANE confirmé Priorité 2. ICPE + SIRENE Historique Priorité 3 / reporter.*
