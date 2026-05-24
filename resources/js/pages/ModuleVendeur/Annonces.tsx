@@ -12,6 +12,7 @@ import {
     Calendar,
     ChevronLeft,
     ChevronRight,
+    ExternalLink,
     MapPin,
     Search,
     TrendingUp,
@@ -33,20 +34,39 @@ interface AnnonceRow {
     vendeur_level: string | null;
 }
 
+interface ListingRow {
+    id: number;
+    titre: string;
+    secteur_raw: string | null;
+    departement: string | null;
+    commune: string | null;
+    prix_demande: number | null;
+    ca_min: number | null;
+    ca_max: number | null;
+    motif_cession: string | null;
+    date_publication: string | null;
+    siren: string | null;
+    url: string;
+}
+
+type PaginatedResult<T> = {
+    data: T[];
+    total: number;
+    per_page: number;
+    current_page: number;
+    last_page: number;
+};
+
 interface PageProps {
-    annonces: {
-        data: AnnonceRow[];
-        total: number;
-        per_page: number;
-        current_page: number;
-        last_page: number;
-    };
+    annonces: PaginatedResult<AnnonceRow>;
+    listings: PaginatedResult<ListingRow>;
     filters: {
         search: string;
         departement: string;
         famille: string;
         page: number;
         per_page: number;
+        source: string;
     };
     departements: string[];
     familles: string[];
@@ -59,6 +79,13 @@ function formatDate(date: string | null): string {
     const d = new Date(date);
     if (isNaN(d.getTime())) return date;
     return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatEur(val: number | null): string {
+    if (val === null || val === 0) return '—';
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)} M€`;
+    if (val >= 1_000)     return `${Math.round(val / 1_000)} k€`;
+    return `${val} €`;
 }
 
 const CATEGORY_BADGE: Record<string, string> = {
@@ -77,15 +104,26 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 // ─── Composant principal ──────────────────────────────────────────────────────
 
-export default function Annonces({ annonces, filters, departements, familles }: PageProps) {
-    const [search, setSearch]       = useState(filters.search);
-    const [departement, setDept]    = useState(filters.departement);
-    const [famille, setFamille]     = useState(filters.famille);
+export default function Annonces({ annonces, listings, filters, departements, familles }: PageProps) {
+    const [search, setSearch]    = useState(filters.search);
+    const [departement, setDept] = useState(filters.departement);
+    const [famille, setFamille]  = useState(filters.famille);
+    const source = filters.source === 'transentreprise' ? 'transentreprise' : 'bodacc';
+
+    function switchSource(src: 'bodacc' | 'transentreprise') {
+        setSearch(''); setDept(''); setFamille('');
+        router.visit(route('module-vendeur.annonces'), {
+            data: { source: src, search: '', departement: '', famille: '', page: 1, per_page: filters.per_page },
+            only: ['annonces', 'listings', 'departements', 'filters'],
+            preserveState: false,
+            preserveScroll: false,
+        });
+    }
 
     function applyFilters(overrides: Partial<typeof filters> = {}) {
         router.visit(route('module-vendeur.annonces'), {
-            data: { search, departement, famille, page: 1, per_page: filters.per_page, ...overrides },
-            only: ['annonces', 'filters'],
+            data: { source, search, departement, famille, page: 1, per_page: filters.per_page, ...overrides },
+            only: ['annonces', 'listings', 'departements', 'filters'],
             preserveState: true,
             preserveScroll: true,
         });
@@ -94,13 +132,14 @@ export default function Annonces({ annonces, filters, departements, familles }: 
     function goToPage(page: number) {
         router.visit(route('module-vendeur.annonces'), {
             data: { ...filters, page },
-            only: ['annonces', 'filters'],
+            only: ['annonces', 'listings', 'filters'],
             preserveState: true,
             preserveScroll: false,
         });
     }
 
-    const { data, total, per_page, current_page, last_page } = annonces;
+    const active     = source === 'bodacc' ? annonces : listings;
+    const { data, total, per_page, current_page, last_page } = active;
     const from = (current_page - 1) * per_page + 1;
     const to   = Math.min(current_page * per_page, total);
 
@@ -113,7 +152,9 @@ export default function Annonces({ annonces, filters, departements, familles }: 
                     <div>
                         <h2 className="text-2xl font-bold tracking-tight">Annonces officielles</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Plans de cession BODACC — mandataires judiciaires cherchant un repreneur
+                            {source === 'bodacc'
+                                ? 'Plans de cession BODACC — mandataires judiciaires cherchant un repreneur'
+                                : 'Annonces Transentreprise — cédants actifs publiés par les CCI/CMA'}
                         </p>
                     </div>
                     <div className="flex items-center gap-2 rounded-lg border bg-card px-4 py-2">
@@ -123,12 +164,44 @@ export default function Annonces({ annonces, filters, departements, familles }: 
                     </div>
                 </div>
 
-                {/* Bandeau d'information source */}
-                <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-                    <strong>Source :</strong> BODACC (Bulletin Officiel des Annonces Civiles et Commerciales) —
-                    annonces publiées par les mandataires judiciaires lors d'une procédure collective.
-                    Ces entreprises cherchent activement un repreneur.
+                {/* Toggle source */}
+                <div className="flex gap-1 rounded-lg border bg-muted p-1 w-fit">
+                    <button
+                        onClick={() => source !== 'bodacc' && switchSource('bodacc')}
+                        className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                            source === 'bodacc'
+                                ? 'bg-background shadow-sm text-foreground'
+                                : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                    >
+                        BODACC — Plans de cession
+                    </button>
+                    <button
+                        onClick={() => source !== 'transentreprise' && switchSource('transentreprise')}
+                        className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
+                            source === 'transentreprise'
+                                ? 'bg-background shadow-sm text-foreground'
+                                : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                    >
+                        Transentreprise RSS
+                    </button>
                 </div>
+
+                {/* Bandeau d'information source */}
+                {source === 'bodacc' ? (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+                        <strong>Source :</strong> BODACC (Bulletin Officiel des Annonces Civiles et Commerciales) —
+                        annonces publiées par les mandataires judiciaires lors d'une procédure collective.
+                        Ces entreprises cherchent activement un repreneur.
+                    </div>
+                ) : (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        <strong>Source :</strong> Transentreprise (portail national CCI/CMA) — annonces publiées
+                        par des cédants actifs. Flux RSS mis à jour quotidiennement à 07h.{' '}
+                        <strong>Usage strictement personnel et privé</strong> — ne pas redistribuer.
+                    </div>
+                )}
 
                 {/* Filtres */}
                 <div className="rounded-lg border bg-card p-4">
@@ -137,7 +210,7 @@ export default function Annonces({ annonces, filters, departements, familles }: 
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <input
                                 type="text"
-                                placeholder="Rechercher une entreprise..."
+                                placeholder={source === 'bodacc' ? 'Rechercher une entreprise...' : 'Rechercher par secteur, commune...'}
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 onKeyDown={e => e.key === 'Enter' && applyFilters({ search })}
@@ -156,16 +229,18 @@ export default function Annonces({ annonces, filters, departements, familles }: 
                             ))}
                         </select>
 
-                        <select
-                            value={famille}
-                            onChange={e => { setFamille(e.target.value); applyFilters({ famille: e.target.value }); }}
-                            className="h-9 rounded-md border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                        >
-                            <option value="">Tous les secteurs</option>
-                            {familles.map(f => (
-                                <option key={f} value={f}>{f}</option>
-                            ))}
-                        </select>
+                        {source === 'bodacc' && (
+                            <select
+                                value={famille}
+                                onChange={e => { setFamille(e.target.value); applyFilters({ famille: e.target.value }); }}
+                                className="h-9 rounded-md border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                            >
+                                <option value="">Tous les secteurs</option>
+                                {familles.map(f => (
+                                    <option key={f} value={f}>{f}</option>
+                                ))}
+                            </select>
+                        )}
 
                         <button
                             onClick={() => applyFilters({ search })}
@@ -194,10 +269,16 @@ export default function Annonces({ annonces, filters, departements, familles }: 
                         <Building2 className="h-10 w-10 text-muted-foreground/40" />
                         <p className="text-sm text-muted-foreground">Aucune annonce trouvée avec ces filtres</p>
                     </div>
+                ) : source === 'bodacc' ? (
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {(data as AnnonceRow[]).map(row => (
+                            <AnnonceCard key={row.id} row={row} />
+                        ))}
+                    </div>
                 ) : (
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {data.map(row => (
-                            <AnnonceCard key={row.id} row={row} />
+                        {(data as ListingRow[]).map(row => (
+                            <ListingCard key={row.id} row={row} />
                         ))}
                     </div>
                 )}
@@ -234,7 +315,7 @@ export default function Annonces({ annonces, filters, departements, familles }: 
     );
 }
 
-// ─── Carte annonce ────────────────────────────────────────────────────────────
+// ─── Carte BODACC ─────────────────────────────────────────────────────────────
 
 const CATEGORY_ACCENT: Record<string, string> = {
     liquidation:         'bg-red-500',
@@ -252,13 +333,9 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
 
     return (
         <div className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md">
-            {/* Bandeau couleur procédure */}
             <div className={`h-1.5 w-full ${catAccent}`} />
 
-            {/* Corps */}
             <div className="flex flex-1 flex-col gap-3 p-4">
-
-                {/* En-tête : badge procédure + date */}
                 <div className="flex items-center justify-between gap-2">
                     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${catBadge}`}>
                         {catLabel}
@@ -269,7 +346,6 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
                     </span>
                 </div>
 
-                {/* Nom entreprise */}
                 <div>
                     <p className="font-semibold leading-tight text-foreground line-clamp-2">
                         {row.raison_sociale ?? 'Entreprise non identifiée'}
@@ -277,7 +353,6 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
                     <p className="mt-1 text-xs text-muted-foreground italic line-clamp-2">{row.nature}</p>
                 </div>
 
-                {/* Infos géo + secteur */}
                 <div className="flex flex-wrap gap-1.5">
                     {(row.departement || row.city) && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground">
@@ -293,7 +368,6 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
                     )}
                 </div>
 
-                {/* Score cession si connu */}
                 {row.vendeur_score !== null && row.vendeur_level && (
                     <div className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${getLevelBadgeClass(row.vendeur_level)}`}>
                         <TrendingUp className="h-3.5 w-3.5 flex-shrink-0" />
@@ -304,7 +378,6 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
                 )}
             </div>
 
-            {/* Footer CTA */}
             <div className="border-t px-4 py-3">
                 {hasVendeur ? (
                     <a
@@ -315,9 +388,95 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
                         <ArrowRight className="h-3.5 w-3.5" />
                     </a>
                 ) : (
-                    <p className="text-center text-xs text-muted-foreground">
-                        SIREN non identifié
+                    <p className="text-center text-xs text-muted-foreground">SIREN non identifié</p>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ─── Carte Transentreprise ────────────────────────────────────────────────────
+
+function ListingCard({ row }: { row: ListingRow }) {
+    return (
+        <div className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md">
+            <div className="h-1.5 w-full bg-emerald-500" />
+
+            <div className="flex flex-1 flex-col gap-3 p-4">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                        Transentreprise
+                    </span>
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {formatDate(row.date_publication)}
+                    </span>
+                </div>
+
+                <div>
+                    <p className="font-semibold leading-tight text-foreground line-clamp-2">
+                        {row.secteur_raw ?? row.titre}
                     </p>
+                    {row.motif_cession && (
+                        <p className="mt-1 text-xs text-muted-foreground italic line-clamp-2">
+                            {row.motif_cession}
+                        </p>
+                    )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                    {(row.commune || row.departement) && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground">
+                            <MapPin className="h-3 w-3" />
+                            {row.commune ? row.commune : `Dép. ${row.departement}`}
+                            {row.commune && row.departement ? ` (${row.departement})` : ''}
+                        </span>
+                    )}
+                </div>
+
+                {/* Prix / CA */}
+                <div className="flex flex-wrap gap-2 text-xs">
+                    {row.prix_demande !== null && row.prix_demande > 0 && (
+                        <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700 font-medium">
+                            Prix : {formatEur(row.prix_demande)}
+                        </span>
+                    )}
+                    {(row.ca_min !== null || row.ca_max !== null) && (
+                        <span className="rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-purple-700">
+                            CA : {formatEur(row.ca_min)}{row.ca_max && row.ca_max !== row.ca_min ? ` – ${formatEur(row.ca_max)}` : ''}
+                        </span>
+                    )}
+                </div>
+
+                {row.siren && (
+                    <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2">
+                        <TrendingUp className="h-3.5 w-3.5 flex-shrink-0 text-green-600" />
+                        <span className="text-xs font-medium text-green-700">
+                            SIREN identifié : {row.siren}
+                        </span>
+                    </div>
+                )}
+            </div>
+
+            <div className="border-t px-4 py-3">
+                {row.siren ? (
+                    <a
+                        href={`/module-vendeur/vendeurs/${row.siren}`}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                    >
+                        Voir la fiche vendeur
+                        <ArrowRight className="h-3.5 w-3.5" />
+                    </a>
+                ) : (
+                    <a
+                        href={row.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent"
+                    >
+                        Voir l'annonce originale
+                        <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
                 )}
             </div>
         </div>

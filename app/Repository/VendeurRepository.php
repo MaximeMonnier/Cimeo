@@ -1644,4 +1644,54 @@ class VendeurRepository
             ->all();
     }
 
+    public function getListings(array $filters, int $perPage = 25): array
+    {
+        $page   = max(1, (int) ($filters['page'] ?? 1));
+        $search = trim($filters['search'] ?? '');
+        $dept   = trim($filters['departement'] ?? '');
+
+        $query = DB::table('listings')
+            ->where('is_active', true)
+            ->orderBy('date_publication', 'desc');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('titre', 'LIKE', "%{$search}%")
+                  ->orWhere('secteur_raw', 'LIKE', "%{$search}%")
+                  ->orWhere('commune', 'LIKE', "%{$search}%");
+            });
+        }
+
+        if ($dept !== '') {
+            $query->where('departement', $dept);
+        }
+
+        $total = $query->count();
+        $rows  = $query->forPage($page, $perPage)
+            ->get(['id', 'titre', 'secteur_raw', 'departement', 'commune',
+                   'prix_demande', 'ca_min', 'ca_max', 'motif_cession',
+                   'date_publication', 'siren', 'url']);
+
+        return [
+            'data'         => $rows,
+            'total'        => $total,
+            'per_page'     => $perPage,
+            'current_page' => $page,
+            'last_page'    => max(1, (int) ceil($total / $perPage)),
+        ];
+    }
+
+    public function getListingsDepartements(): array
+    {
+        return DB::table('listings')
+            ->where('is_active', true)
+            ->whereNotNull('departement')
+            ->where('departement', '!=', '')
+            ->distinct()
+            ->orderBy('departement')
+            ->pluck('departement')
+            ->values()
+            ->all();
+    }
+
 }

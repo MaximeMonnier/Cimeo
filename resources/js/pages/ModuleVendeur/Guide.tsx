@@ -42,6 +42,16 @@ export default function Guide() {
                                     pour les entreprises avec formalités déposées. Complété en continu par le cron INPI quotidien (05h).
                                 </p>
                             </div>
+                            <div>
+                                <p className="font-medium text-foreground mb-1">Transentreprise — Annonces de cession RSS</p>
+                                <p>
+                                    Le flux RSS de Transentreprise (portail national CCI/CMA) est consommé chaque jour à 07h
+                                    par la commande <code className="bg-muted px-1 rounded text-xs">listings:scrape</code>.
+                                    Il expose les annonces publiées par des cédants actifs — secteur, département,
+                                    prix demandé, motif de cession. Le SIREN est résolu par rapprochement nom + département
+                                    via l'Annuaire Entreprises (score de confiance ≥ 70 %).
+                                </p>
+                            </div>
                         </div>
                     </div>
 
@@ -101,6 +111,45 @@ export default function Guide() {
                         </div>
                     </div>
 
+                    {/* Annonces RSS Transentreprise */}
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <h2 className="text-sm font-semibold mb-3">Annonces cession RSS — Transentreprise</h2>
+                        <div className="space-y-3 text-sm text-muted-foreground">
+                            <p>
+                                La commande <code className="bg-muted px-1 rounded text-xs">listings:scrape --source=all</code> s'exécute
+                                chaque jour à <strong>07h00</strong>. Elle télécharge le flux RSS de Transentreprise,
+                                parse chaque annonce et l'insère dans la table{' '}
+                                <code className="bg-muted px-1 rounded text-xs">listings</code>.
+                            </p>
+                            <div className="rounded bg-muted/50 border p-2 text-xs space-y-1">
+                                <p className="font-medium text-foreground">Pipeline en 3 étapes :</p>
+                                <ol className="space-y-0.5 list-decimal list-inside">
+                                    <li><strong>Fetch RSS</strong> — téléchargement du flux XML (timeout 15s)</li>
+                                    <li>
+                                        <strong>Parse</strong> — extraction depuis l'URL (région, département) et la description HTML
+                                        (commune, CA min/max, prix demandé, motif de cession)
+                                    </li>
+                                    <li>
+                                        <strong>Résolution SIREN</strong> — rapprochement nom d'entreprise + département
+                                        via l'Annuaire Entreprises. Seuil de confiance : ≥ 70 / 100
+                                        (similarité nom 60 pts, commune 30 pts, statut actif 10 pts)
+                                    </li>
+                                </ol>
+                            </div>
+                            <p>
+                                Quand le SIREN est résolu, la colonne{' '}
+                                <code className="bg-muted px-1 rounded text-xs">listing_detected_at</code> est mise à jour
+                                sur la table <code className="bg-muted px-1 rounded text-xs">companies</code>,
+                                permettant de croiser les cédants déclarés avec les vendeurs potentiels détectés par signaux BODACC.
+                            </p>
+                            <p className="text-xs">
+                                Couverture actuelle : ~6 000+ annonces Transentreprise. Taux de résolution SIREN : variable
+                                selon la qualité du nom et la présence de la commune dans la description.
+                                La résolution est tentée lors du premier import, puis ignorée si déjà résolue.
+                            </p>
+                        </div>
+                    </div>
+
                     {/* Croiser avec Module Reprise */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
                         <h2 className="text-sm font-semibold mb-3">Croiser avec le Module Reprise</h2>
@@ -122,6 +171,25 @@ export default function Guide() {
                         </div>
                     </div>
 
+                </div>
+
+                {/* Section : Mentions légales sources */}
+                <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
+                    <h2 className="text-sm font-semibold mb-3 text-amber-800">Mentions légales — Sources de données tierces</h2>
+                    <div className="space-y-2 text-xs text-amber-900">
+                        <div className="flex gap-2">
+                            <span className="font-semibold shrink-0">Transentreprise</span>
+                            <span>
+                                Les flux RSS consommés par la commande <code className="bg-amber-100 px-1 rounded">listings:scrape</code> sont
+                                publiés par Transentreprise (portail national CCI/CMA).
+                                Leurs CGU précisent que ces flux sont réservés à un{' '}
+                                <strong>"usage strictement personnel et privé"</strong>{' '}
+                                — toute redistribution commerciale ou rediffusion non autorisée est interdite.
+                                Le contenu des annonces ne doit pas être reproduit ; seuls les liens vers les fiches originales
+                                doivent être affichés à l'utilisateur.
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Section : Sources à venir */}

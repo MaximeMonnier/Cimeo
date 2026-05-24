@@ -13,6 +13,7 @@ app/
 ├── DTO/                        # Data Transfer Objects (transport entre services)
 │   ├── Bodacc/                 # BodaccDto, BodaccAnnouncementDto
 │   ├── INSEE/                  # InseeDto
+│   └── Listing/                # ScrapedListingDto (annonces RSS → table listings)
 │   └── Company/                # CompanyDto
 ├── Exceptions/                 # Exceptions métier (ex: InpiAuthException)
 ├── Http/
@@ -96,6 +97,7 @@ publicContracts()     → HasMany PublicContract       // marchés publics DECP 
 
 **Autres modèles existants (hors relations Company) :**
 - `PublicContract` — marchés publics DECP (`public_contracts`). Jointure via `siren` (pas `id`). uid unique.
+- `Listing` — annonces de cession RSS (`listings`). Clé unique `(source, external_id)`. Champs : titre, secteur_raw, commune, departement, prix_demande, ca_min, ca_max, motif_cession, date_publication, siren (nullable), siren_confidence, url, is_active. Sources : `transentreprise` (actif), futurs `jal`, `greffe`.
 - `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
 - `ScanHistory` — historique des scans
 - `DataCoverageStat` — statistiques de couverture données
@@ -220,7 +222,7 @@ Un connecteur par source externe. Chaque connecteur contient :
 | `InseeConnector` | `Integrations/Insee/` | `GetInseeSirene` | 500ms + pause 60s si 429 |
 | `BodaccConnector` | `Integrations/Bodacc/` | `GetBodaccAnnouncements`, `GetBodaccScanPage` | 200ms |
 | `BodaccScanConnector` | `Integrations/Bodacc/` | Scan alternatif (stratégie différente) | 200ms |
-| `AnnuaireEntreprisesConnector` | `Integrations/AnnuaireEntreprises/` | `GetCompanyRequest` | 300ms |
+| `AnnuaireEntreprisesConnector` | `Integrations/AnnuaireEntreprises/` | `GetCompanyRequest`, `SearchByNameRequest` (ajouté 2026-05-24 — recherche par nom + département pour `SirenResolverService`) | 300ms |
 | `PappersConnector` | `Integrations/Pappers/` | `GetCompanyRequest` | 1s |
 | `InpiConnector` | `Integrations/Inpi/` | `GetComptesAnnuelsRequest` | 1s |
 | `DilaConnector` | `Integrations/Dila/` | `ConsultArticleRequest`, `SearchLegifranceRequest`, `SearchBodaccRequest` | 1s |
@@ -352,7 +354,13 @@ getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashb
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
                                                // Vendeurs potentiels paginés — LEFT JOIN companies + company_valuations + opportunity_scores (tri SQL-level sur score possible)
 getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}
-getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + signaux classifiés
+getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + LEFT JOIN financial_data (dernier_exercice) + signaux classifiés + has_plan_cession (bodacc_announcements LIKE '%plan de cession%')
+getAnnonces(array $filters, int $perPage = 25): array
+                                               // Feed paginé des plans de cession BODACC — source bodacc_announcements (content LIKE '%plan de cession%'), LEFT JOIN companies + vendeur_scores. Filtres : search, departement, famille, page. Extrait nature depuis JSON content. Shape paginée {data, total, per_page, current_page, last_page}.
+getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (pour filtres Annonces.tsx)
+getListings(array $filters, int $perPage = 25): array
+                                               // Feed paginé des annonces Transentreprise RSS — source table `listings`. Filtres : search (titre/secteur_raw/commune), departement, page. Shape paginée {data, total, per_page, current_page, last_page}.
+getListingsDepartements(): array               // Départements distincts dans la table `listings` (pour filtres onglet Transentreprise)
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
 getDistinctDepartements(): array               // Départements dispos
@@ -452,6 +460,8 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 > 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
 
+> 2026-05-22 — `VendeurRepository` : `getVendeurDetail()` enrichi — LEFT JOIN `financial_data` (`dernier_exercice`), `has_plan_cession` (via `checkHasPlanCession()` privée — bodacc_announcements LIKE `%plan de cession%`). Nouvelles méthodes : `getAnnonces()` (feed plans de cession paginé, source bodacc_announcements) + `getAnnoncesDepartements()`. `CalculateVendeurScoresCommand` : LEFT JOIN companies sub-query pour inclure `company_id` dans `$data` (requis par `RetardDepotCriterion`).
+>
 > 2026-05-21 — `CompanyRepository` : filtre `sectors[]` remplacé par `naf_search` (texte libre, dual LIKE `naf_code LIKE '{naf}%' OR REPLACE(naf_code, '.', '') LIKE '{naf}%'`). `Company` : relation `publicContracts()` ajoutée (HasMany PublicContract via siren). `ValuationCalculator` : bonus marchés publics (`computePublicContractsBonus()`, ×1.05–×1.30 selon montant contrats DECP actifs).
 >
 > 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
@@ -556,7 +566,9 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-22 (v2) — Cache keys VendeurRepository corrigées : `vendeur.analyse.v2.{md5($famille)}` (était `v1` sans paramètre famille), `vendeur.carte_geo.v2.*` et `vendeur.companies_map.v1.*` ajoutées. Bug corrigé : `searchVendeurs()` utilisait la clé `v3` au lieu de `v4` → stratégie cache-first ne fonctionnait jamais.
+> Dernière mise à jour : 2026-05-24 — `VendeurRepository` : `getListings()` + `getListingsDepartements()` ajoutés (table `listings`, onglet Transentreprise RSS d'`Annonces.tsx`). `VendeurController::annonces()` : paramètre `source` (bodacc|transentreprise). `Listing` model ajouté. `ScrapedListingDto` (`DTO/Listing/`). `RssWatcherService` + `SirenResolverService` (Services racine). `SearchByNameRequest` dans `AnnuaireEntreprisesConnector`. `listings:scrape` (cron 07h00).
+>
+> 2026-05-22 (v2) — Cache keys VendeurRepository corrigées : `vendeur.analyse.v2.{md5($famille)}` (était `v1` sans paramètre famille), `vendeur.carte_geo.v2.*` et `vendeur.companies_map.v1.*` ajoutées. Bug corrigé : `searchVendeurs()` utilisait la clé `v3` au lieu de `v4` → stratégie cache-first ne fonctionnait jamais.
 >
 > 2026-05-22 — `VendeurRepository` : `getAnalyseAggregates(string $famille = '')` (cache `v1→v2`, clé `md5($famille)`, ajout `total_vendeurs` + `signal_types` dans le retour) ; `getSignauxMensuel()` accepte `string $famille = ''` ; `getVendeurGeographicData(string $famille = '')` ajoutée (cache `v1→v2`) ; `getVendeurCompaniesMap(array $departments)` ajoutée. `VendeurController::analyse()` : validation `$famille` + passage aux 3 méthodes + props `familles`, `filters`, `carte_data`.
 >

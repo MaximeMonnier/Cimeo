@@ -64,7 +64,9 @@ Ne jamais modifier `app/Console/Kernel.php` pour les crons.
 - Ajouter un endpoint d'enrichissement INPI sans `throttle:10,1` ou Annuaire sans `throttle:20,1`
 - Oublier de nommer les routes (`->name(...)`) — utilisé dans les redirections et tests
 
-> Dernière mise à jour : 2026-05-22 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/companies-map` (throttle:60,1, `module-vendeur.companies-map`) — markers individuels carte vendeurs potentiels (zoom ≥ 8).
+> Dernière mise à jour : 2026-05-22 (v2) — `module_vendeur.php` : +2 routes Inertia `GET /module-vendeur/annonces` (`module-vendeur.annonces`) et `GET /module-vendeur/presse-ma` (`module-vendeur.presse-ma`) — sans throttle (pages Inertia, pas d'API).
+>
+> 2026-05-22 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/companies-map` (throttle:60,1, `module-vendeur.companies-map`) — markers individuels carte vendeurs potentiels (zoom ≥ 8).
 >
 > 2026-05-21 (v2) — `module_vendeur.php` : +1 route Inertia `GET /module-vendeur/analyse` (`module-vendeur.analyse`) — page analytics scoring vendeur.
 >

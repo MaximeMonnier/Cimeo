@@ -152,6 +152,9 @@ class VendeurController extends Controller
      */
     public function annonces(Request $request): Response
     {
+        $source  = in_array($request->get('source'), ['bodacc', 'transentreprise'])
+            ? $request->get('source') : 'bodacc';
+
         $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25) : 25;
 
@@ -160,13 +163,21 @@ class VendeurController extends Controller
             'departement' => trim((string) $request->get('departement', '')),
             'famille'     => trim((string) $request->get('famille', '')),
             'page'        => max(1, (int) $request->get('page', 1)),
+            'source'      => $source,
         ];
 
         return Inertia::render('ModuleVendeur/Annonces', [
-            'annonces'      => $this->repository->getAnnonces($filters, $perPage),
-            'filters'       => array_merge($filters, ['per_page' => $perPage]),
-            'departements'  => $this->repository->getAnnoncesDepartements(),
-            'familles'      => $this->repository->getDistinctFamilles(),
+            'annonces'       => $source === 'bodacc'
+                ? $this->repository->getAnnonces($filters, $perPage)
+                : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'listings'       => $source === 'transentreprise'
+                ? $this->repository->getListings($filters, $perPage)
+                : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'filters'        => array_merge($filters, ['per_page' => $perPage]),
+            'departements'   => $source === 'bodacc'
+                ? $this->repository->getAnnoncesDepartements()
+                : $this->repository->getListingsDepartements(),
+            'familles'       => $this->repository->getDistinctFamilles(),
         ]);
     }
 

@@ -22,7 +22,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 ├───────────────────┼──────────────────────┼──────────────────────┤
 │ Module Vendeur ✅  │ JAL cessions ❌       │ RSS presse ❌         │
 │ DilaConnector ❌  │ Greffes ❌            │ NLP matching ❌       │
-│ RNCS retard ❌    │ BODACC plans ✅       │                      │
+│ RNCS retard ✅    │ BODACC plans ✅       │                      │
 │ Nantissements ❌  │                      │                      │
 ├───────────────────┼──────────────────────┼──────────────────────┤
 │ Horizon : 12–24m  │ Horizon : 0–6m       │ Horizon : 0          │
@@ -45,7 +45,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 | Niveau | Description | Statut | Fiabilité |
 |--------|-------------|--------|-----------|
 | 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion) | ★★★★★ |
-| 1b | Signaux intentionnels explicites (CCI Bourses, JO DILA) | ❌ À construire | ★★★★★ |
+| 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌) | 🟡 Partiel | ★★★★★ |
 | 2 | Annonces officielles PME (BODACC plans ✅ — JAL + Greffes ❌) | 🟡 Partiel | ★★★★ |
 | 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
 
@@ -101,28 +101,31 @@ Pas d'import CSV supplémentaire nécessaire : les 52 840 enregistrements de `fi
 
 ---
 
-### 1.3 CCI — Bourses d'opportunités
-**Statut : ❌ À faire**
-**Effort : faible — données structurées, signal très fort**
+### 1.3 Transentreprise — Annonces RSS CCI/CMA
+**Statut : ✅ Implémenté (2026-05-24)**
+**Source : Transentreprise (portail national CCI/CMA — remplace bourse-opportunites.cci.fr défunt)**
 
-Les Chambres de Commerce et d'Industrie publient des "bourses d'opportunités" où des dirigeants s'inscrivent **volontairement** pour signaler leur intention de vendre. C'est le signal le plus précoce et le plus fiable disponible en open data — bien plus fort que les modifications BODACC passives.
+⚠️ **`bourse-opportunites.cci.fr` est mort** (ERR_NAME_NOT_RESOLVED). Transentreprise est le portail de remplacement national qui agrège les annonces CCI/CMA. Il expose un flux RSS public (`https://www.transentreprise.com/rss/offre`). **CGU : usage strictement personnel et privé** — pas de redistribution commerciale.
 
-- **URL centrale :** https://bourse-opportunites.cci.fr (portail national des CCI)
-- Données disponibles : nom, secteur, département, CA approximatif, motif (retraite, départ), date de publication
-- SIREN rarement présent directement — mais résolvable via `SirenResolverService` (nom + commune, déjà prévu en 2.1)
-- **Fiabilité : ★★★★★** — intention explicite de vendre (vs probabilité calculée)
-- **Horizon :** 6–24 mois avant la cession effective
+**Ce qui a été fait :**
+- [x] `SirenResolverService` créé — rapprochement nom + département → SIREN via Annuaire Entreprises, score de confiance 0–100, seuil ≥ 70
+- [x] `SearchByNameRequest` ajoutée dans `AnnuaireEntreprises` integration
+- [x] `ScrapedListingDto` créé (`app/DTO/Listing/ScrapedListingDto.php`)
+- [x] `RssWatcherService` créé — fetch flux RSS, parse XML, extraction URL/description, upsert dans `listings`
+- [x] Table `listings` créée (migration `2026_05_24_000001`) + colonnes `listing_*` sur `companies` (migration `2026_05_24_000002`)
+- [x] Commande `listings:scrape --source=all --dry-run` créée
+- [x] Cron quotidien à **07h00** dans `bootstrap/app.php`
+- [x] Toggle BODACC / Transentreprise RSS dans `Annonces.tsx` — toggle tabs, `ListingCard`, filtre département
+- [x] `VendeurRepository::getListings()` + `getListingsDepartements()` ajoutés
+- [x] CGU Transentreprise mentionnée dans `Guide.tsx` (bandeau amber)
+- [x] **84 annonces importées** — 48 départements couverts, 0 SIREN résolu (limitation : le titre RSS contient le secteur + département, pas le nom de l'entreprise)
 
-**Ce que ça apporte :**
-> Un dirigeant inscrit sur la bourse CCI a pris la décision de vendre. C'est incomparablement plus fort que 3 modifications BODACC passives. Alimenter directement `vendeur_score` avec un bonus maximal si le SIREN est retrouvé dans la bourse CCI.
+**Limitation connue — résolution SIREN à 0% :**
+Le flux RSS Transentreprise expose le secteur d'activité + la région dans le titre (ex : "MENUISERIE / AGENCEMENT - ALPES DE HAUTE PROVENCE"), pas le nom de l'entreprise. `SirenResolverService` ne peut pas résoudre un secteur en SIREN. La commune est aussi systématiquement absente des descriptions. Le SIREN sera résolu uniquement si Transentreprise enrichit ses annonces avec le nom réel — peu probable. Chaque annonce affiche un lien "Voir l'annonce originale" vers Transentreprise.
 
-**Plan d'action :**
-- [ ] Explorer l'API ou le flux de `bourse-opportunites.cci.fr` (vérifier si flux RSS ou CSV disponible)
-- [ ] Créer `CciScraperService` — parse les annonces CCI (ou consomme l'API si disponible)
-- [ ] Réutiliser `SirenResolverService` pour résoudre nom + commune → SIREN
-- [ ] Stocker dans table `listings` (déjà définie en 2.1) avec `source = 'cci'`
-- [ ] Bonus `vendeur_score` maximal si SIREN trouvé dans la bourse CCI — à intégrer dans `VendeurScorer`
-- [ ] Cron quotidien (planifier après les enrichissements existants)
+**Ce qui reste à faire (bonus, optionnel) :**
+- [ ] Bonus `vendeur_score` si le SIREN d'un vendeur potentiel est trouvé dans `listings` (cross-check via `listing_detected_at`)
+- [ ] `listings:cleanup` hebdo — marque `is_active=false` si l'annonce n'est plus dans le flux RSS
 
 ---
 
@@ -147,8 +150,8 @@ Les plans de cession sont dans `bodacc_announcements.content` (LIKE `%plan de ce
 > **Horizon :** Semaines 3–4
 
 ### 2.1 JAL — Journaux d'Annonces Légales
-**Statut : ❌ À construire**
-**Effort : moyen — parsing HTML mais données stables**
+**Statut : 🟡 Infrastructure prête — scraper JAL à ajouter**
+**Effort : faible désormais — `listings`, `SirenResolverService`, `listings:scrape` déjà en place**
 
 En France, toute cession de fonds de commerce doit être publiée dans un JAL **avant** la transaction — obligation légale. Ces données sont de droit public (librement réutilisables selon le Conseil d'État).
 
@@ -228,14 +231,16 @@ listing_motif        VARCHAR(200) NULL,
 ```
 
 **Plan d'action :**
-- [ ] Créer migration `create_listings_table` + colonnes `listing_*` sur `companies`
-- [ ] Créer `JalScraperService` — parse annonces-legales.fr (ou API actulegales)
-- [ ] Créer `SirenResolverService` — nom + commune → Annuaire Entreprises (confiance 0–100)
-- [ ] Créer commande `listings:scrape` — `--source=jal|greffe|all`, `--dry-run`
-- [ ] Créer commande `listings:resolve-sirens` — résolution différée sur les non-résolus
+- [x] Migration `create_listings_table` + colonnes `listing_*` sur `companies` ✅ (2026-05-24)
+- [x] `SirenResolverService` — nom + commune → Annuaire Entreprises (confiance 0–100) ✅ (2026-05-24)
+- [x] Commande `listings:scrape` — `--source=transentreprise|all`, `--dry-run` ✅ (2026-05-24)
+- [x] Toggle "Annonces officielles" dans `Annonces.tsx` ✅ (2026-05-24)
+- [ ] Créer `JalScraperService` — parse annonces-legales.fr (type "cession_fonds" | "dissolution_amiable")
+  - Ajouter `'jal' => 'https://annonces-legales.fr/...'` dans `RssWatcherService::SOURCES` ou créer service dédié
+  - Les annonces JAL contiennent le **nom réel** + la **commune** → taux résolution SIREN estimé 60–70%
+- [ ] Ajouter `--source=jal` dans `ScrapeListingsCommand`
+- [ ] Créer commande `listings:resolve-sirens` — résolution différée sur les non-résolus (re-tentative quotidienne)
 - [ ] Créer commande `listings:cleanup` — marque `is_active=false` si annonce retirée (HTTP 404)
-- [ ] Crons : `listings:scrape` quotidien à 06h00 / `listings:resolve-sirens` à 06h30 / `listings:cleanup` hebdo dimanche
-- [ ] Onglet "Annonces officielles" dans l'interface — feed trié par date, filtres département/secteur/prix
 
 ---
 
@@ -339,24 +344,26 @@ CREATE TABLE ma_news (
 ## Ordre d'implémentation récapitulatif
 
 ```
-Semaine 1    →  1.1 DilaConnector JO (vérifier endpoints PISTE + activer credentials)
-                1.3 CCI Bourses d'opportunités (explorer API/flux + CciScraperService)
-                1.4 Vérifier extraction BODACC plans de cession
-                Résultat : signaux prédictifs opérationnels à 90% (dont signal intentionnel CCI)
+✅ Semaine 1   →  1.4 BODACC plans de cession — page Annonces + badge VendeurDetail (2026-05-22)
+                  1.2 RNCS retard dépôt — RetardDepotCriterion + dernier_exercice VendeurDetail (2026-05-22)
+                  Résultat : signaux prédictifs passifs opérationnels + feed plans de cession en ligne
 
-Semaine 2    →  1.2 RNCS retard dépôt de comptes
-                Résultat : signaux prédictifs complets (Module Vendeur)
+✅ Semaine 2   →  1.3 Transentreprise RSS — table listings + SirenResolverService + toggle Annonces.tsx (2026-05-24)
+                  Résultat : 84 annonces Transentreprise visibles dans la page Annonces (onglet dédié)
+                  Limitation : titre RSS = secteur/région, pas nom entreprise → 0% SIREN résolu
 
-Semaine 3    →  2.1 JAL annonces légales (JalScraperService + SirenResolverService)
-                2.2 Greffes tribunaux de commerce
-                Résultat : onglet "Annonces officielles" en production
-                ⚠️ Boucle de feedback : si SIREN du Module Vendeur trouvé dans une annonce JAL/CCI
-                   → recalculer son vendeur_score immédiatement avec bonus "annonce de vente détectée"
+À faire       →  2.1 JAL annonces légales — JalScraperService sur annonces-legales.fr
+                  Infrastructure 80% prête (listings, SirenResolverService, listings:scrape)
+                  Apport clé : noms réels + communes → 60–70% SIREN résolu → lien fiche vendeur
+                  ⚠️ Boucle de feedback : SIREN trouvé en JAL → bonus vendeur_score immédiat
 
-Semaine 4    →  3.1 RSS presse économique (RssWatcherService + MaNewsExtractor Claude API)
-                Résultat : onglet "Grandes opérations" en production
+                  1.1 DilaConnector JO (vérifier endpoints PISTE + activer credentials)
+                  Résultat : signaux intentionnels explicites 6–18 mois avant cession (signal ★★★★★)
 
-En parallèle →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module Reprise)
+Semaine 4     →  3.1 RSS presse économique (RssWatcherService étendu + MaNewsExtractor Claude API)
+                  Résultat : page Presse M&A opérationnelle (remplace le placeholder actuel)
+
+En parallèle  →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module Reprise)
 ```
 
 ---
@@ -374,7 +381,8 @@ En parallèle →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module
 
 ## Ce qui n'est PAS dans ce module
 
-- Scraping de plateformes privées (Transentreprise, Fusacq, CessionPME) — risque légal, CGU, données anonymisées. Approche non retenue.
+- Scraping de **Fusacq, CessionPME** — risque légal, CGU, données anonymisées. Approche non retenue.
+- Transentreprise : flux **RSS public** intégré (usage personnel uniquement — pas de redistribution commerciale per CGU). Scraping HTML de Transentreprise reste exclu.
 - Nantissements, ESANE, ICPE — appartiennent au Module Reprise (valorisation). Voir [`REPRISE.md`](REPRISE.md).
 - Données Pappers (bilans complets) — payant, voir `config/services.php`.
 - Marques & Brevets INPI — abandonné (<5% des PMEs concernées).
@@ -384,3 +392,5 @@ En parallèle →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module
 *Créé le 2026-05-22 — Plan initial basé sur l'analyse des sources officielles françaises disponibles.*
 *2026-05-22 (v2) — Périmètre clarifié : Module Vendeur uniquement (~200k entreprises signaux). Nantissements + ESANE + ICPE déplacés vers `REPRISE.md` (Module Reprise). Références SCRAPPER.md et ENRICHISSEMENT.md supprimées.*
 *2026-05-22 (v3) — CCI Bourses d'opportunités ajoutée en 1.3 (signal intentionnel explicite ★★★★★ — portail national bourse-opportunites.cci.fr). DilaConnector : avertissement sur les endpoints JO vs Legifrance ajouté. MaNewsExtractor : NLP regex remplacé par API Claude (Haiku 4.5, ~0.001€/article). Boucle de feedback cross-module ajoutée (recalcul vendeur_score si SIREN trouvé en JAL/CCI). Statut global : niveau 1 séparé en 1a (signaux passifs) et 1b (signaux intentionnels). Ordre d'implémentation mis à jour.*
+*2026-05-22 (v4) — 1.2 implémenté : `RetardDepotCriterion` (6e critère VendeurScorer, max 15 pts, source `financial_data`), `company_id` ajouté dans `CalculateVendeurScoresCommand`, `dernier_exercice` dans `getVendeurDetail()` + badge "Retard comptable" dans `VendeurDetail.tsx`. 1.4 implémenté : page `Annonces.tsx` + `checkHasPlanCession()` + badge "Repreneur recherché". Statut global et tableau MODULE VEILLE CESSION mis à jour.*
+*2026-05-24 (v5) — 1.3 implémenté : bourse-opportunites.cci.fr défunt → remplacé par Transentreprise RSS. `SirenResolverService` + `SearchByNameRequest` + `ScrapedListingDto` + `RssWatcherService` + commande `listings:scrape` + cron 07h00 + table `listings` + colonnes `listing_*` sur `companies`. Limitation : titre RSS = secteur/région → résolution SIREN 0% (nom entreprise non exposé par Transentreprise). Toggle BODACC / Transentreprise dans `Annonces.tsx` + `ListingCard`. `VendeurRepository::getListings()` + `getListingsDepartements()`. 2.1 marqué partiellement fait (infrastructure prête). Ordre d'implémentation mis à jour.*

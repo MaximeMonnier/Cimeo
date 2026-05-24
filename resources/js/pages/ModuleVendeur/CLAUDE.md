@@ -13,7 +13,7 @@
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, **taux de couverture**), distribution niveaux, **répartition types de signaux** (direction/capital/siège), évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), **carte géographique** (GeographicMap réutilisé — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements |
-| `Annonces.tsx` | `/module-vendeur/annonces` | **[NEW]** Feed chronologique des plans de cession BODACC — source `bodacc_announcements` (content LIKE '%plan de cession%'). Filtres : recherche texte, département, famille NAF. Badge procédure (liquidation/redressement/sauvegarde). Badge score cession si SIREN connu. Lien "Voir la fiche" → VendeurDetail si SIREN résolu. Props : `annonces` (paginée), `filters`, `departements`, `familles`. |
+| `Annonces.tsx` | `/module-vendeur/annonces` | Feed d'annonces de cession — **2 sources via toggle tabs** : BODACC plans de cession (source `bodacc_announcements`) + Transentreprise RSS (source table `listings`). Props : `annonces`, `listings` (deux shapes paginées), `filters` (inclut `source`), `departements`, `familles`. |
 | `PresseMA.tsx` | `/module-vendeur/presse-ma` | **[Placeholder]** Veille grandes opérations M&A via flux RSS + extraction Claude Haiku. Page "bientôt disponible" avec liste des sources prévues. |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
@@ -253,37 +253,40 @@ Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur 5 critère
 ---
 
 ### `Annonces.tsx`
+
+**Toggle de source** — 2 onglets (`source=bodacc` défaut | `source=transentreprise`). Changement de source via `switchSource()` → `router.visit()` avec `preserveState: false` (reset complet des filtres).
+
 ```typescript
 interface PageProps {
-    annonces: {
-        data: AnnonceRow[];
-        total: number; per_page: number; current_page: number; last_page: number;
-    };
-    filters: { search: string; departement: string; famille: string; page: number; per_page: number };
-    departements: string[];
-    familles: string[];
+    annonces: PaginatedResult<AnnonceRow>;    // BODACC plans de cession
+    listings: PaginatedResult<ListingRow>;    // Transentreprise RSS
+    filters: { search: string; departement: string; famille: string; page: number; per_page: number; source: string };
+    departements: string[];   // dépend de la source active (BODACC ou listings)
+    familles: string[];       // NAF familles — affiché uniquement sur l'onglet BODACC
 }
 
-interface AnnonceRow {
-    id: number;
-    date: string | null;
-    siren: string | null;          // null si entreprise non identifiée dans companies
-    raison_sociale: string | null;
-    code_naf: string | null;
-    departement: string | null;
-    city: string | null;
-    nature: string;                // extrait du JSON content (nature: "Jugement arrêtant un plan de cession")
-    category: string | null;       // liquidation | judicial_recovery | safeguard | other
-    vendeur_score: number | null;
-    vendeur_level: string | null;
+interface AnnonceRow {  // onglet BODACC
+    id: number; date: string | null; siren: string | null; raison_sociale: string | null;
+    code_naf: string | null; departement: string | null; city: string | null;
+    nature: string; category: string | null;       // liquidation | judicial_recovery | safeguard | other
+    vendeur_score: number | null; vendeur_level: string | null;
+}
+
+interface ListingRow {  // onglet Transentreprise
+    id: number; titre: string; secteur_raw: string | null; departement: string | null;
+    commune: string | null; prix_demande: number | null; ca_min: number | null; ca_max: number | null;
+    motif_cession: string | null; date_publication: string | null; siren: string | null; url: string;
 }
 ```
 
-Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data: filters, only: ['annonces', 'filters'], preserveState: true })`.
+Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data: filters, only: ['annonces', 'listings', 'departements', 'filters'], preserveState: true })`.
 
-**Source données :** `bodacc_announcements.content LIKE '%plan de cession%'` — LEFT JOIN companies (via company_id) pour SIREN + NAF + département. ~486 annonces en base (mai 2026).
+**Source BODACC :** `bodacc_announcements.content LIKE '%plan de cession%'` — LEFT JOIN companies. ~486 annonces (mai 2026).
 
-**Lien "Voir la fiche"** — affiché uniquement si `siren !== null`. Redirige vers `/module-vendeur/vendeurs/{siren}`.
+**Source Transentreprise :** table `listings` (`is_active=true`). 84 annonces importées (mai 2026). ⚠️ 0 SIREN résolu — le titre RSS contient le secteur/région, pas le nom de l'entreprise. Chaque `ListingCard` affiche un lien "Voir l'annonce originale" vers `row.url` (Transentreprise).
+
+**`AnnonceCard`** — badge couleur procédure, lien "Voir la fiche vendeur" si `siren !== null`.
+**`ListingCard`** — badge vert "Transentreprise", prix/CA en badges bleu/violet, lien fiche vendeur si siren résolu sinon lien externe Transentreprise.
 
 ---
 
@@ -300,7 +303,9 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 
 ---
 
-> Dernière mise à jour : 2026-05-22 — `Analyse.tsx` enrichie : sélecteur famille NAF (filtre toute la page via partial reload), 4e KPI "Taux de couverture" (`total_scores / total_vendeurs`), carte géographique `GeographicMap` (apiEndpoint `/api/module-vendeur/companies-map`, detailUrlPrefix `/module-vendeur/vendeurs/`), card "Types de signaux" (direction/capital/siège — barres de progression), clic barre département → `flyToDepartment()`. Props ajoutées : `carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`. `handleMonthsChange` préserve le filtre famille.
+> Dernière mise à jour : 2026-05-24 — `Annonces.tsx` : toggle BODACC/Transentreprise RSS, props `listings` + `source` dans filters, `ListingCard` (prix/CA/motif/url), `switchSource()`. Section `Annonces.tsx` dans ce CLAUDE.md mise à jour (types complets, comportement toggle, limitations Transentreprise).
+>
+> 2026-05-22 — `Analyse.tsx` enrichie : sélecteur famille NAF (filtre toute la page via partial reload), 4e KPI "Taux de couverture" (`total_scores / total_vendeurs`), carte géographique `GeographicMap` (apiEndpoint `/api/module-vendeur/companies-map`, detailUrlPrefix `/module-vendeur/vendeurs/`), card "Types de signaux" (direction/capital/siège — barres de progression), clic barre département → `flyToDepartment()`. Props ajoutées : `carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`. `handleMonthsChange` préserve le filtre famille.
 >
 > 2026-05-21 (v3) — `Analyse.tsx` ajoutée (page `/module-vendeur/analyse`) : distribution niveaux, score moyen par secteur (SectorChart), évolution signaux (TimelineChart, sélecteur 6/12/24 mois), âge dirigeants, top 10 départements très probables. `VendeurRepository` : `getAnalyseAggregates()` (cached 1800s, Pattern 6 agrégation en une passe) + `getSignauxMensuel()` (hors cache, dépend du paramètre months). `VendeurController::analyse()` ajouté. Partial reload : `only: ['signaux_mensuel', 'months']`.
 >

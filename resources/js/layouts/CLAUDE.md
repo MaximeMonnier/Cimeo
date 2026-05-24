@@ -56,7 +56,7 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 
 ⚠️ Le module `analyse` a l'`id: 'analyse'` mais s'affiche avec `label: 'Cessions'` et `groupLabel: 'Module Cessions'` depuis avr 2026. Ne pas renommer l'`id` sans mettre à jour le `localStorage` associé.
 
-**Module `vendeur`** — activé avr 2026. Routes nommées : `module-vendeur.dashboard`, `module-vendeur.vendeurs`, `module-vendeur.acquereurs`, `module-vendeur.analyse`, `module-vendeur.guide`. Fichier routes : `routes/module_vendeur.php`.
+**Module `vendeur`** — 7 items (mai 2026) : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Annonces officielles, Presse M&A, Guide Vendeur. Routes nommées : `module-vendeur.dashboard`, `.vendeurs`, `.acquereurs`, `.analyse`, `.annonces`, `.presse-ma`, `.guide`. Fichier routes : `routes/module_vendeur.php`.
 
 Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite, badge "Bientôt").
 
@@ -65,14 +65,17 @@ Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite
 ## Ajouter une page dans la nav
 
 ```typescript
-// Dans le tableau correspondant (opportunitesItems ou analyseItems) :
+// Dans le tableau correspondant (opportunitesItems ou analyseItems ou vendeurItems) :
 {
     title: 'Ma Nouvelle Page',
     url: route('ma-route.nommee'),   // ← utiliser Ziggy route(), pas de string hardcodée
     icon: MonIcone,                  // ← icône lucide-react
     exact: true,                     // ← optionnel : correspondance exacte d'URL (pas de startsWith)
+    separator: true,                 // ← optionnel : affiche un <hr> AVANT cet item (séparateur visuel)
 }
 ```
+
+**`separator?: boolean`** — quand `true`, un `<div className="my-1.5 border-t border-border/60" />` est rendu juste avant l'item dans la liste nav. Utile pour regrouper visuellement des sections dans un même module (ex : séparer "données" et "veille" dans le Module Vendeur). Ne crée pas de groupe cliquable — juste un trait horizontal.
 
 ⚠️ Ajouter la route nommée dans `routes/` PHP **avant** de l'utiliser ici.
 
@@ -103,7 +106,9 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
-> Dernière mise à jour : 2026-05-21 (v4) — Item "Analyse" ajouté dans `vendeurItems` (route `module-vendeur.analyse`, icône `BarChart2`). Module `vendeur` passe de 4 à 5 items.
+> Dernière mise à jour : 2026-05-22 (v5) — `MenuItem` interface : `separator?: boolean` ajouté. `vendeurItems` passe de 5 à 7 items : "Annonces officielles" (route `module-vendeur.annonces`, icône `Building2`, `separator: true`) + "Presse M&A" (route `module-vendeur.presse-ma`, icône `Newspaper`). Séparateur visuel rendu dans le JSX nav via `{item.separator && <div className="my-1.5 border-t border-border/60" />}`.
+>
+> 2026-05-21 (v4) — Item "Analyse" ajouté dans `vendeurItems` (route `module-vendeur.analyse`, icône `BarChart2`). Module `vendeur` passe de 4 à 5 items.
 >
 > 2026-05-21 (v3) — Item "Entreprises" renommé "Opportunités" (icône `Target`) dans `opportunitesItems`. Item "Opportunités M&A" retiré — la route `/opportunites` rend désormais `Entreprises.tsx` avec `initial_mode='opportunities'`. Les deux routes (`/entreprise` et `/opportunites`) ouvrent en mode opportunités par défaut.
 >
