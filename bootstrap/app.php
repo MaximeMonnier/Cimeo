@@ -178,7 +178,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
 
         // ========================
-        // ANNONCES DE CESSION RSS (Transentreprise…) — 07:00
+        // ANNONCES DE CESSION — 07:00 (JAL annonces-legales.fr + Transentreprise RSS)
         // ⚠️ CGU Transentreprise : usage strictement personnel et privé.
         // ========================
         $schedule->command('listings:scrape --source=all')
@@ -188,6 +188,30 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 listings:scrape FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ listings:scrape COMPLETED at ' . now()));
+
+        // ========================
+        // RÉSOLUTION SIREN LISTINGS — 08:00 (après le scrape de 07:00)
+        // Traite les listings sans SIREN via l'Annuaire Entreprises (300ms/appel).
+        // JAL : nom réel disponible → taux de résolution estimé 60-70%.
+        // ========================
+        $schedule->command('listings:resolve-sirens --source=all --limit=200')
+            ->dailyAt('08:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:resolve-sirens FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:resolve-sirens COMPLETED at ' . now()));
+
+        // ========================
+        // CLEANUP LISTINGS — Dimanche 09:00 (vérification 404 des URLs actives)
+        // ========================
+        $schedule->command('listings:cleanup --source=all --limit=500')
+            ->weeklyOn(0, '09:00') // Dimanche matin
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600) // HEAD requests ~500ms chacun, max 500 = ~4min
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:cleanup FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:cleanup COMPLETED at ' . now()));
 
         // ========================
         // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après les enrichissements INPI/NAF)

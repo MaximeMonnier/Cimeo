@@ -30,6 +30,7 @@ Services/
 ├── BanGeocoderService.php
 ├── BodaccScanService.php
 ├── RssWatcherService.php
+├── JalScraperService.php
 ├── SirenResolverService.php
 └── AdminStatusService.php
 ```
@@ -218,15 +219,32 @@ private function extractContent(array $raw): ?array
 
 ---
 
-### 11. `RssWatcherService` — Flux RSS annonces de cession
+### 11. `RssWatcherService` — Flux RSS annonces de cession (Transentreprise)
 
-`Services/RssWatcherService.php` — consomme des flux RSS d'annonces de cession et insère dans la table `listings`.
+`Services/RssWatcherService.php` — consomme le flux RSS Transentreprise et insère dans la table `listings`.
 
-- `SOURCES` : constante array `['transentreprise' => 'https://www.transentreprise.com/rss/offre']` — ajouter ici les futurs flux JAL
+- `SOURCES` : constante array `['transentreprise' => '...']`
 - `watch(string $source, bool $dryRun): array` — retourne stats (insérées, mises à jour, résolues, erreurs)
 - Extraction depuis l'URL (région, département slug → code INSEE) et la description HTML (commune, CA, prix, motif via regex)
-- Appelle `SirenResolverService` après chaque insertion
+- Délègue la persistence à `ListingRepository` (`upsertListing()`, `tryResolveSiren()`) — refactorisé (2026-05-24)
 - ⚠️ **CGU Transentreprise** : flux RSS pour usage personnel uniquement — pas de redistribution. Documenté dans `Guide.tsx`
+
+### 13. `JalScraperService` — Scraping JAL annonces-legales.fr
+
+`Services/JalScraperService.php` — scrape les annonces de cession depuis annonces-legales.fr (~70 JAL agrégés).
+
+- `watch(bool $dryRun): array` — scrape les 2 types (`cession-de-fonds-de-commerce`, `dissolution-amiable`)
+- URL liste : `https://www.annonces-legales.fr/consultation/{type}` — ~100 annonces, pas de pagination
+- URL détail : `/consultation/{region}/{dept-{code}}/{slug}-{numericId}`
+- **SIREN extrait directement** depuis le texte détail : `"sous le numéro 843674185"` → confiance 100%
+- Fallback : `ListingRepository::tryResolveSiren()` via Annuaire Entreprises si regex échoue
+- Délai HTTP : 800ms entre pages ; délai SIREN : 300ms entre résolutions
+- Résultats observés (2026-05-24) : 100 annonces, 81 SIREN résolus (68 à 100%, 13 à 70%)
+- Données publiques — JAL légaux publiés dans des journaux habilités par l'État
+
+**Différence avec `RssWatcherService` :**
+- RSS (Transentreprise) : titre = secteur + région → 0% SIREN résolu
+- JAL : titre = nom réel de l'entreprise, SIREN dans le texte → ~81% résolu
 
 ### 12. `SirenResolverService` — Résolution nom → SIREN
 
@@ -250,7 +268,10 @@ php artisan valuation:calculate        # Lance ValuationCalculator
 php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
-php artisan listings:scrape            # RssWatcherService — flux RSS → table listings (cron 07h00)
+php artisan listings:scrape --source=all     # JAL + Transentreprise → table listings (cron 07h00)
+php artisan listings:scrape --source=jal     # JAL seul
+php artisan listings:resolve-sirens          # Résolution différée SIREN (cron 08h00)
+php artisan listings:cleanup                 # Vérification 404 URLs actives (cron dim. 09h00)
 ```
 
 > Dernière mise à jour : 2026-05-24 — `RssWatcherService` + `SirenResolverService` ajoutés (sections 11 et 12). `listings:scrape` dans les commandes associées.

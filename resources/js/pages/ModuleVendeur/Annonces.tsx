@@ -35,6 +35,7 @@ interface AnnonceRow {
 
 interface ListingRow {
     id: number;
+    source: string;
     titre: string;
     secteur_raw: string | null;
     departement: string | null;
@@ -66,6 +67,7 @@ interface PageProps {
         page: number;
         per_page: number;
         source: string;
+        sub_source: string;
     };
     departements: string[];
     familles: string[];
@@ -107,21 +109,31 @@ export default function Annonces({ annonces, listings, filters, departements, fa
     const [search, setSearch]    = useState(filters.search);
     const [departement, setDept] = useState(filters.departement);
     const [famille, setFamille]  = useState(filters.famille);
-    const source = filters.source === 'transentreprise' ? 'transentreprise' : 'bodacc';
+    const source    = filters.source === 'annonces-legales' ? 'annonces-legales' : 'bodacc';
+    const subSource = filters.sub_source ?? 'all';
 
-    function switchSource(src: 'bodacc' | 'transentreprise') {
+    function switchSource(src: 'bodacc' | 'annonces-legales') {
         setSearch(''); setDept(''); setFamille('');
         router.visit(route('module-vendeur.annonces'), {
-            data: { source: src, search: '', departement: '', famille: '', page: 1, per_page: filters.per_page },
+            data: { source: src, sub_source: 'all', search: '', departement: '', famille: '', page: 1, per_page: filters.per_page },
             only: ['annonces', 'listings', 'departements', 'filters'],
             preserveState: false,
             preserveScroll: false,
         });
     }
 
+    function switchSubSource(ss: 'all' | 'jal' | 'transentreprise') {
+        router.visit(route('module-vendeur.annonces'), {
+            data: { source, sub_source: ss, search: filters.search, departement: filters.departement, famille: filters.famille, page: 1, per_page: filters.per_page },
+            only: ['listings', 'departements', 'filters'],
+            preserveState: true,
+            preserveScroll: true,
+        });
+    }
+
     function applyFilters(overrides: Partial<typeof filters> = {}) {
         router.visit(route('module-vendeur.annonces'), {
-            data: { source, search, departement, famille, page: 1, per_page: filters.per_page, ...overrides },
+            data: { source, sub_source: subSource, search, departement, famille, page: 1, per_page: filters.per_page, ...overrides },
             only: ['annonces', 'listings', 'departements', 'filters'],
             preserveState: true,
             preserveScroll: true,
@@ -153,7 +165,7 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                         <p className="mt-1 text-sm text-muted-foreground">
                             {source === 'bodacc'
                                 ? 'Plans de cession BODACC — mandataires judiciaires cherchant un repreneur'
-                                : 'Annonces Transentreprise — cédants actifs publiés par les CCI/CMA'}
+                                : 'Annonces légales — JAL + Transentreprise — cédants actifs publiés'}
                         </p>
                     </div>
                     <div className="flex items-center gap-2 rounded-lg border bg-card px-4 py-2">
@@ -163,7 +175,7 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                     </div>
                 </div>
 
-                {/* Toggle source */}
+                {/* Toggle source principale */}
                 <div className="flex gap-1 rounded-lg border bg-muted p-1 w-fit">
                     <button
                         onClick={() => source !== 'bodacc' && switchSource('bodacc')}
@@ -176,16 +188,40 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                         BODACC — Plans de cession
                     </button>
                     <button
-                        onClick={() => source !== 'transentreprise' && switchSource('transentreprise')}
+                        onClick={() => source !== 'annonces-legales' && switchSource('annonces-legales')}
                         className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${
-                            source === 'transentreprise'
+                            source === 'annonces-legales'
                                 ? 'bg-background shadow-sm text-foreground'
                                 : 'text-muted-foreground hover:text-foreground'
                         }`}
                     >
-                        Transentreprise RSS
+                        Annonces légales
                     </button>
                 </div>
+
+                {/* Filtre sous-source (JAL / Transentreprise) — visible uniquement sur l'onglet Annonces légales */}
+                {source === 'annonces-legales' && (
+                    <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">Source :</span>
+                        {(['all', 'jal', 'transentreprise'] as const).map(ss => (
+                            <button
+                                key={ss}
+                                onClick={() => subSource !== ss && switchSubSource(ss)}
+                                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                    subSource === ss
+                                        ? ss === 'jal'
+                                            ? 'bg-blue-100 border-blue-200 text-blue-700'
+                                            : ss === 'transentreprise'
+                                                ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
+                                                : 'bg-primary text-primary-foreground border-primary'
+                                        : 'border-border text-muted-foreground hover:bg-accent'
+                                }`}
+                            >
+                                {ss === 'all' ? 'Toutes' : ss === 'jal' ? 'JAL' : 'Transentreprise'}
+                            </button>
+                        ))}
+                    </div>
+                )}
 
                 {/* Bandeau d'information source */}
                 {source === 'bodacc' ? (
@@ -195,9 +231,12 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                         Ces entreprises cherchent activement un repreneur.
                     </div>
                 ) : (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                        <strong>Source :</strong> Transentreprise (portail national CCI/CMA) — annonces publiées
-                        par des cédants actifs. Flux RSS mis à jour quotidiennement à 07h.{' '}
+                    <div className="rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-800">
+                        <strong>Sources combinées :</strong>{' '}
+                        <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700 mx-1">JAL</span>
+                        Journaux d'Annonces Légales (~70 JAL via annonces-legales.fr) — nom réel + commune + SIREN extrait directement.{' '}
+                        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 mx-1">Transentreprise</span>
+                        Portail CCI/CMA — flux RSS mis à jour à 07h.{' '}
                         <strong>Usage strictement personnel et privé</strong> — ne pas redistribuer.
                     </div>
                 )}
@@ -209,7 +248,7 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <input
                                 type="text"
-                                placeholder={source === 'bodacc' ? 'Rechercher une entreprise...' : 'Rechercher par secteur, commune...'}
+                                placeholder={source === 'bodacc' ? 'Rechercher une entreprise...' : 'Rechercher par nom, commune...'}
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 onKeyDown={e => e.key === 'Enter' && applyFilters({ search })}
@@ -394,17 +433,24 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
     );
 }
 
-// ─── Carte Transentreprise ────────────────────────────────────────────────────
+// ─── Carte Annonces légales (JAL + Transentreprise) ──────────────────────────
+
+const SOURCE_BADGE: Record<string, { bar: string; border: string; bg: string; text: string; label: string }> = {
+    jal:              { bar: 'bg-blue-500',    border: 'border-blue-200',    bg: 'bg-blue-50',    text: 'text-blue-700',    label: 'JAL' },
+    transentreprise:  { bar: 'bg-emerald-500', border: 'border-emerald-200', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Transentreprise' },
+};
 
 function ListingCard({ row }: { row: ListingRow }) {
+    const badge = SOURCE_BADGE[row.source] ?? SOURCE_BADGE['transentreprise'];
+
     return (
         <div className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md">
-            <div className="h-1.5 w-full bg-emerald-500" />
+            <div className={`h-1.5 w-full ${badge.bar}`} />
 
             <div className="flex flex-1 flex-col gap-3 p-4">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                        Transentreprise
+                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.border} ${badge.bg} ${badge.text}`}>
+                        {badge.label}
                     </span>
                     <span className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Calendar className="h-3.5 w-3.5" />
@@ -414,7 +460,7 @@ function ListingCard({ row }: { row: ListingRow }) {
 
                 <div>
                     <p className="font-semibold leading-tight text-foreground line-clamp-2">
-                        {row.secteur_raw ?? row.titre}
+                        {row.source === 'jal' ? row.titre : (row.secteur_raw ?? row.titre)}
                     </p>
                     {row.motif_cession && (
                         <p className="mt-1 text-xs text-muted-foreground italic line-clamp-2">

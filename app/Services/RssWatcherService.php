@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\DTO\Listing\ScrapedListingDto;
+use App\Repository\ListingRepository;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -25,6 +25,7 @@ class RssWatcherService
 
     public function __construct(
         private SirenResolverService $sirenResolver,
+        private ListingRepository $listingRepository,
     ) {}
 
     /**
@@ -91,10 +92,10 @@ class RssWatcherService
                         continue;
                     }
 
-                    $isNew = $this->upsertListing($dto);
+                    $isNew = $this->listingRepository->upsertListing($dto);
                     $isNew ? $stats['inserted']++ : $stats['updated']++;
 
-                    if ($this->tryResolveSiren($dto)) {
+                    if ($this->listingRepository->tryResolveSiren($dto)) {
                         $stats['resolved']++;
                     }
 
@@ -380,82 +381,4 @@ class RssWatcherService
         return ucwords(str_replace(['-', 'cote'], [' ', "Côte"], $slug));
     }
 
-    /**
-     * Upsert le listing en BDD. Retourne true si insertion, false si mise à jour.
-     */
-    private function upsertListing(ScrapedListingDto $dto): bool
-    {
-        $exists = DB::table('listings')
-            ->where('source', $dto->source)
-            ->where('external_id', $dto->externalId)
-            ->exists();
-
-        if ($exists) {
-            DB::table('listings')
-                ->where('source', $dto->source)
-                ->where('external_id', $dto->externalId)
-                ->update(array_merge($dto->toArray(), [
-                    'is_active'  => true,
-                    'updated_at' => now(),
-                ]));
-
-            return false;
-        }
-
-        DB::table('listings')->insert(array_merge($dto->toArray(), [
-            'is_active'  => true,
-            'scraped_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]));
-
-        return true;
-    }
-
-    /**
-     * Tente de résoudre le SIREN de l'annonce et, si confiance ≥ 70, met à jour
-     * la table `listings` et éventuellement la company liée.
-     */
-    private function tryResolveSiren(ScrapedListingDto $dto): bool
-    {
-        if (empty($dto->commune) && empty($dto->secteurRaw)) {
-            return false;
-        }
-
-        $result = $this->sirenResolver->resolve(
-            $dto->secteurRaw ?? $dto->titre,
-            $dto->commune,
-            $dto->departement,
-        );
-
-        if ($result === null) {
-            return false;
-        }
-
-        // Mise à jour du listing avec le SIREN résolu
-        DB::table('listings')
-            ->where('source', $dto->source)
-            ->where('external_id', $dto->externalId)
-            ->update([
-                'siren'             => $result['siren'],
-                'siren_confidence'  => $result['confidence'],
-                'siren_resolved_at' => now(),
-                'updated_at'        => now(),
-            ]);
-
-        // Mise à jour de l'entreprise liée si elle existe en base
-        DB::table('companies')
-            ->where('siren', $result['siren'])
-            ->whereNull('deleted_at')
-            ->update([
-                'listing_source'      => $dto->source,
-                'listing_url'         => $dto->url,
-                'listing_detected_at' => now(),
-                'listing_prix_demande' => $dto->prixDemande,
-                'listing_motif'       => $dto->motifCession,
-                'updated_at'          => now(),
-            ]);
-
-        return true;
-    }
 }

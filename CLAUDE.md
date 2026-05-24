@@ -302,10 +302,13 @@ docker-compose exec app php artisan bodacc:fix-naf           # Correction codes 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
 
-# Annonces de cession RSS (Transentreprise → table listings)
-docker-compose exec app php artisan listings:scrape --source=all --dry-run   # Simulation
-docker-compose exec app php artisan listings:scrape --source=all             # Import complet
-docker-compose exec app php artisan listings:scrape --source=transentreprise # Source unique
+# Annonces de cession (JAL annonces-legales.fr + Transentreprise → table listings)
+docker-compose exec app php artisan listings:scrape --source=all --dry-run      # Simulation (toutes sources)
+docker-compose exec app php artisan listings:scrape --source=all                # Import complet JAL + Transentreprise
+docker-compose exec app php artisan listings:scrape --source=jal                # JAL uniquement (annonces-legales.fr)
+docker-compose exec app php artisan listings:scrape --source=transentreprise    # Transentreprise uniquement
+docker-compose exec app php artisan listings:resolve-sirens --source=all --dry-run  # Résolution SIREN différée
+docker-compose exec app php artisan listings:cleanup --source=all --dry-run     # Vérification 404 URLs actives
 # ⚠️ CGU Transentreprise : usage strictement personnel et privé
 
 # Marchés publics DECP (data.gouv.fr → public_contracts)
@@ -383,7 +386,9 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
-- **Annonces cession RSS** (`listings:scrape --source=all`) : quotidien à 07h00 — flux RSS Transentreprise → table `listings`. Résolution SIREN via `SirenResolverService` (confiance ≥ 70%). ⚠️ CGU Transentreprise : usage personnel uniquement. 84 annonces importées (mai 2026), 0 SIREN résolu (titre RSS = secteur/région, pas nom entreprise)
+- **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Transentreprise RSS → table `listings`. JAL : SIREN extrait directement du texte (confiance 100%) ; fallback Annuaire Entreprises. Taux résolution JAL ~81% (100 annonces, 81 SIREN — mai 2026). ⚠️ CGU Transentreprise : usage personnel uniquement
+- **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run)
+- **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
 - **Import marchés publics DECP** (`decp:import --force`) : lundi à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
@@ -403,7 +408,7 @@ docker-compose logs -f                                   # Logs Docker
 | Scores M&A calculés | 34 453 (73.1% des 47k) |
 | Valorisations | 23 559 (68.4% des scorées) |
 | Annonces BODACC | 1 120 215 |
-| **Annonces RSS** (`listings`) | 84 (Transentreprise — mai 2026) |
+| **Annonces légales** (`listings`) | 184 (100 JAL + 84 Transentreprise — mai 2026) / 81 SIREN résolus (JAL) |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
 | BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
 | Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
@@ -511,7 +516,9 @@ INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.f
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
 ```
 
-> Dernière mise à jour : 2026-05-24 (v5) — Section 7 : commande `listings:scrape` + cron 07h00. Section 8 : table `listings` (84 annonces Transentreprise). Section 7 Crons : `listings:scrape` ajouté. Infrastructure RSS : `RssWatcherService`, `SirenResolverService`, `ScrapedListingDto`, table `listings`, toggle BODACC/Transentreprise dans `Annonces.tsx`.
+> Dernière mise à jour : 2026-05-24 (v6) — Implémentation 2.1 JAL complète. `ListingRepository` (persistence partagée), `JalScraperService` (scraping annonces-legales.fr, extraction SIREN directe depuis texte, 81% résolution), `listings:resolve-sirens` + `listings:cleanup` commandes + crons. `ScrapeListingsCommand` étendu (`--source=jal|transentreprise|all`). `Annonces.tsx` : onglet "Transentreprise" → "Annonces légales", badge source dynamique (JAL=bleu, Transentreprise=vert), filtre sous-source pills. 100 annonces JAL importées (81 SIREN résolus).
+>
+> 2026-05-24 (v5) — Section 7 : commande `listings:scrape` + cron 07h00. Section 8 : table `listings` (84 annonces Transentreprise). Section 7 Crons : `listings:scrape` ajouté. Infrastructure RSS : `RssWatcherService`, `SirenResolverService`, `ScrapedListingDto`, table `listings`, toggle BODACC/Transentreprise dans `Annonces.tsx`.
 >
 > 2026-05-22 (v4) — Section 5 : Module Vendeur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés). Section 6 : REPRISE.md + VENTE.md ajoutés, ModuleVendeur CLAUDE.md 7 pages + ~200k. Section 8 : distinction Module Reprise (47k) / Module Vendeur (~200k) clarifiée. SCRAPPER.md + ENRICHISSEMENT.md supprimés (remplacés par REPRISE.md + VENTE.md).
 >
