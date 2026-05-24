@@ -30,7 +30,7 @@ class RetardDepotCriterion implements VendeurCriterionInterface
         // Mois écoulés depuis la fin de l'exercice (31 déc. de l'année fiscale)
         $currentYear    = (int) date('Y');
         $currentMonth   = (int) date('m');
-        $monthsSinceEnd = ($currentYear - (int) $lastFiscalYear) * 12 + $currentMonth;
+        $monthsSinceEnd = max(0, ($currentYear - (int) $lastFiscalYear) * 12 + $currentMonth - 12);
 
         // Délai réglementaire de dépôt : ~12 mois (marges conventionnelles incluses)
         $delayMonths = max(0, $monthsSinceEnd - 12);

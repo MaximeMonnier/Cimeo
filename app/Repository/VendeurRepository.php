@@ -1355,7 +1355,7 @@ class VendeurRepository
 
             $rows = DB::select("
                 SELECT
-                    SUBSTRING(v.code_postal, 1, 2)                                          AS department,
+                    IF(LEFT(v.code_postal, 2) IN ('97', '98'), LEFT(v.code_postal, 3), LEFT(v.code_postal, 2)) AS department,
                     COUNT(*)                                                                 AS count,
                     SUM(CASE WHEN v.vendeur_level = 'tres_probable' THEN 1 ELSE 0 END)      AS excellent,
                     SUM(CASE WHEN v.vendeur_level = 'probable'      THEN 1 ELSE 0 END)      AS good,
@@ -1557,7 +1557,7 @@ class VendeurRepository
                 'c.siren',
                 'c.name AS raison_sociale',
                 'c.naf_code AS code_naf',
-                DB::raw("LEFT(c.postal_code, 2) AS departement"),
+                DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS departement"),
                 'c.city',
                 'vs.score AS vendeur_score',
                 'vs.level AS vendeur_level',
@@ -1572,7 +1572,7 @@ class VendeurRepository
         }
 
         if ($dept !== '') {
-            $query->where(DB::raw("LEFT(c.postal_code, 2)"), $dept);
+            $query->whereRaw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) = ?", [$dept]);
         }
 
         if ($famille !== '') {
@@ -1636,8 +1636,8 @@ class VendeurRepository
             ->where('ba.content', 'LIKE', '%plan de cession%')
             ->whereNotNull('c.postal_code')
             ->where('c.postal_code', '!=', '')
-            ->selectRaw("LEFT(c.postal_code, 2) AS dept")
-            ->groupBy(DB::raw("LEFT(c.postal_code, 2)"))
+            ->selectRaw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS dept")
+            ->groupBy(DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2))"))
             ->orderBy('dept')
             ->pluck('dept')
             ->values()

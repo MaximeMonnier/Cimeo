@@ -1,5 +1,4 @@
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { Badge } from '@/components/ui/badge';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
