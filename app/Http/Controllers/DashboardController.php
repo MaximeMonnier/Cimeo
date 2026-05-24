@@ -23,7 +23,7 @@ class DashboardController extends Controller
             // Agrégation companies + relations en une seule passe — Pattern 6
             $row = DB::selectOne("
                 SELECT
-                    SUM(c.deleted_at IS NULL)                                        AS total_companies,
+                    SUM(c.deleted_at IS NULL AND c.source = 'bodacc')                      AS total_companies,
                     SUM(c.deleted_at IS NULL AND c.is_target = 1)                    AS total_targets,
                     SUM(c.deleted_at IS NULL AND c.health_status = 'liquidation')    AS liquidations,
                     SUM(c.deleted_at IS NULL AND os.company_id IS NOT NULL)          AS total_scored,

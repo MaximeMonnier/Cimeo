@@ -13,6 +13,7 @@ import {
     ArrowRight,
     Building2,
     CheckCircle2,
+    FileWarning,
     Fingerprint,
     Globe2,
     Loader2,
@@ -92,7 +93,9 @@ interface VendeurDetailData {
     vendeur_recommendation: string | null;
     valuation_median: number | null;
     date_creation_entreprise: string | null;
+    dernier_exercice: number | null;
     signaux: SignalItem[];
+    has_plan_cession: boolean;
 }
 
 interface PageProps {
@@ -445,6 +448,18 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 {HEALTH_STATUS_LABEL[vendeur.health_status]}
                             </span>
                         )}
+                        {vendeur.has_plan_cession && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                                <Star className="h-3 w-3" />
+                                Repreneur recherché
+                            </span>
+                        )}
+                        {vendeur.dernier_exercice !== null && (new Date().getFullYear() - vendeur.dernier_exercice) >= 2 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+                                <FileWarning className="h-3 w-3" />
+                                Retard comptable ({new Date().getFullYear() - vendeur.dernier_exercice - 1}+ ans)
+                            </span>
+                        )}
                     </div>
 
                     {/* Boutons d'enrichissement */}
@@ -534,6 +549,20 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                     {formatDate(vendeur.date_creation_entreprise)}
                                     {companyAge !== null && (
                                         <span className="ml-2 text-sm text-muted-foreground">({companyAge} ans)</span>
+                                    )}
+                                </p>
+                            </div>
+                        )}
+                        {vendeur.dernier_exercice !== null && (
+                            <div>
+                                <p className="text-sm text-muted-foreground">Dernier exercice connu</p>
+                                <p className="font-medium flex items-center gap-1.5">
+                                    {vendeur.dernier_exercice}
+                                    {(new Date().getFullYear() - vendeur.dernier_exercice) >= 2 && (
+                                        <span className="inline-flex items-center gap-0.5 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                                            <FileWarning className="h-2.5 w-2.5" />
+                                            Retard
+                                        </span>
                                     )}
                                 </p>
                             </div>

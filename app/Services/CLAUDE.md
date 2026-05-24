@@ -29,6 +29,8 @@ Services/
 ├── InfogreffeService.php
 ├── BanGeocoderService.php
 ├── BodaccScanService.php
+├── RssWatcherService.php
+├── SirenResolverService.php
 └── AdminStatusService.php
 ```
 
@@ -53,16 +55,21 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 
 **Interface :** `VendeurCriterionInterface` (dans `Criteria/Vendeur/`) — `evaluate(array $data): array{score, max, details}`. Input = array de données brutes bodacc_scan (pas un objet `Company`).
 
-| Critère | Fichier | Points | Logique |
-|---------|---------|--------|---------|
+| Critère | Fichier | Points max | Logique |
+|---------|---------|------------|---------|
 | Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | 60-70 ans = 30pts (zone optimale) |
 | Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | ≥5 signaux = 25pts |
 | Types signaux | `TypeSignauxCriterion.php` | 20 | direction=12, capital=8, siège=4, activité=3 |
 | Ancienneté | `AncienneteCriterion.php` | 15 | ≥20 ans = 15pts |
 | Secteur cession | `SecteurCessionCriterion.php` | 10 | Commerce/CHR/Industrie = 10pts |
+| Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
+
+**Total max = 115 pts** — score normalisé via `(totalScore / totalMax) * 100` → résultat toujours sur 100.
 
 Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
 Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
+
+⚠️ **`RetardDepotCriterion` est le seul critère qui fait une requête SQL** : `MAX(fiscal_year)` sur `financial_data` via `company_id`. Les 5 autres critères travaillent purement sur le tableau `$data` passé en argument. Pour que `RetardDepotCriterion` fonctionne, `company_id` doit être présent dans `$data` — `CalculateVendeurScoresCommand` l'inclut via un LEFT JOIN companies.
 
 **Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
 
@@ -211,6 +218,29 @@ private function extractContent(array $raw): ?array
 
 ---
 
+### 11. `RssWatcherService` — Flux RSS annonces de cession
+
+`Services/RssWatcherService.php` — consomme des flux RSS d'annonces de cession et insère dans la table `listings`.
+
+- `SOURCES` : constante array `['transentreprise' => 'https://www.transentreprise.com/rss/offre']` — ajouter ici les futurs flux JAL
+- `watch(string $source, bool $dryRun): array` — retourne stats (insérées, mises à jour, résolues, erreurs)
+- Extraction depuis l'URL (région, département slug → code INSEE) et la description HTML (commune, CA, prix, motif via regex)
+- Appelle `SirenResolverService` après chaque insertion
+- ⚠️ **CGU Transentreprise** : flux RSS pour usage personnel uniquement — pas de redistribution. Documenté dans `Guide.tsx`
+
+### 12. `SirenResolverService` — Résolution nom → SIREN
+
+`Services/SirenResolverService.php` — résout un nom d'entreprise + localisation géographique en SIREN via l'Annuaire Entreprises.
+
+- `resolve(string $nom, ?string $commune, ?string $departement): ?array` — retourne le match ou `null` si confiance < 70
+- `resolveWithScore(...)` — retourne même si confiance < 70 (pour analyse/dry-run)
+- Score de confiance 0–100 : 60 pts similarité nom (`similar_text`), 30 pts commune, 10 pts statut actif
+- Rate limit : `usleep(300_000)` entre appels — timeout 8s par requête
+- Utilise `SearchByNameRequest` (nouveau dans `AnnuaireEntreprises` integration)
+- ⚠️ **Limitation Transentreprise** : le titre RSS contient le secteur + région, pas le nom de l'entreprise → résolution SIREN 0%. Fonctionne correctement sur les sources JAL (nom réel + commune disponibles)
+
+---
+
 ## Commandes associées
 
 ```bash
@@ -220,9 +250,14 @@ php artisan valuation:calculate        # Lance ValuationCalculator
 php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
+php artisan listings:scrape            # RssWatcherService — flux RSS → table listings (cron 07h00)
 ```
 
-> Dernière mise à jour : 2026-05-21 (v2) — `VendeurScorer` ajouté (`Services/Scoring/VendeurScorer.php`) avec 5 critères dans `Criteria/Vendeur/` et DTO `DTOs/VendeurScore.php`. Commande `vendeur:calculate-scores` (cron 00h30). Table `vendeur_scores` créée. Voir section 10 pour la documentation complète.
+> Dernière mise à jour : 2026-05-24 — `RssWatcherService` + `SirenResolverService` ajoutés (sections 11 et 12). `listings:scrape` dans les commandes associées.
+>
+> 2026-05-22 (v3) — `RetardDepotCriterion` ajouté comme 6e critère du `VendeurScorer` (15 pts max, source `financial_data.fiscal_year` via `company_id`). Total max 100 → 115 pts (score normalisé). `CalculateVendeurScoresCommand` : LEFT JOIN companies pour inclure `company_id` dans `$data`. Seul critère avec accès DB — les 5 autres sont purement fonctionnels sur `$data`.
+>
+> 2026-05-21 (v2) — `VendeurScorer` ajouté (`Services/Scoring/VendeurScorer.php`) avec 5 critères dans `Criteria/Vendeur/` et DTO `DTOs/VendeurScore.php`. Commande `vendeur:calculate-scores` (cron 00h30). Table `vendeur_scores` créée. Voir section 10 pour la documentation complète.
 >
 > 2026-05-21 — `ValuationCalculator` : `computePublicContractsBonus(Company $company): float` ajouté. Multiplicateur post-calcul ×1.05–×1.30 selon montant total des contrats DECP actifs (table `public_contracts`, `date_fin_estimee >= today()`). Seuils : <100k→×1.05 / 100k–500k→×1.10 / 500k–2M→×1.20 / >2M→×1.30.
 >

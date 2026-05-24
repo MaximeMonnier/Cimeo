@@ -142,6 +142,8 @@ class AdminStatusService
             UNION ALL SELECT 'csv_imports',         COUNT(*) FROM csv_imports
             UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
             UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
+            UNION ALL SELECT 'listings',            COUNT(*) FROM listings
+            UNION ALL SELECT 'listings_resolved',   COUNT(*) FROM listings WHERE siren IS NOT NULL
         ");
 
         return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
@@ -179,6 +181,8 @@ class AdminStatusService
             ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
             ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
             ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
+            ['table' => 'listings',           'label' => 'Annonces cession (RSS)',       'count' => $tableCounts['listings'] ?? 0],
+            ['table' => 'listings',           'label' => 'Annonces avec SIREN résolu',   'count' => $tableCounts['listings_resolved'] ?? 0],
         ];
     }
 
@@ -390,6 +394,7 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
+            ['name' => 'Scoring Vendeur',            'schedule' => 'Quotidien à 00h30',        'command' => 'vendeur:calculate-scores',                                                   'description' => 'Probabilité de cession (table vendeur_scores) — 5 critères'],
             ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score Reprise 0-100'],
             ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',          'command' => 'valuation:calculate --only-targets',                                         'description' => 'Fourchette de prix'],
             ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',          'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
@@ -401,6 +406,7 @@ class AdminStatusService
             ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',          'command' => 'enrich:annuaire',                                                            'description' => 'Adresse, effectifs, NAF, dirigeants'],
             ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',          'command' => 'enrich:boamp',                                                               'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
             ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',          'command' => 'enrich:legifrance',                                                          'description' => 'Raisons de difficulté — lecture locale bodacc_announcements, aucun appel API'],
+            ['name' => 'Annonces cession RSS',      'schedule' => 'Quotidien à 07h',          'command' => 'listings:scrape --source=all',                                               'description' => 'Flux RSS Transentreprise → table listings. Résolution SIREN (confidence ≥ 70%). ⚠️ CGU : usage personnel uniquement.'],
             ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'decp:import --force',                                                       'description' => 'Téléchargement CSV ~2 Go + import public_contracts — rechargement complet hebdomadaire'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],

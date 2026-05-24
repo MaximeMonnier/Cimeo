@@ -618,6 +618,13 @@ class VendeurRepository
                 'cv',
                 fn ($j) => $j->on('cv.company_id', '=', 'c.id')
             )
+            ->leftJoinSub(
+                DB::table('financial_data')
+                    ->select(['company_id', DB::raw('MAX(fiscal_year) AS dernier_exercice')])
+                    ->groupBy('company_id'),
+                'fd',
+                fn ($j) => $j->on('fd.company_id', '=', 'c.id')
+            )
             ->select([
                 'm.siren',
                 DB::raw("COALESCE(
@@ -653,6 +660,8 @@ class VendeurRepository
                 DB::raw('MAX(vs.recommendation) AS vendeur_recommendation'),
                 // Valorisation
                 DB::raw('MAX(cv.valuation_median) AS valuation_median'),
+                // Dernier exercice comptable
+                DB::raw('MAX(fd.dernier_exercice) AS dernier_exercice'),
                 // Date de création
                 DB::raw('MAX(m.date_creation_entreprise) AS date_creation_entreprise'),
             ])
@@ -714,8 +723,21 @@ class VendeurRepository
             'vendeur_recommendation'   => $first->vendeur_recommendation,
             'valuation_median'         => $first->valuation_median !== null ? (float) $first->valuation_median : null,
             'date_creation_entreprise' => $first->date_creation_entreprise,
+            'dernier_exercice'         => $first->dernier_exercice !== null ? (int) $first->dernier_exercice : null,
             'signaux'                  => $signaux,
+            'has_plan_cession'         => $this->checkHasPlanCession($first->company_id),
         ];
+    }
+
+    private function checkHasPlanCession(mixed $companyId): bool
+    {
+        if ($companyId === null) {
+            return false;
+        }
+        return DB::table('bodacc_announcements')
+            ->where('company_id', (int) $companyId)
+            ->where('content', 'LIKE', '%plan de cession%')
+            ->exists();
     }
 
     /**
@@ -853,7 +875,7 @@ class VendeurRepository
         $qLower   = mb_strtolower($q);
 
         // ── Stratégie 1 : cache chaud — filtrage PHP sur la liste pré-agrégée ──────
-        $defaultCacheKey = 'vendeur.potentiels.all.v3.' . md5(serialize([
+        $defaultCacheKey = 'vendeur.potentiels.all.v4.' . md5(serialize([
             'famille' => '', 'departement' => '', 'has_score' => false, 'search' => '',
         ]));
 
@@ -968,9 +990,14 @@ class VendeurRepository
      * répartition âge dirigeants, top départements très probables.
      * Tout en cache 30 min — indépendant des paramètres utilisateur.
      */
-    public function getAnalyseAggregates(): array
+    /**
+     * Agrégats de la page Analyse — filtrables par famille NAF.
+     * Cache par famille (clé v2) : 30 min.
+     */
+    public function getAnalyseAggregates(string $famille = ''): array
     {
-        return Cache::remember('vendeur.analyse.v1', 1800, function () {
+        $cacheKey = 'vendeur.analyse.v2.' . md5($famille);
+        return Cache::remember($cacheKey, 1800, function () use ($famille) {
             $scanYears    = $this->getModificationScanYears();
             $scanYearsStr = implode(',', $scanYears);
             $driver       = DB::getDriverName();
@@ -999,29 +1026,22 @@ class VendeurRepository
                 ['level' => 'faible',        'label' => 'Faible',        'count' => (int) ($dist->faible        ?? 0), 'pct' => $distTotal > 0 ? round(($dist->faible        / $distTotal) * 100, 1) : 0],
             ];
 
-            // 2. Score moyen par famille NAF — INNER JOIN bodacc_scan + vendeur_scores
-            // Une ligne par SIREN (MAX code_naf pour éviter doublons GROUP BY famille)
-            $familleSql  = $this->familleSql; // buildFamilleSQL('code_naf', withDot: true)
+            // 2. Score moyen par famille NAF
             $scoreByFamille = DB::select("
-                SELECT
-                    famille,
-                    ROUND(AVG(vs_score), 1) AS avg_score,
-                    COUNT(*) AS count
+                SELECT famille, ROUND(AVG(vs_score), 1) AS avg_score, COUNT(*) AS count
                 FROM (
-                    SELECT
-                        m.siren,
-                        {$familleSql} AS famille,
-                        MAX(vs.score) AS vs_score
+                    SELECT m.siren, {$familleSql} AS famille, MAX(vs.score) AS vs_score
                     FROM bodacc_scan AS m
                     INNER JOIN vendeur_scores vs ON vs.siren = m.siren
                     WHERE m.type_annonce = 'modification'
                       AND m.scan_year IN ({$scanYearsStr})
+                      {$familleCond}
                     GROUP BY m.siren, famille
                 ) base
                 WHERE famille != 'Autres / Non classé'
                 GROUP BY famille
                 ORDER BY avg_score DESC
-            ");
+            ", $bind);
 
             // 3. Répartition âge des dirigeants (scorés uniquement, par décennie)
             if ($driver === 'mysql') {
@@ -1079,56 +1099,100 @@ class VendeurRepository
                 }
             }
 
-            // 4. Top 10 départements par nb de vendeurs "très probables"
+            // 4. Top 10 départements très probables
             $deptRows = DB::select("
                 SELECT
-                    IF(LEFT(m.code_postal, 2) IN ('97', '98'),
-                        LEFT(m.code_postal, 3),
-                        LEFT(m.code_postal, 2)) AS dept,
+                    IF(LEFT(m.code_postal, 2) IN ('97', '98'), LEFT(m.code_postal, 3), LEFT(m.code_postal, 2)) AS dept,
                     COUNT(DISTINCT m.siren) AS count
                 FROM bodacc_scan AS m
                 INNER JOIN vendeur_scores vs ON vs.siren = m.siren AND vs.level = 'tres_probable'
                 WHERE m.type_annonce = 'modification'
                   AND m.scan_year IN ({$scanYearsStr})
-                  AND m.code_postal IS NOT NULL
-                  AND m.code_postal != ''
+                  AND m.code_postal IS NOT NULL AND m.code_postal != ''
+                  {$familleCond}
                 GROUP BY dept
                 ORDER BY count DESC
                 LIMIT 10
-            ");
+            ", $bind);
+
+            // 5. Total vendeurs potentiels — pour le taux de couverture
+            // Utilise la même fenêtre 24 mois + exclusion cédants que getVendeurGeographicData
+            $tvRow = DB::selectOne("
+                SELECT COUNT(DISTINCT m.siren) AS cnt
+                FROM bodacc_scan AS m
+                LEFT JOIN (
+                    SELECT DISTINCT siren AS cs
+                    FROM bodacc_scan
+                    WHERE type_annonce = 'cession_fonds'
+                      AND scan_year IN (2024, 2025)
+                      AND siren IS NOT NULL AND siren != ''
+                ) cessed ON cessed.cs = m.siren
+                WHERE m.type_annonce = 'modification'
+                  AND m.scan_year IN ({$scanYearsStr})
+                  AND m.date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
+                  AND m.siren IS NOT NULL AND m.siren != ''
+                  AND cessed.cs IS NULL
+                  {$familleCond}
+            ", $bind);
+
+            // 6. Types de signaux (direction, capital, siège) sur les scorés uniquement
+            // INNER JOIN vendeur_scores réduit considérablement le scan vs getStats() global
+            $sigRow = DB::selectOne("
+                SELECT
+                    COUNT(DISTINCT CASE
+                        WHEN lower_modif LIKE '%dirigeant%' OR lower_modif LIKE '%administrat%' OR lower_modif LIKE '%gérant%'
+                        THEN siren END) AS direction,
+                    COUNT(DISTINCT CASE WHEN lower_modif LIKE '%capital%'                          THEN siren END) AS capital,
+                    COUNT(DISTINCT CASE WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%' THEN siren END) AS siege
+                FROM (
+                    SELECT m.siren,
+                           LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) AS lower_modif
+                    FROM bodacc_scan AS m
+                    INNER JOIN vendeur_scores vs ON vs.siren = m.siren
+                    WHERE m.type_annonce = 'modification'
+                      AND m.scan_year IN ({$scanYearsStr})
+                      {$familleCond}
+                ) base
+            ", $bind);
 
             return [
-                'distribution'    => $distribution,
-                'score_by_famille'=> array_map(fn ($r) => [
+                'distribution'     => $distribution,
+                'score_by_famille' => array_map(fn ($r) => [
                     'famille'   => $r->famille,
                     'avg_score' => (float) $r->avg_score,
                     'count'     => (int) $r->count,
                 ], $scoreByFamille),
-                'age_dirigeant'   => array_map(fn ($r) => [
+                'age_dirigeant'    => array_map(fn ($r) => [
                     'tranche' => (int) $r->tranche,
                     'label'   => $r->tranche . '–' . ($r->tranche + 9) . ' ans',
                     'count'   => (int) $r->count,
                 ], $ageRows),
-                'top_departements'=> array_map(fn ($r) => [
+                'top_departements' => array_map(fn ($r) => [
                     'dept'  => $r->dept,
                     'count' => (int) $r->count,
                 ], $deptRows),
-                'total_scores'    => $distTotal,
-                'avg_score'       => (float) ($dist->avg_score ?? 0),
-                'confidence'      => [
+                'total_scores'     => $distTotal,
+                'total_vendeurs'   => (int) ($tvRow->cnt ?? 0),
+                'avg_score'        => (float) ($dist->avg_score ?? 0),
+                'confidence'       => [
                     'high'   => (int) ($dist->high_conf   ?? 0),
                     'medium' => (int) ($dist->medium_conf ?? 0),
                     'low'    => (int) ($dist->low_conf    ?? 0),
+                ],
+                'signal_types'     => [
+                    'direction' => (int) ($sigRow->direction ?? 0),
+                    'capital'   => (int) ($sigRow->capital   ?? 0),
+                    'siege'     => (int) ($sigRow->siege     ?? 0),
                 ],
             ];
         });
     }
 
     /**
-     * Évolution mensuelle des signaux BODACC sur N mois.
-     * Non caché — dépend du paramètre $months choisi par l'utilisateur.
+     * Évolution mensuelle des signaux BODACC sur N mois — filtrables par famille.
+     * Non caché — dépend des paramètres $months et $famille.
      */
-    public function getSignauxMensuel(int $months = 12): array
+    public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
         $scanYears = $this->getModificationScanYears();
         $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
@@ -1263,6 +1327,121 @@ class VendeurRepository
 
     // =========================================================================
 
+    // =========================================================================
+    // Carte géographique
+    // =========================================================================
+
+    /**
+     * Agrégation des vendeurs potentiels par département (pour les cercles CartographicMap).
+     *
+     * Retourne un GeographicDataPoint[] avec :
+     *   – excellent = nb de vendeurs "tres_probable"
+     *   – good      = nb de vendeurs "probable"
+     *   – avg_score = score vendeur moyen du département (NULLs ignorés, default 50 si aucun)
+     *
+     * Pattern 6 (PATTERNS.md) : une seule passe via table dérivée DISTINCT par SIREN.
+     * LEFT JOIN IS NULL pour exclure les cédants (même technique que getVendeursPotentiels).
+     * scan_year IN (...) active bodacc_scan_year_type_idx.
+     */
+    public function getVendeurGeographicData(string $famille = ''): Collection
+    {
+        $cacheKey = 'vendeur.carte_geo.v2.' . md5($famille);
+        return Cache::remember($cacheKey, 1800, function () use ($famille) {
+            $scanYears    = $this->getModificationScanYears();
+            $scanYearsStr = implode(',', array_map('intval', $scanYears));
+            $familleSql   = $this->familleSql;
+            $familleCond  = $famille !== '' ? "AND ({$familleSql}) = ?" : '';
+            $bind         = $famille !== '' ? [$famille] : [];
+
+            $rows = DB::select("
+                SELECT
+                    IF(LEFT(v.code_postal, 2) IN ('97', '98'), LEFT(v.code_postal, 3), LEFT(v.code_postal, 2)) AS department,
+                    COUNT(*)                                                                 AS count,
+                    SUM(CASE WHEN v.vendeur_level = 'tres_probable' THEN 1 ELSE 0 END)      AS excellent,
+                    SUM(CASE WHEN v.vendeur_level = 'probable'      THEN 1 ELSE 0 END)      AS good,
+                    ROUND(COALESCE(AVG(v.vendeur_score), 50), 1)                            AS avg_score
+                FROM (
+                    SELECT DISTINCT m.siren, m.code_postal, vs.score AS vendeur_score, vs.level AS vendeur_level
+                    FROM bodacc_scan m
+                    LEFT JOIN (
+                        SELECT DISTINCT siren AS cs
+                        FROM bodacc_scan
+                        WHERE type_annonce = 'cession_fonds'
+                          AND scan_year IN (2024, 2025)
+                          AND siren IS NOT NULL AND siren != ''
+                    ) cessed ON cessed.cs = m.siren
+                    LEFT JOIN vendeur_scores vs ON vs.siren = m.siren
+                    WHERE m.type_annonce = 'modification'
+                      AND m.scan_year IN ({$scanYearsStr})
+                      AND m.date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
+                      AND m.siren IS NOT NULL AND m.siren != ''
+                      AND cessed.cs IS NULL
+                      AND m.code_postal IS NOT NULL AND m.code_postal != ''
+                      {$familleCond}
+                ) v
+                GROUP BY department
+                ORDER BY count DESC
+            ", $bind);
+
+            return collect($rows)->map(fn($r) => [
+                'department' => $r->department,
+                'count'      => (int) $r->count,
+                'excellent'  => (int) $r->excellent,
+                'good'       => (int) $r->good,
+                'avg_score'  => (float) $r->avg_score,
+            ])->values();
+        });
+    }
+
+    /**
+     * Vendeurs potentiels géolocalisés pour les marqueurs individuels (zoom >= 8).
+     *
+     * Filtre sur les companies qui ont un score vendeur (vendeur_scores) ET des coordonnées,
+     * dans les départements visibles passés en paramètre. Max 300 résultats, triés par score desc.
+     * Le score vendeur remplace le score M&A dans CompanyMapData.score/level côté frontend.
+     */
+    public function getVendeurCompaniesMap(array $departments): array
+    {
+        if (empty($departments)) {
+            return [];
+        }
+
+        $cacheKey = 'vendeur.companies_map.v1.' . md5(implode(',', array_map('strval', $departments)));
+
+        return Cache::remember($cacheKey, 3600, function () use ($departments) {
+            $query = DB::table('companies AS c')
+                ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
+                ->whereNull('c.deleted_at')
+                ->whereNotNull('c.latitude')
+                ->whereNotNull('c.longitude')
+                ->where(function ($q) use ($departments) {
+                    foreach ($departments as $dept) {
+                        $q->orWhere('c.postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
+                    }
+                })
+                ->select([
+                    'c.siren', 'c.name', 'c.city', 'c.health_status', 'c.effectifs',
+                    'c.latitude', 'c.longitude',
+                    'vs.score AS vendeur_score', 'vs.level AS vendeur_level',
+                ])
+                ->orderByDesc('vs.score')
+                ->limit(300)
+                ->get();
+
+            return $query->map(fn($c) => [
+                'siren'         => $c->siren,
+                'name'          => $c->name,
+                'city'          => $c->city,
+                'health_status' => $c->health_status,
+                'effectifs'     => $c->effectifs,
+                'score'         => $c->vendeur_score !== null ? (int) $c->vendeur_score : null,
+                'level'         => $c->vendeur_level,
+                'latitude'      => (float) $c->latitude,
+                'longitude'     => (float) $c->longitude,
+            ])->values()->all();
+        });
+    }
+
     /**
      * Années couvertes par la fenêtre de 24 mois — permet d'utiliser bodacc_scan_year_type_idx.
      */
@@ -1343,6 +1522,176 @@ class VendeurRepository
             $row->vendeur_level = $vs?->vendeur_level;
             return $row;
         });
+    }
+
+    /**
+     * Feed d'annonces officielles BODACC — plans de cession.
+     * Source : bodacc_announcements (content LIKE '%plan de cession%')
+     * jointure companies pour SIREN + NAF + département.
+     *
+     * @return array{data: list<array>, total: int, per_page: int, current_page: int, last_page: int}
+     */
+    public function getAnnonces(array $filters, int $perPage = 25): array
+    {
+        $page    = max(1, (int) ($filters['page'] ?? 1));
+        $search  = trim($filters['search'] ?? '');
+        $dept    = trim($filters['departement'] ?? '');
+        $famille = trim($filters['famille'] ?? '');
+
+        $query = DB::table('bodacc_announcements AS ba')
+            ->leftJoin('companies AS c', function ($join) {
+                $join->on('c.id', '=', 'ba.company_id')
+                     ->whereNull('c.deleted_at');
+            })
+            ->leftJoinSub(
+                DB::table('vendeur_scores')->select(['siren', 'score', 'level']),
+                'vs',
+                fn ($j) => $j->on('vs.siren', '=', 'c.siren')
+            )
+            ->where('ba.content', 'LIKE', '%plan de cession%')
+            ->select([
+                'ba.id',
+                'ba.date',
+                'ba.content',
+                'ba.category',
+                'c.siren',
+                'c.name AS raison_sociale',
+                'c.naf_code AS code_naf',
+                DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS departement"),
+                'c.city',
+                'vs.score AS vendeur_score',
+                'vs.level AS vendeur_level',
+            ]);
+
+        if ($search !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $query->where(function ($q) use ($escaped) {
+                $q->where('c.name', 'LIKE', "%{$escaped}%")
+                  ->orWhere('c.siren', 'LIKE', "{$escaped}%");
+            });
+        }
+
+        if ($dept !== '') {
+            $query->whereRaw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) = ?", [$dept]);
+        }
+
+        if ($famille !== '') {
+            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code', withDot: true);
+            $query->whereRaw("({$familleSql}) = ?", [$famille]);
+        }
+
+        $total  = (clone $query)->count();
+        $offset = ($page - 1) * $perPage;
+
+        $rows = $query->orderByDesc('ba.date')
+            ->offset($offset)
+            ->limit($perPage)
+            ->get();
+
+        $data = $rows->map(function ($row) {
+            $nature = null;
+            $parts  = explode(' | ', $row->content ?? '', 4);
+            foreach ($parts as $part) {
+                $decoded = json_decode($part, true);
+                if (is_array($decoded) && isset($decoded['nature'])) {
+                    $nature = $decoded['nature'];
+                    break;
+                }
+            }
+
+            return [
+                'id'             => $row->id,
+                'date'           => $row->date,
+                'siren'          => $row->siren,
+                'raison_sociale' => $row->raison_sociale,
+                'code_naf'       => $row->code_naf,
+                'departement'    => $row->departement,
+                'city'           => $row->city,
+                'nature'         => $nature ?? 'Plan de cession',
+                'category'       => $row->category,
+                'vendeur_score'  => $row->vendeur_score !== null ? (int) $row->vendeur_score : null,
+                'vendeur_level'  => $row->vendeur_level,
+            ];
+        })->values()->all();
+
+        return [
+            'data'         => $data,
+            'total'        => $total,
+            'per_page'     => $perPage,
+            'current_page' => $page,
+            'last_page'    => max(1, (int) ceil($total / $perPage)),
+        ];
+    }
+
+    /**
+     * Départements distincts présents dans les annonces officielles.
+     */
+    public function getAnnoncesDepartements(): array
+    {
+        return DB::table('bodacc_announcements AS ba')
+            ->join('companies AS c', function ($join) {
+                $join->on('c.id', '=', 'ba.company_id')
+                     ->whereNull('c.deleted_at');
+            })
+            ->where('ba.content', 'LIKE', '%plan de cession%')
+            ->whereNotNull('c.postal_code')
+            ->where('c.postal_code', '!=', '')
+            ->selectRaw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS dept")
+            ->groupBy(DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2))"))
+            ->orderBy('dept')
+            ->pluck('dept')
+            ->values()
+            ->all();
+    }
+
+    public function getListings(array $filters, int $perPage = 25): array
+    {
+        $page   = max(1, (int) ($filters['page'] ?? 1));
+        $search = trim($filters['search'] ?? '');
+        $dept   = trim($filters['departement'] ?? '');
+
+        $query = DB::table('listings')
+            ->where('is_active', true)
+            ->orderBy('date_publication', 'desc');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('titre', 'LIKE', "%{$search}%")
+                  ->orWhere('secteur_raw', 'LIKE', "%{$search}%")
+                  ->orWhere('commune', 'LIKE', "%{$search}%");
+            });
+        }
+
+        if ($dept !== '') {
+            $query->where('departement', $dept);
+        }
+
+        $total = $query->count();
+        $rows  = $query->forPage($page, $perPage)
+            ->get(['id', 'titre', 'secteur_raw', 'departement', 'commune',
+                   'prix_demande', 'ca_min', 'ca_max', 'motif_cession',
+                   'date_publication', 'siren', 'url']);
+
+        return [
+            'data'         => $rows,
+            'total'        => $total,
+            'per_page'     => $perPage,
+            'current_page' => $page,
+            'last_page'    => max(1, (int) ceil($total / $perPage)),
+        ];
+    }
+
+    public function getListingsDepartements(): array
+    {
+        return DB::table('listings')
+            ->where('is_active', true)
+            ->whereNotNull('departement')
+            ->where('departement', '!=', '')
+            ->distinct()
+            ->orderBy('departement')
+            ->pluck('departement')
+            ->values()
+            ->all();
     }
 
 }

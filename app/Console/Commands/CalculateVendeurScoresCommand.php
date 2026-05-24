@@ -44,10 +44,17 @@ class CalculateVendeurScoresCommand extends Command
             DB::statement('SET SESSION group_concat_max_len = 65536');
         }
 
+        $companiesSub = DB::table('companies')
+            ->selectRaw('siren, MAX(id) AS id')
+            ->whereNull('deleted_at')
+            ->groupBy('siren');
+
         $query = DB::table('bodacc_scan AS m')
             ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
+            ->leftJoinSub($companiesSub, 'c', fn ($j) => $j->on('c.siren', '=', 'm.siren'))
             ->select([
                 'm.siren',
+                DB::raw('MAX(c.id) AS company_id'),
                 DB::raw("NULLIF(MAX(NULLIF(TRIM(m.raison_sociale), '')), '') AS raison_sociale"),
                 DB::raw('MAX(m.code_naf) AS code_naf'),
                 DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),

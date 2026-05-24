@@ -99,12 +99,32 @@ class VendeurController extends Controller
         $months = in_array((int) $request->get('months', 12), [6, 12, 24])
             ? (int) $request->get('months', 12) : 12;
 
-        $aggregates = $this->repository->getAnalyseAggregates();
+        $validFamilles = $this->repository->getDistinctFamilles();
+        $famille       = in_array($request->get('famille', ''), $validFamilles, true)
+            ? $request->get('famille', '') : '';
+
+        $aggregates = $this->repository->getAnalyseAggregates($famille);
 
         return Inertia::render('ModuleVendeur/Analyse', array_merge($aggregates, [
-            'signaux_mensuel' => $this->repository->getSignauxMensuel($months),
+            'carte_data'      => $this->repository->getVendeurGeographicData($famille),
+            'signaux_mensuel' => $this->repository->getSignauxMensuel($months, $famille),
             'months'          => $months,
+            'familles'        => $validFamilles,
+            'filters'         => ['famille' => $famille, 'months' => $months],
         ]));
+    }
+
+    /**
+     * Vendeurs potentiels géolocalisés pour la carte détaillée (zoom >= 8).
+     *
+     * GET /api/module-vendeur/companies-map?departments[]=75&departments[]=92
+     */
+    public function companiesMap(Request $request): JsonResponse
+    {
+        $departments = array_slice($request->input('departments', []), 0, 10);
+        $companies   = $this->repository->getVendeurCompaniesMap($departments);
+
+        return $this->apiSuccess(['data' => $companies]);
     }
 
     /**
@@ -123,6 +143,52 @@ class VendeurController extends Controller
         $results = $this->repository->searchVendeurs($q);
 
         return $this->apiSuccess(['results' => $results]);
+    }
+
+    /**
+     * Page Annonces officielles — plans de cession BODACC.
+     *
+     * GET /module-vendeur/annonces
+     */
+    public function annonces(Request $request): Response
+    {
+        $source  = in_array($request->get('source'), ['bodacc', 'transentreprise'])
+            ? $request->get('source') : 'bodacc';
+
+        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+
+        $filters = [
+            'search'      => trim((string) $request->get('search', '')),
+            'departement' => trim((string) $request->get('departement', '')),
+            'famille'     => trim((string) $request->get('famille', '')),
+            'page'        => max(1, (int) $request->get('page', 1)),
+            'source'      => $source,
+        ];
+
+        return Inertia::render('ModuleVendeur/Annonces', [
+            'annonces'       => $source === 'bodacc'
+                ? $this->repository->getAnnonces($filters, $perPage)
+                : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'listings'       => $source === 'transentreprise'
+                ? $this->repository->getListings($filters, $perPage)
+                : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'filters'        => array_merge($filters, ['per_page' => $perPage]),
+            'departements'   => $source === 'bodacc'
+                ? $this->repository->getAnnoncesDepartements()
+                : $this->repository->getListingsDepartements(),
+            'familles'       => $this->repository->getDistinctFamilles(),
+        ]);
+    }
+
+    /**
+     * Page Presse M&A — veille grandes opérations (placeholder).
+     *
+     * GET /module-vendeur/presse-ma
+     */
+    public function presseMA(): Response
+    {
+        return Inertia::render('ModuleVendeur/PresseMA');
     }
 
     // =========================================================================

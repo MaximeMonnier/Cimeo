@@ -178,6 +178,18 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
 
         // ========================
+        // ANNONCES DE CESSION RSS (Transentreprise…) — 07:00
+        // ⚠️ CGU Transentreprise : usage strictement personnel et privé.
+        // ========================
+        $schedule->command('listings:scrape --source=all')
+            ->dailyAt('07:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:scrape FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:scrape COMPLETED at ' . now()));
+
+        // ========================
         // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après les enrichissements INPI/NAF)
         // ========================
         $schedule->command('decp:import --force')

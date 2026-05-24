@@ -1,15 +1,17 @@
 import { router } from '@inertiajs/react';
+import { useRef } from 'react';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
 import SectorChart from '@/components/analytics/SectorChart';
+import GeographicMap, { type GeographicMapHandle } from '@/components/analytics/GeographicMap';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
     ResponsiveContainer, Cell,
 } from 'recharts';
-import { BarChart2, Users, Zap, TrendingUp, MapPin, User } from 'lucide-react';
+import { BarChart2, Users, Zap, TrendingUp, MapPin, User, Filter, Percent } from 'lucide-react';
 import { route } from 'ziggy-js';
-import type { TimelineDataPoint } from '@/types';
+import type { TimelineDataPoint, GeographicDataPoint } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -43,16 +45,27 @@ interface ConfidenceData {
     low: number;
 }
 
+interface SignalTypes {
+    direction: number;
+    capital: number;
+    siege: number;
+}
+
 interface PageProps {
     distribution: DistributionItem[];
     score_by_famille: ScoreFamilleItem[];
     age_dirigeant: AgeDirigeantItem[];
     top_departements: DepartementItem[];
     signaux_mensuel: TimelineDataPoint[];
+    carte_data: GeographicDataPoint[];
     total_scores: number;
+    total_vendeurs: number;
     avg_score: number;
     confidence: ConfidenceData;
+    signal_types: SignalTypes;
     months: number;
+    familles: string[];
+    filters: { famille: string; months: number };
 }
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -67,6 +80,34 @@ const LEVEL_COLORS: Record<string, string> = {
 const AGE_COLOR = '#8b5cf6';
 const DEPT_COLOR = '#10b981';
 
+const DEPT_NAMES: Record<string, string> = {
+    '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-H.-Prov.',
+    '05': 'Hautes-Alpes', '06': 'Alpes-Maritimes', '07': 'Ardèche', '08': 'Ardennes',
+    '09': 'Ariège', '10': 'Aube', '11': 'Aude', '12': 'Aveyron',
+    '13': 'Bouches-du-Rhône', '14': 'Calvados', '15': 'Cantal', '16': 'Charente',
+    '17': 'Charente-Maritime', '18': 'Cher', '19': 'Corrèze', '21': "Côte-d'Or",
+    '22': "Côtes-d'Armor", '23': 'Creuse', '24': 'Dordogne', '25': 'Doubs',
+    '26': 'Drôme', '27': 'Eure', '28': 'Eure-et-Loir', '29': 'Finistère',
+    '30': 'Gard', '31': 'Haute-Garonne', '32': 'Gers', '33': 'Gironde',
+    '34': 'Hérault', '35': 'Ille-et-Vilaine', '36': 'Indre', '37': 'Indre-et-Loire',
+    '38': 'Isère', '39': 'Jura', '40': 'Landes', '41': 'Loir-et-Cher',
+    '42': 'Loire', '43': 'Haute-Loire', '44': 'Loire-Atlantique', '45': 'Loiret',
+    '46': 'Lot', '47': 'Lot-et-Garonne', '48': 'Lozère', '49': 'Maine-et-Loire',
+    '50': 'Manche', '51': 'Marne', '52': 'Haute-Marne', '53': 'Mayenne',
+    '54': 'Meurthe-et-Moselle', '55': 'Meuse', '56': 'Morbihan', '57': 'Moselle',
+    '58': 'Nièvre', '59': 'Nord', '60': 'Oise', '61': 'Orne',
+    '62': 'Pas-de-Calais', '63': 'Puy-de-Dôme', '64': 'Pyr.-Atlantiques', '65': 'Htes-Pyrénées',
+    '66': 'Pyr.-Orientales', '67': 'Bas-Rhin', '68': 'Haut-Rhin', '69': 'Rhône',
+    '70': 'Haute-Saône', '71': 'Saône-et-Loire', '72': 'Sarthe', '73': 'Savoie',
+    '74': 'Haute-Savoie', '75': 'Paris', '76': 'Seine-Maritime', '77': 'Seine-et-Marne',
+    '78': 'Yvelines', '79': 'Deux-Sèvres', '80': 'Somme', '81': 'Tarn',
+    '82': 'Tarn-et-Garonne', '83': 'Var', '84': 'Vaucluse', '85': 'Vendée',
+    '86': 'Vienne', '87': 'Haute-Vienne', '88': 'Vosges', '89': 'Yonne',
+    '90': 'T. de Belfort', '91': 'Essonne', '92': 'Hauts-de-Seine',
+    '93': 'Seine-St-Denis', '94': 'Val-de-Marne', '95': "Val-d'Oise",
+    '971': 'Guadeloupe', '972': 'Martinique', '973': 'Guyane', '974': 'Réunion', '976': 'Mayotte',
+};
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function Analyse({
@@ -75,16 +116,37 @@ export default function Analyse({
     age_dirigeant,
     top_departements,
     signaux_mensuel,
+    carte_data,
     total_scores,
+    total_vendeurs,
     avg_score,
     confidence,
+    signal_types,
     months,
+    familles,
+    filters,
 }: PageProps) {
+
+    const geoMapRef = useRef<GeographicMapHandle>(null);
+    const famille = filters.famille;
 
     function handleMonthsChange(m: number) {
         router.visit(route('module-vendeur.analyse'), {
-            data: { months: m },
-            only: ['signaux_mensuel', 'months'],
+            data: { months: m, famille },
+            only: ['signaux_mensuel', 'months', 'filters'],
+            preserveState: true,
+            preserveScroll: true,
+        });
+    }
+
+    function handleFamilleChange(f: string) {
+        router.visit(route('module-vendeur.analyse'), {
+            data: { famille: f, months },
+            only: [
+                'distribution', 'score_by_famille', 'age_dirigeant', 'top_departements',
+                'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs',
+                'avg_score', 'confidence', 'signal_types', 'filters', 'months',
+            ],
             preserveState: true,
             preserveScroll: true,
         });
@@ -98,20 +160,44 @@ export default function Analyse({
 
     const confTotal = confidence.high + confidence.medium + confidence.low;
 
+    const coveragePct = total_vendeurs > 0 ? Math.round((total_scores / total_vendeurs) * 100) : 0;
+    const sigTotal = signal_types.direction + signal_types.capital + signal_types.siege;
+
     return (
         <AppSidebarLayout>
             <div className="space-y-6">
 
-                {/* ── En-tête ── */}
-                <div>
-                    <h1 className="text-3xl font-bold mb-1">Analyse — Module Vendeur</h1>
-                    <p className="text-muted-foreground">
-                        Distribution des probabilités de cession et signaux pré-cession
-                    </p>
+                {/* ── En-tête + Filtre famille ── */}
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-bold mb-1">Analyse — Module Vendeur</h1>
+                        <p className="text-muted-foreground">
+                            Distribution des probabilités de cession et signaux pré-cession
+                        </p>
+                    </div>
+                    {familles.length > 0 && (
+                        <div className="flex items-center gap-2 shrink-0">
+                            <Filter className="h-4 w-4 text-muted-foreground" />
+                            <label htmlFor="famille-select" className="text-sm font-medium text-muted-foreground whitespace-nowrap">
+                                Secteur
+                            </label>
+                            <select
+                                id="famille-select"
+                                value={famille}
+                                onChange={(e) => handleFamilleChange(e.target.value)}
+                                className="h-8 rounded-md border bg-background px-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+                            >
+                                <option value="">Tous les secteurs</option>
+                                {familles.map(f => (
+                                    <option key={f} value={f}>{f}</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
                 </div>
 
                 {/* ── KPIs ── */}
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-3">
                             <div className="rounded-full bg-blue-500/10 p-2.5">
@@ -149,6 +235,19 @@ export default function Analyse({
                         </div>
                         <p className="text-3xl font-bold text-orange-600 tabular-nums">{avg_score}/100</p>
                         <p className="mt-1 text-xs text-muted-foreground">probabilité de cession</p>
+                    </div>
+
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-violet-500/10 p-2.5">
+                                <Percent className="h-5 w-5 text-violet-500" />
+                            </div>
+                            <p className="text-sm font-medium text-muted-foreground">Taux de couverture</p>
+                        </div>
+                        <p className="text-3xl font-bold text-violet-600 tabular-nums">{coveragePct}%</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {total_scores.toLocaleString('fr-FR')} scorés / {total_vendeurs.toLocaleString('fr-FR')} vendeurs
+                        </p>
                     </div>
                 </div>
 
@@ -223,11 +322,60 @@ export default function Analyse({
                     </Card>
                 </div>
 
+                {/* ── Types de signaux ── */}
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <Zap className="h-4 w-4 text-primary" />
+                            Répartition des types de signaux (vendeurs scorés)
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        {([
+                            { key: 'direction' as const, label: 'Changement de direction', color: '#2563eb' },
+                            { key: 'capital'   as const, label: 'Modification du capital',  color: '#ca8a04' },
+                            { key: 'siege'     as const, label: 'Changement de siège',       color: '#ea580c' },
+                        ]).map(({ key, label, color }) => {
+                            const count = signal_types[key];
+                            const pct = sigTotal > 0 ? Math.round((count / sigTotal) * 100) : 0;
+                            return (
+                                <div key={key}>
+                                    <div className="flex items-center justify-between mb-1 text-sm">
+                                        <span className="font-medium">{label}</span>
+                                        <span className="tabular-nums text-muted-foreground">
+                                            {count.toLocaleString('fr-FR')} · {pct}%
+                                        </span>
+                                    </div>
+                                    <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                                        <div
+                                            className="h-full rounded-full transition-all"
+                                            style={{ width: `${pct}%`, backgroundColor: color }}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                        <p className="text-xs text-muted-foreground pt-1">
+                            Un vendeur potentiel peut cumuler plusieurs types de signaux. Les pourcentages sont calculés sur {sigTotal.toLocaleString('fr-FR')} signaux distincts.
+                        </p>
+                    </CardContent>
+                </Card>
+
                 {/* ── Évolution signaux (TimelineChart réutilisé) ── */}
                 <TimelineChart
                     data={signaux_mensuel}
                     months={months}
                     onMonthsChange={handleMonthsChange}
+                />
+
+                {/* ── Carte géographique des vendeurs potentiels (GeographicMap réutilisé) ── */}
+                <GeographicMap
+                    ref={geoMapRef}
+                    data={carte_data}
+                    apiEndpoint="/api/module-vendeur/companies-map"
+                    title="Carte Géographique des Vendeurs Potentiels"
+                    entityLabel="vendeurs potentiels"
+                    detailUrlPrefix="/module-vendeur/vendeurs/"
                 />
 
                 {/* ── Score moyen par secteur (SectorChart réutilisé) ── */}
@@ -293,12 +441,25 @@ export default function Analyse({
                                     >
                                         <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                                         <XAxis type="number" tick={{ fontSize: 11 }} />
-                                        <YAxis dataKey="dept" type="category" tick={{ fontSize: 11 }} width={30} />
+                                        <YAxis
+                                            dataKey="dept"
+                                            type="category"
+                                            tick={{ fontSize: 11 }}
+                                            width={130}
+                                            tickFormatter={(dept: string) => DEPT_NAMES[dept] ?? `Dép. ${dept}`}
+                                        />
                                         <Tooltip
                                             formatter={(v: number) => [v.toLocaleString('fr-FR'), 'Très probables']}
-                                            labelFormatter={(l) => `Dép. ${l}`}
+                                            labelFormatter={(dept: string) => DEPT_NAMES[dept] ? `${DEPT_NAMES[dept]} (${dept})` : `Dép. ${dept}`}
                                         />
-                                        <Bar dataKey="count" fill={DEPT_COLOR} radius={[0, 4, 4, 0]} maxBarSize={20} />
+                                        <Bar
+                                            dataKey="count"
+                                            fill={DEPT_COLOR}
+                                            radius={[0, 4, 4, 0]}
+                                            maxBarSize={20}
+                                            style={{ cursor: 'pointer' }}
+                                            onClick={(data: DepartementItem) => geoMapRef.current?.flyToDepartment(data.dept, 9)}
+                                        />
                                     </BarChart>
                                 </ResponsiveContainer>
                             )}

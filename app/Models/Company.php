@@ -162,4 +162,5 @@ class Company extends Model
     {
         return $this->hasMany(PublicContract::class, 'siren', 'siren');
     }
+
 }

@@ -234,4 +234,6 @@ class ValuationCalculator
             default                  => 1.0,
         };
     }
+
 }
+

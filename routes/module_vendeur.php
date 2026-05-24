@@ -22,6 +22,10 @@ Route::get('/api/module-vendeur/search', [VendeurController::class, 'search'])
     ->middleware('throttle:60,1')
     ->name('module-vendeur.search');
 
+Route::get('/api/module-vendeur/companies-map', [VendeurController::class, 'companiesMap'])
+    ->middleware('throttle:60,1')
+    ->name('module-vendeur.companies-map');
+
 Route::prefix('api/module-vendeur')->group(function () {
     Route::post('/vendeurs/{siren}/enrich/annuaire', [VendeurEnrichmentController::class, 'enrichVendeurAnnuaire'])
         ->where('siren', '\d{9}')
@@ -43,6 +47,9 @@ Route::prefix('api/module-vendeur')->group(function () {
         ->middleware('throttle:10,1')
         ->name('module-vendeur.acquereur.enrich.inpi');
 });
+
+Route::get('/module-vendeur/annonces', [VendeurController::class, 'annonces'])->name('module-vendeur.annonces');
+Route::get('/module-vendeur/presse-ma', [VendeurController::class, 'presseMA'])->name('module-vendeur.presse-ma');
 
 Route::get('/module-vendeur/guide', function () {
     return Inertia::render('ModuleVendeur/Guide');

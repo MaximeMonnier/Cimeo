@@ -5,6 +5,7 @@ namespace App\Services\Scoring;
 use App\Services\Scoring\Criteria\Vendeur\AgeDirigeantCriterion;
 use App\Services\Scoring\Criteria\Vendeur\AncienneteCriterion;
 use App\Services\Scoring\Criteria\Vendeur\IntensiteSignauxCriterion;
+use App\Services\Scoring\Criteria\Vendeur\RetardDepotCriterion;
 use App\Services\Scoring\Criteria\Vendeur\SecteurCessionCriterion;
 use App\Services\Scoring\Criteria\Vendeur\TypeSignauxCriterion;
 use App\Services\Scoring\Criteria\Vendeur\VendeurCriterionInterface;
@@ -21,8 +22,9 @@ class VendeurScorer
         TypeSignauxCriterion $typeSignaux,
         AncienneteCriterion $anciennete,
         SecteurCessionCriterion $secteur,
+        RetardDepotCriterion $retardDepot,
     ) {
-        $this->criteria = [$ageDirigeant, $intensite, $typeSignaux, $anciennete, $secteur];
+        $this->criteria = [$ageDirigeant, $intensite, $typeSignaux, $anciennete, $secteur, $retardDepot];
     }
 
     /**
@@ -116,6 +118,7 @@ class VendeurScorer
             'type_signaux'     => 'Types de signaux',
             'anciennete'       => 'Ancienneté entreprise',
             'secteur_cession'  => 'Secteur & activité de cession',
+            'retard_depot'     => 'Retard de dépôt comptable',
             default            => $name,
         };
     }

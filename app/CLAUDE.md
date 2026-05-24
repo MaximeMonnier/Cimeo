@@ -13,6 +13,7 @@ app/
 ├── DTO/                        # Data Transfer Objects (transport entre services)
 │   ├── Bodacc/                 # BodaccDto, BodaccAnnouncementDto
 │   ├── INSEE/                  # InseeDto
+│   └── Listing/                # ScrapedListingDto (annonces RSS → table listings)
 │   └── Company/                # CompanyDto
 ├── Exceptions/                 # Exceptions métier (ex: InpiAuthException)
 ├── Http/
@@ -96,6 +97,7 @@ publicContracts()     → HasMany PublicContract       // marchés publics DECP 
 
 **Autres modèles existants (hors relations Company) :**
 - `PublicContract` — marchés publics DECP (`public_contracts`). Jointure via `siren` (pas `id`). uid unique.
+- `Listing` — annonces de cession RSS (`listings`). Clé unique `(source, external_id)`. Champs : titre, secteur_raw, commune, departement, prix_demande, ca_min, ca_max, motif_cession, date_publication, siren (nullable), siren_confidence, url, is_active. Sources : `transentreprise` (actif), futurs `jal`, `greffe`.
 - `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
 - `ScanHistory` — historique des scans
 - `DataCoverageStat` — statistiques de couverture données
@@ -220,7 +222,7 @@ Un connecteur par source externe. Chaque connecteur contient :
 | `InseeConnector` | `Integrations/Insee/` | `GetInseeSirene` | 500ms + pause 60s si 429 |
 | `BodaccConnector` | `Integrations/Bodacc/` | `GetBodaccAnnouncements`, `GetBodaccScanPage` | 200ms |
 | `BodaccScanConnector` | `Integrations/Bodacc/` | Scan alternatif (stratégie différente) | 200ms |
-| `AnnuaireEntreprisesConnector` | `Integrations/AnnuaireEntreprises/` | `GetCompanyRequest` | 300ms |
+| `AnnuaireEntreprisesConnector` | `Integrations/AnnuaireEntreprises/` | `GetCompanyRequest`, `SearchByNameRequest` (ajouté 2026-05-24 — recherche par nom + département pour `SirenResolverService`) | 300ms |
 | `PappersConnector` | `Integrations/Pappers/` | `GetCompanyRequest` | 1s |
 | `InpiConnector` | `Integrations/Inpi/` | `GetComptesAnnuelsRequest` | 1s |
 | `DilaConnector` | `Integrations/Dila/` | `ConsultArticleRequest`, `SearchLegifranceRequest`, `SearchBodaccRequest` | 1s |
@@ -330,6 +332,8 @@ Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `naf_sear
 
 ### `AnalyticsRepository` — données page Analytics
 
+Injecte `NafService` via constructeur (ajout mai 2026).
+
 ```php
 getScoreDistribution(): Collection      // Répartition par niveau
 getScoreRanges(): array                 // Histogramme par tranches de 10 pts
@@ -339,6 +343,7 @@ getTopRegions(): Collection             // Top 10 départements (score ≥ 60)
 getGeographicData(): Collection         // Données carte par département
 getTimelineData(int $months = 6): Collection  // Évolution N derniers mois (6/12/24 — paramètre dynamique, hors cache)
 getCompaniesMap(array $departments): array  // Entreprises géocodées (max 300)
+getTopNafCodes(int $limit = 30): Collection // Top codes NAF détaillés (is_target + scorés) — code, label, famille, count, pct, avg_score, excellent_cnt, good_cnt. Cache 1h (analytics.top_naf_codes.v1)
 ```
 
 ### `VendeurRepository` — données Module Vendeur
@@ -349,7 +354,13 @@ getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashb
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
                                                // Vendeurs potentiels paginés — LEFT JOIN companies + company_valuations + opportunity_scores (tri SQL-level sur score possible)
 getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}
-getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + signaux classifiés
+getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + LEFT JOIN financial_data (dernier_exercice) + signaux classifiés + has_plan_cession (bodacc_announcements LIKE '%plan de cession%')
+getAnnonces(array $filters, int $perPage = 25): array
+                                               // Feed paginé des plans de cession BODACC — source bodacc_announcements (content LIKE '%plan de cession%'), LEFT JOIN companies + vendeur_scores. Filtres : search, departement, famille, page. Extrait nature depuis JSON content. Shape paginée {data, total, per_page, current_page, last_page}.
+getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (pour filtres Annonces.tsx)
+getListings(array $filters, int $perPage = 25): array
+                                               // Feed paginé des annonces Transentreprise RSS — source table `listings`. Filtres : search (titre/secteur_raw/commune), departement, page. Shape paginée {data, total, per_page, current_page, last_page}.
+getListingsDepartements(): array               // Départements distincts dans la table `listings` (pour filtres onglet Transentreprise)
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
 getDistinctDepartements(): array               // Départements dispos
@@ -357,6 +368,14 @@ searchVendeurs(string $q, int $limit = 8): array
                                                // Recherche vendeurs potentiels par SIREN (prefix) ou nom (LIKE)
                                                // Stratégie 1 : cache chaud → PHP filter sur la liste pré-agrégée (<5ms)
                                                // Stratégie 2 : cache froid → SQL simplifié sur bodacc_scan (pas de LEFT JOIN cession)
+getAnalyseAggregates(string $famille = ''): array
+                                               // Données page Analyse — distribution niveaux, score/famille, âge dirigeants, top depts, total_vendeurs, signal_types. Cache 30 min (vendeur.analyse.v2.{md5($famille)})
+getSignauxMensuel(int $months = 12, string $famille = ''): array
+                                               // Évolution mensuelle signaux BODACC (6/12/24 mois). Hors cache — paramètre dynamique
+getVendeurGeographicData(string $famille = ''): Collection
+                                               // Agrégation vendeurs potentiels par département (cercles carte). Cache 30 min (vendeur.carte_geo.v2.{md5($famille)}). Même fenêtre 24 mois + exclusion cédants que getVendeursPotentiels.
+getVendeurCompaniesMap(array $departments): array
+                                               // Vendeurs géolocalisés pour markers individuels (zoom ≥ 8). JOIN companies + vendeur_scores, filtre lat/lng + postal_code. Max 300, triés score DESC. Cache 1h (vendeur.companies_map.v1.{md5(depts)})
 ```
 
 **Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025).
@@ -373,7 +392,7 @@ searchVendeurs(string $q, int $limit = 8): array
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`, driver **file**), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice).
 
-Cache keys : `vendeur.stats.v2` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v3.{md5(sqlFilters)}` (1800s — driver **file**).
+Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v4.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v2.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s).
 
 **`getVendeursPotentiels()` — pattern cache complet (mai 2026)** : même pattern que `getAcquereurs()`. Agrégation SQL complète (sans GROUP_CONCAT ni JSON fallback raison_sociale) mise en cache file, filtres PHP (nb_signaux_min, age_min/max) et tri (`array_multisort`) appliqués en mémoire. Valuation + types_signaux rechargés en post-query sur les 25 lignes de la page (≤ 5ms). Bug corrigé : `count(DISTINCT m.siren)` sur une requête GROUP BY retournait toujours 1 — remplacé par `count(\$allRows)` après PHP filter.
 
@@ -441,6 +460,8 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 > 2026-04-20 — `VendeurRepository::getVendeursPotentiels()` : LEFT JOINs companies/company_valuations/opportunity_scores pour tri SQL-level + 3 nouvelles colonnes ; `getAcquereurs()` : pagination PHP complète + shape paginée + nouveaux filtres (type_personne, departement, min_count, sort_by, sort_dir, per_page) + cache key `vendeur.acquereurs_all_v2_*`. `CessionsRepository::getAgeDirigeants()` ajouté (panel âges dirigeants AnalyseSectorielle).
 
+> 2026-05-22 — `VendeurRepository` : `getVendeurDetail()` enrichi — LEFT JOIN `financial_data` (`dernier_exercice`), `has_plan_cession` (via `checkHasPlanCession()` privée — bodacc_announcements LIKE `%plan de cession%`). Nouvelles méthodes : `getAnnonces()` (feed plans de cession paginé, source bodacc_announcements) + `getAnnoncesDepartements()`. `CalculateVendeurScoresCommand` : LEFT JOIN companies sub-query pour inclure `company_id` dans `$data` (requis par `RetardDepotCriterion`).
+>
 > 2026-05-21 — `CompanyRepository` : filtre `sectors[]` remplacé par `naf_search` (texte libre, dual LIKE `naf_code LIKE '{naf}%' OR REPLACE(naf_code, '.', '') LIKE '{naf}%'`). `Company` : relation `publicContracts()` ajoutée (HasMany PublicContract via siren). `ValuationCalculator` : bonus marchés publics (`computePublicContractsBonus()`, ×1.05–×1.30 selon montant contrats DECP actifs).
 >
 > 2026-04-17 — `getPaginatedCompanies()` ajouté à `CompanyRepository` (page Entreprises). `getOpportunitiesStats()` optimisé Pattern 6 (LEFT JOIN DISTINCT, 1 requête au lieu de 6).
@@ -545,7 +566,15 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-20 — `VendeurRepository` : refactoring complet perf `getVendeursPotentiels()` (9.6s → 262ms cache chaud) — pattern cache file complet, bug `count()` sur GROUP BY corrigé, `array_multisort`, post-query valuation+types_signaux. `getStats()` 18× plus rapide (suppression JSON_EXTRACT). `getTopVendeurs()` post-query JSON fallback. `getAcquereurs()` migration cache database→file + array_multisort. Voir section 9 VendeurRepository pour le détail complet.
+> Dernière mise à jour : 2026-05-24 — `VendeurRepository` : `getListings()` + `getListingsDepartements()` ajoutés (table `listings`, onglet Transentreprise RSS d'`Annonces.tsx`). `VendeurController::annonces()` : paramètre `source` (bodacc|transentreprise). `Listing` model ajouté. `ScrapedListingDto` (`DTO/Listing/`). `RssWatcherService` + `SirenResolverService` (Services racine). `SearchByNameRequest` dans `AnnuaireEntreprisesConnector`. `listings:scrape` (cron 07h00).
+>
+> 2026-05-22 (v2) — Cache keys VendeurRepository corrigées : `vendeur.analyse.v2.{md5($famille)}` (était `v1` sans paramètre famille), `vendeur.carte_geo.v2.*` et `vendeur.companies_map.v1.*` ajoutées. Bug corrigé : `searchVendeurs()` utilisait la clé `v3` au lieu de `v4` → stratégie cache-first ne fonctionnait jamais.
+>
+> 2026-05-22 — `VendeurRepository` : `getAnalyseAggregates(string $famille = '')` (cache `v1→v2`, clé `md5($famille)`, ajout `total_vendeurs` + `signal_types` dans le retour) ; `getSignauxMensuel()` accepte `string $famille = ''` ; `getVendeurGeographicData(string $famille = '')` ajoutée (cache `v1→v2`) ; `getVendeurCompaniesMap(array $departments)` ajoutée. `VendeurController::analyse()` : validation `$famille` + passage aux 3 méthodes + props `familles`, `filters`, `carte_data`.
+>
+> 2026-05-21 — `AnalyticsRepository` : constructeur `NafService` ajouté + `getTopNafCodes(30)` (prop `topNafCodes` page Analytics, cache 1h). `VendeurRepository` : cache keys bumped (`stats.v2→v3`, `potentiels.v3→v4`), nouvelles méthodes `getAnalyseAggregates()` + `getSignauxMensuel()` (page Analyse). `VendeurScorer` ajouté (5 critères, table `vendeur_scores`, commande `vendeur:calculate-scores`, cron 00h30).
+>
+> 2026-05-20 — `VendeurRepository` : refactoring complet perf `getVendeursPotentiels()` (9.6s → 262ms cache chaud) — pattern cache file complet, bug `count()` sur GROUP BY corrigé, `array_multisort`, post-query valuation+types_signaux. `getStats()` 18× plus rapide (suppression JSON_EXTRACT). `getTopVendeurs()` post-query JSON fallback. `getAcquereurs()` migration cache database→file + array_multisort. Voir section 9 VendeurRepository pour le détail complet.
 
 > 2026-05-03 — `CompanyRepository::getPaginatedCompanies()` : guard `DB::getDriverName() === 'mysql'` ajouté avant `SET SESSION sort_buffer_size` (évite l'erreur sur SQLite en tests).
 
