@@ -43,13 +43,15 @@ export default function Guide() {
                                 </p>
                             </div>
                             <div>
-                                <p className="font-medium text-foreground mb-1">Transentreprise — Annonces de cession RSS</p>
+                                <p className="font-medium text-foreground mb-1">Annonces légales — JAL + Transentreprise</p>
                                 <p>
-                                    Le flux RSS de Transentreprise (portail national CCI/CMA) est consommé chaque jour à 07h
-                                    par la commande <code className="bg-muted px-1 rounded text-xs">listings:scrape</code>.
-                                    Il expose les annonces publiées par des cédants actifs — secteur, département,
-                                    prix demandé, motif de cession. Le SIREN est résolu par rapprochement nom + département
-                                    via l'Annuaire Entreprises (score de confiance ≥ 70 %).
+                                    Deux sources d'annonces de cession sont agrégées chaque jour à 07h dans la table{' '}
+                                    <code className="bg-muted px-1 rounded text-xs">listings</code> :{' '}
+                                    <strong className="text-blue-700">JAL</strong> (Journaux d'Annonces Légales via annonces-legales.fr — ~100 nouvelles annonces/jour)
+                                    et{' '}
+                                    <strong className="text-emerald-700">Transentreprise</strong> (portail CCI/CMA — flux RSS quotidien).
+                                    Les JAL contiennent le nom réel de l'entreprise + le SIREN directement dans le texte :
+                                    taux de résolution <strong>~81%</strong> (confiance 100% sur extraction directe).
                                 </p>
                             </div>
                         </div>
@@ -111,41 +113,47 @@ export default function Guide() {
                         </div>
                     </div>
 
-                    {/* Annonces RSS Transentreprise */}
+                    {/* Annonces légales — JAL + Transentreprise */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
-                        <h2 className="text-sm font-semibold mb-3">Annonces cession RSS — Transentreprise</h2>
+                        <h2 className="text-sm font-semibold mb-3">Annonces légales — JAL + Transentreprise</h2>
                         <div className="space-y-3 text-sm text-muted-foreground">
                             <p>
-                                La commande <code className="bg-muted px-1 rounded text-xs">listings:scrape --source=all</code> s'exécute
-                                chaque jour à <strong>07h00</strong>. Elle télécharge le flux RSS de Transentreprise,
-                                parse chaque annonce et l'insère dans la table{' '}
-                                <code className="bg-muted px-1 rounded text-xs">listings</code>.
+                                Deux sources sont agrégées chaque jour à <strong>07h00</strong> dans la table{' '}
+                                <code className="bg-muted px-1 rounded text-xs">listings</code> :
                             </p>
+                            <div className="space-y-2 text-xs">
+                                <div className="flex gap-2 items-start">
+                                    <span className="inline-block shrink-0 rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-blue-700 font-medium">JAL</span>
+                                    <span>
+                                        <strong>annonces-legales.fr</strong> — ~70 Journaux d'Annonces Légales agrégés.
+                                        En France, toute cession de fonds de commerce doit être publiée dans un JAL avant la transaction (obligation légale).
+                                        Le texte contient le nom réel de l'entreprise + souvent le SIREN direct.{' '}
+                                        <strong>Taux résolution SIREN : ~81%</strong> — 68% par extraction directe du texte (confiance 100%),
+                                        13% via Annuaire Entreprises (confiance 70%).
+                                    </span>
+                                </div>
+                                <div className="flex gap-2 items-start">
+                                    <span className="inline-block shrink-0 rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-emerald-700 font-medium">Transentreprise</span>
+                                    <span>
+                                        Portail national CCI/CMA — flux RSS de cédants actifs (secteur, département, prix, motif).
+                                        Limitation : le titre RSS contient le secteur + région, pas le nom réel → 0% de SIREN résolu.
+                                        Chaque card affiche un lien "Voir l'annonce originale".
+                                    </span>
+                                </div>
+                            </div>
                             <div className="rounded bg-muted/50 border p-2 text-xs space-y-1">
-                                <p className="font-medium text-foreground">Pipeline en 3 étapes :</p>
+                                <p className="font-medium text-foreground">Pipeline automatique (3 crons) :</p>
                                 <ol className="space-y-0.5 list-decimal list-inside">
-                                    <li><strong>Fetch RSS</strong> — téléchargement du flux XML (timeout 15s)</li>
-                                    <li>
-                                        <strong>Parse</strong> — extraction depuis l'URL (région, département) et la description HTML
-                                        (commune, CA min/max, prix demandé, motif de cession)
-                                    </li>
-                                    <li>
-                                        <strong>Résolution SIREN</strong> — rapprochement nom d'entreprise + département
-                                        via l'Annuaire Entreprises. Seuil de confiance : ≥ 70 / 100
-                                        (similarité nom 60 pts, commune 30 pts, statut actif 10 pts)
-                                    </li>
+                                    <li><strong>07h00</strong> — <code>listings:scrape --source=all</code> — scrape JAL + Transentreprise, extraction SIREN directe depuis le texte JAL</li>
+                                    <li><strong>08h00</strong> — <code>listings:resolve-sirens</code> — résolution différée pour les annonces sans SIREN via Annuaire Entreprises (300 ms/appel, 200 max/run)</li>
+                                    <li><strong>Dim. 09h00</strong> — <code>listings:cleanup</code> — vérification HTTP 404 des URLs actives → marquage inactif si annonce retirée</li>
                                 </ol>
                             </div>
-                            <p>
+                            <p className="text-xs">
                                 Quand le SIREN est résolu, la colonne{' '}
                                 <code className="bg-muted px-1 rounded text-xs">listing_detected_at</code> est mise à jour
                                 sur la table <code className="bg-muted px-1 rounded text-xs">companies</code>,
                                 permettant de croiser les cédants déclarés avec les vendeurs potentiels détectés par signaux BODACC.
-                            </p>
-                            <p className="text-xs">
-                                Couverture actuelle : ~6 000+ annonces Transentreprise. Taux de résolution SIREN : variable
-                                selon la qualité du nom et la présence de la commune dans la description.
-                                La résolution est tentée lors du premier import, puis ignorée si déjà résolue.
                             </p>
                         </div>
                     </div>
@@ -176,7 +184,15 @@ export default function Guide() {
                 {/* Section : Mentions légales sources */}
                 <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
                     <h2 className="text-sm font-semibold mb-3 text-amber-800">Mentions légales — Sources de données tierces</h2>
-                    <div className="space-y-2 text-xs text-amber-900">
+                    <div className="space-y-3 text-xs text-amber-900">
+                        <div className="flex gap-2">
+                            <span className="font-semibold shrink-0">JAL (annonces-legales.fr)</span>
+                            <span>
+                                Les annonces légales de cession de fonds de commerce sont des données de droit public,
+                                publiées dans des journaux habilités par l'État.
+                                Leur réutilisation est autorisée. Chaque annonce affiche un lien vers la source originale.
+                            </span>
+                        </div>
                         <div className="flex gap-2">
                             <span className="font-semibold shrink-0">Transentreprise</span>
                             <span>

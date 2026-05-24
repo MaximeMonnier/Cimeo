@@ -20,10 +20,10 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 │  SIGNAUX FAIBLES  │  ANNONCES OFFICIELLES │  GRANDES OPÉRATIONS  │
 │  (prédictif)      │  (PME explicite)      │  (veille presse)     │
 ├───────────────────┼──────────────────────┼──────────────────────┤
-│ Module Vendeur ✅  │ JAL cessions ❌       │ RSS presse ❌         │
+│ Module Vendeur ✅  │ JAL cessions ✅       │ RSS presse ❌         │
 │ DilaConnector ❌  │ Greffes ❌            │ NLP matching ❌       │
 │ RNCS retard ✅    │ BODACC plans ✅       │                      │
-│ Nantissements ❌  │                      │                      │
+│ Nantissements ❌  │ Transentreprise ✅    │                      │
 ├───────────────────┼──────────────────────┼──────────────────────┤
 │ Horizon : 12–24m  │ Horizon : 0–6m       │ Horizon : 0          │
 │ avant cession     │ avant/pendant        │ (rétrospectif J-0)   │
@@ -46,7 +46,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 |--------|-------------|--------|-----------|
 | 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion) | ★★★★★ |
 | 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌) | 🟡 Partiel | ★★★★★ |
-| 2 | Annonces officielles PME (BODACC plans ✅ — JAL + Greffes ❌) | 🟡 Partiel | ★★★★ |
+| 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ❌) | 🟡 Partiel | ★★★★ |
 | 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
 
 ---
@@ -150,97 +150,36 @@ Les plans de cession sont dans `bodacc_announcements.content` (LIKE `%plan de ce
 > **Horizon :** Semaines 3–4
 
 ### 2.1 JAL — Journaux d'Annonces Légales
-**Statut : 🟡 Infrastructure prête — scraper JAL à ajouter**
-**Effort : faible désormais — `listings`, `SirenResolverService`, `listings:scrape` déjà en place**
+**Statut : ✅ Implémenté (2026-05-24)**
+**Source : annonces-legales.fr (~70 JAL agrégés, données de droit public)**
 
 En France, toute cession de fonds de commerce doit être publiée dans un JAL **avant** la transaction — obligation légale. Ces données sont de droit public (librement réutilisables selon le Conseil d'État).
 
-**Agrégateurs à utiliser (ordre de préférence) :**
-- **actulegales.fr** — API disponible (~50€/mois), données structurées
-- **annonces-legales.fr** — gratuit, scraping HTML raisonnable (~70 JAL agrégés)
-- **annonces.greffes-business.fr** — annonces greffes tribunaux de commerce, très officiel
+**Résultats mesurés (2026-05-24) :**
 
-**Ce qu'on obtient par annonce :**
+| Métrique | Valeur |
+|---|---|
+| Annonces JAL importées | **100** (types cession-de-fonds + dissolution-amiable) |
+| SIREN extraits directement du texte | **68** (confiance 100%) |
+| SIREN résolus via Annuaire Entreprises | **13** (confiance 70%) |
+| **Taux de résolution total** | **81%** |
+| Annonces Transentreprise (existantes) | 84 |
+| **Total table `listings`** | **184** |
 
-| Champ | Présence | Résolution SIREN |
-|-------|----------|-----------------|
-| Nom entreprise / cédant | 100% | Via Annuaire Entreprises (nom + commune) |
-| Commune | 100% | — |
-| Secteur (texte) | 100% | Mapping NAF approximatif |
-| Prix de cession | ~60% | → calibre ValuationCalculator |
-| SIREN | ~20% | Direct |
-| Motif (retraite, départ) | ~40% | → signal scoring |
+Le texte JAL contient systématiquement le SIREN : `"immatriculée au RCS de PARIS sous le numéro 843674185"` → regex directe, aucun quota API utilisé pour 68% des annonces.
 
-**Taux de résolution SIREN estimé : 60–70%** (nom réel + commune précise → Annuaire).
-
-**Architecture :**
-
-```
-Cron quotidien (06h00)
-    ↓
-JalScraperService.php
-    → parse annonces-legales.fr (type = "cession_fonds_commerce" | "dissolution_amiable")
-    ↓
-ScrapedListingDto (normalise secteur, commune, CA, prix)
-    ↓
-SirenResolverService.php
-    → Annuaire Entreprises : nom + commune → SIREN (confiance 0–100)
-    → Seuil acceptation : confiance ≥ 70 → SIREN attribué
-    ↓
-Table `listings`
-    → Si SIREN résolu : flag listing_source + listing_url + prix_demande sur companies
-    → Sinon : conservé dans listings sans lien (affiché quand même dans le feed)
-```
-
-**Nouvelle table `listings` :**
-
-```sql
-CREATE TABLE listings (
-    id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    source           VARCHAR(50) NOT NULL,       -- 'jal', 'greffe', 'bodacc_plan'
-    external_id      VARCHAR(100),               -- ID annonce côté source
-    url              TEXT,
-    titre            VARCHAR(500),
-    secteur_raw      VARCHAR(200),               -- tel que publié (pas NAF)
-    commune          VARCHAR(100),
-    departement      CHAR(3),
-    ca_min           BIGINT,
-    ca_max           BIGINT,
-    prix_demande     BIGINT,                     -- null si confidentiel
-    motif_cession    VARCHAR(200),
-    date_publication DATE,
-    siren            CHAR(9),                    -- null si non résolu
-    siren_confidence TINYINT,                    -- 0–100
-    siren_resolved_at TIMESTAMP NULL,
-    scraped_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    is_active        BOOLEAN DEFAULT TRUE,
-    UNIQUE KEY uq_source_external (source, external_id),
-    INDEX idx_siren (siren),
-    INDEX idx_departement_date (departement, date_publication),
-    INDEX idx_active_date (is_active, date_publication)
-);
-```
-
-**Colonnes à ajouter sur `companies` :**
-```sql
-listing_source       VARCHAR(50)  NULL,   -- 'jal', 'greffe', 'bodacc_plan'
-listing_url          TEXT         NULL,
-listing_detected_at  TIMESTAMP    NULL,
-listing_prix_demande BIGINT       NULL,
-listing_motif        VARCHAR(200) NULL,
-```
-
-**Plan d'action :**
-- [x] Migration `create_listings_table` + colonnes `listing_*` sur `companies` ✅ (2026-05-24)
-- [x] `SirenResolverService` — nom + commune → Annuaire Entreprises (confiance 0–100) ✅ (2026-05-24)
-- [x] Commande `listings:scrape` — `--source=transentreprise|all`, `--dry-run` ✅ (2026-05-24)
-- [x] Toggle "Annonces officielles" dans `Annonces.tsx` ✅ (2026-05-24)
-- [ ] Créer `JalScraperService` — parse annonces-legales.fr (type "cession_fonds" | "dissolution_amiable")
-  - Ajouter `'jal' => 'https://annonces-legales.fr/...'` dans `RssWatcherService::SOURCES` ou créer service dédié
-  - Les annonces JAL contiennent le **nom réel** + la **commune** → taux résolution SIREN estimé 60–70%
-- [ ] Ajouter `--source=jal` dans `ScrapeListingsCommand`
-- [ ] Créer commande `listings:resolve-sirens` — résolution différée sur les non-résolus (re-tentative quotidienne)
-- [ ] Créer commande `listings:cleanup` — marque `is_active=false` si annonce retirée (HTTP 404)
+**Ce qui a été fait :**
+- [x] `ListingRepository` créé — persistence partagée entre JAL et Transentreprise (`upsertListing`, `tryResolveSiren`, `markInactive`, `getUnresolved`, `getActiveUrls`)
+- [x] `JalScraperService` créé — scraping HTML annonces-legales.fr, extraction SIREN directe par regex + fallback Annuaire Entreprises
+- [x] `RssWatcherService` refactorisé — injecte `ListingRepository` (suppression méthodes doublonnées)
+- [x] `ScrapeListingsCommand` étendu — `--source=jal|transentreprise|all`
+- [x] `listings:resolve-sirens` créé — résolution différée des listings sans SIREN (cron quotidien 08h00)
+- [x] `listings:cleanup` créé — vérification HTTP 404 des URLs actives (cron hebdomadaire dim. 09h00)
+- [x] `VendeurRepository::getListings()` — filtre `sub_source` + colonne `source` dans SELECT
+- [x] `VendeurController::annonces()` — source `annonces-legales` (remplace `transentreprise`)
+- [x] `Annonces.tsx` — onglet "Annonces légales" (JAL + Transentreprise combinés), badge source dynamique (bleu JAL / vert Transentreprise), pills filtre sous-source (Toutes / JAL / Transentreprise)
+- [x] `bootstrap/app.php` — +2 crons : `listings:resolve-sirens` (08h00) + `listings:cleanup` (dim. 09h00)
+- [x] `Guide.tsx` + `AdminStatusService` + `CLAUDE.md` mis à jour
 
 ---
 

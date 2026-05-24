@@ -181,7 +181,7 @@ class AdminStatusService
             ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
             ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
             ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
-            ['table' => 'listings',           'label' => 'Annonces cession (RSS)',       'count' => $tableCounts['listings'] ?? 0],
+            ['table' => 'listings',           'label' => 'Annonces légales (JAL + RSS)',  'count' => $tableCounts['listings'] ?? 0],
             ['table' => 'listings',           'label' => 'Annonces avec SIREN résolu',   'count' => $tableCounts['listings_resolved'] ?? 0],
         ];
     }
@@ -406,8 +406,10 @@ class AdminStatusService
             ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',          'command' => 'enrich:annuaire',                                                            'description' => 'Adresse, effectifs, NAF, dirigeants'],
             ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',          'command' => 'enrich:boamp',                                                               'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
             ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',          'command' => 'enrich:legifrance',                                                          'description' => 'Raisons de difficulté — lecture locale bodacc_announcements, aucun appel API'],
-            ['name' => 'Annonces cession RSS',      'schedule' => 'Quotidien à 07h',          'command' => 'listings:scrape --source=all',                                               'description' => 'Flux RSS Transentreprise → table listings. Résolution SIREN (confidence ≥ 70%). ⚠️ CGU : usage personnel uniquement.'],
+            ['name' => 'Annonces légales — scrape', 'schedule' => 'Quotidien à 07h',          'command' => 'listings:scrape --source=all',                                               'description' => 'JAL annonces-legales.fr + Transentreprise RSS → table listings. JAL : SIREN extrait du texte (~81%). ⚠️ CGU Transentreprise : usage personnel uniquement.'],
+            ['name' => 'Annonces légales — SIREN',  'schedule' => 'Quotidien à 08h',          'command' => 'listings:resolve-sirens --source=all --limit=200',                           'description' => 'Résolution SIREN différée pour les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run).'],
             ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'decp:import --force',                                                       'description' => 'Téléchargement CSV ~2 Go + import public_contracts — rechargement complet hebdomadaire'],
+            ['name' => 'Annonces légales — cleanup','schedule' => 'Hebdomadaire (dim. 09h)',   'command' => 'listings:cleanup --source=all --limit=500',                                  'description' => 'Vérification HTTP 404 des URLs actives → marque is_active=false si annonce retirée.'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],
         ];
