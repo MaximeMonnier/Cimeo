@@ -146,14 +146,17 @@ class VendeurController extends Controller
     }
 
     /**
-     * Page Annonces officielles — plans de cession BODACC.
+     * Page Annonces officielles — plans de cession BODACC + Annonces légales (JAL + Transentreprise).
      *
      * GET /module-vendeur/annonces
      */
     public function annonces(Request $request): Response
     {
-        $source  = in_array($request->get('source'), ['bodacc', 'transentreprise'])
+        $source    = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
             ? $request->get('source') : 'bodacc';
+
+        $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'greffe', 'all'])
+            ? $request->get('sub_source') : 'all';
 
         $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25) : 25;
@@ -164,14 +167,17 @@ class VendeurController extends Controller
             'famille'     => trim((string) $request->get('famille', '')),
             'page'        => max(1, (int) $request->get('page', 1)),
             'source'      => $source,
+            'sub_source'  => $subSource,
         ];
+
+        $listingFilters = array_merge($filters, ['sub_source' => $subSource]);
 
         return Inertia::render('ModuleVendeur/Annonces', [
             'annonces'       => $source === 'bodacc'
                 ? $this->repository->getAnnonces($filters, $perPage)
                 : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
-            'listings'       => $source === 'transentreprise'
-                ? $this->repository->getListings($filters, $perPage)
+            'listings'       => $source === 'annonces-legales'
+                ? $this->repository->getListings($listingFilters, $perPage)
                 : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
             'filters'        => array_merge($filters, ['per_page' => $perPage]),
             'departements'   => $source === 'bodacc'

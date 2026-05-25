@@ -16,13 +16,14 @@ Controllers/
 │                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
-├── ModuleVendeur/     VendeurController ← trait ApiResponds + 5 méthodes Inertia + 1 JSON + extractVendeurFilters() + extractAcquereurFilters()
+├── ModuleVendeur/     VendeurController ← trait ApiResponds + 6 méthodes Inertia + 2 JSON + extractVendeurFilters() + extractAcquereurFilters()
 │                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 30 min, ⚠️ pas de Inertia::defer())
 │                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements)
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
 │                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters)
+│                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'greffe'|'transentreprise'|'all' — source 'transentreprise' n'existe plus, utiliser 'annonces-legales')
 │                      search()          → JSON GET /api/module-vendeur/search?q= (throttle:60,1 — stratégie cache-first via VendeurRepository::searchVendeurs())
 │                      companiesMap()    → JSON GET /api/module-vendeur/companies-map?departments[] (throttle:60,1 — markers individuels zoom ≥ 8)
 │                      VendeurEnrichmentController ← 4 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs
@@ -316,10 +317,15 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Créer un nouveau controller ModuleVendeur sans l'enregistrer dans `routes/module_vendeur.php`
 - Passer `$search` brut dans un LIKE sans escaper les wildcards SQL — toujours : `str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search)`
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
+- Passer `source=transentreprise` à `VendeurController::annonces()` — la valeur acceptée est désormais `annonces-legales` (JAL + Transentreprise combinés). `transentreprise` retourne la source `bodacc` par défaut (fallback).
 
 ---
 
-> Dernière mise à jour : 2026-05-22 — `VendeurController` : `analyse()` ajouté (validation `$famille` via `getDistinctFamilles()`, passage aux 3 méthodes repo, props `familles` + `filters` + `carte_data` + `total_vendeurs` + `signal_types`) ; `companiesMap()` JSON ajouté (GET `/api/module-vendeur/companies-map`, throttle:60,1).
+> Dernière mise à jour : 2026-05-25 — `VendeurController::annonces()` : `sub_source` étendu à `jal|greffe|transentreprise|all` (ajout `'greffe'` dans la validation).
+>
+> 2026-05-24 — `VendeurController::annonces()` : source `transentreprise` → `annonces-legales`, ajout `sub_source` (`jal|transentreprise|all`). Méthodes Inertia : 5 → 6 (ajout `annonces()`).
+>
+> 2026-05-22 — `VendeurController` : `analyse()` ajouté (validation `$famille` via `getDistinctFamilles()`, passage aux 3 méthodes repo, props `familles` + `filters` + `carte_data` + `total_vendeurs` + `signal_types`) ; `companiesMap()` JSON ajouté (GET `/api/module-vendeur/companies-map`, throttle:60,1).
 >
 > 2026-05-21 — `VendeurController` : trait `ApiResponds` ajouté ; `search()` JSON ajouté (GET `/api/module-vendeur/search?q=`, throttle:60,1, stratégie cache-first) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré — non fonctionnel dans ce projet, données cachées 30 min).
 >

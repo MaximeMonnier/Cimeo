@@ -48,7 +48,11 @@ app/
 │   ├── NafService.php          # Logique NAF centralisée (familles, scores, labels) — lit config/naf.php
 │   ├── BanGeocoderService.php  # Géocodage adresses via API BAN (adresse.data.gouv.fr)
 │   ├── InfogreffeService.php   # Enrichissement données judiciaires Infogreffe
-│   └── BodaccScanService.php   # Scan BODACC (stratégie alternative)
+│   ├── BodaccScanService.php   # Scan BODACC (stratégie alternative)
+│   ├── RssWatcherService.php   # Scraping flux RSS Transentreprise → table listings
+│   ├── JalScraperService.php   # Scraping annonces-legales.fr → table listings (SIREN ~81%)
+│   ├── GreffeScraperService.php # Scraping lelegaliste.fr → table listings (SIREN ~97%)
+│   └── SirenResolverService.php # Résolution nom+commune → SIREN via Annuaire Entreprises
 └── Actions/                    # Actions Fortify (auth — CreateNewUser, ResetUserPassword)
 ```
 
@@ -97,7 +101,7 @@ publicContracts()     → HasMany PublicContract       // marchés publics DECP 
 
 **Autres modèles existants (hors relations Company) :**
 - `PublicContract` — marchés publics DECP (`public_contracts`). Jointure via `siren` (pas `id`). uid unique.
-- `Listing` — annonces de cession RSS (`listings`). Clé unique `(source, external_id)`. Champs : titre, secteur_raw, commune, departement, prix_demande, ca_min, ca_max, motif_cession, date_publication, siren (nullable), siren_confidence, url, is_active. Sources : `transentreprise` (actif), futurs `jal`, `greffe`.
+- `Listing` — annonces de cession (`listings`). Clé unique `(source, external_id)`. Champs : titre, secteur_raw, commune, departement, prix_demande, ca_min, ca_max, motif_cession, date_publication, siren (nullable), siren_confidence, url, is_active. Sources actives : `'jal'` (annonces-legales.fr, ~81% SIREN), `'greffe'` (lelegaliste.fr, ~97% SIREN), `'transentreprise'` (RSS CCI/CMA, 0% SIREN). Total : 333 annonces (mai 2026).
 - `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
 - `ScanHistory` — historique des scans
 - `DataCoverageStat` — statistiques de couverture données
@@ -359,8 +363,8 @@ getAnnonces(array $filters, int $perPage = 25): array
                                                // Feed paginé des plans de cession BODACC — source bodacc_announcements (content LIKE '%plan de cession%'), LEFT JOIN companies + vendeur_scores. Filtres : search, departement, famille, page. Extrait nature depuis JSON content. Shape paginée {data, total, per_page, current_page, last_page}.
 getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (pour filtres Annonces.tsx)
 getListings(array $filters, int $perPage = 25): array
-                                               // Feed paginé des annonces Transentreprise RSS — source table `listings`. Filtres : search (titre/secteur_raw/commune), departement, page. Shape paginée {data, total, per_page, current_page, last_page}.
-getListingsDepartements(): array               // Départements distincts dans la table `listings` (pour filtres onglet Transentreprise)
+                                               // Feed paginé des annonces de cession — source table `listings` (JAL + Greffe + Transentreprise combinés). Filtres : search (titre/secteur_raw/commune), departement, sub_source (jal|greffe|transentreprise|all), page. Shape paginée {data, total, per_page, current_page, last_page}.
+getListingsDepartements(): array               // Départements distincts dans la table `listings` (pour filtres onglet Annonces légales)
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
 getDistinctDepartements(): array               // Départements dispos
@@ -405,6 +409,10 @@ Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `
 - `array_multisort` sur clés pré-extraites au lieu de `usort` closure : 6× plus rapide sur `nom` (20ms vs 126ms), 2.8× sur `derniere_acquisition` (27ms vs 76ms) sur 37k lignes.
 
 Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: true)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
+
+**⚠️ Piège DOM-TOM — extraction code département depuis `postal_code`** : `LEFT(postal_code, 2)` échoue pour les DOM (Guadeloupe=971, Martinique=972, Guyane=973, Réunion=974, Mayotte=976 — codes à 3 chiffres).
+Toujours utiliser : `IF(LEFT(postal_code, 2) IN ('97', '98'), LEFT(postal_code, 3), LEFT(postal_code, 2)) AS departement`
+Appliqué dans `getListings()` et `getListingsDepartements()` — à reproduire sur toute requête SQL extrayant un code département depuis `postal_code`.
 
 ### `CessionsRepository` — données Module Cessions
 
@@ -566,7 +574,11 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-24 — `VendeurRepository` : `getListings()` + `getListingsDepartements()` ajoutés (table `listings`, onglet Transentreprise RSS d'`Annonces.tsx`). `VendeurController::annonces()` : paramètre `source` (bodacc|transentreprise). `Listing` model ajouté. `ScrapedListingDto` (`DTO/Listing/`). `RssWatcherService` + `SirenResolverService` (Services racine). `SearchByNameRequest` dans `AnnuaireEntreprisesConnector`. `listings:scrape` (cron 07h00).
+> Dernière mise à jour : 2026-05-25 (v3) — `GreffeScraperService` ajouté dans la structure Services + liste des services. `Listing` model : 3 sources actives (`jal` / `greffe` / `transentreprise`), "futurs" → opérationnels. `getListings()` : `sub_source` étendu à `jal|greffe|transentreprise|all`. Structure arbo : `RssWatcherService`, `JalScraperService`, `GreffeScraperService`, `SirenResolverService` ajoutés.
+>
+> 2026-05-24 (v2) — Piège DOM-TOM ajouté : `LEFT(postal_code,2)` invalide pour 97x → utiliser `IF(LEFT(...,2) IN ('97','98'), LEFT(...,3), LEFT(...,2))`. `getListings()` : description mise à jour (JAL + Transentreprise combinés, filtre `sub_source`). `VendeurController::annonces()` : source `annonces-legales` (remplace `transentreprise`). `ListingRepository` ajouté (persistence partagée JAL + RSS). `JalScraperService` ajouté (scraping annonces-legales.fr, SIREN direct ~81%). `listings:resolve-sirens` + `listings:cleanup` commands + crons.
+>
+> 2026-05-24 (v1) — `VendeurRepository` : `getListings()` + `getListingsDepartements()` ajoutés (table `listings`, onglet Transentreprise RSS d'`Annonces.tsx`). `VendeurController::annonces()` : paramètre `source` (bodacc|transentreprise). `Listing` model ajouté. `ScrapedListingDto` (`DTO/Listing/`). `RssWatcherService` + `SirenResolverService` (Services racine). `SearchByNameRequest` dans `AnnuaireEntreprisesConnector`. `listings:scrape` (cron 07h00).
 >
 > 2026-05-22 (v2) — Cache keys VendeurRepository corrigées : `vendeur.analyse.v2.{md5($famille)}` (était `v1` sans paramètre famille), `vendeur.carte_geo.v2.*` et `vendeur.companies_map.v1.*` ajoutées. Bug corrigé : `searchVendeurs()` utilisait la clé `v3` au lieu de `v4` → stratégie cache-first ne fonctionnait jamais.
 >

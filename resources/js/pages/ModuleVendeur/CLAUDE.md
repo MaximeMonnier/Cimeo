@@ -254,13 +254,15 @@ Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur 5 critère
 
 ### `Annonces.tsx`
 
-**Toggle de source** — 2 onglets (`source=bodacc` défaut | `source=transentreprise`). Changement de source via `switchSource()` → `router.visit()` avec `preserveState: false` (reset complet des filtres).
+**Toggle de source** — 2 onglets (`source=bodacc` défaut | `source=annonces-legales`). Changement de source via `switchSource()` → `router.visit()` avec `preserveState: false` (reset complet des filtres).
+
+**Filtre sous-source** — visible uniquement sur l'onglet "Annonces légales" : pills "Toutes" / "JAL" / "Greffe" / "Transentreprise". Type : `'all' | 'jal' | 'greffe' | 'transentreprise'`. Changement via `switchSubSource()` → `only: ['listings', 'departements', 'filters']`.
 
 ```typescript
 interface PageProps {
     annonces: PaginatedResult<AnnonceRow>;    // BODACC plans de cession
-    listings: PaginatedResult<ListingRow>;    // Transentreprise RSS
-    filters: { search: string; departement: string; famille: string; page: number; per_page: number; source: string };
+    listings: PaginatedResult<ListingRow>;    // JAL + Greffe + Transentreprise combinés
+    filters: { search: string; departement: string; famille: string; page: number; per_page: number; source: string; sub_source: string };
     departements: string[];   // dépend de la source active (BODACC ou listings)
     familles: string[];       // NAF familles — affiché uniquement sur l'onglet BODACC
 }
@@ -272,8 +274,8 @@ interface AnnonceRow {  // onglet BODACC
     vendeur_score: number | null; vendeur_level: string | null;
 }
 
-interface ListingRow {  // onglet Transentreprise
-    id: number; titre: string; secteur_raw: string | null; departement: string | null;
+interface ListingRow {  // onglet Annonces légales (JAL + Transentreprise)
+    id: number; source: string; titre: string; secteur_raw: string | null; departement: string | null;
     commune: string | null; prix_demande: number | null; ca_min: number | null; ca_max: number | null;
     motif_cession: string | null; date_publication: string | null; siren: string | null; url: string;
 }
@@ -283,10 +285,12 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 
 **Source BODACC :** `bodacc_announcements.content LIKE '%plan de cession%'` — LEFT JOIN companies. ~486 annonces (mai 2026).
 
-**Source Transentreprise :** table `listings` (`is_active=true`). 84 annonces importées (mai 2026). ⚠️ 0 SIREN résolu — le titre RSS contient le secteur/région, pas le nom de l'entreprise. Chaque `ListingCard` affiche un lien "Voir l'annonce originale" vers `row.url` (Transentreprise).
+**Source "Annonces légales" :** table `listings` (`is_active=true`), sources JAL + Greffe + Transentreprise combinées. 100 annonces JAL (81 SIREN résolus) + 149 annonces Greffe (145 SIREN résolus, 97%) + 84 annonces Transentreprise (0 SIREN résolu) — mai 2026.
 
 **`AnnonceCard`** — badge couleur procédure, lien "Voir la fiche vendeur" si `siren !== null`.
-**`ListingCard`** — badge vert "Transentreprise", prix/CA en badges bleu/violet, lien fiche vendeur si siren résolu sinon lien externe Transentreprise.
+**`ListingCard`** — badge dynamique selon `row.source` (bleu "JAL" / violet "Greffe" / vert "Transentreprise"), prix/CA en badges bleu/violet, lien fiche vendeur si siren résolu sinon lien externe.
+
+**`SOURCE_BADGE`** — constante dans `Annonces.tsx` : `jal` → bleu / `greffe` → violet / `transentreprise` → vert.
 
 ---
 
@@ -303,7 +307,9 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 
 ---
 
-> Dernière mise à jour : 2026-05-24 — `Annonces.tsx` : toggle BODACC/Transentreprise RSS, props `listings` + `source` dans filters, `ListingCard` (prix/CA/motif/url), `switchSource()`. Section `Annonces.tsx` dans ce CLAUDE.md mise à jour (types complets, comportement toggle, limitations Transentreprise).
+> Dernière mise à jour : 2026-05-25 — `Annonces.tsx` : source `greffe` ajoutée (pill violet, `SOURCE_BADGE greffe→violet`, `sub_source` type étendu `'all'|'jal'|'greffe'|'transentreprise'`). Métriques listings mises à jour (333 total : JAL 100 + Greffe 149 + Transentreprise 84). `ListingCard` : badge violet Greffe.
+>
+> 2026-05-24 — `Annonces.tsx` : toggle BODACC/Transentreprise RSS, props `listings` + `source` dans filters, `ListingCard` (prix/CA/motif/url), `switchSource()`. Section `Annonces.tsx` dans ce CLAUDE.md mise à jour (types complets, comportement toggle, limitations Transentreprise).
 >
 > 2026-05-22 — `Analyse.tsx` enrichie : sélecteur famille NAF (filtre toute la page via partial reload), 4e KPI "Taux de couverture" (`total_scores / total_vendeurs`), carte géographique `GeographicMap` (apiEndpoint `/api/module-vendeur/companies-map`, detailUrlPrefix `/module-vendeur/vendeurs/`), card "Types de signaux" (direction/capital/siège — barres de progression), clic barre département → `flyToDepartment()`. Props ajoutées : `carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`. `handleMonthsChange` préserve le filtre famille.
 >

@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
-| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` |
+| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -103,7 +103,15 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - **`types_signaux` obligatoire dans le SELECT** : le critère `TypeSignauxCriterion` (20pts) lit `$data['types_signaux']`. Si ce champ est absent du SELECT, il retourne toujours `''` → toujours 0pts, tous les scores sont sous-estimés de ~20pts. Le SELECT doit inclure un `GROUP_CONCAT(DISTINCT CASE WHEN … END ORDER BY … SEPARATOR ',') AS types_signaux` basé sur `JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')`. Toujours activer `SET SESSION group_concat_max_len = 65536` avant la requête (guard `DB::getDriverName() === 'mysql'`).
 - **`sous_type` inutilisable pour classifier les signaux** : les valeurs de `bodacc_scan.sous_type` sont uniquement `"annonce"` / `"rectificatif"` / `"annulation"` — elles ne distinguent pas `direction`/`capital`/`siege`/`activite`. Toujours lire `bodacc_raw.fields.modificationsgenerales` (JSON) pour la classification.
 
-**`listings:scrape`** — fetch le flux RSS Transentreprise (et futurs JAL), parse les annonces, insère dans la table `listings`, tente la résolution SIREN via `SirenResolverService` (confiance ≥ 70). Options : `--source=transentreprise|all`, `--dry-run`. Cron quotidien à **07h00**. ⚠️ Limitation connue : le RSS Transentreprise expose le secteur + région dans le titre, pas le nom de l'entreprise — résolution SIREN 0% tant que Transentreprise n'enrichit pas ses flux.
+**`listings:scrape`** — scrape trois sources d'annonces de cession vers la table `listings`. Options : `--source=jal|greffe|transentreprise|all` (défaut `all`), `--dry-run`. Cron quotidien à **07h00**.
+- **JAL** (`JalScraperService`) : scrape annonces-legales.fr (~70 JAL agrégés). Pour chaque **nouvelle** annonce, fetch la page détail et extrait le SIREN par regex (`"sous le numéro \d{9}"`). Taux résolution **~81%** (68% direct confiance 100%, 13% via Annuaire Entreprises confiance 70%). Données publiques (obligation légale JAL).
+- **Greffe** (`GreffeScraperService`) : scrape lelegaliste.fr (JAL habilité, actes de cession de fonds de commerce). SIREN du **cédant** extrait directement depuis le texte de l'acte. Taux résolution **~97%** (145/149 — mai 2026). ⚠️ Fix obligatoire : lelegaliste.fr utilise des espaces insécables `\xc2\xa0` — `str_replace("\xc2\xa0", ' ', $text)` avant toute regex, sinon 0% résolution. Données publiques (art. L141-12 Code de commerce).
+- **Transentreprise** (`RssWatcherService`) : flux RSS CCI/CMA. Titre = secteur + région → **0% SIREN résolu** (limitation structurelle du flux). ⚠️ CGU : usage personnel uniquement.
+- La persistence est déléguée à `ListingRepository` (partagée entre les trois sources).
+
+**`listings:resolve-sirens`** — résolution différée des listings sans SIREN via Annuaire Entreprises. Options : `--source=jal|greffe|transentreprise|all`, `--limit=200`, `--dry-run`. Rate limit : 300ms entre appels. Cron quotidien à **08h00** (après le scrape de 07h00). Pour JAL et Greffe : utilise `titre` (nom réel du cédant) ; pour Transentreprise : utilise `secteur_raw` (moins fiable).
+
+**`listings:cleanup`** — vérification HTTP HEAD sur toutes les URLs actives ; marque `is_active=false` si 404. Options : `--source=jal|greffe|transentreprise|all`, `--limit=500`, `--dry-run`. Rate limit : 500ms entre vérifications. Cron hebdomadaire **dimanche à 09h00**.
 
 **`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
 
@@ -158,7 +166,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-05-24 — `listings:scrape` ajouté (RSS Transentreprise → table `listings`, résolution SIREN via `SirenResolverService`, cron 07h00).
+> Dernière mise à jour : 2026-05-25 (v3) — `listings:scrape` étendu (`--source=greffe` ajouté — `GreffeScraperService`, lelegaliste.fr, 97% SIREN, fix `\xc2\xa0`). `listings:resolve-sirens` + `listings:cleanup` : option `greffe` ajoutée. Piège `\xc2\xa0` documenté.
+>
+> 2026-05-24 (v2) — `listings:scrape` étendu (`--source=jal|transentreprise|all`, `JalScraperService` + extraction SIREN directe ~81%). `listings:resolve-sirens` + `listings:cleanup` ajoutés (crons 08h00 + dim. 09h00). Catalogue : 22 → 24 commandes.
 >
 > 2026-05-21 (v2) — `vendeur:calculate-scores` ajouté (calcul probabilité de cession → `vendeur_scores`, cron 00h30). 3 pièges documentés : count() sur GROUP BY = 1 (→ countQuery séparé), `types_signaux` absent du SELECT = TypeSignauxCriterion 0pts, `sous_type` inutilisable pour classifier les signaux.
 >

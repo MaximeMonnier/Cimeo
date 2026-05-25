@@ -1646,13 +1646,19 @@ class VendeurRepository
 
     public function getListings(array $filters, int $perPage = 25): array
     {
-        $page   = max(1, (int) ($filters['page'] ?? 1));
-        $search = trim($filters['search'] ?? '');
-        $dept   = trim($filters['departement'] ?? '');
+        $page      = max(1, (int) ($filters['page'] ?? 1));
+        $search    = trim($filters['search'] ?? '');
+        $dept      = trim($filters['departement'] ?? '');
+        $subSource = trim($filters['sub_source'] ?? '');
 
         $query = DB::table('listings')
             ->where('is_active', true)
             ->orderBy('date_publication', 'desc');
+
+        // Filtre sous-source (jal | transentreprise) — sans filtre = les deux combinés
+        if ($subSource !== '' && $subSource !== 'all') {
+            $query->where('source', $subSource);
+        }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
@@ -1668,7 +1674,7 @@ class VendeurRepository
 
         $total = $query->count();
         $rows  = $query->forPage($page, $perPage)
-            ->get(['id', 'titre', 'secteur_raw', 'departement', 'commune',
+            ->get(['id', 'source', 'titre', 'secteur_raw', 'departement', 'commune',
                    'prix_demande', 'ca_min', 'ca_max', 'motif_cession',
                    'date_publication', 'siren', 'url']);
 
