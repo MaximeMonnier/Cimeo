@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 class CleanupListingsCommand extends Command
 {
     protected $signature = 'listings:cleanup
-                            {--source=all : Source à vérifier (jal|transentreprise|all)}
+                            {--source=all : Source à vérifier (jal|greffe|transentreprise|all)}
                             {--limit=500  : Nombre maximum d\'URLs à vérifier}
                             {--dry-run    : Simulation sans écriture BDD}';
 
@@ -22,7 +22,7 @@ class CleanupListingsCommand extends Command
         $limit  = max(1, (int) $this->option('limit'));
         $dryRun = (bool) $this->option('dry-run');
 
-        $validSources = ['jal', 'transentreprise', 'all'];
+        $validSources = ['jal', 'greffe', 'transentreprise', 'all'];
 
         if (! in_array($source, $validSources, true)) {
             $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
