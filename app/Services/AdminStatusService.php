@@ -394,7 +394,7 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Scoring Vendeur',            'schedule' => 'Quotidien à 00h30',        'command' => 'vendeur:calculate-scores',                                                   'description' => 'Probabilité de cession (table vendeur_scores) — 5 critères'],
+            ['name' => 'Scoring Vendeur',            'schedule' => 'Quotidien à 00h30',        'command' => 'vendeur:calculate-scores',                                                   'description' => 'Probabilité de cession (table vendeur_scores) — 8 critères : AgeDirigeant, IntensiteSignaux, TypeSignaux, Anciennete, SecteurCession, RetardDepot, ListingDetected (+20 pts si SIREN dans listings), DissolutionAmiable (+12 pts si dissolution BODACC). Score normalisé sur 100 (total max 147 pts).'],
             ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score Reprise 0-100'],
             ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',          'command' => 'valuation:calculate --only-targets',                                         'description' => 'Fourchette de prix'],
             ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',          'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],

@@ -44,8 +44,8 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 
 | Niveau | Description | Statut | Fiabilité |
 |--------|-------------|--------|-----------|
-| 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion) | ★★★★★ |
-| 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌) | 🟡 Partiel | ★★★★★ |
+| 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion + DissolutionAmiableCriterion) | ★★★★★ |
+| 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌ impasse confirmée) | ✅ Opérationnel (ListingDetectedCriterion — JAL + Greffe → 226 SIRENs boostés) | ★★★★★ |
 | 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ✅) | ✅ Opérationnel | ★★★★ |
 | 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
 
@@ -56,30 +56,94 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 > **Objectif :** Module signaux opérationnel à 100%. Détecter les entreprises susceptibles de vendre 12–24 mois à l'avance.
 > **Horizon :** Semaines 1–2
 
-### 1.1 Activer DilaConnector JO (Journal Officiel)
-**Statut : ❌ À faire — connecteur déjà codé dans `app/Http/Integrations/Dila/`**
-**Effort : faible — credentials + vérification des endpoints JO**
+### 1.1 DilaConnector JO (Journal Officiel)
+**Statut : ❌ IMPASSE CONFIRMÉE (2026-05-25) — remplacée par 1.1a + 1.1b ci-dessous**
 
-> ⚠️ **Point de vigilance avant de commencer :** Le `DilaConnector` existant expose `getArticle`, `searchCode`, `searchJurisprudence` — des endpoints Legifrance. Les publications JO (AGE, dissolutions) passent par des endpoints différents de l'API PISTE (`/journauxofficielsgouv`). Vérifier la disponibilité de ces endpoints dans votre niveau d'accès PISTE avant de créer `JournalOfficielService`.
+**Investigation menée (2026-05-25) :**
+- `fond: 'JORF'` via l'API Legifrance/PISTE fonctionne mais retourne **uniquement des textes gouvernementaux** (DECRET, ARRETE ministériel). Les AGE et dissolutions de PME ne sont **jamais** dans le JORF.
+- `fond: 'BODACC'` via Legifrance → **HTTP 400** (fond invalide dans cette API — le BODACC est sur `bodacc-datadila.opendatasoft.com`, notre `BodaccConnector` l'utilise déjà).
+- Les AGE de PME sont publiées en **JAL** (déjà couvert par `JalScraperService`) puis au BODACC (déjà couvert par le scanner).
+- Les dissolutions amiables apparaissent dans le BODACC-B comme `modification` avec `modificationsgenerales: "dissolution"` — **49 211 enregistrements** de ce type dans la base.
 
-Le Journal Officiel publie les signaux les plus précoces disponibles en open data :
-- Convocations d'assemblées générales extraordinaires (AGE)
-- Modifications statutaires (réduction capital, changement objet social)
-- Projets de fusion / scission / apport partiel d'actif
-- Dissolutions amiables à l'initiative du dirigeant
+**Alternative implémentée : deux nouveaux critères du VendeurScorer**
 
-Ces événements précèdent souvent une cession ou une liquidation de **6 à 18 mois**.
+---
 
-**Plan d'action :**
-- [ ] Vérifier les endpoints JO disponibles sur api.piste.gouv.fr avec un compte test
-- [ ] Ajouter `DILA_CLIENT_ID` et `DILA_CLIENT_SECRET` dans `.env` (inscription sur api.piste.gouv.fr)
-- [ ] Créer `JournalOfficielService` — surveille les SIRENs de `companies` sur l'API DILA (ou étendre `DilaConnector` avec les nouvelles `Request`)
-- [ ] Alimenter `procedure_timeline` avec les événements JO détectés
-- [ ] Ajouter un score de signal pré-cession basé sur les publications JO récentes
-- [ ] Cron quotidien à 15h00 (après enrichissements existants)
+### 1.1a Boucle de feedback listings → vendeur_score (`ListingDetectedCriterion`)
+**Statut : ✅ Implémenté (2026-05-25)**
+
+Un SIREN dans `listings` (JAL ou Greffe) est une **confirmation explicite de mise en vente** — signal le plus fort possible.
+
+**Ce qui a été fait :**
+- [x] `ListingDetectedCriterion` créé (`app/Services/Scoring/Criteria/Vendeur/`) — 7e critère, max 20 pts
+  - Source officielle JAL/Greffe, confiance ≥ 70% → 20 pts
+  - Autre source → 10 pts
+  - Priorité : `greffe` > `jal` > autres, puis confiance descendante
+- [x] `VendeurScorer` mis à jour — `ListingDetectedCriterion` injecté (total max : 147 pts, score normalisé sur 100)
+- [x] `VendeurRepository::getVendeurDetail()` mis à jour — méthode `getListingDetected()` retourne source, titre, date, prix, url
+- [x] `VendeurDetail.tsx` — badge rouge "Annonce de cession (JAL/Greffe)" cliquable (lien vers l'annonce originale)
+- [x] `vendeur:calculate-scores --force` relancé sur tous les scores
+
+**Impact mesuré :** ~226 SIRENs boostés (JAL 81 + Greffe 145)
+
+---
+
+### 1.1b Détection dissolution amiable BODACC (`DissolutionAmiableCriterion`)
+**Statut : ✅ Implémenté (2026-05-25)**
+
+Détecte les entreprises ayant publié une dissolution amiable dans les modifications BODACC — signal fort de liquidation volontaire avec actifs potentiellement cessibles.
+
+**Ce qui a été fait :**
+- [x] `DissolutionAmiableCriterion` créé (`app/Services/Scoring/Criteria/Vendeur/`) — 8e critère, max 12 pts
+  - Détecte `modification` avec `bodacc_raw LIKE '%dissolution%'` ou `'%liquidation amiable%'` dans les 36 derniers mois
+  - Extrait le libellé exact depuis `bodacc_raw.fields.modificationsgenerales.descriptif` (double décodage JSON)
+  - Toujours 12 pts si signal présent (signal binaire — soit la dissolution est déclarée, soit non)
+- [x] `VendeurScorer` mis à jour — `DissolutionAmiableCriterion` injecté
+- [x] `VendeurRepository::getDissolutionDetail()` — retourne `{date_publication, descriptif}|null` (remplace `checkHasDissolution(): bool`)
+- [x] `VendeurDetail.tsx` — badge orange "Dissolution amiable déclarée" + card orange dédiée avec date et motif
+- [x] `vendeur:calculate-scores --force` relancé sur tous les scores
+
+**Couverture mesurée :** 49 211 enregistrements `modification` contenant des mots-clés dissolution dans la base (mai 2026)
+
+---
+
+### 1.5 VendeurDetail — Fiche enrichie et boutons d'enrichissement
+**Statut : ✅ Implémenté (2026-05-25)**
+
+Amélioration complète de la fiche détail vendeur pour afficher toutes les nouvelles données et permettre l'enrichissement à la demande.
+
+**Cards affichées conditionnellement :**
+- [x] **Card "Annonce de cession officielle"** (rouge) — si `listing_detected` non null : titre, source (JAL/Greffe), date, prix demandé, confiance SIREN, bouton "Voir l'annonce originale"
+- [x] **Card "Dissolution amiable déclarée"** (orange) — si `dissolution_detail` non null : date BODACC, motif extrait (`bodacc_raw.fields.modificationsgenerales.descriptif`), note explicative
+- [x] **Card "Données financières"** — si `financial_history.length > 0` : CA + résultat net dernier exercice en grand format, flèche tendance % vs année précédente, historique compact 2 années antérieures, source (INPI / DataInfogreffe). **50k entreprises vendeurs concernées.**
+
+**Nouveaux boutons d'enrichissement (4 total, contre 2 avant) :**
+
+| Bouton | Route | Service | Indicateur |
+|--------|-------|---------|-----------|
+| Annuaire | `/enrich/annuaire` | AnnuaireEntreprisesService | ville connue |
+| INPI | `/enrich/inpi` | InpiEnrichmentService | `inpi_enriched_at` non null |
+| **Infogreffe** | `/enrich/infogreffe` | InfogreffeService | source `'infogreffe'` dans `financial_history` |
+| **Recalcul score** | `/recalculate-score` | VendeurScorer | toujours actif |
+
+- [x] `VendeurEnrichmentController::enrichVendeurInfogreffe()` — auto-crée company si absente, appelle `InfogreffeService::enrichCompany()`. Alimente directement la card "Données financières".
+- [x] `VendeurEnrichmentController::recalculateVendeurScore()` — recharge données fraîches depuis `bodacc_scan`, appelle `VendeurScorer::score()`, persiste dans `vendeur_scores` via `updateOrInsert`.
+- [x] 2 nouvelles routes POST ajoutées dans `module_vendeur.php`
+
+**Section "Vérification manuelle" (bas de page, si `listing_detected` est null) :**
+- [x] 4 liens externes : annonces-legales.fr (nom), lelegaliste.fr (nom), BODACC (SIREN), Transentreprise (nom)
+- [x] N'apparaît que si aucune annonce officielle n'est déjà détectée (pas de doublon)
+
+**Connexion bidirectionnelle Annonces ↔ VendeurDetail (existait déjà) :**
+- `Annonces.tsx` → ligne cliquable → `/module-vendeur/vendeurs/{siren}` (lignes 426 + 514)
+- `VendeurDetail.tsx` → card rouge → lien "Voir l'annonce originale" (URL source JAL/Greffe)
+
+**Backend — `VendeurRepository::getVendeurDetail()` étendu :**
+- `dissolution_detail` : `getDissolutionDetail()` retourne `{date_publication, descriptif}|null` (double décodage JSON pour `modificationsgenerales`)
+- `financial_history` : `getFinancialHistory(?int $companyId)` retourne 3 derniers exercices `[{fiscal_year, revenue, profit, source}]` depuis `financial_data`
 
 **Sources :**
-- API PISTE : https://api.piste.gouv.fr
+- API PISTE (investigation) : https://api.piste.gouv.fr — `fond: 'JORF'` uniquement pour textes réglementaires
 - Documentation DilaConnector : `app/Http/Integrations/Dila/DilaConnector.php`
 
 ---
@@ -323,9 +387,10 @@ CREATE TABLE ma_news (
                   149 annonces importées, 145 SIREN résolus (97%) — Fix clé : normalisation \xc2\xa0
                   Total listings : 333 (JAL 100 + Greffe 149 + Transentreprise 84)
 
-                  1.1 DilaConnector JO (vérifier endpoints PISTE + activer credentials)
-                  Résultat : signaux intentionnels explicites 6–18 mois avant cession (signal ★★★★★)
-                  SIRENs natifs → alimente listings + prépare la boucle de feedback
+✅ 2026-05-25 →  1.1 DilaConnector JO → IMPASSE confirmée (JORF = textes gouvernementaux uniquement)
+                  Alternative 1.1a : `ListingDetectedCriterion` (+20 pts JAL/Greffe) — 226 SIRENs boostés
+                  Alternative 1.1b : `DissolutionAmiableCriterion` (+12 pts bodacc_raw dissolution) — 49k records
+                  VendeurScorer : 6 → 8 critères, total max 115 → 147 pts (normalisé sur 100)
 
 Semaine 4     →  3.1 RSS presse économique (RssWatcherService étendu + MaNewsExtractor Claude API)
                   Résultat : page Presse M&A opérationnelle — SIRENs résolus à 40–50%
@@ -341,7 +406,7 @@ En parallèle  →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Modul
 
 ---
 
-## Étape 4 — Boucle de feedback listings → vendeur_score (à faire en dernier)
+## Étape 4 — Boucle de feedback listings → vendeur_score (✅ anticipée via 1.1a — 2026-05-25)
 
 > **Objectif :** Booster le `vendeur_score` des entreprises dont le SIREN est confirmé dans `listings`.
 > **Pourquoi en dernier :** La boucle lit la table `listings` sans distinction de source. Plus on attend,
@@ -360,14 +425,12 @@ Un SIREN dans `listings` est une **confirmation explicite de mise en vente**. C'
 
 ### Plan d'action
 
-- [ ] Créer `ListingDetectedCriterion` (`app/Services/Scoring/Criteria/Vendeur/`) — max 20 pts
-  - Requête : `SELECT source, siren_confidence FROM listings WHERE siren = ? AND is_active = 1 ORDER BY siren_confidence DESC LIMIT 1`
-  - Bonus selon source et `siren_confidence` (JAL/Greffe ≥ 80% → 20 pts / RSS ≥ 40% → 10 pts)
-- [ ] Injecter `ListingDetectedCriterion` dans `VendeurScorer` (7e critère)
-- [ ] Mettre à jour le max total dans `VendeurScorer` (115 pts → 135 pts, normalisé sur 100)
-- [ ] `VendeurRepository::getVendeurDetail()` — ajouter `listing_detected_at` + `listing_source` si présent
-- [ ] `VendeurDetail.tsx` — badge "Annonce de cession confirmée" (rouge/orange) si `listing_detected_at`
-- [ ] Relancer `vendeur:calculate-scores --force` après activation pour recalculer tous les scores
+- [x] `ListingDetectedCriterion` créé (7e critère, max 20 pts) — implémenté en 1.1a (2026-05-25)
+- [x] `DissolutionAmiableCriterion` créé (8e critère, max 12 pts) — implémenté en 1.1b (2026-05-25)
+- [x] `VendeurScorer` : 6 → 8 critères, total max 147 pts (normalisé sur 100)
+- [x] `VendeurRepository::getVendeurDetail()` — `getListingDetected()` + `getDissolutionDetail()`
+- [x] `VendeurDetail.tsx` — badge rouge "Annonce de cession (JAL/Greffe)" + badge orange "Dissolution amiable déclarée"
+- [x] `vendeur:calculate-scores --force` relancé (2026-05-25)
 
 ### Impact attendu selon les sources intégrées avant activation
 
@@ -408,3 +471,4 @@ Un SIREN dans `listings` est une **confirmation explicite de mise en vente**. C'
 *2026-05-22 (v3) — CCI Bourses d'opportunités ajoutée en 1.3 (signal intentionnel explicite ★★★★★ — portail national bourse-opportunites.cci.fr). DilaConnector : avertissement sur les endpoints JO vs Legifrance ajouté. MaNewsExtractor : NLP regex remplacé par API Claude (Haiku 4.5, ~0.001€/article). Boucle de feedback cross-module ajoutée (recalcul vendeur_score si SIREN trouvé en JAL/CCI). Statut global : niveau 1 séparé en 1a (signaux passifs) et 1b (signaux intentionnels). Ordre d'implémentation mis à jour.*
 *2026-05-22 (v4) — 1.2 implémenté : `RetardDepotCriterion` (6e critère VendeurScorer, max 15 pts, source `financial_data`), `company_id` ajouté dans `CalculateVendeurScoresCommand`, `dernier_exercice` dans `getVendeurDetail()` + badge "Retard comptable" dans `VendeurDetail.tsx`. 1.4 implémenté : page `Annonces.tsx` + `checkHasPlanCession()` + badge "Repreneur recherché". Statut global et tableau MODULE VEILLE CESSION mis à jour.*
 *2026-05-24 (v5) — 1.3 implémenté : bourse-opportunites.cci.fr défunt → remplacé par Transentreprise RSS. `SirenResolverService` + `SearchByNameRequest` + `ScrapedListingDto` + `RssWatcherService` + commande `listings:scrape` + cron 07h00 + table `listings` + colonnes `listing_*` sur `companies`. Limitation : titre RSS = secteur/région → résolution SIREN 0% (nom entreprise non exposé par Transentreprise). Toggle BODACC / Transentreprise dans `Annonces.tsx` + `ListingCard`. `VendeurRepository::getListings()` + `getListingsDepartements()`. 2.1 marqué partiellement fait (infrastructure prête). Ordre d'implémentation mis à jour.*
+*2026-05-25 (v6) — 1.1 impasse confirmée (JO DILA = textes gouvernementaux uniquement). 1.1a `ListingDetectedCriterion` (7e critère, +20 pts), 1.1b `DissolutionAmiableCriterion` (8e critère, +12 pts). VendeurScorer : 6 → 8 critères, total max 115 → 147 pts normalisés. 2.1 `JalScraperService` (100 annonces, 81% SIREN). 2.2 `GreffeScraperService` (149 annonces, 97% SIREN, fix `\xc2\xa0`). Total listings : 333. 1.5 VendeurDetail enrichi : cards Annonce/Dissolution/Données financières + `getDissolutionDetail()` (date + motif) + `getFinancialHistory()` (3 exercices CA+résultat) + 2 nouveaux boutons enrichissement (Infogreffe + Recalcul score) + section vérification manuelle 4 liens. 4. Boucle de feedback listings anticipée via 1.1a (implémentée). Connexion bidirectionnelle Annonces ↔ VendeurDetail déjà opérationnelle.*

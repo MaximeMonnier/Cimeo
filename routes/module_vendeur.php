@@ -37,6 +37,16 @@ Route::prefix('api/module-vendeur')->group(function () {
         ->middleware('throttle:10,1')
         ->name('module-vendeur.vendeur.enrich.inpi');
 
+    Route::post('/vendeurs/{siren}/enrich/infogreffe', [VendeurEnrichmentController::class, 'enrichVendeurInfogreffe'])
+        ->where('siren', '\d{9}')
+        ->middleware('throttle:20,1')
+        ->name('module-vendeur.vendeur.enrich.infogreffe');
+
+    Route::post('/vendeurs/{siren}/recalculate-score', [VendeurEnrichmentController::class, 'recalculateVendeurScore'])
+        ->where('siren', '\d{9}')
+        ->middleware('throttle:10,1')
+        ->name('module-vendeur.vendeur.recalculate-score');
+
     Route::post('/acquereurs/{siren}/enrich/annuaire', [VendeurEnrichmentController::class, 'enrichAcquereurAnnuaire'])
         ->where('siren', '\d{9}')
         ->middleware('throttle:20,1')

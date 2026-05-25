@@ -4,7 +4,9 @@ namespace App\Services\Scoring;
 
 use App\Services\Scoring\Criteria\Vendeur\AgeDirigeantCriterion;
 use App\Services\Scoring\Criteria\Vendeur\AncienneteCriterion;
+use App\Services\Scoring\Criteria\Vendeur\DissolutionAmiableCriterion;
 use App\Services\Scoring\Criteria\Vendeur\IntensiteSignauxCriterion;
+use App\Services\Scoring\Criteria\Vendeur\ListingDetectedCriterion;
 use App\Services\Scoring\Criteria\Vendeur\RetardDepotCriterion;
 use App\Services\Scoring\Criteria\Vendeur\SecteurCessionCriterion;
 use App\Services\Scoring\Criteria\Vendeur\TypeSignauxCriterion;
@@ -23,8 +25,19 @@ class VendeurScorer
         AncienneteCriterion $anciennete,
         SecteurCessionCriterion $secteur,
         RetardDepotCriterion $retardDepot,
+        ListingDetectedCriterion $listingDetected,
+        DissolutionAmiableCriterion $dissolutionAmiable,
     ) {
-        $this->criteria = [$ageDirigeant, $intensite, $typeSignaux, $anciennete, $secteur, $retardDepot];
+        $this->criteria = [
+            $ageDirigeant,
+            $intensite,
+            $typeSignaux,
+            $anciennete,
+            $secteur,
+            $retardDepot,
+            $listingDetected,
+            $dissolutionAmiable,
+        ];
     }
 
     /**
@@ -118,8 +131,10 @@ class VendeurScorer
             'type_signaux'     => 'Types de signaux',
             'anciennete'       => 'Ancienneté entreprise',
             'secteur_cession'  => 'Secteur & activité de cession',
-            'retard_depot'     => 'Retard de dépôt comptable',
-            default            => $name,
+            'retard_depot'      => 'Retard de dépôt comptable',
+            'listing_detected'  => 'Annonce de cession officielle',
+            'dissolution_amiable' => 'Dissolution amiable déclarée',
+            default             => $name,
         };
     }
 }

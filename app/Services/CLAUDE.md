@@ -64,13 +64,23 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 | Ancienneté | `AncienneteCriterion.php` | 15 | ≥20 ans = 15pts |
 | Secteur cession | `SecteurCessionCriterion.php` | 10 | Commerce/CHR/Industrie = 10pts |
 | Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
+| Annonce de cession officielle | `ListingDetectedCriterion.php` | 20 | SIREN présent dans table `listings` (JAL/Greffe) = 20pts |
+| Dissolution amiable déclarée | `DissolutionAmiableCriterion.php` | 12 | annonce BODACC `type_annonce='modification'` avec `modificationsgenerales` contenant "dissolution" = 12pts |
 
-**Total max = 115 pts** — score normalisé via `(totalScore / totalMax) * 100` → résultat toujours sur 100.
+**Total max = 147 pts** — score normalisé via `(totalScore / totalMax) * 100` → résultat toujours sur 100.
 
 Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
 Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
 
-⚠️ **`RetardDepotCriterion` est le seul critère qui fait une requête SQL** : `MAX(fiscal_year)` sur `financial_data` via `company_id`. Les 5 autres critères travaillent purement sur le tableau `$data` passé en argument. Pour que `RetardDepotCriterion` fonctionne, `company_id` doit être présent dans `$data` — `CalculateVendeurScoresCommand` l'inclut via un LEFT JOIN companies.
+⚠️ **3 critères font des requêtes SQL** :
+- `RetardDepotCriterion` : `MAX(fiscal_year)` sur `financial_data` via `company_id`
+- `ListingDetectedCriterion` : recherche d'annonce active dans `listings` par SIREN
+- `DissolutionAmiableCriterion` : recherche BODACC `type_annonce='modification'` + lecture `bodacc_raw`
+Les 5 autres critères travaillent purement sur le tableau `$data` passé en argument. Pour que `RetardDepotCriterion` fonctionne, `company_id` doit être présent dans `$data` — `CalculateVendeurScoresCommand` l'inclut via un LEFT JOIN companies.
+
+⚠️ **`ListingDetectedCriterion`** fait également une requête SQL : `SELECT 1 FROM listings WHERE siren = ? AND is_active = 1 LIMIT 1`. Source : table `listings` (JAL annonces-legales.fr + Greffe lelegaliste.fr). Signal fort — une annonce officielle publiée augmente massivement le score.
+
+⚠️ **`DissolutionAmiableCriterion`** analyse le champ `bodacc_raw` (JSON) : cherche `modificationsgenerales.descriptif` contenant "dissolution" ou "dissout". Double-décodage JSON requis (voir `VendeurRepository::getDissolutionDetail()`).
 
 **Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
 
@@ -299,7 +309,9 @@ php artisan listings:resolve-sirens          # Résolution différée SIREN (cro
 php artisan listings:cleanup                 # Vérification 404 URLs actives (cron dim. 09h00)
 ```
 
-> Dernière mise à jour : 2026-05-25 (v2) — `GreffeScraperService` : fix `\xc2\xa0` (espaces insécables → résolution SIREN 0%→97%). Métriques réelles : 149 annonces, 145 SIREN résolus. `dissolution-amiable` supprimé (404). Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84).
+> Dernière mise à jour : 2026-05-25 (v3) — `VendeurScorer` : 6→8 critères, total max 115→147 pts. `ListingDetectedCriterion` (+20 pts — SIREN dans table `listings`) et `DissolutionAmiableCriterion` (+12 pts — annonce BODACC dissolution amiable) ajoutés. `VendeurRepository` : `getDissolutionDetail()` (double JSON decode `bodacc_raw.fields.modificationsgenerales`) et `getFinancialHistory()` (3 derniers exercices depuis `financial_data`) ajoutés ; `getVendeurDetail()` retourne désormais `listing_detected`, `dissolution_detail`, `financial_history`. `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe`, +`recalculateVendeurScore`).
+>
+> 2026-05-25 (v2) — `GreffeScraperService` : fix `\xc2\xa0` (espaces insécables → résolution SIREN 0%→97%). Métriques réelles : 149 annonces, 145 SIREN résolus. `dissolution-amiable` supprimé (404). Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84).
 >
 > 2026-05-25 (v1) — `GreffeScraperService` ajouté (section 14 — lelegaliste.fr, SIREN cédant ~90%, source `'greffe'`). `ScrapeListingsCommand` étendu (`--source=greffe`). `ListingRepository::tryResolveSiren()` : `in_array(['jal', 'greffe'])` pour utiliser le titre comme nom. `Annonces.tsx` : badge violet + pill "Greffe".
 >

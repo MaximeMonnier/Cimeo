@@ -13,12 +13,16 @@ import {
     ArrowRight,
     Building2,
     CheckCircle2,
+    ExternalLink,
     FileWarning,
     Fingerprint,
     Globe2,
     Loader2,
     MapPin,
+    RefreshCw,
+    ShieldAlert,
     Star,
+    TrendingDown,
     TrendingUp,
     User,
     Users,
@@ -96,6 +100,24 @@ interface VendeurDetailData {
     dernier_exercice: number | null;
     signaux: SignalItem[];
     has_plan_cession: boolean;
+    listing_detected: {
+        source: string;
+        titre: string;
+        date_publication: string | null;
+        prix_demande: number | null;
+        siren_confidence: number;
+        url: string;
+    } | null;
+    dissolution_detail: {
+        date_publication: string;
+        descriptif: string | null;
+    } | null;
+    financial_history: Array<{
+        fiscal_year: number;
+        revenue: number | null;
+        profit: number | null;
+        source: string;
+    }>;
 }
 
 interface PageProps {
@@ -136,6 +158,27 @@ function formatValuation(v: number): string {
     return (v / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
 }
 
+function formatRevenue(v: number | null): string {
+    if (v == null) return '—';
+    const abs = Math.abs(v);
+    if (abs >= 1_000_000) return (v / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' M€';
+    if (abs >= 1_000) return (v / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
+    return v.toLocaleString('fr-FR') + ' €';
+}
+
+function sourceLabel(source: string): string {
+    if (source === 'datainfogreffe') return 'DataInfogreffe';
+    if (source === 'infogreffe') return 'Infogreffe';
+    if (source === 'pappers') return 'Pappers';
+    return 'INPI';
+}
+
+function listingSourceLabel(source: string): string {
+    if (source === 'jal') return 'JAL';
+    if (source === 'greffe') return 'Greffe';
+    return source;
+}
+
 function calcCompanyAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
     try {
@@ -174,7 +217,7 @@ const COULEUR_CLASSES: Record<SignalCouleur, { badge: string; dot: string }> = {
 
 // ─── Bouton d'enrichissement ──────────────────────────────────────────────────
 
-type EnrichType = 'annuaire' | 'inpi';
+type EnrichType = 'annuaire' | 'inpi' | 'infogreffe';
 
 function EnrichBtn({
     type,
@@ -182,6 +225,7 @@ function EnrichBtn({
     done,
     label,
     icon,
+    url,
     onDone,
     onError,
 }: {
@@ -190,16 +234,20 @@ function EnrichBtn({
     done: boolean;
     label: string;
     icon: React.ReactNode;
+    /** URL optionnelle — remplace le pattern par défaut /enrich/{type} */
+    url?: string;
     onDone: (msg: string) => void;
     onError: (msg: string) => void;
 }) {
     const csrf = useCsrfToken;
     const [loading, setLoading] = useState(false);
 
+    const endpoint = url ?? `/api/module-vendeur/vendeurs/${siren}/enrich/${type}`;
+
     const run = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`/api/module-vendeur/vendeurs/${siren}/enrich/${type}`, {
+            const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: {
                     'X-CSRF-TOKEN': csrf(),
@@ -365,8 +413,9 @@ function SignauxSection({ signaux, siren }: { signaux: SignalItem[]; siren: stri
 export default function VendeurDetail({ vendeur }: PageProps) {
     const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
-    const hasInpiData    = vendeur.inpi_enriched_at !== null;
-    const hasOpportunity = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
+    const hasInpiData       = vendeur.inpi_enriched_at !== null;
+    const hasOpportunity    = vendeur.opportunity_score !== null && vendeur.opportunity_level !== null;
+    const hasInfogreffeData = vendeur.financial_history.some((y) => y.source === 'infogreffe');
 
     const vendeurScoreData: VendeurScoreData | null = vendeur.vendeur_score !== null && vendeur.vendeur_details
         ? {
@@ -454,6 +503,24 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 Repreneur recherché
                             </span>
                         )}
+                        {vendeur.listing_detected && (
+                            <a
+                                href={vendeur.listing_detected.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 hover:bg-red-100 transition-colors"
+                                title={`${listingSourceLabel(vendeur.listing_detected.source)} — ${vendeur.listing_detected.date_publication ?? ''}`}
+                            >
+                                <ExternalLink className="h-3 w-3" />
+                                Annonce de cession ({listingSourceLabel(vendeur.listing_detected.source)})
+                            </a>
+                        )}
+                        {vendeur.dissolution_detail && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-0.5 text-xs font-medium text-orange-700">
+                                <ShieldAlert className="h-3 w-3" />
+                                Dissolution amiable déclarée
+                            </span>
+                        )}
                         {vendeur.dernier_exercice !== null && (new Date().getFullYear() - vendeur.dernier_exercice) >= 2 && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
                                 <FileWarning className="h-3 w-3" />
@@ -480,6 +547,26 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                             done={hasInpiData}
                             label="INPI"
                             icon={<Fingerprint className="h-3 w-3" />}
+                            onDone={(msg) => setFeedback({ ok: true, msg })}
+                            onError={(msg) => setFeedback({ ok: false, msg })}
+                        />
+                        <EnrichBtn
+                            type="infogreffe"
+                            siren={vendeur.siren}
+                            done={hasInfogreffeData}
+                            label="Infogreffe"
+                            icon={<Activity className="h-3 w-3" />}
+                            onDone={(msg) => setFeedback({ ok: true, msg })}
+                            onError={(msg) => setFeedback({ ok: false, msg })}
+                        />
+                        {/* Recalcul score — bouton distinct, pas d'état "déjà fait" */}
+                        <EnrichBtn
+                            type="annuaire"
+                            siren={vendeur.siren}
+                            done={false}
+                            label="Recalcul score"
+                            icon={<RefreshCw className="h-3 w-3" />}
+                            url={`/api/module-vendeur/vendeurs/${vendeur.siren}/recalculate-score`}
                             onDone={(msg) => setFeedback({ ok: true, msg })}
                             onError={(msg) => setFeedback({ ok: false, msg })}
                         />
@@ -579,6 +666,79 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                     </div>
                 </div>
 
+                {/* ── Annonce de cession officielle (si détectée dans listings) ── */}
+                {vendeur.listing_detected && (
+                    <div className="rounded-lg border border-red-200 bg-red-50/50 p-6 shadow-sm">
+                        <div className="mb-4 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <ExternalLink className="h-5 w-5 text-red-600" />
+                                <h3 className="text-xl font-semibold text-red-800">Annonce de cession officielle</h3>
+                            </div>
+                            <span className="inline-flex items-center rounded-full border border-red-300 bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                                {listingSourceLabel(vendeur.listing_detected.source)}
+                            </span>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="sm:col-span-2 lg:col-span-3">
+                                <p className="text-sm text-muted-foreground">Titre de l'annonce</p>
+                                <p className="font-medium text-gray-800">{vendeur.listing_detected.titre || '—'}</p>
+                            </div>
+                            {vendeur.listing_detected.date_publication && (
+                                <div>
+                                    <p className="text-sm text-muted-foreground">Date de publication</p>
+                                    <p className="font-medium">{formatDate(vendeur.listing_detected.date_publication)}</p>
+                                </div>
+                            )}
+                            {vendeur.listing_detected.prix_demande != null && (
+                                <div>
+                                    <p className="text-sm text-muted-foreground">Prix demandé</p>
+                                    <p className="font-semibold text-red-700">{formatRevenue(vendeur.listing_detected.prix_demande)}</p>
+                                </div>
+                            )}
+                            <div>
+                                <p className="text-sm text-muted-foreground">Confiance SIREN</p>
+                                <p className="font-medium">{vendeur.listing_detected.siren_confidence}%</p>
+                            </div>
+                        </div>
+                        <div className="mt-4">
+                            <a
+                                href={vendeur.listing_detected.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 transition-colors"
+                            >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                                Voir l'annonce originale
+                            </a>
+                        </div>
+                    </div>
+                )}
+
+                {/* ── Dissolution amiable (si détectée dans BODACC) ── */}
+                {vendeur.dissolution_detail && (
+                    <div className="rounded-lg border border-orange-200 bg-orange-50/50 p-6 shadow-sm">
+                        <div className="mb-4 flex items-center gap-2">
+                            <ShieldAlert className="h-5 w-5 text-orange-600" />
+                            <h3 className="text-xl font-semibold text-orange-800">Dissolution amiable déclarée</h3>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <p className="text-sm text-muted-foreground">Date de publication BODACC</p>
+                                <p className="font-medium">{formatDate(vendeur.dissolution_detail.date_publication)}</p>
+                            </div>
+                            {vendeur.dissolution_detail.descriptif && (
+                                <div className="sm:col-span-1">
+                                    <p className="text-sm text-muted-foreground">Motif déclaré</p>
+                                    <p className="font-medium capitalize">{vendeur.dissolution_detail.descriptif}</p>
+                                </div>
+                            )}
+                        </div>
+                        <p className="mt-3 text-xs text-orange-700/70">
+                            Source : BODACC (modifications générales) — signale une dissolution sans procédure judiciaire.
+                        </p>
+                    </div>
+                )}
+
                 {/* ── Grille 2 colonnes : Dirigeant + Score M&A (si dispo) ── */}
                 <div className={`grid grid-cols-1 gap-6 ${hasOpportunity ? 'md:grid-cols-2' : ''}`}>
 
@@ -672,11 +832,151 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                     )}
                 </div>
 
+                {/* ── Données financières (si disponibles) ── */}
+                {vendeur.financial_history.length > 0 && (
+                    <div className="rounded-lg border bg-card p-6 shadow-sm">
+                        <div className="mb-4 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Activity className="h-5 w-5 text-primary" />
+                                <h3 className="text-xl font-semibold">Données financières</h3>
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                                Source : {sourceLabel(vendeur.financial_history[0].source)}
+                            </span>
+                        </div>
+
+                        {/* Dernière année — highlight */}
+                        {(() => {
+                            const latest = vendeur.financial_history[0];
+                            const prev   = vendeur.financial_history[1] ?? null;
+                            const revenueEvol = prev?.revenue != null && latest.revenue != null && prev.revenue !== 0
+                                ? ((latest.revenue - prev.revenue) / Math.abs(prev.revenue)) * 100
+                                : null;
+                            const profitEvol = prev?.profit != null && latest.profit != null && prev.profit !== 0
+                                ? ((latest.profit - prev.profit) / Math.abs(prev.profit)) * 100
+                                : null;
+                            return (
+                                <div className="mb-4 grid gap-4 sm:grid-cols-2">
+                                    <div className="rounded-md bg-muted/40 p-4">
+                                        <p className="text-sm text-muted-foreground">
+                                            Chiffre d'affaires {latest.fiscal_year}
+                                        </p>
+                                        <p className="mt-1 text-2xl font-bold">
+                                            {formatRevenue(latest.revenue)}
+                                        </p>
+                                        {revenueEvol !== null && (
+                                            <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${revenueEvol >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                                                {revenueEvol >= 0
+                                                    ? <TrendingUp className="h-3 w-3" />
+                                                    : <TrendingDown className="h-3 w-3" />
+                                                }
+                                                {revenueEvol >= 0 ? '+' : ''}{revenueEvol.toFixed(1)} % vs {prev!.fiscal_year}
+                                            </p>
+                                        )}
+                                    </div>
+                                    {latest.profit !== null && (
+                                        <div className="rounded-md bg-muted/40 p-4">
+                                            <p className="text-sm text-muted-foreground">
+                                                Résultat net {latest.fiscal_year}
+                                            </p>
+                                            <p className={`mt-1 text-2xl font-bold ${latest.profit < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                                                {formatRevenue(latest.profit)}
+                                            </p>
+                                            {profitEvol !== null && (
+                                                <p className={`mt-1 flex items-center gap-1 text-xs font-medium ${profitEvol >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                                                    {profitEvol >= 0
+                                                        ? <TrendingUp className="h-3 w-3" />
+                                                        : <TrendingDown className="h-3 w-3" />
+                                                    }
+                                                    {profitEvol >= 0 ? '+' : ''}{profitEvol.toFixed(1)} % vs {prev!.fiscal_year}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
+
+                        {/* Historique compact des années précédentes */}
+                        {vendeur.financial_history.length > 1 && (
+                            <div className="border-t pt-4">
+                                <p className="mb-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                    Historique
+                                </p>
+                                <div className="space-y-2">
+                                    {vendeur.financial_history.slice(1).map((year) => (
+                                        <div key={year.fiscal_year} className="flex items-center justify-between text-sm">
+                                            <span className="font-mono text-muted-foreground">{year.fiscal_year}</span>
+                                            <span className="font-medium">{formatRevenue(year.revenue)}</span>
+                                            {year.profit !== null && (
+                                                <span className={`text-xs ${year.profit < 0 ? 'text-red-500' : 'text-emerald-600'}`}>
+                                                    résultat : {formatRevenue(year.profit)}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* ── Score de probabilité de cession (full width, toujours affiché) ── */}
                 <VendeurScoreCard vendeurScore={vendeurScoreData} />
 
                 {/* ── Signaux BODACC (full width) ── */}
                 <SignauxSection signaux={vendeur.signaux} siren={vendeur.siren} />
+
+                {/* ── Vérification manuelle (si aucune annonce officielle détectée) ── */}
+                {!vendeur.listing_detected && (
+                    <div className="rounded-lg border bg-muted/30 p-5">
+                        <p className="mb-3 text-sm font-medium text-muted-foreground">
+                            Aucune annonce de cession détectée automatiquement — vérifier manuellement :
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {vendeur.raison_sociale && (
+                                <a
+                                    href={`https://www.annonces-legales.fr/recherche/?q=${encodeURIComponent(vendeur.raison_sociale)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                                >
+                                    <ExternalLink className="h-3 w-3" />
+                                    annonces-legales.fr
+                                </a>
+                            )}
+                            {vendeur.raison_sociale && (
+                                <a
+                                    href={`https://www.lelegaliste.fr/annonces-publiees/cession-de-fonds-de-commerce?q=${encodeURIComponent(vendeur.raison_sociale)}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                                >
+                                    <ExternalLink className="h-3 w-3" />
+                                    lelegaliste.fr
+                                </a>
+                            )}
+                            <a
+                                href={`https://www.bodacc.fr/annonces/all/?q=${vendeur.siren}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                            >
+                                <ExternalLink className="h-3 w-3" />
+                                BODACC ({vendeur.siren})
+                            </a>
+                            <a
+                                href={`https://www.transentreprise.com/recherche?q=${encodeURIComponent(vendeur.raison_sociale ?? vendeur.siren)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+                            >
+                                <ExternalLink className="h-3 w-3" />
+                                Transentreprise
+                            </a>
+                        </div>
+                    </div>
+                )}
 
             </div>
         </AppSidebarLayout>

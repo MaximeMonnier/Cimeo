@@ -226,18 +226,64 @@ export default function Guide() {
                     </div>
                 </div>
 
+                {/* Section : Fiche vendeur — ce qu'elle affiche */}
+                <div className="rounded-lg border bg-card p-5 shadow-sm">
+                    <h2 className="text-sm font-semibold mb-3">Fiche vendeur — données et enrichissements disponibles</h2>
+                    <div className="space-y-3 text-sm text-muted-foreground">
+                        <p>
+                            La fiche d'un vendeur potentiel agrège toutes les données disponibles en un seul écran.
+                            Les sections suivantes s'affichent conditionnellement selon les données présentes.
+                        </p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                            <div className="rounded border border-red-200 bg-red-50/40 p-3 space-y-1">
+                                <p className="font-medium text-red-800">Annonce de cession officielle</p>
+                                <p>Affiché si le SIREN est présent dans la table <code className="bg-white/60 px-1 rounded">listings</code> (JAL ou Greffe).
+                                Affiche titre, source, date, prix demandé et lien vers l'annonce originale.
+                                Signal le plus fort — la vente est explicitement déclarée.</p>
+                            </div>
+                            <div className="rounded border border-orange-200 bg-orange-50/40 p-3 space-y-1">
+                                <p className="font-medium text-orange-800">Dissolution amiable déclarée</p>
+                                <p>Détectée dans les modifications BODACC (mots-clés "dissolution", "liquidation amiable" dans les 36 derniers mois).
+                                Affiche la date de publication et le motif extrait du BODACC.</p>
+                            </div>
+                            <div className="rounded border border-blue-200 bg-blue-50/40 p-3 space-y-1">
+                                <p className="font-medium text-blue-800">Données financières</p>
+                                <p>3 derniers exercices connus depuis{' '}
+                                <code className="bg-white/60 px-1 rounded">financial_data</code> (sources INPI Open Data + DataInfogreffe).
+                                Affiche CA, résultat net, tendance annuelle.
+                                Couverture : ~50 000 entreprises vendeurs.</p>
+                            </div>
+                            <div className="rounded border border-gray-200 bg-gray-50/40 p-3 space-y-1">
+                                <p className="font-medium text-gray-700">Vérification manuelle</p>
+                                <p>Si aucune annonce officielle n'est détectée, 4 liens s'affichent en bas de page :
+                                annonces-legales.fr, lelegaliste.fr, BODACC (par SIREN), Transentreprise — pour vérifier manuellement.</p>
+                            </div>
+                        </div>
+                        <div className="rounded bg-muted/50 border p-2 text-xs space-y-1">
+                            <p className="font-medium text-foreground">Boutons d'enrichissement disponibles sur chaque fiche :</p>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
+                                <span>• <strong>Annuaire</strong> — adresse, effectifs, NAF (gratuit)</span>
+                                <span>• <strong>INPI</strong> — capital, dirigeant, date naissance (gratuit)</span>
+                                <span>• <strong>Infogreffe</strong> — comptes annuels CA/résultat (gratuit)</span>
+                                <span>• <strong>Recalcul score</strong> — recalcule le score vendeur immédiatement</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 {/* Section : Sources à venir */}
                 <div className="rounded-lg border bg-card p-5 shadow-sm">
                     <h2 className="text-sm font-semibold mb-4">Sources à venir — amélioration du signal pré-cession</h2>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="rounded border border-blue-200 bg-blue-50/50 p-3 space-y-1">
-                            <p className="text-sm font-medium">Journal Officiel (DILA)</p>
+                        <div className="rounded border border-orange-200 bg-orange-50/50 p-3 space-y-1">
+                            <p className="text-sm font-medium">Veille presse M&A (RSS)</p>
                             <p className="text-xs text-muted-foreground">
-                                Connecteur <code className="bg-white/60 px-1 rounded">DilaConnector</code> déjà codé.
-                                Détecte les convocations d'AGE et modifications statutaires publiées au JO —
-                                signal pré-cession plus précoce que le BODACC (6 à 18 mois d'avance).
+                                Flux RSS Les Échos, La Tribune, BFM Business, L'Usine Nouvelle.
+                                Extraction d'entités via API Claude (Haiku) — acheteur, cible, montant.
+                                Matching SIREN via <code className="bg-white/60 px-1 rounded">SirenResolverService</code>.
+                                Alimente un 3e onglet "Grandes opérations" sur la page Annonces.
                             </p>
-                            <span className="inline-block text-xs font-medium text-blue-700 bg-blue-100 px-2 py-0.5 rounded">Effort quasi nul</span>
+                            <span className="inline-block text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded">Effort moyen — prochaine étape</span>
                         </div>
                         <div className="rounded border border-purple-200 bg-purple-50/50 p-3 space-y-1">
                             <p className="text-sm font-medium">SIRENE Historique — Événements</p>
@@ -248,14 +294,15 @@ export default function Guide() {
                             </p>
                             <span className="inline-block text-xs font-medium text-purple-700 bg-purple-100 px-2 py-0.5 rounded">Effort moyen</span>
                         </div>
-                        <div className="rounded border border-green-200 bg-green-50/50 p-3 space-y-1">
-                            <p className="text-sm font-medium">DECP — Marchés publics perdus</p>
+                        <div className="rounded border border-red-200 bg-red-50/50 p-3 space-y-1">
+                            <p className="text-sm font-medium">Journal Officiel (DILA) — ❌ Impasse</p>
                             <p className="text-xs text-muted-foreground">
-                                Données Essentielles de la Commande Publique (data.gouv.fr).
-                                Une PME qui ne renouvelle pas ses marchés publics = signal de fragilisation.
-                                Croiser avec les vendeurs potentiels pour prioriser les cibles.
+                                Investigation menée (2026-05-25) : l'API PISTE{' '}
+                                (<code className="bg-white/60 px-1 rounded">fond: 'JORF'</code>) retourne uniquement des textes gouvernementaux (décrets, arrêtés).
+                                Les AGE et dissolutions de PME ne transitent jamais par le JORF — elles vont en JAL (déjà couvert) puis au BODACC (déjà couvert).
+                                Source définitivement exclue.
                             </p>
-                            <span className="inline-block text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded">Effort faible</span>
+                            <span className="inline-block text-xs font-medium text-red-700 bg-red-100 px-2 py-0.5 rounded">Impasse confirmée</span>
                         </div>
                     </div>
                 </div>

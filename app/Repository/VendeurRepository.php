@@ -726,6 +726,9 @@ class VendeurRepository
             'dernier_exercice'         => $first->dernier_exercice !== null ? (int) $first->dernier_exercice : null,
             'signaux'                  => $signaux,
             'has_plan_cession'         => $this->checkHasPlanCession($first->company_id),
+            'listing_detected'         => $this->getListingDetected($first->siren),
+            'dissolution_detail'       => $this->getDissolutionDetail($first->siren),
+            'financial_history'        => $this->getFinancialHistory($first->company_id !== null ? (int) $first->company_id : null),
         ];
     }
 
@@ -738,6 +741,119 @@ class VendeurRepository
             ->where('company_id', (int) $companyId)
             ->where('content', 'LIKE', '%plan de cession%')
             ->exists();
+    }
+
+    /**
+     * Retourne les informations de la meilleure annonce active dans `listings` pour ce SIREN.
+     * Priorise les sources officielles (greffe, jal) avec la confiance la plus haute.
+     *
+     * @return array{source: string, titre: string, date_publication: ?string, prix_demande: ?float, siren_confidence: int, url: ?string}|null
+     */
+    private function getListingDetected(string $siren): ?array
+    {
+        $listing = DB::table('listings')
+            ->where('siren', $siren)
+            ->where('is_active', true)
+            ->orderByRaw("
+                CASE
+                    WHEN source = 'greffe' THEN 2
+                    WHEN source = 'jal' THEN 1
+                    ELSE 0
+                END DESC
+            ")
+            ->orderByDesc('siren_confidence')
+            ->select(['source', 'titre', 'date_publication', 'prix_demande', 'siren_confidence', 'url'])
+            ->first();
+
+        if (! $listing) {
+            return null;
+        }
+
+        return [
+            'source'           => $listing->source,
+            'titre'            => $listing->titre,
+            'date_publication' => $listing->date_publication,
+            'prix_demande'     => $listing->prix_demande !== null ? (float) $listing->prix_demande : null,
+            'siren_confidence' => (int) $listing->siren_confidence,
+            'url'              => $listing->url,
+        ];
+    }
+
+    /**
+     * Retourne le détail de la dissolution amiable la plus récente (36 mois),
+     * ou null si aucune n'est détectée.
+     *
+     * @return array{date_publication: string, descriptif: string|null}|null
+     */
+    private function getDissolutionDetail(string $siren): ?array
+    {
+        $record = DB::table('bodacc_scan')
+            ->where('siren', $siren)
+            ->where('type_annonce', 'modification')
+            ->where('date_publication', '>=', now()->subMonths(36)->format('Y-m-d'))
+            ->where(function ($q) {
+                $q->where('bodacc_raw', 'LIKE', '%dissolution%')
+                  ->orWhere('bodacc_raw', 'LIKE', '%liquidation amiable%');
+            })
+            ->orderByDesc('date_publication')
+            ->select(['date_publication', 'bodacc_raw'])
+            ->first();
+
+        if (! $record) {
+            return null;
+        }
+
+        // Extraire le descriptif depuis bodacc_raw JSON
+        // bodacc_raw.fields.modificationsgenerales peut être :
+        //   - une string JSON imbriquée : '{"descriptif": "Dissolution de la société."}'
+        //   - une string plain : "dissolution de la société"
+        $raw        = is_string($record->bodacc_raw) ? json_decode($record->bodacc_raw, true) : null;
+        $descriptif = null;
+        if (is_array($raw)) {
+            $modif = $raw['fields']['modificationsgenerales'] ?? null;
+            if (is_string($modif)) {
+                // Tenter un second décodage JSON (format imbriqué)
+                $inner = json_decode($modif, true);
+                if (is_array($inner) && isset($inner['descriptif'])) {
+                    $descriptif = trim((string) $inner['descriptif']);
+                } else {
+                    $descriptif = trim($modif);
+                }
+            }
+        }
+
+        return [
+            'date_publication' => $record->date_publication,
+            'descriptif'       => $descriptif ?: null,
+        ];
+    }
+
+    /**
+     * Retourne l'historique financier d'une entreprise (3 derniers exercices max).
+     * Retourne un tableau vide si pas de company_id ou pas de données.
+     *
+     * @return list<array{fiscal_year: int, revenue: float|null, profit: float|null, source: string}>
+     */
+    private function getFinancialHistory(?int $companyId): array
+    {
+        if ($companyId === null) {
+            return [];
+        }
+
+        return DB::table('financial_data')
+            ->where('company_id', $companyId)
+            ->orderByDesc('fiscal_year')
+            ->limit(3)
+            ->select(['fiscal_year', 'revenue', 'profit', 'source'])
+            ->get()
+            ->map(fn ($row) => [
+                'fiscal_year' => (int) $row->fiscal_year,
+                'revenue'     => $row->revenue !== null ? (float) $row->revenue : null,
+                'profit'      => $row->profit  !== null ? (float) $row->profit  : null,
+                'source'      => $row->source  ?? 'inpi',
+            ])
+            ->values()
+            ->all();
     }
 
     /**
