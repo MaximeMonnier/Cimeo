@@ -21,7 +21,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 │  (prédictif)      │  (PME explicite)      │  (veille presse)     │
 ├───────────────────┼──────────────────────┼──────────────────────┤
 │ Module Vendeur ✅  │ JAL cessions ✅       │ RSS presse ❌         │
-│ DilaConnector ❌  │ Greffes ❌            │ NLP matching ❌       │
+│ DilaConnector ❌  │ Greffes ✅            │ NLP matching ❌       │
 │ RNCS retard ✅    │ BODACC plans ✅       │                      │
 │ Nantissements ❌  │ Transentreprise ✅    │                      │
 ├───────────────────┼──────────────────────┼──────────────────────┤
@@ -46,7 +46,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 |--------|-------------|--------|-----------|
 | 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion) | ★★★★★ |
 | 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌) | 🟡 Partiel | ★★★★★ |
-| 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ❌) | 🟡 Partiel | ★★★★ |
+| 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ✅) | ✅ Opérationnel | ★★★★ |
 | 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
 
 ---
@@ -123,9 +123,8 @@ Pas d'import CSV supplémentaire nécessaire : les 52 840 enregistrements de `fi
 **Limitation connue — résolution SIREN à 0% :**
 Le flux RSS Transentreprise expose le secteur d'activité + la région dans le titre (ex : "MENUISERIE / AGENCEMENT - ALPES DE HAUTE PROVENCE"), pas le nom de l'entreprise. `SirenResolverService` ne peut pas résoudre un secteur en SIREN. La commune est aussi systématiquement absente des descriptions. Le SIREN sera résolu uniquement si Transentreprise enrichit ses annonces avec le nom réel — peu probable. Chaque annonce affiche un lien "Voir l'annonce originale" vers Transentreprise.
 
-**Ce qui reste à faire (bonus, optionnel) :**
-- [ ] Bonus `vendeur_score` si le SIREN d'un vendeur potentiel est trouvé dans `listings` (cross-check via `listing_detected_at`)
-- [ ] `listings:cleanup` hebdo — marque `is_active=false` si l'annonce n'est plus dans le flux RSS
+**Ce qui reste à faire — intentionnellement reporté en dernier :**
+- [ ] Bonus `vendeur_score` si le SIREN d'un vendeur potentiel est trouvé dans `listings` (cross-check via `listing_detected_at`) — **voir section 4 : à implémenter après toutes les sources**
 
 ---
 
@@ -184,12 +183,37 @@ Le texte JAL contient systématiquement le SIREN : `"immatriculée au RCS de PAR
 ---
 
 ### 2.2 Greffes des tribunaux de commerce
-**Statut : ❌ À faire après 2.1**
-**Effort : faible — même infrastructure que JAL**
+**Statut : ✅ Implémenté (2026-05-25)**
+**Source retenue : lelegaliste.fr** (JAL habilité par l'État — `annonces.greffes-business.fr` n'existe pas)
 
-- **annonces.greffes-business.fr** — actes officiels des greffes, très haut niveau de confiance
-- Données plus structurées que les JAL, souvent avec SIREN direct
-- À intégrer dans `JalScraperService` comme source supplémentaire (`source = 'greffe'`)
+**Investigation préalable (2026-05-25) :**
+- `annonces.greffes-business.fr` : domaine inexistant (DNS NXDOMAIN, introuvable sur Google)
+- `cessiongreffe.com` : authentification requise pour voir les détails — inutilisable
+- `infogreffe.fr` : HTTP 403 sur les endpoints d'annonces
+- **`lelegaliste.fr`** ✅ : JAL habilité, HTML statique, SIREN du cédant directement dans le texte, prix, commune, pagination simple (`/annonces-publiees/cession-de-fonds-de-commerce/2`)
+
+**Résultats mesurés (2026-05-25) :**
+
+| Métrique | Valeur |
+|---|---|
+| Annonces Greffe importées | **149** (type `cession-de-fonds-de-commerce`) |
+| SIREN extraits directement du texte | **145** (97%) |
+| SIREN résolus via Annuaire Entreprises | 0 (fallback non nécessaire à 97%) |
+| **Taux de résolution total** | **97%** |
+| **Total table `listings`** après import | **333** (JAL 100 + Greffe 149 + Transentreprise 84) |
+
+- Source : `lelegaliste.fr` — actes de cession de fonds de commerce (type `dissolution-amiable` supprimé — URL 404 sur ce site)
+- Deux formats SIREN extraits : `"900 824 178 au RCS de PARIS"` (société) et `"SIREN 927 946 145"` (EI)
+- Fix clé : normalisation `\xc2\xa0` (espaces insécables) avant les regex — sans ce fix, 0% résolution
+
+**Ce qui a été fait :**
+- [x] `GreffeScraperService` créé — scraping HTML lelegaliste.fr, extraction SIREN cédant par regex, fallback `SirenResolverService`
+- [x] `ScrapeListingsCommand` étendu — `--source=greffe` ajouté (`--source=all` inclut automatiquement Greffe)
+- [x] `ListingRepository::tryResolveSiren()` — étendu : `in_array(['jal', 'greffe'])` → utilise le titre comme nom (cédant, pas secteur)
+- [x] `VendeurController::annonces()` — `'greffe'` ajouté dans la validation de `sub_source`
+- [x] `Annonces.tsx` — badge violet "Greffe" dans `SOURCE_BADGE` + pill filtre (après JAL, avant Transentreprise)
+- [x] `AdminStatusService` — description cron `listings:scrape` mise à jour
+- [x] `bootstrap/app.php` — aucun changement (cron `--source=all` couvre automatiquement Greffe)
 
 ---
 
@@ -291,19 +315,70 @@ CREATE TABLE ma_news (
                   Résultat : 84 annonces Transentreprise visibles dans la page Annonces (onglet dédié)
                   Limitation : titre RSS = secteur/région, pas nom entreprise → 0% SIREN résolu
 
-À faire       →  2.1 JAL annonces légales — JalScraperService sur annonces-legales.fr
-                  Infrastructure 80% prête (listings, SirenResolverService, listings:scrape)
-                  Apport clé : noms réels + communes → 60–70% SIREN résolu → lien fiche vendeur
-                  ⚠️ Boucle de feedback : SIREN trouvé en JAL → bonus vendeur_score immédiat
+✅ Semaine 2   →  2.1 JAL annonces légales — JalScraperService sur annonces-legales.fr (2026-05-24)
+                  Résultat : 100 annonces JAL, 81 SIREN résolus (81%), lien fiche vendeur actif
+
+✅ 2026-05-25 →  2.2 Greffes tribunaux de commerce — `GreffeScraperService` (lelegaliste.fr)
+                  Source : actes officiels des greffes (obligation légale RCS — données publiques)
+                  149 annonces importées, 145 SIREN résolus (97%) — Fix clé : normalisation \xc2\xa0
+                  Total listings : 333 (JAL 100 + Greffe 149 + Transentreprise 84)
 
                   1.1 DilaConnector JO (vérifier endpoints PISTE + activer credentials)
                   Résultat : signaux intentionnels explicites 6–18 mois avant cession (signal ★★★★★)
+                  SIRENs natifs → alimente listings + prépare la boucle de feedback
 
 Semaine 4     →  3.1 RSS presse économique (RssWatcherService étendu + MaNewsExtractor Claude API)
-                  Résultat : page Presse M&A opérationnelle (remplace le placeholder actuel)
+                  Résultat : page Presse M&A opérationnelle — SIRENs résolus à 40–50%
+                  Alimente listings → prépare la boucle de feedback
+
+En dernier    →  4. Boucle de feedback listings → vendeur_score   ⬅ intentionnellement reporté
+                  Toutes les sources (JAL ✅ + Greffes + JO DILA + RSS presse) sont dans `listings`
+                  Un seul critère `ListingDetectedCriterion` déclenche le bonus sur l'ensemble des sources
+                  Impact maximum : au lieu de booster ~80 vendeurs (JAL seul), on en booste 300–500+
 
 En parallèle  →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module Reprise)
 ```
+
+---
+
+## Étape 4 — Boucle de feedback listings → vendeur_score (à faire en dernier)
+
+> **Objectif :** Booster le `vendeur_score` des entreprises dont le SIREN est confirmé dans `listings`.
+> **Pourquoi en dernier :** La boucle lit la table `listings` sans distinction de source. Plus on attend,
+> plus de SIRENs sont présents (JAL ✅ + Greffes + JO DILA + RSS presse) → impact maximum en une seule activation.
+> **Effort : 2–3h — critère simple, infra déjà en place.**
+
+### Logique
+
+Un SIREN dans `listings` est une **confirmation explicite de mise en vente**. C'est le signal le plus fort possible — bien au-dessus d'un simple signal BODACC. Il mérite un bonus élevé dans le scoring.
+
+| Situation | Bonus proposé |
+|-----------|--------------|
+| SIREN dans `listings`, source JAL ou Greffe (fiabilité 100%) | +20 pts |
+| SIREN dans `listings`, source RSS presse (fiabilité 40–50%) | +10 pts |
+| SIREN dans `listings`, source Transentreprise (SIREN non résolu) | 0 pt — pas de bonus sans SIREN |
+
+### Plan d'action
+
+- [ ] Créer `ListingDetectedCriterion` (`app/Services/Scoring/Criteria/Vendeur/`) — max 20 pts
+  - Requête : `SELECT source, siren_confidence FROM listings WHERE siren = ? AND is_active = 1 ORDER BY siren_confidence DESC LIMIT 1`
+  - Bonus selon source et `siren_confidence` (JAL/Greffe ≥ 80% → 20 pts / RSS ≥ 40% → 10 pts)
+- [ ] Injecter `ListingDetectedCriterion` dans `VendeurScorer` (7e critère)
+- [ ] Mettre à jour le max total dans `VendeurScorer` (115 pts → 135 pts, normalisé sur 100)
+- [ ] `VendeurRepository::getVendeurDetail()` — ajouter `listing_detected_at` + `listing_source` si présent
+- [ ] `VendeurDetail.tsx` — badge "Annonce de cession confirmée" (rouge/orange) si `listing_detected_at`
+- [ ] Relancer `vendeur:calculate-scores --force` après activation pour recalculer tous les scores
+
+### Impact attendu selon les sources intégrées avant activation
+
+| Sources intégrées avant activation | SIRENs dans listings | Vendeurs boostés estimés |
+|-------------------------------------|----------------------|--------------------------|
+| JAL seul (déjà fait) | ~80 | ~80 |
+| + Greffes | ~200–300 | ~200–300 |
+| + JO DILA | ~300–500 | ~300–500 |
+| + RSS presse | ~400–600 | ~400–600 |
+
+> **Conclusion :** Activer ce critère après JAL seul = 80 vendeurs boostés. Attendre toutes les sources = 400–600 vendeurs boostés pour le même effort d'implémentation.
 
 ---
 

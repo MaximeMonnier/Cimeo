@@ -81,7 +81,9 @@ class ListingRepository
      */
     public function tryResolveSiren(ScrapedListingDto $dto): bool
     {
-        $nom = $dto->source === 'jal'
+        // JAL et Greffe : le titre = nom réel du cédant → bonne résolution
+        // Transentreprise : le titre = secteur + région → utiliser secteurRaw comme fallback
+        $nom = in_array($dto->source, ['jal', 'greffe'], true)
             ? $dto->titre
             : ($dto->secteurRaw ?? $dto->titre);
 

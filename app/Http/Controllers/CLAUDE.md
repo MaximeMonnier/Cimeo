@@ -23,7 +23,7 @@ Controllers/
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
 │                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters)
-│                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'transentreprise'|'all' — source 'transentreprise' n'existe plus, utiliser 'annonces-legales')
+│                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'greffe'|'transentreprise'|'all' — source 'transentreprise' n'existe plus, utiliser 'annonces-legales')
 │                      search()          → JSON GET /api/module-vendeur/search?q= (throttle:60,1 — stratégie cache-first via VendeurRepository::searchVendeurs())
 │                      companiesMap()    → JSON GET /api/module-vendeur/companies-map?departments[] (throttle:60,1 — markers individuels zoom ≥ 8)
 │                      VendeurEnrichmentController ← 4 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs
@@ -321,7 +321,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-05-24 — `VendeurController::annonces()` : source `transentreprise` → `annonces-legales`, ajout `sub_source` (`jal|transentreprise|all`). Méthodes Inertia : 5 → 6 (ajout `annonces()`).
+> Dernière mise à jour : 2026-05-25 — `VendeurController::annonces()` : `sub_source` étendu à `jal|greffe|transentreprise|all` (ajout `'greffe'` dans la validation).
+>
+> 2026-05-24 — `VendeurController::annonces()` : source `transentreprise` → `annonces-legales`, ajout `sub_source` (`jal|transentreprise|all`). Méthodes Inertia : 5 → 6 (ajout `annonces()`).
 >
 > 2026-05-22 — `VendeurController` : `analyse()` ajouté (validation `$famille` via `getDistinctFamilles()`, passage aux 3 méthodes repo, props `familles` + `filters` + `carte_data` + `total_vendeurs` + `signal_types`) ; `companiesMap()` JSON ajouté (GET `/api/module-vendeur/companies-map`, throttle:60,1).
 >

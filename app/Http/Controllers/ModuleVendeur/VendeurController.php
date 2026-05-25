@@ -155,7 +155,7 @@ class VendeurController extends Controller
         $source    = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
             ? $request->get('source') : 'bodacc';
 
-        $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'all'])
+        $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'greffe', 'all'])
             ? $request->get('sub_source') : 'all';
 
         $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\GreffeScraperService;
 use App\Services\JalScraperService;
 use App\Services\RssWatcherService;
 use Illuminate\Console\Command;
@@ -9,19 +10,19 @@ use Illuminate\Console\Command;
 class ScrapeListingsCommand extends Command
 {
     protected $signature = 'listings:scrape
-                            {--source=all : Source à fetcher (transentreprise|jal|all)}
+                            {--source=all : Source à fetcher (transentreprise|jal|greffe|all)}
                             {--dry-run : Affiche les annonces parsées sans écrire en BDD}';
 
-    protected $description = 'Scrape les annonces de cession (Transentreprise RSS + JAL annonces-legales.fr) vers la table listings';
+    protected $description = 'Scrape les annonces de cession (Transentreprise RSS + JAL annonces-legales.fr + Greffes lelegaliste.fr) vers la table listings';
 
-    public function handle(RssWatcherService $rssService, JalScraperService $jalService): int
+    public function handle(RssWatcherService $rssService, JalScraperService $jalService, GreffeScraperService $greffeService): int
     {
         set_time_limit(0);
 
         $source = (string) $this->option('source');
         $dryRun = (bool) $this->option('dry-run');
 
-        $validSources = ['transentreprise', 'jal', 'all'];
+        $validSources = ['transentreprise', 'jal', 'greffe', 'all'];
 
         if (! in_array($source, $validSources, true)) {
             $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
@@ -45,6 +46,14 @@ class ScrapeListingsCommand extends Command
             $this->line('→ JAL annonces-legales.fr…');
             $stats = $jalService->watch($dryRun);
             $this->printStats('JAL', $stats);
+            $this->mergeStats($totals, $stats);
+        }
+
+        // ── Greffes lelegaliste.fr ───────────────────────────────────────────
+        if (in_array($source, ['greffe', 'all'], true)) {
+            $this->line('→ Greffes lelegaliste.fr…');
+            $stats = $greffeService->watch($dryRun);
+            $this->printStats('Greffe', $stats);
             $this->mergeStats($totals, $stats);
         }
 

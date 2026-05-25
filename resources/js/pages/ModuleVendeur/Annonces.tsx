@@ -122,7 +122,7 @@ export default function Annonces({ annonces, listings, filters, departements, fa
         });
     }
 
-    function switchSubSource(ss: 'all' | 'jal' | 'transentreprise') {
+    function switchSubSource(ss: 'all' | 'jal' | 'transentreprise' | 'greffe') {
         router.visit(route('module-vendeur.annonces'), {
             data: { source, sub_source: ss, search: filters.search, departement: filters.departement, famille: filters.famille, page: 1, per_page: filters.per_page },
             only: ['listings', 'departements', 'filters'],
@@ -199,11 +199,11 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                     </button>
                 </div>
 
-                {/* Filtre sous-source (JAL / Transentreprise) — visible uniquement sur l'onglet Annonces légales */}
+                {/* Filtre sous-source (JAL / Greffe / Transentreprise) — visible uniquement sur l'onglet Annonces légales */}
                 {source === 'annonces-legales' && (
                     <div className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground">Source :</span>
-                        {(['all', 'jal', 'transentreprise'] as const).map(ss => (
+                        {(['all', 'jal', 'greffe', 'transentreprise'] as const).map(ss => (
                             <button
                                 key={ss}
                                 onClick={() => subSource !== ss && switchSubSource(ss)}
@@ -211,13 +211,15 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                                     subSource === ss
                                         ? ss === 'jal'
                                             ? 'bg-blue-100 border-blue-200 text-blue-700'
-                                            : ss === 'transentreprise'
-                                                ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
-                                                : 'bg-primary text-primary-foreground border-primary'
+                                            : ss === 'greffe'
+                                                ? 'bg-violet-100 border-violet-200 text-violet-700'
+                                                : ss === 'transentreprise'
+                                                    ? 'bg-emerald-100 border-emerald-200 text-emerald-700'
+                                                    : 'bg-primary text-primary-foreground border-primary'
                                         : 'border-border text-muted-foreground hover:bg-accent'
                                 }`}
                             >
-                                {ss === 'all' ? 'Toutes' : ss === 'jal' ? 'JAL' : 'Transentreprise'}
+                                {ss === 'all' ? 'Toutes' : ss === 'jal' ? 'JAL' : ss === 'greffe' ? 'Greffe' : 'Transentreprise'}
                             </button>
                         ))}
                     </div>
@@ -235,6 +237,8 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                         <strong>Sources combinées :</strong>{' '}
                         <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700 mx-1">JAL</span>
                         Journaux d'Annonces Légales (~70 JAL via annonces-legales.fr) — nom réel + commune + SIREN extrait directement.{' '}
+                        <span className="inline-flex items-center rounded-full border border-violet-200 bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 mx-1">Greffe</span>
+                        Actes officiels des greffes des tribunaux de commerce (lelegaliste.fr) — SIREN cédant direct (~90% résolution).{' '}
                         <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 mx-1">Transentreprise</span>
                         Portail CCI/CMA — flux RSS mis à jour à 07h.{' '}
                         <strong>Usage strictement personnel et privé</strong> — ne pas redistribuer.
@@ -437,6 +441,7 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
 
 const SOURCE_BADGE: Record<string, { bar: string; border: string; bg: string; text: string; label: string }> = {
     jal:              { bar: 'bg-blue-500',    border: 'border-blue-200',    bg: 'bg-blue-50',    text: 'text-blue-700',    label: 'JAL' },
+    greffe:           { bar: 'bg-violet-500',  border: 'border-violet-200',  bg: 'bg-violet-50',  text: 'text-violet-700',  label: 'Greffe' },
     transentreprise:  { bar: 'bg-emerald-500', border: 'border-emerald-200', bg: 'bg-emerald-50', text: 'text-emerald-700', label: 'Transentreprise' },
 };
 

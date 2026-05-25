@@ -43,15 +43,15 @@ export default function Guide() {
                                 </p>
                             </div>
                             <div>
-                                <p className="font-medium text-foreground mb-1">Annonces légales — JAL + Transentreprise</p>
+                                <p className="font-medium text-foreground mb-1">Annonces légales — JAL + Greffe + Transentreprise</p>
                                 <p>
-                                    Deux sources d'annonces de cession sont agrégées chaque jour à 07h dans la table{' '}
+                                    Trois sources d'annonces de cession sont agrégées chaque jour à 07h dans la table{' '}
                                     <code className="bg-muted px-1 rounded text-xs">listings</code> :{' '}
-                                    <strong className="text-blue-700">JAL</strong> (Journaux d'Annonces Légales via annonces-legales.fr — ~100 nouvelles annonces/jour)
+                                    <strong className="text-blue-700">JAL</strong> (annonces-legales.fr, ~81% SIREN),{' '}
+                                    <strong className="text-violet-700">Greffe</strong> (lelegaliste.fr, <strong>~97% SIREN</strong> — actes officiels des greffes)
                                     et{' '}
-                                    <strong className="text-emerald-700">Transentreprise</strong> (portail CCI/CMA — flux RSS quotidien).
-                                    Les JAL contiennent le nom réel de l'entreprise + le SIREN directement dans le texte :
-                                    taux de résolution <strong>~81%</strong> (confiance 100% sur extraction directe).
+                                    <strong className="text-emerald-700">Transentreprise</strong> (portail CCI/CMA — flux RSS, 0% SIREN).
+                                    Total : <strong>333 annonces actives</strong> (JAL 100 + Greffe 149 + Transentreprise 84).
                                 </p>
                             </div>
                         </div>
@@ -113,13 +113,14 @@ export default function Guide() {
                         </div>
                     </div>
 
-                    {/* Annonces légales — JAL + Transentreprise */}
+                    {/* Annonces légales — JAL + Greffe + Transentreprise */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
-                        <h2 className="text-sm font-semibold mb-3">Annonces légales — JAL + Transentreprise</h2>
+                        <h2 className="text-sm font-semibold mb-3">Annonces légales — JAL + Greffe + Transentreprise</h2>
                         <div className="space-y-3 text-sm text-muted-foreground">
                             <p>
-                                Deux sources sont agrégées chaque jour à <strong>07h00</strong> dans la table{' '}
-                                <code className="bg-muted px-1 rounded text-xs">listings</code> :
+                                Trois sources sont agrégées chaque jour à <strong>07h00</strong> dans la table{' '}
+                                <code className="bg-muted px-1 rounded text-xs">listings</code> :{' '}
+                                <strong>333 annonces actives</strong> au total.
                             </p>
                             <div className="space-y-2 text-xs">
                                 <div className="flex gap-2 items-start">
@@ -129,7 +130,16 @@ export default function Guide() {
                                         En France, toute cession de fonds de commerce doit être publiée dans un JAL avant la transaction (obligation légale).
                                         Le texte contient le nom réel de l'entreprise + souvent le SIREN direct.{' '}
                                         <strong>Taux résolution SIREN : ~81%</strong> — 68% par extraction directe du texte (confiance 100%),
-                                        13% via Annuaire Entreprises (confiance 70%).
+                                        13% via Annuaire Entreprises (confiance 70%). 100 annonces actives.
+                                    </span>
+                                </div>
+                                <div className="flex gap-2 items-start">
+                                    <span className="inline-block shrink-0 rounded-full border border-violet-200 bg-violet-100 px-2 py-0.5 text-violet-700 font-medium">Greffe</span>
+                                    <span>
+                                        <strong>lelegaliste.fr</strong> — JAL habilité par l'État, spécialisé actes de greffe.
+                                        Chaque acte de cession de fonds de commerce contient le SIREN du cédant par obligation légale (art. L141-12 Code de commerce).{' '}
+                                        <strong>Taux résolution SIREN : 97%</strong> — extraction directe depuis le texte de l'acte (confiance 100%).
+                                        149 annonces actives. Données de droit public, librement réutilisables.
                                     </span>
                                 </div>
                                 <div className="flex gap-2 items-start">
@@ -137,14 +147,14 @@ export default function Guide() {
                                     <span>
                                         Portail national CCI/CMA — flux RSS de cédants actifs (secteur, département, prix, motif).
                                         Limitation : le titre RSS contient le secteur + région, pas le nom réel → 0% de SIREN résolu.
-                                        Chaque card affiche un lien "Voir l'annonce originale".
+                                        Chaque card affiche un lien "Voir l'annonce originale". 84 annonces actives.
                                     </span>
                                 </div>
                             </div>
                             <div className="rounded bg-muted/50 border p-2 text-xs space-y-1">
                                 <p className="font-medium text-foreground">Pipeline automatique (3 crons) :</p>
                                 <ol className="space-y-0.5 list-decimal list-inside">
-                                    <li><strong>07h00</strong> — <code>listings:scrape --source=all</code> — scrape JAL + Transentreprise, extraction SIREN directe depuis le texte JAL</li>
+                                    <li><strong>07h00</strong> — <code>listings:scrape --source=all</code> — scrape JAL + Greffe + Transentreprise, extraction SIREN directe</li>
                                     <li><strong>08h00</strong> — <code>listings:resolve-sirens</code> — résolution différée pour les annonces sans SIREN via Annuaire Entreprises (300 ms/appel, 200 max/run)</li>
                                     <li><strong>Dim. 09h00</strong> — <code>listings:cleanup</code> — vérification HTTP 404 des URLs actives → marquage inactif si annonce retirée</li>
                                 </ol>
@@ -191,6 +201,14 @@ export default function Guide() {
                                 Les annonces légales de cession de fonds de commerce sont des données de droit public,
                                 publiées dans des journaux habilités par l'État.
                                 Leur réutilisation est autorisée. Chaque annonce affiche un lien vers la source originale.
+                            </span>
+                        </div>
+                        <div className="flex gap-2">
+                            <span className="font-semibold shrink-0">Greffe (lelegaliste.fr)</span>
+                            <span>
+                                Les actes de cession de fonds de commerce publiés dans les JAL habilités sont des données de droit public
+                                (obligation légale art. L141-12 Code de commerce). Leur réutilisation est autorisée.
+                                Chaque annonce affiche un lien vers l'acte original sur lelegaliste.fr.
                             </span>
                         </div>
                         <div className="flex gap-2">

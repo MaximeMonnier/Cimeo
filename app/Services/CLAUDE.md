@@ -246,6 +246,30 @@ private function extractContent(array $raw): ?array
 - RSS (Transentreprise) : titre = secteur + région → 0% SIREN résolu
 - JAL : titre = nom réel de l'entreprise, SIREN dans le texte → ~81% résolu
 
+### 14. `GreffeScraperService` — Scraping actes de greffe lelegaliste.fr
+
+`Services/GreffeScraperService.php` — scrape les actes de cession depuis lelegaliste.fr (JAL habilité par l'État).
+
+- `watch(bool $dryRun): array` — scrape le type `cession-de-fonds-de-commerce` (seul disponible — `dissolution-amiable` retourne 404 sur lelegaliste.fr)
+- URL liste : `https://www.lelegaliste.fr/annonces-publiees/{type}` — pagination path-based (`/2`, `/3`, …)
+- URL détail : `/annonce/autres/{type}/{numericId}` — `external_id` = la partie numérique finale
+- **SIREN extrait directement** depuis le texte du cédant — deux formats :
+  - Société : `"900 824 178 au RCS de PARIS"` → pattern `(\d{3}[\s.]\d{3}[\s.]\d{3})\s+au\s+RCS\b`
+  - EI : `"SIREN 927 946 145"` → pattern `\bSIREN\s+(\d[\d\s]{6,10}\d)`
+- ⚠️ **Fix critique** : lelegaliste.fr utilise des espaces insécables (`\xc2\xa0` en UTF-8) dans le texte. Sans `str_replace("\xc2\xa0", ' ', $text)` avant les regex, le SIREN est 0% résolu (les digits semblent séparés par `\xa0`, pas l'espace ASCII). Ce fix est dans `parseDetailPage()` juste après `html_entity_decode`.
+- Extrait aussi : nom du cédant (`cedant_nom`), commune, département, prix de cession, activité du fonds
+- Fallback : `ListingRepository::tryResolveSiren()` via Annuaire Entreprises si SIREN absent
+- Délai HTTP : 1s entre pages (plus prudent) ; délai SIREN : 300ms entre résolutions
+- Source dans `listings.source` : `'greffe'`
+- **Taux résolution SIREN mesuré : 97%** (149 annonces, 145 SIREN — premier run 2026-05-25)
+- Données publiques — obligation légale de publication (art. L141-12 Code de commerce)
+
+⚠️ **Investigation préalable (2026-05-25)** : `annonces.greffes-business.fr` (URL dans VENTE.md original) n'existe pas (DNS NXDOMAIN). `lelegaliste.fr` est la source de remplacement retenue — même données, même statut légal.
+
+**Différence avec `JalScraperService` :**
+- JAL (annonces-legales.fr) : tableau HTML simple, ~100 annonces/page, pas de pagination
+- Greffe (lelegaliste.fr) : liste avec pagination path-based, SIREN du **cédant** spécifiquement (plus précis)
+
 ### 12. `SirenResolverService` — Résolution nom → SIREN
 
 `Services/SirenResolverService.php` — résout un nom d'entreprise + localisation géographique en SIREN via l'Annuaire Entreprises.
@@ -268,13 +292,18 @@ php artisan valuation:calculate        # Lance ValuationCalculator
 php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
-php artisan listings:scrape --source=all     # JAL + Transentreprise → table listings (cron 07h00)
-php artisan listings:scrape --source=jal     # JAL seul
+php artisan listings:scrape --source=all     # JAL + Greffe + Transentreprise → table listings (cron 07h00)
+php artisan listings:scrape --source=jal     # JAL seul (annonces-legales.fr)
+php artisan listings:scrape --source=greffe  # Greffe seul (lelegaliste.fr)
 php artisan listings:resolve-sirens          # Résolution différée SIREN (cron 08h00)
 php artisan listings:cleanup                 # Vérification 404 URLs actives (cron dim. 09h00)
 ```
 
-> Dernière mise à jour : 2026-05-24 — `RssWatcherService` + `SirenResolverService` ajoutés (sections 11 et 12). `listings:scrape` dans les commandes associées.
+> Dernière mise à jour : 2026-05-25 (v2) — `GreffeScraperService` : fix `\xc2\xa0` (espaces insécables → résolution SIREN 0%→97%). Métriques réelles : 149 annonces, 145 SIREN résolus. `dissolution-amiable` supprimé (404). Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84).
+>
+> 2026-05-25 (v1) — `GreffeScraperService` ajouté (section 14 — lelegaliste.fr, SIREN cédant ~90%, source `'greffe'`). `ScrapeListingsCommand` étendu (`--source=greffe`). `ListingRepository::tryResolveSiren()` : `in_array(['jal', 'greffe'])` pour utiliser le titre comme nom. `Annonces.tsx` : badge violet + pill "Greffe".
+>
+> 2026-05-24 — `RssWatcherService` + `SirenResolverService` ajoutés (sections 11 et 12). `listings:scrape` dans les commandes associées.
 >
 > 2026-05-22 (v3) — `RetardDepotCriterion` ajouté comme 6e critère du `VendeurScorer` (15 pts max, source `financial_data.fiscal_year` via `company_id`). Total max 100 → 115 pts (score normalisé). `CalculateVendeurScoresCommand` : LEFT JOIN companies pour inclure `company_id` dans `$data`. Seul critère avec accès DB — les 5 autres sont purement fonctionnels sur `$data`.
 >
