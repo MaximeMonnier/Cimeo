@@ -160,7 +160,7 @@ class MaNewsWatcherService
     private function httpGet(string $url): string
     {
         $disableSslVerification = app()->environment('local')
-            && filter_var(env('MA_NEWS_DISABLE_SSL_VERIFY', false), FILTER_VALIDATE_BOOLEAN);
+            && (bool) config('services.ma_news.disable_ssl_verify', false);
 
         $ch = curl_init($url);
         curl_setopt_array($ch, [
