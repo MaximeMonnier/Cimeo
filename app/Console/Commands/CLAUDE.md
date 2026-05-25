@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
-| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` |
+| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -113,6 +113,13 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`listings:cleanup`** — vérification HTTP HEAD sur toutes les URLs actives ; marque `is_active=false` si 404. Options : `--source=jal|greffe|transentreprise|all`, `--limit=500`, `--dry-run`. Rate limit : 500ms entre vérifications. Cron hebdomadaire **dimanche à 09h00**.
 
+**`ma:watch-rss`** — veille presse M&A : fetch 3 flux RSS → persist `ma_news` → extraction entités via Claude Haiku 4.5 → résolution SIREN. Cron quotidien à **06h30**. Nécessite `ANTHROPIC_API_KEY`.
+- **Sources** : `latribune` (La Tribune), `google_news_ma` (Google News M&A — 42% pertinents), `google_news_opa` (Google News OPA/Bourse — 74% pertinents)
+- **Options** : `--source=latribune|google_news_ma|google_news_opa|all` (défaut `all`), `--dry-run` (log sans BDD), `--skip-claude` (persist sans appeler Claude), `--limit=N` (max articles par source)
+- **Claude** : batch de 10 articles, 500ms entre batches, strip markdown avant `json_decode` (Claude entoure parfois de ` ```json...``` `), résultats neutres si erreur API (sans désynchroniser les index)
+- **Résolution SIREN** : si `is_relevant=true` et `cible` non null → `SirenResolverService::resolve()` — persiste si confiance ≥ 70
+- ⚠️ **Google News RSS** : `<link>` = URL de redirection Google (stable pour `external_id = md5($link)`). `<description>` HTML à strip_tags. `<source>` tag = nom de la publication (fallback `resume`)
+
 **`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
@@ -166,7 +173,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-05-25 (v3) — `listings:scrape` étendu (`--source=greffe` ajouté — `GreffeScraperService`, lelegaliste.fr, 97% SIREN, fix `\xc2\xa0`). `listings:resolve-sirens` + `listings:cleanup` : option `greffe` ajoutée. Piège `\xc2\xa0` documenté.
+> Dernière mise à jour : 2026-05-26 (v4) — `ma:watch-rss` ajouté au catalogue (catégorie Module Vendeur, 25e commande). Documentation : sources Google News RSS (latribune/google_news_ma/google_news_opa), options --skip-claude/--dry-run/--limit, piège markdown JSON Claude, résolution SIREN conditionnelle (confiance ≥ 70).
+>
+> 2026-05-25 (v3) — `listings:scrape` étendu (`--source=greffe` ajouté — `GreffeScraperService`, lelegaliste.fr, 97% SIREN, fix `\xc2\xa0`). `listings:resolve-sirens` + `listings:cleanup` : option `greffe` ajoutée. Piège `\xc2\xa0` documenté.
 >
 > 2026-05-24 (v2) — `listings:scrape` étendu (`--source=jal|transentreprise|all`, `JalScraperService` + extraction SIREN directe ~81%). `listings:resolve-sirens` + `listings:cleanup` ajoutés (crons 08h00 + dim. 09h00). Catalogue : 22 → 24 commandes.
 >

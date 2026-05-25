@@ -24,6 +24,7 @@ Controllers/
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
 │                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters)
 │                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'greffe'|'transentreprise'|'all' — source 'transentreprise' n'existe plus, utiliser 'annonces-legales')
+│                      presseMA()        → 'ModuleVendeur/PresseMA'          (ma_news paginé {source,type_operation,search,page,per_page=20}, stats {total,resolves,today} cache 30 min — injecte MaNewsRepository)
 │                      search()          → JSON GET /api/module-vendeur/search?q= (throttle:60,1 — stratégie cache-first via VendeurRepository::searchVendeurs())
 │                      companiesMap()    → JSON GET /api/module-vendeur/companies-map?departments[] (throttle:60,1 — markers individuels zoom ≥ 8)
 │                      VendeurEnrichmentController ← 6 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs + POST enrich/infogreffe (throttle:20,1 — crée company via CompanySynchronizer si absente, appelle InfogreffeService::enrichCompany()) + POST recalculate-score (throttle:10,1 — recharge bodacc_scan + LEFT JOIN companies, appelle VendeurScorer::score(), updateOrInsert vendeur_scores)
@@ -321,7 +322,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-05-25 (v2) — `VendeurEnrichmentController` : 4→6 endpoints. `enrichVendeurInfogreffe()` (POST `vendeurs/{siren}/enrich/infogreffe`, throttle:20,1 — crée company via `CompanySynchronizer::sync()` si absente, enrichit via `InfogreffeService::enrichCompany($company)`). `recalculateVendeurScore()` (POST `vendeurs/{siren}/recalculate-score`, throttle:10,1 — recharge bodacc_scan+LEFT JOIN companies, `VendeurScorer::score((array) $data)`, `DB::table('vendeur_scores')->updateOrInsert()`).
+> Dernière mise à jour : 2026-05-26 (v3) — `VendeurController::presseMA()` ajouté (7e méthode Inertia → `'ModuleVendeur/PresseMA'`, injecte `MaNewsRepository`, cache stats 30 min). Compteur méthodes Inertia : 6→7.
+>
+> 2026-05-25 (v2) — `VendeurEnrichmentController` : 4→6 endpoints. `enrichVendeurInfogreffe()` (POST `vendeurs/{siren}/enrich/infogreffe`, throttle:20,1 — crée company via `CompanySynchronizer::sync()` si absente, enrichit via `InfogreffeService::enrichCompany($company)`). `recalculateVendeurScore()` (POST `vendeurs/{siren}/recalculate-score`, throttle:10,1 — recharge bodacc_scan+LEFT JOIN companies, `VendeurScorer::score((array) $data)`, `DB::table('vendeur_scores')->updateOrInsert()`).
 >
 > 2026-05-25 (v1) — `VendeurController::annonces()` : `sub_source` étendu à `jal|greffe|transentreprise|all` (ajout `'greffe'` dans la validation).
 >

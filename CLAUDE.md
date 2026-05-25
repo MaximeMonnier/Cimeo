@@ -157,13 +157,16 @@ Toutes les décisions techniques structurantes sont documentées dans [`DECISION
 
 ```
 app/
-├── Console/Commands/           # 22 commandes Artisan (voir section 6 pour la liste complète)
+├── Console/Commands/           # 25 commandes Artisan (voir section 6 pour la liste complète)
 ├── Services/
 │   ├── Bodacc/BodaccScanner.php       # Scan BODACC + extraction SIREN
 │   ├── Company/
 │   │   ├── CompanyQualifier.php       # Attribution health_status
 │   │   ├── CompanySynchronizer.php    # Sync données SIRENE
 │   │   └── CompanyAggregator.php      # Agrégation données
+│   ├── MaNews/
+│   │   ├── MaNewsWatcherService.php   # Fetch RSS 3 sources + orchestration (persist + Claude + SIREN)
+│   │   └── MaNewsExtractor.php        # Wrapper Claude Haiku 4.5 — extraction entités M&A (batch 10)
 │   ├── Scoring/OpportunityScorer.php  # Calcul score 0-100
 │   ├── Valuation/ValuationCalculator.php  # Estimation valorisation
 │   └── NafService.php                 # Logique NAF (familles, scores, labels)
@@ -177,9 +180,12 @@ app/
 │   ├── MesDonneesController.php       # Entreprises suivies + enrichissement à la demande
 │   ├── AdminController.php            # Page /admin — état services, scans, DB, crons
 │   └── ModuleVendeur/
-│       └── VendeurController.php      # Module Vendeur (184 583 SIRENs signaux) — Vendeurs + Acheteurs + Dashboard + Analyse
+│       └── VendeurController.php      # Module Vendeur — Dashboard + Vendeurs + Acquereurs + Analyse + Annonces + PresseMA
+├── Http/Integrations/
+│   └── Claude/ClaudeConnector.php     # Connecteur Saloon Anthropic API (clé statique x-api-key, timeout 60s)
 ├── Models/
 │   ├── Company.php                    # Modèle principal (relations ci-dessous)
+│   ├── MaNews.php                     # Presse M&A — table `ma_news`, clé unique (source, external_id)
 │   ├── OpportunityScore.php           # Score M&A
 │   ├── CompanyValuation.php           # Valorisation calculée
 │   ├── BodaccAnnouncement.php
@@ -210,13 +216,15 @@ resources/js/pages/
     ├── Synthese.tsx                   # Synthèse Marché — props Inertia : stats, carte, year (sélecteur d'année + router.visit)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
-└── ModuleVendeur/                     # Module Vendeur (184 583 SIRENs avec signaux, 7 pages)
+└── ModuleVendeur/                     # Module Vendeur (184 583 SIRENs avec signaux, 9 pages)
     ├── Dashboard.tsx                  # KPIs signaux + VendeurSearchWidget + top vendeurs potentiels
     ├── Vendeurs.tsx                   # Liste paginée filtrée (famille, département, âge, nb signaux, score)
     ├── VendeurDetail.tsx              # Fiche détail vendeur potentiel — dirigeant, signaux, VendeurScoreCard, enrichissement à la demande
     ├── Acquereurs.tsx                 # Acheteurs actifs BODACC (sélecteur année + famille)
     ├── AcquereurDetail.tsx            # Fiche détail acheteur — identité, historique acquisitions, lien "Voir fiche reprise"
     ├── Analyse.tsx                    # Analytics scoring vendeur — distribution niveaux, score/famille, âge dirigeants, évolution mensuelle
+    ├── Annonces.tsx                   # Feed annonces de cession — BODACC plans de cession + Annonces légales (JAL/Greffe/Transentreprise)
+    ├── PresseMA.tsx                   # Presse M&A — feed RSS La Tribune + Google News M&A/OPA, extraction Claude Haiku 4.5
     └── Guide.tsx                      # Documentation module Vendeur
 
 routes/
@@ -226,7 +234,7 @@ routes/
 ├── insee.php                          # Route /insee/{siren}
 ├── inpi.php                           # Route /inpi/{siren}
 ├── module_cessions.php                # Routes Module Cessions
-└── module_vendeur.php                 # Routes Module Vendeur (dashboard, vendeurs, acquereurs, analyse, guide)
+└── module_vendeur.php                 # Routes Module Vendeur (dashboard, vendeurs, acquereurs, analyse, annonces, presse-ma, guide)
 ```
 
 ### Relations du modèle `Company`
@@ -245,7 +253,7 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 publicContracts()     → HasMany PublicContract       // Marchés publics DECP (clé : siren→siren)
 ```
 
-**Autres modèles :** `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`, `BodaccSyncQueue`
+**Autres modèles :** `MaNews`, `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`, `BodaccSyncQueue`
 
 ---
 
@@ -259,9 +267,9 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`app/CLAUDE.md`](app/CLAUDE.md) | Architecture `app/` — patterns Repository, DTO, Service, Criteria, Strategy ; conventions globales backend |
 | [`app/Services/CLAUDE.md`](app/Services/CLAUDE.md) | 36 services — pipeline scoring/valorisation, NafService singleton, trait `EnrichesCompaniesBatch`, DI partielle |
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
-| [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
-| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 20 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
-| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 22 commandes Artisan — `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php` |
+| [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 10 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
+| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 21 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 25 commandes Artisan — `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php` |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 51 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
@@ -269,7 +277,7 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
-| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 7 pages Module Vendeur (184 583 SIRENs) — Dashboard, Vendeurs, VendeurDetail, Acquereurs, AcquereurDetail, Analyse, Guide |
+| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 9 pages Module Vendeur (184 583 SIRENs) — Dashboard, Vendeurs, VendeurDetail, Acquereurs, AcquereurDetail, Analyse, Annonces, PresseMA, Guide |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
 | [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
@@ -364,6 +372,14 @@ docker-compose exec app php artisan vendeur:calculate-scores               # Tou
 docker-compose exec app php artisan vendeur:calculate-scores --limit=500
 docker-compose exec app php artisan vendeur:calculate-scores --force       # Recalcul même si score existant
 
+# Presse M&A — Veille RSS + extraction Claude Haiku 4.5 (→ table ma_news)
+docker-compose exec app php artisan ma:watch-rss --dry-run --skip-claude   # Simulation (ni BDD ni Claude)
+docker-compose exec app php artisan ma:watch-rss --skip-claude             # Fetch + persist sans appeler Claude
+docker-compose exec app php artisan ma:watch-rss --source=latribune --limit=5   # Tester une source + limite
+docker-compose exec app php artisan ma:watch-rss --source=all              # Toutes les sources + extraction Claude
+# Sources : latribune | google_news_ma | google_news_opa | all (défaut)
+# Nécessite ANTHROPIC_API_KEY dans .env
+
 # Debug
 docker-compose exec app php artisan tinker
 >>> Company::count()
@@ -387,6 +403,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
+- **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA/Bourse → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article). ~130 articles/jour, 49% pertinents, résolution SIREN auto. ~1.50€/mois. Nécessite `ANTHROPIC_API_KEY`.
 - **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table `listings`. JAL : SIREN direct ~81% (100 annonces). Greffe : SIREN direct ~97% (149 annonces — mai 2026). Transentreprise : 0% SIREN (titre RSS = secteur, pas nom). ⚠️ CGU Transentreprise : usage personnel uniquement
 - **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run)
 - **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
@@ -410,6 +427,7 @@ docker-compose logs -f                                   # Logs Docker
 | Valorisations | 23 559 (68.4% des scorées) |
 | Annonces BODACC | 1 120 215 |
 | **Annonces légales** (`listings`) | 333 (100 JAL + 149 Greffe + 84 Transentreprise — mai 2026) / 226 SIREN résolus (JAL 81 + Greffe 145) |
+| **Presse M&A** (`ma_news`) | 140 articles (68 pertinents 49%, 52 SIREN résolus — mai 2026). Sources : La Tribune + Google News M&A (42%) + Google News OPA/Bourse (74%) |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
 | BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
 | Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
@@ -472,6 +490,8 @@ docker-compose logs -f                                   # Logs Docker
 | INPI Open Data — Formalités RNE | Dirigeants + capital en masse — ZIP `stock_RNE_formalites_*.zip` (~15 Go) importé via `inpi:import-formalites` → `bodacc_scan` (nom_dirigeant, date_naissance_dirigeant, capital_social…) + `companies` + `company_officers`. Technique : `proc_open` + `timeout unzip -p` avec stdin `/dev/null` (`ZipArchive::getFromIndex()` bloque sur certaines entrées). Auto-resume via progress file. | Gratuit | ✅ Importé (avr 2026) |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
 | DECP (data.gouv.fr) | Marchés publics actifs — `decp:import` → table `public_contracts`. Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs) | Gratuit | ✅ Production |
+| Anthropic (Claude Haiku 4.5) | Extraction entités M&A depuis articles de presse — `ma:watch-rss` → table `ma_news`. Batch 10 articles, ~1 500 tokens/batch. Clé `.env: ANTHROPIC_API_KEY` | ~0.001€/article (~1.50€/mois) | ✅ Production |
+| Google News RSS | Agrégateur presse française gratuit (Les Échos, Le Figaro, L'Informé…) — 2 flux : M&A général + OPA/Bourse. Aucune clé API requise. | Gratuit | ✅ Production |
 
 **Rate limits à respecter :**
 - SIRENE : 500ms entre appels (géré automatiquement, pause 60s si 429)
@@ -515,9 +535,12 @@ DB_PASSWORD=root
 
 INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.fr)
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
+ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entités Presse M&A, ~1.50€/mois)
 ```
 
-> Dernière mise à jour : 2026-05-25 (v7) — Implémentation 2.2 Greffes complète. `GreffeScraperService` (scraping lelegaliste.fr, 149 annonces, 97% SIREN résolus — fix `\xc2\xa0` espaces insécables). `ScrapeListingsCommand` étendu (`--source=greffe`). `Annonces.tsx` : badge violet Greffe + pill filtre. Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84) / 226 SIREN résolus. Section 7 : commande `--source=greffe` ajoutée. Section 7 Crons : description 07h00 mise à jour. Section 8 : métriques listings mises à jour.
+> Dernière mise à jour : 2026-05-26 (v8) — Implémentation Presse M&A complète. §5 : `MaNews` modèle + `MaNewsRepository` + `MaNews/` services + `Claude/ClaudeConnector` intégration + `PresseMA.tsx` + `Annonces.tsx` (9 pages Module Vendeur). §6 : compteurs connecteurs/modèles/commandes mis à jour. §7 : commande `ma:watch-rss` + cron 06h30 ajoutés. §8 : métriques `ma_news` (140 articles, 68 pertinents, 52 SIREN). §11 : Anthropic + Google News RSS ajoutés. §13 : `ANTHROPIC_API_KEY` ajoutée.
+>
+> 2026-05-25 (v7) — Implémentation 2.2 Greffes complète. `GreffeScraperService` (scraping lelegaliste.fr, 149 annonces, 97% SIREN résolus — fix `\xc2\xa0` espaces insécables). `ScrapeListingsCommand` étendu (`--source=greffe`). `Annonces.tsx` : badge violet Greffe + pill filtre. Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84) / 226 SIREN résolus. Section 7 : commande `--source=greffe` ajoutée. Section 7 Crons : description 07h00 mise à jour. Section 8 : métriques listings mises à jour.
 >
 > 2026-05-24 (v6) — Implémentation 2.1 JAL complète. `ListingRepository` (persistence partagée), `JalScraperService` (scraping annonces-legales.fr, extraction SIREN directe depuis texte, 81% résolution), `listings:resolve-sirens` + `listings:cleanup` commandes + crons. `ScrapeListingsCommand` étendu (`--source=jal|transentreprise|all`). `Annonces.tsx` : onglet "Transentreprise" → "Annonces légales", badge source dynamique (JAL=bleu, Transentreprise=vert), filtre sous-source pills. 100 annonces JAL importées (81 SIREN résolus).
 >
