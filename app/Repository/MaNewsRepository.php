@@ -127,6 +127,18 @@ class MaNewsRepository
             }
         }
 
+        // Filtre secteur (LIKE)
+        $secteur = trim($filters['secteur'] ?? '');
+        if ($secteur !== '') {
+            $esc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $secteur);
+            $query->where('secteur', 'LIKE', "%{$esc}%");
+        }
+
+        // Filtre is_pme
+        if (isset($filters['is_pme']) && $filters['is_pme'] !== null) {
+            $query->where('is_pme', (bool) $filters['is_pme']);
+        }
+
         // Filtre recherche
         $search = trim($filters['search'] ?? '');
         if ($search !== '') {
@@ -149,6 +161,7 @@ class MaNewsRepository
                 'id', 'source', 'titre', 'url', 'date_publication',
                 'type_operation', 'montant_euros', 'acheteur', 'cible',
                 'ville', 'is_relevant', 'siren',
+                'secteur', 'is_pme', 'pays_acheteur',
             ])
             ->offset(($page - 1) * $perPage)
             ->limit($perPage)
@@ -162,6 +175,62 @@ class MaNewsRepository
             'current_page' => $page,
             'last_page'    => max(1, (int) ceil($total / $perPage)),
         ];
+    }
+
+    /**
+     * Retourne les articles déjà traités par Claude mais sans enrichissement Phase B.
+     *
+     * Utilisé par `ma:reprocess-enrichment` pour retrospectivement alimenter
+     * secteur / is_pme / pays_acheteur sur les articles pre-Phase B.
+     *
+     * @return \Illuminate\Support\Collection<object{id: int, titre: string, resume: string|null, source: string}>
+     */
+    public function getProcessedWithoutEnrichment(int $limit = 100): \Illuminate\Support\Collection
+    {
+        return DB::table('ma_news')
+            ->where('claude_processed', true)
+            ->where('is_relevant', true)
+            ->whereNull('secteur')
+            ->orderBy('date_publication', 'desc')
+            ->limit($limit)
+            ->get(['id', 'titre', 'resume', 'source']);
+    }
+
+    /**
+     * Met à jour uniquement les 3 champs d'enrichissement Phase B.
+     *
+     * Ne touche pas is_relevant, type_operation, acheteur, cible, etc.
+     */
+    public function updateEnrichmentOnly(int $id, ?string $secteur, ?bool $is_pme, ?string $pays_acheteur): void
+    {
+        DB::table('ma_news')
+            ->where('id', $id)
+            ->update([
+                'secteur'       => $secteur,
+                'is_pme'        => $is_pme,
+                'pays_acheteur' => $pays_acheteur,
+                'updated_at'    => now(),
+            ]);
+    }
+
+    /**
+     * Retourne les valeurs distinctes de secteur pour le dropdown de filtre.
+     *
+     * Uniquement sur les articles pertinents avec un secteur renseigné.
+     *
+     * @return string[]
+     */
+    public function getDistinctSecteurs(): array
+    {
+        return DB::table('ma_news')
+            ->where('is_relevant', true)
+            ->whereNotNull('secteur')
+            ->where('secteur', '!=', '')
+            ->distinct()
+            ->orderBy('secteur')
+            ->pluck('secteur')
+            ->values()
+            ->all();
     }
 
     /**

@@ -218,8 +218,9 @@ class VendeurRepository
             'departement' => $filters['departement'] ?? '',
             'has_score'   => !empty($filters['has_score']),
             'search'      => $filters['search']      ?? '',
+            'has_listing' => !empty($filters['has_listing']),
         ];
-        $cacheKey = 'vendeur.potentiels.all.v4.' . md5(serialize($sqlFilters));
+        $cacheKey = 'vendeur.potentiels.all.v5.' . md5(serialize($sqlFilters));
 
         // ── AGRÉGATION SQL (mise en cache 30 min) ────────────────────────────────
         // Colonnes exclues du cache pour limiter la mémoire (~222MB pour 177k rows) :
@@ -677,7 +678,7 @@ class VendeurRepository
             ->get();
 
         if ($rows->isEmpty()) {
-            return null;
+            return $this->buildFallbackDetail($siren);
         }
 
         $first = $rows->first();
@@ -729,6 +730,159 @@ class VendeurRepository
             'listing_detected'         => $this->getListingDetected($first->siren),
             'dissolution_detail'       => $this->getDissolutionDetail($first->siren),
             'financial_history'        => $this->getFinancialHistory($first->company_id !== null ? (int) $first->company_id : null),
+            'ma_news_mentions'         => $this->getMaNewsMentions($first->siren),
+        ];
+    }
+
+    /**
+     * Fallback : construit une fiche détail pour un SIREN qui n'a pas d'entrée
+     * `modification` dans `bodacc_scan` (ex : SIREN venant d'un plan de cession BODACC,
+     * d'un listing JAL/Greffe/Transentreprise, ou d'un article de presse M&A).
+     *
+     * Cherche d'abord dans `bodacc_scan` (tout type), puis dans `companies` uniquement.
+     * Retourne null uniquement si le SIREN est introuvable partout.
+     */
+    private function buildFallbackDetail(string $siren): ?array
+    {
+        // ── Étape 1 : chercher la ligne bodacc_scan la plus récente (tout type) ─────
+        $bodacc = DB::table('bodacc_scan')
+            ->where('siren', $siren)
+            ->orderByDesc('date_publication')
+            ->select([
+                'siren', 'raison_sociale', 'code_naf',
+                'date_naissance_dirigeant', 'nom_dirigeant', 'fonction_dirigeant',
+                'code_postal', 'date_creation_entreprise', 'bodacc_raw',
+            ])
+            ->first();
+
+        // ── Étape 2 : chercher les données enrichies dans `companies` ──────────────
+        $company = DB::table('companies AS c')
+            ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
+            ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
+            ->leftJoinSub(
+                DB::table('company_valuations')
+                    ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
+                    ->groupBy('company_id'),
+                'cv',
+                fn ($j) => $j->on('cv.company_id', '=', 'c.id')
+            )
+            ->leftJoinSub(
+                DB::table('financial_data')
+                    ->select(['company_id', DB::raw('MAX(fiscal_year) AS dernier_exercice')])
+                    ->groupBy('company_id'),
+                'fd',
+                fn ($j) => $j->on('fd.company_id', '=', 'c.id')
+            )
+            ->select([
+                'c.id AS company_id',
+                DB::raw('c.name AS company_name'),
+                DB::raw('c.naf_code AS company_naf_code'),
+                'c.postal_code',
+                'c.capital',
+                DB::raw('COALESCE(c.legal_form, c.forme_juridique_inpi) AS forme_juridique'),
+                'c.health_status',
+                'c.effectifs',
+                'c.inpi_enriched_at',
+                'c.city',
+                DB::raw('MAX(os.score) AS opportunity_score'),
+                DB::raw('MAX(os.level) AS opportunity_level'),
+                DB::raw('MAX(vs.score) AS vendeur_score'),
+                DB::raw('MAX(vs.level) AS vendeur_level'),
+                DB::raw('MAX(vs.confidence) AS vendeur_confidence'),
+                DB::raw('MAX(vs.details) AS vendeur_details'),
+                DB::raw('MAX(vs.recommendation) AS vendeur_recommendation'),
+                DB::raw('MAX(cv.valuation_median) AS valuation_median'),
+                DB::raw('MAX(fd.dernier_exercice) AS dernier_exercice'),
+            ])
+            ->where('c.siren', $siren)
+            ->whereNull('c.deleted_at')
+            ->groupBy([
+                'c.id', 'c.name', 'c.naf_code', 'c.postal_code', 'c.capital',
+                'c.legal_form', 'c.forme_juridique_inpi', 'c.health_status',
+                'c.effectifs', 'c.inpi_enriched_at', 'c.city',
+            ])
+            ->first();
+
+        // Ni dans bodacc_scan ni dans companies → stub minimal avec juste le SIREN
+        // (les boutons Annuaire/INPI créeront la company automatiquement)
+        if (! $bodacc && ! $company) {
+            return [
+                'siren'                    => $siren,
+                'raison_sociale'           => null,
+                'code_naf'                 => null,
+                'health_status'            => null,
+                'effectifs'                => null,
+                'code_postal'              => null,
+                'nom_dirigeant'            => null,
+                'fonction_dirigeant'       => null,
+                'date_naissance_dirigeant' => null,
+                'capital_social'           => null,
+                'forme_juridique'          => null,
+                'inpi_enriched_at'         => null,
+                'annuaire_enriched'        => false,
+                'company_id'               => null,
+                'opportunity_score'        => null,
+                'opportunity_level'        => null,
+                'vendeur_score'            => null,
+                'vendeur_level'            => null,
+                'vendeur_confidence'       => null,
+                'vendeur_details'          => null,
+                'vendeur_recommendation'   => null,
+                'valuation_median'         => null,
+                'date_creation_entreprise' => null,
+                'dernier_exercice'         => null,
+                'signaux'                  => [],
+                'has_plan_cession'         => false,
+                'listing_detected'         => $this->getListingDetected($siren),
+                'dissolution_detail'       => null,
+                'financial_history'        => [],
+            ];
+        }
+
+        // Fusion : bodacc_scan prioritaire pour identité légale brute ;
+        // companies prioritaire pour enrichissements (city, capital, dirigeant INPI…)
+        $raisonSociale = null;
+        if ($bodacc) {
+            $raw = is_string($bodacc->bodacc_raw) ? json_decode($bodacc->bodacc_raw, true) : null;
+            $raisonSociale = trim($bodacc->raison_sociale ?? '')
+                ?: ($raw['fields']['commercant'] ?? null)
+                ?: ($raw['fields']['denomination'] ?? null);
+        }
+        $raisonSociale = $raisonSociale ?: ($company?->company_name ?? null);
+
+        $companyId = $company ? (int) $company->company_id : null;
+
+        return [
+            'siren'                    => $siren,
+            'raison_sociale'           => $raisonSociale ?: null,
+            'code_naf'                 => $bodacc?->code_naf ?? $company?->company_naf_code ?? null,
+            'health_status'            => $company?->health_status ?? null,
+            'effectifs'                => $company?->effectifs !== null ? (int) $company->effectifs : null,
+            'code_postal'              => $bodacc?->code_postal ?? $company?->postal_code ?? null,
+            'nom_dirigeant'            => $bodacc?->nom_dirigeant ?? null,
+            'fonction_dirigeant'       => $bodacc?->fonction_dirigeant ?? null,
+            'date_naissance_dirigeant' => $bodacc?->date_naissance_dirigeant ?? null,
+            'capital_social'           => $company?->capital !== null ? (int) $company->capital : null,
+            'forme_juridique'          => $company?->forme_juridique ?? null,
+            'inpi_enriched_at'         => $company?->inpi_enriched_at ?? null,
+            'annuaire_enriched'        => ! empty($company?->city),
+            'company_id'               => $companyId,
+            'opportunity_score'        => $company?->opportunity_score !== null ? (int) $company->opportunity_score : null,
+            'opportunity_level'        => $company?->opportunity_level ?? null,
+            'vendeur_score'            => $company?->vendeur_score !== null ? (int) $company->vendeur_score : null,
+            'vendeur_level'            => $company?->vendeur_level ?? null,
+            'vendeur_confidence'       => $company?->vendeur_confidence ?? null,
+            'vendeur_details'          => $company?->vendeur_details ? json_decode($company->vendeur_details, true) : null,
+            'vendeur_recommendation'   => $company?->vendeur_recommendation ?? null,
+            'valuation_median'         => $company?->valuation_median !== null ? (float) $company->valuation_median : null,
+            'date_creation_entreprise' => $bodacc?->date_creation_entreprise ?? null,
+            'dernier_exercice'         => $company?->dernier_exercice !== null ? (int) $company->dernier_exercice : null,
+            'signaux'                  => [],   // pas de signaux modification pour ce SIREN
+            'has_plan_cession'         => $this->checkHasPlanCession($companyId),
+            'listing_detected'         => $this->getListingDetected($siren),
+            'dissolution_detail'       => null,
+            'financial_history'        => $this->getFinancialHistory($companyId),
+            'ma_news_mentions'         => $this->getMaNewsMentions($siren),
         ];
     }
 
@@ -853,6 +1007,26 @@ class VendeurRepository
                 'source'      => $row->source  ?? 'inpi',
             ])
             ->values()
+            ->all();
+    }
+
+    /**
+     * Retourne les mentions presse M&A pour un SIREN (max 5, pertinentes, triées par date desc).
+     *
+     * Utilisé par `getVendeurDetail()` pour alimenter la card "Couverture presse M&A".
+     *
+     * @return list<array{id: int, source: string, titre: string, url: string, date_publication: string, type_operation: string|null, montant_euros: int|null, acheteur: string|null, secteur: string|null, is_pme: bool|null}>
+     */
+    private function getMaNewsMentions(string $siren): array
+    {
+        return DB::table('ma_news')
+            ->where('siren', $siren)
+            ->where('is_relevant', true)
+            ->orderByDesc('date_publication')
+            ->limit(5)
+            ->get(['id', 'source', 'titre', 'url', 'date_publication',
+                   'type_operation', 'montant_euros', 'acheteur', 'secteur', 'is_pme'])
+            ->map(fn ($r) => (array) $r)
             ->all();
     }
 
@@ -1407,6 +1581,7 @@ class VendeurRepository
                 DB::raw('MAX(vs.score) AS vendeur_score'),
                 DB::raw('MAX(vs.level) AS vendeur_level'),
                 DB::raw('MAX(vs.confidence) AS vendeur_confidence'),
+                DB::raw('EXISTS (SELECT 1 FROM listings l WHERE l.siren = m.siren AND l.is_active = 1) AS has_active_listing'),
             ])
             ->whereIn('m.scan_year', $scanYears)
             ->where('m.type_annonce', 'modification')
@@ -1430,6 +1605,13 @@ class VendeurRepository
         }
         if (!empty($sqlFilters['has_score'])) {
             $query->whereNotNull('os.score');
+        }
+        if (!empty($sqlFilters['has_listing'])) {
+            $query->whereExists(function ($q) {
+                $q->from('listings AS l_filter')
+                  ->whereColumn('l_filter.siren', 'm.siren')
+                  ->where('l_filter.is_active', 1);
+            });
         }
 
         $rows = $query->groupBy('m.siren')->get()->toArray();
@@ -1767,32 +1949,48 @@ class VendeurRepository
         $dept      = trim($filters['departement'] ?? '');
         $subSource = trim($filters['sub_source'] ?? '');
 
+        $valuationSub = DB::table('company_valuations')
+            ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
+            ->groupBy('company_id');
+
         $query = DB::table('listings')
-            ->where('is_active', true)
-            ->orderBy('date_publication', 'desc');
+            ->leftJoin('companies AS c', function ($j) {
+                $j->on('c.siren', '=', 'listings.siren')->whereNull('c.deleted_at');
+            })
+            ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'listings.siren')
+            ->leftJoinSub($valuationSub, 'cv', fn ($j) => $j->on('cv.company_id', '=', 'c.id'))
+            ->where('listings.is_active', true)
+            ->orderBy('listings.date_publication', 'desc');
 
         // Filtre sous-source (jal | transentreprise) — sans filtre = les deux combinés
         if ($subSource !== '' && $subSource !== 'all') {
-            $query->where('source', $subSource);
+            $query->where('listings.source', $subSource);
         }
 
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->where('titre', 'LIKE', "%{$search}%")
-                  ->orWhere('secteur_raw', 'LIKE', "%{$search}%")
-                  ->orWhere('commune', 'LIKE', "%{$search}%");
+                $q->where('listings.titre', 'LIKE', "%{$search}%")
+                  ->orWhere('listings.secteur_raw', 'LIKE', "%{$search}%")
+                  ->orWhere('listings.commune', 'LIKE', "%{$search}%");
             });
         }
 
         if ($dept !== '') {
-            $query->where('departement', $dept);
+            $query->where('listings.departement', $dept);
         }
 
         $total = $query->count();
         $rows  = $query->forPage($page, $perPage)
-            ->get(['id', 'source', 'titre', 'secteur_raw', 'departement', 'commune',
-                   'prix_demande', 'ca_min', 'ca_max', 'motif_cession',
-                   'date_publication', 'siren', 'url']);
+            ->get([
+                'listings.id', 'listings.source', 'listings.titre', 'listings.secteur_raw',
+                'listings.departement', 'listings.commune', 'listings.prix_demande',
+                'listings.ca_min', 'listings.ca_max', 'listings.motif_cession',
+                'listings.date_publication', 'listings.siren', 'listings.url',
+                'c.effectifs AS effectifs',
+                'vs.score AS vendeur_score',
+                'vs.level AS vendeur_level',
+                'cv.valuation_median AS valuation_median',
+            ]);
 
         return [
             'data'         => $rows,

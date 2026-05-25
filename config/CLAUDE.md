@@ -47,6 +47,7 @@ Utilisé par `NafService::getLibelle()` en priorité sur `naf.divisions`.
 | `services.dila.client_secret` | `DILA_CLIENT_SECRET` | Non (non utilisé en prod) | Légifrance OAuth2 |
 | `services.infogreffe.api_key` | `INFOGREFFE_API_KEY` | Oui | Données judiciaires |
 | `services.anthropic.key` | `ANTHROPIC_API_KEY` | Oui (Presse M&A) | Claude Haiku 4.5 — extraction entités M&A depuis articles presse. ~1.50€/mois pour 130 articles/jour |
+| `services.ma_news.disable_ssl_verify` | `MA_NEWS_DISABLE_SSL_VERIFY` | Non (défaut `false`) | Désactive la vérification SSL pour les flux RSS (dev/staging uniquement — ne jamais activer en prod). Consommé dans `MaNewsWatcherService` via `config('services.ma_news.disable_ssl_verify')`. |
 
 **APIs sans clé** (publiques, pas de `.env` requis) : SIRENE/INSEE utilise `INSEE_API_KEY` dans `defaultHeaders()` du connecteur directement — non référencée dans `services.php`. API BAN (géocodage) : aucune clé. Google News RSS : aucune clé (flux public).
 
@@ -111,6 +112,8 @@ Aucune modification nécessaire sauf changement d'infrastructure HTTP.
 - Hardcoder des clés API dans les connecteurs — toujours via `config('services.xxx')`
 - Décommenter des features Fortify sans vérifier les pages React et routes associées
 
-> Dernière mise à jour : 2026-05-26 — `services.anthropic.key` / `ANTHROPIC_API_KEY` ajouté dans le tableau `services.php` (Claude Haiku 4.5, Presse M&A). Google News RSS ajouté dans la note "APIs sans clé".
+> Dernière mise à jour : 2026-05-26 (v2) — `services.ma_news.disable_ssl_verify` / `MA_NEWS_DISABLE_SSL_VERIFY` ajouté dans le tableau `services.php` (SSL override RSS, défaut false, dev uniquement).
+>
+> 2026-05-26 — `services.anthropic.key` / `ANTHROPIC_API_KEY` ajouté dans le tableau `services.php` (Claude Haiku 4.5, Presse M&A). Google News RSS ajouté dans la note "APIs sans clé".
 >
 > 2026-04-10 — Correction description INPI (capital/dirigeant/forme juridique). Ajout alerte docker-compose.prod.yml : variables env à déclarer explicitement.

@@ -15,6 +15,7 @@ import {
     MapPin,
     Search,
     TrendingUp,
+    Users,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -47,6 +48,11 @@ interface ListingRow {
     date_publication: string | null;
     siren: string | null;
     url: string;
+    // Enrichissement depuis companies + vendeur_scores + company_valuations (quand SIREN résolu)
+    vendeur_score: number | null;
+    vendeur_level: string | null;
+    effectifs: number | null;
+    valuation_median: number | null;
 }
 
 type PaginatedResult<T> = {
@@ -457,10 +463,17 @@ function ListingCard({ row }: { row: ListingRow }) {
                     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.border} ${badge.bg} ${badge.text}`}>
                         {badge.label}
                     </span>
-                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Calendar className="h-3.5 w-3.5" />
-                        {formatDate(row.date_publication)}
-                    </span>
+                    <div className="flex items-center gap-2">
+                        {row.siren && row.vendeur_score != null && (
+                            <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getLevelBadgeClass(row.vendeur_level)}`}>
+                                {row.vendeur_score}
+                            </span>
+                        )}
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <Calendar className="h-3.5 w-3.5" />
+                            {formatDate(row.date_publication)}
+                        </span>
+                    </div>
                 </div>
 
                 <div>
@@ -504,6 +517,22 @@ function ListingCard({ row }: { row: ListingRow }) {
                         <span className="text-xs font-medium text-green-700">
                             SIREN identifié : {row.siren}
                         </span>
+                    </div>
+                )}
+
+                {row.siren && (row.effectifs != null || row.valuation_median != null) && (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                        {row.effectifs != null && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-gray-600">
+                                <Users className="h-3 w-3" />
+                                {row.effectifs.toLocaleString('fr-FR')} sal.
+                            </span>
+                        )}
+                        {row.valuation_median != null && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-gray-600">
+                                Val. ~{formatEur(row.valuation_median)}
+                            </span>
+                        )}
                     </div>
                 )}
             </div>
