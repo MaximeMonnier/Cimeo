@@ -178,6 +178,18 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
 
         // ========================
+        // PRESSE M&A — 06:30 (flux RSS Les Échos, La Tribune, BFM, Usine Nouvelle, Challenges)
+        // Extraction d'entités M&A via Claude Haiku 4.5 (~0.001€/article, ~1.50€/mois)
+        // ========================
+        $schedule->command('ma:watch-rss')
+            ->dailyAt('06:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 ma:watch-rss FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ ma:watch-rss COMPLETED at ' . now()));
+
+        // ========================
         // ANNONCES DE CESSION — 07:00 (JAL annonces-legales.fr + Transentreprise RSS)
         // ⚠️ CGU Transentreprise : usage strictement personnel et privé.
         // ========================

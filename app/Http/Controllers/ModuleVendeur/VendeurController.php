@@ -4,9 +4,11 @@ namespace App\Http\Controllers\ModuleVendeur;
 
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
+use App\Repository\MaNewsRepository;
 use App\Repository\VendeurRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,7 +16,10 @@ class VendeurController extends Controller
 {
     use ApiResponds;
 
-    public function __construct(private VendeurRepository $repository) {}
+    public function __construct(
+        private VendeurRepository $repository,
+        private MaNewsRepository  $maNewsRepository,
+    ) {}
 
     /**
      * Page Dashboard Module Vendeur.
@@ -155,6 +160,7 @@ class VendeurController extends Controller
         $source    = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
             ? $request->get('source') : 'bodacc';
 
+
         $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'greffe', 'all'])
             ? $request->get('sub_source') : 'all';
 
@@ -188,13 +194,33 @@ class VendeurController extends Controller
     }
 
     /**
-     * Page Presse M&A — veille grandes opérations (placeholder).
+     * Page Presse M&A — veille grandes opérations M&A via flux RSS presse économique.
      *
      * GET /module-vendeur/presse-ma
      */
-    public function presseMA(): Response
+    public function presseMA(Request $request): Response
     {
-        return Inertia::render('ModuleVendeur/PresseMA');
+        $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa', 'fusions_acquisitions'];
+        $validTypes   = ['all', 'acquisition', 'fusion', 'cession', 'rachat', 'prise_participation', 'reprise', 'levee_fonds'];
+
+        $filters = [
+            'source'         => in_array($request->get('source', 'all'), $validSources, true)
+                ? $request->get('source', 'all') : 'all',
+            'type_operation' => in_array($request->get('type_operation', 'all'), $validTypes, true)
+                ? $request->get('type_operation', 'all') : 'all',
+            'search'         => trim((string) $request->get('search', '')),
+            'page'           => max(1, (int) $request->get('page', 1)),
+            'per_page'       => 20,
+        ];
+
+        $maNews = $this->maNewsRepository->getPaginated($filters, $filters['per_page']);
+        $stats  = Cache::remember('ma_news.stats.v1', 1800, fn () => $this->maNewsRepository->getStats());
+
+        return Inertia::render('ModuleVendeur/PresseMA', [
+            'ma_news' => $maNews,
+            'filters' => $filters,
+            'stats'   => $stats,
+        ]);
     }
 
     // =========================================================================

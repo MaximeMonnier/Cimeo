@@ -20,8 +20,8 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 │  SIGNAUX FAIBLES  │  ANNONCES OFFICIELLES │  GRANDES OPÉRATIONS  │
 │  (prédictif)      │  (PME explicite)      │  (veille presse)     │
 ├───────────────────┼──────────────────────┼──────────────────────┤
-│ Module Vendeur ✅  │ JAL cessions ✅       │ RSS presse ❌         │
-│ DilaConnector ❌  │ Greffes ✅            │ NLP matching ❌       │
+│ Module Vendeur ✅  │ JAL cessions ✅       │ RSS presse ✅         │
+│ DilaConnector ❌  │ Greffes ✅            │ NLP Claude ✅ (Haiku) │
 │ RNCS retard ✅    │ BODACC plans ✅       │                      │
 │ Nantissements ❌  │ Transentreprise ✅    │                      │
 ├───────────────────┼──────────────────────┼──────────────────────┤
@@ -47,7 +47,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 | 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion + DissolutionAmiableCriterion) | ★★★★★ |
 | 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌ impasse confirmée) | ✅ Opérationnel (ListingDetectedCriterion — JAL + Greffe → 226 SIRENs boostés) | ★★★★★ |
 | 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ✅) | ✅ Opérationnel | ★★★★ |
-| 3 | Veille grandes opérations (RSS presse) | ❌ À construire | ★★★ |
+| 3 | Veille grandes opérations (RSS presse) | ✅ Opérationnel (La Tribune + Challenges — 70 articles) | ★★★ |
 
 ---
 
