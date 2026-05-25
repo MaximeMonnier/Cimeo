@@ -200,7 +200,7 @@ class VendeurController extends Controller
      */
     public function presseMA(Request $request): Response
     {
-        $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa', 'fusions_acquisitions'];
+        $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa'];
         $validTypes   = ['all', 'acquisition', 'fusion', 'cession', 'rachat', 'prise_participation', 'reprise', 'levee_fonds'];
 
         $filters = [

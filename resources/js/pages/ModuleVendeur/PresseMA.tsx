@@ -60,21 +60,18 @@ const SOURCE_LABELS: Record<string, string> = {
     latribune:            'La Tribune',
     google_news_ma:       'Google News M&A',
     google_news_opa:      'Google News OPA/OPE',
-    fusions_acquisitions: 'Fusions & Acquisitions',
 };
 
 const SOURCE_COLORS: Record<string, string> = {
     latribune:            'bg-indigo-100 text-indigo-700 border-indigo-200',
     google_news_ma:       'bg-amber-100 text-amber-700 border-amber-200',
     google_news_opa:      'bg-orange-100 text-orange-700 border-orange-200',
-    fusions_acquisitions: 'bg-emerald-100 text-emerald-700 border-emerald-200',
 };
 
 const SOURCE_BAR_COLORS: Record<string, string> = {
     latribune:            'bg-indigo-500',
     google_news_ma:       'bg-amber-500',
     google_news_opa:      'bg-orange-500',
-    fusions_acquisitions: 'bg-emerald-500',
 };
 
 const TYPE_LABELS: Record<string, string> = {

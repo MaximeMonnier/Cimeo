@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -20,28 +21,32 @@ class MaNewsRepository
      */
     public function upsert(array $data): bool
     {
-        $existing = DB::table('ma_news')
-            ->where('source', $data['source'])
-            ->where('external_id', $data['external_id'])
-            ->first();
-
-        if ($existing) {
-            // Mettre à jour le résumé si disponible (peut avoir été enrichi)
-            DB::table('ma_news')
-                ->where('id', $existing->id)
-                ->update(['updated_at' => now()]);
-            return false;
-        }
-
-        DB::table('ma_news')->insert(array_merge($data, [
+        $now = now();
+        $inserted = DB::table('ma_news')->insertOrIgnore(array_merge($data, [
             'is_relevant'     => false,
             'claude_processed'=> false,
-            'fetched_at'      => now(),
-            'created_at'      => now(),
-            'updated_at'      => now(),
+            'fetched_at'      => $now,
+            'created_at'      => $now,
+            'updated_at'      => $now,
         ]));
 
-        return true;
+        if ($inserted === 1) {
+            return true;
+        }
+
+        DB::table('ma_news')
+            ->where('source', $data['source'])
+            ->where('external_id', $data['external_id'])
+            ->update([
+                'url'              => $data['url'],
+                'titre'            => $data['titre'],
+                'resume'           => $data['resume'],
+                'date_publication' => $data['date_publication'],
+                'fetched_at'       => $now,
+                'updated_at'       => $now,
+            ]);
+
+        return false;
     }
 
     /**
@@ -103,7 +108,12 @@ class MaNewsRepository
 
         // Filtre source — liste dynamique depuis la table (n'autorise que des valeurs existantes)
         if (! empty($filters['source']) && $filters['source'] !== 'all') {
-            $validSources = ['latribune', 'google_news_ma', 'google_news_opa', 'fusions_acquisitions'];
+            $validSources = DB::table('ma_news')
+                ->distinct()
+                ->pluck('source')
+                ->filter()
+                ->values()
+                ->toArray();
             if (in_array($filters['source'], $validSources, true)) {
                 $query->where('source', $filters['source']);
             }
@@ -159,14 +169,13 @@ class MaNewsRepository
      */
     public function getStats(): array
     {
-        $row = DB::selectOne("
-            SELECT
-                SUM(is_relevant = 1)                                AS total_relevant,
-                SUM(is_relevant = 1 AND siren IS NOT NULL)          AS total_resolves,
-                SUM(is_relevant = 1 AND date_publication = CURDATE()) AS total_today,
-                SUM(claude_processed = 0)                           AS total_pending
-            FROM ma_news
-        ");
+        $today = Carbon::today()->toDateString();
+        $row = DB::table('ma_news')
+            ->selectRaw('SUM(CASE WHEN is_relevant = 1 THEN 1 ELSE 0 END) AS total_relevant')
+            ->selectRaw('SUM(CASE WHEN is_relevant = 1 AND siren IS NOT NULL THEN 1 ELSE 0 END) AS total_resolves')
+            ->selectRaw('SUM(CASE WHEN is_relevant = 1 AND date_publication = ? THEN 1 ELSE 0 END) AS total_today', [$today])
+            ->selectRaw('SUM(CASE WHEN claude_processed = 0 THEN 1 ELSE 0 END) AS total_pending')
+            ->first();
 
         return [
             'total'   => (int) ($row->total_relevant ?? 0),

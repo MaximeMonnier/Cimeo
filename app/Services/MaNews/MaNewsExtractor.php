@@ -82,13 +82,14 @@ class MaNewsExtractor
                     continue;
                 }
 
-                // Normaliser chaque résultat
-                foreach ($parsed as $item) {
+                // Normaliser chaque résultat et borner à la taille du chunk pour garder l'alignement
+                $boundedParsed = array_slice($parsed, 0, count($chunk));
+                foreach ($boundedParsed as $item) {
                     $results[] = $this->normalizeItem($item);
                 }
 
                 // Compenser si Claude a renvoyé moins d'éléments que prévu
-                $diff = count($chunk) - count($parsed);
+                $diff = count($chunk) - count($boundedParsed);
                 if ($diff > 0) {
                     $results = array_merge($results, $this->neutralResults($diff));
                 }
@@ -123,9 +124,9 @@ class MaNewsExtractor
             'is_relevant'    => (bool) ($item['is_relevant'] ?? false),
             'type_operation' => $this->normalizeTypeOperation($item['type_operation'] ?? null),
             'montant_euros'  => isset($item['montant_euros']) ? (int) $item['montant_euros'] : null,
-            'acheteur'       => $item['acheteur'] ? (string) $item['acheteur'] : null,
-            'cible'          => $item['cible'] ? (string) $item['cible'] : null,
-            'ville'          => $item['ville'] ? (string) $item['ville'] : null,
+            'acheteur'       => ! empty($item['acheteur']) ? (string) $item['acheteur'] : null,
+            'cible'          => ! empty($item['cible']) ? (string) $item['cible'] : null,
+            'ville'          => ! empty($item['ville']) ? (string) $item['ville'] : null,
         ];
     }
 

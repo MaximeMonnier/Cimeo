@@ -159,6 +159,9 @@ class MaNewsWatcherService
      */
     private function httpGet(string $url): string
     {
+        $disableSslVerification = app()->environment('local')
+            && filter_var(env('MA_NEWS_DISABLE_SSL_VERIFY', false), FILTER_VALIDATE_BOOLEAN);
+
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
@@ -167,8 +170,8 @@ class MaNewsWatcherService
             CURLOPT_USERAGENT      => 'Mozilla/5.0 (compatible; M&A-Platform/1.0; veille M&A)',
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS      => 3,
-            CURLOPT_SSL_VERIFYPEER => false,    // nécessaire dans Docker/WSL avec certains sites
-            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_SSL_VERIFYPEER => ! $disableSslVerification,
+            CURLOPT_SSL_VERIFYHOST => $disableSslVerification ? 0 : 2,
             CURLOPT_ENCODING       => 'gzip,deflate',
         ]);
 
