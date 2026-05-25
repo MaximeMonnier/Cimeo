@@ -740,9 +740,10 @@ class VendeurRepository
      * d'un listing JAL/Greffe/Transentreprise, ou d'un article de presse M&A).
      *
      * Cherche d'abord dans `bodacc_scan` (tout type), puis dans `companies` uniquement.
-     * Retourne null uniquement si le SIREN est introuvable partout.
+     * Retourne toujours une fiche : soit enrichie depuis les données trouvées, soit un stub
+     * minimal si le SIREN est introuvable partout.
      */
-    private function buildFallbackDetail(string $siren): ?array
+    private function buildFallbackDetail(string $siren): array
     {
         // ── Étape 1 : chercher la ligne bodacc_scan la plus récente (tout type) ─────
         $bodacc = DB::table('bodacc_scan')
@@ -836,6 +837,7 @@ class VendeurRepository
                 'listing_detected'         => $this->getListingDetected($siren),
                 'dissolution_detail'       => null,
                 'financial_history'        => [],
+                'ma_news_mentions'         => [],
             ];
         }
 

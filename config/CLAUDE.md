@@ -47,7 +47,7 @@ Utilisé par `NafService::getLibelle()` en priorité sur `naf.divisions`.
 | `services.dila.client_secret` | `DILA_CLIENT_SECRET` | Non (non utilisé en prod) | Légifrance OAuth2 |
 | `services.infogreffe.api_key` | `INFOGREFFE_API_KEY` | Oui | Données judiciaires |
 | `services.anthropic.key` | `ANTHROPIC_API_KEY` | Oui (Presse M&A) | Claude Haiku 4.5 — extraction entités M&A depuis articles presse. ~1.50€/mois pour 130 articles/jour |
-| `services.ma_news.disable_ssl_verify` | `MA_NEWS_DISABLE_SSL_VERIFY` | Non (défaut `false`) | Désactive la vérification SSL pour les flux RSS (dev/staging uniquement — ne jamais activer en prod). Consommé dans `MaNewsWatcherService` via `config('services.ma_news.disable_ssl_verify')`. |
+| `services.ma_news.disable_ssl_verify` | `MA_NEWS_DISABLE_SSL_VERIFY` | Non (défaut `false`) | Désactive la vérification SSL pour les flux RSS (local uniquement — ne jamais activer en prod). Consommé dans `MaNewsWatcherService` via `config('services.ma_news.disable_ssl_verify')`. |
 
 **APIs sans clé** (publiques, pas de `.env` requis) : SIRENE/INSEE utilise `INSEE_API_KEY` dans `defaultHeaders()` du connecteur directement — non référencée dans `services.php`. API BAN (géocodage) : aucune clé. Google News RSS : aucune clé (flux public).
 

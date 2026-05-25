@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class ResolveListingSirensCommand extends Command
 {
     protected $signature = 'listings:resolve-sirens
-                            {--source=all : Source à traiter (jal|transentreprise|all)}
+                            {--source=all : Source à traiter (jal|greffe|transentreprise|all)}
                             {--limit=200  : Nombre maximum de listings à traiter}
                             {--dry-run    : Simulation sans écriture BDD}';
 
@@ -25,7 +25,7 @@ class ResolveListingSirensCommand extends Command
         $limit  = max(1, (int) $this->option('limit'));
         $dryRun = (bool) $this->option('dry-run');
 
-        $validSources = ['jal', 'transentreprise', 'all'];
+        $validSources = ['jal', 'greffe', 'transentreprise', 'all'];
 
         if (! in_array($source, $validSources, true)) {
             $this->error("Source inconnue : {$source}. Disponibles : " . implode(', ', $validSources));
@@ -117,6 +117,7 @@ class ResolveListingSirensCommand extends Command
         // ── Auto-recalcul des scores vendeur pour les SIRENs nouvellement résolus ──
         if (! $dryRun && ! empty($resolvedSirens)) {
             $this->info('Recalcul des scores vendeur pour les SIRENs nouvellement résolus…');
+            $resolvedSirens = array_values(array_unique($resolvedSirens));
             $this->recalculateVendeurScores(array_slice($resolvedSirens, 0, 200), $vendeurScorer);
         }
 
@@ -133,6 +134,7 @@ class ResolveListingSirensCommand extends Command
     private function recalculateVendeurScores(array $sirens, VendeurScorer $vendeurScorer): void
     {
         $scanYears = array_unique([date('Y'), date('Y') - 1, date('Y') - 2]);
+        $thresholdDate = now()->subMonths(24)->toDateString();
 
         $vendeurData = DB::table('bodacc_scan AS m')
             ->leftJoin('companies AS c', function ($j) {
@@ -151,7 +153,7 @@ class ResolveListingSirensCommand extends Command
             ->whereIn('m.siren', $sirens)
             ->whereIn('m.scan_year', $scanYears)
             ->where('m.type_annonce', 'modification')
-            ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+            ->whereDate('m.date_publication', '>=', $thresholdDate)
             ->whereNotNull('m.siren')
             ->where('m.siren', '!=', '')
             ->groupBy('m.siren')
@@ -162,11 +164,16 @@ class ResolveListingSirensCommand extends Command
             return;
         }
 
+        $existingCreatedAtBySiren = DB::table('vendeur_scores')
+            ->whereIn('siren', $vendeurData->pluck('siren')->all())
+            ->pluck('created_at', 'siren');
+
         $recalculated = 0;
 
         foreach ($vendeurData as $row) {
             try {
                 $score = $vendeurScorer->score((array) $row);
+                $timestamp = now();
                 DB::table('vendeur_scores')->updateOrInsert(
                     ['siren' => $row->siren],
                     [
@@ -175,9 +182,9 @@ class ResolveListingSirensCommand extends Command
                         'confidence'     => $score->confidence,
                         'details'        => json_encode($score->criteria),
                         'recommendation' => $score->recommendation,
-                        'calculated_at'  => now(),
-                        'updated_at'     => now(),
-                        'created_at'     => now(),
+                        'calculated_at'  => $timestamp,
+                        'updated_at'     => $timestamp,
+                        'created_at'     => $existingCreatedAtBySiren->get($row->siren, $timestamp),
                     ]
                 );
                 $recalculated++;
