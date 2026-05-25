@@ -14,6 +14,7 @@ Integrations/
 ├── Inpi/            InpiConnector + Requests/(GetCompanyRequest, CheckBilansRequest)
 ├── Ban/             BanConnector + Requests/GetGeocodeRequest
 ├── Infogreffe/      InfogreffeConnector + Requests/GetComptesAnnuelsRequest
+├── Claude/          ClaudeConnector + Requests/ExtractMaEntitiesRequest
 └── Dila/            DilaConnector + Requests/(ConsultArticle, ConsultLegiPart,
                                                SearchLegifrance, SearchJorf)
 ```
@@ -46,12 +47,22 @@ class GetXxxRequest extends Request {
 
 ## Mécanismes d'authentification (3 patterns)
 
-### 1. Clé API statique — INSEE, BODACC, BAN, AnnuaireEntreprises
+### 1. Clé API statique — INSEE, BODACC, BAN, AnnuaireEntreprises, Anthropic
 ```php
 // Dans defaultHeaders() :
 'X-INSEE-Api-Key-Integration' => env('INSEE_API_KEY')
 // BODACC et AnnuaireEntreprises : pas d'auth (APIs publiques)
 // Pappers : clé dans defaultQuery() : ['api_token' => config('services.pappers.api_key')]
+// Anthropic (Claude) : 'x-api-key' => config('services.anthropic.key') + 'anthropic-version' => '2023-06-01'
+```
+
+⚠️ **`ClaudeConnector` — `HasJsonBody` + `implements HasBody` obligatoires** sur toute Request POST vers l'API Anthropic. Sans ces traits, Saloon ignore silencieusement `defaultBody()` et envoie un body vide → HTTP 400. Ne jamais créer une Request POST Anthropic sans :
+```php
+class ExtractMaEntitiesRequest extends Request implements HasBody
+{
+    use HasJsonBody;
+    // ...
+}
 ```
 
 ### 2. JWT login — INPI
@@ -94,6 +105,7 @@ Certains connecteurs cachent les **réponses** (pas seulement les tokens) :
 | `InpiConnector` | ❌ | — |
 | `DilaConnector` | ❌ | — |
 | `BanConnector` | ❌ | — |
+| `ClaudeConnector` | ❌ | — (payant — ne pas cacher ; rate limit géré dans `MaNewsExtractor` : 500ms entre batches) |
 
 ---
 
@@ -109,6 +121,7 @@ Certains connecteurs cachent les **réponses** (pas seulement les tokens) :
 | BAN (géocodage) | 300ms | — |
 | Infogreffe | 1 000ms | — |
 | DILA/Legifrance | 1 000ms | Invalider token si 401 |
+| Anthropic (Claude) | 500ms entre batches de 10 | `MaNewsExtractor` remplit le batch avec des résultats neutres si non-OK |
 
 ⚠️ **Les rate limits sont gérés dans les Services** (`usleep()`), pas dans les connecteurs.
 
@@ -133,4 +146,6 @@ Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination 
 - Stocker des credentials en dur — toujours via `config('services.xxx.key')`
 - Appeler un connecteur directement depuis un Controller — toujours passer par un Service
 
-> Dernière mise à jour : 2026-04-27 — `InpiConnector` : proxy optionnel `config('services.inpi.proxy')` / `INPI_PROXY` ajouté dans `defaultConfig()` et l'appel `Http::` du login. Sans variable définie : comportement inchangé.
+> Dernière mise à jour : 2026-05-26 — `Claude/ClaudeConnector` ajouté (10e connecteur — Anthropic API, clé statique `x-api-key`, timeout 60s). `ExtractMaEntitiesRequest` : piège `HasJsonBody` + `implements HasBody` documenté (body vide → HTTP 400 sans ces traits). Cache responses : `ClaudeConnector` sans cache (payant). Rate limits : Anthropic 500ms entre batches dans `MaNewsExtractor`.
+>
+> 2026-04-27 — `InpiConnector` : proxy optionnel `config('services.inpi.proxy')` / `INPI_PROXY` ajouté dans `defaultConfig()` et l'appel `Http::` du login. Sans variable définie : comportement inchangé.

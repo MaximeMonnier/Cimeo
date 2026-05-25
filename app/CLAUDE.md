@@ -22,26 +22,29 @@ app/
 │   │   ├── Bodacc/             # BodaccController
 │   │   ├── INSEE/              # InseeController
 │   │   ├── Inpi/               # InpiController
-│   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, age, ageDirigeants), StatsController, EntreprisesController, SyntheseController, CessionsDetailController, CessionsEnrichmentController
-│   │   ├── ModuleVendeur/      # VendeurController — 3 pages Inertia (page, vendeurs, acquereurs) + route Guide
+│   │   │   ├── ModuleCessions/     # CsvImportController, ComparaisonController, AnalyseSectorielleController (secteurs, mensuel, carte, nafCodes, age, ageDirigeants), StatsController, EntreprisesController, SyntheseController, CessionsDetailController, CessionsEnrichmentController
+│   │   ├── ModuleVendeur/      # VendeurController — 7 pages Inertia (page, vendeurs, acquereurs, vendeurDetail, acquereurDetail, analyse, annonces, presseMA) + route Guide + 2 JSON + VendeurEnrichmentController
 │   │   └── AdminController.php # Page /admin — état services, scans, DB, crons (vue dev)
 │   │   └── Settings/           # ProfileController, PasswordController, TwoFactorAuthenticationController
 │   ├── Integrations/           # Connecteurs Saloon (un par API externe)
 │   ├── Middleware/             # Inertia + apparence
 │   └── Requests/               # Validation des formulaires/filtres
 ├── Jobs/                       # Jobs asynchrones (Queue)
-├── Models/                     # Modèles Eloquent (19 modèles)
+├── Models/                     # Modèles Eloquent (21 modèles)
 ├── Providers/                  # AppServiceProvider, FortifyServiceProvider
-├── Repository/                 # Requêtes BDD complexes (4 repositories)
+├── Repository/                 # Requêtes BDD complexes (5 repositories)
 │   ├── CompanyRepository.php   # Entreprises M&A — pipeline BODACC, opportunités filtrées, stats
 │   ├── AnalyticsRepository.php # Données Analytics — scores, carte géo, timeline BODACC
 │   ├── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, âge dirigeants
-│   └── VendeurRepository.php   # Module Vendeur — vendeurs potentiels, acquereurs, stats signaux
+│   ├── VendeurRepository.php   # Module Vendeur — vendeurs potentiels, acquereurs, stats signaux
+│   ├── ListingRepository.php   # Annonces de cession — persistence partagée JAL/Greffe/Transentreprise
+│   └── MaNewsRepository.php    # Presse M&A — upsert(source,ext_id) + getPaginated() + markProcessed()
 ├── Services/                   # Logique métier pure
 │   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
 │   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
 │   ├── INSEE/                  # InseeService
 │   ├── Enrichment/             # Services d'enrichissement (AnnuaireEntreprises, Legifrance, ProcedureTimeline, Pappers, INPI)
+│   ├── MaNews/                 # MaNewsWatcherService (fetch RSS + orchestration) + MaNewsExtractor (Claude Haiku 4.5)
 │   ├── Scoring/                # OpportunityScorer + 5 critères (Criteria/)
 │   ├── Valuation/              # ValuationCalculator + 3 stratégies (Strategies/)
 │   ├── Traits/                 # EnrichesCompaniesBatch, HandlesNetworkErrors, LogsEnrichment
@@ -100,6 +103,7 @@ publicContracts()     → HasMany PublicContract       // marchés publics DECP 
 ```
 
 **Autres modèles existants (hors relations Company) :**
+- `MaNews` — presse M&A (`ma_news`). Clé unique `(source, external_id)`. Champs : source, url, titre, resume, date_publication, type_operation, montant_euros, acheteur, cible, ville, is_relevant, siren, siren_confidence, claude_processed. Sources actives : `'latribune'`, `'google_news_ma'`, `'google_news_opa'`.
 - `PublicContract` — marchés publics DECP (`public_contracts`). Jointure via `siren` (pas `id`). uid unique.
 - `Listing` — annonces de cession (`listings`). Clé unique `(source, external_id)`. Champs : titre, secteur_raw, commune, departement, prix_demande, ca_min, ca_max, motif_cession, date_publication, siren (nullable), siren_confidence, url, is_active. Sources actives : `'jal'` (annonces-legales.fr, ~81% SIREN), `'greffe'` (lelegaliste.fr, ~97% SIREN), `'transentreprise'` (RSS CCI/CMA, 0% SIREN). Total : 333 annonces (mai 2026).
 - `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
@@ -232,8 +236,11 @@ Un connecteur par source externe. Chaque connecteur contient :
 | `DilaConnector` | `Integrations/Dila/` | `ConsultArticleRequest`, `SearchLegifranceRequest`, `SearchBodaccRequest` | 1s |
 | `BanConnector` | `Integrations/Ban/` | `GetGeocodeRequest` | 300ms |
 | `InfogreffeConnector` | `Integrations/Infogreffe/` | — | 1s |
+| `ClaudeConnector` | `Integrations/Claude/` | `ExtractMaEntitiesRequest` (POST /v1/messages) | 500ms entre batches (dans MaNewsExtractor) |
 
 Les rate limits sont gérés dans les Services (pas dans les Connectors).
+
+⚠️ **`ClaudeConnector` — `HasJsonBody` obligatoire sur les Requests POST** : sans le trait `HasJsonBody` + `implements HasBody`, Saloon ignore silencieusement `defaultBody()` et envoie un body vide → HTTP 400 côté Anthropic. `ExtractMaEntitiesRequest` utilise les deux.
 
 > **Note :** Deux connecteurs BODACC existent (`BodaccConnector` et `BodaccScanConnector`) pour des stratégies de scan différentes. `DilaConnector` est disponible (OAuth2 PISTE) mais non utilisé dans les enrichissements automatiques — `enrich:legifrance` analyse les annonces BODACC déjà en base.
 
@@ -602,3 +609,5 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 > 2026-04-19 — `VendeurRepository` ajouté (4ème repository — Module Vendeur). `ModuleVendeur/VendeurController` ajouté dans la structure `app/Http/Controllers/`. Classifieurs `CessionsRepository::classifierModifBodacc` / `classifierChangementRcs` passés `public static`.
 
 > 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.
+
+> Dernière mise à jour : 2026-05-26 — Structure `app/` : `MaNews/` services (MaNewsWatcherService + MaNewsExtractor) ajoutés dans Services. `MaNews` modèle + `MaNewsRepository` (5e repository) ajoutés. `ListingRepository` documenté. `ClaudeConnector` ajouté dans tableau connecteurs (10e) avec piège `HasJsonBody` obligatoire. VendeurController : 7 pages Inertia documentées (ajout `presseMA()`). Modèles : 19→21 (MaNews + Listing documentés).

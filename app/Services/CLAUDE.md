@@ -31,7 +31,11 @@ Services/
 ├── BodaccScanService.php
 ├── RssWatcherService.php
 ├── JalScraperService.php
+├── GreffeScraperService.php
 ├── SirenResolverService.php
+├── MaNews/
+│   ├── MaNewsWatcherService.php  ← Fetch RSS 3 sources + persist + orchestration Claude + SIREN
+│   └── MaNewsExtractor.php       ← Wrapper Claude Haiku 4.5 — batch 10 articles, strip markdown
 └── AdminStatusService.php
 ```
 
@@ -280,6 +284,67 @@ private function extractContent(array $raw): ?array
 - JAL (annonces-legales.fr) : tableau HTML simple, ~100 annonces/page, pas de pagination
 - Greffe (lelegaliste.fr) : liste avec pagination path-based, SIREN du **cédant** spécifiquement (plus précis)
 
+### 15. `MaNewsWatcherService` — Veille presse M&A (RSS)
+
+`Services/MaNews/MaNewsWatcherService.php` — orchestre le fetch RSS, la persistence, l'extraction Claude et la résolution SIREN pour la veille presse M&A.
+
+**Sources configurées** (`SOURCES` constante) :
+```php
+'latribune'       => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
+'google_news_ma'  => 'https://news.google.com/rss/search?q=acquisition+fusion+cession+rachat+entreprise+france&hl=fr&gl=FR&ceid=FR:fr',
+'google_news_opa' => 'https://news.google.com/rss/search?q=OPA+offre+publique+achat+bourse+france&hl=fr&gl=FR&ceid=FR:fr',
+```
+
+**Méthode principale** `watch(string $source = 'all', bool $dryRun = false, bool $skipClaude = false): array`
+
+Flux d'exécution :
+1. `fetchRss(string $url): array` — SimpleXML, timeout 15s. Pour Google News : `<link>` = URL redirect stable (→ `external_id = md5($link)`), `<source>` tag = nom publication (fallback `resume` si description vide)
+2. `$repository->upsert()` sur `(source, external_id)` — retourne `true` si inséré
+3. Si `!$skipClaude` : `MaNewsExtractor::extractBatch()` sur les articles `claude_processed=false`
+4. Si `is_relevant=true` et `cible` non null : `SirenResolverService::resolve($cible, $ville)` — persiste si confiance ≥ 70
+5. Retourne stats : `[inserted, claude_processed, siren_resolved, errors]`
+
+⚠️ **Google News RSS — spécificités techniques** :
+- `<link>` = URL redirect Google (ex: `https://news.google.com/rss/articles/...`) — stable mais non affichable. Utiliser comme `external_id = md5($link)` mais stocker l'URL du redirect final si possible.
+- `<description>` contient HTML avec nom de la publication en double — `strip_tags()` + trim avant extraction
+- `<source>` tag (sous-élément `<item>`) = nom de la publication (`"Les Échos"`, `"Le Figaro"`…) — fallback `resume` si `strlen($description) < 20`
+
+**Signal qualité des sources (mai 2026) :**
+- `google_news_opa` : 43/58 pertinents (74%) — meilleur signal (OPA, rachats cotés)
+- `latribune` : données insuffisantes (RSS limité)
+- `google_news_ma` : 22/52 pertinents (42%) — signal modéré
+
+### 16. `MaNewsExtractor` — Extraction entités M&A via Claude Haiku 4.5
+
+`Services/MaNews/MaNewsExtractor.php` — wrapper Claude Haiku 4.5 pour l'extraction structurée d'entités M&A depuis les articles de presse.
+
+**Interface** : `extractBatch(array $articles): array` — `$articles` = `[['titre' => ..., 'resume' => ...], ...]`
+
+**Pattern batch** :
+- Traitement par chunks de 10 articles (`BATCH_SIZE = 10`)
+- 500ms entre chaque batch (`usleep(500_000)`)
+- En cas d'erreur : `neutralResults(count($chunk))` pour ne pas désynchroniser les index
+
+**Piège markdown** — Claude entoure parfois le JSON de balises markdown (` ```json...``` `) :
+```php
+$text = trim($text);
+if (str_starts_with($text, '```')) {
+    $text = preg_replace('/^```[\w]*\n?/', '', $text);
+    $text = preg_replace('/\n?```$/', '', trim($text));
+}
+$parsed = json_decode($text, true);
+```
+⚠️ Ce strip **est obligatoire** avant tout `json_decode` sur la réponse Claude — sans lui, 100% des parses retournent null.
+
+**Résultats normalisés** (par `normalizeItem()`) :
+```php
+['is_relevant' => bool, 'type_operation' => string|null, 'montant_euros' => int|null,
+ 'acheteur' => string|null, 'cible' => string|null, 'ville' => string|null]
+```
+Types operation valides : `acquisition|fusion|cession|rachat|prise_participation|reprise|levee_fonds`
+
+**Log tokens** : `input_tokens` + `output_tokens` loggués par batch via `Log::info('[MaNewsExtractor] Batch traité', ...)`.
+
 ### 12. `SirenResolverService` — Résolution nom → SIREN
 
 `Services/SirenResolverService.php` — résout un nom d'entreprise + localisation géographique en SIREN via l'Annuaire Entreprises.
@@ -307,9 +372,13 @@ php artisan listings:scrape --source=jal     # JAL seul (annonces-legales.fr)
 php artisan listings:scrape --source=greffe  # Greffe seul (lelegaliste.fr)
 php artisan listings:resolve-sirens          # Résolution différée SIREN (cron 08h00)
 php artisan listings:cleanup                 # Vérification 404 URLs actives (cron dim. 09h00)
+php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude + SIREN (cron 06h30)
+php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-05-25 (v3) — `VendeurScorer` : 6→8 critères, total max 115→147 pts. `ListingDetectedCriterion` (+20 pts — SIREN dans table `listings`) et `DissolutionAmiableCriterion` (+12 pts — annonce BODACC dissolution amiable) ajoutés. `VendeurRepository` : `getDissolutionDetail()` (double JSON decode `bodacc_raw.fields.modificationsgenerales`) et `getFinancialHistory()` (3 derniers exercices depuis `financial_data`) ajoutés ; `getVendeurDetail()` retourne désormais `listing_detected`, `dissolution_detail`, `financial_history`. `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe`, +`recalculateVendeurScore`).
+> Dernière mise à jour : 2026-05-26 (v4) — `MaNews/MaNewsWatcherService` + `MaNews/MaNewsExtractor` ajoutés (sections 15 et 16). Sources Google News RSS documentées (spécificités XML, signal qualité par source). Piège markdown Claude (`strip ```json``` avant json_decode`) documenté — critique. Structure Services : `MaNews/` + `GreffeScraperService` ajoutés dans l'arborescence.
+>
+> 2026-05-25 (v3) — `VendeurScorer` : 6→8 critères, total max 115→147 pts. `ListingDetectedCriterion` (+20 pts — SIREN dans table `listings`) et `DissolutionAmiableCriterion` (+12 pts — annonce BODACC dissolution amiable) ajoutés. `VendeurRepository` : `getDissolutionDetail()` (double JSON decode `bodacc_raw.fields.modificationsgenerales`) et `getFinancialHistory()` (3 derniers exercices depuis `financial_data`) ajoutés ; `getVendeurDetail()` retourne désormais `listing_detected`, `dissolution_detail`, `financial_history`. `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe`, +`recalculateVendeurScore`).
 >
 > 2026-05-25 (v2) — `GreffeScraperService` : fix `\xc2\xa0` (espaces insécables → résolution SIREN 0%→97%). Métriques réelles : 149 annonces, 145 SIREN résolus. `dissolution-amiable` supprimé (404). Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84).
 >

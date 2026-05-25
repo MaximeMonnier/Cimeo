@@ -275,15 +275,17 @@ export default function Guide() {
                 <div className="rounded-lg border bg-card p-5 shadow-sm">
                     <h2 className="text-sm font-semibold mb-4">Sources à venir — amélioration du signal pré-cession</h2>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="rounded border border-orange-200 bg-orange-50/50 p-3 space-y-1">
-                            <p className="text-sm font-medium">Veille presse M&A (RSS)</p>
+                        <div className="rounded border border-green-200 bg-green-50/50 p-3 space-y-1">
+                            <p className="text-sm font-medium">Veille presse M&A (RSS) ✅</p>
                             <p className="text-xs text-muted-foreground">
-                                Flux RSS Les Échos, La Tribune, BFM Business, L'Usine Nouvelle.
-                                Extraction d'entités via API Claude (Haiku) — acheteur, cible, montant.
-                                Matching SIREN via <code className="bg-white/60 px-1 rounded">SirenResolverService</code>.
-                                Alimente un 3e onglet "Grandes opérations" sur la page Annonces.
+                                La Tribune + Google News M&A + Google News OPA/Bourse.
+                                Extraction d'entités via Claude Haiku 4.5 — acheteur, cible, montant, type d'opération.
+                                Résolution SIREN automatique via <code className="bg-white/60 px-1 rounded">SirenResolverService</code>.
+                                Résultats mesurés : ~130 articles/jour, 49 % pertinents, 52/140 SIREN résolus.
+                                Coût : ~1,50 €/mois. Cron quotidien à 06h30.{' '}
+                                <a href="/module-vendeur/presse-ma" className="underline text-green-700">Voir le feed →</a>
                             </p>
-                            <span className="inline-block text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded">Effort moyen — prochaine étape</span>
+                            <span className="inline-block text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded">✅ Opérationnel</span>
                         </div>
                         <div className="rounded border border-purple-200 bg-purple-50/50 p-3 space-y-1">
                             <p className="text-sm font-medium">SIRENE Historique — Événements</p>

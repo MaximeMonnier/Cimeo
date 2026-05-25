@@ -178,8 +178,9 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
 
         // ========================
-        // PRESSE M&A — 06:30 (flux RSS Les Échos, La Tribune, BFM, Usine Nouvelle, Challenges)
+        // PRESSE M&A — 06:30 (La Tribune + Google News M&A + Google News OPA/Bourse)
         // Extraction d'entités M&A via Claude Haiku 4.5 (~0.001€/article, ~1.50€/mois)
+        // ~130 articles/jour, 49% pertinents, 52/140 SIREN résolus (mai 2026)
         // ========================
         $schedule->command('ma:watch-rss')
             ->dailyAt('06:30')
