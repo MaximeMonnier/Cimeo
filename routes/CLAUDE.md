@@ -9,7 +9,7 @@
 | `web.php` | Dashboard, Analytics, Opportunités, MesDonnées, Admin, Settings |
 | `company.php` | `/entreprise`, `/api/companies`, `/api/lookup` |
 | `module_cessions.php` | Pages Inertia + API JSON du Module Cessions |
-| `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, **analyse**, **annonces**, **presse-ma**, guide) + fiches détail vendeur/acheteur + 2 endpoints JSON lecture (`GET /api/module-vendeur/search` throttle:60,1, `GET /api/module-vendeur/companies-map` throttle:60,1) + 4 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs) — routes nommées `module-vendeur.*` |
+| `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, **analyse**, **annonces**, **presse-ma**, guide) + fiches détail vendeur/acheteur + 2 endpoints JSON lecture (`GET /api/module-vendeur/search` throttle:60,1, `GET /api/module-vendeur/companies-map` throttle:60,1) + 6 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs + Infogreffe vendeurs throttle:20,1 + recalcul score vendeur throttle:10,1) — routes nommées `module-vendeur.*` |
 | `bodacc.php` | `/bodacc/{siren}` — proxy debug BODACC |
 | `insee.php` | `/insee/{siren}` — proxy debug SIRENE |
 | `inpi.php` | `/inpi/{siren}` — proxy debug INPI |
@@ -64,7 +64,9 @@ Ne jamais modifier `app/Console/Kernel.php` pour les crons.
 - Ajouter un endpoint d'enrichissement INPI sans `throttle:10,1` ou Annuaire sans `throttle:20,1`
 - Oublier de nommer les routes (`->name(...)`) — utilisé dans les redirections et tests
 
-> Dernière mise à jour : 2026-05-22 (v2) — `module_vendeur.php` : +2 routes Inertia `GET /module-vendeur/annonces` (`module-vendeur.annonces`) et `GET /module-vendeur/presse-ma` (`module-vendeur.presse-ma`) — sans throttle (pages Inertia, pas d'API).
+> Dernière mise à jour : 2026-05-25 — `module_vendeur.php` : +2 routes POST API enrichissement dans le groupe `api/module-vendeur`. `POST /vendeurs/{siren}/enrich/infogreffe` (throttle:20,1, `module-vendeur.vendeur.enrich.infogreffe`) et `POST /vendeurs/{siren}/recalculate-score` (throttle:10,1, `module-vendeur.vendeur.recalculate-score`). Total endpoints enrichissement : 4→6.
+>
+> 2026-05-22 (v2) — `module_vendeur.php` : +2 routes Inertia `GET /module-vendeur/annonces` (`module-vendeur.annonces`) et `GET /module-vendeur/presse-ma` (`module-vendeur.presse-ma`) — sans throttle (pages Inertia, pas d'API).
 >
 > 2026-05-22 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/companies-map` (throttle:60,1, `module-vendeur.companies-map`) — markers individuels carte vendeurs potentiels (zoom ≥ 8).
 >

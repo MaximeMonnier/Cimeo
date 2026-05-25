@@ -9,7 +9,7 @@
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
-| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté) |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI + Infogreffe + Recalcul score** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté). Nouvelles cartes : **Annonce de cession officielle** (rouge, si `listing_detected`), **Dissolution amiable** (orange, si `dissolution_detail`), **Données financières** (CA + résultat net sur 3 ans, si `financial_history.length > 0`). Section **Vérification manuelle** en bas (4 liens externes JAL/Greffe/BODACC/Transentreprise, uniquement si `listing_detected === null`). |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, **taux de couverture**), distribution niveaux, **répartition types de signaux** (direction/capital/siège), évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), **carte géographique** (GeographicMap réutilisé — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements |
@@ -161,6 +161,13 @@ interface VendeurDetailData {
     vendeur_recommendation: string | null;
     valuation_median: number | null;
     signaux: SignalItem[];
+    // Nouvelles données (mai 2026)
+    listing_detected: {
+        id: number; source: string; titre: string; prix_demande: number | null;
+        date_publication: string | null; url: string; siren_confidence: number | null;
+    } | null;
+    dissolution_detail: { date_publication: string; descriptif: string | null } | null;
+    financial_history: Array<{ fiscal_year: number; revenue: number | null; profit: number | null; source: string }>;
 }
 
 interface AcquereurIdentity {
@@ -231,6 +238,8 @@ Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé
 |----------|----------|------------------------|
 | `POST /api/module-vendeur/vendeurs/{siren}/enrich/annuaire` | 20/min | ✅ oui |
 | `POST /api/module-vendeur/vendeurs/{siren}/enrich/inpi` | 10/min | ❌ non (enrichit bodacc_scan + companies si existante) |
+| `POST /api/module-vendeur/vendeurs/{siren}/enrich/infogreffe` | 20/min | ✅ oui (via `CompanySynchronizer::sync()`) |
+| `POST /api/module-vendeur/vendeurs/{siren}/recalculate-score` | 10/min | ❌ non — recalcule `vendeur_scores` uniquement (URL surchargée via prop `url` d'`EnrichBtn`) |
 | `POST /api/module-vendeur/acquereurs/{siren}/enrich/annuaire` | 20/min | ✅ oui |
 | `POST /api/module-vendeur/acquereurs/{siren}/enrich/inpi` | 10/min | ✅ oui |
 
@@ -246,7 +255,7 @@ Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé
 
 Niveaux : `tres_probable` (≥70) → vert / `probable` (50-69) → bleu / `possible` (30-49) → jaune / `faible` (<30) → gris.
 
-Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur 5 critères : âge dirigeant (30pts), intensité signaux (25pts), types signaux (20pts), ancienneté (15pts), secteur cession (10pts).
+Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur **8 critères** : âge dirigeant (30pts), intensité signaux (25pts), types signaux (20pts), ancienneté (15pts), secteur cession (10pts), retard dépôt comptable (15pts), annonce de cession officielle/`ListingDetectedCriterion` (20pts), dissolution amiable/`DissolutionAmiableCriterion` (12pts). Total max 147 pts, normalisé sur 100.
 
 **`VendeurDetail.tsx` :** `VendeurScoreCard` est **toujours** affiché (même si score = null → message "pas encore calculé"). Ne jamais le conditionner à `vendeur_score !== null`.
 
@@ -304,10 +313,13 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 - Hardcoder la logique "vendeur potentiel" dans la page — elle est dans `VendeurRepository`
 - Conditionner l'affichage des boutons Annuaire/INPI à `canEnrich` — les endpoints créent la company automatiquement
 - Conditionner l'affichage de `VendeurScoreCard` — il doit toujours être rendu (gère lui-même l'état null)
+- Oublier la prop `url` sur `EnrichBtn` pour "Recalcul score" — ce bouton utilise `/api/module-vendeur/vendeurs/{siren}/recalculate-score`, pas le pattern `/enrich/{type}`. La prop `url` (optionnelle) surcharge l'URL de l'appel POST.
 
 ---
 
-> Dernière mise à jour : 2026-05-25 — `Annonces.tsx` : source `greffe` ajoutée (pill violet, `SOURCE_BADGE greffe→violet`, `sub_source` type étendu `'all'|'jal'|'greffe'|'transentreprise'`). Métriques listings mises à jour (333 total : JAL 100 + Greffe 149 + Transentreprise 84). `ListingCard` : badge violet Greffe.
+> Dernière mise à jour : 2026-05-25 (v2) — `VendeurDetail.tsx` : interface `VendeurDetailData` étendue (`listing_detected`, `dissolution_detail`, `financial_history`). 3 nouvelles cartes : "Annonce de cession officielle" (rouge, conditionnel), "Dissolution amiable déclarée" (orange, conditionnel), "Données financières" (CA + résultat net 3 ans, tendance, source label). 4 boutons enrichissement (était 2) : +Infogreffe (✓ si données Infogreffe existantes) + Recalcul score (toujours actif, prop `url` surchargée). Section "Vérification manuelle" (4 liens JAL/Greffe/BODACC/Transentreprise, si pas de `listing_detected`). `EnrichBtn` : prop `url?: string` optionnelle. `VendeurScorer` 6→8 critères, 115→147 pts (`ListingDetectedCriterion` +20, `DissolutionAmiableCriterion` +12). Table endpoints enrichissement : 4→6 lignes.
+>
+> 2026-05-25 (v1) — `Annonces.tsx` : source `greffe` ajoutée (pill violet, `SOURCE_BADGE greffe→violet`, `sub_source` type étendu `'all'|'jal'|'greffe'|'transentreprise'`). Métriques listings mises à jour (333 total : JAL 100 + Greffe 149 + Transentreprise 84). `ListingCard` : badge violet Greffe.
 >
 > 2026-05-24 — `Annonces.tsx` : toggle BODACC/Transentreprise RSS, props `listings` + `source` dans filters, `ListingCard` (prix/CA/motif/url), `switchSource()`. Section `Annonces.tsx` dans ce CLAUDE.md mise à jour (types complets, comportement toggle, limitations Transentreprise).
 >
