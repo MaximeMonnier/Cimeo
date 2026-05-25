@@ -834,6 +834,8 @@ class VendeurRepository
                 'dernier_exercice'         => null,
                 'signaux'                  => [],
                 'has_plan_cession'         => false,
+                // Intentionnel : un listing actif peut déjà exister pour ce SIREN
+                // même si aucune ligne bodacc_scan/company n'a encore été créée.
                 'listing_detected'         => $this->getListingDetected($siren),
                 'dissolution_detail'       => null,
                 'financial_history'        => [],

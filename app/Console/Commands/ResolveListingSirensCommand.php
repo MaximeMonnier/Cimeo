@@ -165,7 +165,7 @@ class ResolveListingSirensCommand extends Command
         }
 
         $existingCreatedAtBySiren = DB::table('vendeur_scores')
-            ->whereIn('siren', $vendeurData->pluck('siren')->all())
+            ->whereIn('siren', $vendeurData->pluck('siren'))
             ->pluck('created_at', 'siren');
 
         $recalculated = 0;
