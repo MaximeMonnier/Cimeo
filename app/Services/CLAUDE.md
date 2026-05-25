@@ -72,7 +72,11 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
 Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
 
-⚠️ **`RetardDepotCriterion` est le seul critère qui fait une requête SQL** : `MAX(fiscal_year)` sur `financial_data` via `company_id`. Les 6 autres critères travaillent purement sur le tableau `$data` passé en argument. Pour que `RetardDepotCriterion` fonctionne, `company_id` doit être présent dans `$data` — `CalculateVendeurScoresCommand` l'inclut via un LEFT JOIN companies.
+⚠️ **3 critères font des requêtes SQL** :
+- `RetardDepotCriterion` : `MAX(fiscal_year)` sur `financial_data` via `company_id`
+- `ListingDetectedCriterion` : recherche d'annonce active dans `listings` par SIREN
+- `DissolutionAmiableCriterion` : recherche BODACC `type_annonce='modification'` + lecture `bodacc_raw`
+Les 5 autres critères travaillent purement sur le tableau `$data` passé en argument. Pour que `RetardDepotCriterion` fonctionne, `company_id` doit être présent dans `$data` — `CalculateVendeurScoresCommand` l'inclut via un LEFT JOIN companies.
 
 ⚠️ **`ListingDetectedCriterion`** fait également une requête SQL : `SELECT 1 FROM listings WHERE siren = ? AND is_active = 1 LIMIT 1`. Source : table `listings` (JAL annonces-legales.fr + Greffe lelegaliste.fr). Signal fort — une annonce officielle publiée augmente massivement le score.
 

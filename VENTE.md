@@ -428,7 +428,7 @@ Un SIREN dans `listings` est une **confirmation explicite de mise en vente**. C'
 - [x] `ListingDetectedCriterion` créé (7e critère, max 20 pts) — implémenté en 1.1a (2026-05-25)
 - [x] `DissolutionAmiableCriterion` créé (8e critère, max 12 pts) — implémenté en 1.1b (2026-05-25)
 - [x] `VendeurScorer` : 6 → 8 critères, total max 147 pts (normalisé sur 100)
-- [x] `VendeurRepository::getVendeurDetail()` — `getListingDetected()` + `checkHasDissolution()`
+- [x] `VendeurRepository::getVendeurDetail()` — `getListingDetected()` + `getDissolutionDetail()`
 - [x] `VendeurDetail.tsx` — badge rouge "Annonce de cession (JAL/Greffe)" + badge orange "Dissolution amiable déclarée"
 - [x] `vendeur:calculate-scores --force` relancé (2026-05-25)
 

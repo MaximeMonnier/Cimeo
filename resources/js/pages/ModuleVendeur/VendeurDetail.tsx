@@ -168,6 +168,7 @@ function formatRevenue(v: number | null): string {
 
 function sourceLabel(source: string): string {
     if (source === 'datainfogreffe') return 'DataInfogreffe';
+    if (source === 'infogreffe') return 'Infogreffe';
     if (source === 'pappers') return 'Pappers';
     return 'INPI';
 }

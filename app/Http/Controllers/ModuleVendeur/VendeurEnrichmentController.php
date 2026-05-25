@@ -142,13 +142,23 @@ class VendeurEnrichmentController extends Controller
     {
         try {
             // Charger les données depuis bodacc_scan (même structure que CalculateVendeurScoresCommand)
+            $cutoff    = now()->subMonths(24)->format('Y-m-d');
             $scanYears = collect(range(now()->year - 2, now()->year))->all();
+            $cessionSub = DB::table('bodacc_scan')
+                ->selectRaw('DISTINCT siren AS cs')
+                ->where('type_annonce', 'cession_fonds')
+                ->whereIn('scan_year', [2024, 2025])
+                ->whereNotNull('siren')
+                ->where('siren', '!=', '');
 
             $data = DB::table('bodacc_scan AS m')
+                ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
                 ->leftJoin('companies AS c', fn ($j) => $j->on('c.siren', '=', 'm.siren')->whereNull('c.deleted_at'))
                 ->where('m.siren', $siren)
                 ->where('m.type_annonce', 'modification')
                 ->whereIn('m.scan_year', $scanYears)
+                ->where('m.date_publication', '>=', $cutoff)
+                ->whereNull('cessed.cs')
                 ->select([
                     'm.siren',
                     DB::raw('MAX(m.nom_dirigeant)            AS nom_dirigeant'),
@@ -156,6 +166,22 @@ class VendeurEnrichmentController extends Controller
                     DB::raw('MAX(m.date_creation_entreprise) AS date_creation_entreprise'),
                     DB::raw('MAX(m.code_naf)                 AS code_naf'),
                     DB::raw('COUNT(DISTINCT m.id)            AS nb_signaux'),
+                    DB::raw("GROUP_CONCAT(DISTINCT
+                        CASE
+                            WHEN LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%dirigeant%'
+                              OR LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%administrat%'
+                              OR LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%gérant%'
+                                THEN 'direction'
+                            WHEN LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%capital%'
+                                THEN 'capital'
+                            WHEN LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%siège%'
+                              OR LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%siege%'
+                                THEN 'siege'
+                            WHEN LOWER(COALESCE(m.bodacc_raw, '')) LIKE '%activit%'
+                                THEN 'activite'
+                            ELSE 'autre'
+                        END
+                    ) AS types_signaux"),
                     DB::raw('MAX(c.id)                       AS company_id'),
                 ])
                 ->groupBy('m.siren')
@@ -176,6 +202,7 @@ class VendeurEnrichmentController extends Controller
                     'confidence'     => $result->confidence,
                     'details'        => json_encode($result->criteria),
                     'recommendation' => $result->recommendation,
+                    'calculated_at'  => now(),
                     'updated_at'     => now(),
                     'created_at'     => DB::table('vendeur_scores')->where('siren', $siren)->exists()
                         ? DB::raw('created_at')

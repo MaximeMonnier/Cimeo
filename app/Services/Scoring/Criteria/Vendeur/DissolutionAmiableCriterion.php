@@ -57,12 +57,27 @@ class DissolutionAmiableCriterion implements VendeurCriterionInterface
         $date = substr($record->date_publication ?? '', 0, 10);
 
         // Extraire le libellé exact depuis le JSON si disponible
-        $raw         = json_decode($record->bodacc_raw ?? '{}', true);
-        $modifRaw    = $raw['fields']['modificationsgenerales'] ?? null;
-        $descriptif  = is_array($modifRaw) ? ($modifRaw['descriptif'] ?? null) : null;
+        $raw        = is_string($record->bodacc_raw) ? json_decode($record->bodacc_raw, true) : null;
+        $descriptif = null;
+
+        if (is_array($raw)) {
+            $modifRaw = $raw['fields']['modificationsgenerales'] ?? null;
+
+            if (is_array($modifRaw)) {
+                $descriptif = $modifRaw['descriptif'] ?? null;
+            } elseif (is_string($modifRaw)) {
+                $inner = json_decode($modifRaw, true);
+
+                if (is_array($inner)) {
+                    $descriptif = $inner['descriptif'] ?? null;
+                } else {
+                    $descriptif = $modifRaw;
+                }
+            }
+        }
 
         $motif = $descriptif
-            ? '"' . substr(strip_tags($descriptif), 0, 80) . '"'
+            ? '"' . substr(strip_tags((string) $descriptif), 0, 80) . '"'
             : 'dissolution déclarée';
 
         $detail = "Dissolution amiable publiée au BODACC le {$date} : {$motif}";

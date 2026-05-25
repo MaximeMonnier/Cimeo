@@ -42,8 +42,14 @@ class ListingDetectedCriterion implements VendeurCriterionInterface
         $listing = DB::table('listings')
             ->where('siren', $siren)
             ->where('is_active', true)
+            ->orderByRaw("
+                CASE
+                    WHEN source = 'greffe' THEN 2
+                    WHEN source = 'jal' THEN 1
+                    ELSE 0
+                END DESC
+            ")
             ->orderByDesc('siren_confidence')
-            ->orderByRaw("FIELD(source, 'greffe', 'jal') DESC")
             ->select(['source', 'siren_confidence', 'titre', 'date_publication', 'prix_demande'])
             ->first();
 

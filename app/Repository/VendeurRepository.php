@@ -747,15 +747,21 @@ class VendeurRepository
      * Retourne les informations de la meilleure annonce active dans `listings` pour ce SIREN.
      * Priorise les sources officielles (greffe, jal) avec la confiance la plus haute.
      *
-     * @return array{source: string, titre: string, date_publication: ?string, prix_demande: ?float, siren_confidence: int}|null
+     * @return array{source: string, titre: string, date_publication: ?string, prix_demande: ?float, siren_confidence: int, url: ?string}|null
      */
     private function getListingDetected(string $siren): ?array
     {
         $listing = DB::table('listings')
             ->where('siren', $siren)
             ->where('is_active', true)
+            ->orderByRaw("
+                CASE
+                    WHEN source = 'greffe' THEN 2
+                    WHEN source = 'jal' THEN 1
+                    ELSE 0
+                END DESC
+            ")
             ->orderByDesc('siren_confidence')
-            ->orderByRaw("FIELD(source, 'greffe', 'jal') DESC")
             ->select(['source', 'titre', 'date_publication', 'prix_demande', 'siren_confidence', 'url'])
             ->first();
 
