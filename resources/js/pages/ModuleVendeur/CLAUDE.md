@@ -12,8 +12,8 @@
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI + Infogreffe + Recalcul score** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté). Cartes : **Annonce de cession officielle** (rouge, si `listing_detected`), **Dissolution amiable** (orange, si `dissolution_detail`), **Données financières** (CA + résultat net sur 3 ans, si `financial_history.length > 0`), **Couverture presse M&A** (violet, si `ma_news_mentions.length > 0` — articles presse où ce SIREN apparaît, max 5, lien → PresseMA **pré-filtré** `?search={raison_sociale}`). Section **Vérification manuelle** en bas (4 liens externes JAL/Greffe/BODACC/Transentreprise, uniquement si `listing_detected === null`). |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
-| `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, **taux de couverture**), distribution niveaux, **répartition types de signaux** (direction/capital/siège), évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), **carte géographique** (GeographicMap réutilisé — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements |
-| `Annonces.tsx` | `/module-vendeur/annonces` | Feed d'annonces de cession — **2 sources via toggle tabs** : BODACC plans de cession (source `bodacc_announcements`) + Transentreprise RSS (source table `listings`). Props : `annonces`, `listings` (deux shapes paginées), `filters` (inclut `source`), `departements`, `familles`. |
+| `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), **6 KPIs** (scorés, très probables, score moyen, taux de couverture, **avec annonce officielle**, **en dissolution amiable**), distribution niveaux, répartition types de signaux, évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), carte géographique (GeographicMap — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements + **Card "Annonces de cession officielles"** (sources JAL/Greffe/Transentreprise, SIREN résolus, top 5 depts BarChart, lien CTA) + **Card "Presse M&A"** (total pertinents, SIREN résolus, aujourd'hui). |
+| `Annonces.tsx` | `/module-vendeur/annonces` | Feed d'annonces de cession — **2 sources via toggle tabs** : BODACC plans de cession + Annonces légales (JAL/Greffe/Transentreprise). En vue annonces légales : **toggle liste/carte** (`view: 'liste' | 'carte'`). Vue carte : composant `ListingsMap` (cercles par département colorés par source dominante, flyTo au clic, popup jusqu'à 4 annonces cliquables → fiche vendeur). Recherche filtrée **côté client** via `useMemo` (333 items en mémoire). Props : `annonces`, `listings`, `listings_map: DeptPoint[]`, `listings_map_items: ListingMapItem[]`, `filters`, `departements`, `familles`. |
 | `PresseMA.tsx` | `/module-vendeur/presse-ma` | **Presse M&A** — Feed paginé des grandes opérations M&A extraites de **5 flux RSS**. Sources : La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness. Extraction d'entités via Claude Haiku 4.5. Filtres : source / type / recherche / **secteur** (dropdown) / **PME/ETI** (checkbox). Cards enrichies : badge "PME" vert, badge secteur slate, indicateur 🌍 achat étranger. Props : `ma_news` (paginé), `filters` (incl. secteur + is_pme), `stats`, `secteurs` (valeurs distinctes DB). |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
@@ -56,6 +56,22 @@ Changement de filtre → `router.visit(route('module-vendeur.vendeurs'), { data:
 
 ### `Analyse.tsx`
 ```typescript
+interface ListingsStats {
+    total: number;
+    jal_total: number;
+    greffe_total: number;
+    transentreprise_total: number;
+    siren_resolved: number;
+    top_depts: Array<{ dept: string; count: number }>;
+}
+
+interface MaNewsStats {
+    total: number;      // articles pertinents (is_relevant=true)
+    resolves: number;   // pertinents avec SIREN résolu
+    today: number;      // pertinents publiés aujourd'hui
+    pending: number;    // non encore traités par Claude
+}
+
 interface PageProps {
     distribution: { level: string; label: string; count: number; pct: number }[];
     score_by_famille: { famille: string; avg_score: number; count: number }[];
@@ -71,12 +87,27 @@ interface PageProps {
     months: number;   // 6 | 12 | 24
     familles: string[];                     // liste des familles NAF disponibles
     filters: { famille: string; months: number };  // filtres actifs (pour préserver l'état)
+    // Nouvelles props (mai 2026) — filtrées par famille (sauf listings_stats + ma_news_stats)
+    avec_annonce_officielle: number;        // vendeurs croisés JAL/Greffe — filtré par famille
+    en_dissolution: number;                 // vendeurs avec dissolution amiable BODACC — filtré par famille
+    listings_stats: ListingsStats;          // stats globales listings — non filtré par famille
+    ma_news_stats: MaNewsStats;             // stats globales ma_news — non filtré par famille
 }
 ```
 
 **Filtre famille** — sélecteur `<select>` en haut à droite de l'en-tête. Déclenche `handleFamilleChange(famille)` → `router.visit()` avec `only:` sur tous les panels sauf `familles` (liste statique).
 
-**Taux de couverture** — 4e KPI : `Math.round(total_scores / total_vendeurs * 100)%`. Représente la part des vendeurs potentiels ayant un score calculé.
+**6 KPIs** — grille `lg:grid-cols-3 xl:grid-cols-6` :
+1. Vendeurs scorés
+2. Très probables (≥70)
+3. Score moyen
+4. Taux de couverture : `Math.round(total_scores / total_vendeurs * 100)%`
+5. Avec annonce officielle (rouge, icône `FileText`) — filtrée par famille
+6. En dissolution amiable (orange, icône `AlertTriangle`) — filtrée par famille
+
+**Card "Annonces de cession officielles"** — hors filtre famille. Contenu : 3 pills sources (JAL bleu / Greffe violet / Transentreprise vert), barre SIREN résolus (bg-emerald-500), top 5 depts `BarChart` (layout vertical, `tickFormatter` → `DEPT_NAMES`). ⚠️ Pas de `onClick` flyTo sur ce chart — les listings ne sont pas des vendeurs.
+
+**Card "Presse M&A"** — hors filtre famille. 3 métriques en ligne : pertinents / SIREN résolus / aujourd'hui. Lien CTA `/module-vendeur/presse-ma`.
 
 **Carte géographique** — `<GeographicMap ref={geoMapRef} apiEndpoint="/api/module-vendeur/companies-map" detailUrlPrefix="/module-vendeur/vendeurs/" />`. Clic sur une barre du top-départements → `geoMapRef.current?.flyToDepartment(dept, 9)`.
 
@@ -226,7 +257,7 @@ Le nombre de signaux (`nb_signaux`) est le COUNT des annonces de modification po
 |------|-------------|---------|
 | Vendeurs | Tout filtre/pagination/tri | `['vendeurs', 'filters']` |
 | Acquereurs | Tout filtre/pagination/tri | `['acquereurs', 'filters', 'year']` |
-| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'filters', 'months']` |
+| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'avec_annonce_officielle', 'en_dissolution', 'filters', 'months']` |
 | Analyse | Sélecteur mois (6/12/24) | `['signaux_mensuel', 'months', 'filters']` |
 
 Toujours passer `preserveState: true`.
@@ -281,14 +312,43 @@ Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur **8 critè
 
 ### `Annonces.tsx`
 
-**Toggle de source** — 2 onglets (`source=bodacc` défaut | `source=annonces-legales`). Changement de source via `switchSource()` → `router.visit()` avec `preserveState: false` (reset complet des filtres).
+**Toggle de source** — 2 onglets (`source=bodacc` défaut | `source=annonces-legales`). Changement de source via `switchSource()` → `router.visit()` avec `preserveState: false` (reset complet des filtres + `setView('liste')`).
 
 **Filtre sous-source** — visible uniquement sur l'onglet "Annonces légales" : pills "Toutes" / "JAL" / "Greffe" / "Transentreprise". Type : `'all' | 'jal' | 'greffe' | 'transentreprise'`. Changement via `switchSubSource()` → `only: ['listings', 'departements', 'filters']`.
+
+**Toggle liste/carte** — visible uniquement sur l'onglet "Annonces légales" (droite des pills sous-source). State : `view: 'liste' | 'carte'`, défaut `'liste'`. Boutons inline `<List>` / `<Map>` (lucide-react).
+
+**Vue carte** — render conditionnel : `source === 'annonces-legales' && view === 'carte'` → `<ListingsMap>`, sinon liste de cards + pagination. La recherche (`search`) filtre la carte **côté client** — pas de `router.visit()`.
+
+**Filtrage client-side en vue carte :**
+```typescript
+// useMemo — recompute depuis les items en mémoire (333 max)
+const filteredMapItems = useMemo<ListingMapItem[]>(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return listings_map_items;
+    return listings_map_items.filter(item =>
+        item.titre.toLowerCase().includes(q) ||
+        (item.commune?.toLowerCase().includes(q) ?? false)
+    );
+}, [listings_map_items, search]);
+
+const filteredMapData = useMemo<DeptPoint[]>(() => {
+    if (!search.trim()) return listings_map;
+    // Recompute dept aggregates from filtered items
+    const acc: Record<string, DeptPoint> = {};
+    for (const item of filteredMapItems) { ... }
+    return Object.values(acc);
+}, [filteredMapItems, search, listings_map]);
+```
+
+⚠️ `switchSource()` doit inclure `'listings_map_items'` dans `only:[]` — sinon si la page s'ouvre sur `source=bodacc` (qui retourne `[]`), le switch vers annonces-légales laisse `listings_map_items` vide (popup vide).
 
 ```typescript
 interface PageProps {
     annonces: PaginatedResult<AnnonceRow>;    // BODACC plans de cession
     listings: PaginatedResult<ListingRow>;    // JAL + Greffe + Transentreprise combinés
+    listings_map: DeptPoint[];               // agrégats par département pour vue carte
+    listings_map_items: ListingMapItem[];    // items individuels pour popups carte (tous actifs)
     filters: { search: string; departement: string; famille: string; page: number; per_page: number; source: string; sub_source: string };
     departements: string[];   // dépend de la source active (BODACC ou listings)
     familles: string[];       // NAF familles — affiché uniquement sur l'onglet BODACC
@@ -311,7 +371,7 @@ interface ListingRow {  // onglet Annonces légales (JAL + Transentreprise)
 }
 ```
 
-Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data: filters, only: ['annonces', 'listings', 'departements', 'filters'], preserveState: true })`.
+Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data: filters, only: ['annonces', 'listings', 'listings_map', 'listings_map_items', 'departements', 'filters'], preserveState: true })`.
 
 **Source BODACC :** `bodacc_announcements.content LIKE '%plan de cession%'` — LEFT JOIN companies. ~486 annonces (mai 2026).
 
@@ -323,6 +383,46 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 **`SOURCE_BADGE`** — constante dans `Annonces.tsx` : `jal` → bleu / `greffe` → violet / `transentreprise` → vert.
 
 **Condition d'affichage du titre dans `ListingCard`** — JAL et Greffe publient le vrai nom du cédant dans `titre` → affiché directement. Transentreprise met le secteur dans `titre` → afficher `secteur_raw ?? titre`. Pattern : `(['jal', 'greffe'] as string[]).includes(row.source) ? row.titre : (row.secteur_raw ?? row.titre)`. ⚠️ Ne pas tester `row.source === 'jal'` seul — Greffe serait traité comme Transentreprise et afficherait `secteur_raw` (null pour Greffe → `undefined`).
+
+---
+
+## Composant `ListingsMap` (`components/module-vendeur/ListingsMap.tsx`)
+
+Carte Leaflet interactive pour la page Annonces (vue annonces légales).
+
+```typescript
+export interface DeptPoint {
+    dept: string;         // code département 2 ou 3 chars (DOM : "971"…)
+    total: number;
+    jal: number; greffe: number; transentreprise: number;
+}
+
+export interface ListingMapItem {
+    id: number; siren: string | null; titre: string; source: string;
+    commune: string | null; departement: string | null; url: string;
+}
+
+interface Props {
+    data: DeptPoint[];               // agrégats par département (filtrés ou non)
+    items: ListingMapItem[];         // items individuels pour popups
+    subSource: 'all' | 'jal' | 'greffe' | 'transentreprise';
+    searchActive?: boolean;          // affiche badge "Filtre actif" si true
+}
+```
+
+**Couleur du cercle** — déterminée par la source dominante (`max(jal, greffe, transentreprise)`) :
+- Majorité JAL → bleu (`#3b82f6`)
+- Majorité Greffe → violet (`#8b5cf6`)
+- Majorité Transentreprise → vert (`#10b981`)
+- Égalité → gris (`#6b7280`)
+
+**`FlyToController`** — composant enfant utilisant `useMap()` qui réagit à l'état `flyTarget`. Incontournable car `useMap()` doit être à l'intérieur d'un `MapContainer`.
+
+**Popup** — jusqu'à 4 items du département (`.slice(0, 4)`), filtrés par `subSource`. Chaque item : lien vers `/module-vendeur/vendeurs/{siren}` (si SIREN résolu) ou `item.url` (lien externe `_blank`).
+
+**SSR guard** — `useState(false)` + `useEffect(() => setMounted(true), [])` : render uniquement côté client.
+
+⚠️ **Imports Leaflet** — utiliser des imports ESM statiques (`import { MapContainer } from 'react-leaflet'`). Ne jamais utiliser `require()` (CommonJS non supporté par Vite).
 
 ---
 
@@ -340,10 +440,15 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 - Supposer que `VendeurController::show()` retourne 404 pour les SIRENs sans `type_annonce='modification'` (ex : SIRENs issus de JAL/Greffe/PresseMA/BODACC non-modification) — `VendeurRepository::getVendeurDetail()` appelle `buildFallbackDetail()` qui couvre 3 niveaux : (1) bodacc_scan any type, (2) companies uniquement, (3) stub minimal si SIREN totalement inconnu. Le bouton "Voir la fiche vendeur" peut donc pointer vers **n'importe quel SIREN valide** sans risque de 404.
 - Passer `string | null` à `getLevelBadgeClass()` sans fallback — la fonction attend `string`. Toujours utiliser `getLevelBadgeClass(row.vendeur_level ?? '')`, et appliquer une classe neutre explicite (gris) quand un niveau est inconnu (`null`/`''`) pour éviter un badge jaune (`medium`) trompeur.
 - Typer le `onClick` d'un `<Bar>` Recharts avec un type métier custom — Recharts définit `BarMouseEvent` qui est incompatible avec les types locaux. Toujours caster : `onClick={(data: unknown) => { const d = data as MonType; ... }}`. Exemple dans `Analyse.tsx` : `onClick={(data: unknown) => { const d = data as DepartementItem; geoMapRef.current?.flyToDepartment(d.dept, 9); }}`.
+- Oublier `'listings_map_items'` dans le `only:[]` de `switchSource()` — si la page s'ouvre sur `source=bodacc` (qui retourne `[]`), le switch laisse `listings_map_items` vide → popup vide dans la vue carte.
+- Utiliser `require()` dans `ListingsMap.tsx` — Vite/ESM n'accepte pas CommonJS. Toujours des imports ESM statiques.
+- Ajouter un `onClick flyTo` sur le BarChart de `listings_stats.top_depts` dans la Card "Annonces de cession" — les listings ne sont pas des vendeurs, pas de `GeographicMap` à contrôler depuis ce chart.
 
 ---
 
-> Dernière mise à jour : 2026-05-26 (v9) — `VendeurScoreCard` : formule corrigée (pattern bonus `isBonus()` — 6 critères de base normalisés sur 115 pts + 2 bonus additifs). Explication de la séparation Base/Bonus et impact sur la distribution des niveaux.
+> Dernière mise à jour : 2026-05-26 (v10) — `Annonces.tsx` : toggle liste/carte, vue carte `ListingsMap`, `listings_map`/`listings_map_items` dans `PageProps`, useMemo filtrage client, piège `only:[]`. `Analyse.tsx` : 6 KPIs (avec_annonce_officielle + en_dissolution), interfaces `ListingsStats`/`MaNewsStats`, Card "Annonces de cession"/"Presse M&A" (hors filtre famille). Composant `ListingsMap` documenté. Partial reload Analyse mis à jour.
+>
+> 2026-05-26 (v9) — `VendeurScoreCard` : formule corrigée (pattern bonus `isBonus()` — 6 critères de base normalisés sur 115 pts + 2 bonus additifs). Explication de la séparation Base/Bonus et impact sur la distribution des niveaux.
 >
 > 2026-05-26 (v8) — "Ce que Claude NE doit PAS faire" : 2 pièges TypeScript ajoutés — `getLevelBadgeClass(null)` (`?? ''` requis) + `Bar onClick` Recharts (`data: unknown` + cast).
 >

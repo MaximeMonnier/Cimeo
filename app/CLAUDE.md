@@ -382,13 +382,19 @@ searchVendeurs(string $q, int $limit = 8): array
                                                // Stratégie 1 : cache chaud → PHP filter sur la liste pré-agrégée (<5ms)
                                                // Stratégie 2 : cache froid → SQL simplifié sur bodacc_scan (pas de LEFT JOIN cession)
 getAnalyseAggregates(string $famille = ''): array
-                                               // Données page Analyse — distribution niveaux, score/famille, âge dirigeants, top depts, total_vendeurs, signal_types. Cache 30 min (vendeur.analyse.v2.{md5($famille)})
+                                               // Données page Analyse — distribution niveaux, score/famille, âge dirigeants, top depts, total_vendeurs, signal_types + avec_annonce_officielle + en_dissolution. Cache 30 min (vendeur.analyse.v3.{md5($famille)}) — v3 depuis mai 2026 (ajout Query 7 listings + en_dissolution dans Query 6)
+                                               // Retour : [..., 'signal_types' => ['direction','capital','siege'], 'avec_annonce_officielle' => int, 'en_dissolution' => int]
 getSignauxMensuel(int $months = 12, string $famille = ''): array
                                                // Évolution mensuelle signaux BODACC (6/12/24 mois). Hors cache — paramètre dynamique
 getVendeurGeographicData(string $famille = ''): Collection
                                                // Agrégation vendeurs potentiels par département (cercles carte). Cache 30 min (vendeur.carte_geo.v2.{md5($famille)}). Même fenêtre 24 mois + exclusion cédants que getVendeursPotentiels.
 getVendeurCompaniesMap(array $departments): array
                                                // Vendeurs géolocalisés pour markers individuels (zoom ≥ 8). JOIN companies + vendeur_scores, filtre lat/lng + postal_code. Max 300, triés score DESC. Cache 1h (vendeur.companies_map.v1.{md5(depts)})
+getListingsStats(): array                      // Stats globales listings — totaux par source (jal/greffe/transentreprise), SIREN résolus, top 5 départements. Cache 1h (vendeur.listings_stats.v1). Non filtrable par famille.
+                                               // Retour : { total, jal_total, greffe_total, transentreprise_total, siren_resolved, top_depts: [{dept, count}] }
+getListingsMapData(): array                    // Agrégats par département pour vue carte Annonces (cercles). Cache 1h (vendeur.listings_map.v1). Colonnes : dept, total, jal, greffe, transentreprise.
+getListingsMapItems(): array                   // Items individuels pour popups vue carte Annonces (tous listings actifs). Cache 1h (vendeur.listings_map_items.v1). Colonnes : id, siren, titre, source, commune, departement (normalisé DOM-TOM), url.
+// Méthodes privées : getDissolutionDetail(string $siren): ?array / getFinancialHistory(?int $companyId): array / getMaNewsMentions(string $siren): array / buildFallbackDetail(string $siren): array
 ```
 
 **Logique centrale :** détecte comme vendeur potentiel tout SIREN ayant des annonces `type_annonce = 'modification'` dans les 24 derniers mois, **excluant** les SIRENs déjà apparus en `cession_fonds` (2024–2025).
@@ -588,7 +594,9 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-26 (v5) — Phase B+C. `MaNews` : 3→5 sources actives (+`google_news_pme`, +`maddyness`) + 3 champs Phase B (`secteur`, `is_pme`, `pays_acheteur`). `MaNewsRepository` : +`getProcessedWithoutEnrichment()` + `updateEnrichmentOnly()` + `getDistinctSecteurs()` + `getStats()` + filtres `secteur`/`is_pme` dans `getPaginated()`. `VendeurRepository::getVendeurDetail()` : +`ma_news_mentions` (via `getMaNewsMentions()` privée — 5 articles presse MAX avec ce SIREN). Arborescence Services : 5 sources + Phase B documentés.
+> Dernière mise à jour : 2026-05-26 (v6) — `VendeurRepository` : 3 nouvelles méthodes (`getListingsStats()`, `getListingsMapData()`, `getListingsMapItems()`) + `buildFallbackDetail()` ajouté aux méthodes privées. `getAnalyseAggregates()` : cache `v2→v3`, retour étendu (`avec_annonce_officielle`, `en_dissolution`). Cache keys : `vendeur.analyse.v3.*`, `vendeur.listings_stats.v1`, `vendeur.listings_map.v1`, `vendeur.listings_map_items.v1` ajoutées.
+>
+> 2026-05-26 (v5) — Phase B+C. `MaNews` : 3→5 sources actives (+`google_news_pme`, +`maddyness`) + 3 champs Phase B (`secteur`, `is_pme`, `pays_acheteur`). `MaNewsRepository` : +`getProcessedWithoutEnrichment()` + `updateEnrichmentOnly()` + `getDistinctSecteurs()` + `getStats()` + filtres `secteur`/`is_pme` dans `getPaginated()`. `VendeurRepository::getVendeurDetail()` : +`ma_news_mentions` (via `getMaNewsMentions()` privée — 5 articles presse MAX avec ce SIREN). Arborescence Services : 5 sources + Phase B documentés.
 >
 > 2026-05-25 (v4) — `VendeurRepository::getVendeurDetail()` : retourne désormais `listing_detected` (Listing depuis `listings`), `dissolution_detail` (via `getDissolutionDetail()` — double JSON decode de `bodacc_raw.fields.modificationsgenerales`), `financial_history` (via `getFinancialHistory()` — 3 derniers exercices `financial_data`). `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe` throttle:20,1 + `recalculateVendeurScore` throttle:10,1). `VendeurScorer` : 6→8 critères, total max 115→147 pts (`ListingDetectedCriterion` +20pts, `DissolutionAmiableCriterion` +12pts).
 >
