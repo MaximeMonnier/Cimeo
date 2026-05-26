@@ -1983,17 +1983,20 @@ class VendeurRepository
             ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'listings.siren')
             ->leftJoinSub($valuationSub, 'cv', fn ($j) => $j->on('cv.company_id', '=', 'c.id'))
             ->where('listings.is_active', true)
-            ->where(function ($q) {
-                // Transentreprise sans SIREN → toujours inclus (pas de doublon possible)
-                // Pour les SIRENs résolus → seulement la meilleure source (rn = 1)
-                $q->whereNull('listings.siren')
-                  ->orWhere('dedup.rn', '=', 1);
-            })
             ->orderBy('listings.date_publication', 'desc');
 
         // Filtre sous-source (jal | greffe | transentreprise) — sans filtre = toutes sources combinées
         if ($subSource !== '' && $subSource !== 'all') {
+            // Filtre par source spécifique : pas de déduplication inter-sources
             $query->where('listings.source', $subSource);
+        } else {
+            // Toutes sources combinées : déduplication pour éviter les doublons SIREN JAL/Greffe
+            // Transentreprise sans SIREN → toujours inclus (pas de doublon possible)
+            // Pour les SIRENs résolus → seulement la meilleure source (rn = 1)
+            $query->where(function ($q) {
+                $q->whereNull('listings.siren')
+                  ->orWhere('dedup.rn', '=', 1);
+            });
         }
 
         if ($search !== '') {

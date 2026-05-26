@@ -142,7 +142,11 @@ class SyncVendeursToCompaniesCommand extends Command
 
                 $batchCount = count($sirens);
                 $created   += $batchCount;
-                $newSirens  = array_merge($newSirens, array_column($sirens, 'siren'));
+                // N'accumuler que jusqu'à 500 SIRENs (seuls les 500 premiers seront scorés)
+                if (count($newSirens) < 500) {
+                    $remaining = 500 - count($newSirens);
+                    $newSirens = array_merge($newSirens, array_slice(array_column($sirens, 'siren'), 0, $remaining));
+                }
 
                 $bar->advance($batchCount);
                 $bar->setMessage(number_format($created));

@@ -50,7 +50,7 @@ class VendeurController extends Controller
             'familles'      => $this->repository->getDistinctFamilles(),
             'departements'  => $this->repository->getDistinctDepartements(),
             'listing_count' => Cache::remember('vendeur.listing_active_siren_count.v1', 1800, fn () =>
-                DB::table('listings')->where('is_active', true)->whereNotNull('siren')->count()
+                DB::table('listings')->where('is_active', true)->whereNotNull('siren')->distinct()->count('siren')
             ),
         ]);
     }
