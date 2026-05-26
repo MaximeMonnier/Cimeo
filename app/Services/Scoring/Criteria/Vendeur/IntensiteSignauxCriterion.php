@@ -4,6 +4,8 @@ namespace App\Services\Scoring\Criteria\Vendeur;
 
 class IntensiteSignauxCriterion implements VendeurCriterionInterface
 {
+    use IsBaseCriterion;
+
     public function getName(): string
     {
         return 'intensite_signaux';

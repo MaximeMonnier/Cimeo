@@ -225,7 +225,7 @@ resources/js/pages/
     ├── Analyse.tsx                    # Analytics scoring vendeur — distribution niveaux, score/famille, âge dirigeants, évolution mensuelle
     ├── Annonces.tsx                   # Feed annonces de cession — BODACC plans de cession + Annonces légales (JAL/Greffe/Transentreprise)
     ├── PresseMA.tsx                   # Presse M&A — feed RSS La Tribune + Google News M&A/OPA, extraction Claude Haiku 4.5
-    └── Guide.tsx                      # Documentation module Vendeur
+    └── Guide.tsx                      # Documentation module Vendeur (2 onglets : Fonctionnement + Référence Technique)
 
 routes/
 ├── web.php                            # Routes principales
@@ -367,7 +367,7 @@ docker-compose exec app php artisan scores:recalculate-with-financials  # Après
 
 # Module Vendeur — Scoring probabilité de cession
 docker-compose exec app php artisan bodacc:sync-vendeurs --dry-run         # Vérifie les vendeurs manquants dans companies
-docker-compose exec app php artisan bodacc:sync-vendeurs                   # Sync bodacc_scan → companies (sans API)
+docker-compose exec app php artisan bodacc:sync-vendeurs                   # Sync bodacc_scan → companies (sans API) + auto-calcul score vendeur (max 500 nouveaux SIRENs/run)
 docker-compose exec app php artisan vendeur:calculate-scores               # Tous les vendeurs potentiels
 docker-compose exec app php artisan vendeur:calculate-scores --limit=500
 docker-compose exec app php artisan vendeur:calculate-scores --force       # Recalcul même si score existant
@@ -379,6 +379,8 @@ docker-compose exec app php artisan ma:watch-rss --source=latribune --limit=5   
 docker-compose exec app php artisan ma:watch-rss --source=all              # Toutes les sources + extraction Claude
 # Sources : latribune | google_news_ma | google_news_opa | google_news_pme | maddyness | all (défaut)
 # Nécessite ANTHROPIC_API_KEY dans .env
+docker-compose exec app php artisan ma:reprocess-enrichment --dry-run      # One-shot : ré-enrichit les articles pré-Phase B (secteur/is_pme/pays_acheteur manquants)
+docker-compose exec app php artisan ma:reprocess-enrichment --limit=100    # Exécution réelle (déjà lancé mai 2026 — 66/68 articles couverts)
 
 # Debug
 docker-compose exec app php artisan tinker
@@ -405,7 +407,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
 - **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article, max_tokens 1300 — +3 champs Phase B : secteur/is_pme/pays_acheteur). ~150 articles/jour estimé (5 sources), résolution SIREN auto. ~2€/mois. Nécessite `ANTHROPIC_API_KEY`.
 - **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table `listings`. JAL : SIREN direct ~81% (100 annonces). Greffe : SIREN direct ~97% (149 annonces — mai 2026). Transentreprise : 0% SIREN (titre RSS = secteur, pas nom). ⚠️ CGU Transentreprise : usage personnel uniquement
-- **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run)
+- **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run) + **recalcul automatique du score vendeur** pour les SIRENs nouvellement résolus (critère `ListingDetectedCriterion` +20 pts)
 - **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
 - **Import marchés publics DECP** (`decp:import --force`) : lundi à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
@@ -541,7 +543,9 @@ ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entit
 # MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
 
-> Dernière mise à jour : 2026-05-26 (v9) — §13 : `MA_NEWS_DISABLE_SSL_VERIFY` ajoutée (optionnelle, dev uniquement). `config/CLAUDE.md` : `services.ma_news.disable_ssl_verify` documenté. `ModuleVendeur/CLAUDE.md` : piège `buildFallbackDetail` documenté.
+> Dernière mise à jour : 2026-05-26 (v10) — §5 : `Guide.tsx` Module Vendeur — mention des 2 onglets (Fonctionnement + Référence Technique). §7 : `bodacc:sync-vendeurs` — auto-calcul score vendeur ajouté. `ma:reprocess-enrichment` ajouté (one-shot Phase B, déjà exécuté). §7 Crons : `listings:resolve-sirens` — recalcul auto score vendeur documenté.
+>
+> 2026-05-26 (v9) — §13 : `MA_NEWS_DISABLE_SSL_VERIFY` ajoutée (optionnelle, dev uniquement). `config/CLAUDE.md` : `services.ma_news.disable_ssl_verify` documenté. `ModuleVendeur/CLAUDE.md` : piège `buildFallbackDetail` documenté.
 >
 > 2026-05-26 (v9) — Phase B Presse M&A. §7 : sources `ma:watch-rss` étendues à 5 (google_news_pme + maddyness). §7 Crons : description presse M&A mise à jour (5 sources, max_tokens 1300, ~2€/mois). Phase B 3.2 : migration `add_enrichment_fields_to_ma_news` (+secteur, is_pme, pays_acheteur), prompt étendu, `MaNewsExtractor` + `MaNewsRepository` + `VendeurController` + `PresseMA.tsx` mis à jour.
 >

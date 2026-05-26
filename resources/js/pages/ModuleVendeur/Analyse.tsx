@@ -9,7 +9,10 @@ import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
     ResponsiveContainer, Cell,
 } from 'recharts';
-import { BarChart2, Users, Zap, TrendingUp, MapPin, User, Filter, Percent } from 'lucide-react';
+import {
+    BarChart2, Users, Zap, TrendingUp, MapPin, User, Filter, Percent,
+    FileText, AlertTriangle, Newspaper, ExternalLink,
+} from 'lucide-react';
 import { route } from 'ziggy-js';
 import type { TimelineDataPoint, GeographicDataPoint } from '@/types';
 
@@ -51,6 +54,22 @@ interface SignalTypes {
     siege: number;
 }
 
+interface ListingsStats {
+    total: number;
+    jal_total: number;
+    greffe_total: number;
+    transentreprise_total: number;
+    siren_resolved: number;
+    top_depts: Array<{ dept: string; count: number }>;
+}
+
+interface MaNewsStats {
+    total: number;
+    resolves: number;
+    today: number;
+    pending: number;
+}
+
 interface PageProps {
     distribution: DistributionItem[];
     score_by_famille: ScoreFamilleItem[];
@@ -63,6 +82,10 @@ interface PageProps {
     avg_score: number;
     confidence: ConfidenceData;
     signal_types: SignalTypes;
+    avec_annonce_officielle: number;
+    en_dissolution: number;
+    listings_stats: ListingsStats;
+    ma_news_stats: MaNewsStats;
     months: number;
     familles: string[];
     filters: { famille: string; months: number };
@@ -77,8 +100,9 @@ const LEVEL_COLORS: Record<string, string> = {
     faible:        '#6b7280',
 };
 
-const AGE_COLOR = '#8b5cf6';
+const AGE_COLOR  = '#8b5cf6';
 const DEPT_COLOR = '#10b981';
+const LIST_COLOR = '#6366f1';
 
 const DEPT_NAMES: Record<string, string> = {
     '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-H.-Prov.',
@@ -122,6 +146,10 @@ export default function Analyse({
     avg_score,
     confidence,
     signal_types,
+    avec_annonce_officielle,
+    en_dissolution,
+    listings_stats,
+    ma_news_stats,
     months,
     familles,
     filters,
@@ -145,7 +173,9 @@ export default function Analyse({
             only: [
                 'distribution', 'score_by_famille', 'age_dirigeant', 'top_departements',
                 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs',
-                'avg_score', 'confidence', 'signal_types', 'filters', 'months',
+                'avg_score', 'confidence', 'signal_types',
+                'avec_annonce_officielle', 'en_dissolution',
+                'filters', 'months',
             ],
             preserveState: true,
             preserveScroll: true,
@@ -158,10 +188,12 @@ export default function Analyse({
         {}
     );
 
-    const confTotal = confidence.high + confidence.medium + confidence.low;
-
-    const coveragePct = total_vendeurs > 0 ? Math.round((total_scores / total_vendeurs) * 100) : 0;
-    const sigTotal = signal_types.direction + signal_types.capital + signal_types.siege;
+    const confTotal    = confidence.high + confidence.medium + confidence.low;
+    const coveragePct  = total_vendeurs > 0 ? Math.round((total_scores / total_vendeurs) * 100) : 0;
+    const sigTotal     = signal_types.direction + signal_types.capital + signal_types.siege;
+    const sirenPct     = listings_stats.total > 0
+        ? Math.round((listings_stats.siren_resolved / listings_stats.total) * 100)
+        : 0;
 
     return (
         <AppSidebarLayout>
@@ -196,8 +228,10 @@ export default function Analyse({
                     )}
                 </div>
 
-                {/* ── KPIs ── */}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {/* ── KPIs (6 cartes) ── */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+
+                    {/* 1 — Vendeurs scorés */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-3">
                             <div className="rounded-full bg-blue-500/10 p-2.5">
@@ -211,6 +245,7 @@ export default function Analyse({
                         <p className="mt-1 text-xs text-muted-foreground">scores de probabilité calculés</p>
                     </div>
 
+                    {/* 2 — Très probables */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-3">
                             <div className="rounded-full bg-emerald-500/10 p-2.5">
@@ -226,6 +261,7 @@ export default function Analyse({
                         </p>
                     </div>
 
+                    {/* 3 — Score moyen */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-3">
                             <div className="rounded-full bg-orange-500/10 p-2.5">
@@ -237,6 +273,7 @@ export default function Analyse({
                         <p className="mt-1 text-xs text-muted-foreground">probabilité de cession</p>
                     </div>
 
+                    {/* 4 — Taux de couverture */}
                     <div className="rounded-lg border bg-card p-5 shadow-sm">
                         <div className="flex items-center gap-3 mb-3">
                             <div className="rounded-full bg-violet-500/10 p-2.5">
@@ -248,6 +285,34 @@ export default function Analyse({
                         <p className="mt-1 text-xs text-muted-foreground">
                             {total_scores.toLocaleString('fr-FR')} scorés / {total_vendeurs.toLocaleString('fr-FR')} vendeurs
                         </p>
+                    </div>
+
+                    {/* 5 — Avec annonce officielle */}
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-red-500/10 p-2.5">
+                                <FileText className="h-5 w-5 text-red-500" />
+                            </div>
+                            <p className="text-sm font-medium text-muted-foreground">Annonce officielle</p>
+                        </div>
+                        <p className="text-3xl font-bold text-red-600 tabular-nums">
+                            {avec_annonce_officielle.toLocaleString('fr-FR')}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">cession confirmée JAL ou Greffe</p>
+                    </div>
+
+                    {/* 6 — En dissolution amiable */}
+                    <div className="rounded-lg border bg-card p-5 shadow-sm">
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="rounded-full bg-amber-500/10 p-2.5">
+                                <AlertTriangle className="h-5 w-5 text-amber-500" />
+                            </div>
+                            <p className="text-sm font-medium text-muted-foreground">Dissolution amiable</p>
+                        </div>
+                        <p className="text-3xl font-bold text-amber-600 tabular-nums">
+                            {en_dissolution.toLocaleString('fr-FR')}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">signal de dissolution volontaire</p>
                     </div>
                 </div>
 
@@ -360,6 +425,162 @@ export default function Analyse({
                         </p>
                     </CardContent>
                 </Card>
+
+                {/* ── Annonces de cession officielles + Presse M&A ── */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                    {/* Card Annonces de cession */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <FileText className="h-4 w-4 text-primary" />
+                                Annonces de cession officielles
+                                <span className="ml-auto text-sm font-normal text-muted-foreground tabular-nums">
+                                    {listings_stats.total} au total
+                                </span>
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+
+                            {/* Badges sources */}
+                            <div className="flex flex-wrap gap-2">
+                                <span className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium bg-blue-50 text-blue-700 border-blue-200">
+                                    JAL
+                                    <span className="font-bold">{listings_stats.jal_total}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium bg-violet-50 text-violet-700 border-violet-200">
+                                    Greffe
+                                    <span className="font-bold">{listings_stats.greffe_total}</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium bg-green-50 text-green-700 border-green-200">
+                                    Transentreprise
+                                    <span className="font-bold">{listings_stats.transentreprise_total}</span>
+                                </span>
+                            </div>
+
+                            {/* Barre SIREN résolus — même pattern que "Distribution niveaux" */}
+                            <div>
+                                <div className="flex items-center justify-between mb-1 text-sm">
+                                    <span className="font-medium">SIREN résolus</span>
+                                    <span className="tabular-nums text-muted-foreground">
+                                        {listings_stats.siren_resolved}/{listings_stats.total} · {sirenPct}%
+                                    </span>
+                                </div>
+                                <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                                    <div
+                                        className="h-full rounded-full bg-emerald-500 transition-all"
+                                        style={{ width: `${sirenPct}%` }}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Top 5 départements — BarChart horizontal réutilisé */}
+                            {listings_stats.top_depts.length > 0 && (
+                                <div>
+                                    <p className="text-xs font-medium text-muted-foreground mb-2">Top départements</p>
+                                    <ResponsiveContainer width="100%" height={140}>
+                                        <BarChart
+                                            data={listings_stats.top_depts}
+                                            layout="vertical"
+                                            margin={{ top: 0, right: 24, left: 8, bottom: 0 }}
+                                        >
+                                            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                            <XAxis type="number" tick={{ fontSize: 11 }} />
+                                            <YAxis
+                                                dataKey="dept"
+                                                type="category"
+                                                tick={{ fontSize: 11 }}
+                                                width={110}
+                                                tickFormatter={(dept: string) => DEPT_NAMES[dept] ?? `Dép. ${dept}`}
+                                            />
+                                            <Tooltip
+                                                formatter={(v: number) => [v, 'Annonces']}
+                                                labelFormatter={(dept: string) =>
+                                                    DEPT_NAMES[dept] ? `${DEPT_NAMES[dept]} (${dept})` : `Dép. ${dept}`
+                                                }
+                                            />
+                                            <Bar dataKey="count" fill={LIST_COLOR} radius={[0, 4, 4, 0]} maxBarSize={16} />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+
+                            <a
+                                href={route('module-vendeur.annonces')}
+                                className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline pt-1"
+                            >
+                                Voir toutes les annonces
+                                <ExternalLink className="h-3 w-3" />
+                            </a>
+                        </CardContent>
+                    </Card>
+
+                    {/* Card Presse M&A */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-base">
+                                <Newspaper className="h-4 w-4 text-primary" />
+                                Presse M&A
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+
+                            {/* 3 métriques en ligne */}
+                            <div className="grid grid-cols-3 gap-3 text-center">
+                                <div className="rounded-lg bg-muted/50 p-3">
+                                    <p className="text-2xl font-bold tabular-nums text-foreground">
+                                        {ma_news_stats.total.toLocaleString('fr-FR')}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">Pertinents</p>
+                                </div>
+                                <div className="rounded-lg bg-muted/50 p-3">
+                                    <p className="text-2xl font-bold tabular-nums text-foreground">
+                                        {ma_news_stats.resolves.toLocaleString('fr-FR')}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">SIREN résolus</p>
+                                </div>
+                                <div className="rounded-lg bg-muted/50 p-3">
+                                    <p className="text-2xl font-bold tabular-nums text-foreground">
+                                        {ma_news_stats.today.toLocaleString('fr-FR')}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">Aujourd'hui</p>
+                                </div>
+                            </div>
+
+                            {/* Sources */}
+                            <div className="space-y-1.5">
+                                <p className="text-xs font-medium text-muted-foreground">Sources actives</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {[
+                                        { label: 'La Tribune',        color: 'bg-sky-50 text-sky-700 border-sky-200' },
+                                        { label: 'Google News M&A',   color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+                                        { label: 'Google News OPA',   color: 'bg-purple-50 text-purple-700 border-purple-200' },
+                                        { label: 'Google News PME',   color: 'bg-lime-50 text-lime-700 border-lime-200' },
+                                        { label: 'Maddyness',         color: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200' },
+                                    ].map(({ label, color }) => (
+                                        <span key={label} className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${color}`}>
+                                            {label}
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {ma_news_stats.pending > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    {ma_news_stats.pending} article{ma_news_stats.pending > 1 ? 's' : ''} en attente de traitement Claude.
+                                </p>
+                            )}
+
+                            <a
+                                href={route('module-vendeur.presse-ma')}
+                                className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline pt-1"
+                            >
+                                Voir la veille M&A
+                                <ExternalLink className="h-3 w-3" />
+                            </a>
+                        </CardContent>
+                    </Card>
+                </div>
 
                 {/* ── Évolution signaux (TimelineChart réutilisé) ── */}
                 <TimelineChart

@@ -30,6 +30,15 @@ class ListingDetectedCriterion implements VendeurCriterionInterface
         return 'listing_detected';
     }
 
+    /**
+     * Critère bonus : s'ajoute directement au score normalisé sans gonfler le dénominateur.
+     * Évite de pénaliser les 184k entreprises qui n'ont pas d'annonce officielle.
+     */
+    public function isBonus(): bool
+    {
+        return true;
+    }
+
     public function evaluate(array $data): array
     {
         $siren = $data['siren'] ?? null;

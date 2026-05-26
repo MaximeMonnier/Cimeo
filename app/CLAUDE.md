@@ -405,7 +405,7 @@ getVendeurCompaniesMap(array $departments): array
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`, driver **file**), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice).
 
-Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v5.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v2.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s).
+Cache keys : `vendeur.stats.v4` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v5.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v3.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s), `vendeur.signaux_mensuel.v1.{months}.{md5($famille)}` (1800s — cache ajouté mai 2026, filtre famille corrigé).
 
 **Phase A — enrichissement UX (2026-05-26) :**
 - `buildVendeurAggregation()` : `EXISTS (SELECT 1 FROM listings l WHERE l.siren = m.siren AND l.is_active = 1) AS has_active_listing` ajouté dans le SELECT.
@@ -425,7 +425,7 @@ Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `
 Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: true)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
 **⚠️ Piège DOM-TOM — extraction code département depuis `postal_code`** : `LEFT(postal_code, 2)` échoue pour les DOM (Guadeloupe=971, Martinique=972, Guyane=973, Réunion=974, Mayotte=976 — codes à 3 chiffres).
-Toujours utiliser : `IF(LEFT(postal_code, 2) IN ('97', '98'), LEFT(postal_code, 3), LEFT(postal_code, 2)) AS departement`
+Toujours utiliser une expression SQL portable, par exemple : `CASE WHEN SUBSTR(postal_code, 1, 2) IN ('97', '98') THEN SUBSTR(postal_code, 1, 3) ELSE SUBSTR(postal_code, 1, 2) END AS departement`
 Appliqué dans `getListings()` et `getListingsDepartements()` — à reproduire sur toute requête SQL extrayant un code département depuis `postal_code`.
 
 ### `CessionsRepository` — données Module Cessions
@@ -531,7 +531,7 @@ Cache::forget('dashboard.stats');
 Cache::forget('analytics.index');
 ```
 
-Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + UNION ALL table counts incluant `bodacc_sync_queue`, `listings`, `listings_resolved`, **`ma_news`**, **`ma_news_relevant`**, **`ma_news_siren`** + liste des services affichés dans `/admin` : BODACC, SIRENE, Annuaire, Legifrance, INPI API, INPI Open Data Formalités RNE, DataInfogreffe Chiffres Clés, Pappers, BAN, Infogreffe). `vendeur.listing_active_siren_count.v1` (TTL 1800s — comptage listings actifs avec SIREN, utilisé par `VendeurController::vendeurs()` pour afficher le compteur dans le filtre "Annonces officielles").
+Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + UNION ALL table counts incluant `bodacc_sync_queue`, `listings`, `listings_resolved`, **`ma_news`**, **`ma_news_relevant`**, **`ma_news_siren`**, **`vendeur_scores`**, **`vendeur_tres_probable`**, **`vendeur_probable`**, **`vendeur_listing_detected`** + liste des services affichés dans `/admin`. `buildCoverageFromAgg()` retourne **3 modules** : `module_reprise`, `module_cessions`, `module_vendeur` (scores calculés, très probables, probables+, annonces officielles). `Admin.tsx` : `AdminStatus.coverage` a un 3e champ optionnel `module_vendeur?: CoverageGroup`). `vendeur.listing_active_siren_count.v1` (TTL 1800s — comptage listings actifs avec SIREN, utilisé par `VendeurController::vendeurs()` pour afficher le compteur dans le filtre "Annonces officielles").
 
 ---
 
@@ -618,7 +618,9 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 
 > 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.
 
-> Dernière mise à jour : 2026-05-26 (v3) — `VendeurRepository::getListings()` : déduplication JAL/Greffe via `ROW_NUMBER() OVER (PARTITION BY siren)`, priorité Greffe(1) > JAL(2) > Transentreprise(3), Transentreprise sans SIREN toujours inclus. `buildFallbackDetail()` : `ma_news_mentions` ajouté (couverture identique au chemin principal). `AdminStatusService::fetchTableCounts()` + `buildDbStatsFromAgg()` : 3 compteurs `ma_news` ajoutés (total, pertinents, SIREN résolu). Cache : `vendeur.listing_active_siren_count.v1` documenté.
+> Dernière mise à jour : 2026-05-26 (v4) — Cache section : `admin.status.aggregates` étendu — 4 nouvelles clés UNION ALL (`vendeur_scores`, `vendeur_tres_probable`, `vendeur_probable`, `vendeur_listing_detected`). `buildCoverageFromAgg()` : 2→3 modules (`module_vendeur` ajouté). `Admin.tsx` : `AdminStatus.coverage.module_vendeur?: CoverageGroup` documenté.
+>
+> 2026-05-26 (v3) — `VendeurRepository::getListings()` : déduplication JAL/Greffe via `ROW_NUMBER() OVER (PARTITION BY siren)`, priorité Greffe(1) > JAL(2) > Transentreprise(3), Transentreprise sans SIREN toujours inclus. `buildFallbackDetail()` : `ma_news_mentions` ajouté (couverture identique au chemin principal). `AdminStatusService::fetchTableCounts()` + `buildDbStatsFromAgg()` : 3 compteurs `ma_news` ajoutés (total, pertinents, SIREN résolu). Cache : `vendeur.listing_active_siren_count.v1` documenté.
 >
 > 2026-05-26 (v2) — Phase A UX : `VendeurRepository` : `buildVendeurAggregation()` + `has_active_listing` EXISTS + `has_listing` whereExists filter, cache v4→v5. `getListings()` : LEFT JOINs companies/vendeur_scores/company_valuations, préfixes tables. `VendeurController::extractVendeurFilters()` : `has_listing` ajouté. `ResolveListingSirensCommand` : `VendeurScorer` injecté (méthode injection), `$resolvedSirens` collectés, `recalculateVendeurScores()` méthode privée, SIREN rechargé via `DB::table('listings')` après `tryResolveSiren()` (DTO sans champ SIREN).
 >

@@ -1,7 +1,23 @@
 # CLAUDE.md — `js/types/` : Types TypeScript Partagés
 
 > `index.ts` est la source de vérité unique pour les types partagés entre pages et composants.
-> `vite-env.d.ts` ne contient que les déclarations Vite — ne pas modifier.
+
+## Fichiers du dossier
+
+| Fichier | Rôle |
+|---------|------|
+| `index.ts` | Types partagés entre pages et composants (source de vérité) |
+| `vite-env.d.ts` | Déclarations Vite (`ImportMetaEnv`, `ImportMeta.glob`) — à modifier uniquement pour ajouter des variables `VITE_*` |
+| `ziggy.d.ts` | Déclaration globale `route()` de Ziggy — injectée par Laravel via `app.blade.php`, reconnue par TypeScript grâce à ce fichier |
+
+**`ziggy.d.ts` (ajouté 2026-05-26)** — Ziggy expose `route()` en global via le Blade mais TypeScript ne le connaît pas nativement. Ce fichier contient :
+```typescript
+declare global {
+    function route(): Router;
+    function route(name: string, params?: Record<string, unknown> | unknown, absolute?: boolean): string;
+}
+```
+**Ne jamais supprimer ce fichier** — sans lui, `tsc --noEmit` génère des erreurs `Cannot find name 'route'` dans toutes les pages qui utilisent `router.visit(route('...'))` (PresseMA.tsx, Comparaison.tsx, Analytics.tsx…).
 
 ## Ce que contient `index.ts`
 
@@ -89,8 +105,11 @@ export interface MonNouveauType {
 ## Ce que Claude NE doit PAS faire ici
 
 - Créer un fichier `types/cessions.ts` séparé — tout dans `index.ts` ou local au composant
-- Modifier `vite-env.d.ts` — généré automatiquement par Vite
+- Supprimer `ziggy.d.ts` — ce fichier est indispensable pour typer le global `route()` de Ziggy
+- Mettre les déclarations globales Ziggy dans `vite-env.d.ts` — utiliser `ziggy.d.ts` dédié
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-04-17 — Ajout des types partagés Analytics (`AnalyticsStats`, `GeographicDataPoint`, `TimelineDataPoint`) et Dashboard (`DashboardStats`, `DashboardOpportunity`) suite à la revue des pages Module Opportunités.
+> Dernière mise à jour : 2026-05-26 — `ziggy.d.ts` ajouté (déclaration globale `route()` Ziggy — corrige `Cannot find name 'route'` sur tsc --noEmit dans PresseMA.tsx, Comparaison.tsx, Analytics.tsx). Section "Fichiers du dossier" ajoutée. Règle `vite-env.d.ts` corrigée (n'est pas auto-générée par Vite).
+>
+> 2026-04-17 — Ajout des types partagés Analytics (`AnalyticsStats`, `GeographicDataPoint`, `TimelineDataPoint`) et Dashboard (`DashboardStats`, `DashboardOpportunity`) suite à la revue des pages Module Opportunités.

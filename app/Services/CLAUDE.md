@@ -58,20 +58,29 @@ Pour ajouter un critère : implémenter l'interface, injecter dans `OpportunityS
 
 Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScorer` : évalue la probabilité qu'une entreprise soit mise en vente, pas son attractivité M&A.
 
-**Interface :** `VendeurCriterionInterface` (dans `Criteria/Vendeur/`) — `evaluate(array $data): array{score, max, details}`. Input = array de données brutes bodacc_scan (pas un objet `Company`).
+**Interface :** `VendeurCriterionInterface` (dans `Criteria/Vendeur/`) — méthodes `getName(): string`, `evaluate(array $data): array{score, max, details}`, **`isBonus(): bool`**. Input = array de données brutes bodacc_scan (pas un objet `Company`).
 
-| Critère | Fichier | Points max | Logique |
-|---------|---------|------------|---------|
-| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | 60-70 ans = 30pts (zone optimale) |
-| Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | ≥5 signaux = 25pts |
-| Types signaux | `TypeSignauxCriterion.php` | 20 | direction=12, capital=8, siège=4, activité=3 |
-| Ancienneté | `AncienneteCriterion.php` | 15 | ≥20 ans = 15pts |
-| Secteur cession | `SecteurCessionCriterion.php` | 10 | Commerce/CHR/Industrie = 10pts |
-| Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
-| Annonce de cession officielle | `ListingDetectedCriterion.php` | 20 | SIREN présent dans table `listings` (JAL/Greffe) = 20pts |
-| Dissolution amiable déclarée | `DissolutionAmiableCriterion.php` | 12 | annonce BODACC `type_annonce='modification'` avec `modificationsgenerales` contenant "dissolution" = 12pts |
+**Trait `IsBaseCriterion`** (`Criteria/Vendeur/IsBaseCriterion.php`) — implémente `isBonus(): false`. Utilisé par les 6 critères de base pour éviter de dupliquer l'implémentation. `ListingDetectedCriterion` et `DissolutionAmiableCriterion` n'utilisent pas ce trait et implémentent directement `isBonus(): true`.
 
-**Total max = 147 pts** — score normalisé via `(totalScore / totalMax) * 100` → résultat toujours sur 100.
+**8 critères — 2 catégories :**
+
+| Critère | Fichier | Points max | Catégorie | Logique |
+|---------|---------|------------|-----------|---------|
+| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) |
+| Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | Base | ≥5 signaux = 25pts |
+| Types signaux | `TypeSignauxCriterion.php` | 20 | Base | direction=12, capital=8, siège=4, activité=3 |
+| Ancienneté | `AncienneteCriterion.php` | 15 | Base | ≥20 ans = 15pts |
+| Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | Base | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
+| Secteur cession | `SecteurCessionCriterion.php` | 10 | Base | Commerce/CHR/Industrie = 10pts |
+| Annonce de cession officielle | `ListingDetectedCriterion.php` | 20 | **Bonus** | SIREN présent dans table `listings` (JAL/Greffe) = 20pts |
+| Dissolution amiable déclarée | `DissolutionAmiableCriterion.php` | 12 | **Bonus** | annonce BODACC `type_annonce='modification'` avec `modificationsgenerales` contenant "dissolution" = 12pts |
+
+**Formule de score (mai 2026) :**
+- **6 critères de base** (115 pts max) → normalisés : `baseNormalized = round((baseScore / baseMax) * 100)`
+- **2 critères bonus** (`isBonus(): true`) → ajoutés directement sans gonfler le dénominateur : `bonusRaw += result.score`
+- **Score final** : `min(100, baseNormalized + bonusRaw)`
+
+Pourquoi des bonus ? Listing et dissolution sont des événements rares (~500 entreprises sur 184k). Les traiter comme critères de base divise le dénominateur par 147 au lieu de 115 — ce qui abaissait mécaniquement tous les scores de ~22% et ramenait "très probables" de ~6% à 1 seul cas sur 177k.
 
 Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
 Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
@@ -389,7 +398,9 @@ php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude +
 php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-05-26 (v5) — Phase B+C. §15 : sources 3→5 (+`google_news_pme` PME/ETI, +`maddyness` startups). §16 : 3 champs Phase B ajoutés (`secteur/is_pme/pays_acheteur`) dans `normalizeItem()` + `neutralResults()`, `max_tokens` 1024→1300. Arborescence : "3 sources" → "5 sources".
+> Dernière mise à jour : 2026-05-26 (v6) — Section 10 `VendeurScorer` : formule corrigée (pattern bonus `isBonus(): bool`). `IsBaseCriterion` trait documenté. Tableau critères : colonne "Catégorie" ajoutée (Base vs Bonus). Explication du bug (dénominateur 147→115) et de la correction.
+>
+> 2026-05-26 (v5) — Phase B+C. §15 : sources 3→5 (+`google_news_pme` PME/ETI, +`maddyness` startups). §16 : 3 champs Phase B ajoutés (`secteur/is_pme/pays_acheteur`) dans `normalizeItem()` + `neutralResults()`, `max_tokens` 1024→1300. Arborescence : "3 sources" → "5 sources".
 >
 > 2026-05-26 (v4) — `MaNews/MaNewsWatcherService` + `MaNews/MaNewsExtractor` ajoutés (sections 15 et 16). Sources Google News RSS documentées (spécificités XML, signal qualité par source). Piège markdown Claude (`strip ```json``` avant json_decode`) documenté — critique. Structure Services : `MaNews/` + `GreffeScraperService` ajoutés dans l'arborescence.
 >

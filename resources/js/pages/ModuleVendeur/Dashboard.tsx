@@ -5,7 +5,10 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import VendeurSearchWidget from '@/components/module-vendeur/VendeurSearchWidget';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
-import { AlertCircle, ArrowRight, Users, TrendingUp, Briefcase, Activity, Star, Zap } from 'lucide-react';
+import {
+    AlertCircle, ArrowRight, Users, TrendingUp, Briefcase, Activity, Star, Zap,
+    FileText, Newspaper, ShoppingBag,
+} from 'lucide-react';
 import { route } from 'ziggy-js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -21,6 +24,10 @@ interface VendeurStats {
     pct_siege: number;
     nb_scores: number;
     nb_tres_probable: number;
+    // Signaux de cession explicites
+    nb_annonces_actives: number;
+    nb_en_vente: number;
+    nb_presse_ma: number;
 }
 
 interface VendeurRow {
@@ -85,10 +92,10 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                 {/* ── Moteur de recherche ── */}
                 <VendeurSearchWidget />
 
-                {/* ── KPIs ── */}
+                {/* ── KPIs Signaux BODACC ── */}
                 <div>
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Vue d'ensemble
+                        Vue d'ensemble — Signaux BODACC
                     </h2>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
 
@@ -153,10 +160,83 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                     </div>
                 </div>
 
+                {/* ── KPIs Signaux Explicites ── */}
+                <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                        Signaux de cession explicites
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-3">
+
+                        {/* Annonces de cession */}
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors group"
+                            onClick={() => router.visit(route('module-vendeur.annonces'))}
+                        >
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-red-500/10 p-2.5">
+                                    <FileText className="h-5 w-5 text-red-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Annonces de cession</p>
+                                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </div>
+                            <p className="text-3xl font-bold text-red-600 tabular-nums">{fmt(stats.nb_annonces_actives)}</p>
+                            <div className="mt-1 flex items-center gap-2 flex-wrap">
+                                <p className="text-xs text-muted-foreground">annonces actives (JAL, Greffe, Transentreprise)</p>
+                            </div>
+                            {stats.nb_en_vente > 0 && (
+                                <p className="mt-1.5 text-xs font-medium text-red-700 bg-red-50 rounded px-2 py-0.5 inline-block">
+                                    {fmt(stats.nb_en_vente)} avec SIREN identifié
+                                </p>
+                            )}
+                        </button>
+
+                        {/* En vente officiellement */}
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors group"
+                            onClick={() => router.visit(route('module-vendeur.vendeurs'), {
+                                data: { has_listing: '1' },
+                            })}
+                        >
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-purple-500/10 p-2.5">
+                                    <ShoppingBag className="h-5 w-5 text-purple-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">En vente officiellement</p>
+                                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </div>
+                            <p className="text-3xl font-bold text-purple-600 tabular-nums">{fmt(stats.nb_en_vente)}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                vendeurs avec annonce JAL ou Greffe résolue
+                            </p>
+                            <p className="mt-1.5 text-xs text-muted-foreground">
+                                Signal le plus fort — confirmation légale de mise en vente
+                            </p>
+                        </button>
+
+                        {/* Presse M&A */}
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors group"
+                            onClick={() => router.visit(route('module-vendeur.presse-ma'))}
+                        >
+                            <div className="flex items-center gap-3 mb-3">
+                                <div className="rounded-full bg-violet-500/10 p-2.5">
+                                    <Newspaper className="h-5 w-5 text-violet-500" />
+                                </div>
+                                <p className="text-sm font-medium text-muted-foreground">Articles presse M&A</p>
+                                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+                            </div>
+                            <p className="text-3xl font-bold text-violet-600 tabular-nums">{fmt(stats.nb_presse_ma)}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                articles pertinents (La Tribune, Google News, Maddyness)
+                            </p>
+                        </button>
+                    </div>
+                </div>
+
                 {/* ── Signaux détaillés ── */}
                 <div>
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                        Répartition des signaux
+                        Répartition des signaux BODACC
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         {[
@@ -268,7 +348,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                                         {row.vendeur_score}/100
                                                     </div>
                                                 ) : row.opportunity_score !== null ? (
-                                                    <div className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(row.opportunity_level ?? 'low')}`}>
+                                                    <div className={`rounded-full border px-3 py-1 text-xs font-medium ${row.opportunity_level ? getLevelBadgeClass(row.opportunity_level) : 'bg-gray-100 text-gray-600 border-gray-200'}`}>
                                                         {row.opportunity_level ?? 'N/A'}
                                                     </div>
                                                 ) : null}
@@ -294,7 +374,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                     <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
                         Accès rapide
                     </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <button
                             className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors"
                             onClick={() => router.visit(route('module-vendeur.vendeurs'))}
@@ -318,6 +398,30 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                 <span className="font-medium">Acheteurs actifs</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Entreprises et personnes ayant acquis plusieurs fonds</p>
+                        </button>
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors"
+                            onClick={() => router.visit(route('module-vendeur.annonces'))}
+                        >
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="rounded-full bg-red-500/10 p-2">
+                                    <FileText className="h-4 w-4 text-red-500" />
+                                </div>
+                                <span className="font-medium">Annonces de cession</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">JAL, Greffes, BODACC plans de cession</p>
+                        </button>
+                        <button
+                            className="rounded-lg border bg-card p-5 shadow-sm text-left hover:bg-muted/30 transition-colors"
+                            onClick={() => router.visit(route('module-vendeur.presse-ma'))}
+                        >
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="rounded-full bg-violet-500/10 p-2">
+                                    <Newspaper className="h-4 w-4 text-violet-500" />
+                                </div>
+                                <span className="font-medium">Presse M&A</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Veille grandes opérations — La Tribune, Google News</p>
                         </button>
                     </div>
                 </div>

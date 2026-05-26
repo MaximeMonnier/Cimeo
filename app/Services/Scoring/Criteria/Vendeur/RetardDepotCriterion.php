@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\DB;
 
 class RetardDepotCriterion implements VendeurCriterionInterface
 {
+    use IsBaseCriterion;
+
     public function getName(): string
     {
         return 'retard_depot';

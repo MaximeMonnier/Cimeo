@@ -137,6 +137,7 @@ interface AdminStatus {
     coverage: {
         module_reprise: CoverageGroup;
         module_cessions: CoverageGroup;
+        module_vendeur?: CoverageGroup;
     };
     system: SystemInfo;
     crons: Cron[];
@@ -837,6 +838,12 @@ export default function Admin() {
                                             label: 'Module Cessions',
                                             subtitle:
                                                 'SIRENs distincts (table bodacc_scan)',
+                                        },
+                                        {
+                                            key: 'module_vendeur' as const,
+                                            label: 'Module Vendeur',
+                                            subtitle:
+                                                'scores probabilité de cession calculés',
                                         },
                                     ] as const
                                 ).map(({ key, label, subtitle }) => {

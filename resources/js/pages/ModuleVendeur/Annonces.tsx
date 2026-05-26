@@ -1,8 +1,9 @@
+import ListingsMap, { type DeptPoint, type ListingMapItem } from '@/components/module-vendeur/ListingsMap';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
 import {
     AlertCircle,
@@ -12,6 +13,8 @@ import {
     ChevronLeft,
     ChevronRight,
     ExternalLink,
+    List,
+    Map,
     MapPin,
     Search,
     TrendingUp,
@@ -66,6 +69,8 @@ type PaginatedResult<T> = {
 interface PageProps {
     annonces: PaginatedResult<AnnonceRow>;
     listings: PaginatedResult<ListingRow>;
+    listings_map: DeptPoint[];
+    listings_map_items: ListingMapItem[];
     filters: {
         search: string;
         departement: string;
@@ -111,18 +116,46 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 // ─── Composant principal ──────────────────────────────────────────────────────
 
-export default function Annonces({ annonces, listings, filters, departements, familles }: PageProps) {
+export default function Annonces({ annonces, listings, listings_map, listings_map_items, filters, departements, familles }: PageProps) {
     const [search, setSearch]    = useState(filters.search);
     const [departement, setDept] = useState(filters.departement);
     const [famille, setFamille]  = useState(filters.famille);
+    const [view, setView]        = useState<'liste' | 'carte'>('liste');
     const source    = filters.source === 'annonces-legales' ? 'annonces-legales' : 'bodacc';
     const subSource = filters.sub_source ?? 'all';
 
+    // ── Filtrage carte côté client (pas d'appel serveur) ──────────────────────
+    const filteredMapItems = useMemo<ListingMapItem[]>(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return listings_map_items;
+        return listings_map_items.filter(item =>
+            item.titre.toLowerCase().includes(q) ||
+            (item.commune?.toLowerCase().includes(q) ?? false)
+        );
+    }, [listings_map_items, search]);
+
+    const filteredMapData = useMemo<DeptPoint[]>(() => {
+        if (!search.trim()) return listings_map;
+        // Recalcul des agrégats département depuis les items filtrés
+        const acc: Record<string, DeptPoint> = {};
+        for (const item of filteredMapItems) {
+            if (!item.departement) continue;
+            if (!acc[item.departement]) {
+                acc[item.departement] = { dept: item.departement, total: 0, jal: 0, greffe: 0, transentreprise: 0 };
+            }
+            acc[item.departement].total++;
+            if (item.source === 'jal')             acc[item.departement].jal++;
+            else if (item.source === 'greffe')     acc[item.departement].greffe++;
+            else if (item.source === 'transentreprise') acc[item.departement].transentreprise++;
+        }
+        return Object.values(acc);
+    }, [filteredMapItems, search, listings_map]);
+
     function switchSource(src: 'bodacc' | 'annonces-legales') {
-        setSearch(''); setDept(''); setFamille('');
+        setSearch(''); setDept(''); setFamille(''); setView('liste');
         router.visit(route('module-vendeur.annonces'), {
             data: { source: src, sub_source: 'all', search: '', departement: '', famille: '', page: 1, per_page: filters.per_page },
-            only: ['annonces', 'listings', 'departements', 'filters'],
+            only: ['annonces', 'listings', 'listings_map', 'listings_map_items', 'departements', 'filters'],
             preserveState: false,
             preserveScroll: false,
         });
@@ -205,9 +238,9 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                     </button>
                 </div>
 
-                {/* Filtre sous-source (JAL / Greffe / Transentreprise) — visible uniquement sur l'onglet Annonces légales */}
+                {/* Filtre sous-source + toggle Vue (JAL / Greffe / Transentreprise) — visible uniquement sur l'onglet Annonces légales */}
                 {source === 'annonces-legales' && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs text-muted-foreground">Source :</span>
                         {(['all', 'jal', 'greffe', 'transentreprise'] as const).map(ss => (
                             <button
@@ -228,6 +261,28 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                                 {ss === 'all' ? 'Toutes' : ss === 'jal' ? 'JAL' : ss === 'greffe' ? 'Greffe' : 'Transentreprise'}
                             </button>
                         ))}
+
+                        {/* Toggle liste / carte */}
+                        <div className="ml-auto flex gap-1 rounded-lg border bg-muted p-1">
+                            <button
+                                onClick={() => setView('liste')}
+                                title="Vue liste"
+                                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                                    view === 'liste' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                <List className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                                onClick={() => setView('carte')}
+                                title="Vue carte"
+                                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                                    view === 'carte' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                <Map className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
                     </div>
                 )}
 
@@ -311,52 +366,71 @@ export default function Annonces({ annonces, listings, filters, departements, fa
                     </div>
                 </div>
 
-                {/* Liste */}
-                {data.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border bg-card py-16 text-center">
-                        <Building2 className="h-10 w-10 text-muted-foreground/40" />
-                        <p className="text-sm text-muted-foreground">Aucune annonce trouvée avec ces filtres</p>
-                    </div>
-                ) : source === 'bodacc' ? (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {(data as AnnonceRow[]).map(row => (
-                            <AnnonceCard key={row.id} row={row} />
-                        ))}
-                    </div>
-                ) : (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {(data as ListingRow[]).map(row => (
-                            <ListingCard key={row.id} row={row} />
-                        ))}
-                    </div>
-                )}
-
-                {/* Pagination */}
-                {last_page > 1 && (
-                    <div className="flex items-center justify-between border-t pt-4">
-                        <p className="text-sm text-muted-foreground">
-                            {from.toLocaleString('fr-FR')}–{to.toLocaleString('fr-FR')} sur {total.toLocaleString('fr-FR')} annonces
-                        </p>
-                        <div className="flex items-center gap-1">
-                            <button
-                                onClick={() => goToPage(current_page - 1)}
-                                disabled={current_page <= 1}
-                                className="flex h-8 w-8 items-center justify-center rounded-md border text-sm disabled:opacity-40 hover:bg-accent"
-                            >
-                                <ChevronLeft className="h-4 w-4" />
-                            </button>
-                            <span className="px-3 text-sm">
-                                Page {current_page} / {last_page}
-                            </span>
-                            <button
-                                onClick={() => goToPage(current_page + 1)}
-                                disabled={current_page >= last_page}
-                                className="flex h-8 w-8 items-center justify-center rounded-md border text-sm disabled:opacity-40 hover:bg-accent"
-                            >
-                                <ChevronRight className="h-4 w-4" />
-                            </button>
+                {/* Vue carte (annonces légales uniquement) */}
+                {source === 'annonces-legales' && view === 'carte' ? (
+                    listings_map.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border bg-card py-16 text-center">
+                            <Map className="h-10 w-10 text-muted-foreground/40" />
+                            <p className="text-sm text-muted-foreground">Aucune donnée cartographique disponible</p>
                         </div>
-                    </div>
+                    ) : (
+                        <ListingsMap
+                            data={filteredMapData}
+                            items={filteredMapItems}
+                            subSource={subSource as 'all' | 'jal' | 'greffe' | 'transentreprise'}
+                            searchActive={search.trim().length > 0}
+                        />
+                    )
+                ) : (
+                    <>
+                        {/* Liste */}
+                        {data.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center gap-3 rounded-lg border bg-card py-16 text-center">
+                                <Building2 className="h-10 w-10 text-muted-foreground/40" />
+                                <p className="text-sm text-muted-foreground">Aucune annonce trouvée avec ces filtres</p>
+                            </div>
+                        ) : source === 'bodacc' ? (
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {(data as AnnonceRow[]).map(row => (
+                                    <AnnonceCard key={row.id} row={row} />
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {(data as ListingRow[]).map(row => (
+                                    <ListingCard key={row.id} row={row} />
+                                ))}
+                            </div>
+                        )}
+
+                        {/* Pagination */}
+                        {last_page > 1 && (
+                            <div className="flex items-center justify-between border-t pt-4">
+                                <p className="text-sm text-muted-foreground">
+                                    {from.toLocaleString('fr-FR')}–{to.toLocaleString('fr-FR')} sur {total.toLocaleString('fr-FR')} annonces
+                                </p>
+                                <div className="flex items-center gap-1">
+                                    <button
+                                        onClick={() => goToPage(current_page - 1)}
+                                        disabled={current_page <= 1}
+                                        className="flex h-8 w-8 items-center justify-center rounded-md border text-sm disabled:opacity-40 hover:bg-accent"
+                                    >
+                                        <ChevronLeft className="h-4 w-4" />
+                                    </button>
+                                    <span className="px-3 text-sm">
+                                        Page {current_page} / {last_page}
+                                    </span>
+                                    <button
+                                        onClick={() => goToPage(current_page + 1)}
+                                        disabled={current_page >= last_page}
+                                        className="flex h-8 w-8 items-center justify-center rounded-md border text-sm disabled:opacity-40 hover:bg-accent"
+                                    >
+                                        <ChevronRight className="h-4 w-4" />
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
         </AppSidebarLayout>

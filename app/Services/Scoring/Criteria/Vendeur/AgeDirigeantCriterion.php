@@ -4,6 +4,8 @@ namespace App\Services\Scoring\Criteria\Vendeur;
 
 class AgeDirigeantCriterion implements VendeurCriterionInterface
 {
+    use IsBaseCriterion;
+
     public function getName(): string
     {
         return 'age_dirigeant';

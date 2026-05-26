@@ -6,6 +6,8 @@ use App\Services\NafService;
 
 class SecteurCessionCriterion implements VendeurCriterionInterface
 {
+    use IsBaseCriterion;
+
     // Familles avec forte activité de cession (basé sur les données CessionsRepository)
     private const HIGH_CESSION_FAMILLES = [
         'Commerce de détail',

@@ -147,6 +147,10 @@ class AdminStatusService
             UNION ALL SELECT 'ma_news',             COUNT(*) FROM ma_news
             UNION ALL SELECT 'ma_news_relevant',    COUNT(*) FROM ma_news WHERE is_relevant = 1
             UNION ALL SELECT 'ma_news_siren',       COUNT(*) FROM ma_news WHERE siren IS NOT NULL
+            UNION ALL SELECT 'vendeur_scores',              COUNT(*) FROM vendeur_scores
+            UNION ALL SELECT 'vendeur_tres_probable',        COUNT(*) FROM vendeur_scores WHERE level = 'tres_probable'
+            UNION ALL SELECT 'vendeur_probable',             COUNT(*) FROM vendeur_scores WHERE level IN ('tres_probable', 'probable')
+            UNION ALL SELECT 'vendeur_listing_detected',     COUNT(DISTINCT l.siren) FROM listings l WHERE l.is_active = 1 AND l.siren IS NOT NULL
         ");
 
         return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
@@ -189,6 +193,8 @@ class AdminStatusService
             ['table' => 'ma_news',            'label' => 'Articles presse M&A',           'count' => $tableCounts['ma_news'] ?? 0],
             ['table' => 'ma_news',            'label' => 'Articles pertinents',           'count' => $tableCounts['ma_news_relevant'] ?? 0],
             ['table' => 'ma_news',            'label' => 'Articles avec SIREN résolu',    'count' => $tableCounts['ma_news_siren'] ?? 0],
+            ['table' => 'vendeur_scores',     'label' => 'Scores vendeur calculés',       'count' => $tableCounts['vendeur_scores'] ?? 0],
+            ['table' => 'vendeur_scores',     'label' => 'Très probables (cession)',      'count' => $tableCounts['vendeur_tres_probable'] ?? 0],
         ];
     }
 
@@ -220,9 +226,23 @@ class AdminStatusService
             ['label' => 'Dirigeant',                 'value' => (int) $bodacc->with_dirigeant,  'total' => $scanSirens,                       'color' => 'indigo'],
         ] : [];
 
+        $nbVendeurScores     = $tableCounts['vendeur_scores'] ?? 0;
+        $nbVendeurTresProb   = $tableCounts['vendeur_tres_probable'] ?? 0;
+        $nbVendeurProb       = $tableCounts['vendeur_probable'] ?? 0;
+        $nbVendeurListings   = $tableCounts['vendeur_listing_detected'] ?? 0;
+        $totalVendeurs       = $tableCounts['vendeur_scores'] > 0 ? $nbVendeurScores : 1; // évite division par zéro
+
+        $vendeur = $nbVendeurScores > 0 ? [
+            ['label' => 'Score probabilité calculé',   'value' => $nbVendeurScores,   'total' => max(1, $scanSirens),      'color' => 'blue'],
+            ['label' => 'Niveau "très probable" (≥70)', 'value' => $nbVendeurTresProb, 'total' => max(1, $nbVendeurScores), 'color' => 'green'],
+            ['label' => 'Niveau "probable" ou + (≥50)', 'value' => $nbVendeurProb,     'total' => max(1, $nbVendeurScores), 'color' => 'emerald'],
+            ['label' => 'Annonce cession officielle',   'value' => $nbVendeurListings,  'total' => max(1, $nbVendeurScores), 'color' => 'purple'],
+        ] : [];
+
         return [
             'module_reprise'  => ['total' => $total,      'items' => $reprise],
             'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
+            'module_vendeur'  => ['total' => $nbVendeurScores, 'items' => $vendeur],
         ];
     }
 

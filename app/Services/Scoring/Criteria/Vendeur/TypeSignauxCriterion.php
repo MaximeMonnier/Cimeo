@@ -4,6 +4,8 @@ namespace App\Services\Scoring\Criteria\Vendeur;
 
 class TypeSignauxCriterion implements VendeurCriterionInterface
 {
+    use IsBaseCriterion;
+
     public function getName(): string
     {
         return 'type_signaux';
