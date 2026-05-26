@@ -405,7 +405,7 @@ getVendeurCompaniesMap(array $departments): array
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`, driver **file**), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice).
 
-Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v5.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v2.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s), `vendeur.signaux_mensuel.v1.{months}.{md5($famille)}` (1800s — cache ajouté mai 2026, filtre famille corrigé).
+Cache keys : `vendeur.stats.v4` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v5.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v3.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s), `vendeur.signaux_mensuel.v1.{months}.{md5($famille)}` (1800s — cache ajouté mai 2026, filtre famille corrigé).
 
 **Phase A — enrichissement UX (2026-05-26) :**
 - `buildVendeurAggregation()` : `EXISTS (SELECT 1 FROM listings l WHERE l.siren = m.siren AND l.is_active = 1) AS has_active_listing` ajouté dans le SELECT.
@@ -425,7 +425,7 @@ Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `
 Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: true)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
 **⚠️ Piège DOM-TOM — extraction code département depuis `postal_code`** : `LEFT(postal_code, 2)` échoue pour les DOM (Guadeloupe=971, Martinique=972, Guyane=973, Réunion=974, Mayotte=976 — codes à 3 chiffres).
-Toujours utiliser : `IF(LEFT(postal_code, 2) IN ('97', '98'), LEFT(postal_code, 3), LEFT(postal_code, 2)) AS departement`
+Toujours utiliser une expression SQL portable, par exemple : `CASE WHEN SUBSTR(postal_code, 1, 2) IN ('97', '98') THEN SUBSTR(postal_code, 1, 3) ELSE SUBSTR(postal_code, 1, 2) END AS departement`
 Appliqué dans `getListings()` et `getListingsDepartements()` — à reproduire sur toute requête SQL extrayant un code département depuis `postal_code`.
 
 ### `CessionsRepository` — données Module Cessions

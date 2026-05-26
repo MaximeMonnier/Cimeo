@@ -199,6 +199,7 @@ export default function ListingsMap({ data, items, subSource, searchActive = fal
     }
 
     const visible = data.filter(p => subSource === 'all' || p[subSource] > 0);
+    const filteredItemsCount = items.filter(i => subSource === 'all' || i.source === subSource).length;
 
     return (
         <div className="relative rounded-xl border overflow-hidden" style={{ height: 560 }}>
@@ -341,7 +342,7 @@ export default function ListingsMap({ data, items, subSource, searchActive = fal
             {/* Compteur + indicateur filtre actif */}
             <div className="absolute top-3 right-3 z-[1000] flex flex-col items-end gap-1.5">
                 <div className="rounded-lg border bg-white/95 backdrop-blur-sm px-3 py-1.5 shadow-sm text-xs text-gray-500">
-                    {visible.length} département{visible.length > 1 ? 's' : ''} · {items.filter(i => subSource === 'all' || i.source === subSource).length} annonce{items.length > 1 ? 's' : ''}
+                    {visible.length} département{visible.length > 1 ? 's' : ''} · {filteredItemsCount} annonce{filteredItemsCount > 1 ? 's' : ''}
                 </div>
                 {searchActive && (
                     <div className="rounded-lg border border-blue-200 bg-blue-50/95 backdrop-blur-sm px-3 py-1.5 shadow-sm text-xs text-blue-700 font-medium">

@@ -1643,7 +1643,10 @@ class VendeurRepository
                     l.titre,
                     l.source,
                     l.commune,
-                    IF(LEFT(l.departement,2) IN ('97','98'), LEFT(l.departement,3), LEFT(l.departement,2)) AS departement,
+                    CASE
+                        WHEN SUBSTR(l.departement, 1, 2) IN ('97', '98') THEN SUBSTR(l.departement, 1, 3)
+                        ELSE SUBSTR(l.departement, 1, 2)
+                    END AS departement,
                     l.url
                 FROM listings l
                 WHERE l.is_active = 1
@@ -1673,7 +1676,10 @@ class VendeurRepository
         return Cache::remember('vendeur.listings_map.v1', 3600, function () {
             $rows = DB::select("
                 SELECT
-                    IF(LEFT(departement,2) IN ('97','98'), LEFT(departement,3), LEFT(departement,2)) AS dept,
+                    CASE
+                        WHEN SUBSTR(departement, 1, 2) IN ('97', '98') THEN SUBSTR(departement, 1, 3)
+                        ELSE SUBSTR(departement, 1, 2)
+                    END AS dept,
                     COUNT(*)                                                           AS total,
                     SUM(CASE WHEN source = 'jal'             THEN 1 ELSE 0 END)       AS jal,
                     SUM(CASE WHEN source = 'greffe'          THEN 1 ELSE 0 END)       AS greffe,
@@ -1682,7 +1688,11 @@ class VendeurRepository
                 WHERE is_active = 1
                   AND departement IS NOT NULL
                   AND departement != ''
-                GROUP BY dept
+                GROUP BY
+                    CASE
+                        WHEN SUBSTR(departement, 1, 2) IN ('97', '98') THEN SUBSTR(departement, 1, 3)
+                        ELSE SUBSTR(departement, 1, 2)
+                    END
                 ORDER BY total DESC
             ");
 

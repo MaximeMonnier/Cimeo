@@ -348,7 +348,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                                         {row.vendeur_score}/100
                                                     </div>
                                                 ) : row.opportunity_score !== null ? (
-                                                    <div className={`rounded-full border px-3 py-1 text-xs font-medium ${getLevelBadgeClass(row.opportunity_level ?? '')}`}>
+                                                    <div className={`rounded-full border px-3 py-1 text-xs font-medium ${row.opportunity_level ? getLevelBadgeClass(row.opportunity_level) : 'bg-gray-100 text-gray-600 border-gray-200'}`}>
                                                         {row.opportunity_level ?? 'N/A'}
                                                     </div>
                                                 ) : null}
