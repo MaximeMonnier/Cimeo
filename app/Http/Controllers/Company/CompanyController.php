@@ -10,7 +10,9 @@ use App\Models\Favorite;
 use App\Repository\CompanyRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
+use App\Support\CacheKeys;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Saloon\Exceptions\Request\FatalRequestException;
@@ -30,7 +32,7 @@ class CompanyController extends Controller
             'search'        => trim($request->query('search', '')),
             'health_status' => $request->query('health_status'),
             'is_target'     => $request->query('is_target'),
-            'sectors'       => $request->query('sectors', []),
+            'naf_search'    => trim($request->query('naf_search', '')),
             'departments'   => $request->query('departments', []),
             'effectifs_min' => $request->query('effectifs_min'),
             'effectifs_max' => $request->query('effectifs_max'),
@@ -52,12 +54,17 @@ class CompanyController extends Controller
 
     public function showEntreprises()
     {
-        $sectors = $this->repository->getDistinctSectors(false);
+        $sectors     = $this->repository->getDistinctSectors();
         $departments = $this->repository->getDistinctDepartments(false);
+        $stats       = Cache::remember(CacheKeys::OPPORTUNITIES_STATS, CacheKeys::TTL_SHORT, fn() =>
+            $this->repository->getOpportunitiesStats()
+        );
 
         return Inertia::render('Entreprises', [
-            'sectors' => $sectors,
-            'departments' => $departments,
+            'sectors'      => $sectors,
+            'departments'  => $departments,
+            'stats'        => $stats,
+            'initial_mode' => 'opportunities',
         ]);
     }
     public function show(string $siren)

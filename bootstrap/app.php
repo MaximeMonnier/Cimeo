@@ -42,6 +42,17 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ scoring:calculate COMPLETED at ' . now()));
 
         // ========================
+        // SCORING VENDEUR — 00:30
+        // ========================
+        $schedule->command('vendeur:calculate-scores')
+            ->dailyAt('00:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
+
+        // ========================
         // VALORISATION — 01:00
         // ========================
         $schedule->command('valuation:calculate --only-targets --no-interaction')
@@ -165,6 +176,66 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 enrich:legifrance FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
+
+        // ========================
+        // PRESSE M&A — 06:30 (La Tribune + Google News M&A + Google News OPA/Bourse)
+        // Extraction d'entités M&A via Claude Haiku 4.5 (~0.001€/article, ~1.50€/mois)
+        // ~130 articles/jour, 49% pertinents, 52/140 SIREN résolus (mai 2026)
+        // ========================
+        $schedule->command('ma:watch-rss')
+            ->dailyAt('06:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 ma:watch-rss FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ ma:watch-rss COMPLETED at ' . now()));
+
+        // ========================
+        // ANNONCES DE CESSION — 07:00 (JAL annonces-legales.fr + Transentreprise RSS)
+        // ⚠️ CGU Transentreprise : usage strictement personnel et privé.
+        // ========================
+        $schedule->command('listings:scrape --source=all')
+            ->dailyAt('07:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:scrape FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:scrape COMPLETED at ' . now()));
+
+        // ========================
+        // RÉSOLUTION SIREN LISTINGS — 08:00 (après le scrape de 07:00)
+        // Traite les listings sans SIREN via l'Annuaire Entreprises (300ms/appel).
+        // JAL : nom réel disponible → taux de résolution estimé 60-70%.
+        // ========================
+        $schedule->command('listings:resolve-sirens --source=all --limit=200')
+            ->dailyAt('08:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:resolve-sirens FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:resolve-sirens COMPLETED at ' . now()));
+
+        // ========================
+        // CLEANUP LISTINGS — Dimanche 09:00 (vérification 404 des URLs actives)
+        // ========================
+        $schedule->command('listings:cleanup --source=all --limit=500')
+            ->weeklyOn(0, '09:00') // Dimanche matin
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600) // HEAD requests ~500ms chacun, max 500 = ~4min
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:cleanup FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:cleanup COMPLETED at ' . now()));
+
+        // ========================
+        // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après les enrichissements INPI/NAF)
+        // ========================
+        $schedule->command('decp:import --force')
+            ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(14400) // Téléchargement 2 Go + import ~1h — overlap 4h max
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 decp:import FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ decp:import COMPLETED at ' . now()));
 
         // ========================
         // PURGE SOFT-DELETES — 1er du mois à 03:30

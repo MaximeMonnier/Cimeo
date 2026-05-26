@@ -44,7 +44,7 @@ export default function Guide() {
                 {/* Header */}
                 <div>
                     <h1 className="text-3xl font-bold mb-2">
-                        Guide Complet de la Plateforme M&A
+                        Guide Complet de la Plateforme
                     </h1>
                     <p className="text-muted-foreground mb-4">
                         Documentation complète pour associés et développeurs
@@ -88,12 +88,12 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p>
-                                    La plateforme M&A automatise l'identification
+                                    La plateforme automatise l'identification
                                     et l'évaluation d'opportunités d'acquisition
                                     parmi les entreprises françaises en procédure
                                     collective. Elle scanne quotidiennement le
                                     BODACC, enrichit les données via 6 sources
-                                    officielles, calcule un score M&A et estime
+                                    officielles, calcule un score de reprise et estime
                                     la valorisation.
                                 </p>
                                 <div className="grid gap-4 md:grid-cols-2 mt-4">
@@ -104,7 +104,7 @@ export default function Guide() {
                                         </h3>
                                         <ul className="text-sm space-y-1 text-muted-foreground">
                                             <li>• 47 119 entreprises en base</li>
-                                            <li>• 34 453 scores M&A calculés (73.1%)</li>
+                                            <li>• 34 453 scores calculés (73.1%)</li>
                                             <li>• 23 559 valorisations (68.4% des scorées)</li>
                                             <li>• 1 120 215 annonces BODACC</li>
                                             <li>• 14 familles NAF couvertes</li>
@@ -118,7 +118,7 @@ export default function Guide() {
                                         <ul className="text-sm space-y-1 text-muted-foreground">
                                             <li>• Scan BODACC quotidien (11h)</li>
                                             <li>• Enrichissement multi-sources (12h–14h)</li>
-                                            <li>• Scoring M&A quotidien (00h)</li>
+                                            <li>• Scoring quotidien (00h)</li>
                                             <li>• Valorisation quotidienne (01h)</li>
                                             <li>• INPI bodacc_scan quotidien (05h)</li>
                                             <li>• Correction NAF manquants (06h)</li>
@@ -281,7 +281,7 @@ export default function Guide() {
                                             </div>
                                         </div>
                                         <div className="flex-1">
-                                            <h3 className="font-semibold mb-1">Calcul du Score M&A</h3>
+                                            <h3 className="font-semibold mb-1">Calcul du Score de reprise</h3>
                                             <p className="text-sm text-muted-foreground">
                                                 Algorithme de notation 0-100 basé sur 5 critères pondérés : secteur NAF, statut de santé, taille, fraîcheur de la procédure et raisons de difficulté.
                                             </p>
@@ -567,6 +567,37 @@ export default function Guide() {
                                             </div>
                                         </AccordionContent>
                                     </AccordionItem>
+
+                                    <AccordionItem value="decp">
+                                        <AccordionTrigger className="text-sm font-medium">
+                                            <div className="flex items-center gap-2">
+                                                <span>DECP — Marchés Publics</span>
+                                                <span className="inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">Gratuit · Hebdomadaire</span>
+                                            </div>
+                                        </AccordionTrigger>
+                                        <AccordionContent>
+                                            <div className="space-y-3 pt-2">
+                                                <p className="text-sm">
+                                                    Données Essentielles de la Commande Publique publiées sur <strong>data.gouv.fr</strong> — CSV direct ~2 Go couvrant tous les marchés publics notifiés depuis 2019.
+                                                </p>
+                                                <div className="rounded-md bg-muted/50 p-4">
+                                                    <h4 className="font-semibold mb-2">Données collectées :</h4>
+                                                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                                                        <li>Montant du marché</li>
+                                                        <li>Durée en mois + date de fin estimée</li>
+                                                        <li>Objet du marché (description)</li>
+                                                        <li>SIRET de l'acheteur public</li>
+                                                        <li>Indicateur de marché actif (<code className="text-xs bg-muted px-1 rounded">date_fin_estimee ≥ aujourd'hui</code>)</li>
+                                                    </ul>
+                                                    <h4 className="font-semibold mt-3 mb-2">Impact valorisation :</h4>
+                                                    <p className="text-sm text-muted-foreground">Bonus multiplicateur appliqué dans <code className="text-xs bg-muted px-1 rounded">ValuationCalculator</code> selon le montant total des contrats actifs : ×1.05 (&lt;100k€) / ×1.10 (100k–500k€) / ×1.20 (500k–2M€) / ×1.30 (&gt;2M€).</p>
+                                                    <h4 className="font-semibold mt-3 mb-2">Commande :</h4>
+                                                    <code className="text-xs">php artisan decp:import [--force] [--file=path] [--dry-run]</code>
+                                                    <p className="text-sm text-muted-foreground mt-1">Import hebdomadaire automatique (lundi 07h30). Téléchargement CSV (~2 Go) + jointure SIREN avec <code className="text-xs bg-muted px-1 rounded">companies</code>. Après import : relancer valuation:calculate pour recalculer les bonus.</p>
+                                                </div>
+                                            </div>
+                                        </AccordionContent>
+                                    </AccordionItem>
                                 </Accordion>
                             </CardContent>
                         </Card>
@@ -581,7 +612,7 @@ export default function Guide() {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-sm">
-                                    Une entreprise devient une <strong>"cible M&A"</strong> ({' '}
+                                    Une entreprise devient une <strong>"cible de reprise"</strong> ({' '}
                                     <code className="text-xs bg-muted px-1 py-0.5 rounded">is_target = true</code>
                                     ) dès qu'une procédure collective est détectée dans le BODACC :
                                 </p>
@@ -608,7 +639,7 @@ export default function Guide() {
                                     </h4>
                                     <p className="text-sm">
                                         Sur 6 889 entreprises analysées,{' '}
-                                        <strong>4 588 sont identifiées comme cibles M&A</strong>{' '}
+                                        <strong>4 588 sont identifiées comme cibles de reprise</strong>{' '}
                                         (66.6% de taux de qualification)
                                     </p>
                                 </div>
@@ -620,12 +651,12 @@ export default function Guide() {
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2">
                                     <Award className="h-5 w-5 text-primary" />
-                                    Calcul du Score M&A
+                                    Calcul du Score de reprise
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <p className="text-sm">
-                                    Le score M&A (0-100) évalue l'attractivité d'une entreprise pour une acquisition. Il combine 5 critères pondérés.
+                                    Le score de reprise (0-100) évalue l'attractivité d'une entreprise pour une acquisition. Il combine 5 critères pondérés.
                                 </p>
 
                                 <h3 className="font-semibold mt-4">5 critères (100 points max)</h3>
@@ -663,7 +694,7 @@ export default function Guide() {
                                             <Badge variant="outline">20 pts</Badge>
                                         </div>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>• <strong>20 pts</strong> : 10–20 employés (sweet spot M&A)</li>
+                                            <li>• <strong>20 pts</strong> : 10–20 employés (taille idéale)</li>
                                             <li>• <strong>17 pts</strong> : 20–50 employés</li>
                                             <li>• <strong>14 pts</strong> : 50–200 employés</li>
                                             <li>• <strong>10 pts</strong> : 5–10 ou 200–500 employés</li>
@@ -931,7 +962,11 @@ export default function Guide() {
                                         <div className="space-y-2">
                                             <div className="rounded-md bg-muted/50 p-3">
                                                 <code className="text-xs font-mono">php artisan scoring:calculate [--limit=100] [--force]</code>
-                                                <p className="text-xs text-muted-foreground mt-1">Calcule les scores M&A pour toutes les cibles (<code>is_target=true</code>).</p>
+                                                <p className="text-xs text-muted-foreground mt-1">Calcule les scores de reprise pour toutes les cibles (<code>is_target=true</code>).</p>
+                                            </div>
+                                            <div className="rounded-md bg-muted/50 p-3">
+                                                <code className="text-xs font-mono">php artisan vendeur:calculate-scores [--limit=N] [--force]</code>
+                                                <p className="text-xs text-muted-foreground mt-1">Calcule la probabilité de cession (Module Vendeur) — 5 critères, table <code>vendeur_scores</code>. Cron 00h30.</p>
                                             </div>
                                             <div className="rounded-md bg-muted/50 p-3">
                                                 <code className="text-xs font-mono">php artisan valuation:calculate --no-interaction</code>
@@ -998,7 +1033,7 @@ export default function Guide() {
                                         </AccordionTrigger>
                                         <AccordionContent>
                                             <div className="space-y-2 pt-2">
-                                                <p className="text-sm mb-2">Scores M&A calculés — relation HasOne depuis Company.</p>
+                                                <p className="text-sm mb-2">Scores de reprise calculés — relation HasOne depuis Company.</p>
                                                 <div className="rounded-md bg-muted/50 p-3 font-mono text-xs space-y-1">
                                                     <div>id, company_id, score (0-100), level</div>
                                                     <div>confidence (high/medium/low)</div>
@@ -1055,6 +1090,8 @@ export default function Guide() {
                                                         ['difficulty_reasons', 'Raisons de difficulté (SoftDeletes) — source : analyse BODACC local'],
                                                         ['procedure_timeline', 'Timeline événements procédure (SoftDeletes) — source : BODACC local'],
                                                         ['company_officers', 'Dirigeants — source : INPI Formalités / Pappers. Inclut date_naissance (format Y-m-d)'],
+                                                        ['vendeur_scores', 'Probabilité de cession Module Vendeur — siren UNIQUE, score (0-100), level, confidence, details JSON. Calculé par vendeur:calculate-scores (cron 00h30)'],
+                                                        ['public_contracts', 'Marchés publics DECP — uid UNIQUE, siren, montant, date_fin_estimee. Alimente le bonus valorisation (+5% à +30%)'],
                                                         ['bodacc_sync_queue', 'File de staging BODACC → sync SIRENE (ADR-003 — chunking mémoire)'],
                                                         ['scan_history', 'Historique des scans BODACC (started_at, sirens_detected, companies_synced, status)'],
                                                         ['favorites', 'Favoris par cookie visiteur (session_id)'],
@@ -1088,12 +1125,14 @@ export default function Guide() {
                                         { cls: 'App\\Services\\PappersService', desc: 'Données financières + dirigeants (payant)' },
                                         { cls: 'App\\Services\\InpiEnrichmentService', desc: 'Capital social, dirigeant, forme juridique, bilans PDF' },
                                         { cls: 'App\\Services\\InfogreffeService', desc: 'Comptes annuels (CA, résultat, bilan) depuis Infogreffe Open Data' },
-                                        { cls: 'App\\Services\\Scoring\\OpportunityScorer', desc: 'Calcul du score M&A (0-100) — 5 critères pondérés' },
-                                        { cls: 'App\\Services\\Valuation\\ValuationCalculator', desc: 'Calcul des valorisations (3 méthodes + moyenne pondérée)' },
+                                        { cls: 'App\\Services\\Scoring\\OpportunityScorer', desc: 'Calcul du score de reprise (0-100) — 5 critères pondérés (is_target=true)' },
+                                        { cls: 'App\\Services\\Scoring\\VendeurScorer', desc: 'Probabilité de cession (0-100) — 5 critères, input array bodacc_scan. Table vendeur_scores.' },
+                                        { cls: 'App\\Services\\Valuation\\ValuationCalculator', desc: 'Calcul des valorisations (3 méthodes + moyenne pondérée + bonus marchés publics DECP)' },
                                         { cls: 'App\\Services\\NafService', desc: 'Logique NAF centralisée — familles, scores, labels (singleton)' },
                                         { cls: 'App\\Services\\BanGeocoderService', desc: 'Géocodage lat/lng via API BAN (adresse.data.gouv.fr)' },
                                         { cls: 'App\\Repository\\CompanyRepository', desc: 'Requêtes complexes — opportunités filtrées, stats, pipeline BODACC' },
                                         { cls: 'App\\Repository\\AnalyticsRepository', desc: 'Données page Analytics — scores, carte, timeline' },
+                                        { cls: 'App\\Repository\\VendeurRepository', desc: 'Module Vendeur — vendeurs potentiels, acquereurs, stats, analyse agrégée' },
                                     ].map(({ cls, desc }) => (
                                         <div key={cls} className="rounded-lg border p-3">
                                             <code className="text-xs font-semibold">{cls}</code>
@@ -1118,13 +1157,15 @@ export default function Guide() {
                                 </p>
                                 <div className="space-y-2 text-sm">
                                     {[
-                                        ['00h', 'scoring:calculate', 'Calcul des scores M&A'],
+                                        ['00h', 'scoring:calculate', 'Calcul des scores de reprise (Module Reprise)'],
+                                        ['00h30', 'vendeur:calculate-scores', 'Probabilité de cession — Module Vendeur (table vendeur_scores)'],
                                         ['01h', 'valuation:calculate --only-targets --no-interaction', 'Calcul des valorisations'],
                                         ['02h', 'bodacc:enrich-sirene --year=2025', 'Enrichissement SIRENE BODACC 2025'],
                                         ['03h', 'bodacc:enrich-sirene --year=2024', 'Enrichissement SIRENE BODACC 2024'],
                                         ['04h', 'enrich:geocode --limit=500', 'Géocodage adresses (API BAN)'],
                                         ['05h', 'bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600', 'Enrichissement INPI bodacc_scan (quota 10k/j — pauses anti-blocage IP)'],
                                         ['06h', 'bodacc:fix-naf --api-limit=5000', 'Correction NAF manquants — passes SQL A/B/C + API Annuaire (~5 000 SIREN/j)'],
+                                        ['07h30', 'decp:import --force', 'Import marchés publics DECP — public_contracts (bonus valorisation)'],
                                         ['11h', 'bodacc:scan', 'Scan BODACC quotidien'],
                                         ['12h', 'enrich:annuaire', 'Enrichissement Annuaire Entreprises'],
                                         ['13h', 'enrich:boamp', 'Timeline procédures (BODACC local)'],
@@ -1155,12 +1196,6 @@ export default function Guide() {
                             <CardContent>
                                 <div className="space-y-3">
                                     {[
-                                        {
-                                            title: 'DECP — Marchés publics',
-                                            badge: 'Priorité 1 — Faible effort',
-                                            color: 'green',
-                                            desc: 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV direct ~2 Go, SIREN titulaire présent. Permet d\'ajouter un bonus "revenus contractualisés" dans ValuationCalculator : une PME en redressement avec un contrat public actif vaut significativement plus.',
-                                        },
                                         {
                                             title: 'Nantissements INPI (RNE)',
                                             badge: 'Priorité 1 — Effort nul',
@@ -1212,7 +1247,7 @@ export default function Guide() {
 
                 {/* Footer */}
                 <div className="text-center text-sm text-muted-foreground pb-8 pt-4">
-                    <p>Plateforme M&A • Version 1.7.x • Mai 2026</p>
+                    <p>Plateforme Reprise • Version 1.7.x • Mai 2026</p>
                     <p className="text-xs mt-1">
                         Laravel 12 • React 19 • TypeScript • Inertia.js • Tailwind CSS v4
                     </p>

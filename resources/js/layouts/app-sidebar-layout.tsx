@@ -23,6 +23,7 @@ import {
     LogOut,
     MessageSquare,
     Moon,
+    Newspaper,
     Palette,
     PanelLeft,
     Scale,
@@ -31,6 +32,7 @@ import {
     Shield,
     Sun,
     Tag,
+    Target,
     TrendingUp,
     Upload,
     Users,
@@ -60,6 +62,7 @@ interface MenuItem {
     icon: LucideIcon;
     soon?: boolean;
     exact?: boolean;
+    separator?: boolean;
 }
 
 interface ModuleConfig {
@@ -73,9 +76,8 @@ interface ModuleConfig {
 // ─── Données de navigation ────────────────────────────────────────────────────
 
 const opportunitesItems: MenuItem[] = [
-    { title: 'Dashboard', url: route('home'), icon: Home },
-    { title: 'Entreprises', url: route('show.entreprise'), icon: Building2 },
-    { title: 'Opportunités M&A', url: route('opportunites'), icon: TrendingUp },
+    { title: "Vue d'ensemble", url: route('home'), icon: Home },
+    { title: 'Opportunités', url: route('show.entreprise'), icon: Target },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
@@ -119,6 +121,9 @@ const vendeurItems: MenuItem[] = [
     { title: "Vue d'ensemble",     url: route('module-vendeur.dashboard'),  icon: TrendingUp, exact: true },
     { title: 'Vendeurs potentiels', url: route('module-vendeur.vendeurs'),  icon: Users },
     { title: 'Acheteurs actifs',   url: route('module-vendeur.acquereurs'), icon: Briefcase },
+    { title: 'Analyse',            url: route('module-vendeur.analyse'),    icon: BarChart2 },
+    { title: 'Annonces officielles', url: route('module-vendeur.annonces'), icon: Building2, separator: true },
+    { title: 'Presse M&A',         url: route('module-vendeur.presse-ma'), icon: Newspaper },
     { title: 'Guide Vendeur',      url: route('module-vendeur.guide'),      icon: BookOpen },
 ];
 
@@ -129,6 +134,13 @@ const acheteurItems: MenuItem[] = [
 ];
 
 const MODULES: ModuleConfig[] = [
+    {
+        id: 'vendeur',
+        label: 'Vendeur',
+        icon: Tag,
+        groupLabel: 'Module Vendeur',
+        items: vendeurItems,
+    },
     {
         id: 'opportunites',
         label: 'Opportunités',
@@ -142,13 +154,6 @@ const MODULES: ModuleConfig[] = [
         icon: BarChart3,
         groupLabel: 'Module Cessions',
         items: analyseItems,
-    },
-    {
-        id: 'vendeur',
-        label: 'Vendeur',
-        icon: Tag,
-        groupLabel: 'Module Vendeur',
-        items: vendeurItems,
     },
     {
         id: 'acheteur',
@@ -344,7 +349,7 @@ function MessagingButton() {
                         <p className="text-xs leading-relaxed text-muted-foreground">
                             Le système de messagerie sera disponible
                             prochainement. Vous pourrez échanger directement
-                            avec vos contacts M&A depuis ce panneau.
+                            avec vos contacts depuis ce panneau.
                         </p>
                     </div>
                 </SheetContent>
@@ -628,6 +633,9 @@ function AppSidebarPanel({
                                 const active = isItemActive(item, currentUrl);
                                 return (
                                     <li key={item.title}>
+                                        {item.separator && (
+                                            <div className="my-1.5 border-t border-border/60" />
+                                        )}
                                         {item.soon ? (
                                             <div className="flex w-full cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground opacity-50">
                                                 <item.icon className="h-4 w-4 flex-shrink-0" />
@@ -709,7 +717,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         try {
             return (
                 (localStorage.getItem('active_module') as Module) ||
-                'opportunites'
+                'vendeur'
             );
         } catch {
             return 'opportunites';

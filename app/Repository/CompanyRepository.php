@@ -32,19 +32,10 @@ class CompanyRepository
 
     public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
-        $nafDivisions = config('naf.divisions', []);
-
-        return Company::query()
-            ->when($onlyScoredCompanies, fn($q) => $q->whereHas('opportunityScore'))
-            ->whereNotNull('naf_code')
-            ->selectRaw('SUBSTRING(naf_code, 1, 2) as division')
-            ->distinct()
-            ->orderBy('division')
-            ->get()
-            ->map(fn($c) => [
-                'value' => $c->division,
-                'label' => $c->division . ' - ' . ($nafDivisions[$c->division] ?? 'Secteur ' . $c->division),
-            ])
+        return collect(config('naf.familles', []))
+            ->reject(fn($prefixes) => empty($prefixes)) // exclure le catch-all sans préfixes
+            ->keys()
+            ->map(fn($famille) => ['value' => $famille, 'label' => $famille])
             ->values();
     }
 
@@ -66,7 +57,7 @@ class CompanyRepository
 
     /**
      * Liste paginée de toutes les entreprises (vue "Toutes les entreprises").
-     * Filtres supportés : search, health_status, is_target, sectors[], departments[],
+     * Filtres supportés : search, health_status, is_target, naf_search, departments[],
      *                     effectifs_min, effectifs_max, sort_by, sort_order, per_page.
      */
     public function getPaginatedCompanies(array $filters, string $sortBy = 'name', string $sortOrder = 'asc', int $perPage = 20): LengthAwarePaginator
@@ -95,12 +86,11 @@ class CompanyRepository
             $query->where('is_target', $filters['is_target'] === 'true' || $filters['is_target'] === '1');
         }
 
-        if (!empty($filters['sectors'])) {
-            $sectors = (array) $filters['sectors'];
-            $query->where(function ($q) use ($sectors) {
-                foreach ($sectors as $sector) {
-                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
-                }
+        if (!empty($filters['naf_search'])) {
+            $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['naf_search']));
+            $query->where(function ($q) use ($naf) {
+                $q->where('naf_code', 'LIKE', $naf . '%')
+                  ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
             });
         }
 
@@ -173,12 +163,11 @@ class CompanyRepository
             $query->whereHas('opportunityScore', fn($q) => $q->whereIn('level', $levels));
         }
 
-        if (!empty($filters['sectors'])) {
-            $sectors = (array) $filters['sectors'];
-            $query->where(function ($q) use ($sectors) {
-                foreach ($sectors as $sector) {
-                    $q->orWhere('naf_code', 'LIKE', $sector . '%');
-                }
+        if (!empty($filters['naf_search'])) {
+            $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['naf_search']));
+            $query->where(function ($q) use ($naf) {
+                $q->where('naf_code', 'LIKE', $naf . '%')
+                  ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
             });
         }
 
@@ -217,6 +206,10 @@ class CompanyRepository
 
         if (($filters['has_financial_data'] ?? null) === 'true') {
             $query->whereHas('financialData');
+        }
+
+        if (($filters['has_public_contracts'] ?? null) === 'true') {
+            $query->whereHas('publicContracts');
         }
 
         if (!empty($filters['procedure_freshness'])) {

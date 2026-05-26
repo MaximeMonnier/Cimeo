@@ -127,6 +127,16 @@ Niveaux : `excellent` ≥ 75 / `good` 60-74 / `medium` 40-59 / `low` < 40
 
 Résultat = moyenne pondérée des méthodes applicables → fourchette Min/Médiane/Max + niveau de confiance.
 
+**Bonus marchés publics actifs** (`computePublicContractsBonus`) — appliqué après la moyenne pondérée si `public_contracts` contient des contrats actifs (`modification_id=0`, `date_fin_estimee >= today`) :
+
+| Montant total contrats actifs | Multiplicateur |
+|-------------------------------|---------------|
+| ≥ 1 000 000 € | ×1.30 (+30 %) |
+| ≥ 500 000 € | ×1.20 (+20 %) |
+| ≥ 100 000 € | ×1.10 (+10 %) |
+| > 0 € | ×1.05 (+5 %) |
+| 0 € / aucun | ×1.0 (pas de bonus) |
+
 ---
 
 ## Décisions d'architecture
@@ -147,13 +157,16 @@ Toutes les décisions techniques structurantes sont documentées dans [`DECISION
 
 ```
 app/
-├── Console/Commands/           # 19 commandes Artisan (voir section 6 pour la liste complète)
+├── Console/Commands/           # 25 commandes Artisan (voir section 6 pour la liste complète)
 ├── Services/
 │   ├── Bodacc/BodaccScanner.php       # Scan BODACC + extraction SIREN
 │   ├── Company/
 │   │   ├── CompanyQualifier.php       # Attribution health_status
 │   │   ├── CompanySynchronizer.php    # Sync données SIRENE
 │   │   └── CompanyAggregator.php      # Agrégation données
+│   ├── MaNews/
+│   │   ├── MaNewsWatcherService.php   # Fetch RSS 3 sources + orchestration (persist + Claude + SIREN)
+│   │   └── MaNewsExtractor.php        # Wrapper Claude Haiku 4.5 — extraction entités M&A (batch 10)
 │   ├── Scoring/OpportunityScorer.php  # Calcul score 0-100
 │   ├── Valuation/ValuationCalculator.php  # Estimation valorisation
 │   └── NafService.php                 # Logique NAF (familles, scores, labels)
@@ -167,9 +180,12 @@ app/
 │   ├── MesDonneesController.php       # Entreprises suivies + enrichissement à la demande
 │   ├── AdminController.php            # Page /admin — état services, scans, DB, crons
 │   └── ModuleVendeur/
-│       └── VendeurController.php      # Vendeurs potentiels + Acheteurs actifs + Dashboard
+│       └── VendeurController.php      # Module Vendeur — Dashboard + Vendeurs + Acquereurs + Analyse + Annonces + PresseMA
+├── Http/Integrations/
+│   └── Claude/ClaudeConnector.php     # Connecteur Saloon Anthropic API (clé statique x-api-key, timeout 60s)
 ├── Models/
 │   ├── Company.php                    # Modèle principal (relations ci-dessous)
+│   ├── MaNews.php                     # Presse M&A — table `ma_news`, clé unique (source, external_id)
 │   ├── OpportunityScore.php           # Score M&A
 │   ├── CompanyValuation.php           # Valorisation calculée
 │   ├── BodaccAnnouncement.php
@@ -177,14 +193,15 @@ app/
 │   ├── CompanyOfficer.php             # Dirigeants
 │   ├── DifficultyReason.php           # Raisons difficulté (Legifrance) — SoftDeletes
 │   ├── ProcedureTimeline.php          # Timeline événements procédure (source: BODACC local) — SoftDeletes
+│   ├── PublicContract.php             # Marchés publics DECP (jointure siren→siren)
 │   └── BodaccSyncQueue.php            # File de staging scan BODACC → sync SIRENE (ADR-003)
 
 resources/js/pages/
 ├── Dashboard.tsx                      # KPIs globaux + top opportunités
-├── Entreprises.tsx                    # Liste recherchable
+├── Entreprises.tsx                    # Page duale — toggle "Toutes les entreprises" / "Opportunités" (défaut). Props : sectors, departments, stats?, initial_mode?
 ├── EntrepriseDetails.tsx              # Fiche complète entreprise
-├── Analytics.tsx                      # Carte France + charts
-├── Opportunites.tsx                   # Liste opportunités M&A + favoris + export CSV
+├── Analytics.tsx                      # Carte France + charts + tableau Top codes NAF (topNafCodes prop)
+├── Opportunites.tsx                   # ⚠️ INUTILISÉE depuis mai 2026 — OpportunitiesController rend Entreprises.tsx avec initial_mode='opportunities'
 ├── MesDonnees.tsx                     # Entreprises suivies + favoris + recherches récentes
 ├── Admin.tsx                          # Page /admin — vue dev (services, scans, DB, crons)
 ├── Guide.tsx                          # Documentation intégrée (2 onglets)
@@ -199,11 +216,16 @@ resources/js/pages/
     ├── Synthese.tsx                   # Synthèse Marché — props Inertia : stats, carte, year (sélecteur d'année + router.visit)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
-└── ModuleVendeur/                     # Module Vendeur (4 pages)
-    ├── Dashboard.tsx                  # KPIs signaux + top vendeurs potentiels
+└── ModuleVendeur/                     # Module Vendeur (184 583 SIRENs avec signaux, 9 pages)
+    ├── Dashboard.tsx                  # KPIs signaux + VendeurSearchWidget + top vendeurs potentiels
     ├── Vendeurs.tsx                   # Liste paginée filtrée (famille, département, âge, nb signaux, score)
+    ├── VendeurDetail.tsx              # Fiche détail vendeur potentiel — dirigeant, signaux, VendeurScoreCard, enrichissement à la demande
     ├── Acquereurs.tsx                 # Acheteurs actifs BODACC (sélecteur année + famille)
-    └── Guide.tsx                      # Documentation module Vendeur
+    ├── AcquereurDetail.tsx            # Fiche détail acheteur — identité, historique acquisitions, lien "Voir fiche reprise"
+    ├── Analyse.tsx                    # Analytics scoring vendeur — distribution niveaux, score/famille, âge dirigeants, évolution mensuelle
+    ├── Annonces.tsx                   # Feed annonces de cession — BODACC plans de cession + Annonces légales (JAL/Greffe/Transentreprise)
+    ├── PresseMA.tsx                   # Presse M&A — feed RSS La Tribune + Google News M&A/OPA, extraction Claude Haiku 4.5
+    └── Guide.tsx                      # Documentation module Vendeur (2 onglets : Fonctionnement + Référence Technique)
 
 routes/
 ├── web.php                            # Routes principales
@@ -212,7 +234,7 @@ routes/
 ├── insee.php                          # Route /insee/{siren}
 ├── inpi.php                           # Route /inpi/{siren}
 ├── module_cessions.php                # Routes Module Cessions
-└── module_vendeur.php                 # Routes Module Vendeur (dashboard, vendeurs, acquereurs, guide)
+└── module_vendeur.php                 # Routes Module Vendeur (dashboard, vendeurs, acquereurs, analyse, annonces, presse-ma, guide)
 ```
 
 ### Relations du modèle `Company`
@@ -228,9 +250,10 @@ bodaccAnnouncements() → HasMany BodaccAnnouncement   // Annonces brutes
 documents()           → HasMany CompanyDocument      // Documents liés
 favorites()           → HasMany Favorite             // Favoris utilisateur
 enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
+publicContracts()     → HasMany PublicContract       // Marchés publics DECP (clé : siren→siren)
 ```
 
-**Autres modèles :** `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`, `BodaccSyncQueue`
+**Autres modèles :** `MaNews`, `BodaccScan`, `BodaccScan2025`, `ScanHistory`, `DataCoverageStat`, `RcsChange2025`, `CsvImport`, `BodaccSyncQueue`
 
 ---
 
@@ -244,20 +267,22 @@ enrichmentLogs()      → HasMany EnrichmentLog        // Logs enrichissement
 | [`app/CLAUDE.md`](app/CLAUDE.md) | Architecture `app/` — patterns Repository, DTO, Service, Criteria, Strategy ; conventions globales backend |
 | [`app/Services/CLAUDE.md`](app/Services/CLAUDE.md) | 36 services — pipeline scoring/valorisation, NafService singleton, trait `EnrichesCompaniesBatch`, DI partielle |
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 24 contrôleurs — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
-| [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 9 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
-| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 20 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
-| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 21 commandes Artisan — 7 catégories, `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `routes/console.php` |
+| [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 10 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
+| [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 21 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 25 commandes Artisan — `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php` |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 7 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
-| [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 46+ migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
+| [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 51 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
 | [`config/CLAUDE.md`](config/CLAUDE.md) | `naf.php` (ordre familles = priorité matching), `services.php`, alertes Fortify + SSR Inertia désactivés |
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 7 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
-| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 4 pages Module Vendeur — Dashboard (KPIs), Vendeurs (liste filtrée), Acquereurs, Guide |
+| [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 9 pages Module Vendeur (184 583 SIRENs) — Dashboard, Vendeurs, VendeurDetail, Acquereurs, AcquereurDetail, Analyse, Annonces, PresseMA, Guide |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
 | [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
+| [`REPRISE.md`](REPRISE.md) | Feuille de route enrichissement **Module Reprise** (47k entreprises judiciaires) — Nantissements, RNCS, ESANE, ICPE |
+| [`VENTE.md`](VENTE.md) | Feuille de route enrichissement **Module Vendeur** (184 583 SIRENs signaux) — JO DILA, RNCS, JAL listings, RSS presse |
 
 ---
 
@@ -284,6 +309,23 @@ docker-compose exec app php artisan bodacc:fix-naf           # Correction codes 
 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
+
+# Annonces de cession (JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise → table listings)
+docker-compose exec app php artisan listings:scrape --source=all --dry-run      # Simulation (toutes sources)
+docker-compose exec app php artisan listings:scrape --source=all                # Import complet JAL + Greffe + Transentreprise
+docker-compose exec app php artisan listings:scrape --source=jal                # JAL uniquement (annonces-legales.fr)
+docker-compose exec app php artisan listings:scrape --source=greffe             # Greffe uniquement (lelegaliste.fr)
+docker-compose exec app php artisan listings:scrape --source=transentreprise    # Transentreprise uniquement
+docker-compose exec app php artisan listings:resolve-sirens --source=all --dry-run  # Résolution SIREN différée
+docker-compose exec app php artisan listings:cleanup --source=all --dry-run     # Vérification 404 URLs actives
+# ⚠️ CGU Transentreprise : usage strictement personnel et privé
+
+# Marchés publics DECP (data.gouv.fr → public_contracts)
+docker-compose exec app php artisan decp:import --dry-run    # Simulation
+docker-compose exec app php artisan decp:import              # Import complet (téléchargement auto CSV)
+docker-compose exec app php artisan decp:import --file=/path/to/file.csv  # CSV local
+docker-compose exec app php artisan decp:import --force      # Écrase les enregistrements existants (uid unique)
+# Le CSV est téléchargé depuis data.gouv.fr si --file non spécifié
 
 # Module Cessions
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
@@ -323,6 +365,23 @@ docker-compose exec app php artisan scoring:calculate --limit=100 --force
 docker-compose exec app php artisan valuation:calculate --no-interaction
 docker-compose exec app php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 
+# Module Vendeur — Scoring probabilité de cession
+docker-compose exec app php artisan bodacc:sync-vendeurs --dry-run         # Vérifie les vendeurs manquants dans companies
+docker-compose exec app php artisan bodacc:sync-vendeurs                   # Sync bodacc_scan → companies (sans API) + auto-calcul score vendeur (max 500 nouveaux SIRENs/run)
+docker-compose exec app php artisan vendeur:calculate-scores               # Tous les vendeurs potentiels
+docker-compose exec app php artisan vendeur:calculate-scores --limit=500
+docker-compose exec app php artisan vendeur:calculate-scores --force       # Recalcul même si score existant
+
+# Presse M&A — Veille RSS + extraction Claude Haiku 4.5 (→ table ma_news)
+docker-compose exec app php artisan ma:watch-rss --dry-run --skip-claude   # Simulation (ni BDD ni Claude)
+docker-compose exec app php artisan ma:watch-rss --skip-claude             # Fetch + persist sans appeler Claude
+docker-compose exec app php artisan ma:watch-rss --source=latribune --limit=5   # Tester une source + limite
+docker-compose exec app php artisan ma:watch-rss --source=all              # Toutes les sources + extraction Claude
+# Sources : latribune | google_news_ma | google_news_opa | google_news_pme | maddyness | all (défaut)
+# Nécessite ANTHROPIC_API_KEY dans .env
+docker-compose exec app php artisan ma:reprocess-enrichment --dry-run      # One-shot : ré-enrichit les articles pré-Phase B (secteur/is_pme/pays_acheteur manquants)
+docker-compose exec app php artisan ma:reprocess-enrichment --limit=100    # Exécution réelle (déjà lancé mai 2026 — 66/68 articles couverts)
+
 # Debug
 docker-compose exec app php artisan tinker
 >>> Company::count()
@@ -335,6 +394,7 @@ docker-compose logs -f                                   # Logs Docker
 ```
 
 ### Crons configurés
+- **Scoring Vendeur** (`vendeur:calculate-scores`) : quotidien à 00h30 — calcule les scores de probabilité de cession (table `vendeur_scores`). Options : `--limit=`, `--force`
 - **Scoring M&A** (`scoring:calculate`) : quotidien à 00h
 - **Valorisation** (`valuation:calculate --only-targets --no-interaction`) : quotidien à 01h
 - **Enrichissement SIRENE BODACC 2025** (`bodacc:enrich-sirene --year=2025`) : quotidien à 02h
@@ -345,6 +405,11 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
+- **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article, max_tokens 1300 — +3 champs Phase B : secteur/is_pme/pays_acheteur). ~150 articles/jour estimé (5 sources), résolution SIREN auto. ~2€/mois. Nécessite `ANTHROPIC_API_KEY`.
+- **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table `listings`. JAL : SIREN direct ~81% (100 annonces). Greffe : SIREN direct ~97% (149 annonces — mai 2026). Transentreprise : 0% SIREN (titre RSS = secteur, pas nom). ⚠️ CGU Transentreprise : usage personnel uniquement
+- **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run) + **recalcul automatique du score vendeur** pour les SIRENs nouvellement résolus (critère `ListingDetectedCriterion` +20 pts)
+- **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
+- **Import marchés publics DECP** (`decp:import --force`) : lundi à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
@@ -358,10 +423,13 @@ docker-compose logs -f                                   # Logs Docker
 
 | Métrique | Valeur |
 |----------|--------|
-| Entreprises en base | 47 119 |
-| Scores calculés | 34 453 (73.1%) |
+| **Module Reprise** — Entreprises en procédure judiciaire | 47 119 (is_target=true) |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | 184 583 (toutes dans `companies` depuis mai 2026 — `bodacc:sync-vendeurs`) |
+| Scores M&A calculés | 34 453 (73.1% des 47k) |
 | Valorisations | 23 559 (68.4% des scorées) |
 | Annonces BODACC | 1 120 215 |
+| **Annonces légales** (`listings`) | 333 (100 JAL + 149 Greffe + 84 Transentreprise — mai 2026) / 226 SIREN résolus (JAL 81 + Greffe 145) |
+| **Presse M&A** (`ma_news`) | 140 articles (68 pertinents 49%, 52 SIREN résolus — mai 2026). Sources : La Tribune + Google News M&A (42%) + Google News OPA/Bourse (74%) |
 | Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
 | BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
 | Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
@@ -371,7 +439,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ## 9. Dette Technique Ouverte
 
-> Items non encore résolus. Historique des dettes résolues → [`HISTORY.md`](HISTORY.md)
+> Items non encore résolus. Historique des dettes résolues → `git log`
 
 ### Sécurité — Critique / Haute priorité
 - **Credentials DB hardcodés** dans `docker-compose.yml` (`root`/`root`) — à déplacer en `.env`
@@ -388,13 +456,12 @@ docker-compose logs -f                                   # Logs Docker
 
 ## 10. Ce Qui Reste à Faire
 
-> Historique des features réalisées → [`HISTORY.md`](HISTORY.md)
+> Historique des features réalisées → `git log`
 
 ### Court terme
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
 - [ ] **Enrichissement Pappers** des top 500 opportunités (~50€, budget dispo)
 - [ ] **Filtres financiers** sur page Opportunités (CA, profitabilité — données Pappers)
-- [ ] **Page "Vendeurs potentiels"** dédiée — extraire le panel de signaux pré-cession d'AnalyseSectorielle vers une page autonome (embryon du Module Vendeur selon VISION2.md)
 
 ### Moyen terme
 - [ ] **Export PDF** fiche entreprise
@@ -424,6 +491,9 @@ docker-compose logs -f                                   # Logs Docker
 | INPI Open Data — Comptes annuels (stock RNE) | Données comptables en masse — fichiers JSON locaux `stock_*.json` importés via `inpi:import-comptes` → `financial_data`. Codes liasse fiscale : CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI | Gratuit | ✅ Disponible |
 | INPI Open Data — Formalités RNE | Dirigeants + capital en masse — ZIP `stock_RNE_formalites_*.zip` (~15 Go) importé via `inpi:import-formalites` → `bodacc_scan` (nom_dirigeant, date_naissance_dirigeant, capital_social…) + `companies` + `company_officers`. Technique : `proc_open` + `timeout unzip -p` avec stdin `/dev/null` (`ZipArchive::getFromIndex()` bloque sur certaines entrées). Auto-resume via progress file. | Gratuit | ✅ Importé (avr 2026) |
 | Pappers | Financiers + dirigeants (`.env: PAPPERS_API_KEY`) | 0.10€/appel | ⏳ Partiel (482 enrichies) |
+| DECP (data.gouv.fr) | Marchés publics actifs — `decp:import` → table `public_contracts`. Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs) | Gratuit | ✅ Production |
+| Anthropic (Claude Haiku 4.5) | Extraction entités M&A depuis articles de presse — `ma:watch-rss` → table `ma_news`. Batch 10 articles, ~1 500 tokens/batch. Clé `.env: ANTHROPIC_API_KEY` | ~0.001€/article (~1.50€/mois) | ✅ Production |
+| Google News RSS | Agrégateur presse française gratuit (Les Échos, Le Figaro, L'Informé…) — 2 flux : M&A général + OPA/Bourse. Aucune clé API requise. | Gratuit | ✅ Production |
 
 **Rate limits à respecter :**
 - SIRENE : 500ms entre appels (géré automatiquement, pause 60s si 429)
@@ -467,4 +537,30 @@ DB_PASSWORD=root
 
 INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.fr)
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
+ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entités Presse M&A, ~1.50€/mois)
+
+# Optionnel — dev/staging uniquement (ne pas activer en prod)
+# MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
+
+> Dernière mise à jour : 2026-05-26 (v10) — §5 : `Guide.tsx` Module Vendeur — mention des 2 onglets (Fonctionnement + Référence Technique). §7 : `bodacc:sync-vendeurs` — auto-calcul score vendeur ajouté. `ma:reprocess-enrichment` ajouté (one-shot Phase B, déjà exécuté). §7 Crons : `listings:resolve-sirens` — recalcul auto score vendeur documenté.
+>
+> 2026-05-26 (v9) — §13 : `MA_NEWS_DISABLE_SSL_VERIFY` ajoutée (optionnelle, dev uniquement). `config/CLAUDE.md` : `services.ma_news.disable_ssl_verify` documenté. `ModuleVendeur/CLAUDE.md` : piège `buildFallbackDetail` documenté.
+>
+> 2026-05-26 (v9) — Phase B Presse M&A. §7 : sources `ma:watch-rss` étendues à 5 (google_news_pme + maddyness). §7 Crons : description presse M&A mise à jour (5 sources, max_tokens 1300, ~2€/mois). Phase B 3.2 : migration `add_enrichment_fields_to_ma_news` (+secteur, is_pme, pays_acheteur), prompt étendu, `MaNewsExtractor` + `MaNewsRepository` + `VendeurController` + `PresseMA.tsx` mis à jour.
+>
+> 2026-05-26 (v8) — Implémentation Presse M&A complète. §5 : `MaNews` modèle + `MaNewsRepository` + `MaNews/` services + `Claude/ClaudeConnector` intégration + `PresseMA.tsx` + `Annonces.tsx` (9 pages Module Vendeur). §6 : compteurs connecteurs/modèles/commandes mis à jour. §7 : commande `ma:watch-rss` + cron 06h30 ajoutés. §8 : métriques `ma_news` (140 articles, 68 pertinents, 52 SIREN). §11 : Anthropic + Google News RSS ajoutés. §13 : `ANTHROPIC_API_KEY` ajoutée.
+>
+> 2026-05-25 (v7) — Implémentation 2.2 Greffes complète. `GreffeScraperService` (scraping lelegaliste.fr, 149 annonces, 97% SIREN résolus — fix `\xc2\xa0` espaces insécables). `ScrapeListingsCommand` étendu (`--source=greffe`). `Annonces.tsx` : badge violet Greffe + pill filtre. Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84) / 226 SIREN résolus. Section 7 : commande `--source=greffe` ajoutée. Section 7 Crons : description 07h00 mise à jour. Section 8 : métriques listings mises à jour.
+>
+> 2026-05-24 (v6) — Implémentation 2.1 JAL complète. `ListingRepository` (persistence partagée), `JalScraperService` (scraping annonces-legales.fr, extraction SIREN directe depuis texte, 81% résolution), `listings:resolve-sirens` + `listings:cleanup` commandes + crons. `ScrapeListingsCommand` étendu (`--source=jal|transentreprise|all`). `Annonces.tsx` : onglet "Transentreprise" → "Annonces légales", badge source dynamique (JAL=bleu, Transentreprise=vert), filtre sous-source pills. 100 annonces JAL importées (81 SIREN résolus).
+>
+> 2026-05-24 (v5) — Section 7 : commande `listings:scrape` + cron 07h00. Section 8 : table `listings` (84 annonces Transentreprise). Section 7 Crons : `listings:scrape` ajouté. Infrastructure RSS : `RssWatcherService`, `SirenResolverService`, `ScrapedListingDto`, table `listings`, toggle BODACC/Transentreprise dans `Annonces.tsx`.
+>
+> 2026-05-22 (v4) — Section 5 : Module Vendeur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés). Section 6 : REPRISE.md + VENTE.md ajoutés, ModuleVendeur CLAUDE.md 7 pages + ~200k. Section 8 : distinction Module Reprise (47k) / Module Vendeur (~200k) clarifiée. SCRAPPER.md + ENRICHISSEMENT.md supprimés (remplacés par REPRISE.md + VENTE.md).
+>
+> 2026-05-21 (v3) — Section 10 : item "Page Vendeurs potentiels dédiée" retiré (✅ livré — `Analyse.tsx` + `Vendeurs.tsx` + `VendeurDetail.tsx`).
+>
+> 2026-05-21 (v2) — Section 5 : `Analyse.tsx` ajouté (Module Vendeur, 5ème page), `Analytics.tsx` mis à jour (prop `topNafCodes`, top 10 retiré), routes `module_vendeur.php`. Section 6 : compteur commandes 21→22, ModuleVendeur CLAUDE.md 5 pages. Section 7 : commande `vendeur:calculate-scores` + cron 00h30 (`vendeur_scores`). `AnalyticsRepository` : constructeur `NafService` + `getTopNafCodes()`.
+>
+> 2026-05-21 — Section 11 : DECP ajouté (marchés publics data.gouv.fr, `public_contracts`). Section 4.3 : bonus valorisation marchés publics (×1.05–×1.30). Section 5 : `PublicContract` + `publicContracts()` relation. Section 7 : commandes `decp:import` + cron 07h30.

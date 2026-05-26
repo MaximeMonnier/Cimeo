@@ -12,10 +12,6 @@ import {
     AlertCircle,
     ArrowRight,
     Building2,
-    Calendar,
-    CheckCircle,
-    AlertTriangle,
-    XCircle,
     Euro,
     Star,
     Target,
@@ -26,12 +22,6 @@ interface DashboardProps {
     stats: DashboardStats;
     topOpportunities: DashboardOpportunity[];
 }
-
-const SCAN_STATUS = {
-    success: { icon: CheckCircle, label: 'Succès', className: 'text-green-600' },
-    partial: { icon: AlertTriangle, label: 'Partiel', className: 'text-yellow-600' },
-    failed:  { icon: XCircle,      label: 'Échec',   className: 'text-red-600' },
-} as const;
 
 function Dashboard({ stats, topOpportunities }: DashboardProps) {
     const [favorites, setFavorites] = useState<Record<number, boolean>>(
@@ -63,7 +53,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                 {/* Hero Section */}
                 <div>
                     <h1 className="mb-2 text-3xl font-bold">
-                        Bienvenue sur votre Dashboard M&A
+                        Vue d'ensemble
                     </h1>
                     <p className="text-muted-foreground">
                         Vue d'ensemble des opportunités d'acquisition en France
@@ -106,7 +96,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                 {(stats?.total_scored ?? 0).toLocaleString()}
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Avec score M&A calculé
+                                Avec score calculé
                             </p>
                         </CardContent>
                     </Card>
@@ -167,7 +157,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                             <div>
                                 <CardTitle className="flex items-center gap-2">
                                     <Star className="h-5 w-5 text-primary" />
-                                    Top 10 Opportunités M&A
+                                    Top 10 Opportunités de reprise
                                 </CardTitle>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     Meilleures cibles d'acquisition par score
@@ -254,71 +244,13 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                     </CardContent>
                 </Card>
 
-                {/* Scans Récents */}
-                {stats?.recent_scans && stats.recent_scans.length > 0 && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Calendar className="h-5 w-5 text-primary" />
-                                Dernières Synchronisations BODACC
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="space-y-3">
-                                {stats.recent_scans.slice(0, 5).map((scan) => (
-                                    <div
-                                        key={scan.id}
-                                        className="flex items-center justify-between rounded-lg border bg-card p-3"
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
-                                                <Calendar className="h-5 w-5 text-primary" />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium">
-                                                    Scan du{' '}
-                                                    {new Date(
-                                                        scan.created_at,
-                                                    ).toLocaleDateString(
-                                                        'fr-FR',
-                                                        {
-                                                            day: 'numeric',
-                                                            month: 'long',
-                                                            year: 'numeric',
-                                                        },
-                                                    )}
-                                                </p>
-                                                <p className="text-sm text-muted-foreground">
-                                                    {scan.total_siren_detected}{' '}
-                                                    SIREN détectés •{' '}
-                                                    {scan.companies_synchronized}{' '}
-                                                    entreprises synchronisées
-                                                </p>
-                                            </div>
-                                        </div>
-                                        {(() => {
-                                            const s = SCAN_STATUS[scan.status] ?? SCAN_STATUS.success;
-                                            const Icon = s.icon;
-                                            return (
-                                                <span className={`flex items-center gap-1 text-xs font-medium ${s.className}`}>
-                                                    <Icon className="h-4 w-4" />
-                                                    {s.label}
-                                                </span>
-                                            );
-                                        })()}
-                                    </div>
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
 
                 {/* Stats Breakdown */}
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-muted-foreground">
-                                Cibles M&A
+                                Cibles de reprise
                             </CardTitle>
                         </CardHeader>
                         <CardContent>

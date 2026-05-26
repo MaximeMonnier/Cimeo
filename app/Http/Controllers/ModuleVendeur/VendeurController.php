@@ -2,15 +2,25 @@
 
 namespace App\Http\Controllers\ModuleVendeur;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
+use App\Repository\MaNewsRepository;
 use App\Repository\VendeurRepository;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class VendeurController extends Controller
 {
-    public function __construct(private VendeurRepository $repository) {}
+    use ApiResponds;
+
+    public function __construct(
+        private VendeurRepository $repository,
+        private MaNewsRepository  $maNewsRepository,
+    ) {}
 
     /**
      * Page Dashboard Module Vendeur.
@@ -21,7 +31,7 @@ class VendeurController extends Controller
     {
         return Inertia::render('ModuleVendeur/Dashboard', [
             'stats'        => $this->repository->getStats(),
-            'top_vendeurs' => Inertia::defer(fn() => $this->repository->getTopVendeurs(10)),
+            'top_vendeurs' => $this->repository->getTopVendeurs(10),
         ]);
     }
 
@@ -35,10 +45,13 @@ class VendeurController extends Controller
         $filters = $this->extractVendeurFilters($request);
 
         return Inertia::render('ModuleVendeur/Vendeurs', [
-            'vendeurs'     => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
-            'filters'      => $filters,
-            'familles'     => $this->repository->getDistinctFamilles(),
-            'departements' => $this->repository->getDistinctDepartements(),
+            'vendeurs'      => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
+            'filters'       => $filters,
+            'familles'      => $this->repository->getDistinctFamilles(),
+            'departements'  => $this->repository->getDistinctDepartements(),
+            'listing_count' => Cache::remember('vendeur.listing_active_siren_count.v1', 1800, fn () =>
+                DB::table('listings')->where('is_active', true)->whereNotNull('siren')->distinct()->count('siren')
+            ),
         ]);
     }
 
@@ -85,6 +98,148 @@ class VendeurController extends Controller
         ]);
     }
 
+    /**
+     * Page Analyse Module Vendeur.
+     *
+     * GET /module-vendeur/analyse
+     */
+    public function analyse(Request $request): Response
+    {
+        $months = in_array((int) $request->get('months', 12), [6, 12, 24])
+            ? (int) $request->get('months', 12) : 12;
+
+        $validFamilles = $this->repository->getDistinctFamilles();
+        $famille       = in_array($request->get('famille', ''), $validFamilles, true)
+            ? $request->get('famille', '') : '';
+
+        $aggregates = $this->repository->getAnalyseAggregates($famille);
+
+        return Inertia::render('ModuleVendeur/Analyse', array_merge($aggregates, [
+            'carte_data'      => $this->repository->getVendeurGeographicData($famille),
+            'signaux_mensuel' => $this->repository->getSignauxMensuel($months, $famille),
+            'months'          => $months,
+            'familles'        => $validFamilles,
+            'filters'         => ['famille' => $famille, 'months' => $months],
+            'listings_stats'  => $this->repository->getListingsStats(),
+            'ma_news_stats'   => $this->maNewsRepository->getStats(),
+        ]));
+    }
+
+    /**
+     * Vendeurs potentiels géolocalisés pour la carte détaillée (zoom >= 8).
+     *
+     * GET /api/module-vendeur/companies-map?departments[]=75&departments[]=92
+     */
+    public function companiesMap(Request $request): JsonResponse
+    {
+        $departments = array_slice($request->input('departments', []), 0, 10);
+        $companies   = $this->repository->getVendeurCompaniesMap($departments);
+
+        return $this->apiSuccess(['data' => $companies]);
+    }
+
+    /**
+     * Recherche rapide de vendeurs potentiels — utilisée par le widget du dashboard.
+     *
+     * GET /api/module-vendeur/search?q=
+     */
+    public function search(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->get('q', ''));
+
+        if (mb_strlen($q) < 2) {
+            return $this->apiSuccess(['results' => []]);
+        }
+
+        $results = $this->repository->searchVendeurs($q);
+
+        return $this->apiSuccess(['results' => $results]);
+    }
+
+    /**
+     * Page Annonces officielles — plans de cession BODACC + Annonces légales (JAL + Transentreprise).
+     *
+     * GET /module-vendeur/annonces
+     */
+    public function annonces(Request $request): Response
+    {
+        $source    = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
+            ? $request->get('source') : 'bodacc';
+
+
+        $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'greffe', 'all'])
+            ? $request->get('sub_source') : 'all';
+
+        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
+            ? (int) $request->get('per_page', 25) : 25;
+
+        $filters = [
+            'search'      => trim((string) $request->get('search', '')),
+            'departement' => trim((string) $request->get('departement', '')),
+            'famille'     => trim((string) $request->get('famille', '')),
+            'page'        => max(1, (int) $request->get('page', 1)),
+            'source'      => $source,
+            'sub_source'  => $subSource,
+        ];
+
+        $listingFilters = array_merge($filters, ['sub_source' => $subSource]);
+
+        return Inertia::render('ModuleVendeur/Annonces', [
+            'annonces'       => $source === 'bodacc'
+                ? $this->repository->getAnnonces($filters, $perPage)
+                : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'listings'       => $source === 'annonces-legales'
+                ? $this->repository->getListings($listingFilters, $perPage)
+                : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'listings_map'       => $source === 'annonces-legales'
+                ? $this->repository->getListingsMapData()
+                : [],
+            'listings_map_items' => $source === 'annonces-legales'
+                ? $this->repository->getListingsMapItems()
+                : [],
+            'filters'        => array_merge($filters, ['per_page' => $perPage]),
+            'departements'   => $source === 'bodacc'
+                ? $this->repository->getAnnoncesDepartements()
+                : $this->repository->getListingsDepartements(),
+            'familles'       => $this->repository->getDistinctFamilles(),
+        ]);
+    }
+
+    /**
+     * Page Presse M&A — veille grandes opérations M&A via flux RSS presse économique.
+     *
+     * GET /module-vendeur/presse-ma
+     */
+    public function presseMA(Request $request): Response
+    {
+        $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa', 'google_news_pme', 'maddyness'];
+        $validTypes   = ['all', 'acquisition', 'fusion', 'cession', 'rachat', 'prise_participation', 'reprise', 'levee_fonds'];
+
+        $filters = [
+            'source'         => in_array($request->get('source', 'all'), $validSources, true)
+                ? $request->get('source', 'all') : 'all',
+            'type_operation' => in_array($request->get('type_operation', 'all'), $validTypes, true)
+                ? $request->get('type_operation', 'all') : 'all',
+            'search'         => trim((string) $request->get('search', '')),
+            'page'           => max(1, (int) $request->get('page', 1)),
+            'per_page'       => 20,
+            'secteur'        => trim((string) $request->get('secteur', '')),
+            'is_pme'         => $request->has('is_pme') && $request->get('is_pme') !== ''
+                ? filter_var($request->get('is_pme'), FILTER_VALIDATE_BOOLEAN)
+                : null,
+        ];
+
+        $maNews = $this->maNewsRepository->getPaginated($filters, $filters['per_page']);
+        $stats  = Cache::remember('ma_news.stats.v1', 1800, fn () => $this->maNewsRepository->getStats());
+
+        return Inertia::render('ModuleVendeur/PresseMA', [
+            'ma_news'  => $maNews,
+            'filters'  => $filters,
+            'stats'    => $stats,
+            'secteurs' => $this->maNewsRepository->getDistinctSecteurs(),
+        ]);
+    }
+
     // =========================================================================
     // Private
     // =========================================================================
@@ -104,6 +259,7 @@ class VendeurController extends Controller
             'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
             'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
             'has_score'      => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
+            'has_listing'    => filter_var($request->get('has_listing', false), FILTER_VALIDATE_BOOLEAN),
             'search'         => trim((string) $request->get('search', '')),
             'page'           => max(1, (int) $request->get('page', 1)),
             'sort_by'        => $sortBy,

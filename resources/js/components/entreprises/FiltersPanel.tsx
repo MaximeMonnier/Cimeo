@@ -9,7 +9,7 @@ import 'rc-slider/assets/index.css';
 export interface Filters {
     score_range: [number, number];
     level: string;
-    sectors: string[];
+    naf_search: string;
     departments: string[];
     effectifs_min: string;
     effectifs_max: string;
@@ -17,6 +17,7 @@ export interface Filters {
     valuation_max: string;
     has_valuation: boolean;
     has_financial_data: boolean;
+    has_public_contracts: boolean;
     favorites_only: boolean;
     health_status: string;
     procedure_freshness: string;
@@ -31,7 +32,6 @@ interface FiltersPanelProps {
     searchInput: string;
     setSearchInput: (v: string) => void;
     onReset: () => void;
-    sectors: Array<{ value: string; label: string }>;
     departments: string[];
 }
 
@@ -42,7 +42,6 @@ export function FiltersPanel({
     searchInput,
     setSearchInput,
     onReset,
-    sectors,
     departments,
 }: FiltersPanelProps) {
     const set = (partial: Partial<Filters>) => setFilters({ ...filters, ...partial });
@@ -168,26 +167,16 @@ export function FiltersPanel({
                         </div>
                     )}
 
-                    {/* Secteurs */}
-                    {sectors.length > 0 && (
-                        <div className="lg:col-span-2">
-                            <label className="text-sm font-medium">
-                                Secteurs d'activité (NAF)
-                            </label>
-                            <Select
-                                isMulti
-                                options={sectors}
-                                value={sectors.filter((s) => filters.sectors.includes(s.value))}
-                                onChange={(selected) =>
-                                    set({ sectors: selected.map((s) => s.value) })
-                                }
-                                placeholder="Sélectionner des secteurs..."
-                                className="mt-1"
-                                classNamePrefix="react-select"
-                                styles={reactSelectStyles}
-                            />
-                        </div>
-                    )}
+                    {/* Code NAF */}
+                    <div>
+                        <label className="text-sm font-medium">Code NAF</label>
+                        <Input
+                            placeholder="ex: 47.11Z ou 4711"
+                            value={filters.naf_search}
+                            onChange={(e) => set({ naf_search: e.target.value })}
+                            className="mt-1"
+                        />
+                    </div>
 
                     {/* Départements */}
                     {departments.length > 0 && (
@@ -292,6 +281,19 @@ export function FiltersPanel({
                                     />
                                     <span className="text-sm font-medium">
                                         Données financières (Pappers)
+                                    </span>
+                                </label>
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.has_public_contracts ?? false}
+                                        onChange={(e) =>
+                                            set({ has_public_contracts: e.target.checked })
+                                        }
+                                        className="h-4 w-4 rounded border-gray-300"
+                                    />
+                                    <span className="text-sm font-medium">
+                                        Marchés publics (DECP)
                                     </span>
                                 </label>
                                 <label className="flex cursor-pointer items-center gap-2">

@@ -16,13 +16,18 @@ Controllers/
 │                      CessionsDetailController  ← fiche individuelle /cessions/{siren}
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
-├── ModuleVendeur/     VendeurController ← 5 méthodes page Inertia + extractVendeurFilters() + extractAcquereurFilters()
-│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs différé via Inertia::defer())
-│                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements)
+├── ModuleVendeur/     VendeurController ← trait ApiResponds + 6 méthodes Inertia + 2 JSON + extractVendeurFilters() + extractAcquereurFilters()
+│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 30 min, ⚠️ pas de Inertia::defer())
+│                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements, listing_count — comptage listings actifs avec SIREN, Cache::remember 30 min, clé 'vendeur.listing_active_siren_count.v1')
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
-│                      VendeurEnrichmentController ← 4 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs
+│                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters)
+│                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'greffe'|'transentreprise'|'all' — source 'transentreprise' n'existe plus, utiliser 'annonces-legales')
+│                      presseMA()        → 'ModuleVendeur/PresseMA'          (ma_news paginé {source,type_operation,search,page,per_page=20,secteur,is_pme}, stats cache 30 min, secteurs distincts — injecte MaNewsRepository. Sources valides : latribune|google_news_ma|google_news_opa|google_news_pme|maddyness|all)
+│                      search()          → JSON GET /api/module-vendeur/search?q= (throttle:60,1 — stratégie cache-first via VendeurRepository::searchVendeurs())
+│                      companiesMap()    → JSON GET /api/module-vendeur/companies-map?departments[] (throttle:60,1 — markers individuels zoom ≥ 8)
+│                      VendeurEnrichmentController ← 6 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs + POST enrich/infogreffe (throttle:20,1 — crée company via CompanySynchronizer si absente, appelle InfogreffeService::enrichCompany()) + POST recalculate-score (throttle:10,1 — recharge bodacc_scan + LEFT JOIN companies, appelle VendeurScorer::score(), updateOrInsert vendeur_scores)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
 ├── DashboardController.php
@@ -62,7 +67,7 @@ return $this->apiError('Message erreur', 404);
 
 | Trait | Usage | Utilisé dans |
 |-------|-------|-------------|
-| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, ModuleCessions/* |
+| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
 | `HandlesVisitorCookie` | Cookie visiteur `ma_visitor_id` (90j) pour les favoris (sans auth) | OpportunitiesController, MesDonneesController |
 | `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection CSV sur export | OpportunitiesController |
 
@@ -313,10 +318,25 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Créer un nouveau controller ModuleVendeur sans l'enregistrer dans `routes/module_vendeur.php`
 - Passer `$search` brut dans un LIKE sans escaper les wildcards SQL — toujours : `str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search)`
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
+- Passer `source=transentreprise` à `VendeurController::annonces()` — la valeur acceptée est désormais `annonces-legales` (JAL + Transentreprise combinés). `transentreprise` retourne la source `bodacc` par défaut (fallback).
 
 ---
 
-> Dernière mise à jour : 2026-04-30 — `CessionsDetailController` : prop `financial_data` étendue avec `total_assets` et `equity` (total bilan + capitaux propres). `EntreprisesController` : `attachFinancialData()` documenté — lookup sans filtre `is_target`, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice).
+> Dernière mise à jour : 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
+>
+> 2026-05-26 (v3) — `VendeurController::presseMA()` ajouté (7e méthode Inertia → `'ModuleVendeur/PresseMA'`, injecte `MaNewsRepository`, cache stats 30 min). Compteur méthodes Inertia : 6→7.
+>
+> 2026-05-25 (v2) — `VendeurEnrichmentController` : 4→6 endpoints. `enrichVendeurInfogreffe()` (POST `vendeurs/{siren}/enrich/infogreffe`, throttle:20,1 — crée company via `CompanySynchronizer::sync()` si absente, enrichit via `InfogreffeService::enrichCompany($company)`). `recalculateVendeurScore()` (POST `vendeurs/{siren}/recalculate-score`, throttle:10,1 — recharge bodacc_scan+LEFT JOIN companies, `VendeurScorer::score((array) $data)`, `DB::table('vendeur_scores')->updateOrInsert()`).
+>
+> 2026-05-25 (v1) — `VendeurController::annonces()` : `sub_source` étendu à `jal|greffe|transentreprise|all` (ajout `'greffe'` dans la validation).
+>
+> 2026-05-24 — `VendeurController::annonces()` : source `transentreprise` → `annonces-legales`, ajout `sub_source` (`jal|transentreprise|all`). Méthodes Inertia : 5 → 6 (ajout `annonces()`).
+>
+> 2026-05-22 — `VendeurController` : `analyse()` ajouté (validation `$famille` via `getDistinctFamilles()`, passage aux 3 méthodes repo, props `familles` + `filters` + `carte_data` + `total_vendeurs` + `signal_types`) ; `companiesMap()` JSON ajouté (GET `/api/module-vendeur/companies-map`, throttle:60,1).
+>
+> 2026-05-21 — `VendeurController` : trait `ApiResponds` ajouté ; `search()` JSON ajouté (GET `/api/module-vendeur/search?q=`, throttle:60,1, stratégie cache-first) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré — non fonctionnel dans ce projet, données cachées 30 min).
+>
+> 2026-04-30 — `CessionsDetailController` : prop `financial_data` étendue avec `total_assets` et `equity` (total bilan + capitaux propres). `EntreprisesController` : `attachFinancialData()` documenté — lookup sans filtre `is_target`, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice).
 >
 > 2026-04-27 — `CessionsDetailController` : prop `financial_data` ajoutée (3 derniers exercices depuis `financial_data` par `company_id` — sources datainfogreffe/pappers/inpi). Exception Repository pattern documentée.
 >
@@ -332,7 +352,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 
-> Dernière mise à jour : 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
+> Dernière mise à jour : 2026-05-26 (v5) — `VendeurController::vendeurs()` : prop `listing_count` ajoutée (`Cache::remember('vendeur.listing_active_siren_count.v1', 1800, ...)` — comptage listings actifs avec SIREN). Import `DB` facade ajouté.
+>
+> 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
 
 > 2026-05-02 — `AnalyticsController` : paramètre `timeline_months` (6/12/24, défaut 6) — `timelineData` sorti du bloc `Cache::remember` (pattern documenté dans la section Cache). `CompanyEnrichmentController` : `birth_date` ajouté au mapping officers (`$officer->birth_date?->format('Y-m-d')`).
 

@@ -1,6 +1,6 @@
 # CLAUDE.md — `app/Console/Commands/` : Commandes Artisan
 
-> 21 commandes réparties en 5 catégories. Point d'entrée des pipelines de données.
+> 22 commandes réparties en 6 catégories. Point d'entrée des pipelines de données.
 > La liste complète avec exemples d'usage est dans le `CLAUDE.md` racine (section 6).
 
 ## Catalogue par catégorie
@@ -11,7 +11,8 @@
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
-| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` |
+| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
+| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -93,6 +94,40 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - **Binary logs MySQL** : un import massif (1M+ lignes) génère 20-25 Go de binlogs si `--skip-log-bin` n'est pas configuré. Ajouter `--skip-log-bin` à la commande MySQL dans `docker-compose.prod.yml`. Purger les binlogs existants : `PURGE BINARY LOGS BEFORE NOW()` (nécessite SUPER/BINLOG_ADMIN), ou supprimer les fichiers `binlog.*` directement dans le volume sauf le dernier actif.
 - **stdin unzip** : `docker exec -it` connecte le terminal à stdin du processus PHP, que `unzip` hérite et attend — toujours fermer stdin avec `0 => ['file', '/dev/null', 'r']` dans `proc_open`.
 
+**`bodacc:sync-vendeurs`** — crée les `companies` manquantes pour les vendeurs potentiels (bodacc_scan type=modification → companies). Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : `--months=24` (fenêtre temporelle), `--batch=10000`, `--dry-run`. Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
+
+**Auto-scoring après sync (2026-05-26) :** à la fin de `handle()`, tous les SIRENs nouvellement créés sont collectés dans `$newSirens`, puis `recalculateVendeurScores(array_slice($newSirens, 0, 500), $vendeurScorer)` est appelé — max 500 recalculs/run pour éviter un timeout sur un gros backfill. Les SIRENs au-delà de 500 seront couverts par le cron `vendeur:calculate-scores` (00h30). Implémentation : `handle(VendeurScorer $vendeurScorer): int` (méthode injection Laravel). `recalculateVendeurScores()` privée : même pattern que `ResolveListingSirensCommand` — requête `bodacc_scan LEFT JOIN companies`, filtre `scan_year IN [Y, Y-1, Y-2]` + 24 mois, `VendeurScorer::score()`, `updateOrInsert` sur `vendeur_scores`.
+
+**`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
+
+⚠️ **Pièges connus `vendeur:calculate-scores`** :
+- **`count()` sur GROUP BY retourne toujours 1** dans Laravel : la requête principale utilise `GROUP BY m.siren`. Un `(clone $query)->count()` ou `->count(DB::raw('DISTINCT m.siren'))` sur ce builder retourne le nombre de groupes (= 1). Fix : construire un `$countQuery` séparé **sans GROUP BY**, avec les mêmes filtres WHERE, puis `->distinct()->count('m.siren')`.
+- **`types_signaux` obligatoire dans le SELECT** : le critère `TypeSignauxCriterion` (20pts) lit `$data['types_signaux']`. Si ce champ est absent du SELECT, il retourne toujours `''` → toujours 0pts, tous les scores sont sous-estimés de ~20pts. Le SELECT doit inclure un `GROUP_CONCAT(DISTINCT CASE WHEN … END ORDER BY … SEPARATOR ',') AS types_signaux` basé sur `JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')`. Toujours activer `SET SESSION group_concat_max_len = 65536` avant la requête (guard `DB::getDriverName() === 'mysql'`).
+- **`sous_type` inutilisable pour classifier les signaux** : les valeurs de `bodacc_scan.sous_type` sont uniquement `"annonce"` / `"rectificatif"` / `"annulation"` — elles ne distinguent pas `direction`/`capital`/`siege`/`activite`. Toujours lire `bodacc_raw.fields.modificationsgenerales` (JSON) pour la classification.
+
+**`listings:scrape`** — scrape trois sources d'annonces de cession vers la table `listings`. Options : `--source=jal|greffe|transentreprise|all` (défaut `all`), `--dry-run`. Cron quotidien à **07h00**.
+- **JAL** (`JalScraperService`) : scrape annonces-legales.fr (~70 JAL agrégés). Pour chaque **nouvelle** annonce, fetch la page détail et extrait le SIREN par regex (`"sous le numéro \d{9}"`). Taux résolution **~81%** (68% direct confiance 100%, 13% via Annuaire Entreprises confiance 70%). Données publiques (obligation légale JAL).
+- **Greffe** (`GreffeScraperService`) : scrape lelegaliste.fr (JAL habilité, actes de cession de fonds de commerce). SIREN du **cédant** extrait directement depuis le texte de l'acte. Taux résolution **~97%** (145/149 — mai 2026). ⚠️ Fix obligatoire : lelegaliste.fr utilise des espaces insécables `\xc2\xa0` — `str_replace("\xc2\xa0", ' ', $text)` avant toute regex, sinon 0% résolution. Données publiques (art. L141-12 Code de commerce).
+- **Transentreprise** (`RssWatcherService`) : flux RSS CCI/CMA. Titre = secteur + région → **0% SIREN résolu** (limitation structurelle du flux). ⚠️ CGU : usage personnel uniquement.
+- La persistence est déléguée à `ListingRepository` (partagée entre les trois sources).
+
+**`listings:resolve-sirens`** — résolution différée des listings sans SIREN via Annuaire Entreprises. Options : `--source=jal|greffe|transentreprise|all`, `--limit=200`, `--dry-run`. Rate limit : 300ms entre appels. Cron quotidien à **08h00** (après le scrape de 07h00). Pour JAL et Greffe : utilise `titre` (nom réel du cédant) ; pour Transentreprise : utilise `secteur_raw` (moins fiable).
+
+**Auto-recalcul des scores vendeur (2026-05-26) :** à la fin de `handle()`, pour chaque SIREN nouvellement résolu, `VendeurScorer::score()` est appelé et le résultat persisté via `updateOrInsert` sur `vendeur_scores` — max 200 recalculs/run. Cela évite le délai ~18h entre résolution SIREN et application du `ListingDetectedCriterion` (+20pts). Implémentation : `handle(ListingRepository $repository, VendeurScorer $vendeurScorer)` (méthode injection Laravel), SIREN rechargé depuis `DB::table('listings')` après `tryResolveSiren()` (le DTO `ScrapedListingDto` n'a pas de champ `siren`).
+
+**`listings:cleanup`** — vérification HTTP HEAD sur toutes les URLs actives ; marque `is_active=false` si 404. Options : `--source=jal|greffe|transentreprise|all`, `--limit=500`, `--dry-run`. Rate limit : 500ms entre vérifications. Cron hebdomadaire **dimanche à 09h00**.
+
+**`ma:reprocess-enrichment`** — commande **one-shot** pour rétro-alimenter les 3 champs Phase B (`secteur`, `is_pme`, `pays_acheteur`) sur les articles `ma_news` traités par Claude avant Phase B (`claude_processed=1`, `is_relevant=1`, `secteur IS NULL`). Options : `--limit=100`, `--dry-run`. Injection : `handle(MaNewsRepository $repository, MaNewsExtractor $extractor)`. Coût estimé : ~0.07€ pour 68 articles. Résultat exécuté mai 2026 : 68 articles → 66 avec secteur (97%), 0 erreur. Pas de cron — ne ré-exécuter que si de nouveaux articles pertinents sans secteur apparaissent (ex : après import massif rétroactif).
+
+**`ma:watch-rss`** — veille presse M&A : fetch 5 flux RSS → persist `ma_news` → extraction entités via Claude Haiku 4.5 (Phase B : secteur/is_pme/pays_acheteur) → résolution SIREN. Cron quotidien à **06h30**. Nécessite `ANTHROPIC_API_KEY`.
+- **Sources** : `latribune` (La Tribune), `google_news_ma` (Google News M&A — 42% pertinents), `google_news_opa` (Google News OPA/Bourse — 74% pertinents), `google_news_pme` (PME/ETI régionales), `maddyness` (startups françaises — WordPress RSS 2.0)
+- **Options** : `--source=latribune|google_news_ma|google_news_opa|google_news_pme|maddyness|all` (défaut `all`), `--dry-run` (log sans BDD), `--skip-claude` (persist sans appeler Claude), `--limit=N` (max articles par source)
+- **Claude** : batch de 10 articles, 500ms entre batches, strip markdown avant `json_decode` (Claude entoure parfois de ` ```json...``` `), résultats neutres si erreur API (sans désynchroniser les index)
+- **Résolution SIREN** : si `is_relevant=true` et `cible` non null → `SirenResolverService::resolve()` — persiste si confiance ≥ 70
+- ⚠️ **Google News RSS** : `<link>` = URL de redirection Google (stable pour `external_id = md5($link)`). `<description>` HTML à strip_tags. `<source>` tag = nom de la publication (fallback `resume`)
+
+**`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
+
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
 **`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
@@ -144,6 +179,22 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-04-30 — `inpi:import-comptes` : 3 pièges documentés (JSON tronqué fin `,` → fix `str_ends_with`; scope SIRENs chargé au démarrage → relancer sans `--resume` après ajout companies; contrainte unique `(company_id, fiscal_year_end)` — DataInfogreffe met à jour revenue/profit sur records INPI existants). `datainfogreffe:import-chiffres-cles` : correction documentation contrainte unique (clé réelle = `(company_id, fiscal_year_end)`, pas `(company_id, fiscal_year, source)`).
+> Dernière mise à jour : 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
+>
+> 2026-05-26 (v6) — `ma:watch-rss` : description mise à jour 3→5 sources (+`google_news_pme` PME/ETI, +`maddyness` startups), option `--source` étendue.
+>
+> 2026-05-26 (v5) — `ma:reprocess-enrichment` ajouté (one-shot Phase C.1, ré-enrichissement rétroactif `secteur/is_pme/pays_acheteur` sur 68 articles pré-Phase B). Catalogue : 26e commande.
+>
+> 2026-05-26 (v4) — `ma:watch-rss` ajouté au catalogue (catégorie Module Vendeur, 25e commande). Documentation : sources Google News RSS (latribune/google_news_ma/google_news_opa), options --skip-claude/--dry-run/--limit, piège markdown JSON Claude, résolution SIREN conditionnelle (confiance ≥ 70).
+>
+> 2026-05-25 (v3) — `listings:scrape` étendu (`--source=greffe` ajouté — `GreffeScraperService`, lelegaliste.fr, 97% SIREN, fix `\xc2\xa0`). `listings:resolve-sirens` + `listings:cleanup` : option `greffe` ajoutée. Piège `\xc2\xa0` documenté.
+>
+> 2026-05-24 (v2) — `listings:scrape` étendu (`--source=jal|transentreprise|all`, `JalScraperService` + extraction SIREN directe ~81%). `listings:resolve-sirens` + `listings:cleanup` ajoutés (crons 08h00 + dim. 09h00). Catalogue : 22 → 24 commandes.
+>
+> 2026-05-21 (v2) — `vendeur:calculate-scores` ajouté (calcul probabilité de cession → `vendeur_scores`, cron 00h30). 3 pièges documentés : count() sur GROUP BY = 1 (→ countQuery séparé), `types_signaux` absent du SELECT = TypeSignauxCriterion 0pts, `sous_type` inutilisable pour classifier les signaux.
+>
+> 2026-05-21 — `decp:import` ajouté (import CSV marchés publics DECP → `public_contracts`).
+>
+> 2026-04-30 — `inpi:import-comptes` : 3 pièges documentés (JSON tronqué fin `,` → fix `str_ends_with`; scope SIRENs chargé au démarrage → relancer sans `--resume` après ajout companies; contrainte unique `(company_id, fiscal_year_end)` — DataInfogreffe met à jour revenue/profit sur records INPI existants). `datainfogreffe:import-chiffres-cles` : correction documentation contrainte unique (clé réelle = `(company_id, fiscal_year_end)`, pas `(company_id, fiscal_year, source)`).
 >
 > 2026-04-29 — `inpi:import-formalites` : technique de lecture ZIP remplacée par `proc_open` + `timeout unzip -p` + stdin `/dev/null` (abandon de `ZipArchive::getFromIndex()` qui bloque sur certaines entrées). 3 pièges documentés : collation `utf8mb4_unicode_ci` sur table temporaire MEMORY, `birth_date` INPI format `YYYY-MM` → normaliser en `YYYY-MM-01`, binary logs MySQL à désactiver avec `--skip-log-bin`.

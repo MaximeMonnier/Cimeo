@@ -60,4 +60,12 @@ return [
         'api_key' => env('INFOGREFFE_API_KEY'),
     ],
 
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+    ],
+
+    'ma_news' => [
+        'disable_ssl_verify' => env('MA_NEWS_DISABLE_SSL_VERIFY', false),
+    ],
+
 ];

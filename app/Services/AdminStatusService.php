@@ -142,6 +142,15 @@ class AdminStatusService
             UNION ALL SELECT 'csv_imports',         COUNT(*) FROM csv_imports
             UNION ALL SELECT 'bodacc_scan_jobs',    COUNT(*) FROM bodacc_scan_jobs
             UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
+            UNION ALL SELECT 'listings',            COUNT(*) FROM listings
+            UNION ALL SELECT 'listings_resolved',   COUNT(*) FROM listings WHERE siren IS NOT NULL
+            UNION ALL SELECT 'ma_news',             COUNT(*) FROM ma_news
+            UNION ALL SELECT 'ma_news_relevant',    COUNT(*) FROM ma_news WHERE is_relevant = 1
+            UNION ALL SELECT 'ma_news_siren',       COUNT(*) FROM ma_news WHERE siren IS NOT NULL
+            UNION ALL SELECT 'vendeur_scores',              COUNT(*) FROM vendeur_scores
+            UNION ALL SELECT 'vendeur_tres_probable',        COUNT(*) FROM vendeur_scores WHERE level = 'tres_probable'
+            UNION ALL SELECT 'vendeur_probable',             COUNT(*) FROM vendeur_scores WHERE level IN ('tres_probable', 'probable')
+            UNION ALL SELECT 'vendeur_listing_detected',     COUNT(DISTINCT l.siren) FROM listings l WHERE l.is_active = 1 AND l.siren IS NOT NULL
         ");
 
         return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
@@ -179,6 +188,13 @@ class AdminStatusService
             ['table' => 'csv_imports',        'label' => 'Imports CSV',                 'count' => $tableCounts['csv_imports'] ?? 0],
             ['table' => 'bodacc_scan_jobs',   'label' => 'Jobs de scan BODACC',         'count' => $tableCounts['bodacc_scan_jobs'] ?? 0],
             ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
+            ['table' => 'listings',           'label' => 'Annonces légales (JAL + RSS)',  'count' => $tableCounts['listings'] ?? 0],
+            ['table' => 'listings',           'label' => 'Annonces avec SIREN résolu',   'count' => $tableCounts['listings_resolved'] ?? 0],
+            ['table' => 'ma_news',            'label' => 'Articles presse M&A',           'count' => $tableCounts['ma_news'] ?? 0],
+            ['table' => 'ma_news',            'label' => 'Articles pertinents',           'count' => $tableCounts['ma_news_relevant'] ?? 0],
+            ['table' => 'ma_news',            'label' => 'Articles avec SIREN résolu',    'count' => $tableCounts['ma_news_siren'] ?? 0],
+            ['table' => 'vendeur_scores',     'label' => 'Scores vendeur calculés',       'count' => $tableCounts['vendeur_scores'] ?? 0],
+            ['table' => 'vendeur_scores',     'label' => 'Très probables (cession)',      'count' => $tableCounts['vendeur_tres_probable'] ?? 0],
         ];
     }
 
@@ -210,9 +226,23 @@ class AdminStatusService
             ['label' => 'Dirigeant',                 'value' => (int) $bodacc->with_dirigeant,  'total' => $scanSirens,                       'color' => 'indigo'],
         ] : [];
 
+        $nbVendeurScores     = $tableCounts['vendeur_scores'] ?? 0;
+        $nbVendeurTresProb   = $tableCounts['vendeur_tres_probable'] ?? 0;
+        $nbVendeurProb       = $tableCounts['vendeur_probable'] ?? 0;
+        $nbVendeurListings   = $tableCounts['vendeur_listing_detected'] ?? 0;
+        $totalVendeurs       = $tableCounts['vendeur_scores'] > 0 ? $nbVendeurScores : 1; // évite division par zéro
+
+        $vendeur = $nbVendeurScores > 0 ? [
+            ['label' => 'Score probabilité calculé',   'value' => $nbVendeurScores,   'total' => max(1, $scanSirens),      'color' => 'blue'],
+            ['label' => 'Niveau "très probable" (≥70)', 'value' => $nbVendeurTresProb, 'total' => max(1, $nbVendeurScores), 'color' => 'green'],
+            ['label' => 'Niveau "probable" ou + (≥50)', 'value' => $nbVendeurProb,     'total' => max(1, $nbVendeurScores), 'color' => 'emerald'],
+            ['label' => 'Annonce cession officielle',   'value' => $nbVendeurListings,  'total' => max(1, $nbVendeurScores), 'color' => 'purple'],
+        ] : [];
+
         return [
             'module_reprise'  => ['total' => $total,      'items' => $reprise],
             'module_cessions' => ['total' => $scanSirens, 'items' => $cessions],
+            'module_vendeur'  => ['total' => $nbVendeurScores, 'items' => $vendeur],
         ];
     }
 
@@ -322,6 +352,18 @@ class AdminStatusService
                 'log_source'  => null,
                 'note'        => 'Import annuel. Après import : supprimer les CSV puis relancer scoring:calculate + valuation:calculate.',
             ],
+            [
+                'key'         => 'decp',
+                'name'        => 'DECP — Marchés Publics',
+                'description' => 'Données Essentielles de la Commande Publique (data.gouv.fr) — CSV consolidé ~2 Go téléchargé et importé via decp:import → public_contracts (siren, montant, durée, date_fin_estimee, objet). Bonus "revenus contractualisés" dans ValuationCalculator (+5% à +30% selon montant actif).',
+                'env_keys'    => [],
+                'free'        => true,
+                'rate_limit'  => 'Sans objet — téléchargement CSV direct, aucun quota API',
+                'base_url'    => 'https://www.data.gouv.fr/datasets/donnees-essentielles-de-la-commande-publique-consolidees-format-tabulaire',
+                'base_label'  => 'data.gouv.fr — CSV consolidé (rechargement hebdomadaire lundi 07h30)',
+                'log_source'  => null,
+                'note'        => 'Cron hebdomadaire (lundi 07h30) : decp:import --force. Après import : relancer valuation:calculate --no-interaction. Table : public_contracts (~15-40k lignes matchées sur 47k SIRENs).',
+            ],
         ];
 
         return array_map(function (array $def) use ($lastEnrichments, $coverage): array {
@@ -378,17 +420,23 @@ class AdminStatusService
     private function buildCrons(): array
     {
         return [
-            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score M&A 0-100'],
+            ['name' => 'Scoring Vendeur',            'schedule' => 'Quotidien à 00h30',        'command' => 'vendeur:calculate-scores',                                                   'description' => 'Probabilité de cession (table vendeur_scores) — 8 critères : AgeDirigeant, IntensiteSignaux, TypeSignaux, Anciennete, SecteurCession, RetardDepot, ListingDetected (+20 pts si SIREN dans listings), DissolutionAmiable (+12 pts si dissolution BODACC). Score normalisé sur 100 (total max 147 pts).'],
+            ['name' => 'Calcul des scores',         'schedule' => 'Quotidien à 00h',          'command' => 'scoring:calculate',                                                         'description' => 'Score Reprise 0-100'],
             ['name' => 'Calcul valorisations',      'schedule' => 'Quotidien à 01h',          'command' => 'valuation:calculate --only-targets',                                         'description' => 'Fourchette de prix'],
             ['name' => 'SIRENE BODACC 2025',        'schedule' => 'Quotidien à 02h',          'command' => 'bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2025'],
             ['name' => 'SIRENE BODACC 2024',        'schedule' => 'Quotidien à 03h',          'command' => 'bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300',                 'description' => '10 000 SIRENs/jour (~50 min) — Module Cessions 2024'],
             ['name' => 'Géocodage adresses',        'schedule' => 'Quotidien à 04h',          'command' => 'enrich:geocode --limit=500',                                                 'description' => 'Coordonnées GPS des entreprises'],
             ['name' => 'Enrichissement INPI bodacc_scan', 'schedule' => 'Quotidien à 05h',    'command' => 'bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600',     'description' => '5 000 SIRENs/jour (~4h35 avec pauses anti-blocage) — quota 10k appels/jour INPI'],
             ['name' => 'Correction NAF manquants',  'schedule' => 'Quotidien à 06h',          'command' => 'bodacc:fix-naf --api-limit=5000',                                            'description' => 'Passes SQL A/B/C (instantanées) + passe D API Annuaire (~25 min) — ~5 000 SIRENs/jour'],
+            ['name' => 'Presse M&A',                'schedule' => 'Quotidien à 06h30',        'command' => 'ma:watch-rss',                                                               'description' => '5 sources : La Tribune + Google News M&A + Google News OPA/Bourse + Google News PME + Maddyness → table ma_news. Extraction entités Claude Haiku 4.5 (batch 10, max_tokens 1300) — is_relevant, type_operation, montant, acheteur, cible, ville + Phase B : secteur/is_pme/pays_acheteur. ~49% pertinents, résolution SIREN auto. ~2€/mois.'],
             ['name' => 'Scan BODACC',               'schedule' => 'Quotidien à 11h',          'command' => 'bodacc:scan',                                                                'description' => '7 derniers jours — Module Reprise'],
             ['name' => 'Enrichissement Annuaire',   'schedule' => 'Quotidien à 12h',          'command' => 'enrich:annuaire',                                                            'description' => 'Adresse, effectifs, NAF, dirigeants'],
             ['name' => 'Timeline Procédures',       'schedule' => 'Quotidien à 13h',          'command' => 'enrich:boamp',                                                               'description' => 'Reconstitution timeline depuis annonces BODACC locales'],
             ['name' => 'Enrichissement Legifrance', 'schedule' => 'Quotidien à 14h',          'command' => 'enrich:legifrance',                                                          'description' => 'Raisons de difficulté — lecture locale bodacc_announcements, aucun appel API'],
+            ['name' => 'Annonces légales — scrape', 'schedule' => 'Quotidien à 07h',          'command' => 'listings:scrape --source=all',                                               'description' => 'JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table listings. JAL : SIREN direct ~81%. Greffe : SIREN cédant direct ~97% (mesuré 2026-05-25 : 149 annonces, 145 SIREN). ⚠️ CGU Transentreprise : usage personnel uniquement.'],
+            ['name' => 'Annonces légales — SIREN',  'schedule' => 'Quotidien à 08h',          'command' => 'listings:resolve-sirens --source=all --limit=200',                           'description' => 'Résolution SIREN différée pour les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run).'],
+            ['name' => 'Marchés publics DECP',      'schedule' => 'Hebdomadaire (lun. 07h30)', 'command' => 'decp:import --force',                                                       'description' => 'Téléchargement CSV ~2 Go + import public_contracts — rechargement complet hebdomadaire'],
+            ['name' => 'Annonces légales — cleanup','schedule' => 'Hebdomadaire (dim. 09h)',   'command' => 'listings:cleanup --source=all --limit=500',                                  'description' => 'Vérification HTTP 404 des URLs actives → marque is_active=false si annonce retirée.'],
             ['name' => 'Purge logs enrichissement', 'schedule' => 'Hebdomadaire (dim. 04h30)', 'command' => 'logs:purge --days=30 --execute',                                            'description' => 'Supprime les logs enrichissement de plus de 30 jours'],
             ['name' => 'Purge entreprises',         'schedule' => '1er du mois à 03h30',      'command' => 'companies:purge --days=90',                                                  'description' => 'Suppression définitive des soft-deleted (90 jours)'],
         ];

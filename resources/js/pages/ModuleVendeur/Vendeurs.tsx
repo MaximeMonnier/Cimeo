@@ -32,10 +32,13 @@ interface VendeurRow {
     opportunity_score: number | null;
     opportunity_level: string | null;
     company_id: number | null;
-    // Nouvelles colonnes
     health_status: string | null;
     effectifs: number | null;
     valuation_median: number | null;
+    vendeur_score: number | null;
+    vendeur_level: string | null;
+    vendeur_confidence: string | null;
+    has_active_listing: boolean;
 }
 
 interface Filters {
@@ -45,6 +48,7 @@ interface Filters {
     age_max: number | null;
     nb_signaux_min: number | null;
     has_score: boolean;
+    has_listing: boolean;
     search: string;
     page: number;
     sort_by: string;
@@ -63,6 +67,7 @@ interface PageProps {
     filters: Filters;
     familles: string[];
     departements: string[];
+    listing_count: number;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -99,6 +104,20 @@ const HEALTH_LABEL: Record<string, string> = {
     in_difficulty:        'Difficulté',
     healthy:              'Saine',
     unknown:              'Inconnu',
+};
+
+const VENDEUR_LEVEL_BADGE: Record<string, string> = {
+    tres_probable: 'bg-green-100 text-green-700 border-green-300',
+    probable:      'bg-blue-100 text-blue-700 border-blue-200',
+    possible:      'bg-yellow-100 text-yellow-700 border-yellow-200',
+    faible:        'bg-gray-100 text-gray-600 border-gray-200',
+};
+
+const VENDEUR_LEVEL_LABEL: Record<string, string> = {
+    tres_probable: 'Très probable',
+    probable:      'Probable',
+    possible:      'Possible',
+    faible:        'Faible',
 };
 
 function calcAge(dateStr: string | null): number | null {
@@ -139,13 +158,14 @@ function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortD
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements }: PageProps) {
+export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements, listing_count }: PageProps) {
     const [famille,     setFamille]     = useState(initialFilters.famille ?? '');
     const [departement, setDepartement] = useState(initialFilters.departement ?? '');
     const [ageMin,      setAgeMin]      = useState<string>(initialFilters.age_min?.toString() ?? '');
     const [ageMax,      setAgeMax]      = useState<string>(initialFilters.age_max?.toString() ?? '');
     const [nbSignaux,   setNbSignaux]   = useState<string>(initialFilters.nb_signaux_min?.toString() ?? '');
     const [hasScore,    setHasScore]    = useState(initialFilters.has_score ?? false);
+    const [hasListing,  setHasListing]  = useState(initialFilters.has_listing ?? false);
     const [searchInput, setSearchInput] = useState(initialFilters.search ?? '');
     const [isLoading,   setIsLoading]   = useState(false);
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -156,7 +176,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
 
     const doVisit = (updates: Partial<{
         famille: string; departement: string; age_min: string; age_max: string;
-        nb_signaux_min: string; has_score: boolean; search: string; page: number;
+        nb_signaux_min: string; has_score: boolean; has_listing: boolean; search: string; page: number;
         sort_by: string; sort_dir: 'asc' | 'desc'; per_page: number;
     }> = {}) => {
         const params: Record<string, string | number | boolean> = {};
@@ -166,6 +186,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         const ax  = updates.age_max        !== undefined ? updates.age_max        : ageMax;
         const ns  = updates.nb_signaux_min !== undefined ? updates.nb_signaux_min : nbSignaux;
         const hs  = updates.has_score      !== undefined ? updates.has_score      : hasScore;
+        const hl  = updates.has_listing    !== undefined ? updates.has_listing    : hasListing;
         const s   = updates.search         !== undefined ? updates.search         : searchInput;
         const pg  = updates.page           !== undefined ? updates.page           : 1;
         const sb  = updates.sort_by        !== undefined ? updates.sort_by        : currentSortBy;
@@ -178,6 +199,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         if (ax)     params.age_max        = ax;
         if (ns)     params.nb_signaux_min = ns;
         if (hs)     params.has_score      = '1';
+        if (hl)     params.has_listing    = '1';
         if (s)      params.search         = s;
         if (pg > 1) params.page           = pg;
         params.sort_by  = sb;
@@ -205,7 +227,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         doVisit({ sort_by: col, sort_dir: newDir, page: 1 });
     };
 
-    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || searchInput;
+    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || hasListing || searchInput;
 
     const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => {
         const ariaSort = currentSortBy === col ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : 'none';
@@ -359,12 +381,26 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                             Croisé Module Reprise
                         </label>
 
+                        {/* Annonces officielles uniquement */}
+                        <label className="flex items-center gap-2 text-sm cursor-pointer h-9 pb-0.5">
+                            <input
+                                type="checkbox"
+                                checked={hasListing}
+                                onChange={e => { setHasListing(e.target.checked); doVisit({ has_listing: e.target.checked }); }}
+                                className="rounded"
+                            />
+                            Annonces officielles
+                            {listing_count > 0 && (
+                                <span className="text-xs text-muted-foreground">({listing_count})</span>
+                            )}
+                        </label>
+
                         {hasActiveFilters && (
                             <button
                                 onClick={() => {
                                     setFamille(''); setDepartement(''); setAgeMin(''); setAgeMax('');
-                                    setNbSignaux(''); setHasScore(false); setSearchInput('');
-                                    doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, search: '' });
+                                    setNbSignaux(''); setHasScore(false); setHasListing(false); setSearchInput('');
+                                    doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, has_listing: false, search: '' });
                                 }}
                                 className="text-xs text-muted-foreground hover:text-foreground underline h-9 flex items-center"
                             >
@@ -418,6 +454,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                             <SortTh col="nb_signaux" label="Signaux" className="text-left" />
                                             <SortTh col="dernier_signal" label="Dernier signal" className="text-right" />
                                             <th className="py-3 px-4 text-right font-medium text-muted-foreground">Valorisation</th>
+                                            <SortTh col="vendeur_score" label="Prob. cession" className="text-right" />
                                             <SortTh col="score" label="Score M&A" className="text-right" />
                                         </tr>
                                     </thead>
@@ -443,6 +480,11 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                     {/* Entreprise */}
                                                     <td className="py-3 px-4">
                                                         <div className="font-medium">{row.raison_sociale ?? row.siren}</div>
+                                                        {row.has_active_listing && (
+                                                            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-red-100 text-red-700 border border-red-200">
+                                                                En vente
+                                                            </span>
+                                                        )}
                                                         <div className="text-xs text-muted-foreground font-mono">{row.siren}</div>
                                                     </td>
 
@@ -534,6 +576,23 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                     <td className="py-3 px-4 text-right">
                                                         {valStr ? (
                                                             <span className="text-xs tabular-nums text-muted-foreground">{valStr}</span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground text-xs">—</span>
+                                                        )}
+                                                    </td>
+
+                                                    {/* Prob. cession */}
+                                                    <td className="py-3 px-4 text-right">
+                                                        {row.vendeur_score !== null && row.vendeur_level ? (
+                                                            <div className="flex flex-col items-end gap-0.5">
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className={`text-xs px-1.5 py-0 ${VENDEUR_LEVEL_BADGE[row.vendeur_level] ?? VENDEUR_LEVEL_BADGE.faible}`}
+                                                                >
+                                                                    {VENDEUR_LEVEL_LABEL[row.vendeur_level] ?? row.vendeur_level}
+                                                                </Badge>
+                                                                <span className="text-[10px] tabular-nums text-muted-foreground">{row.vendeur_score}/100</span>
+                                                            </div>
                                                         ) : (
                                                             <span className="text-muted-foreground text-xs">—</span>
                                                         )}

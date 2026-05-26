@@ -33,10 +33,11 @@ class OpportunitiesController extends Controller
 
         $stats = $this->computeStats();
 
-        return Inertia::render('Opportunites', [
-            'sectors'     => $sectors,
-            'departments' => $departments,
-            'stats'       => $stats,
+        return Inertia::render('Entreprises', [
+            'sectors'      => $sectors,
+            'departments'  => $departments,
+            'stats'        => $stats,
+            'initial_mode' => 'opportunities',
         ]);
     }
 

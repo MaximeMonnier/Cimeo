@@ -1,6 +1,6 @@
 # CLAUDE.md — `database/migrations/` : Migrations
 
-> 49 migrations de nov 2025 à avr 2026. Ne jamais modifier une migration déjà exécutée en production.
+> 51 migrations de nov 2025 à mai 2026. Ne jamais modifier une migration déjà exécutée en production.
 
 ## Chronologie des tables principales
 
@@ -12,6 +12,7 @@
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
 | Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535), `categorie_vente VARCHAR(150) nullable` sur `bodacc_scan` (+ index `bodacc_scan_categorie_vente_idx`) |
+| Mai 2026 | `public_contracts` (marchés publics DECP — `uid VARCHAR(100) UNIQUE`, `siren VARCHAR(9)`, `montant DECIMAL(15,2)`, `date_fin_estimee DATE`, index composé `pc_siren_fin_modif_idx`) · `vendeur_scores` (probabilité de cession — `siren VARCHAR(9) UNIQUE`, `score TINYINT UNSIGNED`, `level ENUM(tres_probable,probable,possible,faible)`, `confidence ENUM(high,medium,low)`, `details JSON`, `recommendation TEXT`, index sur `score` et `level`) · `ma_news` (presse M&A — `source VARCHAR(50)`, `external_id VARCHAR(255)`, `url TEXT`, `titre VARCHAR(500)`, `resume TEXT`, `date_publication DATE`, `type_operation VARCHAR(50)`, `montant_euros BIGINT UNSIGNED`, `acheteur/cible/ville`, `is_relevant BOOL`, `siren CHAR(9)`, `siren_confidence TINYINT UNSIGNED`, `claude_processed BOOL`, UNIQUE `uq_ma_news_source_ext(source,external_id)`) · `add_enrichment_fields_to_ma_news` (+3 colonnes Phase B — `secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL`) |
 
 ---
 
@@ -76,10 +77,18 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-04-20 (v2) — `fix_nb_etablissements_column_type` : `companies.nb_etablissements` `tinyint` → `smallint unsigned` (débordement CARREFOUR 1470 établissements). Migrations total : 49.
+> Dernière mise à jour : 2026-05-21 (v2) — `create_vendeur_scores_table` : table `vendeur_scores` (siren UNIQUE, score, level, confidence, details JSON, recommendation, index score+level). Migrations total : 51.
+>
+> 2026-05-21 — `create_public_contracts_table` : table `public_contracts` (uid UNIQUE, siren, montant, date_fin_estimee, index composé). Migrations total : 50.
+>
+> 2026-04-20 (v2) — `fix_nb_etablissements_column_type` : `companies.nb_etablissements` `tinyint` → `smallint unsigned` (débordement CARREFOUR 1470 établissements). Migrations total : 49.
 >
 > 2026-04-20 — 2 nouveaux index `bodacc_scan` pour le Module Vendeur : `bodacc_scan_year_type_siren_idx` (couvrant pour SELECT DISTINCT siren des cessions) et `bodacc_scan_year_type_date_idx` (requête modifications 24 mois). Migration : `2026_04_20_100000_add_vendeur_indexes_to_bodacc_scan`.
 
 > 2026-04-19 — `add_date_naissance_dirigeant_to_bodacc_scan` : `VARCHAR(10) nullable after fonction_dirigeant`. Alimentée par `InpiEnrichmentService::enrichSiren()` (format `"YYYY-MM"`).
 
 > 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).
+
+> Dernière mise à jour : 2026-05-26 (v3) — `add_enrichment_fields_to_ma_news` : +3 colonnes Phase B sur `ma_news` (`secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL`). Alimentées par `ExtractMaEntitiesRequest` (prompt étendu, max_tokens 1024→1300). Articles existants = NULL (pas de re-traitement). Total migrations : ~54.
+>
+> 2026-05-26 (v2) — `ma_news` ajouté dans la ligne Mai 2026 : table presse M&A (source, external_id, is_relevant, claude_processed, siren, type_operation, montant_euros, acheteur, cible, ville). UNIQUE sur (source, external_id). Total migrations : ~53.

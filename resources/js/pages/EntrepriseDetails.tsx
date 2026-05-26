@@ -6,6 +6,7 @@ import { DifficultyReasonsCard } from '@/components/entreprise-details/Difficult
 import { ProcedureTimelineCard } from '@/components/entreprise-details/ProcedureTimelineCard';
 import { FinancialDataCard } from '@/components/entreprise-details/FinancialDataCard';
 import { OfficersListCard } from '@/components/entreprise-details/OfficersListCard';
+import { PublicContractsCard } from '@/components/entreprise-details/PublicContractsCard';
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
@@ -71,6 +72,27 @@ interface CompanyDocument {
     source: string | null;
 }
 
+interface ValuationMethodDetails {
+    effectifs?: number;
+    secteur?: string;
+    prix_par_employe?: number;
+    valeur_base?: number;
+    coefficient_sante?: number;
+    ajustement_difficultes?: number;
+    ajustement_financier?: number;
+    coefficient_final?: number;
+    [key: string]: unknown;
+}
+
+interface ValuationDetail {
+    method: string;
+    min: number;
+    median: number;
+    max: number;
+    confidence: string;
+    details: ValuationMethodDetails;
+}
+
 interface CompanyValuation {
     id: number;
     valuation_min: number;
@@ -79,8 +101,26 @@ interface CompanyValuation {
     confidence: string;
     methods_used: string[];
     explanation: string | null;
-    details: Record<string, unknown> | null;
+    details: ValuationDetail[] | null;
     calculated_at: string;
+}
+
+interface PublicContract {
+    id: number;
+    montant: number | null;
+    duree_mois: number | null;
+    date_notification: string | null;
+    date_fin_estimee: string | null;
+    objet: string | null;
+    acheteur_siret: string | null;
+    modification_id: number;
+    is_active: boolean;
+}
+
+interface ContractsStats {
+    total: number;
+    actifs: number;
+    montant_total: number;
 }
 
 interface EnrichmentData {
@@ -90,12 +130,15 @@ interface EnrichmentData {
     officers: Officer[];
     documents: CompanyDocument[];
     valuation: CompanyValuation | null;
+    public_contracts: PublicContract[];
+    contracts_stats: ContractsStats;
     enrichment_stats: {
         has_difficulty_reasons: boolean;
         has_timeline: boolean;
         has_financials: boolean;
         has_officers: boolean;
         has_valuation: boolean;
+        has_public_contracts: boolean;
         last_enriched: string | null;
     };
 }
@@ -302,46 +345,52 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     </div>
                 )}
 
-                {/* Carte statut santé */}
+                {/* 1. Statut de santé judiciaire */}
                 <HealthStatusCard company={company} />
 
-                {/* Score d'opportunité M&A */}
+                {/* 2. Informations générales */}
+                <CompanyInfoCard company={company} />
+
+                {/* 3. Dirigeants & Mandataires — juste après l'identité */}
+                {!isLoading && enrichmentData && enrichmentData.officers.length > 0 && (
+                    <OfficersListCard officers={enrichmentData.officers} />
+                )}
+
+                {/* 4. Score d'opportunité M&A */}
                 <OpportunityScoreCard score={company.opportunity_score || null} />
 
-                {/* Valorisation estimée */}
+                {/* 5. Valorisation estimée */}
                 {!isLoading && enrichmentData && (
                     <ValuationCard valuation={enrichmentData.valuation} />
                 )}
 
-                {/* Carte informations générales */}
-                <CompanyInfoCard company={company} />
-
-                {/* Données enrichies */}
+                {/* 6. Situation judiciaire détaillée */}
                 {!isLoading && enrichmentData && (
                     <>
-                        {/* Raisons des difficultés */}
                         {enrichmentData.difficulty_reasons.length > 0 && (
                             <DifficultyReasonsCard reasons={enrichmentData.difficulty_reasons} />
                         )}
 
-                        {/* Timeline des procédures */}
                         {enrichmentData.procedure_timeline.length > 0 && (
                             <ProcedureTimelineCard events={enrichmentData.procedure_timeline} />
-                        )}
-
-                        {/* Données financières */}
-                        {enrichmentData.financial_data.length > 0 && (
-                            <FinancialDataCard data={enrichmentData.financial_data} />
-                        )}
-
-                        {/* Dirigeants */}
-                        {enrichmentData.officers.length > 0 && (
-                            <OfficersListCard officers={enrichmentData.officers} />
                         )}
                     </>
                 )}
 
-                {/* Annonces BODACC */}
+                {/* 7. Données financières */}
+                {!isLoading && enrichmentData && enrichmentData.financial_data.length > 0 && (
+                    <FinancialDataCard data={enrichmentData.financial_data} />
+                )}
+
+                {/* 8. Marchés publics */}
+                {!isLoading && enrichmentData && enrichmentData.public_contracts?.length > 0 && (
+                    <PublicContractsCard
+                        contracts={enrichmentData.public_contracts}
+                        stats={enrichmentData.contracts_stats}
+                    />
+                )}
+
+                {/* 9. Annonces BODACC */}
                 <AnnouncementsList annonces={company.bodacc_announcements || []} />
             </div>
         </AppSidebarLayout>

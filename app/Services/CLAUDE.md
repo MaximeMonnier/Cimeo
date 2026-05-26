@@ -29,6 +29,13 @@ Services/
 ├── InfogreffeService.php
 ├── BanGeocoderService.php
 ├── BodaccScanService.php
+├── RssWatcherService.php
+├── JalScraperService.php
+├── GreffeScraperService.php
+├── SirenResolverService.php
+├── MaNews/
+│   ├── MaNewsWatcherService.php  ← Fetch RSS 5 sources + persist + orchestration Claude + SIREN
+│   └── MaNewsExtractor.php       ← Wrapper Claude Haiku 4.5 — batch 10 articles, strip markdown
 └── AdminStatusService.php
 ```
 
@@ -46,6 +53,49 @@ interface CriterionInterface {
 Pour ajouter un critère : implémenter l'interface, injecter dans `OpportunityScorer`.
 
 ⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection).
+
+### 10. `VendeurScorer` — Probabilité de cession
+
+Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScorer` : évalue la probabilité qu'une entreprise soit mise en vente, pas son attractivité M&A.
+
+**Interface :** `VendeurCriterionInterface` (dans `Criteria/Vendeur/`) — méthodes `getName(): string`, `evaluate(array $data): array{score, max, details}`, **`isBonus(): bool`**. Input = array de données brutes bodacc_scan (pas un objet `Company`).
+
+**Trait `IsBaseCriterion`** (`Criteria/Vendeur/IsBaseCriterion.php`) — implémente `isBonus(): false`. Utilisé par les 6 critères de base pour éviter de dupliquer l'implémentation. `ListingDetectedCriterion` et `DissolutionAmiableCriterion` n'utilisent pas ce trait et implémentent directement `isBonus(): true`.
+
+**8 critères — 2 catégories :**
+
+| Critère | Fichier | Points max | Catégorie | Logique |
+|---------|---------|------------|-----------|---------|
+| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) |
+| Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | Base | ≥5 signaux = 25pts |
+| Types signaux | `TypeSignauxCriterion.php` | 20 | Base | direction=12, capital=8, siège=4, activité=3 |
+| Ancienneté | `AncienneteCriterion.php` | 15 | Base | ≥20 ans = 15pts |
+| Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | Base | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
+| Secteur cession | `SecteurCessionCriterion.php` | 10 | Base | Commerce/CHR/Industrie = 10pts |
+| Annonce de cession officielle | `ListingDetectedCriterion.php` | 20 | **Bonus** | SIREN présent dans table `listings` (JAL/Greffe) = 20pts |
+| Dissolution amiable déclarée | `DissolutionAmiableCriterion.php` | 12 | **Bonus** | annonce BODACC `type_annonce='modification'` avec `modificationsgenerales` contenant "dissolution" = 12pts |
+
+**Formule de score (mai 2026) :**
+- **6 critères de base** (115 pts max) → normalisés : `baseNormalized = round((baseScore / baseMax) * 100)`
+- **2 critères bonus** (`isBonus(): true`) → ajoutés directement sans gonfler le dénominateur : `bonusRaw += result.score`
+- **Score final** : `min(100, baseNormalized + bonusRaw)`
+
+Pourquoi des bonus ? Listing et dissolution sont des événements rares (~500 entreprises sur 184k). Les traiter comme critères de base divise le dénominateur par 147 au lieu de 115 — ce qui abaissait mécaniquement tous les scores de ~22% et ramenait "très probables" de ~6% à 1 seul cas sur 177k.
+
+Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
+Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
+
+⚠️ **3 critères font des requêtes SQL** :
+- `RetardDepotCriterion` : `MAX(fiscal_year)` sur `financial_data` via `company_id`
+- `ListingDetectedCriterion` : recherche d'annonce active dans `listings` par SIREN
+- `DissolutionAmiableCriterion` : recherche BODACC `type_annonce='modification'` + lecture `bodacc_raw`
+Les 5 autres critères travaillent purement sur le tableau `$data` passé en argument. Pour que `RetardDepotCriterion` fonctionne, `company_id` doit être présent dans `$data` — `CalculateVendeurScoresCommand` l'inclut via un LEFT JOIN companies.
+
+⚠️ **`ListingDetectedCriterion`** fait également une requête SQL : `SELECT 1 FROM listings WHERE siren = ? AND is_active = 1 LIMIT 1`. Source : table `listings` (JAL annonces-legales.fr + Greffe lelegaliste.fr). Signal fort — une annonce officielle publiée augmente massivement le score.
+
+⚠️ **`DissolutionAmiableCriterion`** analyse le champ `bodacc_raw` (JSON) : cherche `modificationsgenerales.descriptif` contenant "dissolution" ou "dissout". Double-décodage JSON requis (voir `VendeurRepository::getDissolutionDetail()`).
+
+**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
 
 ### 2. Stratégie de valorisation — `ValuationStrategy`
 ```php
@@ -192,16 +242,182 @@ private function extractContent(array $raw): ?array
 
 ---
 
+### 11. `RssWatcherService` — Flux RSS annonces de cession (Transentreprise)
+
+`Services/RssWatcherService.php` — consomme le flux RSS Transentreprise et insère dans la table `listings`.
+
+- `SOURCES` : constante array `['transentreprise' => '...']`
+- `watch(string $source, bool $dryRun): array` — retourne stats (insérées, mises à jour, résolues, erreurs)
+- Extraction depuis l'URL (région, département slug → code INSEE) et la description HTML (commune, CA, prix, motif via regex)
+- Délègue la persistence à `ListingRepository` (`upsertListing()`, `tryResolveSiren()`) — refactorisé (2026-05-24)
+- ⚠️ **CGU Transentreprise** : flux RSS pour usage personnel uniquement — pas de redistribution. Documenté dans `Guide.tsx`
+
+### 13. `JalScraperService` — Scraping JAL annonces-legales.fr
+
+`Services/JalScraperService.php` — scrape les annonces de cession depuis annonces-legales.fr (~70 JAL agrégés).
+
+- `watch(bool $dryRun): array` — scrape les 2 types (`cession-de-fonds-de-commerce`, `dissolution-amiable`)
+- URL liste : `https://www.annonces-legales.fr/consultation/{type}` — ~100 annonces, pas de pagination
+- URL détail : `/consultation/{region}/{dept-{code}}/{slug}-{numericId}`
+- **SIREN extrait directement** depuis le texte détail : `"sous le numéro 843674185"` → confiance 100%
+- Fallback : `ListingRepository::tryResolveSiren()` via Annuaire Entreprises si regex échoue
+- Délai HTTP : 800ms entre pages ; délai SIREN : 300ms entre résolutions
+- Résultats observés (2026-05-24) : 100 annonces, 81 SIREN résolus (68 à 100%, 13 à 70%)
+- Données publiques — JAL légaux publiés dans des journaux habilités par l'État
+
+**Différence avec `RssWatcherService` :**
+- RSS (Transentreprise) : titre = secteur + région → 0% SIREN résolu
+- JAL : titre = nom réel de l'entreprise, SIREN dans le texte → ~81% résolu
+
+### 14. `GreffeScraperService` — Scraping actes de greffe lelegaliste.fr
+
+`Services/GreffeScraperService.php` — scrape les actes de cession depuis lelegaliste.fr (JAL habilité par l'État).
+
+- `watch(bool $dryRun): array` — scrape le type `cession-de-fonds-de-commerce` (seul disponible — `dissolution-amiable` retourne 404 sur lelegaliste.fr)
+- URL liste : `https://www.lelegaliste.fr/annonces-publiees/{type}` — pagination path-based (`/2`, `/3`, …)
+- URL détail : `/annonce/autres/{type}/{numericId}` — `external_id` = la partie numérique finale
+- **SIREN extrait directement** depuis le texte du cédant — deux formats :
+  - Société : `"900 824 178 au RCS de PARIS"` → pattern `(\d{3}[\s.]\d{3}[\s.]\d{3})\s+au\s+RCS\b`
+  - EI : `"SIREN 927 946 145"` → pattern `\bSIREN\s+(\d[\d\s]{6,10}\d)`
+- ⚠️ **Fix critique** : lelegaliste.fr utilise des espaces insécables (`\xc2\xa0` en UTF-8) dans le texte. Sans `str_replace("\xc2\xa0", ' ', $text)` avant les regex, le SIREN est 0% résolu (les digits semblent séparés par `\xa0`, pas l'espace ASCII). Ce fix est dans `parseDetailPage()` juste après `html_entity_decode`.
+- Extrait aussi : nom du cédant (`cedant_nom`), commune, département, prix de cession, activité du fonds
+- Fallback : `ListingRepository::tryResolveSiren()` via Annuaire Entreprises si SIREN absent
+- Délai HTTP : 1s entre pages (plus prudent) ; délai SIREN : 300ms entre résolutions
+- Source dans `listings.source` : `'greffe'`
+- **Taux résolution SIREN mesuré : 97%** (149 annonces, 145 SIREN — premier run 2026-05-25)
+- Données publiques — obligation légale de publication (art. L141-12 Code de commerce)
+
+⚠️ **Investigation préalable (2026-05-25)** : `annonces.greffes-business.fr` (URL dans VENTE.md original) n'existe pas (DNS NXDOMAIN). `lelegaliste.fr` est la source de remplacement retenue — même données, même statut légal.
+
+**Différence avec `JalScraperService` :**
+- JAL (annonces-legales.fr) : tableau HTML simple, ~100 annonces/page, pas de pagination
+- Greffe (lelegaliste.fr) : liste avec pagination path-based, SIREN du **cédant** spécifiquement (plus précis)
+
+### 15. `MaNewsWatcherService` — Veille presse M&A (RSS)
+
+`Services/MaNews/MaNewsWatcherService.php` — orchestre le fetch RSS, la persistence, l'extraction Claude et la résolution SIREN pour la veille presse M&A.
+
+**Sources configurées** (`SOURCES` constante) — 5 sources actives :
+```php
+'latribune'       => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
+'google_news_ma'  => 'https://news.google.com/rss/search?q=acquisition+fusion+cession+rachat+entreprise+france&hl=fr&gl=FR&ceid=FR:fr',
+'google_news_opa' => 'https://news.google.com/rss/search?q=OPA+offre+publique+achat+bourse+france&hl=fr&gl=FR&ceid=FR:fr',
+'google_news_pme' => 'https://news.google.com/rss/search?q=reprise+cession+acquisition+PME+ETI+france&hl=fr&gl=FR&ceid=FR:fr',
+'maddyness'       => 'https://www.maddyness.com/feed/',
+```
+Sources retirées (testées, inutilisables) : `bfmbusiness` (HTML ~892 ko), `usinenouvelle` (Cloudflare anti-bot), `lesechos` (block user-agent), `challenges` (0% M&A), `fusions_acquisitions` (0% M&A pertinent).
+
+**Méthode principale** `watch(string $source = 'all', bool $dryRun = false, bool $skipClaude = false): array`
+
+Flux d'exécution :
+1. `fetchRss(string $url): array` — SimpleXML, timeout 15s. Pour Google News : `<link>` = URL redirect stable (→ `external_id = md5($link)`), `<source>` tag = nom publication (fallback `resume` si description vide)
+2. `$repository->upsert()` sur `(source, external_id)` — retourne `true` si inséré
+3. Si `!$skipClaude` : `MaNewsExtractor::extractBatch()` sur les articles `claude_processed=false`
+4. Si `is_relevant=true` et `cible` non null : `SirenResolverService::resolve($cible, $ville)` — persiste si confiance ≥ 70
+5. Retourne stats : `[inserted, claude_processed, siren_resolved, errors]`
+
+⚠️ **Google News RSS — spécificités techniques** :
+- `<link>` = URL redirect Google (ex: `https://news.google.com/rss/articles/...`) — stable mais non affichable. Utiliser comme `external_id = md5($link)` mais stocker l'URL du redirect final si possible.
+- `<description>` contient HTML avec nom de la publication en double — `strip_tags()` + trim avant extraction
+- `<source>` tag (sous-élément `<item>`) = nom de la publication (`"Les Échos"`, `"Le Figaro"`…) — fallback `resume` si `strlen($description) < 20`
+
+**Signal qualité des sources (mai 2026) :**
+- `google_news_opa` : 43/58 pertinents (74%) — meilleur signal (OPA, rachats cotés)
+- `latribune` : données insuffisantes (RSS limité)
+- `google_news_ma` : 22/52 pertinents (42%) — signal modéré
+- `google_news_pme` : segment PME/ETI régionales (cessions, reprises) — même infra Google News
+- `maddyness` : RSS WordPress standard (RSS 2.0) — levées de fonds + acquisitions scale-ups françaises
+
+### 16. `MaNewsExtractor` — Extraction entités M&A via Claude Haiku 4.5
+
+`Services/MaNews/MaNewsExtractor.php` — wrapper Claude Haiku 4.5 pour l'extraction structurée d'entités M&A depuis les articles de presse.
+
+**Interface** : `extractBatch(array $articles): array` — `$articles` = `[['titre' => ..., 'resume' => ...], ...]`
+
+**Pattern batch** :
+- Traitement par chunks de 10 articles (`BATCH_SIZE = 10`)
+- 500ms entre chaque batch (`usleep(500_000)`)
+- En cas d'erreur : `neutralResults(count($chunk))` pour ne pas désynchroniser les index
+
+**Piège markdown** — Claude entoure parfois le JSON de balises markdown (` ```json...``` `) :
+```php
+$text = trim($text);
+if (str_starts_with($text, '```')) {
+    $text = preg_replace('/^```[\w]*\n?/', '', $text);
+    $text = preg_replace('/\n?```$/', '', trim($text));
+}
+$parsed = json_decode($text, true);
+```
+⚠️ Ce strip **est obligatoire** avant tout `json_decode` sur la réponse Claude — sans lui, 100% des parses retournent null.
+
+**Résultats normalisés** (par `normalizeItem()`) — Phase B ajouté :
+```php
+['is_relevant' => bool, 'type_operation' => string|null, 'montant_euros' => int|null,
+ 'acheteur' => string|null, 'cible' => string|null, 'ville' => string|null,
+ 'secteur' => string|null, 'is_pme' => bool|null, 'pays_acheteur' => string|null]
+```
+Types operation valides : `acquisition|fusion|cession|rachat|prise_participation|reprise|levee_fonds`
+
+**Phase B — 3 champs supplémentaires** (même fenêtre de tokens, coût nul) :
+- `secteur` : secteur d'activité de la cible (ex: `"technologie"`, `"immobilier"`) — `VARCHAR(100)`
+- `is_pme` : `true` si PME/ETI française, `false` si grand groupe ou étranger — `BOOLEAN`
+- `pays_acheteur` : pays de l'acheteur (ex: `"France"`, `"États-Unis"`) — `VARCHAR(50)`
+- `max_tokens` porté de 1024 à 1300 pour accommoder les 3 champs supplémentaires.
+- `neutralResults()` retourne `null` pour les 3 nouveaux champs en cas d'erreur API.
+
+**Log tokens** : `input_tokens` + `output_tokens` loggués par batch via `Log::info('[MaNewsExtractor] Batch traité', ...)`.
+
+### 12. `SirenResolverService` — Résolution nom → SIREN
+
+`Services/SirenResolverService.php` — résout un nom d'entreprise + localisation géographique en SIREN via l'Annuaire Entreprises.
+
+- `resolve(string $nom, ?string $commune, ?string $departement): ?array` — retourne le match ou `null` si confiance < 70
+- `resolveWithScore(...)` — retourne même si confiance < 70 (pour analyse/dry-run)
+- Score de confiance 0–100 : 60 pts similarité nom (`similar_text`), 30 pts commune, 10 pts statut actif
+- Rate limit : `usleep(300_000)` entre appels — timeout 8s par requête
+- Utilise `SearchByNameRequest` (nouveau dans `AnnuaireEntreprises` integration)
+- ⚠️ **Limitation Transentreprise** : le titre RSS contient le secteur + région, pas le nom de l'entreprise → résolution SIREN 0%. Fonctionne correctement sur les sources JAL (nom réel + commune disponibles)
+
+---
+
 ## Commandes associées
 
 ```bash
 php artisan scoring:calculate          # Lance OpportunityScorer sur tous les is_target=true
+php artisan vendeur:calculate-scores   # Lance VendeurScorer sur tous les vendeurs potentiels (cron 00h30)
 php artisan valuation:calculate        # Lance ValuationCalculator
 php artisan scores:recalculate-with-financials  # Après enrichissement Pappers
 php artisan enrich:legifrance          # LegifranceService (BODACC local)
 php artisan enrich:boamp               # ProcedureTimelineService (BODACC local)
+php artisan listings:scrape --source=all     # JAL + Greffe + Transentreprise → table listings (cron 07h00)
+php artisan listings:scrape --source=jal     # JAL seul (annonces-legales.fr)
+php artisan listings:scrape --source=greffe  # Greffe seul (lelegaliste.fr)
+php artisan listings:resolve-sirens          # Résolution différée SIREN (cron 08h00)
+php artisan listings:cleanup                 # Vérification 404 URLs actives (cron dim. 09h00)
+php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude + SIREN (cron 06h30)
+php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
+> Dernière mise à jour : 2026-05-26 (v6) — Section 10 `VendeurScorer` : formule corrigée (pattern bonus `isBonus(): bool`). `IsBaseCriterion` trait documenté. Tableau critères : colonne "Catégorie" ajoutée (Base vs Bonus). Explication du bug (dénominateur 147→115) et de la correction.
+>
+> 2026-05-26 (v5) — Phase B+C. §15 : sources 3→5 (+`google_news_pme` PME/ETI, +`maddyness` startups). §16 : 3 champs Phase B ajoutés (`secteur/is_pme/pays_acheteur`) dans `normalizeItem()` + `neutralResults()`, `max_tokens` 1024→1300. Arborescence : "3 sources" → "5 sources".
+>
+> 2026-05-26 (v4) — `MaNews/MaNewsWatcherService` + `MaNews/MaNewsExtractor` ajoutés (sections 15 et 16). Sources Google News RSS documentées (spécificités XML, signal qualité par source). Piège markdown Claude (`strip ```json``` avant json_decode`) documenté — critique. Structure Services : `MaNews/` + `GreffeScraperService` ajoutés dans l'arborescence.
+>
+> 2026-05-25 (v3) — `VendeurScorer` : 6→8 critères, total max 115→147 pts. `ListingDetectedCriterion` (+20 pts — SIREN dans table `listings`) et `DissolutionAmiableCriterion` (+12 pts — annonce BODACC dissolution amiable) ajoutés. `VendeurRepository` : `getDissolutionDetail()` (double JSON decode `bodacc_raw.fields.modificationsgenerales`) et `getFinancialHistory()` (3 derniers exercices depuis `financial_data`) ajoutés ; `getVendeurDetail()` retourne désormais `listing_detected`, `dissolution_detail`, `financial_history`. `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe`, +`recalculateVendeurScore`).
+>
+> 2026-05-25 (v2) — `GreffeScraperService` : fix `\xc2\xa0` (espaces insécables → résolution SIREN 0%→97%). Métriques réelles : 149 annonces, 145 SIREN résolus. `dissolution-amiable` supprimé (404). Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84).
+>
+> 2026-05-25 (v1) — `GreffeScraperService` ajouté (section 14 — lelegaliste.fr, SIREN cédant ~90%, source `'greffe'`). `ScrapeListingsCommand` étendu (`--source=greffe`). `ListingRepository::tryResolveSiren()` : `in_array(['jal', 'greffe'])` pour utiliser le titre comme nom. `Annonces.tsx` : badge violet + pill "Greffe".
+>
+> 2026-05-24 — `RssWatcherService` + `SirenResolverService` ajoutés (sections 11 et 12). `listings:scrape` dans les commandes associées.
+>
+> 2026-05-22 (v3) — `RetardDepotCriterion` ajouté comme 6e critère du `VendeurScorer` (15 pts max, source `financial_data.fiscal_year` via `company_id`). Total max 100 → 115 pts (score normalisé). `CalculateVendeurScoresCommand` : LEFT JOIN companies pour inclure `company_id` dans `$data`. Seul critère avec accès DB — les 5 autres sont purement fonctionnels sur `$data`.
+>
+> 2026-05-21 (v2) — `VendeurScorer` ajouté (`Services/Scoring/VendeurScorer.php`) avec 5 critères dans `Criteria/Vendeur/` et DTO `DTOs/VendeurScore.php`. Commande `vendeur:calculate-scores` (cron 00h30). Table `vendeur_scores` créée. Voir section 10 pour la documentation complète.
+>
+> 2026-05-21 — `ValuationCalculator` : `computePublicContractsBonus(Company $company): float` ajouté. Multiplicateur post-calcul ×1.05–×1.30 selon montant total des contrats DECP actifs (table `public_contracts`, `date_fin_estimee >= today()`). Seuils : <100k→×1.05 / 100k–500k→×1.10 / 500k–2M→×1.20 / >2M→×1.30.
+>
+> 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
 
 > 2026-04-10 — Anti-pattern ajouté : N requêtes COUNT séquentielles interdites → agrégation conditionnelle obligatoire (PATTERNS.md section 6). Référence : optimisation `AdminStatusService` (31 requêtes → 8).

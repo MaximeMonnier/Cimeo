@@ -118,6 +118,18 @@ class NafService
     }
 
     /**
+     * Retourne tous les préfixes NAF associés à une famille.
+     * Exemple : "BTP & Construction" → ["41", "42", "43"]
+     * Retourne un tableau vide pour le catch-all "Autres / Non classé".
+     *
+     * @return string[]
+     */
+    public function getPrefixesForFamille(string $famille): array
+    {
+        return config("naf.familles.{$famille}", []);
+    }
+
+    /**
      * Liste des familles avec leurs couleurs.
      *
      * @return array<string, string>  [ 'Restauration & CHR' => '#f59e0b', ... ]

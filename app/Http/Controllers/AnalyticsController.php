@@ -42,6 +42,7 @@ class AnalyticsController extends Controller
             $topSectors             = $this->analyticsRepository->getTopSectors();
             $topRegions             = $this->analyticsRepository->getTopRegions();
             $geographicData         = $this->analyticsRepository->getGeographicData();
+            $topNafCodes            = $this->analyticsRepository->getTopNafCodes(30);
 
             $stats = [
                 'total_companies'       => Company::where('is_target', true)->count(),
@@ -63,6 +64,7 @@ class AnalyticsController extends Controller
                 'topSectors'             => $topSectors,
                 'topRegions'             => $topRegions,
                 'geographicData'         => $geographicData,
+                'topNafCodes'            => $topNafCodes,
             ];
         });
 
