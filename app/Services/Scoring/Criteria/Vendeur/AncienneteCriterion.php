@@ -4,6 +4,8 @@ namespace App\Services\Scoring\Criteria\Vendeur;
 
 class AncienneteCriterion implements VendeurCriterionInterface
 {
+    use IsBaseCriterion;
+
     public function getName(): string
     {
         return 'anciennete';

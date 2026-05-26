@@ -45,14 +45,13 @@ class VendeurScorer
      */
     public function score(array $data): VendeurScore
     {
-        $totalScore = 0;
-        $totalMax   = 0;
-        $criteria   = [];
+        $baseScore = 0;   // Points des critères de base (normalisés)
+        $baseMax   = 0;   // Dénominateur de normalisation (critères de base uniquement)
+        $bonusRaw  = 0;   // Points bonus ajoutés directement (hors normalisation)
+        $criteria  = [];
 
         foreach ($this->criteria as $criterion) {
             $result = $criterion->evaluate($data);
-            $totalScore += $result['score'];
-            $totalMax   += $result['max'];
 
             $criteria[$criterion->getName()] = [
                 'score'   => $result['score'],
@@ -60,11 +59,22 @@ class VendeurScorer
                 'label'   => $this->getCriterionLabel($criterion->getName()),
                 'details' => $result['details'],
             ];
+
+            if ($criterion->isBonus()) {
+                // Bonus : s'ajoute directement au score final sans gonfler le dénominateur.
+                // Cela évite de pénaliser les entreprises sans annonce/dissolution.
+                $bonusRaw += $result['score'];
+            } else {
+                $baseScore += $result['score'];
+                $baseMax   += $result['max'];
+            }
         }
 
-        $score      = $totalMax > 0 ? (int) round(($totalScore / $totalMax) * 100) : 0;
-        $level      = $this->resolveLevel($score);
-        $confidence = $this->resolveConfidence($data);
+        // Score de base normalisé sur 100, puis bonus ajouté (plafonné à 100)
+        $baseNormalized = $baseMax > 0 ? (int) round(($baseScore / $baseMax) * 100) : 0;
+        $score          = min(100, $baseNormalized + $bonusRaw);
+        $level          = $this->resolveLevel($score);
+        $confidence     = $this->resolveConfidence($data);
 
         return new VendeurScore(
             score: $score,

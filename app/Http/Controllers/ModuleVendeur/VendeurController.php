@@ -120,6 +120,8 @@ class VendeurController extends Controller
             'months'          => $months,
             'familles'        => $validFamilles,
             'filters'         => ['famille' => $famille, 'months' => $months],
+            'listings_stats'  => $this->repository->getListingsStats(),
+            'ma_news_stats'   => $this->maNewsRepository->getStats(),
         ]));
     }
 
@@ -189,6 +191,12 @@ class VendeurController extends Controller
             'listings'       => $source === 'annonces-legales'
                 ? $this->repository->getListings($listingFilters, $perPage)
                 : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
+            'listings_map'       => $source === 'annonces-legales'
+                ? $this->repository->getListingsMapData()
+                : [],
+            'listings_map_items' => $source === 'annonces-legales'
+                ? $this->repository->getListingsMapItems()
+                : [],
             'filters'        => array_merge($filters, ['per_page' => $perPage]),
             'departements'   => $source === 'bodacc'
                 ? $this->repository->getAnnoncesDepartements()

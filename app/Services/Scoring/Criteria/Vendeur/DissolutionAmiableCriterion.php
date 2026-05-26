@@ -28,6 +28,15 @@ class DissolutionAmiableCriterion implements VendeurCriterionInterface
         return 'dissolution_amiable';
     }
 
+    /**
+     * Critère bonus : s'ajoute directement au score normalisé sans gonfler le dénominateur.
+     * 49k dissolutions dans la base → traiter comme exception, pas comme norme.
+     */
+    public function isBonus(): bool
+    {
+        return true;
+    }
+
     public function evaluate(array $data): array
     {
         $siren = $data['siren'] ?? null;

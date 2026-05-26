@@ -267,7 +267,13 @@ Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé
 
 Niveaux : `tres_probable` (≥70) → vert / `probable` (50-69) → bleu / `possible` (30-49) → jaune / `faible` (<30) → gris.
 
-Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur **8 critères** : âge dirigeant (30pts), intensité signaux (25pts), types signaux (20pts), ancienneté (15pts), secteur cession (10pts), retard dépôt comptable (15pts), annonce de cession officielle/`ListingDetectedCriterion` (20pts), dissolution amiable/`DissolutionAmiableCriterion` (12pts). Total max 147 pts, normalisé sur 100.
+Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur **8 critères** répartis en deux catégories :
+
+**6 critères de base** (normalisés ensemble sur 115 pts) : âge dirigeant (30pts), intensité signaux (25pts), types signaux (20pts), ancienneté (15pts), retard dépôt comptable (15pts), secteur cession (10pts).
+
+**2 critères bonus** (ajoutés directement, `isBonus(): true`, hors normalisation) : annonce de cession officielle/`ListingDetectedCriterion` (+20pts), dissolution amiable/`DissolutionAmiableCriterion` (+12pts).
+
+**Formule** : `min(100, round(baseScore/115 × 100) + bonusRaw)`. Les bonus ne gonflent pas le dénominateur — sans cette séparation, les 184k entreprises sans annonce officielle voient leur score baisser de ~22% mécaniquement.
 
 **`VendeurDetail.tsx` :** `VendeurScoreCard` est **toujours** affiché (même si score = null → message "pas encore calculé"). Ne jamais le conditionner à `vendeur_score !== null`.
 
@@ -332,10 +338,16 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 - Conditionner l'affichage de `VendeurScoreCard` — il doit toujours être rendu (gère lui-même l'état null)
 - Oublier la prop `url` sur `EnrichBtn` pour "Recalcul score" — ce bouton utilise `/api/module-vendeur/vendeurs/{siren}/recalculate-score`, pas le pattern `/enrich/{type}`. La prop `url` (optionnelle) surcharge l'URL de l'appel POST.
 - Supposer que `VendeurController::show()` retourne 404 pour les SIRENs sans `type_annonce='modification'` (ex : SIRENs issus de JAL/Greffe/PresseMA/BODACC non-modification) — `VendeurRepository::getVendeurDetail()` appelle `buildFallbackDetail()` qui couvre 3 niveaux : (1) bodacc_scan any type, (2) companies uniquement, (3) stub minimal si SIREN totalement inconnu. Le bouton "Voir la fiche vendeur" peut donc pointer vers **n'importe quel SIREN valide** sans risque de 404.
+- Passer `string | null` à `getLevelBadgeClass()` sans fallback — la fonction attend `string`. Toujours utiliser `getLevelBadgeClass(row.vendeur_level ?? '')`. Le niveau `''` retourne la classe grise par défaut, ce qui est le comportement attendu quand le niveau est inconnu.
+- Typer le `onClick` d'un `<Bar>` Recharts avec un type métier custom — Recharts définit `BarMouseEvent` qui est incompatible avec les types locaux. Toujours caster : `onClick={(data: unknown) => { const d = data as MonType; ... }}`. Exemple dans `Analyse.tsx` : `onClick={(data: unknown) => { const d = data as DepartementItem; geoMapRef.current?.flyToDepartment(d.dept, 9); }}`.
 
 ---
 
-> Dernière mise à jour : 2026-05-26 (v7) — `Vendeurs.tsx` `PageProps` : `listing_count: number` ajouté + note compteur. `Annonces.tsx` : condition source condition fix documentée (`['jal','greffe'].includes(source)` → `titre` direct, sinon `secteur_raw ?? titre`). `VendeurDetail.tsx` : lien PresseMA pré-filtré `?search={raison_sociale}` documenté. `bodacc:sync-vendeurs` : voir `Commands/CLAUDE.md`.
+> Dernière mise à jour : 2026-05-26 (v9) — `VendeurScoreCard` : formule corrigée (pattern bonus `isBonus()` — 6 critères de base normalisés sur 115 pts + 2 bonus additifs). Explication de la séparation Base/Bonus et impact sur la distribution des niveaux.
+>
+> 2026-05-26 (v8) — "Ce que Claude NE doit PAS faire" : 2 pièges TypeScript ajoutés — `getLevelBadgeClass(null)` (`?? ''` requis) + `Bar onClick` Recharts (`data: unknown` + cast).
+>
+> 2026-05-26 (v7) — `Vendeurs.tsx` `PageProps` : `listing_count: number` ajouté + note compteur. `Annonces.tsx` : condition source condition fix documentée (`['jal','greffe'].includes(source)` → `titre` direct, sinon `secteur_raw ?? titre`). `VendeurDetail.tsx` : lien PresseMA pré-filtré `?search={raison_sociale}` documenté. `bodacc:sync-vendeurs` : voir `Commands/CLAUDE.md`.
 >
 > 2026-05-26 (v6) — Phase C implémentée. C.1 : `ReprocessMaEnrichmentCommand` (`ma:reprocess-enrichment --limit=100 --dry-run`) — ré-enrichit les articles `ma_news` pré-Phase B (`secteur IS NULL`, `is_relevant=1`). 68 articles traités, 66 avec secteur (97%), 0 erreur. `MaNewsRepository` : +`getProcessedWithoutEnrichment()` + `updateEnrichmentOnly()`. C.2 : `VendeurDetail.tsx` : interface étendue (`ma_news_mentions`), `SOURCE_LABELS` + `TYPE_OPERATION_LABELS` + `formatMontant()` helpers locaux, card violette "Couverture presse M&A" (conditionnel, max 5 articles, footer lien PresseMA). `VendeurRepository::getMaNewsMentions()` (private) + `getVendeurDetail()` + `buildFallbackDetail()` étendus. C.3 (FranceLegal.fr) : no-go — domaine non résolu DNS depuis l'environnement WSL2 (curl exit 6, DNS NXDOMAIN).
 >

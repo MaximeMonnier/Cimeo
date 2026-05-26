@@ -26,7 +26,7 @@ class VendeurRepository
      */
     public function getStats(): array
     {
-        return Cache::remember('vendeur.stats.v3', 1800, function () {
+        return Cache::remember('vendeur.stats.v4', 1800, function () {
             $scanYears    = $this->getModificationScanYears();
             $scanYearsStr = implode(',', $scanYears);
 
@@ -89,6 +89,16 @@ class VendeurRepository
                 FROM vendeur_scores
             ");
 
+            // Signaux de cession explicites — UNION ALL : 1 aller-retour MySQL
+            $rows = DB::select("
+                SELECT 'annonces_actives' AS k, COUNT(*) AS v FROM listings WHERE is_active = 1
+                UNION ALL
+                SELECT 'en_vente',  COUNT(*) FROM listings WHERE is_active = 1 AND siren IS NOT NULL
+                UNION ALL
+                SELECT 'presse_ma', COUNT(*) FROM ma_news WHERE is_relevant = 1
+            ");
+            $signauxExplicites = collect($rows)->pluck('v', 'k')->map(fn ($v) => (int) $v)->all();
+
             $total = (int) ($row->total_vendeurs ?? 0);
 
             return [
@@ -102,6 +112,10 @@ class VendeurRepository
                 'pct_siege'                 => $total > 0 ? round(($row->avec_changement_siege / $total) * 100, 1) : 0.0,
                 'nb_scores'                 => (int) ($scoreRow->nb_scores ?? 0),
                 'nb_tres_probable'          => (int) ($scoreRow->nb_tres_probable ?? 0),
+                // Signaux de cession explicites (listings + presse M&A)
+                'nb_annonces_actives'       => $signauxExplicites['annonces_actives'] ?? 0,
+                'nb_en_vente'               => $signauxExplicites['en_vente'] ?? 0,
+                'nb_presse_ma'              => $signauxExplicites['presse_ma'] ?? 0,
             ];
         });
     }
@@ -1290,11 +1304,14 @@ class VendeurRepository
      */
     public function getAnalyseAggregates(string $famille = ''): array
     {
-        $cacheKey = 'vendeur.analyse.v2.' . md5($famille);
+        $cacheKey = 'vendeur.analyse.v3.' . md5($famille);
         return Cache::remember($cacheKey, 1800, function () use ($famille) {
             $scanYears    = $this->getModificationScanYears();
             $scanYearsStr = implode(',', $scanYears);
             $driver       = DB::getDriverName();
+            $familleSql   = $this->familleSql;
+            $familleCond  = $famille !== '' ? "AND ({$familleSql}) = ?" : '';
+            $bind         = $famille !== '' ? [$famille] : [];
 
             // 1. Distribution des 4 niveaux + confiance (vendeur_scores seule — table légère)
             $distRows = DB::select("
@@ -1429,15 +1446,19 @@ class VendeurRepository
                   {$familleCond}
             ", $bind);
 
-            // 6. Types de signaux (direction, capital, siège) sur les scorés uniquement
+            // 6. Types de signaux (direction, capital, siège) + dissolution amiable sur les scorés
             // INNER JOIN vendeur_scores réduit considérablement le scan vs getStats() global
+            // en_dissolution ajouté dans le même SELECT — même JSON_EXTRACT, 0 surcoût
             $sigRow = DB::selectOne("
                 SELECT
                     COUNT(DISTINCT CASE
                         WHEN lower_modif LIKE '%dirigeant%' OR lower_modif LIKE '%administrat%' OR lower_modif LIKE '%gérant%'
                         THEN siren END) AS direction,
                     COUNT(DISTINCT CASE WHEN lower_modif LIKE '%capital%'                          THEN siren END) AS capital,
-                    COUNT(DISTINCT CASE WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%' THEN siren END) AS siege
+                    COUNT(DISTINCT CASE WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%' THEN siren END) AS siege,
+                    COUNT(DISTINCT CASE
+                        WHEN lower_modif LIKE '%dissolution%' OR lower_modif LIKE '%liquidation amiable%'
+                        THEN siren END) AS en_dissolution
                 FROM (
                     SELECT m.siren,
                            LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) AS lower_modif
@@ -1447,6 +1468,21 @@ class VendeurRepository
                       AND m.scan_year IN ({$scanYearsStr})
                       {$familleCond}
                 ) base
+            ", $bind);
+
+            // 7. Vendeurs avec annonce de cession officielle confirmée (JAL ou Greffe)
+            // Listings = 333 lignes max — requête triviale, filtrable par famille
+            $listingRow = DB::selectOne("
+                SELECT COUNT(DISTINCT m.siren) AS cnt
+                FROM bodacc_scan AS m
+                INNER JOIN listings l
+                    ON l.siren = m.siren
+                   AND l.is_active = 1
+                   AND l.source IN ('jal', 'greffe')
+                INNER JOIN vendeur_scores vs ON vs.siren = m.siren
+                WHERE m.type_annonce = 'modification'
+                  AND m.scan_year IN ({$scanYearsStr})
+                  {$familleCond}
             ", $bind);
 
             return [
@@ -1473,67 +1509,191 @@ class VendeurRepository
                     'medium' => (int) ($dist->medium_conf ?? 0),
                     'low'    => (int) ($dist->low_conf    ?? 0),
                 ],
-                'signal_types'     => [
+                'signal_types'            => [
                     'direction' => (int) ($sigRow->direction ?? 0),
                     'capital'   => (int) ($sigRow->capital   ?? 0),
                     'siege'     => (int) ($sigRow->siege     ?? 0),
                 ],
+                'avec_annonce_officielle' => (int) ($listingRow->cnt      ?? 0),
+                'en_dissolution'          => (int) ($sigRow->en_dissolution ?? 0),
             ];
         });
     }
 
     /**
      * Évolution mensuelle des signaux BODACC sur N mois — filtrables par famille.
-     * Non caché — dépend des paramètres $months et $famille.
+     * Mis en cache 30 min par combinaison (months, famille).
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
-        $scanYears = $this->getModificationScanYears();
-        $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
-        $driver    = DB::getDriverName();
+        $cacheKey = 'vendeur.signaux_mensuel.v1.' . $months . '.' . md5($famille);
 
-        $monthExpr = match ($driver) {
-            'mysql'  => "DATE_FORMAT(date_publication, '%Y-%m')",
-            'sqlite' => "strftime('%Y-%m', date_publication)",
-            'pgsql'  => "TO_CHAR(date_publication, 'YYYY-MM')",
-            default  => null,
-        };
+        return Cache::remember($cacheKey, 1800, function () use ($months, $famille) {
+            $scanYears = $this->getModificationScanYears();
+            $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
+            $driver    = DB::getDriverName();
 
-        if ($monthExpr === null) {
-            $rawRows = DB::table('bodacc_scan')
+            $monthExpr = match ($driver) {
+                'mysql'  => "DATE_FORMAT(date_publication, '%Y-%m')",
+                'sqlite' => "strftime('%Y-%m', date_publication)",
+                'pgsql'  => "TO_CHAR(date_publication, 'YYYY-MM')",
+                default  => null,
+            };
+
+            if ($monthExpr === null) {
+                $rawRows = DB::table('bodacc_scan')
+                    ->where('type_annonce', 'modification')
+                    ->whereIn('scan_year', $scanYears)
+                    ->whereDate('date_publication', '>=', $startDate)
+                    ->when($famille !== '', fn ($q) => $q->whereRaw("({$this->familleSql}) = ?", [$famille]))
+                    ->select(['date_publication'])
+                    ->get();
+
+                $grouped = [];
+                foreach ($rawRows as $row) {
+                    $month = substr((string) $row->date_publication, 0, 7);
+                    if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
+                        continue;
+                    }
+                    $grouped[$month] = ($grouped[$month] ?? 0) + 1;
+                }
+                ksort($grouped);
+
+                return array_map(
+                    fn ($month, $count) => ['month' => $month, 'count' => $count],
+                    array_keys($grouped),
+                    array_values($grouped)
+                );
+            }
+
+            $query = DB::table('bodacc_scan')
+                ->selectRaw("{$monthExpr} AS month, COUNT(*) AS count")
                 ->where('type_annonce', 'modification')
                 ->whereIn('scan_year', $scanYears)
                 ->whereDate('date_publication', '>=', $startDate)
-                ->select(['date_publication'])
-                ->get();
+                ->when($famille !== '', fn ($q) => $q->whereRaw("({$this->familleSql}) = ?", [$famille]))
+                ->groupBy('month')
+                ->orderBy('month');
 
-            $grouped = [];
-            foreach ($rawRows as $row) {
-                $month = substr((string) $row->date_publication, 0, 7);
-                if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
-                    continue;
-                }
-                $grouped[$month] = ($grouped[$month] ?? 0) + 1;
-            }
-            ksort($grouped);
+            return $query->get()
+                ->map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count])
+                ->all();
+        });
+    }
 
-            return array_map(
-                fn ($month, $count) => ['month' => $month, 'count' => $count],
-                array_keys($grouped),
-                array_values($grouped)
-            );
-        }
+    /**
+     * Statistiques agrégées sur la table listings (annonces de cession officielles).
+     * Pas de filtre famille — listings n'a pas de code NAF mappé aux familles.
+     * Cache 1h (données quotidiennes — cron listings:scrape à 07h00).
+     */
+    public function getListingsStats(): array
+    {
+        return Cache::remember('vendeur.listings_stats.v1', 3600, function () {
+            // Agrégat sources + SIREN résolus en une passe (Pattern 6)
+            $row = DB::selectOne("
+                SELECT
+                    COUNT(*)                                                           AS total,
+                    SUM(CASE WHEN source = 'jal'             THEN 1 ELSE 0 END)       AS jal_total,
+                    SUM(CASE WHEN source = 'greffe'          THEN 1 ELSE 0 END)       AS greffe_total,
+                    SUM(CASE WHEN source = 'transentreprise' THEN 1 ELSE 0 END)       AS transentreprise_total,
+                    SUM(CASE WHEN siren IS NOT NULL          THEN 1 ELSE 0 END)       AS siren_resolved
+                FROM listings
+                WHERE is_active = 1
+            ");
 
-        $rows = DB::table('bodacc_scan')
-            ->selectRaw("{$monthExpr} AS month, COUNT(*) AS count")
-            ->where('type_annonce', 'modification')
-            ->whereIn('scan_year', $scanYears)
-            ->whereDate('date_publication', '>=', $startDate)
-            ->groupBy('month')
-            ->orderBy('month')
-            ->get();
+            // Top 5 départements (colonne `departement` déjà extraite à l'import)
+            $deptRows = DB::select("
+                SELECT departement AS dept, COUNT(*) AS count
+                FROM listings
+                WHERE is_active = 1
+                  AND departement IS NOT NULL AND departement != ''
+                GROUP BY departement
+                ORDER BY count DESC
+                LIMIT 5
+            ");
 
-        return $rows->map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count])->all();
+            return [
+                'total'                => (int) ($row->total                ?? 0),
+                'jal_total'            => (int) ($row->jal_total            ?? 0),
+                'greffe_total'         => (int) ($row->greffe_total         ?? 0),
+                'transentreprise_total'=> (int) ($row->transentreprise_total ?? 0),
+                'siren_resolved'       => (int) ($row->siren_resolved       ?? 0),
+                'top_depts'            => array_map(fn ($r) => [
+                    'dept'  => $r->dept,
+                    'count' => (int) $r->count,
+                ], $deptRows),
+            ];
+        });
+    }
+
+    /**
+     * Items individuels pour la vue carte des annonces légales.
+     *
+     * Retourne tous les listings actifs avec les champs nécessaires aux popups carte :
+     * titre, source, commune, département, siren (pour lien fiche vendeur), url (fallback).
+     * Cache 3600s — données journalières.
+     */
+    public function getListingsMapItems(): array
+    {
+        return Cache::remember('vendeur.listings_map_items.v1', 3600, function () {
+            $rows = DB::select("
+                SELECT
+                    l.id,
+                    l.siren,
+                    l.titre,
+                    l.source,
+                    l.commune,
+                    IF(LEFT(l.departement,2) IN ('97','98'), LEFT(l.departement,3), LEFT(l.departement,2)) AS departement,
+                    l.url
+                FROM listings l
+                WHERE l.is_active = 1
+                ORDER BY l.date_publication DESC
+            ");
+
+            return array_map(fn ($r) => [
+                'id'          => (int) $r->id,
+                'siren'       => $r->siren,
+                'titre'       => $r->titre,
+                'source'      => $r->source,
+                'commune'     => $r->commune,
+                'departement' => $r->departement,
+                'url'         => $r->url,
+            ], $rows);
+        });
+    }
+
+    /**
+     * Données cartographiques des annonces légales — agrégats par département.
+     *
+     * Utilisé par la vue carte de la page Annonces (onglet Annonces légales).
+     * Pas de filtre famille — les listings n'ont pas de code NAF structuré.
+     */
+    public function getListingsMapData(): array
+    {
+        return Cache::remember('vendeur.listings_map.v1', 3600, function () {
+            $rows = DB::select("
+                SELECT
+                    IF(LEFT(departement,2) IN ('97','98'), LEFT(departement,3), LEFT(departement,2)) AS dept,
+                    COUNT(*)                                                           AS total,
+                    SUM(CASE WHEN source = 'jal'             THEN 1 ELSE 0 END)       AS jal,
+                    SUM(CASE WHEN source = 'greffe'          THEN 1 ELSE 0 END)       AS greffe,
+                    SUM(CASE WHEN source = 'transentreprise' THEN 1 ELSE 0 END)       AS transentreprise
+                FROM listings
+                WHERE is_active = 1
+                  AND departement IS NOT NULL
+                  AND departement != ''
+                GROUP BY dept
+                ORDER BY total DESC
+            ");
+
+            return array_map(fn ($r) => [
+                'dept'             => $r->dept,
+                'total'            => (int) $r->total,
+                'jal'              => (int) $r->jal,
+                'greffe'           => (int) $r->greffe,
+                'transentreprise'  => (int) $r->transentreprise,
+            ], $rows);
+        });
     }
 
     // =========================================================================
