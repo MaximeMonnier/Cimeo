@@ -96,6 +96,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`bodacc:sync-vendeurs`** — crée les `companies` manquantes pour les vendeurs potentiels (bodacc_scan type=modification → companies). Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : `--months=24` (fenêtre temporelle), `--batch=10000`, `--dry-run`. Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
 
+**Auto-scoring après sync (2026-05-26) :** à la fin de `handle()`, tous les SIRENs nouvellement créés sont collectés dans `$newSirens`, puis `recalculateVendeurScores(array_slice($newSirens, 0, 500), $vendeurScorer)` est appelé — max 500 recalculs/run pour éviter un timeout sur un gros backfill. Les SIRENs au-delà de 500 seront couverts par le cron `vendeur:calculate-scores` (00h30). Implémentation : `handle(VendeurScorer $vendeurScorer): int` (méthode injection Laravel). `recalculateVendeurScores()` privée : même pattern que `ResolveListingSirensCommand` — requête `bodacc_scan LEFT JOIN companies`, filtre `scan_year IN [Y, Y-1, Y-2]` + 24 mois, `VendeurScorer::score()`, `updateOrInsert` sur `vendeur_scores`.
+
 **`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
 
 ⚠️ **Pièges connus `vendeur:calculate-scores`** :
@@ -177,7 +179,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-05-26 (v6) — `ma:watch-rss` : description mise à jour 3→5 sources (+`google_news_pme` PME/ETI, +`maddyness` startups), option `--source` étendue.
+> Dernière mise à jour : 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
+>
+> 2026-05-26 (v6) — `ma:watch-rss` : description mise à jour 3→5 sources (+`google_news_pme` PME/ETI, +`maddyness` startups), option `--source` étendue.
 >
 > 2026-05-26 (v5) — `ma:reprocess-enrichment` ajouté (one-shot Phase C.1, ré-enrichissement rétroactif `secteur/is_pme/pays_acheteur` sur 68 articles pré-Phase B). Catalogue : 26e commande.
 >

@@ -839,7 +839,7 @@ class VendeurRepository
                 'listing_detected'         => $this->getListingDetected($siren),
                 'dissolution_detail'       => null,
                 'financial_history'        => [],
-                'ma_news_mentions'         => [],
+                'ma_news_mentions'         => $this->getMaNewsMentions($siren),
             ];
         }
 
@@ -1957,7 +1957,26 @@ class VendeurRepository
             ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
             ->groupBy('company_id');
 
+        // Déduplication JAL/Greffe : pour un même SIREN résolu, on ne garde que la meilleure source
+        // Priorité : greffe(1) > jal(2) > transentreprise(3), puis date_publication DESC.
+        // Les annonces sans SIREN (Transentreprise) sont toujours incluses (pas de doublon possible).
+        $dedupSub = DB::table('listings')
+            ->select([
+                'id',
+                DB::raw("ROW_NUMBER() OVER (
+                    PARTITION BY siren
+                    ORDER BY CASE source
+                        WHEN 'greffe' THEN 1
+                        WHEN 'jal'    THEN 2
+                        ELSE 3
+                    END ASC, date_publication DESC
+                ) AS rn"),
+            ])
+            ->where('is_active', true)
+            ->whereNotNull('siren');
+
         $query = DB::table('listings')
+            ->leftJoinSub($dedupSub, 'dedup', fn ($j) => $j->on('dedup.id', '=', 'listings.id'))
             ->leftJoin('companies AS c', function ($j) {
                 $j->on('c.siren', '=', 'listings.siren')->whereNull('c.deleted_at');
             })
@@ -1966,9 +1985,18 @@ class VendeurRepository
             ->where('listings.is_active', true)
             ->orderBy('listings.date_publication', 'desc');
 
-        // Filtre sous-source (jal | transentreprise) — sans filtre = les deux combinés
+        // Filtre sous-source (jal | greffe | transentreprise) — sans filtre = toutes sources combinées
         if ($subSource !== '' && $subSource !== 'all') {
+            // Filtre par source spécifique : pas de déduplication inter-sources
             $query->where('listings.source', $subSource);
+        } else {
+            // Toutes sources combinées : déduplication pour éviter les doublons SIREN JAL/Greffe
+            // Transentreprise sans SIREN → toujours inclus (pas de doublon possible)
+            // Pour les SIRENs résolus → seulement la meilleure source (rn = 1)
+            $query->where(function ($q) {
+                $q->whereNull('listings.siren')
+                  ->orWhere('dedup.rn', '=', 1);
+            });
         }
 
         if ($search !== '') {

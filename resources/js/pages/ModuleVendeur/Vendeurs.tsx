@@ -67,6 +67,7 @@ interface PageProps {
     filters: Filters;
     familles: string[];
     departements: string[];
+    listing_count: number;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -157,7 +158,7 @@ function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortD
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements }: PageProps) {
+export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements, listing_count }: PageProps) {
     const [famille,     setFamille]     = useState(initialFilters.famille ?? '');
     const [departement, setDepartement] = useState(initialFilters.departement ?? '');
     const [ageMin,      setAgeMin]      = useState<string>(initialFilters.age_min?.toString() ?? '');
@@ -389,6 +390,9 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                 className="rounded"
                             />
                             Annonces officielles
+                            {listing_count > 0 && (
+                                <span className="text-xs text-muted-foreground">({listing_count})</span>
+                            )}
                         </label>
 
                         {hasActiveFilters && (

@@ -43,6 +43,16 @@ export default function Guide() {
                                 </p>
                             </div>
                             <div>
+                                <p className="font-medium text-foreground mb-1">Scoring automatique après synchronisation</p>
+                                <p>
+                                    La commande <code className="bg-muted px-1 rounded text-xs">bodacc:sync-vendeurs</code> crée les{' '}
+                                    <code className="bg-muted px-1 rounded text-xs">companies</code> manquantes depuis les SIRENs BODACC.
+                                    Depuis mai 2026, elle <strong>calcule automatiquement un score vendeur</strong> pour les nouveaux SIRENs créés
+                                    (max 500/run via{' '}
+                                    <code className="bg-muted px-1 rounded text-xs">VendeurScorer</code>) — sans attendre le cron quotidien de 00h30.
+                                </p>
+                            </div>
+                            <div>
                                 <p className="font-medium text-foreground mb-1">Annonces légales — JAL + Greffe + Transentreprise</p>
                                 <p>
                                     Trois sources d'annonces de cession sont agrégées chaque jour à 07h dans la table{' '}
@@ -155,9 +165,18 @@ export default function Guide() {
                                 <p className="font-medium text-foreground">Pipeline automatique (3 crons) :</p>
                                 <ol className="space-y-0.5 list-decimal list-inside">
                                     <li><strong>07h00</strong> — <code>listings:scrape --source=all</code> — scrape JAL + Greffe + Transentreprise, extraction SIREN directe</li>
-                                    <li><strong>08h00</strong> — <code>listings:resolve-sirens</code> — résolution différée pour les annonces sans SIREN via Annuaire Entreprises (300 ms/appel, 200 max/run)</li>
+                                    <li><strong>08h00</strong> — <code>listings:resolve-sirens</code> — résolution différée pour les annonces sans SIREN via Annuaire Entreprises (300 ms/appel, 200 max/run) + <strong>recalcul automatique du score vendeur</strong> pour les SIRENs nouvellement résolus (critère +20 pts <em>ListingDetected</em>)</li>
                                     <li><strong>Dim. 09h00</strong> — <code>listings:cleanup</code> — vérification HTTP 404 des URLs actives → marquage inactif si annonce retirée</li>
                                 </ol>
+                            </div>
+                            <div className="rounded bg-amber-50/60 border border-amber-200 p-2 text-xs space-y-0.5 text-amber-900">
+                                <p className="font-medium">Déduplication JAL / Greffe :</p>
+                                <p>
+                                    Si un même SIREN apparaît dans plusieurs sources (JAL <em>et</em> Greffe), une seule annonce est affichée
+                                    — la meilleure source est sélectionnée par ordre de priorité : <strong>Greffe</strong> &gt; <strong>JAL</strong> &gt; Transentreprise.
+                                    Les annonces Transentreprise sans SIREN (0% résolution) sont toujours incluses car elles n'ont pas de doublons.
+                                    Implémentation : <code>ROW_NUMBER() OVER (PARTITION BY siren)</code> dans <code>VendeurRepository::getListings()</code>.
+                                </p>
                             </div>
                             <p className="text-xs">
                                 Quand le SIREN est résolu, la colonne{' '}

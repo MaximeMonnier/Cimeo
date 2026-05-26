@@ -1037,7 +1037,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                         {/* Footer — lien vers la veille complète */}
                         <div className="mt-4 border-t border-violet-200 pt-3">
                             <a
-                                href="/module-vendeur/presse-ma"
+                                href={`/module-vendeur/presse-ma?search=${encodeURIComponent(vendeur.raison_sociale ?? vendeur.siren)}`}
                                 className="inline-flex items-center gap-1 text-sm font-medium text-violet-700 hover:text-violet-900 hover:underline"
                             >
                                 Voir toute la veille M&amp;A

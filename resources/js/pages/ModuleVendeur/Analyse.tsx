@@ -458,7 +458,7 @@ export default function Analyse({
                                             radius={[0, 4, 4, 0]}
                                             maxBarSize={20}
                                             style={{ cursor: 'pointer' }}
-                                            onClick={(data: DepartementItem) => geoMapRef.current?.flyToDepartment(data.dept, 9)}
+                                            onClick={(data: unknown) => { const d = data as DepartementItem; geoMapRef.current?.flyToDepartment(d.dept, 9); }}
                                         />
                                     </BarChart>
                                 </ResponsiveContainer>
