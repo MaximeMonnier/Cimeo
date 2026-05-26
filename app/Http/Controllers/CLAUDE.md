@@ -18,7 +18,7 @@ Controllers/
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
 ├── ModuleVendeur/     VendeurController ← trait ApiResponds + 6 méthodes Inertia + 2 JSON + extractVendeurFilters() + extractAcquereurFilters()
 │                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 30 min, ⚠️ pas de Inertia::defer())
-│                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements)
+│                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements, listing_count — comptage listings actifs avec SIREN, Cache::remember 30 min, clé 'vendeur.listing_active_siren_count.v1')
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
@@ -352,7 +352,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 
-> Dernière mise à jour : 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
+> Dernière mise à jour : 2026-05-26 (v5) — `VendeurController::vendeurs()` : prop `listing_count` ajoutée (`Cache::remember('vendeur.listing_active_siren_count.v1', 1800, ...)` — comptage listings actifs avec SIREN). Import `DB` facade ajouté.
+>
+> 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
 
 > 2026-05-02 — `AnalyticsController` : paramètre `timeline_months` (6/12/24, défaut 6) — `timelineData` sorti du bloc `Cache::remember` (pattern documenté dans la section Cache). `CompanyEnrichmentController` : `birth_date` ajouté au mapping officers (`$officer->birth_date?->format('Y-m-d')`).
 

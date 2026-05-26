@@ -144,6 +144,9 @@ class AdminStatusService
             UNION ALL SELECT 'bodacc_sync_queue',   COUNT(*) FROM bodacc_sync_queue
             UNION ALL SELECT 'listings',            COUNT(*) FROM listings
             UNION ALL SELECT 'listings_resolved',   COUNT(*) FROM listings WHERE siren IS NOT NULL
+            UNION ALL SELECT 'ma_news',             COUNT(*) FROM ma_news
+            UNION ALL SELECT 'ma_news_relevant',    COUNT(*) FROM ma_news WHERE is_relevant = 1
+            UNION ALL SELECT 'ma_news_siren',       COUNT(*) FROM ma_news WHERE siren IS NOT NULL
         ");
 
         return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
@@ -183,6 +186,9 @@ class AdminStatusService
             ['table' => 'bodacc_sync_queue',  'label' => 'File de sync BODACC→SIRENE',  'count' => $tableCounts['bodacc_sync_queue'] ?? 0],
             ['table' => 'listings',           'label' => 'Annonces légales (JAL + RSS)',  'count' => $tableCounts['listings'] ?? 0],
             ['table' => 'listings',           'label' => 'Annonces avec SIREN résolu',   'count' => $tableCounts['listings_resolved'] ?? 0],
+            ['table' => 'ma_news',            'label' => 'Articles presse M&A',           'count' => $tableCounts['ma_news'] ?? 0],
+            ['table' => 'ma_news',            'label' => 'Articles pertinents',           'count' => $tableCounts['ma_news_relevant'] ?? 0],
+            ['table' => 'ma_news',            'label' => 'Articles avec SIREN résolu',    'count' => $tableCounts['ma_news_siren'] ?? 0],
         ];
     }
 

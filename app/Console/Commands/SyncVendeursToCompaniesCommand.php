@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Scoring\VendeurScorer;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -29,7 +30,7 @@ class SyncVendeursToCompaniesCommand extends Command
 
     protected $description = 'Crée les companies manquantes pour les vendeurs potentiels (bodacc_scan → companies, sans API)';
 
-    public function handle(): int
+    public function handle(VendeurScorer $vendeurScorer): int
     {
         set_time_limit(0);
         ini_set('memory_limit', '512M');
@@ -84,8 +85,9 @@ class SyncVendeursToCompaniesCommand extends Command
         $this->newLine();
         $this->info("⏳ Création en cours par lots de {$batch}...");
 
-        $created = 0;
-        $errors  = 0;
+        $created    = 0;
+        $errors     = 0;
+        $newSirens  = [];
 
         $bar = $this->output->createProgressBar($total);
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% — créés: %message%');
@@ -140,6 +142,7 @@ class SyncVendeursToCompaniesCommand extends Command
 
                 $batchCount = count($sirens);
                 $created   += $batchCount;
+                $newSirens  = array_merge($newSirens, array_column($sirens, 'siren'));
 
                 $bar->advance($batchCount);
                 $bar->setMessage(number_format($created));
@@ -170,14 +173,86 @@ class SyncVendeursToCompaniesCommand extends Command
             ]
         );
 
+        // ── Auto-recalcul des scores vendeur pour les nouveaux SIRENs créés ──
+        if (! empty($newSirens)) {
+            $toScore = array_slice($newSirens, 0, 500);
+            $this->info("⏳ Calcul des scores vendeur pour " . count($toScore) . " nouveaux SIRENs...");
+            $this->recalculateVendeurScores($toScore, $vendeurScorer);
+            $this->info('✅ Scores calculés.');
+        }
+
         $this->newLine();
         $this->info('✅ Synchronisation terminée.');
         $this->newLine();
-        $this->line('📌 <comment>Prochaine étape recommandée :</comment>');
+        $this->line('📌 <comment>Prochaines étapes recommandées :</comment>');
         $this->line('   <info>php artisan enrich:annuaire</info>');
         $this->line('   → comble les noms manquants (60% des nouvelles companies)');
         $this->line('   → rate limit : 300ms/appel, lancer en cron ou avec --limit=');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Recalcule les scores vendeur pour les SIRENs nouvellement créés dans companies.
+     * Seuls les SIRENs présents dans bodacc_scan (signaux 24 mois) sont traités.
+     * Max 500 recalculs par run — les autres seront couverts par le cron vendeur:calculate-scores (00h30).
+     */
+    private function recalculateVendeurScores(array $sirens, VendeurScorer $vendeurScorer): void
+    {
+        $scanYears = array_unique([date('Y'), date('Y') - 1, date('Y') - 2]);
+
+        $vendeurData = DB::table('bodacc_scan AS m')
+            ->leftJoin('companies AS c', function ($j) {
+                $j->on('c.siren', '=', 'm.siren')->whereNull('c.deleted_at');
+            })
+            ->select([
+                'm.siren',
+                DB::raw("MAX(m.raison_sociale) AS raison_sociale"),
+                DB::raw("MAX(m.code_naf) AS code_naf"),
+                DB::raw("MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant"),
+                DB::raw("MAX(m.date_creation_entreprise) AS date_creation_entreprise"),
+                DB::raw("COUNT(DISTINCT m.id) AS nb_signaux"),
+                DB::raw("MAX(m.date_publication) AS dernier_signal"),
+                DB::raw("MAX(c.id) AS company_id"),
+            ])
+            ->whereIn('m.siren', $sirens)
+            ->whereIn('m.scan_year', $scanYears)
+            ->where('m.type_annonce', 'modification')
+            ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
+            ->whereNotNull('m.siren')
+            ->where('m.siren', '!=', '')
+            ->groupBy('m.siren')
+            ->get();
+
+        if ($vendeurData->isEmpty()) {
+            $this->line('  → Aucun des nouveaux SIRENs n\'est un vendeur potentiel actif.');
+            return;
+        }
+
+        $recalculated = 0;
+
+        foreach ($vendeurData as $row) {
+            try {
+                $score = $vendeurScorer->score((array) $row);
+                DB::table('vendeur_scores')->updateOrInsert(
+                    ['siren' => $row->siren],
+                    [
+                        'score'          => $score->score,
+                        'level'          => $score->level,
+                        'confidence'     => $score->confidence,
+                        'details'        => json_encode($score->criteria),
+                        'recommendation' => $score->recommendation,
+                        'calculated_at'  => now(),
+                        'updated_at'     => now(),
+                        'created_at'     => now(),
+                    ]
+                );
+                $recalculated++;
+            } catch (\Throwable $e) {
+                $this->warn("  ⚠ Erreur recalcul score {$row->siren} : {$e->getMessage()}");
+            }
+        }
+
+        $this->info("  → {$recalculated} score(s) vendeur calculé(s) pour les nouvelles companies.");
     }
 }

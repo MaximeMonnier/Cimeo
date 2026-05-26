@@ -372,6 +372,7 @@ getAnnonces(array $filters, int $perPage = 25): array
 getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (pour filtres Annonces.tsx)
 getListings(array $filters, int $perPage = 25): array
                                                // Feed paginé des annonces de cession — source table `listings` (JAL + Greffe + Transentreprise combinés). Filtres : search (titre/secteur_raw/commune), departement, sub_source (jal|greffe|transentreprise|all), page. Shape paginée {data, total, per_page, current_page, last_page}.
+                                               // ⚠️ Déduplication JAL/Greffe (2026-05-26) : `ROW_NUMBER() OVER (PARTITION BY siren ORDER BY CASE source WHEN 'greffe' THEN 1 WHEN 'jal' THEN 2 ELSE 3 END, date_publication DESC)` — pour un SIREN résolu présent dans plusieurs sources, seule la meilleure est affichée (Greffe > JAL > Transentreprise). Les annonces sans SIREN (Transentreprise) sont toujours incluses via `WHERE listings.siren IS NULL OR dedup.rn = 1`.
 getListingsDepartements(): array               // Départements distincts dans la table `listings` (pour filtres onglet Annonces légales)
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // Familles NAF dispos dans les modifications
@@ -530,7 +531,7 @@ Cache::forget('dashboard.stats');
 Cache::forget('analytics.index');
 ```
 
-Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + UNION ALL table counts incluant `bodacc_sync_queue` + liste des services affichés dans `/admin` : BODACC, SIRENE, Annuaire, Legifrance, INPI API, INPI Open Data Formalités RNE, DataInfogreffe Chiffres Clés, Pappers, BAN, Infogreffe).
+Clés de cache existantes : `dashboard.stats`, `dashboard.top_opportunities`, `analytics.index`, `admin.status.aggregates` (TTL 300s — `AdminStatusService` : agrégats companies + bodacc_scan + UNION ALL table counts incluant `bodacc_sync_queue`, `listings`, `listings_resolved`, **`ma_news`**, **`ma_news_relevant`**, **`ma_news_siren`** + liste des services affichés dans `/admin` : BODACC, SIRENE, Annuaire, Legifrance, INPI API, INPI Open Data Formalités RNE, DataInfogreffe Chiffres Clés, Pappers, BAN, Infogreffe). `vendeur.listing_active_siren_count.v1` (TTL 1800s — comptage listings actifs avec SIREN, utilisé par `VendeurController::vendeurs()` pour afficher le compteur dans le filtre "Annonces officielles").
 
 ---
 
@@ -617,6 +618,8 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 
 > 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.
 
-> Dernière mise à jour : 2026-05-26 (v2) — Phase A UX : `VendeurRepository` : `buildVendeurAggregation()` + `has_active_listing` EXISTS + `has_listing` whereExists filter, cache v4→v5. `getListings()` : LEFT JOINs companies/vendeur_scores/company_valuations, préfixes tables. `VendeurController::extractVendeurFilters()` : `has_listing` ajouté. `ResolveListingSirensCommand` : `VendeurScorer` injecté (méthode injection), `$resolvedSirens` collectés, `recalculateVendeurScores()` méthode privée, SIREN rechargé via `DB::table('listings')` après `tryResolveSiren()` (DTO sans champ SIREN).
+> Dernière mise à jour : 2026-05-26 (v3) — `VendeurRepository::getListings()` : déduplication JAL/Greffe via `ROW_NUMBER() OVER (PARTITION BY siren)`, priorité Greffe(1) > JAL(2) > Transentreprise(3), Transentreprise sans SIREN toujours inclus. `buildFallbackDetail()` : `ma_news_mentions` ajouté (couverture identique au chemin principal). `AdminStatusService::fetchTableCounts()` + `buildDbStatsFromAgg()` : 3 compteurs `ma_news` ajoutés (total, pertinents, SIREN résolu). Cache : `vendeur.listing_active_siren_count.v1` documenté.
+>
+> 2026-05-26 (v2) — Phase A UX : `VendeurRepository` : `buildVendeurAggregation()` + `has_active_listing` EXISTS + `has_listing` whereExists filter, cache v4→v5. `getListings()` : LEFT JOINs companies/vendeur_scores/company_valuations, préfixes tables. `VendeurController::extractVendeurFilters()` : `has_listing` ajouté. `ResolveListingSirensCommand` : `VendeurScorer` injecté (méthode injection), `$resolvedSirens` collectés, `recalculateVendeurScores()` méthode privée, SIREN rechargé via `DB::table('listings')` après `tryResolveSiren()` (DTO sans champ SIREN).
 >
 > 2026-05-26 (v1) — Structure `app/` : `MaNews/` services (MaNewsWatcherService + MaNewsExtractor) ajoutés dans Services. `MaNews` modèle + `MaNewsRepository` (5e repository) ajoutés. `ListingRepository` documenté. `ClaudeConnector` ajouté dans tableau connecteurs (10e) avec piège `HasJsonBody` obligatoire. VendeurController : 7 pages Inertia documentées (ajout `presseMA()`). Modèles : 19→21 (MaNews + Listing documentés).

@@ -9,6 +9,7 @@ use App\Repository\VendeurRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,10 +45,13 @@ class VendeurController extends Controller
         $filters = $this->extractVendeurFilters($request);
 
         return Inertia::render('ModuleVendeur/Vendeurs', [
-            'vendeurs'     => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
-            'filters'      => $filters,
-            'familles'     => $this->repository->getDistinctFamilles(),
-            'departements' => $this->repository->getDistinctDepartements(),
+            'vendeurs'      => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
+            'filters'       => $filters,
+            'familles'      => $this->repository->getDistinctFamilles(),
+            'departements'  => $this->repository->getDistinctDepartements(),
+            'listing_count' => Cache::remember('vendeur.listing_active_siren_count.v1', 1800, fn () =>
+                DB::table('listings')->where('is_active', true)->whereNotNull('siren')->count()
+            ),
         ]);
     }
 

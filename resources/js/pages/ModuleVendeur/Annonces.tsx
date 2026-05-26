@@ -465,7 +465,7 @@ function ListingCard({ row }: { row: ListingRow }) {
                     </span>
                     <div className="flex items-center gap-2">
                         {row.siren && row.vendeur_score != null && (
-                            <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getLevelBadgeClass(row.vendeur_level)}`}>
+                            <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold ${getLevelBadgeClass(row.vendeur_level ?? '')}`}>
                                 {row.vendeur_score}
                             </span>
                         )}
@@ -478,7 +478,9 @@ function ListingCard({ row }: { row: ListingRow }) {
 
                 <div>
                     <p className="font-semibold leading-tight text-foreground line-clamp-2">
-                        {row.source === 'jal' ? row.titre : (row.secteur_raw ?? row.titre)}
+                        {(['jal', 'greffe'] as string[]).includes(row.source)
+                            ? row.titre
+                            : (row.secteur_raw ?? row.titre)}
                     </p>
                     {row.motif_cession && (
                         <p className="mt-1 text-xs text-muted-foreground italic line-clamp-2">
