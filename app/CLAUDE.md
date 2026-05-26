@@ -38,13 +38,13 @@ app/
 │   ├── CessionsRepository.php  # Module Cessions — secteurs NAF, mensuel, carte, âge dirigeants
 │   ├── VendeurRepository.php   # Module Vendeur — vendeurs potentiels, acquereurs, stats signaux
 │   ├── ListingRepository.php   # Annonces de cession — persistence partagée JAL/Greffe/Transentreprise
-│   └── MaNewsRepository.php    # Presse M&A — upsert(source,ext_id) + getPaginated() + markProcessed()
+│   └── MaNewsRepository.php    # Presse M&A — upsert(source,ext_id) + getPaginated(filters+is_pme+secteur) + markProcessed() + getProcessedWithoutEnrichment() + updateEnrichmentOnly() + getDistinctSecteurs() + getStats()
 ├── Services/                   # Logique métier pure
 │   ├── Bodacc/                 # BodaccScanner, BodaccService, BodaccDataParser
 │   ├── Company/                # CompanySynchronizer, CompanyQualifier, CompanyAggregator
 │   ├── INSEE/                  # InseeService
 │   ├── Enrichment/             # Services d'enrichissement (AnnuaireEntreprises, Legifrance, ProcedureTimeline, Pappers, INPI)
-│   ├── MaNews/                 # MaNewsWatcherService (fetch RSS + orchestration) + MaNewsExtractor (Claude Haiku 4.5)
+│   ├── MaNews/                 # MaNewsWatcherService (fetch RSS 5 sources + orchestration) + MaNewsExtractor (Claude Haiku 4.5 — batch 10, Phase B : secteur/is_pme/pays_acheteur)
 │   ├── Scoring/                # OpportunityScorer + 5 critères (Criteria/)
 │   ├── Valuation/              # ValuationCalculator + 3 stratégies (Strategies/)
 │   ├── Traits/                 # EnrichesCompaniesBatch, HandlesNetworkErrors, LogsEnrichment
@@ -103,7 +103,7 @@ publicContracts()     → HasMany PublicContract       // marchés publics DECP 
 ```
 
 **Autres modèles existants (hors relations Company) :**
-- `MaNews` — presse M&A (`ma_news`). Clé unique `(source, external_id)`. Champs : source, url, titre, resume, date_publication, type_operation, montant_euros, acheteur, cible, ville, is_relevant, siren, siren_confidence, claude_processed. Sources actives : `'latribune'`, `'google_news_ma'`, `'google_news_opa'`.
+- `MaNews` — presse M&A (`ma_news`). Clé unique `(source, external_id)`. Champs : source, url, titre, resume, date_publication, type_operation, montant_euros, acheteur, cible, ville, is_relevant, siren, siren_confidence, claude_processed + **Phase B** : `secteur VARCHAR(100)`, `is_pme BOOLEAN`, `pays_acheteur VARCHAR(50)`. Sources actives : `'latribune'`, `'google_news_ma'`, `'google_news_opa'`, `'google_news_pme'`, `'maddyness'`.
 - `PublicContract` — marchés publics DECP (`public_contracts`). Jointure via `siren` (pas `id`). uid unique.
 - `Listing` — annonces de cession (`listings`). Clé unique `(source, external_id)`. Champs : titre, secteur_raw, commune, departement, prix_demande, ca_min, ca_max, motif_cession, date_publication, siren (nullable), siren_confidence, url, is_active. Sources actives : `'jal'` (annonces-legales.fr, ~81% SIREN), `'greffe'` (lelegaliste.fr, ~97% SIREN), `'transentreprise'` (RSS CCI/CMA, 0% SIREN). Total : 333 annonces (mai 2026).
 - `BodaccScan` / `BodaccScan2025` / `BodaccScanJob` — suivi des scans BODACC
@@ -365,8 +365,8 @@ getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashb
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
                                                // Vendeurs potentiels paginés — LEFT JOIN companies + company_valuations + opportunity_scores (tri SQL-level sur score possible)
 getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}
-getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + LEFT JOIN financial_data (dernier_exercice) + signaux classifiés + has_plan_cession (bodacc_announcements LIKE '%plan de cession%') + listing_detected (Listing depuis table `listings` si SIREN résolu) + dissolution_detail (via getDissolutionDetail() — double JSON decode bodacc_raw.fields.modificationsgenerales) + financial_history (via getFinancialHistory() — 3 derniers exercices financial_data : fiscal_year, revenue, profit, source)
-// Méthodes privées : getDissolutionDetail(string $siren): ?array / getFinancialHistory(?int $companyId): array
+getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + LEFT JOIN financial_data (dernier_exercice) + signaux classifiés + has_plan_cession (bodacc_announcements LIKE '%plan de cession%') + listing_detected (Listing depuis table `listings` si SIREN résolu) + dissolution_detail (via getDissolutionDetail() — double JSON decode bodacc_raw.fields.modificationsgenerales) + financial_history (via getFinancialHistory() — 3 derniers exercices financial_data : fiscal_year, revenue, profit, source) + ma_news_mentions (via getMaNewsMentions() — jusqu'à 5 articles ma_news pertinents avec ce SIREN, triés date DESC)
+// Méthodes privées : getDissolutionDetail(string $siren): ?array / getFinancialHistory(?int $companyId): array / getMaNewsMentions(string $siren): array
 getAnnonces(array $filters, int $perPage = 25): array
                                                // Feed paginé des plans de cession BODACC — source bodacc_announcements (content LIKE '%plan de cession%'), LEFT JOIN companies + vendeur_scores. Filtres : search, departement, famille, page. Extrait nature depuis JSON content. Shape paginée {data, total, per_page, current_page, last_page}.
 getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (pour filtres Annonces.tsx)
@@ -404,7 +404,12 @@ getVendeurCompaniesMap(array $departments): array
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v2_*`, driver **file**), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice).
 
-Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v4.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v2.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s).
+Cache keys : `vendeur.stats.v3` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `vendeur.familles.v1` / `vendeur.departements.v1` (3600s), `vendeur.acquereurs_all_v2_*` (1800s — driver **file**), `vendeur.potentiels.all.v5.{md5(sqlFilters)}` (1800s — driver **file**), `vendeur.analyse.v2.{md5($famille)}` (1800s), `vendeur.carte_geo.v2.{md5($famille)}` (1800s), `vendeur.companies_map.v1.{md5(depts)}` (3600s).
+
+**Phase A — enrichissement UX (2026-05-26) :**
+- `buildVendeurAggregation()` : `EXISTS (SELECT 1 FROM listings l WHERE l.siren = m.siren AND l.is_active = 1) AS has_active_listing` ajouté dans le SELECT.
+- `getVendeursPotentiels()` : `has_listing` dans `$sqlFilters` (bool) → `whereExists(listings AS l_filter)` si actif. Cache v4 → **v5**.
+- `getListings()` : LEFT JOINs `companies AS c` + `vendeur_scores AS vs` + `leftJoinSub(company_valuations, cv)`. Colonnes ajoutées : `c.effectifs`, `vs.score AS vendeur_score`, `vs.level AS vendeur_level`, `cv.valuation_median`. Préfixes `listings.` obligatoires sur tous les filtres après les JOINs.
 
 **`getVendeursPotentiels()` — pattern cache complet (mai 2026)** : même pattern que `getAcquereurs()`. Agrégation SQL complète (sans GROUP_CONCAT ni JSON fallback raison_sociale) mise en cache file, filtres PHP (nb_signaux_min, age_min/max) et tri (`array_multisort`) appliqués en mémoire. Valuation + types_signaux rechargés en post-query sur les 25 lignes de la page (≤ 5ms). Bug corrigé : `count(DISTINCT m.siren)` sur une requête GROUP BY retournait toujours 1 — remplacé par `count(\$allRows)` après PHP filter.
 
@@ -582,7 +587,9 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
-> Dernière mise à jour : 2026-05-25 (v4) — `VendeurRepository::getVendeurDetail()` : retourne désormais `listing_detected` (Listing depuis `listings`), `dissolution_detail` (via `getDissolutionDetail()` — double JSON decode de `bodacc_raw.fields.modificationsgenerales`), `financial_history` (via `getFinancialHistory()` — 3 derniers exercices `financial_data`). `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe` throttle:20,1 + `recalculateVendeurScore` throttle:10,1). `VendeurScorer` : 6→8 critères, total max 115→147 pts (`ListingDetectedCriterion` +20pts, `DissolutionAmiableCriterion` +12pts).
+> Dernière mise à jour : 2026-05-26 (v5) — Phase B+C. `MaNews` : 3→5 sources actives (+`google_news_pme`, +`maddyness`) + 3 champs Phase B (`secteur`, `is_pme`, `pays_acheteur`). `MaNewsRepository` : +`getProcessedWithoutEnrichment()` + `updateEnrichmentOnly()` + `getDistinctSecteurs()` + `getStats()` + filtres `secteur`/`is_pme` dans `getPaginated()`. `VendeurRepository::getVendeurDetail()` : +`ma_news_mentions` (via `getMaNewsMentions()` privée — 5 articles presse MAX avec ce SIREN). Arborescence Services : 5 sources + Phase B documentés.
+>
+> 2026-05-25 (v4) — `VendeurRepository::getVendeurDetail()` : retourne désormais `listing_detected` (Listing depuis `listings`), `dissolution_detail` (via `getDissolutionDetail()` — double JSON decode de `bodacc_raw.fields.modificationsgenerales`), `financial_history` (via `getFinancialHistory()` — 3 derniers exercices `financial_data`). `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe` throttle:20,1 + `recalculateVendeurScore` throttle:10,1). `VendeurScorer` : 6→8 critères, total max 115→147 pts (`ListingDetectedCriterion` +20pts, `DissolutionAmiableCriterion` +12pts).
 >
 > 2026-05-25 (v3) — `GreffeScraperService` ajouté dans la structure Services + liste des services. `Listing` model : 3 sources actives (`jal` / `greffe` / `transentreprise`), "futurs" → opérationnels. `getListings()` : `sub_source` étendu à `jal|greffe|transentreprise|all`. Structure arbo : `RssWatcherService`, `JalScraperService`, `GreffeScraperService`, `SirenResolverService` ajoutés.
 >
@@ -610,4 +617,6 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 
 > 2026-04-09 — Correction description `InpiEnrichmentService` (capital/dirigeant/forme juridique/bilans PDF) et commande `enrich:inpi`.
 
-> Dernière mise à jour : 2026-05-26 — Structure `app/` : `MaNews/` services (MaNewsWatcherService + MaNewsExtractor) ajoutés dans Services. `MaNews` modèle + `MaNewsRepository` (5e repository) ajoutés. `ListingRepository` documenté. `ClaudeConnector` ajouté dans tableau connecteurs (10e) avec piège `HasJsonBody` obligatoire. VendeurController : 7 pages Inertia documentées (ajout `presseMA()`). Modèles : 19→21 (MaNews + Listing documentés).
+> Dernière mise à jour : 2026-05-26 (v2) — Phase A UX : `VendeurRepository` : `buildVendeurAggregation()` + `has_active_listing` EXISTS + `has_listing` whereExists filter, cache v4→v5. `getListings()` : LEFT JOINs companies/vendeur_scores/company_valuations, préfixes tables. `VendeurController::extractVendeurFilters()` : `has_listing` ajouté. `ResolveListingSirensCommand` : `VendeurScorer` injecté (méthode injection), `$resolvedSirens` collectés, `recalculateVendeurScores()` méthode privée, SIREN rechargé via `DB::table('listings')` après `tryResolveSiren()` (DTO sans champ SIREN).
+>
+> 2026-05-26 (v1) — Structure `app/` : `MaNews/` services (MaNewsWatcherService + MaNewsExtractor) ajoutés dans Services. `MaNews` modèle + `MaNewsRepository` (5e repository) ajoutés. `ListingRepository` documenté. `ClaudeConnector` ajouté dans tableau connecteurs (10e) avec piège `HasJsonBody` obligatoire. VendeurController : 7 pages Inertia documentées (ajout `presseMA()`). Modèles : 19→21 (MaNews + Listing documentés).

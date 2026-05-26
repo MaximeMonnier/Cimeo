@@ -253,6 +253,13 @@ export default function Guide() {
                                 Affiche CA, résultat net, tendance annuelle.
                                 Couverture : ~50 000 entreprises vendeurs.</p>
                             </div>
+                            <div className="rounded border border-violet-200 bg-violet-50/40 p-3 space-y-1">
+                                <p className="font-medium text-violet-800">Couverture presse M&A</p>
+                                <p>Affiché si le SIREN du vendeur est présent dans{' '}
+                                <code className="bg-white/60 px-1 rounded">ma_news</code> (articles pertinents avec SIREN résolu).
+                                Affiche jusqu'à 5 mentions presse récentes : source, titre, date, type d'opération, montant si connu, acheteur.
+                                Lien "Voir toute la veille M&A →" vers la page PresseMA.</p>
+                            </div>
                             <div className="rounded border border-gray-200 bg-gray-50/40 p-3 space-y-1">
                                 <p className="font-medium text-gray-700">Vérification manuelle</p>
                                 <p>Si aucune annonce officielle n'est détectée, 4 liens s'affichent en bas de page :
@@ -278,11 +285,12 @@ export default function Guide() {
                         <div className="rounded border border-green-200 bg-green-50/50 p-3 space-y-1">
                             <p className="text-sm font-medium">Veille presse M&A (RSS) ✅</p>
                             <p className="text-xs text-muted-foreground">
-                                La Tribune + Google News M&A + Google News OPA/Bourse.
-                                Extraction d'entités via Claude Haiku 4.5 — acheteur, cible, montant, type d'opération.
-                                Résolution SIREN automatique via <code className="bg-white/60 px-1 rounded">SirenResolverService</code>.
-                                Résultats mesurés : ~130 articles/jour, 49 % pertinents, 52/140 SIREN résolus.
-                                Coût : ~1,50 €/mois. Cron quotidien à 06h30.{' '}
+                                5 sources : La Tribune + Google News M&A + Google News OPA/Bourse + Google News PME/ETI + Maddyness (startups).
+                                Extraction d'entités via Claude Haiku 4.5 — acheteur, cible, montant, type d'opération
+                                + <strong>Phase B</strong> : secteur, is_pme, pays_acheteur (badge PME vert, indicateur 🌍 achat étranger).
+                                Résolution SIREN auto via <code className="bg-white/60 px-1 rounded">SirenResolverService</code>.
+                                Quand le SIREN est résolu, la card violette <strong>"Couverture presse M&A"</strong> apparaît dans la fiche vendeur.
+                                Résultats : 140 articles, 49 % pertinents, 52 SIREN résolus. Coût : ~2 €/mois. Cron 06h30.{' '}
                                 <a href="/module-vendeur/presse-ma" className="underline text-green-700">Voir le feed →</a>
                             </p>
                             <span className="inline-block text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded">✅ Opérationnel</span>

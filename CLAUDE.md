@@ -377,7 +377,7 @@ docker-compose exec app php artisan ma:watch-rss --dry-run --skip-claude   # Sim
 docker-compose exec app php artisan ma:watch-rss --skip-claude             # Fetch + persist sans appeler Claude
 docker-compose exec app php artisan ma:watch-rss --source=latribune --limit=5   # Tester une source + limite
 docker-compose exec app php artisan ma:watch-rss --source=all              # Toutes les sources + extraction Claude
-# Sources : latribune | google_news_ma | google_news_opa | all (défaut)
+# Sources : latribune | google_news_ma | google_news_opa | google_news_pme | maddyness | all (défaut)
 # Nécessite ANTHROPIC_API_KEY dans .env
 
 # Debug
@@ -403,7 +403,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
-- **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA/Bourse → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article). ~130 articles/jour, 49% pertinents, résolution SIREN auto. ~1.50€/mois. Nécessite `ANTHROPIC_API_KEY`.
+- **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article, max_tokens 1300 — +3 champs Phase B : secteur/is_pme/pays_acheteur). ~150 articles/jour estimé (5 sources), résolution SIREN auto. ~2€/mois. Nécessite `ANTHROPIC_API_KEY`.
 - **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table `listings`. JAL : SIREN direct ~81% (100 annonces). Greffe : SIREN direct ~97% (149 annonces — mai 2026). Transentreprise : 0% SIREN (titre RSS = secteur, pas nom). ⚠️ CGU Transentreprise : usage personnel uniquement
 - **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run)
 - **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
@@ -536,9 +536,16 @@ DB_PASSWORD=root
 INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.fr)
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
 ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entités Presse M&A, ~1.50€/mois)
+
+# Optionnel — dev/staging uniquement (ne pas activer en prod)
+# MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
 
-> Dernière mise à jour : 2026-05-26 (v8) — Implémentation Presse M&A complète. §5 : `MaNews` modèle + `MaNewsRepository` + `MaNews/` services + `Claude/ClaudeConnector` intégration + `PresseMA.tsx` + `Annonces.tsx` (9 pages Module Vendeur). §6 : compteurs connecteurs/modèles/commandes mis à jour. §7 : commande `ma:watch-rss` + cron 06h30 ajoutés. §8 : métriques `ma_news` (140 articles, 68 pertinents, 52 SIREN). §11 : Anthropic + Google News RSS ajoutés. §13 : `ANTHROPIC_API_KEY` ajoutée.
+> Dernière mise à jour : 2026-05-26 (v9) — §13 : `MA_NEWS_DISABLE_SSL_VERIFY` ajoutée (optionnelle, dev uniquement). `config/CLAUDE.md` : `services.ma_news.disable_ssl_verify` documenté. `ModuleVendeur/CLAUDE.md` : piège `buildFallbackDetail` documenté.
+>
+> 2026-05-26 (v9) — Phase B Presse M&A. §7 : sources `ma:watch-rss` étendues à 5 (google_news_pme + maddyness). §7 Crons : description presse M&A mise à jour (5 sources, max_tokens 1300, ~2€/mois). Phase B 3.2 : migration `add_enrichment_fields_to_ma_news` (+secteur, is_pme, pays_acheteur), prompt étendu, `MaNewsExtractor` + `MaNewsRepository` + `VendeurController` + `PresseMA.tsx` mis à jour.
+>
+> 2026-05-26 (v8) — Implémentation Presse M&A complète. §5 : `MaNews` modèle + `MaNewsRepository` + `MaNews/` services + `Claude/ClaudeConnector` intégration + `PresseMA.tsx` + `Annonces.tsx` (9 pages Module Vendeur). §6 : compteurs connecteurs/modèles/commandes mis à jour. §7 : commande `ma:watch-rss` + cron 06h30 ajoutés. §8 : métriques `ma_news` (140 articles, 68 pertinents, 52 SIREN). §11 : Anthropic + Google News RSS ajoutés. §13 : `ANTHROPIC_API_KEY` ajoutée.
 >
 > 2026-05-25 (v7) — Implémentation 2.2 Greffes complète. `GreffeScraperService` (scraping lelegaliste.fr, 149 annonces, 97% SIREN résolus — fix `\xc2\xa0` espaces insécables). `ScrapeListingsCommand` étendu (`--source=greffe`). `Annonces.tsx` : badge violet Greffe + pill filtre. Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84) / 226 SIREN résolus. Section 7 : commande `--source=greffe` ajoutée. Section 7 Crons : description 07h00 mise à jour. Section 8 : métriques listings mises à jour.
 >

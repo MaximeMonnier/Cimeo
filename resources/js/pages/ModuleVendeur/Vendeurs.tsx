@@ -38,6 +38,7 @@ interface VendeurRow {
     vendeur_score: number | null;
     vendeur_level: string | null;
     vendeur_confidence: string | null;
+    has_active_listing: boolean;
 }
 
 interface Filters {
@@ -47,6 +48,7 @@ interface Filters {
     age_max: number | null;
     nb_signaux_min: number | null;
     has_score: boolean;
+    has_listing: boolean;
     search: string;
     page: number;
     sort_by: string;
@@ -162,6 +164,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
     const [ageMax,      setAgeMax]      = useState<string>(initialFilters.age_max?.toString() ?? '');
     const [nbSignaux,   setNbSignaux]   = useState<string>(initialFilters.nb_signaux_min?.toString() ?? '');
     const [hasScore,    setHasScore]    = useState(initialFilters.has_score ?? false);
+    const [hasListing,  setHasListing]  = useState(initialFilters.has_listing ?? false);
     const [searchInput, setSearchInput] = useState(initialFilters.search ?? '');
     const [isLoading,   setIsLoading]   = useState(false);
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -172,7 +175,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
 
     const doVisit = (updates: Partial<{
         famille: string; departement: string; age_min: string; age_max: string;
-        nb_signaux_min: string; has_score: boolean; search: string; page: number;
+        nb_signaux_min: string; has_score: boolean; has_listing: boolean; search: string; page: number;
         sort_by: string; sort_dir: 'asc' | 'desc'; per_page: number;
     }> = {}) => {
         const params: Record<string, string | number | boolean> = {};
@@ -182,6 +185,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         const ax  = updates.age_max        !== undefined ? updates.age_max        : ageMax;
         const ns  = updates.nb_signaux_min !== undefined ? updates.nb_signaux_min : nbSignaux;
         const hs  = updates.has_score      !== undefined ? updates.has_score      : hasScore;
+        const hl  = updates.has_listing    !== undefined ? updates.has_listing    : hasListing;
         const s   = updates.search         !== undefined ? updates.search         : searchInput;
         const pg  = updates.page           !== undefined ? updates.page           : 1;
         const sb  = updates.sort_by        !== undefined ? updates.sort_by        : currentSortBy;
@@ -194,6 +198,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         if (ax)     params.age_max        = ax;
         if (ns)     params.nb_signaux_min = ns;
         if (hs)     params.has_score      = '1';
+        if (hl)     params.has_listing    = '1';
         if (s)      params.search         = s;
         if (pg > 1) params.page           = pg;
         params.sort_by  = sb;
@@ -221,7 +226,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         doVisit({ sort_by: col, sort_dir: newDir, page: 1 });
     };
 
-    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || searchInput;
+    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || hasListing || searchInput;
 
     const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => {
         const ariaSort = currentSortBy === col ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : 'none';
@@ -375,12 +380,23 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                             Croisé Module Reprise
                         </label>
 
+                        {/* Annonces officielles uniquement */}
+                        <label className="flex items-center gap-2 text-sm cursor-pointer h-9 pb-0.5">
+                            <input
+                                type="checkbox"
+                                checked={hasListing}
+                                onChange={e => { setHasListing(e.target.checked); doVisit({ has_listing: e.target.checked }); }}
+                                className="rounded"
+                            />
+                            Annonces officielles
+                        </label>
+
                         {hasActiveFilters && (
                             <button
                                 onClick={() => {
                                     setFamille(''); setDepartement(''); setAgeMin(''); setAgeMax('');
-                                    setNbSignaux(''); setHasScore(false); setSearchInput('');
-                                    doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, search: '' });
+                                    setNbSignaux(''); setHasScore(false); setHasListing(false); setSearchInput('');
+                                    doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, has_listing: false, search: '' });
                                 }}
                                 className="text-xs text-muted-foreground hover:text-foreground underline h-9 flex items-center"
                             >
@@ -460,6 +476,11 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                     {/* Entreprise */}
                                                     <td className="py-3 px-4">
                                                         <div className="font-medium">{row.raison_sociale ?? row.siren}</div>
+                                                        {row.has_active_listing && (
+                                                            <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-red-100 text-red-700 border border-red-200">
+                                                                En vente
+                                                            </span>
+                                                        )}
                                                         <div className="text-xs text-muted-foreground font-mono">{row.siren}</div>
                                                     </td>
 

@@ -35,11 +35,16 @@ class MaNewsWatcherService
      *           <title> = "Titre article - Nom du journal"
      *           <source> = Nom du journal (attribut texte SimpleXML)
      *           <description> = HTML (inutile après strip_tags — ignoré)
+     *
+     * google_news_pme  : même infra Google News, requête PME/ETI/reprise (segment cessions PE)
+     * maddyness        : WordPress RSS standard (RSS 2.0) — levées de fonds, acquisitions scale-ups
      */
     private const SOURCES = [
         'latribune'       => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
         'google_news_ma'  => 'https://news.google.com/rss/search?q=acquisition+fusion+cession+rachat+entreprise+france&hl=fr&gl=FR&ceid=FR:fr',
         'google_news_opa' => 'https://news.google.com/rss/search?q=OPA+offre+publique+achat+bourse+france&hl=fr&gl=FR&ceid=FR:fr',
+        'google_news_pme' => 'https://news.google.com/rss/search?q=reprise+cession+acquisition+PME+ETI+france&hl=fr&gl=FR&ceid=FR:fr',
+        'maddyness'       => 'https://www.maddyness.com/feed/',
     ];
 
     public function __construct(

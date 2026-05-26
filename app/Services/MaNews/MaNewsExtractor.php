@@ -127,6 +127,11 @@ class MaNewsExtractor
             'acheteur'       => ! empty($item['acheteur']) ? (string) $item['acheteur'] : null,
             'cible'          => ! empty($item['cible']) ? (string) $item['cible'] : null,
             'ville'          => ! empty($item['ville']) ? (string) $item['ville'] : null,
+            'secteur'        => ! empty($item['secteur'])
+                ? mb_substr(trim((string) $item['secteur']), 0, 100) : null,
+            'is_pme'         => isset($item['is_pme']) ? (bool) $item['is_pme'] : null,
+            'pays_acheteur'  => ! empty($item['pays_acheteur'])
+                ? mb_substr(trim((string) $item['pays_acheteur']), 0, 50) : null,
         ];
     }
 
@@ -147,7 +152,7 @@ class MaNewsExtractor
     /**
      * Retourne N résultats neutres (pour compenser une erreur de batch).
      *
-     * @return array<array{is_relevant: bool, type_operation: null, montant_euros: null, acheteur: null, cible: null, ville: null}>
+     * @return array<array{is_relevant: bool, type_operation: null, montant_euros: null, acheteur: null, cible: null, ville: null, secteur: null, is_pme: null, pays_acheteur: null}>
      */
     private function neutralResults(int $count): array
     {
@@ -158,6 +163,9 @@ class MaNewsExtractor
             'acheteur'       => null,
             'cible'          => null,
             'ville'          => null,
+            'secteur'        => null,
+            'is_pme'         => null,
+            'pays_acheteur'  => null,
         ]);
     }
 }

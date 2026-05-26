@@ -34,7 +34,7 @@ Services/
 ├── GreffeScraperService.php
 ├── SirenResolverService.php
 ├── MaNews/
-│   ├── MaNewsWatcherService.php  ← Fetch RSS 3 sources + persist + orchestration Claude + SIREN
+│   ├── MaNewsWatcherService.php  ← Fetch RSS 5 sources + persist + orchestration Claude + SIREN
 │   └── MaNewsExtractor.php       ← Wrapper Claude Haiku 4.5 — batch 10 articles, strip markdown
 └── AdminStatusService.php
 ```
@@ -288,12 +288,15 @@ private function extractContent(array $raw): ?array
 
 `Services/MaNews/MaNewsWatcherService.php` — orchestre le fetch RSS, la persistence, l'extraction Claude et la résolution SIREN pour la veille presse M&A.
 
-**Sources configurées** (`SOURCES` constante) :
+**Sources configurées** (`SOURCES` constante) — 5 sources actives :
 ```php
 'latribune'       => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
 'google_news_ma'  => 'https://news.google.com/rss/search?q=acquisition+fusion+cession+rachat+entreprise+france&hl=fr&gl=FR&ceid=FR:fr',
 'google_news_opa' => 'https://news.google.com/rss/search?q=OPA+offre+publique+achat+bourse+france&hl=fr&gl=FR&ceid=FR:fr',
+'google_news_pme' => 'https://news.google.com/rss/search?q=reprise+cession+acquisition+PME+ETI+france&hl=fr&gl=FR&ceid=FR:fr',
+'maddyness'       => 'https://www.maddyness.com/feed/',
 ```
+Sources retirées (testées, inutilisables) : `bfmbusiness` (HTML ~892 ko), `usinenouvelle` (Cloudflare anti-bot), `lesechos` (block user-agent), `challenges` (0% M&A), `fusions_acquisitions` (0% M&A pertinent).
 
 **Méthode principale** `watch(string $source = 'all', bool $dryRun = false, bool $skipClaude = false): array`
 
@@ -313,6 +316,8 @@ Flux d'exécution :
 - `google_news_opa` : 43/58 pertinents (74%) — meilleur signal (OPA, rachats cotés)
 - `latribune` : données insuffisantes (RSS limité)
 - `google_news_ma` : 22/52 pertinents (42%) — signal modéré
+- `google_news_pme` : segment PME/ETI régionales (cessions, reprises) — même infra Google News
+- `maddyness` : RSS WordPress standard (RSS 2.0) — levées de fonds + acquisitions scale-ups françaises
 
 ### 16. `MaNewsExtractor` — Extraction entités M&A via Claude Haiku 4.5
 
@@ -336,12 +341,20 @@ $parsed = json_decode($text, true);
 ```
 ⚠️ Ce strip **est obligatoire** avant tout `json_decode` sur la réponse Claude — sans lui, 100% des parses retournent null.
 
-**Résultats normalisés** (par `normalizeItem()`) :
+**Résultats normalisés** (par `normalizeItem()`) — Phase B ajouté :
 ```php
 ['is_relevant' => bool, 'type_operation' => string|null, 'montant_euros' => int|null,
- 'acheteur' => string|null, 'cible' => string|null, 'ville' => string|null]
+ 'acheteur' => string|null, 'cible' => string|null, 'ville' => string|null,
+ 'secteur' => string|null, 'is_pme' => bool|null, 'pays_acheteur' => string|null]
 ```
 Types operation valides : `acquisition|fusion|cession|rachat|prise_participation|reprise|levee_fonds`
+
+**Phase B — 3 champs supplémentaires** (même fenêtre de tokens, coût nul) :
+- `secteur` : secteur d'activité de la cible (ex: `"technologie"`, `"immobilier"`) — `VARCHAR(100)`
+- `is_pme` : `true` si PME/ETI française, `false` si grand groupe ou étranger — `BOOLEAN`
+- `pays_acheteur` : pays de l'acheteur (ex: `"France"`, `"États-Unis"`) — `VARCHAR(50)`
+- `max_tokens` porté de 1024 à 1300 pour accommoder les 3 champs supplémentaires.
+- `neutralResults()` retourne `null` pour les 3 nouveaux champs en cas d'erreur API.
 
 **Log tokens** : `input_tokens` + `output_tokens` loggués par batch via `Log::info('[MaNewsExtractor] Batch traité', ...)`.
 
@@ -376,7 +389,9 @@ php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude +
 php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-05-26 (v4) — `MaNews/MaNewsWatcherService` + `MaNews/MaNewsExtractor` ajoutés (sections 15 et 16). Sources Google News RSS documentées (spécificités XML, signal qualité par source). Piège markdown Claude (`strip ```json``` avant json_decode`) documenté — critique. Structure Services : `MaNews/` + `GreffeScraperService` ajoutés dans l'arborescence.
+> Dernière mise à jour : 2026-05-26 (v5) — Phase B+C. §15 : sources 3→5 (+`google_news_pme` PME/ETI, +`maddyness` startups). §16 : 3 champs Phase B ajoutés (`secteur/is_pme/pays_acheteur`) dans `normalizeItem()` + `neutralResults()`, `max_tokens` 1024→1300. Arborescence : "3 sources" → "5 sources".
+>
+> 2026-05-26 (v4) — `MaNews/MaNewsWatcherService` + `MaNews/MaNewsExtractor` ajoutés (sections 15 et 16). Sources Google News RSS documentées (spécificités XML, signal qualité par source). Piège markdown Claude (`strip ```json``` avant json_decode`) documenté — critique. Structure Services : `MaNews/` + `GreffeScraperService` ajoutés dans l'arborescence.
 >
 > 2026-05-25 (v3) — `VendeurScorer` : 6→8 critères, total max 115→147 pts. `ListingDetectedCriterion` (+20 pts — SIREN dans table `listings`) et `DissolutionAmiableCriterion` (+12 pts — annonce BODACC dissolution amiable) ajoutés. `VendeurRepository` : `getDissolutionDetail()` (double JSON decode `bodacc_raw.fields.modificationsgenerales`) et `getFinancialHistory()` (3 derniers exercices depuis `financial_data`) ajoutés ; `getVendeurDetail()` retourne désormais `listing_detected`, `dissolution_detail`, `financial_history`. `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe`, +`recalculateVendeurScore`).
 >

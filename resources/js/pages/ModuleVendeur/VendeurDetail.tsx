@@ -19,6 +19,7 @@ import {
     Globe2,
     Loader2,
     MapPin,
+    Newspaper,
     RefreshCw,
     ShieldAlert,
     Star,
@@ -118,6 +119,18 @@ interface VendeurDetailData {
         profit: number | null;
         source: string;
     }>;
+    ma_news_mentions: Array<{
+        id: number;
+        source: string;
+        titre: string;
+        url: string;
+        date_publication: string;
+        type_operation: string | null;
+        montant_euros: number | null;
+        acheteur: string | null;
+        secteur: string | null;
+        is_pme: boolean | null;
+    }>;
 }
 
 interface PageProps {
@@ -178,6 +191,32 @@ function listingSourceLabel(source: string): string {
     if (source === 'greffe') return 'Greffe';
     return source;
 }
+
+function formatMontant(n: number | null): string {
+    if (n == null) return '';
+    if (n >= 1_000_000_000) return (n / 1_000_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Md€';
+    if (n >= 1_000_000) return (n / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' M€';
+    if (n >= 1_000) return (n / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' k€';
+    return n.toLocaleString('fr-FR') + ' €';
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+    latribune:       'La Tribune',
+    google_news_ma:  'Google News M&A',
+    google_news_opa: 'Google News OPA',
+    google_news_pme: 'Google News PME',
+    maddyness:       'Maddyness',
+};
+
+const TYPE_OPERATION_LABELS: Record<string, string> = {
+    acquisition:        'Acquisition',
+    fusion:             'Fusion',
+    cession:            'Cession',
+    rachat:             'Rachat',
+    prise_participation:'Prise de participation',
+    reprise:            'Reprise',
+    levee_fonds:        'Levée de fonds',
+};
 
 function calcCompanyAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
@@ -918,6 +957,93 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                 </div>
                             </div>
                         )}
+                    </div>
+                )}
+
+                {/* ── Couverture presse M&A (si SIREN mentionné dans ma_news) ── */}
+                {vendeur.ma_news_mentions.length > 0 && (
+                    <div className="rounded-lg border border-violet-200 bg-violet-50/40 p-6 shadow-sm">
+                        <div className="mb-4 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Newspaper className="h-5 w-5 text-violet-600" />
+                                <h3 className="text-xl font-semibold text-violet-900">
+                                    Couverture presse M&amp;A
+                                </h3>
+                                <span className="ml-1 rounded-full bg-violet-200 px-2 py-0.5 text-xs font-semibold text-violet-800">
+                                    {vendeur.ma_news_mentions.length}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="space-y-3">
+                            {vendeur.ma_news_mentions.map((article) => (
+                                <div key={article.id} className="rounded-md border border-violet-100 bg-white/70 p-4">
+                                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                                        {/* Badge source */}
+                                        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700">
+                                            {SOURCE_LABELS[article.source] ?? article.source}
+                                        </span>
+                                        {/* Type opération */}
+                                        {article.type_operation && (
+                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                                                {TYPE_OPERATION_LABELS[article.type_operation] ?? article.type_operation}
+                                            </span>
+                                        )}
+                                        {/* PME badge */}
+                                        {article.is_pme === true && (
+                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                                                PME/ETI
+                                            </span>
+                                        )}
+                                        {/* Montant */}
+                                        {article.montant_euros != null && (
+                                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                                                {formatMontant(article.montant_euros)}
+                                            </span>
+                                        )}
+                                        {/* Date à droite */}
+                                        <span className="ml-auto text-xs text-muted-foreground">
+                                            {formatDate(article.date_publication)}
+                                        </span>
+                                    </div>
+
+                                    {/* Titre cliquable */}
+                                    <a
+                                        href={article.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="line-clamp-2 text-sm font-medium text-violet-900 hover:underline"
+                                    >
+                                        {article.titre}
+                                    </a>
+
+                                    {/* Acheteur + Secteur */}
+                                    <div className="mt-1.5 flex flex-wrap gap-3 text-xs text-muted-foreground">
+                                        {article.acheteur && (
+                                            <span>
+                                                Acheteur : <span className="font-medium text-gray-700">{article.acheteur}</span>
+                                            </span>
+                                        )}
+                                        {article.secteur && (
+                                            <span>
+                                                Secteur : <span className="font-medium text-gray-700">{article.secteur}</span>
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Footer — lien vers la veille complète */}
+                        <div className="mt-4 border-t border-violet-200 pt-3">
+                            <a
+                                href="/module-vendeur/presse-ma"
+                                className="inline-flex items-center gap-1 text-sm font-medium text-violet-700 hover:text-violet-900 hover:underline"
+                            >
+                                Voir toute la veille M&amp;A
+                                <ArrowRight className="h-3.5 w-3.5" />
+                            </a>
+                        </div>
                     </div>
                 )}
 

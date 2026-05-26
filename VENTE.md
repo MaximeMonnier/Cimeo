@@ -46,8 +46,10 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 |--------|-------------|--------|-----------|
 | 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion + DissolutionAmiableCriterion) | ★★★★★ |
 | 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌ impasse confirmée) | ✅ Opérationnel (ListingDetectedCriterion — JAL + Greffe → 226 SIRENs boostés) | ★★★★★ |
-| 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ✅) | ✅ Opérationnel | ★★★★ |
-| 3 | Veille grandes opérations (RSS presse) | ✅ Opérationnel (La Tribune + Challenges — 70 articles) | ★★★ |
+| 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ✅) | ✅ Opérationnel — 333 annonces (JAL 100 + Greffe 149 + Transentreprise 84) | ★★★★ |
+| 3 | Veille grandes opérations (RSS presse) | ✅ Opérationnel — 5 sources actives (La Tribune + Google News M&A + OPA/Bourse + Google News PME + Maddyness). 140 articles, 49% pertinents. Phase B : +3 champs Claude (secteur/is_pme/pays_acheteur). Card "Couverture presse M&A" dans VendeurDetail si SIREN résolu. | ★★★ |
+| 5 | Enrichissement UX pages existantes | ✅ Implémenté — badge "En vente" + filtre toggle (226 SIRENs), ListingCard enrichie (score+effectifs+valorisation), recalcul auto après listings:resolve-sirens | — |
+| 6 | Nouvelles sources annonces légales | ❌ À investiguer — FranceLegal.fr + Infogreffe API officielle | — |
 
 ---
 
@@ -284,87 +286,182 @@ Le texte JAL contient systématiquement le SIREN : `"immatriculée au RCS de PAR
 ## Étape 3 — Veille grandes opérations (RSS presse)
 
 > **Objectif :** Feed de veille M&A des ETI et grandes PME via presse économique.
-> **Horizon :** Semaine 4–5
 > **Note :** Données indicatives, pas de SIREN garanti. C'est de la veille marché, pas de la donnée.
 
 ### 3.1 Flux RSS presse économique
-**Statut : ❌ À construire**
-**Effort : faible — RSS est public et légal, NLP basique suffisant**
+**Statut : ✅ Opérationnel (2026-05-26)**
+**Sources actives : La Tribune + Google News M&A + Google News OPA/Bourse**
 
-Les flux RSS sont conçus pour être consommés par des machines. Aucune CGU ne les interdit — contrairement au scraping d'articles complets.
+**Ce qui a été fait :**
+- [x] `MaNewsWatcherService` — fetch 3 flux RSS, parse XML (titre + résumé), upsert `ma_news` via clé unique `(source, external_id)`
+- [x] `MaNewsExtractor` — wrapper Claude Haiku 4.5, batch de 10 articles, extraction JSON structurée : `is_relevant`, `type_operation`, `montant_euros`, `acheteur`, `cible`, `ville`
+- [x] `SirenResolverService` réutilisé — matching nom cible → SIREN via Annuaire Entreprises (confiance souvent < 70%)
+- [x] Commande `ma:watch-rss` — `--dry-run`, `--skip-claude`, `--source=latribune|google_news_ma|google_news_opa|all`
+- [x] Cron quotidien à **06h30** dans `bootstrap/app.php`
+- [x] Page `PresseMA.tsx` (`/module-vendeur/presse-ma`) — feed paginé, filtres source/type/recherche, `MaNewsCard` avec lien "Voir fiche vendeur" si SIREN résolu
+- [x] `MaNewsRepository::getPaginated()` + `upsert(source, external_id)` + `markProcessed()`
 
-**Flux RSS à intégrer :**
+**Résultats mesurés (mai 2026) :**
+- 140 articles en base, 68 pertinents (49%), 52 SIREN résolus (37%)
+- Sources : La Tribune (~35%) + Google News M&A (~42%) + Google News OPA/Bourse (~74% de pertinence)
+- Coût : ~1.50€/mois (~0.001€/article)
 
-| Source | URL RSS | Segment couvert |
-|--------|---------|----------------|
-| Les Échos | https://www.lesechos.fr/rss/rss_finance.xml | ETI, grandes PME, deals >10M€ |
-| La Tribune | https://www.latribune.fr/rss/rubriques/entreprises.html | Idem |
-| BFM Business | https://bfmbusiness.bfmtv.com/rss/info/ | Deals, acquisitions |
-| L'Usine Nouvelle | https://www.usinenouvelle.com/rss | Industrie, manufacturing |
-| Challenges | https://www.challenges.fr/rss.xml | PME, entrepreneurs |
+**Champs extraits par Claude :**
 
-**Ce qu'on extrait d'un flux RSS (titre + résumé — toujours disponibles) :**
-- Noms des entreprises citées
-- Montant de la transaction si mentionné ("pour X millions d'euros")
-- Type d'opération (acquisition, fusion, cession, rachat)
-- Date et source de l'article
+| Champ | Type | Disponible |
+|-------|------|-----------|
+| `is_relevant` | boolean | ✅ |
+| `type_operation` | acquisition/fusion/cession/rachat/prise_participation/reprise/levee_fonds | ✅ |
+| `montant_euros` | integer | ✅ |
+| `acheteur` | string | ✅ |
+| `cible` | string | ✅ |
+| `ville` | string | ✅ |
+| `secteur` | string | ✅ Implémenté (2026-05-26) |
+| `is_pme` | boolean | ✅ Implémenté (2026-05-26) |
+| `pays_acheteur` | string | ✅ Implémenté (2026-05-26) |
 
-**Architecture :**
+---
 
-```
-Cron quotidien (07h00)
-    ↓
-RssWatcherService.php
-    → Fetch RSS des sources configurées
-    → Parse titre + résumé (pas le corps de l'article)
-    ↓
-MaNewsExtractor.php (via API Claude — Haiku 4.5)
-    → Prompt structuré : "Extrais de ce titre/résumé les entités M&A"
-    → Retourne JSON : { type_operation, montant_euros, acheteur, cible, ville }
-    → Coût : ~0.001€/article (Haiku 4.5) — soit <1€/mois pour 1000 articles
-    → Remplace le NLP regex fragile par une extraction fiable en 30 lignes SDK
-    ↓
-SirenResolverService.php
-    → Tente matching nom cible → SIREN (Annuaire Entreprises)
-    → Confiance souvent < 70% sur ce niveau — conservé sans SIREN si nécessaire
-    ↓
-Table `ma_news`
-    → Affiché dans onglet "Grandes opérations" avec lien vers article original
-```
+### 3.2 Extension du prompt Claude — champs manquants
+**Statut : ✅ Implémenté (2026-05-26)**
+**Effort : ~2h (migration + prompt + frontend filtre)**
+**Impact : filtrage par secteur + badge PME + indicateur achat étranger dans PresseMA.tsx — coût nul (même fenêtre de tokens)**
 
-> **Pourquoi l'API Claude plutôt que du regex :**
-> L'extraction d'entités nommées depuis du texte journalistique est un problème de NLP difficile. "Schneider Electric reprend la lyonnaise Voltalia pour 45M€" → regex ne peut pas distinguer l'acheteur du cédant, ni parser toutes les formulations de montants. Un appel Haiku résout ça en une seule ligne de prompt, pour un coût négligeable. Implémenter `MaNewsExtractor` comme un wrapper du SDK Anthropic (`claude-haiku-4-5`) avec un prompt JSON structuré.
+Ajouter 3 champs dans `ExtractMaEntitiesRequest` sans surcoût API : le JSON de sortie est dans la même fenêtre de tokens, Claude extrait plus d'informations pour le même prix.
 
-**Nouvelle table `ma_news` :**
+**Ce qui a été fait :**
+- [x] Migration `2026_05_26_000002_add_enrichment_fields_to_ma_news` — colonnes `secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL` ajoutées sur `ma_news`
+- [x] `ExtractMaEntitiesRequest::defaultBody()` — prompt étendu avec les 3 nouveaux champs + `max_tokens` 1024→1300
+- [x] `MaNewsExtractor::normalizeItem()` — mapper les 3 nouveaux champs (trim + mb_substr)
+- [x] `MaNewsExtractor::neutralResults()` — 3 nouveaux champs null dans le fill
+- [x] `MaNewsRow` dans `PresseMA.tsx` — types ajoutés (`secteur`, `is_pme`, `pays_acheteur`)
+- [x] `MaNewsCard` — badge "PME" vert (`is_pme === true`), badge secteur slate, indicateur 🌍 achat étranger (`pays_acheteur != 'France'`)
+- [x] `PresseMA.tsx` — dropdown secteur (valeurs distinctes depuis DB) + checkbox "PME/ETI uniquement"
+- [x] `MaNewsRepository::getPaginated()` — filtres `secteur` (LIKE) + `is_pme` (bool) + SELECT étendu
+- [x] `MaNewsRepository::getDistinctSecteurs()` — nouvelle méthode (is_relevant=true, non null)
+- [x] `VendeurController::presseMA()` — `secteur` + `is_pme` dans `$filters`, prop `secteurs` ajoutée
+- [x] **Note :** les articles existants auront null — pas de re-traitement (coût supplémentaire non justifié)
 
-```sql
-CREATE TABLE ma_news (
-    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    source          VARCHAR(50) NOT NULL,       -- 'lesechos', 'latribune', 'bfm'...
-    titre           VARCHAR(500) NOT NULL,
-    resume          TEXT,
-    url             TEXT NOT NULL,
-    date_publication DATE NOT NULL,
-    montant_euros   BIGINT NULL,                -- null si non mentionné
-    type_operation  VARCHAR(50) NULL,           -- 'acquisition', 'fusion', 'cession'...
-    entreprises_raw TEXT NULL,                  -- noms extraits (JSON)
-    siren           CHAR(9) NULL,               -- null si non résolu
-    siren_confidence TINYINT NULL,
-    fetched_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_source_url (source, url(255)),
-    INDEX idx_date (date_publication),
-    INDEX idx_siren (siren)
-);
-```
+---
+
+### 3.3 Sources RSS supplémentaires
+**Statut : ✅ Implémenté (2026-05-26)**
+**Effort : ~1h (config + test + validation)**
+**Impact : +2 sources actives — PME/ETI + startups françaises, coût Haiku proportionnel (~0.03€/jour de plus)**
+
+Les sources BFM Business et L'Usine Nouvelle étaient prévues dans le plan initial mais **déjà testées et rejetées** (voir commentaires `MaNewsWatcherService.php` lignes 27-31 : bfmbusiness retourne HTML ~892 Ko, usinenouvelle bloqué Cloudflare).
+
+**Sources alternatives implémentées :**
+
+| Source | URL RSS | Segment | Statut |
+|--------|---------|---------|--------|
+| `google_news_pme` | `news.google.com/rss/search?q=reprise+cession+acquisition+PME+ETI+france` | PME/ETI régionales — même infra Google News | ✅ Actif |
+| `maddyness` | `https://www.maddyness.com/feed/` | Startups françaises — levées de fonds, acquisitions scale-ups | ✅ Actif (XML valide testé) |
+
+**Ce qui a été fait :**
+- [x] `MaNewsWatcherService::SOURCES` — `google_news_pme` + `maddyness` ajoutés (5 sources au total)
+- [x] `VendeurController::presseMA()` — `$validSources` étendu avec les 2 nouvelles clés
+- [x] `PresseMA.tsx` — `SOURCE_LABELS` / `SOURCE_COLORS` / `SOURCE_BAR_COLORS` pour `google_news_pme` (lime) et `maddyness` (fuchsia)
+- [x] Test curl Docker : `maddyness` retourne XML RSS 2.0 standard (WordPress) ✅
+
+**Note :** BFM Business, L'Usine Nouvelle, Les Échos, Challenges, Fusions & Acquisitions — tous testés et rejetés (voir `MaNewsWatcherService.php` lignes 27-31).
+
+---
+
+## Étape 5 — Enrichissement UX des pages existantes
+
+> **Objectif :** Exploiter les données déjà en base pour améliorer l'expérience sur les pages Vendeurs et Annonces.
+> Ces améliorations ne nécessitent aucune nouvelle source de données — tout est déjà présent en BDD.
+
+### 5.1 Badge "Annonce active" dans la liste Vendeurs
+**Statut : ✅ Implémenté (2026-05-26)**
+**Effort : ~2h (backend + frontend)**
+**Impact : les ~226 vendeurs avec annonce JAL/Greffe sont aujourd'hui invisibles dans la liste des 184k — c'est le signal le plus fort, et on ne peut le voir qu'en entrant dans chaque fiche**
+
+**Ce qui a été fait :**
+- [x] `VendeurRepository::buildVendeurAggregation()` — `EXISTS (SELECT 1 FROM listings l WHERE l.siren = m.siren AND l.is_active = 1) AS has_active_listing` ajouté dans le SELECT principal
+- [x] `VendeurRepository::getVendeursPotentiels()` — `has_listing` ajouté dans `$sqlFilters` + `whereExists(listings)` appliqué si filtre actif
+- [x] Cache key bumped `v4` → `v5` (invalidation propre après ajout `has_listing` dans `$sqlFilters`)
+- [x] `VendeurController::extractVendeurFilters()` — `has_listing` ajouté avec `filter_var(FILTER_VALIDATE_BOOLEAN)`
+- [x] `VendeurRow` interface (`Vendeurs.tsx`) — `has_active_listing: boolean` ajouté
+- [x] `Vendeurs.tsx` — badge rouge compact `"En vente"` dans la colonne "Entreprise" si `has_active_listing === true`
+- [x] `Vendeurs.tsx` — filtre toggle `"Annonces officielles"` ajouté (après `has_score`) → `has_listing` dans `router.visit()`
+
+---
+
+### 5.2 ListingCard enrichie avec données companies
+**Statut : ✅ Implémenté (2026-05-26)**
+**Effort : ~1h30 (backend + frontend)**
+**Impact : les annonces JAL/Greffe avec SIREN résolu n'affichent ni score ni effectifs — alors que ces données sont déjà en base**
+
+**Ce qui a été fait :**
+- [x] `VendeurRepository::getListings()` — LEFT JOINs ajoutés : `companies AS c` (sur siren, whereNull deleted_at), `vendeur_scores AS vs` (sur siren), `leftJoinSub(company_valuations groupBy company_id, cv, on cv.company_id = c.id)`
+- [x] Colonnes ajoutées dans SELECT : `c.effectifs`, `vs.score AS vendeur_score`, `vs.level AS vendeur_level`, `cv.valuation_median`
+- [x] Préfixes tables ajoutés sur les filtres existants (`listings.is_active`, `listings.source`, `listings.titre`, etc.) pour éviter les ambiguïtés après les JOINs
+- [x] `ListingRow` interface (`Annonces.tsx`) — 4 champs ajoutés : `vendeur_score: number | null`, `vendeur_level: string | null`, `effectifs: number | null`, `valuation_median: number | null`
+- [x] `ListingCard` — badge score coloré affiché dans le header si `row.siren && row.vendeur_score != null`
+- [x] `ListingCard` — bloc métadonnées effectifs + valorisation si `row.siren && (effectifs != null || valuation_median != null)`
+- [x] `ListingCard` cohérente avec `AnnonceCard` (même niveau d'enrichissement)
+
+---
+
+### 5.3 Auto-recalcul des scores après résolution SIREN dans listings
+**Statut : ✅ Implémenté (2026-05-26)**
+**Effort : ~1h (dans `ResolveListingSirensCommand`)**
+**Impact : les SIRENs nouvellement résolus par `listings:resolve-sirens` attendent jusqu'à 24h avant que `ListingDetectedCriterion` s'applique (cron 00h30) — délai réduit de ~18h à quelques minutes**
+
+**Ce qui a été fait :**
+- [x] `ResolveListingSirensCommand::handle()` — signature `handle(ListingRepository $repository, VendeurScorer $vendeurScorer): int` (méthode injection Laravel)
+- [x] Collecte des SIRENs résolus dans la boucle principale : après `tryResolveSiren()` retourne `true`, recharge le SIREN via `DB::table('listings')->where('source', $dto->source)->where('external_id', $dto->externalId)->value('siren')` (le DTO n'expose pas le SIREN résolu directement)
+- [x] `recalculateVendeurScores(array $sirens, VendeurScorer $vendeurScorer)` — méthode privée ajoutée : requête `bodacc_scan` LEFT JOIN `companies` (modifications 24 mois, `scan_years`), appel `VendeurScorer::score()`, `updateOrInsert` sur `vendeur_scores`
+- [x] Bloc de recalcul appelé à la fin de `handle()` si `!$dryRun && !empty($resolvedSirens)`
+- [x] Limite de 200 recalculs max par run (`array_slice($resolvedSirens, 0, 200)`)
+- [x] Log : `"X score(s) vendeur recalculé(s) suite à résolution SIREN."`
+
+---
+
+## Étape 6 — Nouvelles sources d'annonces légales
+
+> **Objectif :** Augmenter le volume d'annonces de cession scrappées au-delà des 333 annonces actuelles.
+> **Note :** Ces sources sont distinctes de Transentreprise/JAL/Greffe — elles couvrent d'autres JALs ou agrégateurs.
+
+### 6.1 FranceLegal.fr — second agrégateur JAL
+**Statut : ❌ À investiguer**
+**Effort : ~3h (investigation structure HTML + nouveau scraper + tests)**
+**Potentiel estimé : +100–200 annonces/semaine**
+
+FranceLegal.fr est un agrégateur JAL habilité, avec une structure HTML statique similaire à annonces-legales.fr. Si les annonces de cession de fonds de commerce incluent le SIREN dans le texte légal (obligation RCS — très probable), le taux de résolution devrait être comparable à JAL (~80%).
 
 **Plan d'action :**
-- [ ] Créer migration `create_ma_news_table`
-- [ ] Créer `RssWatcherService` — fetch + parse les flux RSS configurés
-- [ ] Créer `MaNewsExtractor` — wrapper SDK Anthropic (Haiku 4.5), prompt JSON structuré, extraction type/montant/entités
-- [ ] Réutiliser `SirenResolverService` (déjà créé à l'étape 2.1)
-- [ ] Créer commande `ma:watch-rss` — `--dry-run`, `--source=lesechos|all`
-- [ ] Cron quotidien à 07h00
-- [ ] Onglet "Grandes opérations" dans l'interface — feed trié par date, filtre source/montant
+- [ ] **Investigation préalable (30min)** — vérifier :
+  1. URL de la section cessions : `https://www.francelegale.fr/annonces/cession-de-fonds-de-commerce/`
+  2. Structure HTML des annonces (CSS selectors pour titre, texte, date, pagination)
+  3. Présence du SIREN dans le texte de l'annonce (`immatriculée au RCS … sous le numéro XXXXXXXXX`)
+  4. Politique robots.txt + CGU (données de droit public → légalement réutilisable comme JAL)
+- [ ] Si structure compatible → créer `FranceLegalScraperService` (clone de `JalScraperService`, adapter les CSS selectors + URL de pagination)
+- [ ] Étendre `ScrapeListingsCommand` — `--source=francelegale` + `all` inclut automatiquement
+- [ ] Ajouter `SOURCE_BADGE['francelegale']` dans `Annonces.tsx` (couleur distincte)
+- [ ] Tester `listings:scrape --source=francelegale --dry-run` avant mise en production
+- [ ] Cron `listings:scrape --source=all` couvre automatiquement si ajouté à `all`
+
+**Note :** Si francelegale.fr utilise du JavaScript rendu côté client → scraping HTML statique impossible, abandonner.
+
+---
+
+### 6.2 Infogreffe API officielle — annonces de cession RCS
+**Statut : ❌ À investiguer (priorité basse)**
+**Effort : ~4h si API disponible et documentée**
+**Potentiel : données officielles RCS avec SIREN natif 100%**
+
+Infogreffe expose une API pour les actes officiels des greffes. Les actes de cession de fonds de commerce sont publiés au RCS avant de paraître dans les JAL — ce serait la source la plus fiable et la plus en avance.
+
+**Plan d'action :**
+- [ ] Vérifier `https://opendata-rncs.inpi.fr` + `https://entreprises.infogreffe.fr/api/` — disponibilité d'un endpoint "annonces de cession" ou "actes RCS"
+- [ ] Si API disponible : créer `InfogreffeAnnoncesConnector` (pattern Saloon) + `GetCessionAnnoncesRequest`
+- [ ] SIREN natif 100% → pas de `SirenResolverService` nécessaire
+- [ ] **Si auth requise** : la clé Infogreffe est déjà dans `.env` (`InfogreffeConnector` existant) — vérifier si elle couvre cet endpoint
+
+**Note :** `infogreffe.fr/annonces` retourne HTTP 403 en scraping direct (testé 2026-05-25). L'API officielle est distincte du site web.
 
 ---
 
@@ -382,24 +479,64 @@ CREATE TABLE ma_news (
 ✅ Semaine 2   →  2.1 JAL annonces légales — JalScraperService sur annonces-legales.fr (2026-05-24)
                   Résultat : 100 annonces JAL, 81 SIREN résolus (81%), lien fiche vendeur actif
 
-✅ 2026-05-25 →  2.2 Greffes tribunaux de commerce — `GreffeScraperService` (lelegaliste.fr)
+✅ 2026-05-25 →  2.2 Greffes tribunaux de commerce — GreffeScraperService (lelegaliste.fr)
                   Source : actes officiels des greffes (obligation légale RCS — données publiques)
                   149 annonces importées, 145 SIREN résolus (97%) — Fix clé : normalisation \xc2\xa0
                   Total listings : 333 (JAL 100 + Greffe 149 + Transentreprise 84)
 
 ✅ 2026-05-25 →  1.1 DilaConnector JO → IMPASSE confirmée (JORF = textes gouvernementaux uniquement)
-                  Alternative 1.1a : `ListingDetectedCriterion` (+20 pts JAL/Greffe) — 226 SIRENs boostés
-                  Alternative 1.1b : `DissolutionAmiableCriterion` (+12 pts bodacc_raw dissolution) — 49k records
+                  Alternative 1.1a : ListingDetectedCriterion (+20 pts JAL/Greffe) — 226 SIRENs boostés
+                  Alternative 1.1b : DissolutionAmiableCriterion (+12 pts bodacc_raw dissolution) — 49k records
                   VendeurScorer : 6 → 8 critères, total max 115 → 147 pts (normalisé sur 100)
 
-Semaine 4     →  3.1 RSS presse économique (RssWatcherService étendu + MaNewsExtractor Claude API)
-                  Résultat : page Presse M&A opérationnelle — SIRENs résolus à 40–50%
-                  Alimente listings → prépare la boucle de feedback
+✅ 2026-05-26 →  3.1 RSS presse économique — MaNewsWatcherService + MaNewsExtractor (Claude Haiku 4.5)
+                  Sources : La Tribune + Google News M&A + Google News OPA/Bourse
+                  140 articles, 68 pertinents (49%), 52 SIREN résolus (37%)
+                  Page PresseMA.tsx opérationnelle, cron 06h30
 
-En dernier    →  4. Boucle de feedback listings → vendeur_score   ⬅ intentionnellement reporté
-                  Toutes les sources (JAL ✅ + Greffes + JO DILA + RSS presse) sont dans `listings`
-                  Un seul critère `ListingDetectedCriterion` déclenche le bonus sur l'ensemble des sources
-                  Impact maximum : au lieu de booster ~80 vendeurs (JAL seul), on en booste 300–500+
+✅ 2026-05-26 →  4. Boucle de feedback listings → vendeur_score — ListingDetectedCriterion (anticipée)
+                  226 SIRENs boostés (JAL 81 + Greffe 145) — impact mesuré en production
+
+✅ 2026-05-26 →  5.1 Badge "Annonce active" dans Vendeurs.tsx
+                  226 vendeurs avec annonce JAL/Greffe → badge rouge "En vente" + filtre toggle "Annonces officielles"
+                  Cache v4 → v5, has_listing dans sqlFilters + whereExists filter
+
+✅ 2026-05-26 →  5.2 ListingCard enrichie avec données companies
+                  LEFT JOINs companies + vendeur_scores + company_valuations dans getListings()
+                  Score badge + effectifs + valorisation affichés sur les cards avec SIREN résolu
+
+✅ 2026-05-26 →  5.3 Auto-recalcul scores après listings:resolve-sirens
+                  VendeurScorer injecté, SIRENs collectés dans la boucle, recalcul immédiat en fin de handle()
+                  Délai réduit de ~18h à quelques minutes, max 200 recalculs/run
+
+✅ 2026-05-26 →  3.2 Extension prompt Claude (+secteur, +is_pme, +pays_acheteur)
+                  Migration + prompt + normalizeItem + dropdown secteur + checkbox PME/ETI dans PresseMA.tsx
+                  Coût nul (même fenêtre tokens), badge PME vert, indicateur 🌍 achat étranger
+
+✅ 2026-05-26 →  3.3 +2 sources RSS (google_news_pme + maddyness)
+                  BFM/L'Usine Nouvelle rejetées (HTML/Cloudflare) → alternatives PME+startups
+                  Colors lime + fuchsia dans PresseMA.tsx
+
+✅ Phase C.1 →  Commande ma:reprocess-enrichment (one-shot)
+                  68 articles ma_news traités avant Phase B (claude_processed=1, is_relevant=1, secteur IS NULL)
+                  → 66 avec secteur (97%), 67 avec is_pme, 56 avec pays_acheteur — 0 erreur
+                  Fichier : app/Console/Commands/ReprocessMaEnrichmentCommand.php
+
+✅ Phase C.2 →  Card "Couverture presse M&A" dans VendeurDetail.tsx (violette)
+                  getMaNewsMentions(siren) dans VendeurRepository — jusqu'à 5 articles pertinents ma_news
+                  Affiché conditionnellement si ma_news_mentions.length > 0
+                  Lien "Voir toute la veille M&A →" vers /module-vendeur/presse-ma
+
+❌ Phase C.3 →  FranceLegal.fr — second agrégateur JAL — DNS NXDOMAIN depuis WSL2
+                  curl exit code 6 — domaine non résolvable depuis l'environnement dev
+                  No-go local ; à re-tester depuis serveur de production si disponible
+
+❌ À investiguer →  6.1 FranceLegal.fr — second agrégateur JAL — ~3h si structure compatible
+                    Potentiel : +100–200 annonces/semaine, taux SIREN ~80%
+                    ⚠️ DNS NXDOMAIN depuis WSL2 (testé Phase C.3) — tester depuis prod
+
+❌ À investiguer →  6.2 Infogreffe API officielle — annonces RCS — priorité basse
+                    SIREN natif 100% si API accessible — clé Infogreffe déjà en .env
 
 En parallèle  →  Nantissements INPI + ESANE + ICPE → voir REPRISE.md (Module Reprise)
 ```
@@ -465,6 +602,10 @@ Un SIREN dans `listings` est une **confirmation explicite de mise en vente**. C'
 - Marques & Brevets INPI — abandonné (<5% des PMEs concernées).
 
 ---
+
+*2026-05-26 (v8) — Phase C documentée. Statut global niveau 3 mis à jour : 5 sources actives (+ Google News PME + Maddyness) + Phase B (3 champs secteur/is_pme/pays_acheteur) + card VendeurDetail. Récapitulatif : Phase C.1 (ma:reprocess-enrichment — 68 articles, 97% secteur), C.2 (card violette VendeurDetail), C.3 (FranceLegal.fr no-go DNS WSL2). Note d'investigation 6.1 mise à jour.*
+
+*2026-05-26 (v7) — Mise à jour complète post-audit. Section 3.1 réécrite (était "❌ À construire" — implémentation réelle documentée : La Tribune + Google News M&A + OPA, 140 articles, 49% pertinents). Statut global : niveau 3 corrigé (source "Challenges" → "Google News OPA/Bourse", 70→140 articles), niveaux 5 et 6 ajoutés. Étapes 5 et 6 créées : 5.1 Badge "Annonce active" Vendeurs.tsx, 5.2 ListingCard enrichie, 5.3 Auto-recalcul scores, 6.1 FranceLegal.fr, 6.2 Infogreffe API. Sections 3.2 (prompt Claude étendu) et 3.3 (+2 sources RSS) ajoutées. Récapitulatif d'implémentation mis à jour (3.1 et 4 marqués ✅, 5.x et 6.x ajoutés).*
 
 *Créé le 2026-05-22 — Plan initial basé sur l'analyse des sources officielles françaises disponibles.*
 *2026-05-22 (v2) — Périmètre clarifié : Module Vendeur uniquement (~200k entreprises signaux). Nantissements + ESANE + ICPE déplacés vers `REPRISE.md` (Module Reprise). Références SCRAPPER.md et ENRICHISSEMENT.md supprimées.*

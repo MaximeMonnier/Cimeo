@@ -9,12 +9,12 @@
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
 | `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
-| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI + Infogreffe + Recalcul score** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté). Nouvelles cartes : **Annonce de cession officielle** (rouge, si `listing_detected`), **Dissolution amiable** (orange, si `dissolution_detail`), **Données financières** (CA + résultat net sur 3 ans, si `financial_history.length > 0`). Section **Vérification manuelle** en bas (4 liens externes JAL/Greffe/BODACC/Transentreprise, uniquement si `listing_detected === null`). |
+| `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI + Infogreffe + Recalcul score** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté). Cartes : **Annonce de cession officielle** (rouge, si `listing_detected`), **Dissolution amiable** (orange, si `dissolution_detail`), **Données financières** (CA + résultat net sur 3 ans, si `financial_history.length > 0`), **Couverture presse M&A** (violet, si `ma_news_mentions.length > 0` — articles presse où ce SIREN apparaît, max 5, lien → PresseMA). Section **Vérification manuelle** en bas (4 liens externes JAL/Greffe/BODACC/Transentreprise, uniquement si `listing_detected === null`). |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, **taux de couverture**), distribution niveaux, **répartition types de signaux** (direction/capital/siège), évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), **carte géographique** (GeographicMap réutilisé — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements |
 | `Annonces.tsx` | `/module-vendeur/annonces` | Feed d'annonces de cession — **2 sources via toggle tabs** : BODACC plans de cession (source `bodacc_announcements`) + Transentreprise RSS (source table `listings`). Props : `annonces`, `listings` (deux shapes paginées), `filters` (inclut `source`), `departements`, `familles`. |
-| `PresseMA.tsx` | `/module-vendeur/presse-ma` | **Presse M&A** — Feed paginé des grandes opérations M&A extraites de 4 flux RSS. Sources : La Tribune + Google News M&A + Google News OPA + Fusions & Acquisitions. Extraction d'entités via Claude Haiku 4.5 (49% de pertinence, 52/140 SIREN résolus — mai 2026). KPI badges, filtres source/type/recherche, grille MaNewsCard, lien "Voir fiche vendeur" si SIREN résolu. Props : `ma_news` (paginé), `filters`, `stats`. |
+| `PresseMA.tsx` | `/module-vendeur/presse-ma` | **Presse M&A** — Feed paginé des grandes opérations M&A extraites de **5 flux RSS**. Sources : La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness. Extraction d'entités via Claude Haiku 4.5. Filtres : source / type / recherche / **secteur** (dropdown) / **PME/ETI** (checkbox). Cards enrichies : badge "PME" vert, badge secteur slate, indicateur 🌍 achat étranger. Props : `ma_news` (paginé), `filters` (incl. secteur + is_pme), `stats`, `secteurs` (valeurs distinctes DB). |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
 ---
@@ -39,13 +39,17 @@ interface PageProps {
         total: number; per_page: number; current_page: number; last_page: number;
     };
     filters: Filters; // famille, departement, age_min, age_max, nb_signaux_min, has_score,
-                      // search, page, sort_by, sort_dir, per_page
+                      // has_listing, search, page, sort_by, sort_dir, per_page
     familles: string[];
     departements: string[];
 }
 ```
 
 Changement de filtre → `router.visit(route('module-vendeur.vendeurs'), { data: filters, only: ['vendeurs', 'filters'], preserveState: true })`.
+
+**Filtre `has_listing`** — toggle "Annonces officielles" (checkbox, après `has_score`). Filtre sur `has_active_listing === true` côté backend (`whereExists listings` dans `buildVendeurAggregation()`). Cache key `v5` (ajout `has_listing` dans `$sqlFilters` invalide automatiquement les v4).
+
+**Badge "En vente"** — affiché dans la colonne "Entreprise" si `row.has_active_listing === true` : `<span className="bg-red-100 text-red-700 border-red-200">En vente</span>`.
 
 ### `Analyse.tsx`
 ```typescript
@@ -168,6 +172,11 @@ interface VendeurDetailData {
     } | null;
     dissolution_detail: { date_publication: string; descriptif: string | null } | null;
     financial_history: Array<{ fiscal_year: number; revenue: number | null; profit: number | null; source: string }>;
+    ma_news_mentions: Array<{
+        id: number; source: string; titre: string; url: string; date_publication: string;
+        type_operation: string | null; montant_euros: number | null; acheteur: string | null;
+        secteur: string | null; is_pme: boolean | null;
+    }>;  // Phase C — articles ma_news où siren = ce SIREN (max 5, is_relevant=true)
 }
 
 interface AcquereurIdentity {
@@ -287,6 +296,9 @@ interface ListingRow {  // onglet Annonces légales (JAL + Transentreprise)
     id: number; source: string; titre: string; secteur_raw: string | null; departement: string | null;
     commune: string | null; prix_demande: number | null; ca_min: number | null; ca_max: number | null;
     motif_cession: string | null; date_publication: string | null; siren: string | null; url: string;
+    // Enrichissement depuis companies + vendeur_scores + company_valuations (si siren résolu)
+    vendeur_score: number | null; vendeur_level: string | null;
+    effectifs: number | null; valuation_median: number | null;
 }
 ```
 
@@ -297,7 +309,7 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 **Source "Annonces légales" :** table `listings` (`is_active=true`), sources JAL + Greffe + Transentreprise combinées. 100 annonces JAL (81 SIREN résolus) + 149 annonces Greffe (145 SIREN résolus, 97%) + 84 annonces Transentreprise (0 SIREN résolu) — mai 2026.
 
 **`AnnonceCard`** — badge couleur procédure, lien "Voir la fiche vendeur" si `siren !== null`.
-**`ListingCard`** — badge dynamique selon `row.source` (bleu "JAL" / violet "Greffe" / vert "Transentreprise"), prix/CA en badges bleu/violet, lien fiche vendeur si siren résolu sinon lien externe.
+**`ListingCard`** — badge dynamique selon `row.source` (bleu "JAL" / violet "Greffe" / vert "Transentreprise"), prix/CA en badges bleu/violet, lien fiche vendeur si siren résolu sinon lien externe. Quand `row.siren` est résolu : badge score coloré dans le header (si `vendeur_score != null`) + bloc effectifs + valorisation médiane en bas de card (si disponibles).
 
 **`SOURCE_BADGE`** — constante dans `Annonces.tsx` : `jal` → bleu / `greffe` → violet / `transentreprise` → vert.
 
@@ -314,10 +326,19 @@ Changement de filtre → `router.visit(route('module-vendeur.annonces'), { data:
 - Conditionner l'affichage des boutons Annuaire/INPI à `canEnrich` — les endpoints créent la company automatiquement
 - Conditionner l'affichage de `VendeurScoreCard` — il doit toujours être rendu (gère lui-même l'état null)
 - Oublier la prop `url` sur `EnrichBtn` pour "Recalcul score" — ce bouton utilise `/api/module-vendeur/vendeurs/{siren}/recalculate-score`, pas le pattern `/enrich/{type}`. La prop `url` (optionnelle) surcharge l'URL de l'appel POST.
+- Supposer que `VendeurController::show()` retourne 404 pour les SIRENs sans `type_annonce='modification'` (ex : SIRENs issus de JAL/Greffe/PresseMA/BODACC non-modification) — `VendeurRepository::getVendeurDetail()` appelle `buildFallbackDetail()` qui couvre 3 niveaux : (1) bodacc_scan any type, (2) companies uniquement, (3) stub minimal si SIREN totalement inconnu. Le bouton "Voir la fiche vendeur" peut donc pointer vers **n'importe quel SIREN valide** sans risque de 404.
 
 ---
 
-> Dernière mise à jour : 2026-05-26 (v2) — `PresseMA.tsx` : sources étendues à 4 flux RSS (La Tribune + **Google News M&A** + **Google News OPA/Bourse** + Fusions & Acquisitions). SOURCE_LABELS/COLORS/BAR_COLORS mis à jour. `MaNewsWatcherService::SOURCES` corrigé. **Corrections critiques backend** : `ExtractMaEntitiesRequest` manquait `HasJsonBody` (body vide → HTTP 400) ; `MaNewsExtractor::extractBatch()` : strip markdown backticks (Claude entoure parfois le JSON de \`\`\`json\`\`\`). `MaNewsRepository::getPaginated()` : validSources + validTypes corrigés. Résultats post-fix : 140 articles, 68 pertinents (49%), 52 SIREN résolus.
+> Dernière mise à jour : 2026-05-26 (v6) — Phase C implémentée. C.1 : `ReprocessMaEnrichmentCommand` (`ma:reprocess-enrichment --limit=100 --dry-run`) — ré-enrichit les articles `ma_news` pré-Phase B (`secteur IS NULL`, `is_relevant=1`). 68 articles traités, 66 avec secteur (97%), 0 erreur. `MaNewsRepository` : +`getProcessedWithoutEnrichment()` + `updateEnrichmentOnly()`. C.2 : `VendeurDetail.tsx` : interface étendue (`ma_news_mentions`), `SOURCE_LABELS` + `TYPE_OPERATION_LABELS` + `formatMontant()` helpers locaux, card violette "Couverture presse M&A" (conditionnel, max 5 articles, footer lien PresseMA). `VendeurRepository::getMaNewsMentions()` (private) + `getVendeurDetail()` + `buildFallbackDetail()` étendus. C.3 (FranceLegal.fr) : no-go — domaine non résolu DNS depuis l'environnement WSL2 (curl exit 6, DNS NXDOMAIN).
+>
+> 2026-05-26 (v5) — Phase B implémentée. `PresseMA.tsx` : 5 sources (google_news_pme lime + maddyness fuchsia). Interface `MaNewsRow` étendue (`secteur`, `is_pme`, `pays_acheteur`). Props `PageProps` : +`secteurs: string[]` + `filters.secteur` + `filters.is_pme`. `MaNewsCard` : badge "PME" vert + badge secteur slate + 🌍 indicateur achat étranger. Filtres : dropdown secteur + checkbox PME/ETI uniquement. `applyFilters()` + `goToPage()` + `handleSourceChange()` + `handleTypeChange()` propagent `secteur`+`is_pme`. `only: ['ma_news', 'filters', 'secteurs']`.
+>
+> 2026-05-26 (v4) — Phase A UX implémentée. `Vendeurs.tsx` : `has_active_listing` dans `VendeurRow`, badge "En vente" (rouge), filtre toggle "Annonces officielles" (`has_listing`), cache v4→v5. `Annonces.tsx` : `ListingRow` étendu (`vendeur_score`, `vendeur_level`, `effectifs`, `valuation_median`), `ListingCard` enrichie (score badge + effectifs + valorisation quand SIREN résolu). `ResolveListingSirensCommand` : `VendeurScorer` injecté, recalcul auto en fin de `handle()` pour les SIRENs nouvellement résolus (max 200/run).
+>
+> 2026-05-26 (v3) — "Ce que Claude NE doit PAS faire" : piège `buildFallbackDetail` ajouté — `getVendeurDetail()` ne retourne jamais 404 pour un SIREN valide (fallback 3 niveaux : bodacc_scan any type → companies → stub minimal). Le lien "Voir la fiche vendeur" est sûr pour tout SIREN.
+>
+> 2026-05-26 (v2) — `PresseMA.tsx` : sources étendues à 4 flux RSS (La Tribune + **Google News M&A** + **Google News OPA/Bourse** + Fusions & Acquisitions). SOURCE_LABELS/COLORS/BAR_COLORS mis à jour. `MaNewsWatcherService::SOURCES` corrigé. **Corrections critiques backend** : `ExtractMaEntitiesRequest` manquait `HasJsonBody` (body vide → HTTP 400) ; `MaNewsExtractor::extractBatch()` : strip markdown backticks (Claude entoure parfois le JSON de \`\`\`json\`\`\`). `MaNewsRepository::getPaginated()` : validSources + validTypes corrigés. Résultats post-fix : 140 articles, 68 pertinents (49%), 52 SIREN résolus.
 >
 > 2026-05-26 (v1) — `PresseMA.tsx` implémenté (remplace le placeholder). Backend : `MaNews` model + `MaNewsRepository` + `MaNewsWatcherService` + `MaNewsExtractor` (Claude Haiku 4.5, batch 10) + `WatchMaRssCommand` (`ma:watch-rss`) + cron 06h30.
 >

@@ -27,6 +27,10 @@ interface MaNewsRow {
     ville: string | null;
     is_relevant: boolean;
     siren: string | null;
+    // Phase B 3.2 — enrichissement Claude
+    secteur: string | null;
+    is_pme: boolean | null;
+    pays_acheteur: string | null;
 }
 
 interface PaginatedMaNews {
@@ -45,6 +49,8 @@ interface PageProps {
         search: string;
         page: number;
         per_page: number;
+        secteur: string;
+        is_pme: boolean | null;
     };
     stats: {
         total: number;
@@ -52,6 +58,7 @@ interface PageProps {
         today: number;
         pending: number;
     };
+    secteurs: string[];  // valeurs distinctes depuis DB (is_relevant=true, non null)
 }
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
@@ -60,18 +67,24 @@ const SOURCE_LABELS: Record<string, string> = {
     latribune:            'La Tribune',
     google_news_ma:       'Google News M&A',
     google_news_opa:      'Google News OPA/OPE',
+    google_news_pme:      'Google News PME',
+    maddyness:            'Maddyness',
 };
 
 const SOURCE_COLORS: Record<string, string> = {
     latribune:            'bg-indigo-100 text-indigo-700 border-indigo-200',
     google_news_ma:       'bg-amber-100 text-amber-700 border-amber-200',
     google_news_opa:      'bg-orange-100 text-orange-700 border-orange-200',
+    google_news_pme:      'bg-lime-100 text-lime-700 border-lime-200',
+    maddyness:            'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200',
 };
 
 const SOURCE_BAR_COLORS: Record<string, string> = {
     latribune:            'bg-indigo-500',
     google_news_ma:       'bg-amber-500',
     google_news_opa:      'bg-orange-500',
+    google_news_pme:      'bg-lime-500',
+    maddyness:            'bg-fuchsia-500',
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -142,6 +155,16 @@ function MaNewsCard({ row }: { row: MaNewsRow }) {
                             {montantStr}
                         </span>
                     )}
+                    {row.is_pme === true && (
+                        <span className="inline-flex items-center rounded border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                            PME
+                        </span>
+                    )}
+                    {row.secteur && (
+                        <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
+                            {row.secteur}
+                        </span>
+                    )}
                 </div>
 
                 {/* Titre — lien vers l'article original */}
@@ -175,6 +198,11 @@ function MaNewsCard({ row }: { row: MaNewsRow }) {
                         {row.ville && (
                             <div className="text-xs text-muted-foreground">📍 {row.ville}</div>
                         )}
+                        {row.pays_acheteur && row.pays_acheteur !== 'France' && (
+                            <div className="text-xs text-muted-foreground">
+                                🌍 Achat étranger · {row.pays_acheteur}
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -201,14 +229,16 @@ function MaNewsCard({ row }: { row: MaNewsRow }) {
 
 // ─── Page principale ──────────────────────────────────────────────────────────
 
-export default function PresseMA({ ma_news, filters, stats }: PageProps) {
-    const [search, setSearch]               = useState(filters.search);
-    const [selectedSource, setSelectedSource]     = useState(filters.source);
-    const [selectedType, setSelectedType]         = useState(filters.type_operation);
+export default function PresseMA({ ma_news, filters, stats, secteurs }: PageProps) {
+    const [search, setSearch]                   = useState(filters.search);
+    const [selectedSource, setSelectedSource]   = useState(filters.source);
+    const [selectedType, setSelectedType]       = useState(filters.type_operation);
+    const [selectedSecteur, setSelectedSecteur] = useState(filters.secteur ?? '');
+    const [selectedIsPme, setSelectedIsPme]     = useState(!!filters.is_pme);
 
     // ── Navigation ──────────────────────────────────────────────────────────
 
-    const applyFilters = (overrides: Partial<typeof filters> = {}) => {
+    const applyFilters = (overrides: Record<string, unknown> = {}) => {
         router.visit(route('module-vendeur.presse-ma'), {
             data: {
                 source:         selectedSource,
@@ -216,9 +246,11 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
                 search:         search.trim(),
                 page:           1,
                 per_page:       filters.per_page,
+                secteur:        selectedSecteur,
+                is_pme:         selectedIsPme ? '1' : '',
                 ...overrides,
             },
-            only: ['ma_news', 'filters'],
+            only: ['ma_news', 'filters', 'secteurs'],
             preserveState: true,
             preserveScroll: true,
         });
@@ -232,6 +264,8 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
                 search:         filters.search,
                 page,
                 per_page:       filters.per_page,
+                secteur:        filters.secteur,
+                is_pme:         filters.is_pme ? '1' : '',
             },
             only: ['ma_news', 'filters'],
             preserveState: true,
@@ -242,7 +276,14 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
     const handleSourceChange = (source: string) => {
         setSelectedSource(source);
         router.visit(route('module-vendeur.presse-ma'), {
-            data: { source, type_operation: selectedType, search: search.trim(), page: 1 },
+            data: {
+                source,
+                type_operation: selectedType,
+                search:         search.trim(),
+                page:           1,
+                secteur:        selectedSecteur,
+                is_pme:         selectedIsPme ? '1' : '',
+            },
             only: ['ma_news', 'filters'],
             preserveState: true,
         });
@@ -251,7 +292,14 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
     const handleTypeChange = (type: string) => {
         setSelectedType(type);
         router.visit(route('module-vendeur.presse-ma'), {
-            data: { source: selectedSource, type_operation: type, search: search.trim(), page: 1 },
+            data: {
+                source:         selectedSource,
+                type_operation: type,
+                search:         search.trim(),
+                page:           1,
+                secteur:        selectedSecteur,
+                is_pme:         selectedIsPme ? '1' : '',
+            },
             only: ['ma_news', 'filters'],
             preserveState: true,
         });
@@ -262,6 +310,9 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
     const { data: articles, total, current_page, last_page, per_page } = ma_news;
     const from = total === 0 ? 0 : (current_page - 1) * per_page + 1;
     const to   = Math.min(current_page * per_page, total);
+
+    const hasActiveFilter = filters.search || filters.source !== 'all'
+        || filters.type_operation !== 'all' || filters.secteur || filters.is_pme;
 
     return (
         <AppSidebarLayout title="Presse M&A">
@@ -300,17 +351,50 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
 
                 {/* Filtres */}
                 <div className="space-y-3">
-                    {/* Recherche */}
-                    <div className="relative max-w-sm">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={e => setSearch(e.target.value)}
-                            onKeyDown={e => e.key === 'Enter' && applyFilters()}
-                            placeholder="Rechercher titre, acheteur, cible…"
-                            className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        />
+                    {/* Ligne 1 : Recherche + Secteur + PME toggle */}
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="relative">
+                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            <input
+                                type="text"
+                                value={search}
+                                onChange={e => setSearch(e.target.value)}
+                                onKeyDown={e => e.key === 'Enter' && applyFilters()}
+                                placeholder="Rechercher titre, acheteur, cible…"
+                                className="h-9 w-64 rounded-md border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                            />
+                        </div>
+
+                        {/* Dropdown secteur */}
+                        {secteurs.length > 0 && (
+                            <select
+                                value={selectedSecteur}
+                                onChange={e => {
+                                    setSelectedSecteur(e.target.value);
+                                    applyFilters({ secteur: e.target.value, page: 1 });
+                                }}
+                                className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                            >
+                                <option value="">Tous les secteurs</option>
+                                {secteurs.map(s => (
+                                    <option key={s} value={s}>{s}</option>
+                                ))}
+                            </select>
+                        )}
+
+                        {/* Toggle PME/ETI */}
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={selectedIsPme}
+                                onChange={e => {
+                                    setSelectedIsPme(e.target.checked);
+                                    applyFilters({ is_pme: e.target.checked ? '1' : '', page: 1 });
+                                }}
+                                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                            />
+                            <span className="text-muted-foreground">PME/ETI uniquement</span>
+                        </label>
                     </div>
 
                     {/* Pills sources */}
@@ -358,7 +442,7 @@ export default function PresseMA({ ma_news, filters, stats }: PageProps) {
                         </div>
                         <div className="space-y-1">
                             <p className="font-medium">
-                                {filters.search || filters.source !== 'all' || filters.type_operation !== 'all'
+                                {hasActiveFilter
                                     ? 'Aucun résultat pour ces filtres'
                                     : 'Aucune opération M&A détectée'}
                             </p>

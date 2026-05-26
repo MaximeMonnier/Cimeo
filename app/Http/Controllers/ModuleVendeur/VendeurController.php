@@ -200,7 +200,7 @@ class VendeurController extends Controller
      */
     public function presseMA(Request $request): Response
     {
-        $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa'];
+        $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa', 'google_news_pme', 'maddyness'];
         $validTypes   = ['all', 'acquisition', 'fusion', 'cession', 'rachat', 'prise_participation', 'reprise', 'levee_fonds'];
 
         $filters = [
@@ -211,15 +211,20 @@ class VendeurController extends Controller
             'search'         => trim((string) $request->get('search', '')),
             'page'           => max(1, (int) $request->get('page', 1)),
             'per_page'       => 20,
+            'secteur'        => trim((string) $request->get('secteur', '')),
+            'is_pme'         => $request->has('is_pme') && $request->get('is_pme') !== ''
+                ? filter_var($request->get('is_pme'), FILTER_VALIDATE_BOOLEAN)
+                : null,
         ];
 
         $maNews = $this->maNewsRepository->getPaginated($filters, $filters['per_page']);
         $stats  = Cache::remember('ma_news.stats.v1', 1800, fn () => $this->maNewsRepository->getStats());
 
         return Inertia::render('ModuleVendeur/PresseMA', [
-            'ma_news' => $maNews,
-            'filters' => $filters,
-            'stats'   => $stats,
+            'ma_news'  => $maNews,
+            'filters'  => $filters,
+            'stats'    => $stats,
+            'secteurs' => $this->maNewsRepository->getDistinctSecteurs(),
         ]);
     }
 
@@ -242,6 +247,7 @@ class VendeurController extends Controller
             'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
             'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
             'has_score'      => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
+            'has_listing'    => filter_var($request->get('has_listing', false), FILTER_VALIDATE_BOOLEAN),
             'search'         => trim((string) $request->get('search', '')),
             'page'           => max(1, (int) $request->get('page', 1)),
             'sort_by'        => $sortBy,
