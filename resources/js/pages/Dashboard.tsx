@@ -87,7 +87,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium">
-                                Opportunités
+                                Reprises
                             </CardTitle>
                             <Target className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
@@ -157,7 +157,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                             <div>
                                 <CardTitle className="flex items-center gap-2">
                                     <Star className="h-5 w-5 text-primary" />
-                                    Top 10 Opportunités de reprise
+                                    Top 10 Reprises
                                 </CardTitle>
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     Meilleures cibles d'acquisition par score
@@ -320,7 +320,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                                 %
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Opportunités avec valorisation
+                                Reprises avec valorisation
                             </p>
                         </CardContent>
                     </Card>

@@ -43,7 +43,7 @@ resources/
     │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
     │   ├── opportunites/                # OpportunitiesStatsBar, FavoriteNoteModal
     │   ├── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
-│   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit) · VendeurScoreCard (probabilité de cession — niveaux tres_probable/probable/possible/faible)
+│   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit) · VendeurScoreCard (probabilité de cession — niveaux tres_probable/probable/possible/faible) · ListingsMap (carte Leaflet annonces légales — cercles par dept colorés par source dominante, flyTo, popups cliquables, SSR guard)
     └── pages/
         ├── Dashboard.tsx
         ├── Entreprises.tsx              # Page duale — toggle "Toutes les entreprises" / "Opportunités". Mode par défaut : opportunités. Props : sectors, departments, stats?, initial_mode?
@@ -122,7 +122,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs`, `filters`, `familles`, `year` | Acheteurs actifs BODACC (sélecteur année + famille) |
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | `vendeur` | Fiche détail vendeur potentiel — dirigeant, capital, VendeurScoreCard, score M&A compact, timeline signaux, boutons enrichissement |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | `acquereur` | Fiche détail acheteur — identité, stats, historique acquisitions, boutons enrichissement + "Voir fiche reprise" |
-| `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_by_famille`, `age_dirigeant`, `top_departements`, `signaux_mensuel`, `carte_data`, `total_scores`, `total_vendeurs`, `avg_score`, `confidence`, `signal_types`, `months`, `familles`, `filters` | Analytics scoring vendeur — sélecteur famille NAF (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, taux couverture), distribution niveaux, types de signaux (direction/capital/siège), évolution mensuelle (TimelineChart), carte géographique (GeographicMap, endpoint `/api/module-vendeur/companies-map`), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements. `months` (6/12/24) + `famille` via `router.visit()` |
+| `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_by_famille`, `age_dirigeant`, `top_departements`, `signaux_mensuel`, `carte_data`, `total_scores`, `total_vendeurs`, `avg_score`, `confidence`, `signal_types`, `months`, `familles`, `filters`, `avec_annonce_officielle`, `en_dissolution`, `listings_stats`, `ma_news_stats` | Analytics scoring vendeur — 6 KPIs (dont avec_annonce_officielle + en_dissolution filtrés par famille), distribution niveaux, types signaux, évolution mensuelle (TimelineChart), carte géographique (GeographicMap), score secteur (SectorChart), âge dirigeants, top 10 depts + Card "Annonces de cession" + Card "Presse M&A". |
 | `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ | Documentation module Vendeur |
 
 ---
