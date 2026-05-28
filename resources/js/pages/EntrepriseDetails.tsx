@@ -10,7 +10,7 @@ import { PublicContractsCard } from '@/components/entreprise-details/PublicContr
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw, FileDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
@@ -224,6 +224,16 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
         }
     };
 
+    const handleExportPdf = () => {
+        const date = new Date().toISOString().slice(0, 10);
+        const slug = company.name.replace(/[^a-zA-Z0-9À-ÿ]/g, '_').replace(/_+/g, '_').toUpperCase();
+        const filename = `Cimeo_${company.siren}_${slug}_${date}`;
+        const prev = document.title;
+        document.title = filename;
+        window.print();
+        document.title = prev;
+    };
+
     // Indicateurs "déjà enrichi"
     const annuaireDone = enrichedTypes.has('annuaire') || !!(company.city || (company as any).address || (company as any).postal_code);
     const pappersDone  = enrichedTypes.has('pappers')  || !!(enrichmentData?.enrichment_stats.has_financials || enrichmentData?.enrichment_stats.has_officers);
@@ -234,7 +244,15 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
             <div className="space-y-6">
                 {/* Header */}
                 <div className="space-y-3">
-                    <div className="flex items-center gap-4">
+                    {/* Header print-only — visible uniquement dans le PDF */}
+                    <div className="hidden print:flex items-center gap-3 pb-4 border-b">
+                        <div>
+                            <h2 className="text-2xl font-bold">{company.name}</h2>
+                            <p className="text-sm text-muted-foreground">SIREN : {company.siren}</p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 print:hidden">
                         <Link
                             href="/entreprise"
                             className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
@@ -249,7 +267,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     </div>
 
                     {/* Barre d'actions : enrichissement + favori */}
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap print:hidden">
                         <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
 
                         {/* Annuaire Entreprises */}
@@ -319,11 +337,26 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                             <Star className={`h-4 w-4 ${fav ? 'fill-yellow-400 text-yellow-400' : ''}`} />
                             {fav ? 'Favori' : 'Ajouter aux favoris'}
                         </Button>
+
+                        {/* Séparateur */}
+                        <div className="w-px h-5 bg-border mx-1" />
+
+                        {/* Export PDF */}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleExportPdf}
+                            className="flex cursor-pointer items-center gap-2"
+                            title="Exporter la fiche en PDF"
+                        >
+                            <FileDown className="h-4 w-4" />
+                            Exporter PDF
+                        </Button>
                     </div>
 
                     {/* Feedback enrichissement */}
                     {enrichFeedback && (
-                        <div className={`rounded-md px-3 py-2 text-sm ${enrichFeedback.ok ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                        <div className={`rounded-md px-3 py-2 text-sm print:hidden ${enrichFeedback.ok ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
                             {enrichFeedback.msg}
                         </div>
                     )}

@@ -242,12 +242,12 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                                 : <Target className="h-6 w-6 text-primary" />
                             }
                             <h2 className="text-3xl font-bold">
-                                {viewMode === 'all' ? 'Entreprises' : 'Opportunités de reprise'}
+                                {viewMode === 'all' ? 'Entreprises' : 'Reprises'}
                             </h2>
                         </div>
                         <p className="mt-1 text-muted-foreground">
                             {pagination.total.toLocaleString('fr-FR')}{' '}
-                            {viewMode === 'all' ? 'entreprises' : 'opportunités scorées'}
+                            {viewMode === 'all' ? 'entreprises' : 'reprises scorées'}
                         </p>
                     </div>
                     <div className="flex gap-2">
@@ -286,7 +286,7 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                         )}
                     >
                         <Target className="h-4 w-4" />
-                        Opportunités
+                        Reprise
                     </button>
                 </div>
 

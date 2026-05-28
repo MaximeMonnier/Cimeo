@@ -77,7 +77,7 @@ interface ModuleConfig {
 
 const opportunitesItems: MenuItem[] = [
     { title: "Vue d'ensemble", url: route('home'), icon: Home },
-    { title: 'Opportunités', url: route('show.entreprise'), icon: Target },
+    { title: 'Reprise', url: route('show.entreprise'), icon: Target },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
     { title: 'Guide', url: route('guide'), icon: BookOpen },
@@ -143,9 +143,9 @@ const MODULES: ModuleConfig[] = [
     },
     {
         id: 'opportunites',
-        label: 'Opportunités',
+        label: 'Reprise',
         icon: TrendingUp,
-        groupLabel: 'Module Opportunités',
+        groupLabel: 'Module Reprise',
         items: opportunitesItems,
     },
     {
@@ -542,7 +542,7 @@ function AppSidebarPanel({
     return (
         <div
             ref={containerRef}
-            className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col overflow-hidden border-r bg-sidebar"
+            className="sticky top-0 z-10 flex h-svh flex-shrink-0 flex-col overflow-hidden border-r bg-sidebar print:hidden"
             style={{
                 width: open ? `${width}px` : '4rem',
                 transition: 'width 200ms ease-in-out',
@@ -809,7 +809,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                 onWidthChange={handleWidthChange}
             />
             <main className="flex-1 overflow-auto">
-                <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4">
+                <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4 print:hidden">
                     <button
                         onClick={toggleSidebar}
                         title="Ouvrir/fermer le menu"

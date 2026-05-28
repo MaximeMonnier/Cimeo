@@ -14,6 +14,7 @@ import {
     Building2,
     CheckCircle2,
     ExternalLink,
+    FileDown,
     FileWarning,
     Fingerprint,
     Globe2,
@@ -466,6 +467,16 @@ export default function VendeurDetail({ vendeur }: PageProps) {
         }
         : null;
 
+    const handleExportPdf = () => {
+        const date = new Date().toISOString().slice(0, 10);
+        const slug = (vendeur.raison_sociale ?? vendeur.siren).replace(/[^a-zA-Z0-9À-ÿ]/g, '_').replace(/_+/g, '_').toUpperCase();
+        const filename = `Cimeo_${vendeur.siren}_${slug}_${date}`;
+        const prev = document.title;
+        document.title = filename;
+        window.print();
+        document.title = prev;
+    };
+
     const deptCode = vendeur.code_postal
         ? (vendeur.code_postal.startsWith('97') ? vendeur.code_postal.slice(0, 3) : vendeur.code_postal.slice(0, 2))
         : null;
@@ -479,7 +490,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
             <div className="flex flex-col gap-6 p-6 max-w-5xl mx-auto">
 
                 {/* Fil d'ariane */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 print:hidden">
                     <a
                         href="/module-vendeur/vendeurs"
                         className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -495,6 +506,14 @@ export default function VendeurDetail({ vendeur }: PageProps) {
 
                 {/* En-tête */}
                 <div className="space-y-3">
+                    {/* Header print-only */}
+                    <div className="hidden print:flex items-center gap-3 pb-4 border-b">
+                        <div>
+                            <h1 className="text-2xl font-bold">{vendeur.raison_sociale ?? '—'}</h1>
+                            <p className="text-sm text-muted-foreground font-mono">SIREN : {vendeur.siren}</p>
+                        </div>
+                    </div>
+
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                         <div>
                             <h1 className="text-2xl font-bold flex items-center gap-2">
@@ -569,7 +588,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                     </div>
 
                     {/* Boutons d'enrichissement */}
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap print:hidden">
                         <span className="text-xs text-muted-foreground font-medium">Enrichir :</span>
                         <EnrichBtn
                             type="annuaire"
@@ -609,11 +628,22 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                             onDone={(msg) => setFeedback({ ok: true, msg })}
                             onError={(msg) => setFeedback({ ok: false, msg })}
                         />
+
+                        {/* Séparateur + Export PDF */}
+                        <div className="w-px h-5 bg-border mx-1" />
+                        <button
+                            onClick={handleExportPdf}
+                            title="Exporter la fiche en PDF"
+                            className="flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
+                        >
+                            <FileDown className="h-3 w-3" />
+                            Exporter PDF
+                        </button>
                     </div>
 
                     {/* Feedback enrichissement */}
                     {feedback && (
-                        <div className={`rounded-md px-3 py-2 text-sm ${
+                        <div className={`rounded-md px-3 py-2 text-sm print:hidden ${
                             feedback.ok
                                 ? 'bg-green-50 text-green-700 border border-green-200'
                                 : 'bg-red-50 text-red-700 border border-red-200'

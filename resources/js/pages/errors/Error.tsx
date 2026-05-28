@@ -80,7 +80,7 @@ export default function Error({ status }: Props) {
                             {[
                                 { label: 'Dashboard', href: '/' },
                                 { label: 'Entreprises', href: '/entreprise' },
-                                { label: 'Opportunités M&A', href: '/opportunites' },
+                                { label: 'Reprise', href: '/opportunites' },
                                 { label: 'Analytics', href: '/analytics' },
                             ].map(({ label, href }) => (
                                 <li key={href}>
