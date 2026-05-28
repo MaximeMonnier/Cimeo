@@ -473,8 +473,16 @@ export default function VendeurDetail({ vendeur }: PageProps) {
         const filename = `Cimeo_${vendeur.siren}_${slug}_${date}`;
         const prev = document.title;
         document.title = filename;
+        let done = false;
+        const restore = () => {
+            if (done) return;
+            done = true;
+            document.title = prev;
+            window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+        setTimeout(restore, 30000);
         window.print();
-        document.title = prev;
     };
 
     const deptCode = vendeur.code_postal
@@ -514,7 +522,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                         </div>
                     </div>
 
-                    <div className="flex items-start justify-between gap-4 flex-wrap">
+                    <div className="flex items-start justify-between gap-4 flex-wrap print:hidden">
                         <div>
                             <h1 className="text-2xl font-bold flex items-center gap-2">
                                 <Building2 className="h-6 w-6 text-primary shrink-0" />

@@ -383,8 +383,16 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux,
         const filename = `Cimeo_${cession.siren}_${slug}_${date}`;
         const prev = document.title;
         document.title = filename;
+        let done = false;
+        const restore = () => {
+            if (done) return;
+            done = true;
+            document.title = prev;
+            window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+        setTimeout(restore, 30000);
         window.print();
-        document.title = prev;
     };
 
     return (
@@ -416,7 +424,7 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux,
                         </div>
                     </div>
 
-                    <div className="flex items-start gap-4">
+                    <div className="flex items-start gap-4 print:hidden">
                         <div className="flex-1">
                             <h1 className="text-2xl font-bold flex items-center gap-2">
                                 <Building2 className="h-6 w-6 text-primary shrink-0" />

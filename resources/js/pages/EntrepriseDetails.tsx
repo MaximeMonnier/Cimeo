@@ -230,8 +230,16 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
         const filename = `Cimeo_${company.siren}_${slug}_${date}`;
         const prev = document.title;
         document.title = filename;
+        let done = false;
+        const restore = () => {
+            if (done) return;
+            done = true;
+            document.title = prev;
+            window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+        setTimeout(restore, 30000);
         window.print();
-        document.title = prev;
     };
 
     // Indicateurs "déjà enrichi"
