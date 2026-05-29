@@ -28,6 +28,7 @@ services:
       INPI_USERNAME: ${INPI_USERNAME:-}
       INPI_PASSWORD: ${INPI_PASSWORD:-}
       INFOGREFFE_API_KEY: ${INFOGREFFE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - app_public:/var/www/public
     depends_on:
@@ -56,6 +57,7 @@ services:
       INPI_USERNAME: ${INPI_USERNAME:-}
       INPI_PASSWORD: ${INPI_PASSWORD:-}
       INFOGREFFE_API_KEY: ${INFOGREFFE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       - app
       - db
