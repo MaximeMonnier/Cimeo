@@ -23,11 +23,32 @@
 
 ### `Dashboard.tsx`
 ```typescript
+interface VendeurStats {
+    // Signaux BODACC
+    total_vendeurs: number;
+    avec_changement_direction: number;
+    avec_changement_capital: number;
+    avec_changement_siege: number;
+    nb_acquereurs: number;
+    pct_direction: number; pct_capital: number; pct_siege: number;
+    nb_scores: number;
+    nb_tres_probable: number;
+    // Signaux de cession explicites (mai 2026)
+    nb_annonces_actives: number;  // listings actifs (JAL + Greffe + Transentreprise)
+    nb_en_vente: number;          // listings avec SIREN résolu
+    nb_presse_ma: number;         // articles ma_news is_relevant=true
+}
+
 interface PageProps {
-    stats: VendeurStats;        // total_vendeurs, avec_changement_direction/capital/siege, nb_acquereurs, pct_*
+    stats: VendeurStats;
     top_vendeurs: VendeurRow[]; // Top 10 par nb de signaux, chargé synchroniquement (cache 30 min)
 }
 ```
+
+**Section "Signaux de cession explicites"** (mai 2026) — 3 KPI cards clickables :
+- Annonces de cession (`nb_annonces_actives`) — rouge, icône `FileText` → `router.visit(route('module-vendeur.annonces'))`
+- Avec SIREN identifié (`nb_en_vente`) — rouge-foncé, badge dans la card précédente
+- Presse M&A (`nb_presse_ma`) — violet, icône `Newspaper` → `router.visit(route('module-vendeur.presse-ma'))`
 ⚠️ `top_vendeurs` est toujours `VendeurRow[]` (jamais null/undefined) — données synchrones, `Inertia::defer()` non utilisé dans ce projet.
 Le widget `VendeurSearchWidget` (`components/module-vendeur/VendeurSearchWidget.tsx`) gère sa propre recherche via fetch vers `/api/module-vendeur/search` — exception documentée ADR-001 (action ponctuelle, pas données de page).
 
@@ -271,6 +292,23 @@ Les SIRENs sans score dans `companies` peuvent être visités via `/entreprise/{
 
 ---
 
+## Export PDF (VendeurDetail)
+
+`VendeurDetail.tsx` expose un bouton **"Exporter PDF"** (`FileDown` lucide-react) dans la barre d'actions, à côté des boutons d'enrichissement.
+
+**Handler `handleExportPdf`** — même pattern que `EntrepriseDetails.tsx` et `CessionDetail.tsx` (voir `resources/CLAUDE.md` §9 Pattern 5) :
+- Titre document = `Cimeo_{siren}_{SLUG_RAISON_SOCIALE}_{YYYY-MM-DD}`
+- Restaure `document.title` via `afterprint` event + fallback `setTimeout(30 000 ms)` + guard `done`
+- `window.print()` ouvre le dialogue d'impression natif
+
+**Classes print** :
+- Fil d'Ariane (div breadcrumb) → `print:hidden`
+- Barre boutons enrichissement (Annuaire / INPI / Infogreffe / Recalcul) → `print:hidden`
+- Div feedback enrichissement → `print:hidden`
+- Header print-only : `<div className="hidden print:flex items-center gap-3 pb-4 border-b">` avec raison sociale + SIREN
+
+---
+
 ## Enrichissement à la demande (VendeurDetail + AcquereurDetail)
 
 Chaque page expose un composant local `EnrichBtn` / `EnrichButton` (non partagé — défini dans le fichier `.tsx`). Il appelle le bon endpoint via `fetch()` puis `router.reload({ only: ['vendeur'] })` ou `router.reload({ only: ['acquereur'] })`.
@@ -446,7 +484,11 @@ interface Props {
 
 ---
 
-> Dernière mise à jour : 2026-05-26 (v10) — `Annonces.tsx` : toggle liste/carte, vue carte `ListingsMap`, `listings_map`/`listings_map_items` dans `PageProps`, useMemo filtrage client, piège `only:[]`. `Analyse.tsx` : 6 KPIs (avec_annonce_officielle + en_dissolution), interfaces `ListingsStats`/`MaNewsStats`, Card "Annonces de cession"/"Presse M&A" (hors filtre famille). Composant `ListingsMap` documenté. Partial reload Analyse mis à jour.
+> Dernière mise à jour : 2026-05-28 (v12) — `VendeurDetail.tsx` : export PDF ajouté — bouton "Exporter PDF" (`FileDown`), `handleExportPdf` avec `afterprint`+guard, classes `print:hidden` sur breadcrumb/barre enrichissement/feedback, header `hidden print:flex`.
+>
+> 2026-05-28 (v11) — `Dashboard.tsx` : `VendeurStats` interface complétée — 3 nouveaux champs `nb_annonces_actives`, `nb_en_vente`, `nb_presse_ma` + section "Signaux de cession explicites" (3 KPI cards clickables vers annonces et presse-ma).
+>
+> 2026-05-26 (v10) — `Annonces.tsx` : toggle liste/carte, vue carte `ListingsMap`, `listings_map`/`listings_map_items` dans `PageProps`, useMemo filtrage client, piège `only:[]`. `Analyse.tsx` : 6 KPIs (avec_annonce_officielle + en_dissolution), interfaces `ListingsStats`/`MaNewsStats`, Card "Annonces de cession"/"Presse M&A" (hors filtre famille). Composant `ListingsMap` documenté. Partial reload Analyse mis à jour.
 >
 > 2026-05-26 (v9) — `VendeurScoreCard` : formule corrigée (pattern bonus `isBonus()` — 6 critères de base normalisés sur 115 pts + 2 bonus additifs). Explication de la séparation Base/Bonus et impact sur la distribution des niveaux.
 >
