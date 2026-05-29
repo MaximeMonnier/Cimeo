@@ -283,6 +283,18 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
 | [`REPRISE.md`](REPRISE.md) | Feuille de route enrichissement **Module Reprise** (47k entreprises judiciaires) — Nantissements, RNCS, ESANE, ICPE |
 | [`VENTE.md`](VENTE.md) | Feuille de route enrichissement **Module Vendeur** (184 583 SIRENs signaux) — JO DILA, RNCS, JAL listings, RSS presse |
+| [`OPTIMISATION.md`](OPTIMISATION.md) | Méthode d'optimisation des temps de chargement — mesurer → indexer → sortir le calcul de la requête HTTP (cache/réchauffage ou table de stats précalculées). Inventaire priorisé des pages lentes + journal. Prolonge `PATTERNS.md §6`. |
+
+### Skills Claude Code (`.claude/skills/`)
+
+Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon leur `description`) :
+
+| Skill | Déclenche sur | Rôle |
+|-------|---------------|------|
+| `nouvelle-feature` | « ajoute / crée une feature, page, endpoint… » | Audit de réutilisation (anti-doublon) → plan d'implémentation + stratégie perf → implémentation conforme `PATTERNS.md` → maj doc auto |
+| `optimiser-page` | « page X lente », « optimise les requêtes de… » | Méthode `OPTIMISATION.md` : mesurer → indexer → sortir le calcul de la requête HTTP → vérifier |
+| `codebase-review` | « revue de code / audit » | Analyse bugs / perf / sécurité / patterns en 4 phases |
+| `update-claude-docs` | « mets à jour les CLAUDE.md » | Synchronise la doc avec le code modifié (3 phases) |
 
 ---
 
