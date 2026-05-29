@@ -50,6 +50,16 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 | `bodacc_scan_year_type_siren_idx` | `(scan_year, type_annonce, siren)` | `VendeurRepository` — index couvrant pour la sous-requête `SELECT DISTINCT siren WHERE type_annonce='cession_fonds'` (LEFT JOIN IS NULL, index-only scan) |
 | `bodacc_scan_year_type_date_idx` | `(scan_year, type_annonce, date_publication)` | `VendeurRepository::getVendeursPotentiels()` — WHERE `scan_year IN(…) AND type_annonce='modification' AND date_publication >= …` |
 
+**Index couvrants `(col, siren)` (mai 2026 — migration `2026_05_29_000001`) :**
+| Index | Colonnes | Utilisé par |
+|-------|----------|-------------|
+| `bodacc_scan_capital_siren_idx`   | `(capital_social, siren)`   | `AdminStatusService::fetchBodaccScanAggregates()` — `COUNT(DISTINCT siren) WHERE capital_social IS NOT NULL` en index-only (263 s → 2,1 s) |
+| `bodacc_scan_dirigeant_siren_idx` | `(nom_dirigeant, siren)`    | idem — `COUNT(DISTINCT siren) WHERE nom_dirigeant IS NOT NULL` (>220 s → ~2 s) |
+| `bodacc_scan_inpi_siren_idx`      | `(inpi_enriched_at, siren)` | idem — `COUNT(DISTINCT siren) WHERE inpi_enriched_at IS NOT NULL` (12,9 s → ~1 s) |
+
+⚠️ **Règle** : tout `COUNT(DISTINCT siren) WHERE col …` sur `bodacc_scan` exige un index **couvrant** `(col, siren)`. Sans `siren` dans l'index, MySQL fait un lookup PK aléatoire par ligne matchée — catastrophique sur ~1,1M lignes (la requête `/admin` dépassait 700 s et le timeout PHP empêchait le cache de se peupler).
+Les anciens index mono-colonne `bodacc_scan_capital_social_idx`, `bodacc_scan_nom_dirigeant_idx`, `bodacc_scan_inpi_enriched_at_index` ont été **supprimés** par cette migration (couverts par préfixe gauche des composites — bilan net : 0 index ajouté).
+
 **UTF8MB4** — migration `2026_03_25_000000_fix_utf8mb4_text_columns` corrige les colonnes `TEXT` pour supporter les emojis/caractères spéciaux BODACC. Toutes les nouvelles colonnes `TEXT`/`VARCHAR` doivent utiliser le charset par défaut du projet (utf8mb4).
 
 **`valuation_inputs`** — table supprimée (`2026_03_06_000001_drop_valuation_inputs_table`). Ne pas la recréer — la valorisation est calculée à la volée par `ValuationCalculator`.
