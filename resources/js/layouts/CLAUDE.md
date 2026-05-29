@@ -26,9 +26,9 @@ export default function MaPage() {
 │ Rail │  Nav panel (collapse)  │
 │ 4rem │  160-400px (resize)    │
 │      │                        │
-│  🔵  │  ● Opportunités        │
+│  🔵  │  ● Reprise             │
 │  🔵  │    - Vue d'ensemble    │
-│  🔵  │    - Opportunités      │
+│  🔵  │    - Reprise           │
 │  🔵  │    - ...               │
 └──────┴────────────────────────┘
 ```
@@ -46,15 +46,19 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 | Position | Id | Label | État | Items |
 |----------|----|-------|------|-------|
 | 1 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Guide Vendeur |
-| 2 | `opportunites` | Opportunités | ✅ Actif | Vue d'ensemble, Opportunités, Analytics, Mes Données, Guide |
+| 2 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble, Reprise, Analytics, Mes Données, Guide |
 | 3 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
 | 4 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
 
-**Logique de l'ordre** : Vendeur en premier (meilleure opportunité — entreprise saine, arrivée avant la concurrence), Opportunités en second (procédures collectives — encore actionnable mais tardif), Cessions en dernier (analyse de marché rétrospective — non actionnable directement).
+**Logique de l'ordre** : Vendeur en premier (meilleure opportunité — entreprise saine, arrivée avant la concurrence), Reprise en second (procédures collectives — encore actionnable mais tardif), Cessions en dernier (analyse de marché rétrospective — non actionnable directement).
 
 **Module par défaut** : `'vendeur'` — utilisé quand aucune URL ne correspond et qu'aucun `localStorage` n'est présent (nouveaux utilisateurs).
 
 ⚠️ Le module `analyse` a l'`id: 'analyse'` mais s'affiche avec `label: 'Cessions'` et `groupLabel: 'Module Cessions'` depuis avr 2026. Ne pas renommer l'`id` sans mettre à jour le `localStorage` associé.
+
+⚠️ Le module `opportunites` a l'`id: 'opportunites'` mais s'affiche avec `label: 'Reprise'` et `groupLabel: 'Module Reprise'` depuis mai 2026. Ne pas renommer l'`id` sans mettre à jour le `localStorage` associé.
+
+**Impression / Export PDF** — la sidebar (`AppSidebarPanel`) et le header top (`<header>`) portent la classe `print:hidden`. Ils sont automatiquement masqués lors de `window.print()`. Le contenu principal occupe toute la largeur (flex layout). Ne pas supprimer ces classes.
 
 **Module `vendeur`** — 7 items (mai 2026) : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Annonces officielles, Presse M&A, Guide Vendeur. Routes nommées : `module-vendeur.dashboard`, `.vendeurs`, `.acquereurs`, `.analyse`, `.annonces`, `.presse-ma`, `.guide`. Fichier routes : `routes/module_vendeur.php`.
 
@@ -106,7 +110,9 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
-> Dernière mise à jour : 2026-05-22 (v5) — `MenuItem` interface : `separator?: boolean` ajouté. `vendeurItems` passe de 5 à 7 items : "Annonces officielles" (route `module-vendeur.annonces`, icône `Building2`, `separator: true`) + "Presse M&A" (route `module-vendeur.presse-ma`, icône `Newspaper`). Séparateur visuel rendu dans le JSX nav via `{item.separator && <div className="my-1.5 border-t border-border/60" />}`.
+> Dernière mise à jour : 2026-05-28 (v6) — Module `opportunites` renommé "Reprise" (label + groupLabel + item nav). `print:hidden` ajouté sur `AppSidebarPanel` + `<header>` — sidebar masquée lors des exports PDF. ASCII + tableau + "logique de l'ordre" mis à jour.
+>
+> 2026-05-22 (v5) — `MenuItem` interface : `separator?: boolean` ajouté. `vendeurItems` passe de 5 à 7 items : "Annonces officielles" (route `module-vendeur.annonces`, icône `Building2`, `separator: true`) + "Presse M&A" (route `module-vendeur.presse-ma`, icône `Newspaper`). Séparateur visuel rendu dans le JSX nav via `{item.separator && <div className="my-1.5 border-t border-border/60" />}`.
 >
 > 2026-05-21 (v4) — Item "Analyse" ajouté dans `vendeurItems` (route `module-vendeur.analyse`, icône `BarChart2`). Module `vendeur` passe de 4 à 5 items.
 >

@@ -22,8 +22,8 @@ Controllers/
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
-│                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters)
-│                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'greffe'|'transentreprise'|'all' — source 'transentreprise' n'existe plus, utiliser 'annonces-legales')
+│                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters + **listings_stats** (getListingsStats()) + **ma_news_stats** (maNewsRepository->getStats()) — ces 2 props sont globales, non filtrées par famille)
+│                      annonces()        → 'ModuleVendeur/Annonces'         (source: 'bodacc'|'annonces-legales', sub_source: 'jal'|'greffe'|'transentreprise'|'all'. Annonces-légales passe en plus : **listings_map** (getListingsMapData()) + **listings_map_items** (getListingsMapItems()) pour la vue carte. Source bodacc → listings_map=[] et listings_map_items=[])
 │                      presseMA()        → 'ModuleVendeur/PresseMA'          (ma_news paginé {source,type_operation,search,page,per_page=20,secteur,is_pme}, stats cache 30 min, secteurs distincts — injecte MaNewsRepository. Sources valides : latribune|google_news_ma|google_news_opa|google_news_pme|maddyness|all)
 │                      search()          → JSON GET /api/module-vendeur/search?q= (throttle:60,1 — stratégie cache-first via VendeurRepository::searchVendeurs())
 │                      companiesMap()    → JSON GET /api/module-vendeur/companies-map?departments[] (throttle:60,1 — markers individuels zoom ≥ 8)
@@ -352,7 +352,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 > 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
 
-> Dernière mise à jour : 2026-05-26 (v5) — `VendeurController::vendeurs()` : prop `listing_count` ajoutée (`Cache::remember('vendeur.listing_active_siren_count.v1', 1800, ...)` — comptage listings actifs avec SIREN). Import `DB` facade ajouté.
+> Dernière mise à jour : 2026-05-26 (v6) — `VendeurController::analyse()` : 2 nouvelles props `listings_stats` + `ma_news_stats` (données globales, non filtrées par famille). `VendeurController::annonces()` : 2 nouvelles props `listings_map` + `listings_map_items` (uniquement si source=annonces-légales). Structure ModuleVendeur : `analyse()` mis à jour.
+>
+> 2026-05-26 (v5) — `VendeurController::vendeurs()` : prop `listing_count` ajoutée (`Cache::remember('vendeur.listing_active_siren_count.v1', 1800, ...)` — comptage listings actifs avec SIREN). Import `DB` facade ajouté.
 >
 > 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
 

@@ -43,7 +43,7 @@ resources/
     │   ├── entreprises/                 # FiltersPanel, CompanyTable, CompanyPagination
     │   ├── opportunites/                # OpportunitiesStatsBar, FavoriteNoteModal
     │   ├── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
-│   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit) · VendeurScoreCard (probabilité de cession — niveaux tres_probable/probable/possible/faible)
+│   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit) · VendeurScoreCard (probabilité de cession — niveaux tres_probable/probable/possible/faible) · ListingsMap (carte Leaflet annonces légales — cercles par dept colorés par source dominante, flyTo, popups cliquables, SSR guard)
     └── pages/
         ├── Dashboard.tsx
         ├── Entreprises.tsx              # Page duale — toggle "Toutes les entreprises" / "Opportunités". Mode par défaut : opportunités. Props : sectors, departments, stats?, initial_mode?
@@ -122,7 +122,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | `acquereurs`, `filters`, `familles`, `year` | Acheteurs actifs BODACC (sélecteur année + famille) |
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | `vendeur` | Fiche détail vendeur potentiel — dirigeant, capital, VendeurScoreCard, score M&A compact, timeline signaux, boutons enrichissement |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | `acquereur` | Fiche détail acheteur — identité, stats, historique acquisitions, boutons enrichissement + "Voir fiche reprise" |
-| `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_by_famille`, `age_dirigeant`, `top_departements`, `signaux_mensuel`, `carte_data`, `total_scores`, `total_vendeurs`, `avg_score`, `confidence`, `signal_types`, `months`, `familles`, `filters` | Analytics scoring vendeur — sélecteur famille NAF (filtre toute la page), 4 KPIs (scorés, très probables, score moyen, taux couverture), distribution niveaux, types de signaux (direction/capital/siège), évolution mensuelle (TimelineChart), carte géographique (GeographicMap, endpoint `/api/module-vendeur/companies-map`), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements. `months` (6/12/24) + `famille` via `router.visit()` |
+| `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_by_famille`, `age_dirigeant`, `top_departements`, `signaux_mensuel`, `carte_data`, `total_scores`, `total_vendeurs`, `avg_score`, `confidence`, `signal_types`, `months`, `familles`, `filters`, `avec_annonce_officielle`, `en_dissolution`, `listings_stats`, `ma_news_stats` | Analytics scoring vendeur — 6 KPIs (dont avec_annonce_officielle + en_dissolution filtrés par famille), distribution niveaux, types signaux, évolution mensuelle (TimelineChart), carte géographique (GeographicMap), score secteur (SectorChart), âge dirigeants, top 10 depts + Card "Annonces de cession" + Card "Presse M&A". |
 | `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ | Documentation module Vendeur |
 
 ---
@@ -505,6 +505,36 @@ const inpiDone     = enrichedTypes.has('inpi')     || !!(company as any).inpi_en
 )}
 ```
 
+### Pattern 5 : Export PDF (bouton "Exporter PDF")
+
+Implémenté identiquement sur `EntrepriseDetails.tsx`, `CessionDetail.tsx`, `VendeurDetail.tsx`.
+
+```typescript
+// ✅ Pattern complet — document.title changé avant print, restauré via afterprint
+const handlePrint = () => {
+    const filename = `fiche-${company.siren}-${company.name ?? ''}.pdf`;
+    const prev = document.title;
+    document.title = filename;
+
+    const restore = () => {
+        document.title = prev;
+        window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);  // ← restaure même si l'utilisateur annule l'impression
+
+    window.print();
+};
+```
+
+**Classes Tailwind print :**
+- `print:hidden` — masquer les éléments non-imprimables (boutons, sidebar, filtres)
+- `print:flex` / `print:block` — afficher uniquement dans le PDF (header print-only avec logo + SIREN)
+- `hidden print:flex` — header dédié PDF (invisible à l'écran, visible dans le PDF)
+
+⚠️ **Ne pas utiliser `window.addEventListener('afterprint', ...)` sans le supprimer** — utiliser `removeEventListener` dans le callback (pattern ci-dessus) pour éviter les fuites mémoire. Commit `16d73bc` : le restore via `afterprint` remplace l'ancien `setTimeout(restore, 100)` qui ne fonctionnait pas si l'utilisateur annulait l'impression.
+
+⚠️ **Ne pas laisser `document.title` modifié en permanence** — sans le restore via `afterprint`, le titre de l'onglet affiche le nom du fichier PDF après impression.
+
 ---
 
 ## 10. Ajouter une Nouvelle Page
@@ -600,7 +630,9 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-05-22 (v5) — `ModuleVendeur/` : compteur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés dans le listing). `Analyse.tsx` : props corrigées (`score_by_famille`, `age_dirigeant`, `top_departements`) + props manquantes ajoutées (`carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`) + description enrichie (sélecteur famille NAF, carte géographique, taux couverture, types signaux).
+> Dernière mise à jour : 2026-05-28 (v6) — Pattern 5 ajouté : Export PDF (`window.print()` + `document.title` + `afterprint` restore + classes `print:hidden`/`print:flex`). Implémenté sur `EntrepriseDetails.tsx`, `CessionDetail.tsx`, `VendeurDetail.tsx`.
+>
+> 2026-05-22 (v5) — `ModuleVendeur/` : compteur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés dans le listing). `Analyse.tsx` : props corrigées (`score_by_famille`, `age_dirigeant`, `top_departements`) + props manquantes ajoutées (`carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`) + description enrichie (sélecteur famille NAF, carte géographique, taux couverture, types signaux).
 >
 > 2026-05-21 (v4) — `ModuleVendeur/Analyse.tsx` ajoutée (5ème page — analytics scoring vendeur). `VendeurScoreCard` documenté dans `module-vendeur/`. `Analytics.tsx` : prop `topNafCodes` ajoutée, card "Top 10" supprimée, `topOpportunities` retirée. Section 3 : tableau Module Vendeur pages ajouté.
 >
