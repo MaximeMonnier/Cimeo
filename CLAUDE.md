@@ -443,6 +443,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
 - **Purge soft-deletes** : mensuel le 1er du mois à 03h30 (`companies:purge --days=90`)
 - **Purge logs enrichissement** : hebdomadaire dimanche à 04h30 (`logs:purge --days=30 --execute`)
+- **Récap crons (monitoring)** (`monitor:cron-digest`) : quotidien à 20h — envoie un récap ntfy de l'état des crons (réussis ✅ / échoués 🔴 / non exécutés ⚠️). Lit la table `cron_runs` alimentée par le listener `RecordCronRun`. No-op si `NTFY_TOPIC` non défini
 
 ---
 
@@ -570,11 +571,18 @@ INSEE_API_KEY=           # Clé API SIRENE (gratuit, inscription sur api.insee.f
 PAPPERS_API_KEY=         # Clé Pappers (payant, pappers.fr/api)
 ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entités Presse M&A, ~1.50€/mois)
 
+# Monitoring crons (notification push gratuite via ntfy) — optionnel
+NTFY_URL=https://ntfy.sh # Serveur ntfy (public ou auto-hébergé). Défaut : https://ntfy.sh
+NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest. Vide = aucune notif (no-op)
+
 # Optionnel — dev/staging uniquement (ne pas activer en prod)
 # MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
+> ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-06-01 (OPT-C2) — §7 : commande `cessions:warm-marche` + cron quotidien 11:50 ajoutés (réchauffage des caches pages **Synthèse Marché** + **Comparaison** Module Cessions hors requête HTTP). Calcul + `Cache::remember` déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers `CessionsRepository` (PATTERNS.md §1/§2 — `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). `StatsController::page` appelle désormais `getSyntheseStats` (clé `module_cessions_synthese_{year}` inchangée, partagée). Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only mais 0 gain (CASE WHEN famille non-indexable + temporary GROUP BY) → rejeté. TTL caches 3600 s → 26 h. Quirk `withDot:false` du CASE WHEN famille (préexistant, ≠ AnalyseSectorielle) préservé pour l'identité. Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm. Fingerprint byte-identique. Voir OPTIMISATION.md §20.
+> Dernière mise à jour : 2026-06-01 (v2) — Monitoring crons via **ntfy** : §7 Crons — cron `monitor:cron-digest` (20h, récap réussis/échoués/non-exécutés, lit `cron_runs` alimentée par le listener `RecordCronRun`). §13 — variables `NTFY_URL` + `NTFY_TOPIC` (no-op si topic vide ; à déclarer aussi dans `docker-compose.prod.yml`).
+>
+> 2026-06-01 (OPT-C2) — §7 : commande `cessions:warm-marche` + cron quotidien 11:50 ajoutés (réchauffage des caches pages **Synthèse Marché** + **Comparaison** Module Cessions hors requête HTTP). Calcul + `Cache::remember` déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers `CessionsRepository` (PATTERNS.md §1/§2 — `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). `StatsController::page` appelle désormais `getSyntheseStats` (clé `module_cessions_synthese_{year}` inchangée, partagée). Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only mais 0 gain (CASE WHEN famille non-indexable + temporary GROUP BY) → rejeté. TTL caches 3600 s → 26 h. Quirk `withDot:false` du CASE WHEN famille (préexistant, ≠ AnalyseSectorielle) préservé pour l'identité. Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm. Fingerprint byte-identique. Voir OPTIMISATION.md §20.
 >
 > 2026-06-01 (OPT-V4) — §7 : commande `vendeur:warm-acquereurs` + cron toutes les 30 min ajoutés (réchauffage du cache de la page **Acquereurs** Module Vendeur hors requête HTTP). `VendeurRepository::getAcquereurs()` : cache du jeu de base migré du driver **`file` → `database`** (blob 9,57 Mo tient en MEDIUMTEXT 16 Mo < `max_allowed_packet` 64 Mo — l'ancienne contrainte « `file` obligatoire » était inexacte), clé `v2→v3`, TTL 1800 s → 90 min (`ACQUEREURS_TTL`). Helper `acquereursCacheKey()` + méthode `warmAcquereurs()`. Le store `database` partagé scheduler↔web élimine le piège permissions `root`/`www-data` (§9 Infra) qui rendait le warming d'un cache `file` non trivial. Cold ~12 s/an (scan JSON `bodacc_raw` non-indexable) → warm ~150–220 ms. Fingerprint byte-identique (2024+2025, 3 tris). Voir OPTIMISATION.md §19.
 >

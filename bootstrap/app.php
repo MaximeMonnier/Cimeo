@@ -135,17 +135,20 @@ return Application::configure(basePath: dirname(__DIR__))
         //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
 
         // ========================
-        // CORRECTION NAF MANQUANTS — 06:00
+        // CORRECTION NAF MANQUANTS — 06:00  (DÉSACTIVÉ TEMPORAIREMENT — juin 2026)
         // Pass A-C : SQL (rapide). Pass D : API Annuaire (300ms/req, ~5000/j = ~25 min).
-        // 480k sans NAF au départ → ~96 jours pour couvrir tout le stock via pass D.
+        // Désactivé le temps du test de silence Annuaire (IP de prod bannie) : le Pass D
+        // envoyait jusqu'à 5000 appels/jour à l'API Annuaire → principal suspect du ban.
+        // Pour réactiver en gardant les passes SQL gratuites sans rappeler l'Annuaire :
+        //   utiliser 'bodacc:fix-naf --skip-api' (saute le Pass D).
         // ========================
-        $schedule->command('bodacc:fix-naf --api-limit=5000')
-            ->dailyAt('06:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
-            ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+        // $schedule->command('bodacc:fix-naf --api-limit=5000')
+        //     ->dailyAt('06:00')
+        //     ->timezone('Europe/Paris')
+        //     ->withoutOverlapping(3600)
+        //     ->runInBackground()
+        //     ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
+        //     ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
 
         // ========================
         // SCAN BODACC — 11:00
@@ -247,15 +250,17 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
 
         // ========================
-        // ENRICHISSEMENT ANNUAIRE — 12:00
+        // ENRICHISSEMENT ANNUAIRE — 12:00  (DÉSACTIVÉ TEMPORAIREMENT — juin 2026)
         // ========================
-        $schedule->command('enrich:annuaire')
-            ->dailyAt('12:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
-            ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+        // Désactivé le temps du test de silence Annuaire (IP de prod bannie).
+        // Réactiver après vérification que l'IP est débloquée (test curl 1×/jour).
+        // $schedule->command('enrich:annuaire')
+        //     ->dailyAt('12:00')
+        //     ->timezone('Europe/Paris')
+        //     ->withoutOverlapping(3600)
+        //     ->runInBackground()
+        //     ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
+        //     ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
 
         // ========================
         // TIMELINE PROCÉDURES — 13:00
@@ -278,6 +283,19 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 enrich:legifrance FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
+
+        // ========================
+        // RÉCAP CRONS (monitoring ntfy) — 20:00
+        // Envoie un récap quotidien de l'état des crons (réussis / échoués / non exécutés).
+        // Voir App\Console\Commands\CronDigestCommand + App\Listeners\RecordCronRun.
+        // Nécessite NTFY_TOPIC dans .env (sinon no-op).
+        // ========================
+        $schedule->command('monitor:cron-digest')
+            ->dailyAt('20:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->onFailure(fn() => \Log::error('🔴 monitor:cron-digest FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ monitor:cron-digest COMPLETED at ' . now()));
 
         // ========================
         // PRESSE M&A — 06:30 (La Tribune + Google News M&A + Google News OPA/Bourse)

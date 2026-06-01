@@ -15,8 +15,9 @@ Integrations/
 ├── Ban/             BanConnector + Requests/GetGeocodeRequest
 ├── Infogreffe/      InfogreffeConnector + Requests/GetComptesAnnuelsRequest
 ├── Claude/          ClaudeConnector + Requests/ExtractMaEntitiesRequest
-└── Dila/            DilaConnector + Requests/(ConsultArticle, ConsultLegiPart,
-                                               SearchLegifrance, SearchJorf)
+├── Dila/            DilaConnector + Requests/(ConsultArticle, ConsultLegiPart,
+│                                              SearchLegifrance, SearchJorf)
+└── Ntfy/            NtfyConnector + Requests/PublishMessageRequest (notifs push — récap crons)
 ```
 
 ---
@@ -106,6 +107,7 @@ Certains connecteurs cachent les **réponses** (pas seulement les tokens) :
 | `DilaConnector` | ❌ | — |
 | `BanConnector` | ❌ | — |
 | `ClaudeConnector` | ❌ | — (payant — ne pas cacher ; rate limit géré dans `MaNewsExtractor` : 500ms entre batches) |
+| `NtfyConnector` | ❌ | — (notification push, pas de réponse à cacher) |
 
 ---
 
@@ -122,6 +124,7 @@ Certains connecteurs cachent les **réponses** (pas seulement les tokens) :
 | Infogreffe | 1 000ms | — |
 | DILA/Legifrance | 1 000ms | Invalider token si 401 |
 | Anthropic (Claude) | 500ms entre batches de 10 | `MaNewsExtractor` remplit le batch avec des résultats neutres si non-OK |
+| ntfy | — (1 notif/jour) | `NtfyService` retourne `false` + log si échec (jamais bloquant) |
 
 ⚠️ **Les rate limits sont gérés dans les Services** (`usleep()`), pas dans les connecteurs.
 
@@ -146,7 +149,9 @@ Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination 
 - Stocker des credentials en dur — toujours via `config('services.xxx.key')`
 - Appeler un connecteur directement depuis un Controller — toujours passer par un Service
 
-> Dernière mise à jour : 2026-05-26 (v2) — `ExtractMaEntitiesRequest` : prompt étendu Phase B — +3 champs (`secteur`, `is_pme`, `pays_acheteur`) dans le JSON de sortie. `max_tokens` 1024→1300 (marge pour 3 champs × ~15 tokens × 10 articles). Articles existants non re-traités (null intentionnel).
+> Dernière mise à jour : 2026-06-01 — `Ntfy/` ajouté (11e connecteur — notifications push ntfy, sans auth, body string via `HasStringBody`, headers `Title`/`Tags`). `Request` `PublishMessageRequest` (POST `/{topic}`). Consommé par `NtfyService` → `monitor:cron-digest` (récap crons). Pas de cache, no-op si `NTFY_TOPIC` vide.
+>
+> 2026-05-26 (v2) — `ExtractMaEntitiesRequest` : prompt étendu Phase B — +3 champs (`secteur`, `is_pme`, `pays_acheteur`) dans le JSON de sortie. `max_tokens` 1024→1300 (marge pour 3 champs × ~15 tokens × 10 articles). Articles existants non re-traités (null intentionnel).
 >
 > 2026-05-26 (v1) — `Claude/ClaudeConnector` ajouté (10e connecteur — Anthropic API, clé statique `x-api-key`, timeout 60s). `ExtractMaEntitiesRequest` : piège `HasJsonBody` + `implements HasBody` documenté (body vide → HTTP 400 sans ces traits). Cache responses : `ClaudeConnector` sans cache (payant). Rate limits : Anthropic 500ms entre batches dans `MaNewsExtractor`.
 >

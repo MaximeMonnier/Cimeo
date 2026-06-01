@@ -30,8 +30,9 @@ app/
 │   ├── Middleware/             # Inertia + apparence
 │   └── Requests/               # Validation des formulaires/filtres
 ├── Jobs/                       # Jobs asynchrones (Queue)
-├── Models/                     # Modèles Eloquent (21 modèles)
-├── Providers/                  # AppServiceProvider, FortifyServiceProvider
+├── Listeners/                  # RecordCronRun (écoute les events scheduler → table cron_runs)
+├── Models/                     # Modèles Eloquent (22 modèles)
+├── Providers/                  # AppServiceProvider (enregistre le listener cron), FortifyServiceProvider
 ├── Repository/                 # Requêtes BDD complexes (5 repositories)
 │   ├── CompanyRepository.php   # Entreprises M&A — pipeline BODACC, opportunités filtrées, stats
 │   ├── AnalyticsRepository.php # Données Analytics — scores, carte géo, timeline BODACC
@@ -237,6 +238,7 @@ Un connecteur par source externe. Chaque connecteur contient :
 | `BanConnector` | `Integrations/Ban/` | `GetGeocodeRequest` | 300ms |
 | `InfogreffeConnector` | `Integrations/Infogreffe/` | — | 1s |
 | `ClaudeConnector` | `Integrations/Claude/` | `ExtractMaEntitiesRequest` (POST /v1/messages) | 500ms entre batches (dans MaNewsExtractor) |
+| `NtfyConnector` | `Integrations/Ntfy/` | `PublishMessageRequest` (POST /{topic}, body string) | — (1 notif/jour, via `NtfyService`) |
 
 Les rate limits sont gérés dans les Services (pas dans les Connectors).
 
@@ -640,6 +642,10 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 > Dernière mise à jour : 2026-06-01 (v2 — OPT-V1/V2) — `VendeurRepository` : ⚡ perf pages Vendeurs + Analyse. Nouvelle table de stats `vendeur_potentiels` (1 ligne/SIREN, 169 374) reconstruite par `vendeur:rebuild-potentiels` (cron 00:45, après `vendeur:calculate-scores`, INSERT…SELECT + swap atomique). `getVendeursPotentiels`/`getDistinctFamilles`/`getDistinctDepartements`/`searchVendeurs`/`getAnalyseAggregates`/`getVendeurGeographicData` lisent la table (filtres/tri/pagination SQL-level). `getSignauxMensuel` reste sur bodacc_scan (Stratégie A, TTL 26h, réchauffé). `buildVendeurAggregation()` supprimée + hacks cache file/memory_limit retirés. Caches : `familles.v2`/`departements.v2`/`analyse.v4`/`carte_geo.v3`/`signaux_mensuel.v2`. Migrations `2026_06_01_000002`+`000003`. Gain : Vendeurs ~60s→26-46ms, Analyse ~158s→2ms warm. Voir OPTIMISATION.md §10/§11. Écarts d'identité assumés (consistance) : 1 famille/SIREN + fenêtre 24 mois stricte.
 >
 > 2026-06-01 — `VendeurRepository` : ⚡ perf page Annonces (vue BODACC). `getAnnonces()` + `getAnnoncesDepartements()` ne lancent plus le scan `content LIKE '%plan de cession%'` (non-indexable, 1,12M lignes) à chaque requête : nouveau privé `buildAnnoncesBaseSet()` met en cache le jeu de base complet (≈486 lignes enrichies, famille calculée en SQL), clé `vendeur.annonces_base.v1` (1800s). Filtres + pagination en PHP. ~10 s/requête → 5 ms warm / 3 s cold. Voir OPTIMISATION.md §12.
+>
+> 2026-06-01 (v2) — Monitoring crons : `app/Listeners/` ajouté (`RecordCronRun` — écoute `ScheduledTaskFinished`/`ScheduledBackgroundTaskFinished`/`ScheduledTaskFailed` → table `cron_runs`). `AppServiceProvider::boot()` enregistre le listener. Connecteur `Ntfy` (11e) + `NtfyService` + commande `monitor:cron-digest` (récap quotidien ntfy). Modèle `CronRun` (Models 21→22).
+>
+> 2026-06-01 — `VendeurRepository` Contraintes techniques : note ajoutée sur `getVendeursPotentiels()` — le `ini_set('memory_limit','1024M')` est inopérant sous php-fpm (limite conf non surchargeable à l'exécution) ; la page dépend d'un `memory_limit` conf ≥ 512M (pic réel ~378MB sur 184k lignes), sinon 500 en prod. Voir dette technique « Infra » du `CLAUDE.md` racine.
 >
 > 2026-05-26 (v6) — `VendeurRepository` : 3 nouvelles méthodes (`getListingsStats()`, `getListingsMapData()`, `getListingsMapItems()`) + `buildFallbackDetail()` ajouté aux méthodes privées. `getAnalyseAggregates()` : cache `v2→v3`, retour étendu (`avec_annonce_officielle`, `en_dissolution`). Cache keys : `vendeur.analyse.v3.*`, `vendeur.listings_stats.v1`, `vendeur.listings_map.v1`, `vendeur.listings_map_items.v1` ajoutées.
 >

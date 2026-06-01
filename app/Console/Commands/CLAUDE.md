@@ -17,6 +17,7 @@
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
+| **Monitoring** | `monitor:cron-digest` |
 
 ---
 
@@ -177,6 +178,11 @@ $query->chunk(200, function ($companies) use (&$stats, $limit) {
 ```
 Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise `chunk()`.
 
+**`monitor:cron-digest`** (Monitoring) — récap quotidien de l'état des crons, envoyé via **ntfy** (notification push gratuite). Cron à **20h**. Ne dépend PAS des logs (en prod ils partent en stderr) : il lit la table `cron_runs`, alimentée automatiquement par le listener `App\Listeners\RecordCronRun` (écoute `ScheduledTaskFinished` / `ScheduledBackgroundTaskFinished` / `ScheduledTaskFailed` — enregistré dans `AppServiceProvider::boot()`).
+- Agrège les 24h par commande : ✅ réussis, 🔴 échoués, ⚠️ **non exécutés** (comparaison avec le planning via `Cron\CronExpression::getPreviousRunDate()` pour ne flagger que les tâches réellement dues dans la fenêtre — gère quotidien/hebdo/mensuel).
+- Envoi via `NtfyService` (topic `NTFY_TOPIC` ; **no-op** si vide). Option `--dry-run` pour afficher sans envoyer.
+- ⚠️ Le listener ignore l'event `ScheduledTaskFinished` pour les tâches `runInBackground` (il se déclenche au *démarrage*) et attend `ScheduledBackgroundTaskFinished` (fin réelle) — évite de compter un faux succès. Statut déduit de `exitCode === 0`.
+
 ---
 
 ## Enregistrement des crons (`routes/console.php`)
@@ -195,7 +201,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-01 (v14 — OPT-C2) — `cessions:warm-marche` ajouté (catégorie Module Cessions — réchauffage caches pages **Synthèse Marché** + **Comparaison** hors requête HTTP, cron 11:50). Calcul + cache déplacés des contrôleurs vers `CessionsRepository` (`getSyntheseData`/`getComparaison*`). `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). TTL caches 26 h. Index couvrant `getCarte` testé → rejeté (0 gain). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
+> Dernière mise à jour : 2026-06-01 — `monitor:cron-digest` ajouté (catégorie **Monitoring**) : récap quotidien (ntfy) de l'état des crons, lit la table `cron_runs` (alimentée par le listener `RecordCronRun`), détecte réussis/échoués/non-exécutés via `CronExpression`. Cron à 20h. Piège `runInBackground` documenté.
+>
+> 2026-06-01 (v14 — OPT-C2) — `cessions:warm-marche` ajouté (catégorie Module Cessions — réchauffage caches pages **Synthèse Marché** + **Comparaison** hors requête HTTP, cron 11:50). Calcul + cache déplacés des contrôleurs vers `CessionsRepository` (`getSyntheseData`/`getComparaison*`). `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). TTL caches 26 h. Index couvrant `getCarte` testé → rejeté (0 gain). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
 >
 > 2026-06-01 (v13 — OPT-V4) — `vendeur:warm-acquereurs` ajouté (catégorie Module Vendeur — réchauffage cache page Acquereurs hors requête HTTP, cron toutes les 30 min). Cache migré driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo), TTL 1800 s → 90 min (`VendeurRepository::ACQUEREURS_TTL`). Comportement spécial documenté (réchauffe les vues par défaut `famille=''` 2024+2025 ; cold path scan JSON `bodacc_raw` non-indexable). Cold ~12 s/an → ~150–220 ms warm. Voir OPTIMISATION.md §19.
 >
