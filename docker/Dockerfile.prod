@@ -43,6 +43,11 @@ RUN apk add --no-cache \
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
 
+# Config PHP custom (memory_limit 512M, upload_max_filesize…) — sinon php.ini par défaut = 128M,
+# insuffisant pour les pages lourdes (ex: Module Vendeur, agrégation ~184k lignes ≈ 378M).
+# Le local applique ce même fichier via un volume dans docker-compose.yml ; la prod doit le COPY.
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/zz-uploads.ini
+
 # Get latest Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
