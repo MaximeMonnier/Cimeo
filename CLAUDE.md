@@ -343,6 +343,7 @@ docker-compose exec app php artisan decp:import --force      # Écrase les enreg
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
 docker-compose exec app php artisan bodacc:backfill-fields   # Extrait prix_cession, siren_acheteur, etc. depuis JSON
 docker-compose exec app php artisan cessions:warm-analyse    # Réchauffe le cache page AnalyseSectorielle (6 panels, year=0 + 2022..2025) — cold ~97s → warm ~ms (OPT-C1, cron 11:45)
+docker-compose exec app php artisan admin:warm-status        # Réchauffe le cache des stats /admin (getStatus) hors requête HTTP — cold ~9,5s → ~10-39ms warm (OPT-A1, cron toutes les 4 min)
 
 # INPI Open Data — Comptes annuels (source locale, aucun quota API)
 docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
@@ -428,6 +429,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Import marchés publics DECP** (`decp:import --force`) : lundi à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
 - **Réchauffage cache Analyse Sectorielle** (`cessions:warm-analyse`) : quotidien à 11h45 — recalcule hors requête HTTP les 6 panels de la page AnalyseSectorielle (Module Cessions) pour `year=0` + `2022..2025`. Cold ~97 s → warm ~ms. TTL cache 26 h. OPT-C1 (OPTIMISATION.md §14)
+- **Réchauffage cache /admin** (`admin:warm-status`) : **toutes les 4 min** — recalcule hors requête HTTP les agrégats de la page `/admin` (`AdminStatusService::getStatus`) et réécrit le cache `admin.status.aggregates` (TTL 600 s ≥ 2× l'intervalle). Cold ~9,5 s → ~10–39 ms warm. OPT-A1 (OPTIMISATION.md §15)
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
 - **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
@@ -564,7 +566,9 @@ ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entit
 # MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
 
-> Dernière mise à jour : 2026-06-01 — §9 Dette Technique : section **Infra** ajoutée — `memory_limit` PHP non appliqué en prod (`docker/php/uploads.ini` monté en local uniquement → php-fpm prod à 128M → 500 Module Vendeur) + conflit cron `root` / web `www-data` sur `storage`.
+> Dernière mise à jour : 2026-06-01 (OPT-A1) — §7 : commande `admin:warm-status` + cron toutes les 4 min ajoutés (réchauffage cache `/admin` hors requête HTTP, TTL agrégats 300 s → 600 s). Cold `getStatus()` 9 504 ms → ~10–39 ms warm. Voir OPTIMISATION.md §15.
+>
+> 2026-06-01 — §9 Dette Technique : section **Infra** ajoutée — `memory_limit` PHP non appliqué en prod (`docker/php/uploads.ini` monté en local uniquement → php-fpm prod à 128M → 500 Module Vendeur) + conflit cron `root` / web `www-data` sur `storage`.
 >
 > 2026-05-26 (v10) — §5 : `Guide.tsx` Module Vendeur — mention des 2 onglets (Fonctionnement + Référence Technique). §7 : `bodacc:sync-vendeurs` — auto-calcul score vendeur ajouté. `ma:reprocess-enrichment` ajouté (one-shot Phase B, déjà exécuté). §7 Crons : `listings:resolve-sirens` — recalcul auto score vendeur documenté.
 >

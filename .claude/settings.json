@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Bash(echo \"exit=$?\")"
+      "Bash(echo \"exit=$?\")",
+      "Bash(grep -vE \"Psy|INFO|^\\\\s*$\")",
+      "Bash(grep -iA1 \"admin:warm-status\")"
     ]
   }
 }

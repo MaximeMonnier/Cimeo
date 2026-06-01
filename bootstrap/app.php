@@ -173,6 +173,19 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ cessions:warm-analyse COMPLETED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE /admin — toutes les 4 min
+        // Les 3 agrégations lourdes de getStatus() (~9,5 s à froid) ne doivent jamais
+        // s'exécuter dans une requête HTTP. TTL agrégats = 600 s ≥ 2× l'intervalle (4 min)
+        // → le cold path ne réapparaît jamais entre deux warms. OPTIMISATION.md §4 (OPT-A1).
+        // ========================
+        $schedule->command('admin:warm-status')
+            ->everyFourMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 admin:warm-status FAILED at ' . now()));
+
+        // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00
         // ========================
         $schedule->command('enrich:annuaire')

@@ -11,7 +11,7 @@ final class CacheKeys
     const ANALYTICS_INDEX             = 'analytics.index';
     const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2';
     const OPPORTUNITIES_STATS         = 'opportunities.stats';
-    const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 300s — AdminStatusService
+    const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 600s — AdminStatusService::AGGREGATES_TTL, réchauffé par admin:warm-status (OPT-A1)
 
     // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
 

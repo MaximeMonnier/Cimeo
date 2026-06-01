@@ -185,8 +185,13 @@ Sert de modèle pour toutes les autres pages.
 - **Fix index** (migration `2026_05_29_000001_add_covering_siren_indexes_to_bodacc_scan`) :
   index couvrants `(capital_social, siren)`, `(nom_dirigeant, siren)`, `(inpi_enriched_at, siren)`,
   suppression des mono-colonne redondants → **701 s → 8,3 s**.
-- **Reste à faire (Stratégie A)** : `getStatus()` cold ≈ 13 s. Ajouter `admin:warm-status` + TTL 600 s
-  pour ramener le premier chargement à ~13 ms. ⬅️ **prochaine action**
+- **✅ Résiduel traité (OPT-A1, 2026-06-01, Stratégie A)** : `getStatus()` cold ≈ 9,5 s (les 3 agrégations
+  lourdes restantes — companies + bodacc_scan + UNION ALL table counts — s'exécutaient encore dans la
+  requête HTTP au premier chargement / expiration de cache). Fix : commande `admin:warm-status`
+  (`Cache::forget` + recalcul, ~8,8 s en CLI), TTL agrégats porté de 300 s à **600 s**
+  (`AdminStatusService::AGGREGATES_TTL`, ≥ 2× l'intervalle), cron `everyFourMinutes()` dans
+  `bootstrap/app.php`. **Premier chargement 9 504 ms → ~10–39 ms** (warm garanti). Fingerprint des valeurs
+  affichées identique avant/après (db_stats + coverage des 3 modules). Voir fiche §15.
 
 ---
 
@@ -304,7 +309,6 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-A1** | 🔴 | `/admin` — cold résiduel | `AdminStatusService::getStatus` | A — warm + TTL 600 s | 🔬 | §4 |
 | **OPT-R1** | 🔴 | `Dashboard` (`/`) | `DashboardController` + `CompanyRepository` | A puis B si > 30 s | ⬜ | — |
 | **OPT-R2** | 🔴 | `Analytics` | `AnalyticsController` + `AnalyticsRepository` | A/B | ⬜ | — |
 | **OPT-V3** | 🟠 | Module Vendeur — `Dashboard` | `VendeurController::page` + `getStats`/`getTopVendeurs` | A (cache file existant) | ⬜ | — |
@@ -316,6 +320,7 @@ return json_decode($row, true);
 | ID | Page | Gain | Trace |
 |----|------|------|-------|
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
+| OPT-A1 | `/admin` — cold résiduel `getStatus()` | 9 504 ms → ~10–39 ms warm | Fiche §15 · cmd `admin:warm-status` (cron 4 min) + TTL 600 s |
 | OPT-VA | Module Vendeur — `Annonces` (BODACC) | ~10 s/req → 9 ms warm | Fiche §12 |
 | OPT-CV | Module Cessions — `Vue d'ensemble` | ~74 s → ~12 s cold | Fiche §13 · migration `2026_06_01_000001` |
 | OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
@@ -350,6 +355,7 @@ return json_decode($row, true);
 | 2026-06-01 | Module Cessions — `AnalyseSectorielle` (year=0) | **~97 s cold** (getSecteurs 35 s + getAgeDirigeants 20 s + getCarte 14 s + getNafCodes 13 s + getAgeDistribution 9 s + getMensuel 6 s) | **~2–37 ms warm** | Stratégie A — cache des 6 panels centralisé dans `CessionsRepository::getAnalyseData()`, commande `cessions:warm-analyse` (cron 11:45) + TTL 26 h, bump cache v6→v7 — voir §14 |
 | 2026-06-01 | Module Vendeur — `Vendeurs` (`getVendeursPotentiels` + `getDistinctFamilles`/`getDistinctDepartements`) | **~60 s cold** (33 s liste + 13 s + 13 s) / 1,5 s warm | **26–46 ms** (cold = warm, plus de cache) | Stratégie B — table `vendeur_potentiels` (1 ligne/SIREN, 169 374), migrations `2026_06_01_000002` (table+10 index) + `000003` (index `(nb_signaux, siren)` pour le tri par défaut), commande `vendeur:rebuild-potentiels` (INSERT…SELECT server-side + swap atomique, cron 00:45). Filtres/tri/pagination 100 % SQL-level. Hacks supprimés : cache file 177k, `memory_limit 1024M`, tri/post-query PHP. Voir §10 |
 | 2026-06-01 | Module Vendeur — `Analyse` (`getAnalyseAggregates` + `getVendeurGeographicData`) | **~158 s cold** (Q2 score/famille 58 s + Q6 JSON 45 s + Q3 âge 17 s + carte 28 s + getDistinct 17 s) | **~2 ms warm** (cold ~2,5 s, jamais subi) | Stratégie B — *même table* `vendeur_potentiels` (GROUP BY triviaux, plus de `JSON_EXTRACT`/`REGEXP`). `getSignauxMensuel` (granularité mensuelle, reste sur `bodacc_scan`) → Stratégie A : TTL 26 h + réchauffage par le rebuild. Réchauffage des vues par défaut dans `vendeur:rebuild-potentiels`. Voir §11 |
+| 2026-06-01 | `/admin` — cold résiduel `getStatus()` | **9 504 ms cold** (3 agrégations companies + bodacc_scan + UNION ALL table counts dans la requête HTTP) | **~10–39 ms warm** (warm garanti) | Stratégie A — cmd `admin:warm-status` (`Cache::forget` + recalcul ~8,8 s CLI), TTL agrégats 300 s → 600 s (`AdminStatusService::AGGREGATES_TTL`), cron `everyFourMinutes()`. Fingerprint des valeurs identique avant/après. Voir §15 |
 
 ---
 
@@ -623,3 +629,71 @@ jamais à froid.** Limite assumée : les vues filtrées interactivement (famille
 table `cessions_analyse_stats` (clé = `year` + dimension), reconstruite par `stats:rebuild` après les crons
 cessions ; le repository lit la table. Migration + commande + refacto repo. Non prioritaire (warm déjà à ~ms
 sur les vues standards).
+
+---
+
+## 15. Fiche `OPT-A1` ✅ Traité — `/admin`, cold résiduel de `getStatus()`
+
+> Mesuré le 2026-05-29 (🔬), **implémenté le 2026-06-01** (skill `optimiser-page`). Stratégie A — réchauffage
+> de cache. Fait suite à **OPT-A0 (§4)** qui avait déjà indexé/caché les agrégats `bodacc_scan` (701 s → 8,3 s).
+
+### Mesures (étape 1)
+
+`AdminController::status()` → `AdminStatusService::getStatus()`. Les 3 agrégations lourdes sont déjà en
+`Cache::remember(CacheKeys::ADMIN_STATUS_AGGREGATES, …)` (companies JOIN + bodacc_scan UNION ALL + table
+counts UNION ALL — cf. OPT-A0). Mais le cache, à TTL 300 s, **expirait à l'intérieur de la requête HTTP** :
+le visiteur qui tombait sur un cache vide subissait le recalcul complet.
+
+| Chemin | Avant | Après |
+|--------|------:|------:|
+| `getStatus()` **cold** (cache vide) | **9 504 ms** | — (jamais subi : cache toujours peuplé par le cron) |
+| `getStatus()` **warm** (cache peuplé) | 9,8 ms | **~10–39 ms** |
+| `admin:warm-status` (recalcul CLI hors requête) | — | **8,8 s** |
+
+### Cause
+
+Pure question de *où* tourne le calcul (pas de requête à ré-indexer — OPT-A0 l'avait déjà fait). À 300 s de
+TTL, le cache pouvait expirer entre deux visites → le prochain visiteur payait les ~9,5 s d'agrégation en
+ligne. Jumeau structurel d'OPT-C1 (§14) : tout est déjà caché ensemble, **seul le cold path est en cause**.
+
+### Correctif appliqué (Stratégie A — cache warming)
+
+1. **TTL porté de 300 s à 600 s** — constante `AdminStatusService::AGGREGATES_TTL = 600`
+   (≥ 2× l'intervalle du cron de 4 min = 240 s → le cache ne peut plus expirer entre deux warms).
+   Commentaire `CacheKeys::ADMIN_STATUS_AGGREGATES` mis à jour.
+2. **Commande `admin:warm-status`** (`WarmAdminStatusCommand`) : `set_time_limit(0)` +
+   `Cache::forget(CacheKeys::ADMIN_STATUS_AGGREGATES)` + `getStatus()` (repeuple le cache). ~8,8 s en CLI.
+3. **Cron `bootstrap/app.php`** : `->everyFourMinutes()->timezone('Europe/Paris')->withoutOverlapping()
+   ->runInBackground()->onFailure(...)`. Pas de `onSuccess` (un cron de 4 min inonderait les logs).
+
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
+
+**Exact / byte-identique** — fingerprint capturé avant et après sur les valeurs réellement affichées dans
+`/admin` : les 18 lignes `db_stats`, les `coverage` des 3 modules (reprise 8 items, cessions 6, vendeur 4) et
+les totaux des modules sont **identiques**. La Stratégie A ne touche ni les requêtes ni les builders — elle
+déplace seulement le moment du calcul (cron au lieu de requête HTTP). Aucun écart possible par construction.
+
+**Résultat vérifié :** cold confirmé 9 504 ms ; warm 38,8 ms (1ère désérialisation du blob caché, ~10 ms
+ensuite). Premier chargement utilisateur < 300 ms garanti tant que le cron tourne. Aucune limite résiduelle
+(contrairement à OPT-C1, il n'y a pas de vue filtrée par paramètre — `/admin` est une vue unique).
+
+### Prod / déploiement (vérifié 2026-06-01)
+
+Le réchauffage par cron ne profite au web **que si le conteneur qui écrit le cache (scheduler) et celui qui
+le lit (web/php-fpm) partagent le même magasin de cache**. C'est garanti ici :
+
+- **Driver `CACHE_STORE=database`** (`.env` + `.env.example`, défaut Laravel 12 si absent) → le cache vit dans
+  la table `cache` de MySQL, partagée par tous les conteneurs (scheduler + app pointent sur le même `db`).
+  → le cache réchauffé par le cron est **immédiatement visible par le web**, sans volume partagé.
+- **Pas de souci de permissions `root` / `www-data`** : ce piège (dette §9 *Infra* du CLAUDE.md) ne concerne
+  que le driver **`file`** (dossiers de cache créés en `root:root` par le cron, illisibles par `www-data`).
+  Avec le driver `database`, il ne s'applique pas. ⚠️ Si un jour `CACHE_STORE` passe à `file` en prod, ce
+  réchauffage devra utiliser un volume de cache partagé **et** le scheduler devra tourner en `www-data`.
+- **Scheduler prod** : `laravel-inertia-scheduler-prod` lance `php artisan schedule:work` → le cron
+  `everyFourMinutes()` est déclenché en prod exactement comme en local. Aucune action de déploiement
+  spécifique : le cron est défini dans `bootstrap/app.php` (versionné), pas dans une crontab système.
+- **Volumétrie du blob caché** : quelques compteurs (3 `stdClass` + tableaux de comptages) → bien sous
+  `max_allowed_packet`, donc `database` convient (contrairement au blob 9,57 Mo d'OPT-V1 qui imposait `file`).
+
+**Terminé** : DoD §8 cochée — TTL 600 s + commande `admin:warm-status` + cron 4 min, fingerprint identique,
+warm < 40 ms, prod vérifiée (driver `database` partagé), doc + Journal à jour.
