@@ -39,7 +39,8 @@ return new class extends Migration
     private function indexExists(string $name): bool
     {
         if (DB::getDriverName() !== 'mysql') {
-            return false;
+            return collect(Schema::getIndexes('vendeur_potentiels'))
+                ->contains('name', $name);
         }
 
         return DB::table('information_schema.statistics')

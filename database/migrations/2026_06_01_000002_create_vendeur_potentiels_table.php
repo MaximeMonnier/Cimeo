@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
  * `type_annonce='modification'` sur 24 mois, hors cédants). Dénormalise tous les attributs
  * statiques par SIREN — famille NAF, département, âge dirigeant, score vendeur, types de signaux,
  * flags de signaux — calculés UNE fois par la commande `vendeur:rebuild-potentiels` (chaînée après
- * `vendeur:calculate-scores`, cron 00h30). Les pages « Vendeurs » et « Analyse » ne font plus
+ * `vendeur:calculate-scores`, cron 00h30 ; rebuild à 00h45). Les pages « Vendeurs » et « Analyse » ne font plus
  * que des `SELECT … WHERE … GROUP BY` triviaux sur cette table (177k lignes) :
  *   - page Vendeurs : ~60 s cold → < 150 ms
  *   - page Analyse  : ~158 s cold → < 200 ms

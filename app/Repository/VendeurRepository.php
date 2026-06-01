@@ -239,7 +239,9 @@ class VendeurRepository
 
     /**
      * Tri SQL-level de la liste vendeurs potentiels — reproduit la sémantique de l'ancien tri PHP :
-     * les valeurs nulles (nom vide, score absent, âge inconnu) sont poussées en fin de liste.
+     * les valeurs nulles sont poussées en fin de liste pour la plupart des colonnes (IS NULL asc).
+     * Exception : pour les tris `score` / `vendeur_score`, COALESCE(..., -1) est utilisé — les NULL
+     * passent donc en tête sur `asc` et en fin sur `desc`.
      */
     private function applyVendeurSort($query, string $sortBy, string $sortDir): void
     {
@@ -1480,12 +1482,12 @@ class VendeurRepository
      *
      * ⚡ OPT-V2 (OPTIMISATION.md §11) : un simple GROUP BY sur la table précalculée
      * `vendeur_potentiels` (colonne `departement_carte` DOM-TOM précalculée) → < 30 ms au lieu de
-     * ~28 s (re-scan `bodacc_scan` × `vendeur_scores`). Cache 24 h, réchauffé par le rebuild.
+     * ~28 s (re-scan `bodacc_scan` × `vendeur_scores`). Cache 26 h (93 600 s), réchauffé par le rebuild.
      */
     public function getVendeurGeographicData(string $famille = ''): Collection
     {
         $cacheKey = 'vendeur.carte_geo.v3.' . md5($famille);
-        return Cache::remember($cacheKey, 86400, function () use ($famille) {
+        return Cache::remember($cacheKey, 93600, function () use ($famille) {
             $rows = DB::table('vendeur_potentiels')
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille))
                 ->whereNotNull('departement_carte')

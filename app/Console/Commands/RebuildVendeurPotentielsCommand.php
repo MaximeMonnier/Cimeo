@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * figés ici via UNE seule requête `INSERT … SELECT` server-side (aucune mémoire PHP), puis la table
  * est échangée atomiquement (build dans `_new`, RENAME) → aucune fenêtre de table vide.
  *
- * Chaînée APRÈS `vendeur:calculate-scores` (cron 00h30) pour lire les scores fraîchement calculés.
+ * Chaînée APRÈS `vendeur:calculate-scores` (cron 00h30) ; cette commande tourne à 00h45.
  *
  * Les pages « Vendeurs » et « Analyse » ne font alors plus que des SELECT triviaux sur cette table :
  *   - page Vendeurs : ~60 s cold → < 150 ms
@@ -35,8 +35,8 @@ class RebuildVendeurPotentielsCommand extends Command
         ini_set('memory_limit', '512M'); // INSERT…SELECT est server-side → pas de pic mémoire PHP
 
         if (DB::getDriverName() !== 'mysql') {
-            $this->warn('vendeur:rebuild-potentiels non supportée hors MySQL (JSON / GROUP_CONCAT).');
-            return self::SUCCESS;
+            $this->error('vendeur:rebuild-potentiels non supportée hors MySQL (JSON / GROUP_CONCAT).');
+            return self::FAILURE;
         }
 
         $scanYears    = $this->modificationScanYears();
@@ -44,7 +44,7 @@ class RebuildVendeurPotentielsCommand extends Command
         $familleSql   = $nafService->buildFamilleSQL('agg.code_naf', withDot: true);
 
         // Expression « modifications générales » en minuscules, réutilisée pour les flags de signaux.
-        $lm = "LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '\$.fields.modificationsgenerales')), ''))";
+        $lm = "LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), ''))";
 
         // Classification d'un signal (même CASE que VendeurRepository post-query / CalculateVendeurScores).
         $typeCase = "CASE
@@ -115,8 +115,8 @@ class RebuildVendeurPotentielsCommand extends Command
                     m.siren,
                     MAX(COALESCE(
                         NULLIF(TRIM(m.raison_sociale), ''),
-                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '\$.fields.commercant')), ''),
-                        JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '\$.fields.denomination'))
+                        NULLIF(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.commercant')), ''),
+                        JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
                     )) AS raison_sociale,
                     MAX(m.code_naf) AS code_naf,
                     LEFT(MAX(m.code_postal), 2) AS code_postal2,
