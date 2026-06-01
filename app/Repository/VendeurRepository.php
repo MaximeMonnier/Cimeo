@@ -22,53 +22,30 @@ class VendeurRepository
     // =========================================================================
 
     /**
-     * Stats rapides du Module Vendeur — une seule requête SQL (Pattern 6).
+     * Stats rapides du Module Vendeur (page Dashboard).
+     *
+     * ⚡ OPT-V3 (OPTIMISATION.md §18) : les 4 agrégats lourds (total_vendeurs + signaux
+     * direction/capital/siège) sont lus sur la table précalculée `vendeur_potentiels`
+     * (1 ligne/SIREN, mêmes flags `signal_*` figés au rebuild avec la classification
+     * identique à l'ancienne requête) — une simple passe COUNT/SUM (~320 ms) remplace
+     * l'agrégation `bodacc_scan` 24 mois + JSON_EXTRACT + LEFT JOIN cédants (~16,7 s).
+     * Le cache (TTL 26 h) est réchauffé hors requête HTTP par `vendeur:rebuild-potentiels`
+     * (cron 00:45) → l'utilisateur ne subit jamais le cold path. Cf. OPT-V1/V2 (§10/§11).
      */
     public function getStats(): array
     {
-        return Cache::remember('vendeur.stats.v4', 1800, function () {
-            $scanYears    = $this->getModificationScanYears();
-            $scanYearsStr = implode(',', $scanYears);
-
-            // Une seule passe sur bodacc_scan :
-            // – LEFT JOIN matérialisé pour exclure les cédants (remplace NOT IN corélé)
-            // – scan_year IN (...) active l'index bodacc_scan_year_type_idx
-            // – COUNT(DISTINCT CASE WHEN) remplace la double agrégation imbriquée
+        return Cache::remember('vendeur.stats.v5', 93600, function () {
+            // Total + signaux par type — lecture directe de la table précalculée.
+            // Identité garantie : COUNT(*) = population `modification` 24 mois hors cédants
+            // (= total_vendeurs) ; SUM(signal_*) = nb de SIRENs ayant au moins une modification
+            // du type correspondant (mêmes patterns LIKE que le rebuild — cf. OPT-V2 §11).
             $row = DB::selectOne("
                 SELECT
-                    COUNT(DISTINCT siren) AS total_vendeurs,
-                    COUNT(DISTINCT CASE
-                        WHEN lower_modif LIKE '%dirigeant%'
-                          OR lower_modif LIKE '%administrat%'
-                          OR lower_modif LIKE '%gérant%'
-                        THEN siren
-                    END) AS avec_changement_direction,
-                    COUNT(DISTINCT CASE
-                        WHEN lower_modif LIKE '%capital%'
-                        THEN siren
-                    END) AS avec_modification_capital,
-                    COUNT(DISTINCT CASE
-                        WHEN lower_modif LIKE '%siège%' OR lower_modif LIKE '%siege%'
-                        THEN siren
-                    END) AS avec_changement_siege
-                FROM (
-                    SELECT
-                        m.siren,
-                        LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), '')) AS lower_modif
-                    FROM bodacc_scan AS m
-                    LEFT JOIN (
-                        SELECT DISTINCT siren AS cs
-                        FROM bodacc_scan
-                        WHERE type_annonce = 'cession_fonds'
-                          AND scan_year IN (2024, 2025)
-                          AND siren IS NOT NULL AND siren != ''
-                    ) cessed ON cessed.cs = m.siren
-                    WHERE m.type_annonce = 'modification'
-                      AND m.scan_year IN ({$scanYearsStr})
-                      AND m.date_publication >= DATE_SUB(NOW(), INTERVAL 24 MONTH)
-                      AND m.siren IS NOT NULL AND m.siren != ''
-                      AND cessed.cs IS NULL
-                ) base
+                    COUNT(*)               AS total_vendeurs,
+                    SUM(signal_direction)  AS avec_changement_direction,
+                    SUM(signal_capital)    AS avec_modification_capital,
+                    SUM(signal_siege)      AS avec_changement_siege
+                FROM vendeur_potentiels
             ");
 
             // Compte les SIRENs distincts en cession_fonds — JSON_EXTRACT listepersonnes retiré
@@ -122,74 +99,40 @@ class VendeurRepository
 
     /**
      * Top N vendeurs potentiels par nb de signaux (pour le Dashboard).
+     *
+     * ⚡ OPT-V3 (OPTIMISATION.md §18) : lecture directe de la table précalculée
+     * `vendeur_potentiels` — `ORDER BY nb_signaux DESC LIMIT N` via l'index couvrant
+     * `(nb_signaux, siren)` (backward index scan, `Using index`, ~19 ms) remplace
+     * l'agrégation `bodacc_scan` 24 mois + GROUP BY + `attachOpportunityData` +
+     * `attachVendeurScoreData` (~18,3 s). Tous les champs (raison_sociale, scores M&A
+     * et vendeur, niveaux…) sont déjà figés dans la table au rebuild. Le tie-break
+     * implicite `siren DESC` (backward scan) rend l'ordre déterministe à `nb_signaux`
+     * égal (l'ancien tri était non déterministe sur les égalités). Cache TTL 26 h
+     * réchauffé par `vendeur:rebuild-potentiels` (cron 00:45).
      */
     public function getTopVendeurs(int $limit = 10): Collection
     {
-        return Cache::remember("vendeur.top_{$limit}.v2", 1800, function () use ($limit) {
-            $scanYears = $this->getModificationScanYears();
-
-            $cessionSub = DB::table('bodacc_scan')
-                ->selectRaw('DISTINCT siren AS cs')
-                ->where('type_annonce', 'cession_fonds')
-                ->whereIn('scan_year', [2024, 2025])
-                ->whereNotNull('siren')
-                ->where('siren', '!=', '');
-
-            // JSON fallback raison_sociale (commercant/denomination) retiré de la requête principale :
-            // il forçait JSON_EXTRACT sur toutes les lignes du GROUP BY (+~1900ms).
-            // Rechargé en post-query sur les N lignes résultantes (≤ 10ms).
-            $rows = DB::table('bodacc_scan AS m')
-                ->leftJoinSub($cessionSub, 'cessed', fn ($j) => $j->on('cessed.cs', '=', 'm.siren'))
-                ->select([
-                    'm.siren',
-                    DB::raw("NULLIF(MAX(NULLIF(TRIM(m.raison_sociale), '')), '') AS raison_sociale"),
-                    DB::raw('MAX(m.code_naf) AS code_naf'),
-                    DB::raw('MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant'),
-                    DB::raw('MAX(m.nom_dirigeant) AS nom_dirigeant'),
-                    DB::raw('LEFT(MAX(m.code_postal), 2) AS code_postal'),
-                    DB::raw('COUNT(DISTINCT m.id) AS nb_signaux'),
-                    DB::raw('MAX(m.date_publication) AS dernier_signal'),
-                ])
-                ->whereIn('m.scan_year', $scanYears)
-                ->where('m.type_annonce', 'modification')
-                ->where('m.date_publication', '>=', DB::raw('DATE_SUB(NOW(), INTERVAL 24 MONTH)'))
-                ->whereNotNull('m.siren')
-                ->where('m.siren', '!=', '')
-                ->whereNull('cessed.cs')
-                ->groupBy('m.siren')
-                ->orderByDesc(DB::raw('COUNT(DISTINCT m.id)'))
+        return Cache::remember("vendeur.top_{$limit}.v3", 93600, function () use ($limit) {
+            return DB::table('vendeur_potentiels')
+                ->orderByDesc('nb_signaux')
+                ->orderByDesc('siren') // tie-break déterministe — backward scan de l'index (nb_signaux, siren)
                 ->limit($limit)
-                ->get();
-
-            // Post-query JSON fallback sur ≤ N lignes — négligeable en temps
-            $sirens = $rows->pluck('siren')->filter()->toArray();
-            if (!empty($sirens)) {
-                $fallback = DB::table('bodacc_scan')
-                    ->whereIn('siren', $sirens)
-                    ->whereIn('scan_year', $scanYears)
-                    ->where('type_annonce', 'modification')
-                    ->select([
-                        'siren',
-                        DB::raw("MAX(COALESCE(
-                            NULLIF(TRIM(raison_sociale), ''),
-                            NULLIF(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.commercant')), ''),
-                            JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination'))
-                        )) AS raison_sociale_full"),
-                    ])
-                    ->groupBy('siren')
-                    ->get()
-                    ->keyBy('siren');
-
-                $rows = $rows->map(function ($row) use ($fallback) {
-                    if (empty($row->raison_sociale) && isset($fallback[$row->siren])) {
-                        $row->raison_sociale = $fallback[$row->siren]->raison_sociale_full;
-                    }
-                    return $row;
-                });
-            }
-
-            $rows = $this->attachOpportunityData($rows);
-            return $this->attachVendeurScoreData($rows);
+                ->get()
+                ->map(fn ($r) => (object) [
+                    'siren'                    => $r->siren,
+                    'raison_sociale'           => $r->raison_sociale,
+                    'code_naf'                 => $r->code_naf,
+                    'date_naissance_dirigeant' => $r->date_naissance_dirigeant,
+                    'nom_dirigeant'            => $r->nom_dirigeant,
+                    'code_postal'              => $r->code_postal,
+                    'nb_signaux'               => (int) $r->nb_signaux,
+                    'dernier_signal'           => $r->dernier_signal,
+                    'company_id'               => $r->company_id !== null ? (int) $r->company_id : null,
+                    'opportunity_score'        => $r->opportunity_score !== null ? (int) $r->opportunity_score : null,
+                    'opportunity_level'        => $r->opportunity_level,
+                    'vendeur_score'            => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
+                    'vendeur_level'            => $r->vendeur_level,
+                ]);
         });
     }
 
@@ -1585,68 +1528,6 @@ class VendeurRepository
             return mb_substr(trim($decoded['descriptif']), 0, 200);
         }
         return mb_substr(trim($raw), 0, 200);
-    }
-
-    private function attachOpportunityData(Collection $rows): Collection
-    {
-        $sirens = $rows->pluck('siren')->filter()->unique()->values()->toArray();
-
-        if (empty($sirens)) {
-            return $rows->map(function ($row) {
-                $row->company_id        = null;
-                $row->opportunity_score = null;
-                $row->opportunity_level = null;
-                return $row;
-            });
-        }
-
-        $oppMap = DB::table('companies')
-            ->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-            ->whereNull('companies.deleted_at')
-            ->where('companies.is_target', true)
-            ->whereIn('companies.siren', $sirens)
-            ->select([
-                'companies.siren',
-                'companies.id as company_id',
-                'opportunity_scores.score as opportunity_score',
-                'opportunity_scores.level as opportunity_level',
-            ])
-            ->get()
-            ->keyBy('siren');
-
-        return $rows->map(function ($row) use ($oppMap) {
-            $opp = $oppMap[$row->siren] ?? null;
-            $row->company_id        = $opp?->company_id;
-            $row->opportunity_score = $opp?->opportunity_score;
-            $row->opportunity_level = $opp?->opportunity_level;
-            return $row;
-        });
-    }
-
-    private function attachVendeurScoreData(Collection $rows): Collection
-    {
-        $sirens = $rows->pluck('siren')->filter()->unique()->values()->toArray();
-
-        if (empty($sirens)) {
-            return $rows->map(function ($row) {
-                $row->vendeur_score = null;
-                $row->vendeur_level = null;
-                return $row;
-            });
-        }
-
-        $vsMap = DB::table('vendeur_scores')
-            ->whereIn('siren', $sirens)
-            ->select(['siren', 'score as vendeur_score', 'level as vendeur_level'])
-            ->get()
-            ->keyBy('siren');
-
-        return $rows->map(function ($row) use ($vsMap) {
-            $vs = $vsMap[$row->siren] ?? null;
-            $row->vendeur_score = $vs?->vendeur_score;
-            $row->vendeur_level = $vs?->vendeur_level;
-            return $row;
-        });
     }
 
     /**

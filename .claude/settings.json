@@ -9,7 +9,9 @@
       "Bash(curl -s -o /dev/null -w \"HTTP %{http_code} in %{time_total}s\\\\n\" -H \"X-Inertia: true\" -H \"X-Inertia-Version: x\" http://localhost:8080/analytics)",
       "Bash(curl -s -w \"\\\\nHTTP %{http_code} in %{time_total}s\\\\n\" http://localhost:8080/analytics)",
       "Bash(sed -n '20,40p' routes/web.php)",
-      "Bash(curl -s -D - -o /dev/null http://localhost:8080/analytics)"
+      "Bash(curl -s -D - -o /dev/null http://localhost:8080/analytics)",
+      "Bash(grep -n '->attachOpportunityData\\\\|->attachVendeurScoreData\\\\|$this->attach' app/Repository/VendeurRepository.php)",
+      "Bash(grep -rn 'vendeur.stats.v5\\\\|vendeur.top_10.v3\\\\|vendeur.top_{$limit}.v3' app/Repository/VendeurRepository.php app/Console/Commands/RebuildVendeurPotentielsCommand.php)"
     ],
     "additionalDirectories": [
       "/tmp"

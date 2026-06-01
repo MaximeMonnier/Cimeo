@@ -17,7 +17,7 @@ Controllers/
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
 ├── ModuleVendeur/     VendeurController ← trait ApiResponds + 6 méthodes Inertia + 2 JSON + extractVendeurFilters() + extractAcquereurFilters()
-│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 30 min, ⚠️ pas de Inertia::defer())
+│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 26 h lu sur `vendeur_potentiels`, réchauffé par `vendeur:rebuild-potentiels` cron 00:45 — OPT-V3, ⚠️ pas de Inertia::defer())
 │                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements, listing_count — comptage listings actifs avec SIREN, Cache::remember 30 min, clé 'vendeur.listing_active_siren_count.v1')
 │                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)

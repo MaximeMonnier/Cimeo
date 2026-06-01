@@ -202,15 +202,19 @@ class RebuildVendeurPotentielsCommand extends Command
     }
 
     /**
-     * Réchauffe les caches des pages Vendeurs / Analyse pour la vue par défaut.
+     * Réchauffe les caches des pages Dashboard / Vendeurs / Analyse pour la vue par défaut.
      * getSignauxMensuel reste calculé sur bodacc_scan (granularité mensuelle) → on le réchauffe ici
      * pour que le cold path (~17 s) ne soit jamais subi par l'utilisateur sur la vue par défaut.
+     * getStats + getTopVendeurs (Dashboard — OPT-V3) lisent désormais la table fraîche → réchauffés ici
+     * pour que le cold path (~37 s avant OPT-V3) ne soit jamais subi (cf. OPTIMISATION.md §18).
      */
     private function warmCaches(VendeurRepository $repository): void
     {
-        $this->info('Réchauffage des caches Vendeurs / Analyse…');
+        $this->info('Réchauffage des caches Dashboard / Vendeurs / Analyse…');
 
         foreach ([
+            'vendeur.stats.v5',      // Dashboard (OPT-V3)
+            'vendeur.top_10.v3',     // Dashboard (OPT-V3)
             'vendeur.familles.v2',
             'vendeur.departements.v2',
             'vendeur.analyse.v4.' . md5(''),
@@ -222,6 +226,8 @@ class RebuildVendeurPotentielsCommand extends Command
             Cache::forget($key);
         }
 
+        $repository->getStats();            // Dashboard — total + signaux + acquéreurs + scores + signaux explicites
+        $repository->getTopVendeurs(10);    // Dashboard — top 10 par nb de signaux
         $repository->getDistinctFamilles();
         $repository->getDistinctDepartements();
         $repository->getAnalyseAggregates('');

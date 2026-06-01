@@ -309,7 +309,6 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-V3** | 🟠 | Module Vendeur — `Dashboard` | `VendeurController::page` + `getStats`/`getTopVendeurs` | A (cache file existant) | ⬜ | — |
 | **OPT-V4** | 🟠 | Module Vendeur — `Acquereurs` | `VendeurRepository::getAcquereurs` | A | ⬜ | — |
 | **OPT-C2** | 🟡 | Module Cessions — `Synthese` / `Comparaison` | `SyntheseController` / `ComparaisonController` | A/B | ⬜ | — |
 
@@ -326,6 +325,7 @@ return json_decode($row, true);
 | OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
 | OPT-V1 | Module Vendeur — `Vendeurs` | ~60 s cold → **26–46 ms** | Fiche §10 · table `vendeur_potentiels` (migration `2026_06_01_000002`/`000003`) |
 | OPT-V2 | Module Vendeur — `Analyse` | ~158 s cold → **~2 ms warm** | Fiche §11 · *même table* · cmd `vendeur:rebuild-potentiels` (cron 00:45) |
+| OPT-V3 | Module Vendeur — `Dashboard` | ~37 s cold → **~25 ms warm** | Fiche §18 · *même table* · réchauffé par `vendeur:rebuild-potentiels` |
 
 ---
 
@@ -357,6 +357,7 @@ return json_decode($row, true);
 | 2026-06-01 | Module Vendeur — `Analyse` (`getAnalyseAggregates` + `getVendeurGeographicData`) | **~158 s cold** (Q2 score/famille 58 s + Q6 JSON 45 s + Q3 âge 17 s + carte 28 s + getDistinct 17 s) | **~2 ms warm** (cold ~2,5 s, jamais subi) | Stratégie B — *même table* `vendeur_potentiels` (GROUP BY triviaux, plus de `JSON_EXTRACT`/`REGEXP`). `getSignauxMensuel` (granularité mensuelle, reste sur `bodacc_scan`) → Stratégie A : TTL 26 h + réchauffage par le rebuild. Réchauffage des vues par défaut dans `vendeur:rebuild-potentiels`. Voir §11 |
 | 2026-06-01 | `/admin` — cold résiduel `getStatus()` | **9 504 ms cold** (3 agrégations companies + bodacc_scan + UNION ALL table counts dans la requête HTTP) | **~10–39 ms warm** (warm garanti) | Stratégie A — cmd `admin:warm-status` (`Cache::forget` + recalcul ~8,8 s CLI), TTL agrégats 300 s → 600 s (`AdminStatusService::AGGREGATES_TTL`), cron `everyFourMinutes()`. Fingerprint des valeurs identique avant/après. Voir §15 |
 | 2026-06-01 | `Dashboard` (`/`) — `getDashboardStats` + top opportunités | **~1,4 s cold** (Q1 agrégation companies 230k ~700 ms + Q2 stats score ~210–555 ms + top opps ~100 ms — dans la requête HTTP à l'expiration du cache) | **~26 ms warm** (warm garanti) | Stratégie A — agrégation déplacée du controller vers `CompanyRepository::getDashboardStats()`/`getDashboardTopOpportunities()`, cmd `dashboard:warm` (`Cache::forget` + recalcul ~0,9 s CLI), TTL 1800 s → **90 min** (`CacheKeys::DASHBOARD_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur Q1 → `Using index` mais aucun gain (coût = agrégation 237k + 2 join probes, pas la lecture de ligne) → pas d'index ajouté. Fingerprint identique. Voir §16 |
+| 2026-06-01 | Module Vendeur — `Dashboard` (`getStats` + `getTopVendeurs`) | **~37 s cold** (getStats 19 s : agrégation `bodacc_scan` 24 mois + JSON_EXTRACT + LEFT JOIN cédants 16,7 s ; getTopVendeurs 18,3 s : même agrégation GROUP BY + `attachOpportunityData` + `attachVendeurScoreData`) | **~25 ms warm** (cold fallback ~2,6 s) | **Stratégie B — réutilise la table `vendeur_potentiels`** (OPT-V1/V2, aucune nouvelle table/migration). getStats : les 4 agrégats lourds → `COUNT(*)`/`SUM(signal_*)` sur la table (~320 ms), reste (acquéreurs/scores/listings/presse) inchangé, byte-identique. getTopVendeurs : `ORDER BY nb_signaux DESC, siren DESC LIMIT 10` via index `(nb_signaux, siren)` (backward scan, `Using index`, 19 ms), supprime `attachOpportunityData`/`attachVendeurScoreData` (devenues mortes → supprimées). Caches `vendeur.stats.v4→v5` + `vendeur.top_10.v2→v3`, TTL 1800 s → **26 h**, réchauffés par `vendeur:rebuild-potentiels` (cron 00:45). Voir §18 |
 | 2026-06-01 | `Analytics` (`/analytics`) — `getGeographicData` (bloc caché) + `getTimelineData` (HORS cache, chaque requête) | **~2,3 s/req** (cold bloc ~1,5 s : getGeographicData ~850 ms + getTopNafCodes ~400 ms ; **+ getTimelineData ~780 ms à CHAQUE requête**, hors cache car dépend de `?timeline_months`) | **~3–17 ms warm** (warm garanti) | **Index + Stratégie A**. (1) Index simple `bodacc_announcements.date` (migration `2026_06_01_000004`) : `getTimelineData` full scan 285k → **range scan index-only** — 6 mois 780 ms → **47 ms**, 24 mois 880 ms → **96 ms**. (2) Calcul + cache déplacés du controller vers `AnalyticsRepository::getAnalyticsIndexData()`/`getTopOpportunitiesData()` ; `getTimelineData` cachée **par valeur de months** (6/12/24, clé `analytics.timeline.v1.{months}`). cmd `analytics:warm` (`Cache::forget` + recalcul ~1,8 s CLI, préchauffe les 3 vues timeline comme OPT-V2 pour getSignauxMensuel), TTL 3600 s → **90 min** (`CacheKeys::ANALYTICS_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur `getGeographicData` (`opportunity_scores(company_id, level, score)`) → `Using index` mais **aucun gain** (787 ms — coût = 35k probes PK dans `companies` pour `postal_code`, pas la lecture des scores) → pas ajouté. Fingerprint byte-identique. Voir §17 |
 
 ---
@@ -887,3 +888,108 @@ vues filtrées famille/dépt restaient cold ; ici `timeline_months` n'a que 3 va
 **Terminé** : DoD §8 cochée — index `date` (migration `2026_06_01_000004`) + 2 méthodes repo + `getTimelineData`
 caché par months + commande `analytics:warm` + cron 30 min + TTL 90 min, fingerprint byte-identique, cold ~2,3 s
 → warm 3–17 ms, prod vérifiée (driver `database` partagé), doc + Journal à jour.
+
+---
+
+## 18. Fiche `OPT-V3` ✅ Traité — Module Vendeur, page `Dashboard`
+
+> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Tâche partie en ⬜ (non mesuré) →
+> étape 1 d'abord. **Stratégie B — réutilise la table `vendeur_potentiels`** créée par OPT-V1/V2 (§10/§11) :
+> aucune nouvelle table, aucune migration, aucun nouveau cron. Le « gain gratuit » anticipé par le backlog.
+
+### Mesures (étape 1) — chaque requête profilée séparément (PHP, cold + warm)
+
+`VendeurController::page()` (route `/module-vendeur`) charge 2 props synchrones : `getStats()` et
+`getTopVendeurs(10)` (les deux en `Cache::remember` TTL 1800 s). Le `VendeurSearchWidget` interroge
+l'endpoint async `/api/module-vendeur/search` (hors chargement de page — déjà sur `vendeur_potentiels`).
+
+| Appel repo | COLD (cache vide) | WARM | Rôle |
+|------------|------------------:|-----:|------|
+| **getStats** | **19 021 ms** | 4 ms | sous-requête `bodacc_scan` 24 mois (modif. hors cédants) = **16,7 s** ; reste : acquéreurs 230 ms + scores 75 ms + listings/presse léger |
+| **getTopVendeurs(10)** | **18 341 ms** | 2 ms | même agrégation GROUP BY (16,7 s) + `attachOpportunityData` + `attachVendeurScoreData` |
+| **Total premier chargement** | **~37 s** | — | les deux s'exécutent dans la requête HTTP à l'expiration du cache (TTL 1800 s) |
+
+**Goulot isolé (profilage SQL) :** la sous-requête `bodacc_scan` (1,12M lignes) — `type_annonce='modification'`
+sur 24 mois, `JSON_EXTRACT(bodacc_raw.…modificationsgenerales)` + `LEFT JOIN` d'exclusion des cédants —
+représente **16,7 s** (Query profilée). Les autres requêtes de `getStats` sont négligeables (acquéreurs
+`COUNT(DISTINCT siren) WHERE cession_fonds` 230 ms, `vendeur_scores` 75 ms, UNION listings/ma_news léger).
+
+### Étape 2 — INDEXER : rien à ajouter, la donnée est déjà précalculée
+
+`getStats` et `getTopVendeurs` agrègent **exactement la population de `vendeur_potentiels`** (1 ligne/SIREN,
+169 374 = `modification` 24 mois hors cédants, reconstruite par `vendeur:rebuild-potentiels`). La table porte
+déjà les flags `signal_direction/capital/siege` (mêmes patterns LIKE que l'ancienne requête, figés au rebuild)
+et toutes les colonnes du top (raison_sociale, code_naf, dirigeant, nb_signaux, dernier_signal, scores M&A +
+vendeur, niveaux). **Vérifié** : `SELECT COUNT(*), SUM(signal_*) FROM vendeur_potentiels` = 169 374 / 88 521 /
+19 358 / 27 555 — **identique aux valeurs de getStats**. Le top-10 via `ORDER BY nb_signaux DESC LIMIT 10`
+utilise l'index couvrant `(nb_signaux, siren)` (migration `2026_06_01_000003`) → EXPLAIN **`Backward index
+scan; Using index`** (19 ms). Aucun index spéculatif ajouté (guard-rail §0).
+
+### Étape 3 — SORTIR LE CALCUL DE LA REQUÊTE HTTP (Stratégie B — lecture de la table)
+
+1. **`getStats()`** : la sous-requête `bodacc_scan` 16,7 s remplacée par une passe
+   `COUNT(*)` + `SUM(signal_direction/capital/siege)` sur `vendeur_potentiels` (~320 ms). Le reste
+   (`nb_acquereurs`, `nb_scores`/`nb_tres_probable`, `nb_annonces_actives`/`nb_en_vente`/`nb_presse_ma`)
+   reste inchangé (requêtes légères sur cession_fonds / vendeur_scores / listings / ma_news). Cache `v4→v5`.
+2. **`getTopVendeurs($limit)`** : tout le corps (GROUP BY + post-query JSON fallback + `attachOpportunityData`
+   + `attachVendeurScoreData`) remplacé par `DB::table('vendeur_potentiels')->orderByDesc('nb_signaux')
+   ->orderByDesc('siren')->limit($limit)` + `map()` de normalisation des types (mêmes casts que
+   `getVendeursPotentiels::through()`). `attachOpportunityData`/`attachVendeurScoreData` devenues mortes →
+   **supprimées** (zéro code mort, cf. OPT-V1 qui avait supprimé `buildVendeurAggregation`). Cache `v2→v3`.
+3. **TTL 1800 s → 26 h** (93 600 s, ≥ 2× l'intervalle du rebuild quotidien) + **réchauffage par
+   `vendeur:rebuild-potentiels`** (cron 00:45) : `warmCaches()` `forget` les 2 nouvelles clés puis rappelle
+   `getStats()` + `getTopVendeurs(10)` **après** le swap atomique de la table → l'utilisateur ne subit jamais
+   le cold path. Aucun nouveau cron/commande — même mécanisme que les caches Vendeurs/Analyse (OPT-V2).
+
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
+
+- **`getStats` — byte-identique.** Fingerprint md5 du `json_encode` de la sortie **identique** avant/après
+  (`eea9939b…`) : les 13 champs (total_vendeurs 169 374, direction 88 521, capital 19 358, siège 27 555,
+  pourcentages, acquéreurs 79 015, scores 177 849, très probables 2 205, annonces 430, en vente 233, presse 96).
+  Les flags `signal_*` de la table utilisent la **même classification** (mêmes `LIKE`) et la **même fenêtre
+  24 mois stricte** que l'ancienne requête → aucun écart possible.
+- **`getTopVendeurs` — fonctionnellement identique, désormais déterministe.** Le critère de tri (`nb_signaux
+  DESC`) et toutes les valeurs par ligne (nb_signaux, scores M&A et vendeur, niveaux, naf, code_postal,
+  dernier_signal) sont identiques. **Positions 1–5 identiques** (les entreprises à 8/7/7/7/6 signaux — les
+  vrais « top »). Écarts assumés, du même type que ceux documentés en OPT-V1 :
+  - **Tie-break à la frontière du LIMIT** : 8 SIRENs sont à égalité à `nb_signaux=5` pour 5 places (positions
+    6–10) ; l'ancien tri (`ORDER BY COUNT(...)` sans tie-break) en choisissait 5 de façon **non déterministe**,
+    le nouveau choisit les 5 plus grands `siren` (backward index scan) — **déterministe et stable**. Le sous-
+    ensemble affiché change donc, mais c'était déjà arbitraire avant. Aucun impact fonctionnel (un « top 10 par
+    nb de signaux » reste exact).
+  - **`raison_sociale`** : variante équivalente du même nom (`MAX(COALESCE(raison_sociale, JSON commercant,
+    JSON denomination))` figé au rebuild — souvent plus complet, ex. « SERVAIR »).
+  - **`company_id`** : désormais peuplé pour toute company (`MAX(c.id)` au rebuild) au lieu de `null` pour les
+    non-`is_target` (l'ancien `attachOpportunityData` filtrait `is_target=true`). **Champ non utilisé par le
+    front** (`Dashboard.tsx` navigue par `siren`, le badge opportunité lit `opportunity_score`/`_level`) →
+    invisible pour l'utilisateur, et plus correct.
+
+**Résultat vérifié :** getStats cold 19 s → ~2,6 s / warm ~22 ms ; getTopVendeurs cold 18,3 s → 77 ms / warm
+~3,5 ms ; **total page warm ~25 ms**. Top-10 déterministe (2 runs cold identiques). Premier chargement < 300 ms
+garanti tant que le rebuild tourne.
+
+### Limite assumée — fraîcheur des compteurs « signaux explicites »
+
+Comme toute la stratégie Module Vendeur (OPT-V2), le cache (TTL 26 h) est réchauffé **une fois par jour** par
+`vendeur:rebuild-potentiels` (00:45). Les compteurs alimentés par des tables mises à jour plus tard dans la
+journée (`nb_annonces_actives`/`nb_en_vente` ← `listings` scrapés 07:00/08:00 ; `nb_presse_ma` ← `ma_news`
+06:30 ; `nb_acquereurs` ← `bodacc:scan` 11:00) accusent donc un retard ≤ ~24 h (contre ≤ 30 min avec l'ancien
+TTL). Ces KPIs d'aperçu croissent de quelques unités/jour → impact négligeable, cohérent avec le modèle « un
+rebuild quotidien réchauffe tout le Module Vendeur ». Les 4 figures de tête (total_vendeurs + signaux) ne
+changent de toute façon qu'au rebuild.
+
+### Prod / déploiement (même garantie qu'OPT-V1/V2 §10/§11 et OPT-R1 §16)
+
+- **Driver `CACHE_STORE=database`** : le cache vit dans la table MySQL `cache`, partagée par les conteneurs
+  scheduler + web → le cache réchauffé par le cron 00:45 est immédiatement visible par le web, sans volume
+  partagé. Le piège permissions `root`/`www-data` (dette §9 Infra) ne concerne que le driver **`file`** —
+  inapplicable. Volumétrie des 2 blobs (13 KPIs + 10 lignes top) ≪ `max_allowed_packet` → `database` convient
+  (≠ blob acquéreurs 9,57 Mo qui impose `file`).
+- **Scheduler prod** (`laravel-inertia-scheduler-prod`, `php artisan schedule:work`) : `vendeur:rebuild-
+  potentiels` (00:45, chaîné après `vendeur:calculate-scores` 00:30) réchauffe les 2 clés exactement comme en
+  local. Aucune action de déploiement : cron versionné dans `bootstrap/app.php`, aucune migration.
+
+**Terminé** : DoD §8 cochée — 2 méthodes repository réécrites (lecture `vendeur_potentiels`), `attach*`
+supprimées, caches `v5`/`top_10.v3` + TTL 26 h + réchauffage dans `vendeur:rebuild-potentiels`, `getStats`
+byte-identique + `getTopVendeurs` déterministe (top-5 identiques), cold ~37 s → warm ~25 ms, prod vérifiée
+(driver `database` partagé), doc + Journal à jour.
