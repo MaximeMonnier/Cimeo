@@ -19,7 +19,7 @@ Controllers/
 ├── ModuleVendeur/     VendeurController ← trait ApiResponds + 6 méthodes Inertia + 2 JSON + extractVendeurFilters() + extractAcquereurFilters()
 │                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 26 h lu sur `vendeur_potentiels`, réchauffé par `vendeur:rebuild-potentiels` cron 00:45 — OPT-V3, ⚠️ pas de Inertia::defer())
 │                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements, listing_count — comptage listings actifs avec SIREN, Cache::remember 30 min, clé 'vendeur.listing_active_siren_count.v1')
-│                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
+│                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year — jeu de base caché 90 min via driver `database`, réchauffé par `vendeur:warm-acquereurs` cron 30 min, OPT-V4 §19 ; cold ~12 s/an → warm ~150–220 ms)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
 │                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters + **listings_stats** (getListingsStats()) + **ma_news_stats** (maNewsRepository->getStats()) — ces 2 props sont globales, non filtrées par famille)

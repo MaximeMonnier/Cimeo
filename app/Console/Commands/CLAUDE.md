@@ -13,7 +13,7 @@
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` |
 | **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` |
-| **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
+| **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -138,6 +138,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`analytics:warm`** (OPT-R2, OPTIMISATION.md §17) — réchauffe le cache de la page Analytics (`/analytics`) hors requête HTTP. `Cache::forget` des 5 clés (`ANALYTICS_INDEX`, `ANALYTICS_TOP_OPPORTUNITIES`, `analytics.top_naf_codes.v1`, `analytics.timeline.v1.{6,12,24}`) + `AnalyticsRepository::getAnalyticsIndexData()` / `getTopOpportunitiesData()` / `getTimelineData(6|12|24)` (repeuplent via `Cache::remember` interne). ~1,8 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::ANALYTICS_TTL`, ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~2,3 s → ~3–17 ms warm.
 
+**`vendeur:warm-acquereurs`** (OPT-V4, OPTIMISATION.md §19) — réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur) hors requête HTTP. `VendeurRepository::warmAcquereurs()` = `Cache::forget` + recalcul des **vues par défaut** (`famille=''`) pour 2024 + 2025. ~18,7 s en CLI (9,2 s + 9,3 s). **Cron toutes les 30 min** (`everyThirtyMinutes()`) — le cache a été migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) ; le store partagé scheduler↔web élimine le piège permissions `root`/`www-data` (dette §9 Infra). TTL porté à 90 min (`VendeurRepository::ACQUEREURS_TTL`, ≥ 3× l'intervalle) → le cold path (~12 s/an : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds` + `json_decode` PHP, non-indexable) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique). Limite : seules les vues `famille=''` sont réchauffées (vues filtrées par famille gardent leur cold, cf. OPT-C1/V2). Cold ~12 s/an → ~150–220 ms warm.
+
 **`cessions:warm-analyse`** (OPT-C1, OPTIMISATION.md §14) — réchauffe les 6 panels de la page Analyse Sectorielle (`year=0` + `2022..2025`) hors requête HTTP. Cron quotidien à 11h45.
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
@@ -191,7 +193,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-01 (v12 — OPT-V3) — `vendeur:rebuild-potentiels` : `warmCaches()` réchauffe désormais aussi les 2 caches du **Dashboard** Module Vendeur (`vendeur.stats.v5` + `vendeur.top_10.v3`) en plus des vues Vendeurs/Analyse. `getStats`/`getTopVendeurs` lisent la table `vendeur_potentiels` (cold ~37 s → ~25 ms warm). Pas de nouvelle commande/cron. Voir OPTIMISATION.md §18.
+> Dernière mise à jour : 2026-06-01 (v13 — OPT-V4) — `vendeur:warm-acquereurs` ajouté (catégorie Module Vendeur — réchauffage cache page Acquereurs hors requête HTTP, cron toutes les 30 min). Cache migré driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo), TTL 1800 s → 90 min (`VendeurRepository::ACQUEREURS_TTL`). Comportement spécial documenté (réchauffe les vues par défaut `famille=''` 2024+2025 ; cold path scan JSON `bodacc_raw` non-indexable). Cold ~12 s/an → ~150–220 ms warm. Voir OPTIMISATION.md §19.
+>
+> 2026-06-01 (v12 — OPT-V3) — `vendeur:rebuild-potentiels` : `warmCaches()` réchauffe désormais aussi les 2 caches du **Dashboard** Module Vendeur (`vendeur.stats.v5` + `vendeur.top_10.v3`) en plus des vues Vendeurs/Analyse. `getStats`/`getTopVendeurs` lisent la table `vendeur_potentiels` (cold ~37 s → ~25 ms warm). Pas de nouvelle commande/cron. Voir OPTIMISATION.md §18.
 >
 > 2026-06-01 (v11 — OPT-R2) — `analytics:warm` ajouté (catégorie Admin / Perf — réchauffage cache page `/analytics` hors requête HTTP, cron toutes les 30 min, TTL caches 1 h → 90 min `CacheKeys::ANALYTICS_TTL`). Comportement spécial documenté (réchauffe les 3 vues timeline 6/12/24 + bloc agrégé + top opps ; s'appuie sur l'index `bodacc_announcements.date`). Cold ~2,3 s → ~3–17 ms warm. Voir OPTIMISATION.md §17.
 >

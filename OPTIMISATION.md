@@ -293,8 +293,11 @@ return json_decode($row, true);
   `LIMIT` par source (pattern `EntreprisesController` Module Cessions).
 - **`JSON_EXTRACT` dans un `WHERE`/`GROUP BY` → non indexable, full scan.** Extraire la donnée dans une
   colonne dédiée lors de l'enrichissement (cf. `bodacc:backfill-fields`).
-- **Driver de cache `file` obligatoire** pour les gros blobs sérialisés (acquéreurs, vendeurs) — un blob
-  > 64 Mo dépasse `max_allowed_packet` MySQL si cache `database`. Voir `VendeurRepository`.
+- **Driver de cache `database` (défaut) tant que le blob tient dans `cache.value` (MEDIUMTEXT 16 Mo) et sous
+  `max_allowed_packet` (64 Mo).** ⚠️ Ne basculer sur `file` que si un blob dépasse réellement ces limites — et
+  seulement en sachant que `file` réintroduit le piège permissions `root`/`www-data` (dette §9 Infra, cron ≠
+  web) qui casse tout réchauffage par cron. Cas `getAcquereurs` : blob sérialisé 9,57 Mo → reste en `database`
+  (OPT-V4 §19), ce qui rend le warming `vendeur:warm-acquereurs` sûr.
 - **Toujours `Cache::remember` avec une clé via `CacheKeys`** ; incrémenter un suffixe `vN` si la
   structure du tableau caché change (évite un crash de destructuration sur cache périmé).
 
@@ -309,7 +312,6 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-V4** | 🟠 | Module Vendeur — `Acquereurs` | `VendeurRepository::getAcquereurs` | A | ⬜ | — |
 | **OPT-C2** | 🟡 | Module Cessions — `Synthese` / `Comparaison` | `SyntheseController` / `ComparaisonController` | A/B | ⬜ | — |
 
 ### ✅ Terminé
@@ -326,6 +328,7 @@ return json_decode($row, true);
 | OPT-V1 | Module Vendeur — `Vendeurs` | ~60 s cold → **26–46 ms** | Fiche §10 · table `vendeur_potentiels` (migration `2026_06_01_000002`/`000003`) |
 | OPT-V2 | Module Vendeur — `Analyse` | ~158 s cold → **~2 ms warm** | Fiche §11 · *même table* · cmd `vendeur:rebuild-potentiels` (cron 00:45) |
 | OPT-V3 | Module Vendeur — `Dashboard` | ~37 s cold → **~25 ms warm** | Fiche §18 · *même table* · réchauffé par `vendeur:rebuild-potentiels` |
+| OPT-V4 | Module Vendeur — `Acquereurs` | ~12 s/an cold → **~150–220 ms warm** | Fiche §19 · cmd `vendeur:warm-acquereurs` (cron 30 min) + cache `file`→`database` + TTL 90 min |
 
 ---
 
@@ -358,6 +361,7 @@ return json_decode($row, true);
 | 2026-06-01 | `/admin` — cold résiduel `getStatus()` | **9 504 ms cold** (3 agrégations companies + bodacc_scan + UNION ALL table counts dans la requête HTTP) | **~10–39 ms warm** (warm garanti) | Stratégie A — cmd `admin:warm-status` (`Cache::forget` + recalcul ~8,8 s CLI), TTL agrégats 300 s → 600 s (`AdminStatusService::AGGREGATES_TTL`), cron `everyFourMinutes()`. Fingerprint des valeurs identique avant/après. Voir §15 |
 | 2026-06-01 | `Dashboard` (`/`) — `getDashboardStats` + top opportunités | **~1,4 s cold** (Q1 agrégation companies 230k ~700 ms + Q2 stats score ~210–555 ms + top opps ~100 ms — dans la requête HTTP à l'expiration du cache) | **~26 ms warm** (warm garanti) | Stratégie A — agrégation déplacée du controller vers `CompanyRepository::getDashboardStats()`/`getDashboardTopOpportunities()`, cmd `dashboard:warm` (`Cache::forget` + recalcul ~0,9 s CLI), TTL 1800 s → **90 min** (`CacheKeys::DASHBOARD_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur Q1 → `Using index` mais aucun gain (coût = agrégation 237k + 2 join probes, pas la lecture de ligne) → pas d'index ajouté. Fingerprint identique. Voir §16 |
 | 2026-06-01 | Module Vendeur — `Dashboard` (`getStats` + `getTopVendeurs`) | **~37 s cold** (getStats 19 s : agrégation `bodacc_scan` 24 mois + JSON_EXTRACT + LEFT JOIN cédants 16,7 s ; getTopVendeurs 18,3 s : même agrégation GROUP BY + `attachOpportunityData` + `attachVendeurScoreData`) | **~25 ms warm** (cold fallback ~2,6 s) | **Stratégie B — réutilise la table `vendeur_potentiels`** (OPT-V1/V2, aucune nouvelle table/migration). getStats : les 4 agrégats lourds → `COUNT(*)`/`SUM(signal_*)` sur la table (~320 ms), reste (acquéreurs/scores/listings/presse) inchangé, byte-identique. getTopVendeurs : `ORDER BY nb_signaux DESC, siren DESC LIMIT 10` via index `(nb_signaux, siren)` (backward scan, `Using index`, 19 ms), supprime `attachOpportunityData`/`attachVendeurScoreData` (devenues mortes → supprimées). Caches `vendeur.stats.v4→v5` + `vendeur.top_10.v2→v3`, TTL 1800 s → **26 h**, réchauffés par `vendeur:rebuild-potentiels` (cron 00:45). Voir §18 |
+| 2026-06-01 | Module Vendeur — `Acquereurs` (`getAcquereurs`) | **~12 s/an cold à chaque expiration** (build du blob : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds`/an + `json_decode` PHP par ligne — non-indexable ; warm ~150–230 ms) | **~150–220 ms warm** (warm garanti) | Stratégie A — réchauffage. (1) Cache migré du driver **`file` → `database`** (blob sérialisé 9,57 Mo < `cache.value` MEDIUMTEXT 16 Mo < `max_allowed_packet` 64 Mo) → store partagé scheduler↔web, **élimine le piège de permissions `root`/`www-data`** du driver `file` (dette §9 Infra) qui rendait le warming non trivial. Clé `vendeur.acquereurs_all_v2_*` → **`v3`**. (2) Helper `acquereursCacheKey()` (clé partagée lecture/warm) + `warmAcquereurs()` (forget + recalcul des vues par défaut `famille=''` 2024+2025). cmd `vendeur:warm-acquereurs` (`WarmAcquereursCommand`, ~18,7 s CLI), cron `everyThirtyMinutes()`, TTL 1800 s → **90 min** (`VendeurRepository::ACQUEREURS_TTL` ≥ 3× l'intervalle). EXPLAIN : filtre déjà sur `bodacc_scan_year_type_idx` (`type=ref`) — le coût est la lecture du JSON `bodacc_raw`, **aucun index ne le réduit** → pas d'index ajouté. Fingerprint byte-identique (2024 ET 2025, 3 tris). Vues filtrées par famille (interactives) gardent leur cold — limite assumée (cf. OPT-C1/V2). Voir §19 |
 | 2026-06-01 | `Analytics` (`/analytics`) — `getGeographicData` (bloc caché) + `getTimelineData` (HORS cache, chaque requête) | **~2,3 s/req** (cold bloc ~1,5 s : getGeographicData ~850 ms + getTopNafCodes ~400 ms ; **+ getTimelineData ~780 ms à CHAQUE requête**, hors cache car dépend de `?timeline_months`) | **~3–17 ms warm** (warm garanti) | **Index + Stratégie A**. (1) Index simple `bodacc_announcements.date` (migration `2026_06_01_000004`) : `getTimelineData` full scan 285k → **range scan index-only** — 6 mois 780 ms → **47 ms**, 24 mois 880 ms → **96 ms**. (2) Calcul + cache déplacés du controller vers `AnalyticsRepository::getAnalyticsIndexData()`/`getTopOpportunitiesData()` ; `getTimelineData` cachée **par valeur de months** (6/12/24, clé `analytics.timeline.v1.{months}`). cmd `analytics:warm` (`Cache::forget` + recalcul ~1,8 s CLI, préchauffe les 3 vues timeline comme OPT-V2 pour getSignauxMensuel), TTL 3600 s → **90 min** (`CacheKeys::ANALYTICS_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur `getGeographicData` (`opportunity_scores(company_id, level, score)`) → `Using index` mais **aucun gain** (787 ms — coût = 35k probes PK dans `companies` pour `postal_code`, pas la lecture des scores) → pas ajouté. Fingerprint byte-identique. Voir §17 |
 
 ---
@@ -984,7 +988,7 @@ changent de toute façon qu'au rebuild.
   scheduler + web → le cache réchauffé par le cron 00:45 est immédiatement visible par le web, sans volume
   partagé. Le piège permissions `root`/`www-data` (dette §9 Infra) ne concerne que le driver **`file`** —
   inapplicable. Volumétrie des 2 blobs (13 KPIs + 10 lignes top) ≪ `max_allowed_packet` → `database` convient
-  (≠ blob acquéreurs 9,57 Mo qui impose `file`).
+  (le blob acquéreurs 9,57 Mo passe lui aussi en `database` depuis OPT-V4 §19 — tient en MEDIUMTEXT 16 Mo).
 - **Scheduler prod** (`laravel-inertia-scheduler-prod`, `php artisan schedule:work`) : `vendeur:rebuild-
   potentiels` (00:45, chaîné après `vendeur:calculate-scores` 00:30) réchauffe les 2 clés exactement comme en
   local. Aucune action de déploiement : cron versionné dans `bootstrap/app.php`, aucune migration.
@@ -993,3 +997,104 @@ changent de toute façon qu'au rebuild.
 supprimées, caches `v5`/`top_10.v3` + TTL 26 h + réchauffage dans `vendeur:rebuild-potentiels`, `getStats`
 byte-identique + `getTopVendeurs` déterministe (top-5 identiques), cold ~37 s → warm ~25 ms, prod vérifiée
 (driver `database` partagé), doc + Journal à jour.
+
+---
+
+## 19. Fiche `OPT-V4` ✅ Traité — Module Vendeur, page `Acquereurs`
+
+> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Stratégie A — réchauffage de cache.
+> Jumeau structurel d'**OPT-VA (§12)** : le warm path (cache du jeu de base + filtres/pagination PHP) était
+> déjà en place ; le résiduel à traiter était **uniquement le cold path** (build du blob). Tâche partie en
+> ⬜ (non mesuré) → étape 1 d'abord.
+
+### Mesures (étape 1) — chaque requête profilée séparément (PHP, cold + warm)
+
+`VendeurController::acquereurs()` appelle `getAcquereurs($filters)` + `getDistinctFamilles()`. Vue par
+défaut `year=2025`, `famille=''`, tri `count desc` (et `year=2024`, 2e vue par défaut sélectionnable) :
+
+| Appel repo | COLD (build du blob) | WARM (lecture cache + tri/pagination PHP) |
+|------------|---------------------:|------------------------------------------:|
+| **`getAcquereurs`** (year 2025, défaut) | **12 174 ms** | **177 ms** (autres tris : 167–220 ms) |
+| **`getAcquereurs`** (year 2024, défaut) | **12 312 ms** | **227 ms** (autres tris : 262–397 ms) |
+| `getDistinctFamilles` | 61 ms | 2 ms (déjà caché sur `vendeur_potentiels` — OPT-V1) |
+
+Le goulot est **exclusivement le COLD path de `getAcquereurs` (~12 s/an)**, subi à chaque expiration du
+cache (TTL d'origine 1800 s) ou premier chargement. `getDistinctFamilles` est négligeable.
+
+### Cause / pourquoi un index ne suffit pas
+
+Le build agrège les acquéreurs en scannant **toutes les annonces `cession_fonds`** de l'année
+(~43 972 lignes 2025 / 43 740 lignes 2024) : il lit `JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')`
+puis `json_decode` **par ligne en PHP** (le champ `listepersonnes` est une chaîne JSON **double-encodée** —
+`JSON_EXTRACT` MySQL ne traverse pas ce boundary, d'où l'agrégation côté PHP). EXPLAIN : le filtre
+`WHERE scan_year=2025 AND type_annonce='cession_fonds'` utilise déjà `bodacc_scan_year_type_idx`
+(`type=ref`, ~81k lignes estimées) — **le coût n'est pas le filtre mais la lecture de la grosse colonne
+JSON `bodacc_raw` pour 44k lignes + le `json_decode` PHP**. Aucun index ne réduit ce coût (on doit lire la
+charge utile elle-même). Même profil qu'OPT-VA (LIKE non-indexable) → sortir le calcul (Stratégie A).
+
+### Correctif appliqué (Stratégie A — cache warming) — 2026-06-01
+
+1. **Migration du driver de cache `file` → `database`** (défaut). Le blob sérialisé fait **9,57 Mo**
+   (37 614 acquéreurs) : il **tient** dans `cache.value` (MEDIUMTEXT 16 Mo) et reste sous
+   `max_allowed_packet` (64 Mo) — vérifié. Cela **élimine la dette §9 Infra** (driver `file` = dossiers de
+   cache créés en `root:root` par le scheduler, illisibles/non-écrasables par le web `www-data`) qui rendait
+   le warming d'un cache `file` non trivial. Avec `database`, le store est partagé scheduler↔web → le cache
+   réchauffé est immédiatement visible par le web (même garantie qu'OPT-R1/A1/R2). Clé `v2 → v3`.
+   > **Note** : la doc antérieure (`PATTERNS.md §6`, `app/CLAUDE.md`, fiche §18) affirmait « driver `file`
+   > obligatoire car blob > `max_allowed_packet` 64 Mo ». C'était **inexact** : 9,57 Mo < 16 Mo (MEDIUMTEXT)
+   > < 64 Mo. La taille est par-année (≈ stable d'une année sur l'autre), pas cumulative → pas de dérive vers
+   > 16 Mo. Doc corrigée en conséquence.
+2. **Helper `acquereursCacheKey(int $year, string $famille, ?string $cessionType)`** — source de vérité unique
+   de la clé, partagée par `getAcquereurs()` (lecture) et `warmAcquereurs()` (réchauffage). Évite que le warm
+   préchauffe une autre clé que celle lue par le visiteur (même principe qu'OPT-C1 `normalizeAnalyseFilters`).
+3. **`warmAcquereurs()`** (public, repo) : `Cache::forget` + recalcul des **vues par défaut** (`famille=''`)
+   pour 2024 + 2025. **Commande `vendeur:warm-acquereurs`** (`WarmAcquereursCommand`, `set_time_limit(0)`,
+   **~18,7 s en CLI** = 9,2 s + 9,3 s). Cron `bootstrap/app.php` **`everyThirtyMinutes()`**
+   (`withoutOverlapping()->runInBackground()->onFailure(...)`). **TTL porté de 1800 s à 90 min**
+   (`VendeurRepository::ACQUEREURS_TTL = 5400`, ≥ 3× l'intervalle) → le cold path ne réapparaît jamais entre
+   deux warms, même si un cycle est manqué.
+4. **Warm path inchangé** (cf. OPT-VA) : `getAcquereurs` lit le cache, applique les filtres runtime
+   (`type_personne`/`departement`/`min_count`) + tri (`array_multisort`) + pagination (`array_slice`) en PHP,
+   `in_db` lookup sur la page courante uniquement. Aucune régression — code identique, seul le **store** change.
+
+> Cadence 30 min (comme OPT-R1/R2) : les acquéreurs (`cession_fonds` de `bodacc_scan`) ne changent qu'au
+> `bodacc:scan` quotidien (11:00) + enrichissements → fraîcheur quasi-quotidienne. 30 min suffit largement et
+> évite de recomputer un build de ~12 s/an trop souvent. L'année 2024 est de facto figée (pas de nouvelles
+> annonces 2024) ; on la réchauffe quand même (coût ~9 s, vue sélectionnable).
+
+### Limite assumée — vues filtrées par famille
+
+Seules les **vues par défaut** (`famille=''`, 2024 + 2025) sont réchauffées. Sélectionner une famille NAF
+dans le filtre déclenche une clé de cache distincte (`md5($famille)`) → cold ~12 s au premier accès, puis warm
+30 min. Limite identique à OPT-C1/V2 (vues filtrées interactives non préchauffées). Le filtre `famille` est
+l'unique dimension qui change la clé (`type_personne`/`departement`/`min_count` sont post-cache, en PHP) →
+surface de cold restreinte.
+
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
+
+**Byte-identique** — fingerprints capturés AVANT (driver `file`, clé `v2`) puis APRÈS (driver `database`,
+clé `v3`) : pour **2024 ET 2025** × **3 tris** (`count desc`, `nom asc`, `derniere_acquisition desc`), `total`
+(37 614 / 37 201) **et** `md5` de la page 1 sont **identiques**. La Stratégie A ne touche ni la requête ni
+l'agrégation PHP — seul le store de cache change.
+
+**Résultat vérifié :** cold confirmé ~12 s/an ; warm read en process frais (simulant le web) **~150–220 ms**
+(year 2025, blob 9,57 Mo ; year 2024 ~77–155 ms). Premier chargement utilisateur < 300 ms garanti tant que le
+cron tourne (cible §8 atteinte). Le warm reste du même ordre que l'ancien driver `file` (177–227 ms).
+
+### Prod / déploiement (même garantie qu'OPT-R1 §16 / OPT-A1 §15)
+
+- **Driver `CACHE_STORE=database`** : le cache vit dans la table MySQL `cache`, partagée par les conteneurs
+  scheduler + web → le cache réchauffé par le cron 30 min est immédiatement visible par le web, sans volume
+  partagé. **C'est précisément ce qui rendait Stratégie A délicate avec l'ancien driver `file`** (cron `root`
+  vs web `www-data`, dette §9 Infra) ; la migration `file → database` résout ce risque à la racine.
+- **Volumétrie** : blob 9,57 Mo/an (vues par défaut) en MEDIUMTEXT 16 Mo → ~60 % d'utilisation, marge stable
+  (taille par-année, non cumulative). Lecture web du blob ~150–220 ms (transfert socket + `unserialize`),
+  acceptable (< 300 ms). Si la volumétrie devait un jour approcher 16 Mo : passer en Stratégie B (table
+  `acquereurs_stats`, lecture SQL filtrée → ~10 ms, indépendant du volume).
+- **Scheduler prod** (`php artisan schedule:work`) déclenche `everyThirtyMinutes()` exactement comme en local.
+  Aucune action de déploiement : cron versionné dans `bootstrap/app.php`, **aucune migration de schéma**.
+
+**Terminé** : DoD §8 cochée — cache `file`→`database` + helper `acquereursCacheKey()` + `warmAcquereurs()`,
+commande `vendeur:warm-acquereurs` + cron 30 min, TTL 90 min, clé `v2→v3`, fingerprint identique (2024+2025),
+cold ~12 s/an → warm ~150–220 ms, prod vérifiée (driver `database` partagé, risque permissions `file`
+éliminé), doc + Journal à jour.

@@ -10,6 +10,17 @@ use Illuminate\Support\Facades\DB;
 
 class VendeurRepository
 {
+    /**
+     * TTL du cache du jeu de base des acquéreurs (page Acquereurs — OPT-V4).
+     * 90 min ≥ 3× l'intervalle du cron `vendeur:warm-acquereurs` (30 min) → le cold
+     * path (~12 s/an de scan JSON `bodacc_raw`) ne réapparaît jamais entre deux
+     * réchauffages, même si un cycle est manqué. Cf. OPTIMISATION.md §19.
+     */
+    private const ACQUEREURS_TTL = 5400;
+
+    /** Années couvertes par la page Acquereurs (vues par défaut réchauffées). */
+    private const ACQUEREURS_YEARS = [2024, 2025];
+
     private string $familleSql;
 
     public function __construct(private NafService $nafService)
@@ -298,10 +309,15 @@ class VendeurRepository
         $perPage      = in_array((int) ($filters['per_page'] ?? 25), [25, 50, 100]) ? (int) ($filters['per_page'] ?? 25) : 25;
         $page         = max(1, (int) ($filters['page'] ?? 1));
 
-        // Cache l'agrégation complète sans limite (clé sans pagination/filtres runtime)
-        $cacheKey = "vendeur.acquereurs_all_v2_{$year}_" . md5((string) $famille . ($cessionType ?? ''));
+        // Cache l'agrégation complète sans limite (clé sans pagination/filtres runtime).
+        // ⚡ OPT-V4 (OPTIMISATION.md §19) : driver par défaut `database` (était `file`) — le blob
+        // sérialisé ~9,57 Mo tient dans `cache.value` (MEDIUMTEXT 16 Mo) et reste sous
+        // `max_allowed_packet` 64 Mo. Le store partagé scheduler↔web élimine le piège de
+        // permissions `root`/`www-data` du driver `file` (dette §9 Infra) → le réchauffage par
+        // `vendeur:warm-acquereurs` est immédiatement visible par le web. TTL 90 min (warm garanti).
+        $cacheKey = $this->acquereursCacheKey($year, (string) $famille, $cessionType);
 
-        $allAggregated = Cache::store('file')->remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
+        $allAggregated = Cache::remember($cacheKey, self::ACQUEREURS_TTL, function () use ($year, $famille, $cessionType) {
             $query = DB::table('bodacc_scan')
                 ->where('scan_year', $year)
                 ->where('type_annonce', 'cession_fonds')
@@ -437,6 +453,39 @@ class VendeurRepository
             'current_page' => $page,
             'last_page'    => max(1, (int) ceil($total / $perPage)),
         ];
+    }
+
+    /**
+     * Clé de cache du jeu de base agrégé des acquéreurs — source de vérité unique,
+     * partagée par `getAcquereurs()` (lecture) et `warmAcquereurs()` (réchauffage).
+     * Suffixe `v3` (était `v2`) : migration du driver `file` → `database` (OPT-V4).
+     */
+    private function acquereursCacheKey(int $year, string $famille = '', ?string $cessionType = null): string
+    {
+        return "vendeur.acquereurs_all_v3_{$year}_" . md5($famille . ($cessionType ?? ''));
+    }
+
+    /**
+     * ⚡ OPT-V4 (OPTIMISATION.md §19) — réchauffage hors requête HTTP du jeu de base des
+     * acquéreurs (vues par défaut `famille=''`, années 2024 + 2025). Appelée par la commande
+     * `vendeur:warm-acquereurs` (cron 30 min). `Cache::forget` + recalcul → le cold path
+     * (~12 s/an : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds` + `json_decode` PHP,
+     * non-indexable) ne s'exécute jamais dans une requête utilisateur. Les vues filtrées par
+     * famille (interactives) gardent leur cold — limite assumée (cf. OPT-C1/V2).
+     *
+     * @return array<int, array{ms: float, total: int}>
+     */
+    public function warmAcquereurs(): array
+    {
+        $results = [];
+        foreach (self::ACQUEREURS_YEARS as $year) {
+            Cache::forget($this->acquereursCacheKey($year, '', null));
+            $t = microtime(true);
+            $r = $this->getAcquereurs(['year' => $year, 'famille' => '']);
+            $results[$year] = ['ms' => (microtime(true) - $t) * 1000, 'total' => $r['total']];
+        }
+
+        return $results;
     }
 
     // =========================================================================

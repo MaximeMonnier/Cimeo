@@ -11,7 +11,8 @@
       "Bash(sed -n '20,40p' routes/web.php)",
       "Bash(curl -s -D - -o /dev/null http://localhost:8080/analytics)",
       "Bash(grep -n '->attachOpportunityData\\\\|->attachVendeurScoreData\\\\|$this->attach' app/Repository/VendeurRepository.php)",
-      "Bash(grep -rn 'vendeur.stats.v5\\\\|vendeur.top_10.v3\\\\|vendeur.top_{$limit}.v3' app/Repository/VendeurRepository.php app/Console/Commands/RebuildVendeurPotentielsCommand.php)"
+      "Bash(grep -rn 'vendeur.stats.v5\\\\|vendeur.top_10.v3\\\\|vendeur.top_{$limit}.v3' app/Repository/VendeurRepository.php app/Console/Commands/RebuildVendeurPotentielsCommand.php)",
+      "Bash(curl -s -o /dev/null -w \"Location: %{redirect_url}\\\\n\" \"http://localhost:8080/module-vendeur/acquereurs?year=2025\")"
     ],
     "additionalDirectories": [
       "/tmp"

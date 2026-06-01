@@ -216,6 +216,22 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn() => \Log::error('🔴 analytics:warm FAILED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE Acquereurs (Module Vendeur) — toutes les 30 min
+        // Le cold path (~12 s/an : scan JSON bodacc_raw de ~44k annonces cession_fonds +
+        // json_decode PHP, non-indexable) ne doit jamais s'exécuter dans une requête HTTP.
+        // Réchauffe les vues par défaut (famille='') pour 2024 + 2025. Cache migré du driver
+        // `file` → `database` (store partagé scheduler↔web, pas de piège permissions root/www-data —
+        // dette §9 Infra). TTL caches = 90 min ≥ 3× l'intervalle (VendeurRepository::ACQUEREURS_TTL)
+        // → le cold path ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §19.
+        // ========================
+        $schedule->command('vendeur:warm-acquereurs')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
+
+        // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00
         // ========================
         $schedule->command('enrich:annuaire')
