@@ -419,7 +419,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                 <div className="rounded-full bg-violet-500/10 p-2">
                                     <Newspaper className="h-4 w-4 text-violet-500" />
                                 </div>
-                                <span className="font-medium">Presse M&A</span>
+                                <span className="font-medium">Veille Presse</span>
                             </div>
                             <p className="text-xs text-muted-foreground">Veille grandes opérations — La Tribune, Google News</p>
                         </button>

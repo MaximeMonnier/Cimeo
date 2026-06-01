@@ -60,7 +60,7 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 
 **Impression / Export PDF** — la sidebar (`AppSidebarPanel`) et le header top (`<header>`) portent la classe `print:hidden`. Ils sont automatiquement masqués lors de `window.print()`. Le contenu principal occupe toute la largeur (flex layout). Ne pas supprimer ces classes.
 
-**Module `vendeur`** — 7 items (mai 2026) : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Annonces officielles, Presse M&A, Guide Vendeur. Routes nommées : `module-vendeur.dashboard`, `.vendeurs`, `.acquereurs`, `.analyse`, `.annonces`, `.presse-ma`, `.guide`. Fichier routes : `routes/module_vendeur.php`.
+**Module `vendeur`** — 7 items (mai 2026) : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Annonces officielles, Veille Presse, Guide Vendeur. Routes nommées : `module-vendeur.dashboard`, `.vendeurs`, `.acquereurs`, `.analyse`, `.annonces`, `.presse-ma`, `.guide`. Fichier routes : `routes/module_vendeur.php`.
 
 Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite, badge "Bientôt").
 
@@ -110,7 +110,9 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
-> Dernière mise à jour : 2026-05-28 (v6) — Module `opportunites` renommé "Reprise" (label + groupLabel + item nav). `print:hidden` ajouté sur `AppSidebarPanel` + `<header>` — sidebar masquée lors des exports PDF. ASCII + tableau + "logique de l'ordre" mis à jour.
+> Dernière mise à jour : 2026-06-01 (v7) — Item nav `vendeurItems` : "Presse M&A" → "Veille Presse" (libellé affiché ; route `module-vendeur.presse-ma` inchangée).
+>
+> 2026-05-28 (v6) — Module `opportunites` renommé "Reprise" (label + groupLabel + item nav). `print:hidden` ajouté sur `AppSidebarPanel` + `<header>` — sidebar masquée lors des exports PDF. ASCII + tableau + "logique de l'ordre" mis à jour.
 >
 > 2026-05-22 (v5) — `MenuItem` interface : `separator?: boolean` ajouté. `vendeurItems` passe de 5 à 7 items : "Annonces officielles" (route `module-vendeur.annonces`, icône `Building2`, `separator: true`) + "Presse M&A" (route `module-vendeur.presse-ma`, icône `Newspaper`). Séparateur visuel rendu dans le JSX nav via `{item.separator && <div className="my-1.5 border-t border-border/60" />}`.
 >

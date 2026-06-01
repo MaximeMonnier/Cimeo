@@ -14,6 +14,8 @@ interface CompanyPaginationProps {
     pagination: PaginationState;
     onPageChange: (page: number) => void;
     searchQuery?: string;
+    /** Nom (singulier) de l'élément paginé. Défaut : 'résultat' si recherche active, sinon 'entreprise'. */
+    itemNoun?: string;
 }
 
 // Fonction pour générer les numéros de page à afficher
@@ -60,17 +62,20 @@ export function CompanyPagination({
     pagination,
     onPageChange,
     searchQuery,
+    itemNoun,
 }: CompanyPaginationProps) {
     if (pagination.lastPage <= 1) {
         return null;
     }
+
+    const noun = itemNoun ?? (searchQuery ? 'résultat' : 'entreprise');
 
     return (
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
             <p className="text-sm text-muted-foreground">
                 Affichage de la page {pagination.currentPage} sur{' '}
                 {pagination.lastPage} ({pagination.total}{' '}
-                {searchQuery ? 'résultat' : 'entreprise'}
+                {noun}
                 {pagination.total > 1 ? 's' : ''} au total)
             </p>
 

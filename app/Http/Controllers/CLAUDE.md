@@ -183,6 +183,7 @@ Les méthodes `page()`, `vueEnsemble()` (`StatsController`) et `index()`, `stats
 - `buildVueEnsembleData(int $year = 0)` : branche `$allYears = $year === 0` — agrégation `SUM(type_annonce = ...)` en une passe pour year=0 (évite le full scan × 5) ; UNION ALL index-optimisé pour year > 0
 - `computeStats(int $year)` : même pattern `$allYears` — requêtes sans `scan_year` pour year=0, `COUNT(DISTINCT c.id)` pour l'intersection (évite le double-comptage multi-années)
 - **Cache keys** : `module_cessions_vue_ensemble_0` et `module_cessions_synthese_0` pour la vue toutes années
+- ⚡ **Perf year=0 — index couvrants (juin 2026)** : les agrégations year=0 n'ont pas de filtre `scan_year`, or tous les index composites de `bodacc_scan` commencent par `scan_year` → MySQL faisait un **full table scan** (1,12M lignes avec le JSON `bodacc_raw`) à chaque reconstruction de cache. Migration `2026_06_01_000001_add_vue_ensemble_covering_indexes_to_bodacc_scan` ajoute 3 index couvrants **menés par `type_annonce`** — `(type_annonce, cession_type)` (agrégat `buildVueEnsembleData`), `(type_annonce, sous_type, siren)` (COUNT + DISTINCT siren `computeStats`), `(type_annonce, prix_cession)` (COUNT/SUM prix `computeStats`) → scan index-only (`Using index`). Page cold **~74 s → ~12 s** (warm ~3 ms inchangé). Détail : OPTIMISATION.md §13.
 
 **`CessionsRepository::buildFilteredQuery()` — year=0 (mai 2026) :**
 `scan_year` validé contre `[0, 2022, 2023, 2024, 2025]`, défaut `0`. Le filtre `->where('scan_year', $year)` n'est appliqué à la query BODACC que si `$year > 0`. RCS inclus pour `year=0` et `year=2025`.
@@ -322,7 +323,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
+> Dernière mise à jour : 2026-06-01 — `StatsController` + `SyntheseController` (Vue d'ensemble, year=0) : note perf ajoutée — agrégations year=0 désormais couvertes par 3 index `bodacc_scan` menés par `type_annonce` (migration `2026_06_01_000001`) → page cold ~74 s → ~12 s. Voir OPTIMISATION.md §13.
+>
+> 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
 >
 > 2026-05-26 (v3) — `VendeurController::presseMA()` ajouté (7e méthode Inertia → `'ModuleVendeur/PresseMA'`, injecte `MaNewsRepository`, cache stats 30 min). Compteur méthodes Inertia : 6→7.
 >

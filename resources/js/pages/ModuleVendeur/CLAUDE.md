@@ -14,7 +14,7 @@
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
 | `Analyse.tsx` | `/module-vendeur/analyse` | Page d'analyse agrégée — **sélecteur famille NAF** (filtre toute la page), **6 KPIs** (scorés, très probables, score moyen, taux de couverture, **avec annonce officielle**, **en dissolution amiable**), distribution niveaux, répartition types de signaux, évolution mensuelle (TimelineChart, sélecteur 6/12/24 mois), carte géographique (GeographicMap — clic barre dept → flyTo), score moyen par secteur (SectorChart), âge dirigeants, top 10 départements + **Card "Annonces de cession officielles"** (sources JAL/Greffe/Transentreprise, SIREN résolus, top 5 depts BarChart, lien CTA) + **Card "Presse M&A"** (total pertinents, SIREN résolus, aujourd'hui). |
 | `Annonces.tsx` | `/module-vendeur/annonces` | Feed d'annonces de cession — **2 sources via toggle tabs** : BODACC plans de cession + Annonces légales (JAL/Greffe/Transentreprise). En vue annonces légales : **toggle liste/carte** (`view: 'liste' | 'carte'`). Vue carte : composant `ListingsMap` (cercles par département colorés par source dominante, flyTo au clic, popup jusqu'à 4 annonces cliquables → fiche vendeur). Recherche filtrée **côté client** via `useMemo` (333 items en mémoire). Props : `annonces`, `listings`, `listings_map: DeptPoint[]`, `listings_map_items: ListingMapItem[]`, `filters`, `departements`, `familles`. |
-| `PresseMA.tsx` | `/module-vendeur/presse-ma` | **Presse M&A** — Feed paginé des grandes opérations M&A extraites de **5 flux RSS**. Sources : La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness. Extraction d'entités via Claude Haiku 4.5. Filtres : source / type / recherche / **secteur** (dropdown) / **PME/ETI** (checkbox). Cards enrichies : badge "PME" vert, badge secteur slate, indicateur 🌍 achat étranger. Props : `ma_news` (paginé), `filters` (incl. secteur + is_pme), `stats`, `secteurs` (valeurs distinctes DB). |
+| `PresseMA.tsx` | `/module-vendeur/presse-ma` | **Veille Presse** (titre affiché ; route/fichier conservés `presse-ma`/`PresseMA.tsx`) — Feed paginé des grandes opérations extraites de **5 flux RSS**. Sources : La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness (noms de sources RSS conservés). Extraction d'entités via Claude Haiku 4.5. Filtres : source / type / recherche / **secteur** (dropdown) / **PME/ETI** (checkbox). Cards enrichies : badge "PME" vert, badge secteur slate, indicateur 🌍 achat étranger. **Pagination** : composant partagé `CompanyPagination` (`itemNoun="opération"`), même style que `/entreprise`. Props : `ma_news` (paginé), `filters` (incl. secteur + is_pme), `stats`, `secteurs` (valeurs distinctes DB). |
 | `Guide.tsx` | `/module-vendeur/guide` | Documentation module Vendeur |
 
 ---
@@ -358,6 +358,8 @@ Calculé par `vendeur:calculate-scores` (cron 00h30). Score basé sur **8 critè
 
 **Vue carte** — render conditionnel : `source === 'annonces-legales' && view === 'carte'` → `<ListingsMap>`, sinon liste de cards + pagination. La recherche (`search`) filtre la carte **côté client** — pas de `router.visit()`.
 
+**Pagination** — composant partagé `CompanyPagination` (`components/entreprises/CompanyPagination.tsx`), **même style que la page `/entreprise`** : texte "Affichage de la page X sur Y (N annonces au total)" + Précédent/Suivant + numéros avec première/dernière page toujours visibles et ellipses. Mappe le paginator snake_case (`current_page`/`last_page`/`per_page`) vers le type `PaginationState` camelCase, `onPageChange={goToPage}`, et passe `itemNoun="annonce"` (prop optionnelle ajoutée au composant pour personnaliser le nom — défaut `'entreprise'`/`'résultat'`). Navigation via `goToPage()` → `router.visit()` (`only: ['annonces', 'listings', 'filters']`, conserve tous les filtres via `{ ...filters, page }`). Wrappée dans `<div className="border-t pt-4">` conditionnée à `last_page > 1` (`CompanyPagination` renvoie déjà `null` si `lastPage <= 1`).
+
 **Filtrage client-side en vue carte :**
 ```typescript
 // useMemo — recompute depuis les items en mémoire (333 max)
@@ -484,7 +486,11 @@ interface Props {
 
 ---
 
-> Dernière mise à jour : 2026-05-28 (v12) — `VendeurDetail.tsx` : export PDF ajouté — bouton "Exporter PDF" (`FileDown`), `handleExportPdf` avec `afterprint`+guard, classes `print:hidden` sur breadcrumb/barre enrichissement/feedback, header `hidden print:flex`.
+> Dernière mise à jour : 2026-06-01 (v14) — `PresseMA.tsx` : (1) pagination remplacée par le composant partagé `CompanyPagination` (`itemNoun="opération"`), même style que `/entreprise` ; (2) titre affiché renommé **"Presse M&A" → "Veille Presse"** (page, sidebar, cards Dashboard + Analyse, heading Guide). Route `module-vendeur.presse-ma` et fichier `PresseMA.tsx` **inchangés**. Les noms de sources RSS ("Google News M&A") restent.
+>
+> 2026-06-01 (v13) — `Annonces.tsx` : pagination remplacée par le composant partagé `CompanyPagination` (même style que `/entreprise` : "Affichage de la page X sur Y", numéros avec première/dernière page + ellipses). `CompanyPagination` étendu d'une prop optionnelle `itemNoun` (rétro-compatible) pour afficher "annonce" au lieu de "entreprise". Imports `ChevronLeft`/`ChevronRight` retirés.
+>
+> 2026-05-28 (v12) — `VendeurDetail.tsx` : export PDF ajouté — bouton "Exporter PDF" (`FileDown`), `handleExportPdf` avec `afterprint`+guard, classes `print:hidden` sur breadcrumb/barre enrichissement/feedback, header `hidden print:flex`.
 >
 > 2026-05-28 (v11) — `Dashboard.tsx` : `VendeurStats` interface complétée — 3 nouveaux champs `nb_annonces_actives`, `nb_en_vente`, `nb_presse_ma` + section "Signaux de cession explicites" (3 KPI cards clickables vers annonces et presse-ma).
 >
