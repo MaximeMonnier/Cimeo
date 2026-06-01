@@ -201,6 +201,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn() => \Log::error('🔴 dashboard:warm FAILED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE Analytics (/analytics) — toutes les 30 min
+        // Le calcul (~2,3 s : bloc agrégé getGeographicData ~850 ms + getTopNafCodes + 6 panels
+        // + getTimelineData ~780 ms) ne doit jamais s'exécuter dans une requête HTTP. Réchauffe
+        // ANALYTICS_INDEX + ANALYTICS_TOP_OPPORTUNITIES + les 3 vues timeline (6/12/24). Cadence
+        // 30 min ; TTL caches = 90 min ≥ 3× l'intervalle (CacheKeys::ANALYTICS_TTL) → le cold path
+        // ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §17 (OPT-R2).
+        // ========================
+        $schedule->command('analytics:warm')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 analytics:warm FAILED at ' . now()));
+
+        // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00
         // ========================
         $schedule->command('enrich:annuaire')

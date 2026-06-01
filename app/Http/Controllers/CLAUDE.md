@@ -87,17 +87,17 @@ Après un `scoring:calculate` ou `valuation:calculate`, invalider manuellement :
 Cache::forget(CacheKeys::DASHBOARD_STATS);
 ```
 
-**⚠️ Données dépendant d'un paramètre dynamique — sortir du cache :**
-`AnalyticsController::index()` lit `?timeline_months=6|12|24` et place `timelineData` **en dehors** du bloc `Cache::remember` — car le contenu change selon le paramètre. Les autres données (scoreDistribution, topSectors…) restent dans le cache.
+**⚠️ Données dépendant d'un paramètre dynamique — cacher PAR VALEUR :**
+`AnalyticsController::index()` lit `?timeline_months=6|12|24`. ⚡ **OPT-R2 (OPTIMISATION.md §17) — calcul + cache déplacés du controller vers `AnalyticsRepository`** (PATTERNS.md §1/§6). Le controller est mince : il délègue et n'injecte plus que `AnalyticsRepository`.
 ```php
-// ✅ Pattern correct — timelineData hors cache, tout le reste en cache
-$data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, fn() => [
-    'stats' => ..., 'scoreDistribution' => ..., // etc.
-]);
-$data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths);
+// ✅ Pattern correct (OPT-R2) — bloc agrégé caché dans le repo, timeline caché PAR VALEUR de months
+$data = $this->analyticsRepository->getAnalyticsIndexData();          // Cache::remember(ANALYTICS_INDEX) interne
+$data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths); // cache analytics.timeline.v1.{months}
 $data['timeline_months'] = $timelineMonths;
+$topOpportunities        = $this->analyticsRepository->getTopOpportunitiesData();         // Cache::remember(ANALYTICS_TOP_OPPORTUNITIES)
+// puis injection is_favorite per-visiteur (hors cache — donnée per-user)
 ```
-Appliquer ce pattern à tout controller qui lit un paramètre utilisateur affectant un sous-ensemble des données cachées.
+Le paramètre dynamique `timeline_months` (3 valeurs) est géré en **cachant chaque vue séparément** (`analytics.timeline.v1.6|12|24`) — les 3 vues sont préchauffées par `analytics:warm` (cron 30 min, TTL 90 min `CacheKeys::ANALYTICS_TTL`). Pattern identique à OPT-V2 (`getSignauxMensuel`). Le cold path (~2,3 s : `getGeographicData` 850 ms + `getTimelineData` 780 ms hors cache + bloc) ne s'exécute jamais dans une requête utilisateur. Index `bodacc_announcements.date` (migration `2026_06_01_000004`) rend `getTimelineData` index-only (780 ms → 47 ms).
 
 **Invalidation après enrichissement à la demande (`MesDonneesController`) :**
 Après chaque enrichissement réussi (annuaire, Pappers, INPI, Infogreffe), invalider les caches top opportunités via un helper privé :

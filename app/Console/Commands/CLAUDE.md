@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` |
-| **Admin / Perf** | `admin:warm-status` `dashboard:warm` |
+| **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` |
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
@@ -136,6 +136,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`dashboard:warm`** (OPT-R1, OPTIMISATION.md §16) — réchauffe le cache du Dashboard (`/`) hors requête HTTP. `Cache::forget` des 2 clés (`DASHBOARD_STATS` + `DASHBOARD_TOP_OPPORTUNITIES`) + `CompanyRepository::getDashboardStats()` / `getDashboardTopOpportunities()` (repeuplent via le `Cache::remember` interne). ~0,9 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — le TTL des caches est porté à 90 min (`CacheKeys::DASHBOARD_TTL`, ≥ 3× l'intervalle) pour que le cold path (~1,4 s d'agrégation companies 230k + scores) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~1,4 s → ~26 ms warm.
 
+**`analytics:warm`** (OPT-R2, OPTIMISATION.md §17) — réchauffe le cache de la page Analytics (`/analytics`) hors requête HTTP. `Cache::forget` des 5 clés (`ANALYTICS_INDEX`, `ANALYTICS_TOP_OPPORTUNITIES`, `analytics.top_naf_codes.v1`, `analytics.timeline.v1.{6,12,24}`) + `AnalyticsRepository::getAnalyticsIndexData()` / `getTopOpportunitiesData()` / `getTimelineData(6|12|24)` (repeuplent via `Cache::remember` interne). ~1,8 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::ANALYTICS_TTL`, ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~2,3 s → ~3–17 ms warm.
+
 **`cessions:warm-analyse`** (OPT-C1, OPTIMISATION.md §14) — réchauffe les 6 panels de la page Analyse Sectorielle (`year=0` + `2022..2025`) hors requête HTTP. Cron quotidien à 11h45.
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
@@ -189,7 +191,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-01 (v10 — OPT-R1) — `dashboard:warm` ajouté (catégorie Admin / Perf — réchauffage cache Dashboard `/` hors requête HTTP, cron toutes les 30 min, TTL caches 1800 s → 90 min `CacheKeys::DASHBOARD_TTL`). Comportement spécial documenté. Cold ~1,4 s → ~26 ms warm. Voir OPTIMISATION.md §16.
+> Dernière mise à jour : 2026-06-01 (v11 — OPT-R2) — `analytics:warm` ajouté (catégorie Admin / Perf — réchauffage cache page `/analytics` hors requête HTTP, cron toutes les 30 min, TTL caches 1 h → 90 min `CacheKeys::ANALYTICS_TTL`). Comportement spécial documenté (réchauffe les 3 vues timeline 6/12/24 + bloc agrégé + top opps ; s'appuie sur l'index `bodacc_announcements.date`). Cold ~2,3 s → ~3–17 ms warm. Voir OPTIMISATION.md §17.
+>
+> 2026-06-01 (v10 — OPT-R1) — `dashboard:warm` ajouté (catégorie Admin / Perf — réchauffage cache Dashboard `/` hors requête HTTP, cron toutes les 30 min, TTL caches 1800 s → 90 min `CacheKeys::DASHBOARD_TTL`). Comportement spécial documenté. Cold ~1,4 s → ~26 ms warm. Voir OPTIMISATION.md §16.
 >
 > 2026-06-01 (v9 — OPT-A1) — `admin:warm-status` ajouté (catégorie Admin / Perf — réchauffage cache `/admin` hors requête HTTP, cron toutes les 4 min, TTL agrégats 300 s → 600 s). `cessions:warm-analyse` ajouté au catalogue (catégorie Module Cessions, était manquant). Comportement spécial documenté pour les deux. Cold `getStatus()` 9 504 ms → ~10–39 ms warm. Voir OPTIMISATION.md §15.
 >

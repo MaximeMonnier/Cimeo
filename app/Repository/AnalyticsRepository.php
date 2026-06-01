@@ -6,6 +6,7 @@ use App\Models\BodaccAnnouncement;
 use App\Models\Company;
 use App\Models\OpportunityScore;
 use App\Services\NafService;
+use App\Support\CacheKeys;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -13,7 +14,82 @@ use Illuminate\Support\Facades\DB;
 
 class AnalyticsRepository
 {
-    public function __construct(protected NafService $nafService) {}
+    public function __construct(
+        protected NafService $nafService,
+        protected CompanyRepository $companyRepository,
+    ) {}
+
+    /**
+     * Bloc agrégé de la page Analytics (hors timelineData, qui dépend du paramètre dynamique
+     * timeline_months). Calcul + cache centralisés ici (PATTERNS.md §1/§6 : l'agrégation multi-JOIN
+     * n'a plus sa place dans le controller).
+     *
+     * ⚡ OPT-R2 (OPTIMISATION.md §17) : réchauffé hors requête HTTP par `analytics:warm` (cron 30 min).
+     * TTL CacheKeys::ANALYTICS_TTL (90 min ≥ 3× l'intervalle) → le cold path (~1,5 s, dominé par
+     * getGeographicData ~850 ms) ne s'exécute jamais dans une requête utilisateur.
+     */
+    public function getAnalyticsIndexData(): array
+    {
+        return Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::ANALYTICS_TTL, function () {
+            $scoreDistribution      = $this->getScoreDistribution();
+            $scoreRanges            = $this->getScoreRanges();
+            $confidenceDistribution = $this->getConfidenceDistribution();
+            $topSectors             = $this->getTopSectors();
+            $topRegions             = $this->getTopRegions();
+            $geographicData         = $this->getGeographicData();
+            $topNafCodes            = $this->getTopNafCodes(30);
+
+            $stats = [
+                'total_companies'       => Company::where('is_target', true)->count(),
+                'total_scored'          => OpportunityScore::count(),
+                'excellent_count'       => $scoreDistribution['excellent'] ?? 0,
+                'good_count'            => $scoreDistribution['good'] ?? 0,
+                'medium_count'          => $scoreDistribution['medium'] ?? 0,
+                'low_count'             => $scoreDistribution['low'] ?? 0,
+                'avg_score'             => round(OpportunityScore::avg('score'), 1),
+                'high_confidence_count' => $confidenceDistribution['high'] ?? 0,
+            ];
+
+            return [
+                'stats'                  => $stats,
+                'scoreDistribution'      => $scoreDistribution,
+                'scoreRanges'            => $scoreRanges,
+                'topOpportunities'       => [],  // injecté hors cache par le controller (donnée per-user)
+                'confidenceDistribution' => $confidenceDistribution,
+                'topSectors'             => $topSectors,
+                'topRegions'             => $topRegions,
+                'geographicData'         => $geographicData,
+                'topNafCodes'            => $topNafCodes,
+            ];
+        });
+    }
+
+    /**
+     * Top 10 opportunités pour la page Analytics (sans is_favorite — injecté par le controller).
+     * ⚡ OPT-R2 : caché + réchauffé par `analytics:warm`.
+     */
+    public function getTopOpportunitiesData(): array
+    {
+        return Cache::remember(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES, CacheKeys::ANALYTICS_TTL, function () {
+            return $this->companyRepository->getTopOpportunities(10)
+                ->map(fn($company) => [
+                    'id'               => $company->id,
+                    'siren'            => $company->siren,
+                    'name'             => $company->name,
+                    'city'             => $company->city,
+                    'score'            => $company->opportunityScore?->score,
+                    'level'            => $company->opportunityScore?->level,
+                    'level_label'      => $company->opportunityScore?->level_label,
+                    'confidence'       => $company->opportunityScore?->confidence,
+                    'confidence_label' => $company->opportunityScore?->confidence_label,
+                    'naf_code'         => $company->naf_code,
+                    'ape_label'        => $company->ape_label,
+                    'effectifs'        => $company->effectifs,
+                ])
+                ->values()
+                ->all();
+        });
+    }
 
     public function getScoreDistribution(): Collection
     {
@@ -121,22 +197,32 @@ class AnalyticsRepository
             ->values();
     }
 
+    /**
+     * Évolution mensuelle des annonces BODACC sur N mois (6/12/24 — paramètre dynamique).
+     *
+     * ⚡ OPT-R2 (OPTIMISATION.md §17) : cachée par valeur de `months` (les 3 vues 6/12/24 sont
+     * préchauffées par `analytics:warm`, comme OPT-V2 le fait pour getSignauxMensuel). Le scan
+     * `date >= …` bénéficie de l'index `bodacc_announcements_date_index` (range scan index-only)
+     * → ~47 ms (6 mois) / ~96 ms (24 mois) au remplissage du cache (était ~780–880 ms full scan).
+     */
     public function getTimelineData(int $months = 6): Collection
     {
-        return BodaccAnnouncement::query()
-            ->where('date', '>=', Carbon::now()->subMonths($months))
-            ->whereNotNull('date')
-            ->select(
-                DB::raw('DATE_FORMAT(date, "%Y-%m") as month'),
-                DB::raw('count(*) as count')
-            )
-            ->groupBy('month')
-            ->orderBy('month')
-            ->get()
-            ->map(fn($item) => [
-                'month' => Carbon::createFromFormat('Y-m', $item->month)->format('M Y'),
-                'count' => $item->count,
-            ]);
+        return Cache::remember(CacheKeys::ANALYTICS_TIMELINE_PREFIX . $months, CacheKeys::ANALYTICS_TTL, function () use ($months) {
+            return BodaccAnnouncement::query()
+                ->where('date', '>=', Carbon::now()->subMonths($months))
+                ->whereNotNull('date')
+                ->select(
+                    DB::raw('DATE_FORMAT(date, "%Y-%m") as month'),
+                    DB::raw('count(*) as count')
+                )
+                ->groupBy('month')
+                ->orderBy('month')
+                ->get()
+                ->map(fn($item) => [
+                    'month' => Carbon::createFromFormat('Y-m', $item->month)->format('M Y'),
+                    'count' => $item->count,
+                ]);
+        });
     }
 
     /**

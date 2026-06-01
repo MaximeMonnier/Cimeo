@@ -309,7 +309,6 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-R2** | 🔴 | `Analytics` | `AnalyticsController` + `AnalyticsRepository` | A/B | ⬜ | — |
 | **OPT-V3** | 🟠 | Module Vendeur — `Dashboard` | `VendeurController::page` + `getStats`/`getTopVendeurs` | A (cache file existant) | ⬜ | — |
 | **OPT-V4** | 🟠 | Module Vendeur — `Acquereurs` | `VendeurRepository::getAcquereurs` | A | ⬜ | — |
 | **OPT-C2** | 🟡 | Module Cessions — `Synthese` / `Comparaison` | `SyntheseController` / `ComparaisonController` | A/B | ⬜ | — |
@@ -321,6 +320,7 @@ return json_decode($row, true);
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
 | OPT-A1 | `/admin` — cold résiduel `getStatus()` | 9 504 ms → ~10–39 ms warm | Fiche §15 · cmd `admin:warm-status` (cron 4 min) + TTL 600 s |
 | OPT-R1 | `Dashboard` (`/`) — cold `getDashboardStats` + top opps | ~1,4 s cold → **~26 ms warm** | Fiche §16 · cmd `dashboard:warm` (cron 30 min) + TTL 90 min |
+| OPT-R2 | `Analytics` (`/analytics`) — `getGeographicData` + `getTimelineData` (hors cache) | ~2,3 s/req → **~3–17 ms warm** | Fiche §17 · index `bodacc_announcements.date` (migration `2026_06_01_000004`) + cmd `analytics:warm` (cron 30 min) + TTL 90 min |
 | OPT-VA | Module Vendeur — `Annonces` (BODACC) | ~10 s/req → 9 ms warm | Fiche §12 |
 | OPT-CV | Module Cessions — `Vue d'ensemble` | ~74 s → ~12 s cold | Fiche §13 · migration `2026_06_01_000001` |
 | OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
@@ -357,6 +357,7 @@ return json_decode($row, true);
 | 2026-06-01 | Module Vendeur — `Analyse` (`getAnalyseAggregates` + `getVendeurGeographicData`) | **~158 s cold** (Q2 score/famille 58 s + Q6 JSON 45 s + Q3 âge 17 s + carte 28 s + getDistinct 17 s) | **~2 ms warm** (cold ~2,5 s, jamais subi) | Stratégie B — *même table* `vendeur_potentiels` (GROUP BY triviaux, plus de `JSON_EXTRACT`/`REGEXP`). `getSignauxMensuel` (granularité mensuelle, reste sur `bodacc_scan`) → Stratégie A : TTL 26 h + réchauffage par le rebuild. Réchauffage des vues par défaut dans `vendeur:rebuild-potentiels`. Voir §11 |
 | 2026-06-01 | `/admin` — cold résiduel `getStatus()` | **9 504 ms cold** (3 agrégations companies + bodacc_scan + UNION ALL table counts dans la requête HTTP) | **~10–39 ms warm** (warm garanti) | Stratégie A — cmd `admin:warm-status` (`Cache::forget` + recalcul ~8,8 s CLI), TTL agrégats 300 s → 600 s (`AdminStatusService::AGGREGATES_TTL`), cron `everyFourMinutes()`. Fingerprint des valeurs identique avant/après. Voir §15 |
 | 2026-06-01 | `Dashboard` (`/`) — `getDashboardStats` + top opportunités | **~1,4 s cold** (Q1 agrégation companies 230k ~700 ms + Q2 stats score ~210–555 ms + top opps ~100 ms — dans la requête HTTP à l'expiration du cache) | **~26 ms warm** (warm garanti) | Stratégie A — agrégation déplacée du controller vers `CompanyRepository::getDashboardStats()`/`getDashboardTopOpportunities()`, cmd `dashboard:warm` (`Cache::forget` + recalcul ~0,9 s CLI), TTL 1800 s → **90 min** (`CacheKeys::DASHBOARD_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur Q1 → `Using index` mais aucun gain (coût = agrégation 237k + 2 join probes, pas la lecture de ligne) → pas d'index ajouté. Fingerprint identique. Voir §16 |
+| 2026-06-01 | `Analytics` (`/analytics`) — `getGeographicData` (bloc caché) + `getTimelineData` (HORS cache, chaque requête) | **~2,3 s/req** (cold bloc ~1,5 s : getGeographicData ~850 ms + getTopNafCodes ~400 ms ; **+ getTimelineData ~780 ms à CHAQUE requête**, hors cache car dépend de `?timeline_months`) | **~3–17 ms warm** (warm garanti) | **Index + Stratégie A**. (1) Index simple `bodacc_announcements.date` (migration `2026_06_01_000004`) : `getTimelineData` full scan 285k → **range scan index-only** — 6 mois 780 ms → **47 ms**, 24 mois 880 ms → **96 ms**. (2) Calcul + cache déplacés du controller vers `AnalyticsRepository::getAnalyticsIndexData()`/`getTopOpportunitiesData()` ; `getTimelineData` cachée **par valeur de months** (6/12/24, clé `analytics.timeline.v1.{months}`). cmd `analytics:warm` (`Cache::forget` + recalcul ~1,8 s CLI, préchauffe les 3 vues timeline comme OPT-V2 pour getSignauxMensuel), TTL 3600 s → **90 min** (`CacheKeys::ANALYTICS_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur `getGeographicData` (`opportunity_scores(company_id, level, score)`) → `Using index` mais **aucun gain** (787 ms — coût = 35k probes PK dans `companies` pour `postal_code`, pas la lecture des scores) → pas ajouté. Fingerprint byte-identique. Voir §17 |
 
 ---
 
@@ -784,3 +785,105 @@ garder un seul cron périodique simple).
 
 **Terminé** : DoD §8 cochée — 2 méthodes repository + commande `dashboard:warm` + cron 30 min, TTL 90 min,
 fingerprint identique, cold ~1,4 s → warm 26 ms, prod vérifiée (driver `database` partagé), doc + Journal à jour.
+
+---
+
+## 17. Fiche `OPT-R2` ✅ Traité — `Analytics` (`/analytics`)
+
+> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). **Index + Stratégie A** (réchauffage de
+> cache). Combinaison des deux outils : un index simple supprime le seul goulot vraiment réductible
+> (getTimelineData), le warming sort le reste du chemin HTTP. Tâche partie en ⬜ (non mesuré) → étape 1 d'abord.
+
+### Mesures (étape 1) — chaque requête profilée séparément (PHP, cold + warm)
+
+`AnalyticsController::index()` (route `/analytics`) calcule 3 ensembles : un **bloc caché**
+(`CacheKeys::ANALYTICS_INDEX`, 6 méthodes repo + stats), le **top 10** (`ANALYTICS_TOP_OPPORTUNITIES`), et
+**getTimelineData HORS cache** (dépend de `?timeline_months=6|12|24`).
+
+| Méthode | COLD | WARM | Emplacement |
+|---------|-----:|-----:|-------------|
+| **getGeographicData** | **931 ms** | **851 ms** | bloc caché — le plus lourd |
+| **getTopNafCodes(30)** | 371 ms | 411 ms | bloc caché (a son propre cache interne 1 h) |
+| getTopSectors | 102 ms | 77 ms | bloc caché |
+| getTopRegions | 56 ms | 59 ms | bloc caché |
+| getScoreDistribution / Ranges / Confidence | ~100 ms cumul | ~105 ms | bloc caché |
+| stats (3 COUNT/AVG) | ~64 ms | ~64 ms | bloc caché |
+| **getTimelineData(6)** | **1 333 ms** | **782 ms** | **HORS cache — à CHAQUE requête** |
+| getTimelineData(12) | 1 079 ms | 724 ms | idem |
+| getTimelineData(24) | 854 ms | 886 ms | idem |
+| getTopOpportunities(10) | 63 ms | 40 ms | top 10 caché |
+
+**Lecture du goulot :** sur une requête *warm* (bloc caché lu en cache), le seul coût résiduel est
+**getTimelineData ~0,8 s, payé à CHAQUE chargement** parce qu'il est hors `Cache::remember`. Sur une requête
+*cold* (cache expiré, TTL 1 h), l'utilisateur paie en plus le bloc caché ~1,5 s (dominé par getGeographicData
+850 ms + getTopNafCodes 400 ms). **Total cold ~2,3 s.**
+
+### Étape 2 — INDEXER le coupable réductible (getTimelineData)
+
+`getTimelineData` : `SELECT DATE_FORMAT(date,'%Y-%m'), COUNT(*) FROM bodacc_announcements WHERE date >= … GROUP BY month`.
+EXPLAIN avant : `type=ALL` (full scan ~285k lignes, dont les colonnes TEXT `content`/`bodacc_raw`) +
+`Using temporary; Using filesort`. **Aucun index sur `date`.** Or la fenêtre 6 mois = ~54k lignes / 301k.
+
+→ **Migration `2026_06_01_000004` : index simple `bodacc_announcements_date_index (date)`.** EXPLAIN après :
+`type=range`, `key=bodacc_announcements_date_index`, **`Using where; Using index`** (range scan index-only,
+ne lit que la colonne date). Mesuré : **6 mois 780 ms → 47 ms · 24 mois 880 ms → 96 ms.**
+
+**getGeographicData (850 ms) — index testé, NON ajouté.** EXPLAIN : full scan de `opportunity_scores` (35k) +
+`eq_ref` PK probe dans `companies` + `Using temporary` (GROUP BY `SUBSTRING(postal_code,1,2)`). Index couvrant
+testé `opportunity_scores(company_id, level, score)` → EXPLAIN passe à `Using index` pour le scan des scores,
+**mais le temps ne bouge pas (787 ms)** : le coût est les **35k probes PK aléatoires dans `companies`** pour
+lire `postal_code` (clé = PK `id`), non couvrables. Jumeau d'OPT-R1 Q1. → **pas d'index ajouté** (guard-rail §0).
+getGeographicData reste ~850 ms mais sort du chemin HTTP via le warming.
+
+### Étape 3 — SORTIR LE CALCUL DE LA REQUÊTE HTTP (Stratégie A — cache warming)
+
+1. **Calcul + cache déplacés du controller vers le repository** (PATTERNS.md §1/§6) :
+   - `AnalyticsRepository::getAnalyticsIndexData(): array` — `Cache::remember(ANALYTICS_INDEX)` des 6 méthodes
+     + stats (déplacé tel quel depuis la closure inline du controller).
+   - `AnalyticsRepository::getTopOpportunitiesData(): array` — `Cache::remember(ANALYTICS_TOP_OPPORTUNITIES)`,
+     mapping top 10 (sans `is_favorite`). `AnalyticsRepository` injecte désormais `CompanyRepository`.
+   - `getTimelineData(int $months)` — body enveloppé dans `Cache::remember('analytics.timeline.v1.'.$months)`.
+     **Le paramètre dynamique est géré en cachant chaque vue séparément** (6/12/24) — exactement le pattern
+     OPT-V2 pour `getSignauxMensuel`. Le controller reste mince (délègue, garde l'injection `is_favorite` per-user).
+2. **Commande `analytics:warm`** (`WarmAnalyticsCommand`) : `set_time_limit(0)` + `Cache::forget` des 5 clés
+   (index, top opps, `analytics.top_naf_codes.v1`, timeline 6/12/24) + rappel des 3 méthodes (les 3 vues
+   timeline incluses). Mesuré **~1,8 s en CLI**.
+3. **Cron `bootstrap/app.php` — `everyThirtyMinutes()`** (`withoutOverlapping()->runInBackground()`), même
+   cadence/justification qu'OPT-R1 (données Analytics ne changent qu'aux crons d'enrichissement nocturnes +
+   `bodacc:scan` 11:00). **TTL porté de 3600 s (1 h) à 90 min** (`CacheKeys::ANALYTICS_TTL = 5400`, ≥ 3× l'intervalle)
+   → survit à un cycle manqué sans réexposer le cold path.
+
+> Pas de bump de version de clé : la structure cachée d'`ANALYTICS_INDEX` est inchangée (mêmes clés).
+> `analytics.timeline.v1.*` est une **nouvelle** clé (v1 d'emblée) — aucun risque de crash sur cache stale.
+
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
+
+**Byte-identique** — fingerprint capturé avant/après (forget + recompute) sur les 3 sous-ensembles réellement
+rendus : bloc agrégé (stats + scoreDistribution/Ranges + topSectors/Regions + geographicData + topNafCodes),
+les 3 vues timeline (6/12/24), le top 10. `FP_BLOCK`/`FP_TIMELINE`/`FP_TOP`/`FP_ALL` **identiques au md5 près**
+(`51fb0ee2…`). Le code agrégé a été déplacé tel quel ; l'index ne change pas les valeurs (il change le plan).
+
+**Résultat vérifié :** cold confirmé ~2,3 s ; warm read des 3 méthodes (vue par défaut) **17,5 ms** (1ère
+désérialisation des blobs) puis **3,7 ms**. Premier chargement utilisateur < 300 ms garanti tant que le cron
+tourne. Les 3 vues timeline (6/12/24) sont toutes préchauffées → aucune n'est jamais à froid (≠ OPT-C1 où les
+vues filtrées famille/dépt restaient cold ; ici `timeline_months` n'a que 3 valeurs, toutes warmées).
+
+### Prod / déploiement (même garantie qu'OPT-R1 §16 / OPT-A1 §15)
+
+- **Driver `CACHE_STORE=database`** (vérifié dans `.env`) : le cache vit dans la table MySQL `cache`, partagée
+  par les conteneurs scheduler + web → le cache réchauffé par le cron est immédiatement visible par le web,
+  sans volume partagé. Le piège permissions `root`/`www-data` (dette §9 Infra) ne concerne que le driver
+  **`file`** — inapplicable ici. ⚠️ Si `CACHE_STORE` passe un jour à `file` en prod, prévoir volume de cache
+  partagé + scheduler en `www-data`.
+- **Scheduler prod** (`laravel-inertia-scheduler-prod`, `php artisan schedule:work`) déclenche
+  `everyThirtyMinutes()` exactement comme en local. Aucune action de déploiement : le cron est versionné dans
+  `bootstrap/app.php`. La migration de l'index part avec `php artisan migrate` du déploiement.
+- **Volumétrie** : petits blobs (bloc agrégé + 10 lignes top + 3 séries de ~6–24 points) ≪ `max_allowed_packet`
+  → `database` convient.
+- **Invalidation `ALL_SCORE_DEPENDENT`** : inclut `ANALYTICS_INDEX` + `ANALYTICS_TOP_OPPORTUNITIES` (forgés après
+  `scoring:calculate`/`valuation:calculate` de nuit) → vides jusqu'au prochain `analytics:warm` (≤ 30 min),
+  trafic de nuit ≈ nul → acceptable. Les clés timeline ne sont pas score-dependent (comptages BODACC).
+
+**Terminé** : DoD §8 cochée — index `date` (migration `2026_06_01_000004`) + 2 méthodes repo + `getTimelineData`
+caché par months + commande `analytics:warm` + cron 30 min + TTL 90 min, fingerprint byte-identique, cold ~2,3 s
+→ warm 3–17 ms, prod vérifiée (driver `database` partagé), doc + Journal à jour.
