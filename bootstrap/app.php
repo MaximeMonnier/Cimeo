@@ -145,6 +145,20 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
+        // Après bodacc:scan (11:00) + enrichissements INPI/NAF du matin.
+        // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
+        // TTL cache = 26 h → le cold path ne réapparaît jamais. OPTIMISATION.md §14.
+        // ========================
+        $schedule->command('cessions:warm-analyse')
+            ->dailyAt('11:45')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(1800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 cessions:warm-analyse FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ cessions:warm-analyse COMPLETED at ' . now()));
+
+        // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00
         // ========================
         $schedule->command('enrich:annuaire')

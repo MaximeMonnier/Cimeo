@@ -437,6 +437,11 @@ Appliqué dans `getListings()` et `getListingsDepartements()` — à reproduire 
 ### `CessionsRepository` — données Module Cessions
 
 ```php
+// Page AnalyseSectorielle — cache global des 6 panels (OPT-C1, OPTIMISATION.md §14)
+getAnalyseData(array $filters): array            // Cache::remember des 6 panels (secteurs, carte, mensuel, naf_codes, age, age_dirigeants). Clé analyse_sectorielle.v7.{md5}, TTL 26h (ANALYSE_CACHE_TTL=93600). Lu par AnalyseSectorielleController::page() ET la commande cessions:warm-analyse.
+normalizeAnalyseFilters(array $raw): array       // Forme canonique des filtres (clés/ordre fixes) — source de vérité unique de la clé md5, partagée controller + warm. extractFilters() du controller délègue ici.
+analyseCacheKey(array $filters): string          // 'analyse_sectorielle.v7.' . md5(serialize($filters))
+
 getSecteurs(array $filters): Collection
 getMensuel(array $filters, array $options): Collection
 getCarte(array $filters): array
@@ -472,7 +477,9 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-05-04 — `CessionsRepository` + `VendeurRepository` : `buildFamilleSQL('code_naf', withDot: false)` corrigé en `withDot: true` — les codes NAF de `bodacc_scan` contiennent un point (`56.10A`), `withDot: false` empêchait le matching des préfixes 3-4 chars (`471`, `4773`…), causant ~80k cessions classées "Autres / Non classé".
+> Dernière mise à jour : 2026-06-01 — `CessionsRepository` (OPT-C1) : 3 méthodes ajoutées — `getAnalyseData()` (Cache::remember des 6 panels page AnalyseSectorielle, déplacé depuis le controller), `normalizeAnalyseFilters()` (forme canonique des filtres = clé md5 partagée avec le warm), `analyseCacheKey()`. Constantes `ANALYSE_CACHE_VERSION='v7'`, `ANALYSE_CACHE_TTL=93600` (26 h). Commande `cessions:warm-analyse` (cron 11:45) ajoutée. Cold ~97 s → warm ~2–37 ms. Voir OPTIMISATION.md §14.
+>
+> 2026-05-04 — `CessionsRepository` + `VendeurRepository` : `buildFamilleSQL('code_naf', withDot: false)` corrigé en `withDot: true` — les codes NAF de `bodacc_scan` contiennent un point (`56.10A`), `withDot: false` empêchait le matching des préfixes 3-4 chars (`471`, `4773`…), causant ~80k cessions classées "Autres / Non classé".
 >
 > 2026-04-30 — `CessionsRepository` : `attachFinancialData()` ajouté — lookup SIREN→company_id sans filtre `is_target`, joinSub latest fiscal_year, alimente `latest_revenue`/`latest_profit`/`latest_fiscal_year` sur chaque ligne. Utilisé par `EntreprisesController` (liste + CSV export).
 >
@@ -518,6 +525,7 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 | `scores:recalculate-with-financials` | `RecalculateScoresWithFinancials.php` | Recalcul après Pappers |
 | `analyze:financial-patterns` | `AnalyzeFinancialPatterns.php` | Analyse patterns financiers |
 | `cessions:classify` | `ClassifyCessionsCommand.php` | Classifie les cessions par famille NAF |
+| `cessions:warm-analyse` | `WarmAnalyseSectorielleCommand.php` | Réchauffe le cache de la page Analyse Sectorielle (6 panels) hors requête HTTP — `year=0` + `2022..2025`. Cron 11:45. Cold ~97 s → warm ~ms. OPT-C1. |
 | `bodacc:backfill-fields` | `BackfillBodaccScanFieldsCommand.php` | Extrait prix_cession, siren_acheteur, nom_acheteur, categorie_vente (bodacc_raw) + date_creation_entreprise (sirene_raw) depuis les JSON déjà en base — `--dry-run` + `--chunk=500` |
 | `decp:import` | `ImportDecpCommand.php` | Télécharge le CSV DECP depuis data.gouv.fr + upsert `public_contracts` (uid unique). Options : `--file=`, `--force`, `--dry-run`. Alimente le bonus valorisation marchés publics. |
 | `inpi:import-comptes` | `ImportInpiComptesCommand.php` | Importe les données comptables INPI open-data (stock RNE JSON locaux) dans `financial_data` — codes liasse fiscale CA=EE / Résultat=HN / Total actif=DL / Capitaux=DI. `--dir`, `--limit`, `--force`, `--dry-run`, `--resume` |

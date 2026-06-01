@@ -7,7 +7,6 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Requests\CessionAnalyseRequest;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,27 +33,20 @@ class AnalyseSectorielleController extends Controller
      */
     public function page(CessionAnalyseRequest $request): Response
     {
-        $filters  = $this->extractFilters($request);
-        $cacheKey = 'analyse_sectorielle.v6.' . md5(serialize($filters));
+        $filters = $this->extractFilters($request);
 
-        [$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, function () use ($filters) {
-            return [
-                $this->repository->getSecteurs($filters),
-                $this->repository->getCarte($filters),
-                $this->repository->getMensuel($filters, []),
-                $this->repository->getNafCodes(array_merge($filters, ['top' => 30])),
-                $this->repository->getAgeDistribution($filters),
-                $this->repository->getAgeDirigeants($filters),
-            ];
-        });
+        // Cache + calcul des 6 panels centralisés dans le repository (OPT-C1).
+        // Le réchauffage hors requête est assuré par `cessions:warm-analyse` —
+        // voir OPTIMISATION.md §14.
+        $data = $this->repository->getAnalyseData($filters);
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [
-            'secteurs'       => ['data' => $secteurs],
-            'mensuel'        => ['data' => $mensuel],
-            'carte'          => ['data' => $carte],
-            'naf_codes'      => ['data' => $nafCodes],
-            'age'            => ['data' => $age],
-            'age_dirigeants' => $ageDirigeants,
+            'secteurs'       => ['data' => $data['secteurs']],
+            'mensuel'        => ['data' => $data['mensuel']],
+            'carte'          => ['data' => $data['carte']],
+            'naf_codes'      => ['data' => $data['naf_codes']],
+            'age'            => ['data' => $data['age']],
+            'age_dirigeants' => $data['age_dirigeants'],
             'filters'        => $filters,
         ]);
     }
@@ -133,17 +125,17 @@ class AnalyseSectorielleController extends Controller
      */
     private function extractFilters(CessionAnalyseRequest $request): array
     {
-        $year = (int) $request->get('year', 0);
-        return [
-            'year'         => in_array($year, [2022, 2023, 2024, 2025]) ? $year : 0,
+        // Délègue la normalisation au repository — source de vérité unique de la
+        // forme canonique des filtres (donc de la clé de cache). Garantit que la
+        // commande `cessions:warm-analyse` préchauffe exactement la clé lue ici.
+        return $this->repository->normalizeAnalyseFilters([
+            'year'         => $request->get('year', 0),
             'type_acte'    => $request->get('type_acte'),
             'famille'      => $request->get('famille', ''),
             'departement'  => $request->get('departement'),
             'date_min'     => $request->get('date_min'),
             'date_max'     => $request->get('date_max'),
-            'cession_type' => in_array($request->get('cession_type'), ['judiciaire', 'amiable'], true)
-                                 ? $request->get('cession_type')
-                                 : null,
-        ];
+            'cession_type' => $request->get('cession_type'),
+        ]);
     }
 }

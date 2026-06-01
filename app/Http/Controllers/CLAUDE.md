@@ -190,18 +190,21 @@ Les méthodes `page()`, `vueEnsemble()` (`StatsController`) et `index()`, `stats
 
 ---
 
-## Cache — `AnalyseSectorielleController`
+## Cache — `AnalyseSectorielleController` (OPT-C1, voir OPTIMISATION.md §14)
 
-`page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
+⚡ **Cache + calcul des 6 panels déplacés dans `CessionsRepository` (juin 2026).** `page()` ne contient
+plus de `Cache::remember` ni de closure inline — il délègue tout à `CessionsRepository::getAnalyseData($filters)` :
 ```php
-$cacheKey = 'analyse_sectorielle.v5.' . md5(serialize($filters));
-[$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, fn() => [...]);
+$filters = $this->extractFilters($request);          // → CessionsRepository::normalizeAnalyseFilters()
+$data    = $this->repository->getAnalyseData($filters); // Cache::remember interne, clé dynamique par filtres
+// $data = ['secteurs','carte','mensuel','naf_codes','age','age_dirigeants'] (tableau ASSOCIATIF)
 ```
-- **Préfixe `v5`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type`), v3→v4 (acquereurs/signaux retirés — migrés vers Module Vendeur), v4→v5 (ajout `age_dirigeants` — avr 2026)
-- Tous les panels sont synchrones — pas de `Inertia::defer()`. Cache key `v5` (6 éléments : secteurs, carte, mensuel, nafCodes, age, ageDirigeants)
-- TTL : 1800s (30 min) — couvre les 6 panels
-- Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
-- Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — ils bénéficient du cache de `page()` si la page Inertia est appelée en premier
+- **Clé dynamique par filtres** (pas `CacheKeys`) : `analyse_sectorielle.v7.{md5(serialize($filters))}` — construite par `CessionsRepository::analyseCacheKey()`.
+- **Préfixe `v7`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (`cession_type`), v3→v4 (acquereurs/signaux migrés Vendeur), v4→v5 (`age_dirigeants`), v5→v6 (avr 2026), **v6→v7** (juin 2026 — valeur cachée : liste positionnelle → tableau **associatif** + cache déplacé dans le repository).
+- **TTL = 26 h** (`CessionsRepository::ANALYSE_CACHE_TTL = 93600`) — porté de 1800 s à ≥ 2× l'intervalle du réchauffage quotidien, pour que le cold path (~97 s) ne réapparaisse jamais entre deux warms.
+- **`extractFilters()` délègue à `CessionsRepository::normalizeAnalyseFilters()`** — source de vérité unique de la forme canonique des filtres (donc de la clé md5), partagée avec la commande de warm. Sans ça, le md5 divergerait et le warm préchaufferait une autre clé que celle lue par le visiteur.
+- **Réchauffage hors requête : commande `cessions:warm-analyse`** (cron 11:45) — `Cache::forget(analyseCacheKey)` + `getAnalyseData()` pour `year=0` + `2022..2025`. La vue par défaut + chaque année ne sont **jamais à froid**. Limite assumée : vues filtrées interactivement (famille/dépt) gardent leur cold ~97 s (Étape B / table de stats non faite — voir fiche §14).
+- Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — `getSecteurs`/`getCarte`/`getMensuel` n'ont pas de cache interne (ils ne bénéficient que du cache de `getAnalyseData`).
 
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
 
@@ -323,7 +326,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-06-01 — `StatsController` + `SyntheseController` (Vue d'ensemble, year=0) : note perf ajoutée — agrégations year=0 désormais couvertes par 3 index `bodacc_scan` menés par `type_annonce` (migration `2026_06_01_000001`) → page cold ~74 s → ~12 s. Voir OPTIMISATION.md §13.
+> Dernière mise à jour : 2026-06-01 (v2) — `AnalyseSectorielleController` (OPT-C1) : ⚡ perf page Analyse Sectorielle. `page()` ne contient plus de `Cache::remember` — cache + calcul des 6 panels déplacés dans `CessionsRepository::getAnalyseData()`. `extractFilters()` délègue à `normalizeAnalyseFilters()` (clé md5 partagée avec le warm). Cache `v6→v7` (liste → tableau associatif), TTL 1800 s → 26 h. Réchauffage : commande `cessions:warm-analyse` (cron 11:45). Cold ~97 s → warm ~2–37 ms. Import `Cache` retiré du controller. Voir OPTIMISATION.md §14.
+>
+> 2026-06-01 — `StatsController` + `SyntheseController` (Vue d'ensemble, year=0) : note perf ajoutée — agrégations year=0 désormais couvertes par 3 index `bodacc_scan` menés par `type_annonce` (migration `2026_06_01_000001`) → page cold ~74 s → ~12 s. Voir OPTIMISATION.md §13.
 >
 > 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
 >

@@ -22,6 +22,77 @@ class CessionsRepository
     }
 
     // =========================================================================
+    // Page AnalyseSectorielle — cache global (OPT-C1, voir OPTIMISATION.md §14)
+    // =========================================================================
+
+    /**
+     * Préfixe + version du cache de la page Analyse Sectorielle.
+     * Incrémenter si la STRUCTURE du tableau caché change (évite un crash de
+     * destructuration sur cache périmé). Historique : v6 = liste positionnelle
+     * (closure inline du controller) → v7 = tableau associatif + cache déplacé ici.
+     */
+    private const ANALYSE_CACHE_VERSION = 'v7';
+
+    /**
+     * TTL du cache page = 26 h (> 2× l'intervalle quotidien du réchauffage
+     * `cessions:warm-analyse`), pour que le cold path ne réapparaisse jamais
+     * entre deux warms. Cf. OPTIMISATION.md §3 Stratégie A.
+     */
+    public const ANALYSE_CACHE_TTL = 93600;
+
+    /**
+     * Normalise les filtres bruts vers la forme canonique (mêmes clés, même
+     * ordre) utilisée pour calculer la clé de cache. Source de vérité unique
+     * partagée par le controller (requête HTTP) et la commande de warm — sans
+     * ça, un écart d'ordre ferait diverger le md5 et le warm ne préchaufferait
+     * pas la clé réellement lue par les visiteurs.
+     */
+    public function normalizeAnalyseFilters(array $raw): array
+    {
+        $year = (int) ($raw['year'] ?? 0);
+
+        return [
+            'year'         => in_array($year, self::VALID_YEARS, true) ? $year : 0,
+            'type_acte'    => $raw['type_acte'] ?? null,
+            'famille'      => $raw['famille'] ?? '',
+            'departement'  => $raw['departement'] ?? null,
+            'date_min'     => $raw['date_min'] ?? null,
+            'date_max'     => $raw['date_max'] ?? null,
+            'cession_type' => in_array($raw['cession_type'] ?? null, ['judiciaire', 'amiable'], true)
+                                ? $raw['cession_type']
+                                : null,
+        ];
+    }
+
+    /**
+     * Clé de cache de la page pour un jeu de filtres normalisé.
+     */
+    public function analyseCacheKey(array $filters): string
+    {
+        return 'analyse_sectorielle.' . self::ANALYSE_CACHE_VERSION . '.' . md5(serialize($filters));
+    }
+
+    /**
+     * Calcule (ou lit depuis le cache) les 6 panels de la page Analyse Sectorielle.
+     * Centralise les 6 appels repository + le Cache::remember — lu à la fois par
+     * `AnalyseSectorielleController::page()` (requête HTTP) et par la commande
+     * `cessions:warm-analyse` (réchauffage hors requête).
+     *
+     * @param array $filters Filtres déjà normalisés via normalizeAnalyseFilters().
+     */
+    public function getAnalyseData(array $filters): array
+    {
+        return Cache::remember($this->analyseCacheKey($filters), self::ANALYSE_CACHE_TTL, fn () => [
+            'secteurs'       => $this->getSecteurs($filters),
+            'carte'          => $this->getCarte($filters),
+            'mensuel'        => $this->getMensuel($filters, []),
+            'naf_codes'      => $this->getNafCodes(array_merge($filters, ['top' => 30])),
+            'age'            => $this->getAgeDistribution($filters),
+            'age_dirigeants' => $this->getAgeDirigeants($filters),
+        ]);
+    }
+
+    // =========================================================================
     // Méthodes AnalyseSectorielle
     // =========================================================================
 

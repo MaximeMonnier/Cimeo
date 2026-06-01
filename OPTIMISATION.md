@@ -306,7 +306,6 @@ return json_decode($row, true);
 |----|------|-----------------|-----------------------|-----------|--------|-------|
 | **OPT-V1** | 🔴 | Module Vendeur — `Vendeurs` | `VendeurController::vendeurs` + `VendeurRepository::getVendeursPotentiels` | **B** — table `vendeur_potentiels` | 🔬 | §10 |
 | **OPT-V2** | 🔴 | Module Vendeur — `Analyse` | `VendeurController::analyse` + `getAnalyseAggregates`/`getVendeurGeographicData`/`getSignauxMensuel` | **B** — *même table* qu'OPT-V1 | 🔬 | §11 |
-| **OPT-C1** | 🔴 | Module Cessions — `AnalyseSectorielle` | `AnalyseSectorielleController::page` + `CessionsRepository::getSecteurs`… | A (warm) / B (stats) | 🔬 | §14 |
 | **OPT-A1** | 🔴 | `/admin` — cold résiduel | `AdminStatusService::getStatus` | A — warm + TTL 600 s | 🔬 | §4 |
 | **OPT-R1** | 🔴 | `Dashboard` (`/`) | `DashboardController` + `CompanyRepository` | A puis B si > 30 s | ⬜ | — |
 | **OPT-R2** | 🔴 | `Analytics` | `AnalyticsController` + `AnalyticsRepository` | A/B | ⬜ | — |
@@ -324,6 +323,7 @@ return json_decode($row, true);
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
 | OPT-VA | Module Vendeur — `Annonces` (BODACC) | ~10 s/req → 9 ms warm | Fiche §12 |
 | OPT-CV | Module Cessions — `Vue d'ensemble` | ~74 s → ~12 s cold | Fiche §13 · migration `2026_06_01_000001` |
+| OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
 
 ---
 
@@ -350,6 +350,7 @@ return json_decode($row, true);
 | 2026-05-29 | `/admin` — `getStatus()` global | >700 s (timeout, jamais caché) | 13,3 s cold / 13 ms warm | + cache désormais peuplable |
 | 2026-05-29 | Module Vendeur — `Annonces` (vue BODACC) | ~10 s **à chaque requête** (non caché) | ~3 s cold / **9 ms warm** | Cache du jeu de base (486 lignes) + filtres/pagination PHP |
 | 2026-06-01 | Module Cessions — `Vue d'ensemble` (year=0) | ~74 s cold (buildVueEnsembleData 43 s + computeStats 32 s) | **~12 s cold / ~3 ms warm** | 3 index couvrants menés par `type_annonce` (migration `2026_06_01_000001`) — voir §13 |
+| 2026-06-01 | Module Cessions — `AnalyseSectorielle` (year=0) | **~97 s cold** (getSecteurs 35 s + getAgeDirigeants 20 s + getCarte 14 s + getNafCodes 13 s + getAgeDistribution 9 s + getMensuel 6 s) | **~2–37 ms warm** | Stratégie A — cache des 6 panels centralisé dans `CessionsRepository::getAnalyseData()`, commande `cessions:warm-analyse` (cron 11:45) + TTL 26 h, bump cache v6→v7 — voir §14 |
 
 ---
 
@@ -615,9 +616,11 @@ Si un jour insuffisant : passer ce bloc en Stratégie A (warming `cessions:warm-
 
 ---
 
-## 14. Fiche `OPT-C1` — Module Cessions, page `AnalyseSectorielle`
+## 14. Fiche `OPT-C1` ✅ Traité (Étape A) — Module Cessions, page `AnalyseSectorielle`
 
-> Mesuré le 2026-05-29 (skill `optimiser-page`). **Non implémenté** — plan prêt.
+> Mesuré le 2026-05-29, **Étape A implémentée le 2026-06-01** (skill `optimiser-page`).
+> Cold ~97 s → warm ~2–37 ms sur la vue par défaut (year=0) + chaque année. Étape B (table de
+> stats pour les vues filtrées famille/dépt) **non faite** — voir « Reste possible » en fin de fiche.
 
 ### Mesures (étape 1)
 
@@ -644,23 +647,27 @@ Coûts dominants — `$familleSql` et `JSON_EXTRACT(bodacc_raw,'$.fields.acte')`
 **non-indexables**. La base scan utilise déjà `bodacc_scan_year_type_idx`. Pas de quick-win in-place
 (contrairement à OPT-VA / 486 lignes) : dataset volumineux et multi-dimensionnel → sortir le calcul.
 
-### Plan d'exécution
+### Correctif appliqué (Étape A — cache warming) — 2026-06-01
 
-**Étape A — Cache warming (recommandé en premier, faible risque).**
-1. Extraire la closure de `page()` dans une méthode partagée `computeAnalyseData(array $filters): array`.
-2. Commande `cessions:warm-analyse` : pour chaque jeu standard (`year=0` + `2022..2025`, sans autre filtre),
-   `Cache::forget('analyse_sectorielle.v6.'.md5(serialize($filters)))` + recalcul (`set_time_limit(0)`).
-   ~93 s × 5 ≈ 8 min en arrière-plan, sans impact utilisateur.
-3. Chaîner dans `bootstrap/app.php` **après** `cessions:classify` / `bodacc:backfill-fields` ; porter le
-   TTL `analyse_sectorielle.v6` à ≥ 26 h (sinon le cold revient entre deux réchauffages).
-   → Vue par défaut + par année jamais à froid. Limite : filtres interactifs (famille/dépt) gardent ~93 s.
+1. **Cache + calcul centralisés dans le repository.** La closure inline de `page()` est remplacée par
+   `CessionsRepository::getAnalyseData(array $filters): array` (Cache::remember des 6 panels). La clé est
+   produite par `analyseCacheKey()` et les filtres normalisés par `normalizeAnalyseFilters()` — **source de
+   vérité unique** partagée par le controller et la commande de warm (sinon le md5 divergerait et le warm
+   préchaufferait une autre clé). `extractFilters()` du controller délègue à `normalizeAnalyseFilters()`.
+2. **Commande `cessions:warm-analyse`** (`WarmAnalyseSectorielleCommand`) : pour chaque jeu standard
+   (`year=0` + `2022..2025`), `Cache::forget(analyseCacheKey)` + `getAnalyseData()` (`set_time_limit(0)`).
+   Mesuré : **5 jeux en ~94 s** en arrière-plan, sans impact utilisateur.
+3. **Cron `bootstrap/app.php` à 11:45** (après `bodacc:scan` 11:00 + enrichissements INPI/NAF du matin),
+   `withoutOverlapping(1800)->runInBackground()`. **TTL porté à 26 h** (`ANALYSE_CACHE_TTL = 93600`) → le
+   cold path ne réapparaît jamais entre deux warms. **Bump cache `v6` → `v7`** (la valeur cachée passe de
+   liste positionnelle à tableau associatif — évite un crash de destructuration sur cache périmé).
 
-**Étape B — Table de stats (optionnel, couverture complète).** Si les vues filtrées doivent aussi être
-rapides : table `cessions_analyse_stats` (clé = `year` + dimension), reconstruite par `stats:rebuild`
-après les crons cessions ; le repository lit la table. Migration + commande + refacto repo.
+**Résultat vérifié :** cold confirmé ~97 s ; warm `getAnalyseData` 2–3 ms (37 ms via `page()` end-to-end,
+1ère désérialisation du blob). Clé md5 identique à l'ancienne (seul le préfixe version change) → identité des
+données préservée ; props Inertia identiques (7 props, secteurs=14, naf=30). **Vue par défaut + par année
+jamais à froid.** Limite assumée : les vues filtrées interactivement (famille/dépt) gardent leur cold ~97 s.
 
-**Gain attendu :** A → vue défaut/année ~93 s → ~ms ; B → toutes vues filtrées < ~200 ms.
-
-**Terminé quand :** Definition of Done §8 cochée — commande de warm + cron + TTL allongé (étape A), identité
-des résultats confirmée, doc + Journal à jour. (Étape B seulement si les vues filtrées par famille restent
-un point de douleur.)
+**Étape B — Table de stats (NON faite, optionnel).** Si les vues filtrées doivent aussi être rapides :
+table `cessions_analyse_stats` (clé = `year` + dimension), reconstruite par `stats:rebuild` après les crons
+cessions ; le repository lit la table. Migration + commande + refacto repo. Non prioritaire (warm déjà à ~ms
+sur les vues standards).

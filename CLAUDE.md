@@ -342,6 +342,7 @@ docker-compose exec app php artisan decp:import --force      # Écrase les enreg
 # Module Cessions
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
 docker-compose exec app php artisan bodacc:backfill-fields   # Extrait prix_cession, siren_acheteur, etc. depuis JSON
+docker-compose exec app php artisan cessions:warm-analyse    # Réchauffe le cache page AnalyseSectorielle (6 panels, year=0 + 2022..2025) — cold ~97s → warm ~ms (OPT-C1, cron 11:45)
 
 # INPI Open Data — Comptes annuels (source locale, aucun quota API)
 docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
@@ -423,6 +424,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
 - **Import marchés publics DECP** (`decp:import --force`) : lundi à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
+- **Réchauffage cache Analyse Sectorielle** (`cessions:warm-analyse`) : quotidien à 11h45 — recalcule hors requête HTTP les 6 panels de la page AnalyseSectorielle (Module Cessions) pour `year=0` + `2022..2025`. Cold ~97 s → warm ~ms. TTL cache 26 h. OPT-C1 (OPTIMISATION.md §14)
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
 - **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
