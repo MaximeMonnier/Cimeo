@@ -785,7 +785,7 @@ export default function Guide() {
                                     <div className="rounded-lg border p-4">
                                         <h3 className="font-semibold mb-3 flex items-center gap-2">
                                             <MessageSquare className="h-4 w-4 text-primary" />
-                                            Presse M&A
+                                            Veille Presse
                                         </h3>
                                         <div className="space-y-2">
                                             {[

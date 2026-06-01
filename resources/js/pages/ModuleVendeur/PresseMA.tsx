@@ -1,10 +1,9 @@
+import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { router } from '@inertiajs/react';
 import {
     ArrowUpRight,
     Building2,
-    ChevronLeft,
-    ChevronRight,
     Euro,
     Newspaper,
     Search,
@@ -308,20 +307,18 @@ export default function PresseMA({ ma_news, filters, stats, secteurs }: PageProp
     // ── Render ───────────────────────────────────────────────────────────────
 
     const { data: articles, total, current_page, last_page, per_page } = ma_news;
-    const from = total === 0 ? 0 : (current_page - 1) * per_page + 1;
-    const to   = Math.min(current_page * per_page, total);
 
     const hasActiveFilter = filters.search || filters.source !== 'all'
         || filters.type_operation !== 'all' || filters.secteur || filters.is_pme;
 
     return (
-        <AppSidebarLayout title="Presse M&A">
+        <AppSidebarLayout title="Veille Presse">
             <div className="space-y-6">
 
                 {/* En-tête */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                        <h2 className="text-2xl font-bold tracking-tight">Presse M&A</h2>
+                        <h2 className="text-2xl font-bold tracking-tight">Veille Presse</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
                             Veille des grandes opérations via {Object.keys(SOURCE_LABELS).length} flux RSS presse économique — extraction NLP par Claude Haiku
                         </p>
@@ -461,32 +458,21 @@ export default function PresseMA({ ma_news, filters, stats, secteurs }: PageProp
                             ))}
                         </div>
 
-                        {/* Pagination */}
-                        <div className="flex items-center justify-between border-t border-border pt-4">
-                            <p className="text-sm text-muted-foreground">
-                                {from.toLocaleString('fr-FR')}–{to.toLocaleString('fr-FR')} sur{' '}
-                                {total.toLocaleString('fr-FR')} opérations
-                            </p>
-                            <div className="flex items-center gap-1">
-                                <button
-                                    onClick={() => goToPage(current_page - 1)}
-                                    disabled={current_page <= 1}
-                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    <ChevronLeft className="h-4 w-4" />
-                                </button>
-                                <span className="px-3 text-sm">
-                                    Page {current_page} / {last_page}
-                                </span>
-                                <button
-                                    onClick={() => goToPage(current_page + 1)}
-                                    disabled={current_page >= last_page}
-                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-background text-sm hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                    <ChevronRight className="h-4 w-4" />
-                                </button>
+                        {/* Pagination — composant partagé CompanyPagination (style identique à /entreprise) */}
+                        {last_page > 1 && (
+                            <div className="border-t border-border pt-4">
+                                <CompanyPagination
+                                    pagination={{
+                                        currentPage: current_page,
+                                        lastPage:    last_page,
+                                        total,
+                                        perPage:     per_page,
+                                    }}
+                                    onPageChange={goToPage}
+                                    itemNoun="opération"
+                                />
                             </div>
-                        </div>
+                        )}
                     </>
                 )}
 

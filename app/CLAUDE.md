@@ -422,7 +422,7 @@ Cache keys : `vendeur.stats.v4` (TTL 1800s), `vendeur.top_{n}.v2` (TTL 1800s), `
 
 **Contraintes techniques importantes** :
 - Driver **file** obligatoire sur **tous les caches acquereurs et vendeurs** (pas `database`) : blob sérialisé peut dépasser `max_allowed_packet` MySQL (64MB) selon le volume annuel. `getAcquereurs()` : 9.57 MB aujourd'hui pour 37k acquéreurs (mai 2026) ; `getVendeursPotentiels()` : 177k lignes, dépasse la limite.
-- `memory_limit` montée à 1024M dans la closure cache de `getVendeursPotentiels()` : sérialisation 177k stdClass ≈ 600MB pic.
+- `memory_limit` montée à 1024M dans la closure cache de `getVendeursPotentiels()` : sérialisation 177k stdClass ≈ 600MB pic. ⚠️ **Le `ini_set('memory_limit','1024M')` est inopérant sous php-fpm** si la limite est fixée au niveau conf (php.ini / `php_admin_value`) — un `ini_set` ne peut pas la relever à l'exécution. La page dépend donc d'un `memory_limit` **conf ≥ 512M** (pic réel mesuré ~378MB sur 184k lignes, juin 2026), pas de cet `ini_set`. En prod, ce réglage vient de `docker/php/uploads.ini` qui **doit** être chargé par l'image (voir dette technique « Infra » du `CLAUDE.md` racine) — sinon php-fpm reste à 128M et la page renvoie un 500 (fatal mémoire).
 - `SET SESSION sort_buffer_size = 33554432` dans `buildVendeurAggregation()` pour le filesort GROUP BY.
 - `SET SESSION group_concat_max_len = 65536` dans le post-query pour éviter la troncature GROUP_CONCAT.
 - Cache pré-trié par le critère par défaut → tri par défaut = 0ms (direct array_slice).
@@ -594,7 +594,11 @@ Tous les jobs doivent gérer les exceptions et logguer via `EnrichmentLog`.
 | `Company::updateOrCreate(...)` dans `upsertFromDto` | `Company::withTrashed()->updateOrCreate(...)` + restore si trashed |
 | `DB::table('companies')` sans filtre soft-delete | Ajouter `->whereNull('companies.deleted_at')` explicitement |
 
+<<<<<<< HEAD
 > Dernière mise à jour : 2026-06-01 — `VendeurRepository` : ⚡ perf page Annonces (vue BODACC). `getAnnonces()` + `getAnnoncesDepartements()` ne lancent plus le scan `content LIKE '%plan de cession%'` (non-indexable, 1,12M lignes) à chaque requête : nouveau privé `buildAnnoncesBaseSet()` met en cache le jeu de base complet (≈486 lignes enrichies, famille calculée en SQL), clé `vendeur.annonces_base.v1` (1800s). Filtres + pagination en PHP. ~10 s/requête → 5 ms warm / 3 s cold. Voir OPTIMISATION.md §12.
+=======
+> Dernière mise à jour : 2026-06-01 — `VendeurRepository` Contraintes techniques : note ajoutée sur `getVendeursPotentiels()` — le `ini_set('memory_limit','1024M')` est inopérant sous php-fpm (limite conf non surchargeable à l'exécution) ; la page dépend d'un `memory_limit` conf ≥ 512M (pic réel ~378MB sur 184k lignes), sinon 500 en prod. Voir dette technique « Infra » du `CLAUDE.md` racine.
+>>>>>>> 66b7152 (feature: pagiantion pour les pages du module vendeur et ficheir etude pour enrichissment des donnes)
 >
 > 2026-05-26 (v6) — `VendeurRepository` : 3 nouvelles méthodes (`getListingsStats()`, `getListingsMapData()`, `getListingsMapItems()`) + `buildFallbackDetail()` ajouté aux méthodes privées. `getAnalyseAggregates()` : cache `v2→v3`, retour étendu (`avec_annonce_officielle`, `en_dissolution`). Cache keys : `vendeur.analyse.v3.*`, `vendeur.listings_stats.v1`, `vendeur.listings_map.v1`, `vendeur.listings_map_items.v1` ajoutées.
 >

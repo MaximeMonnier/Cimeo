@@ -460,6 +460,10 @@ docker-compose logs -f                                   # Logs Docker
 ### Logique Métier
 - **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
 
+### Infra
+- **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
+- **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
+
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
 - **TypeScript strict mode** non vérifié dans `tsconfig.json` — activer `strict: true`, `noImplicitAny`, `strictNullChecks`
@@ -555,7 +559,9 @@ ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entit
 # MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
 
-> Dernière mise à jour : 2026-05-26 (v10) — §5 : `Guide.tsx` Module Vendeur — mention des 2 onglets (Fonctionnement + Référence Technique). §7 : `bodacc:sync-vendeurs` — auto-calcul score vendeur ajouté. `ma:reprocess-enrichment` ajouté (one-shot Phase B, déjà exécuté). §7 Crons : `listings:resolve-sirens` — recalcul auto score vendeur documenté.
+> Dernière mise à jour : 2026-06-01 — §9 Dette Technique : section **Infra** ajoutée — `memory_limit` PHP non appliqué en prod (`docker/php/uploads.ini` monté en local uniquement → php-fpm prod à 128M → 500 Module Vendeur) + conflit cron `root` / web `www-data` sur `storage`.
+>
+> 2026-05-26 (v10) — §5 : `Guide.tsx` Module Vendeur — mention des 2 onglets (Fonctionnement + Référence Technique). §7 : `bodacc:sync-vendeurs` — auto-calcul score vendeur ajouté. `ma:reprocess-enrichment` ajouté (one-shot Phase B, déjà exécuté). §7 Crons : `listings:resolve-sirens` — recalcul auto score vendeur documenté.
 >
 > 2026-05-26 (v9) — §13 : `MA_NEWS_DISABLE_SSL_VERIFY` ajoutée (optionnelle, dev uniquement). `config/CLAUDE.md` : `services.ma_news.disable_ssl_verify` documenté. `ModuleVendeur/CLAUDE.md` : piège `buildFallbackDetail` documenté.
 >

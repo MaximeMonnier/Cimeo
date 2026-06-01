@@ -123,7 +123,7 @@ const vendeurItems: MenuItem[] = [
     { title: 'Acheteurs actifs',   url: route('module-vendeur.acquereurs'), icon: Briefcase },
     { title: 'Analyse',            url: route('module-vendeur.analyse'),    icon: BarChart2 },
     { title: 'Annonces officielles', url: route('module-vendeur.annonces'), icon: Building2, separator: true },
-    { title: 'Presse M&A',         url: route('module-vendeur.presse-ma'), icon: Newspaper },
+    { title: 'Veille Presse',      url: route('module-vendeur.presse-ma'), icon: Newspaper },
     { title: 'Guide Vendeur',      url: route('module-vendeur.guide'),      icon: BookOpen },
 ];
 

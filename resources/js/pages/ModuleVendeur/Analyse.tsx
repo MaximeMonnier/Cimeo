@@ -515,12 +515,12 @@ export default function Analyse({
                         </CardContent>
                     </Card>
 
-                    {/* Card Presse M&A */}
+                    {/* Card Veille Presse */}
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-base">
                                 <Newspaper className="h-4 w-4 text-primary" />
-                                Presse M&A
+                                Veille Presse
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
