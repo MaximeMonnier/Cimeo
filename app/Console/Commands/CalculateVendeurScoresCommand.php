@@ -146,7 +146,7 @@ class CalculateVendeurScoresCommand extends Command
                             'score'          => $vendeurScore->score,
                             'level'          => $vendeurScore->level,
                             'confidence'     => $vendeurScore->confidence,
-                            'details'        => json_encode($vendeurScore->criteria),
+                            'details'        => json_encode($vendeurScore->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
                             'recommendation' => $vendeurScore->recommendation,
                             'calculated_at'  => now(),
                             'updated_at'     => now(),

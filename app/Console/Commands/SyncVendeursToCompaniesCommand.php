@@ -244,7 +244,7 @@ class SyncVendeursToCompaniesCommand extends Command
                         'score'          => $score->score,
                         'level'          => $score->level,
                         'confidence'     => $score->confidence,
-                        'details'        => json_encode($score->criteria),
+                        'details'        => json_encode($score->criteria, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_IGNORE) ?: '{}',
                         'recommendation' => $score->recommendation,
                         'calculated_at'  => now(),
                         'updated_at'     => now(),

@@ -30,6 +30,7 @@ services:
       INFOGREFFE_API_KEY: ${INFOGREFFE_API_KEY:-}
       NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - app_public:/var/www/public
     depends_on:
@@ -60,6 +61,7 @@ services:
       INFOGREFFE_API_KEY: ${INFOGREFFE_API_KEY:-}
       NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       - app
       - db
