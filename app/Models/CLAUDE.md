@@ -30,7 +30,11 @@
 | `PublicContract` | `public_contracts` | Marchés publics DECP — siren, uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id |
 
 ### Infrastructure
-`BodaccScanJob`, `ScanHistory`, `DataCoverageStat`, `User`, `BodaccSyncQueue`
+`BodaccScanJob`, `ScanHistory`, `DataCoverageStat`, `User`, `BodaccSyncQueue`, `CronRun`
+
+> `CronRun` — table `cron_runs` (monitoring). Une ligne par exécution de tâche planifiée :
+> `command`, `status` (success/failed), `runtime_ms`, `ran_at`. Écrit par `App\Listeners\RecordCronRun`
+> (écoute les événements scheduler), lu par la commande `monitor:cron-digest` (récap ntfy quotidien).
 
 > `BodaccSyncQueue` — table de staging entre le scan BODACC (phase 1) et la sync SIRENE (phase 2).
 > Colonnes clés : `scan_history_id` (FK), `siren`, `status` (pending/processed/failed), `error_message`.
@@ -148,6 +152,8 @@ Les modèles `Company`, `OpportunityScore`, `CompanyValuation` et `BodaccScan` o
 - Oublier `withTrashed()` dans `upsertFromDto()` (réactive les soft-deleted au lieu de créer un doublon)
 - Utiliser `BodaccScan` pour des requêtes 2025 seules sans ajouter `where('scan_year', 2025)`
 
-> Dernière mise à jour : 2026-05-21 — `PublicContract` ajouté dans Module Cessions (table `public_contracts`, clé `uid`, jointure via `siren`).
+> Dernière mise à jour : 2026-06-01 — `CronRun` ajouté (Infrastructure, table `cron_runs`) — monitoring des exécutions de crons, alimenté par `RecordCronRun`, lu par `monitor:cron-digest`.
+>
+> 2026-05-21 — `PublicContract` ajouté dans Module Cessions (table `public_contracts`, clé `uid`, jointure via `siren`).
 >
 > 2026-05-02 — Section "Factories disponibles" ajoutée : 6 factories créées pour `DevDataSeeder` (Company, OpportunityScore, CompanyValuation, FinancialData, CompanyOfficer, BodaccScan). `HasFactory` ajouté sur `Company`, `OpportunityScore`, `CompanyValuation`, `BodaccScan`. Pièges `cession_type NOT NULL` et `recommendation NOT NULL` documentés.

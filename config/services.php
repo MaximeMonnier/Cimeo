@@ -68,4 +68,11 @@ return [
         'disable_ssl_verify' => env('MA_NEWS_DISABLE_SSL_VERIFY', false),
     ],
 
+    'ntfy' => [
+        // Notifications push (récap crons). URL = serveur public ntfy.sh ou instance auto-hébergée.
+        // Sans NTFY_TOPIC défini : aucune notification n'est envoyée (no-op).
+        'url'   => env('NTFY_URL', 'https://ntfy.sh'),
+        'topic' => env('NTFY_TOPIC'),
+    ],
+
 ];

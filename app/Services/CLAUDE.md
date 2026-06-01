@@ -36,8 +36,13 @@ Services/
 ├── MaNews/
 │   ├── MaNewsWatcherService.php  ← Fetch RSS 5 sources + persist + orchestration Claude + SIREN
 │   └── MaNewsExtractor.php       ← Wrapper Claude Haiku 4.5 — batch 10 articles, strip markdown
+├── NtfyService.php          ← Notifications push ntfy (récap crons). No-op si NTFY_TOPIC vide
 └── AdminStatusService.php
 ```
+
+> **`NtfyService`** — envoie une notification via le connecteur `Ntfy` (Saloon). Utilisé par la
+> commande `monitor:cron-digest` (récap quotidien de l'état des crons). Topic via `NTFY_TOPIC` ;
+> si vide, `send()` retourne `false` sans rien envoyer (no-op). Ne lève jamais — log en cas d'échec.
 
 ---
 
@@ -398,7 +403,9 @@ php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude +
 php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-05-26 (v6) — Section 10 `VendeurScorer` : formule corrigée (pattern bonus `isBonus(): bool`). `IsBaseCriterion` trait documenté. Tableau critères : colonne "Catégorie" ajoutée (Base vs Bonus). Explication du bug (dénominateur 147→115) et de la correction.
+> Dernière mise à jour : 2026-06-01 — `NtfyService` ajouté (notifications push ntfy via connecteur `Ntfy`). Consommé par `monitor:cron-digest` (récap crons quotidien). No-op si `NTFY_TOPIC` vide ; ne lève jamais.
+>
+> 2026-05-26 (v6) — Section 10 `VendeurScorer` : formule corrigée (pattern bonus `isBonus(): bool`). `IsBaseCriterion` trait documenté. Tableau critères : colonne "Catégorie" ajoutée (Base vs Bonus). Explication du bug (dénominateur 147→115) et de la correction.
 >
 > 2026-05-26 (v5) — Phase B+C. §15 : sources 3→5 (+`google_news_pme` PME/ETI, +`maddyness` startups). §16 : 3 champs Phase B ajoutés (`secteur/is_pme/pays_acheteur`) dans `normalizeItem()` + `neutralResults()`, `max_tokens` 1024→1300. Arborescence : "3 sources" → "5 sources".
 >
