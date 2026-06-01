@@ -2010,81 +2010,36 @@ class VendeurRepository
         $dept    = trim($filters['departement'] ?? '');
         $famille = trim($filters['famille'] ?? '');
 
-        $query = DB::table('bodacc_announcements AS ba')
-            ->leftJoin('companies AS c', function ($join) {
-                $join->on('c.id', '=', 'ba.company_id')
-                     ->whereNull('c.deleted_at');
-            })
-            ->leftJoinSub(
-                DB::table('vendeur_scores')->select(['siren', 'score', 'level']),
-                'vs',
-                fn ($j) => $j->on('vs.siren', '=', 'c.siren')
-            )
-            ->where('ba.content', 'LIKE', '%plan de cession%')
-            ->select([
-                'ba.id',
-                'ba.date',
-                'ba.content',
-                'ba.category',
-                'c.siren',
-                'c.name AS raison_sociale',
-                'c.naf_code AS code_naf',
-                DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS departement"),
-                'c.city',
-                'vs.score AS vendeur_score',
-                'vs.level AS vendeur_level',
-            ]);
+        // Jeu de base complet (≈ 486 annonces) mis en cache : le LIKE '%plan de cession%'
+        // est un scan non-indexable de bodacc_announcements (1,12M lignes, ~10s). On ne le
+        // paie qu'une fois par TTL ; filtres (search/dept/famille) et pagination en PHP.
+        $base = $this->buildAnnoncesBaseSet();
 
+        // ── FILTRES PHP — sémantique identique à l'ancienne requête SQL ──────────
         if ($search !== '') {
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
-            $query->where(function ($q) use ($escaped) {
-                $q->where('c.name', 'LIKE', "%{$escaped}%")
-                  ->orWhere('c.siren', 'LIKE', "{$escaped}%");
+            $needle = mb_strtolower($search);
+            $base = array_filter($base, function ($r) use ($needle, $search) {
+                $nameMatch  = $r['raison_sociale'] !== null
+                    && mb_strpos(mb_strtolower($r['raison_sociale']), $needle) !== false;
+                $sirenMatch = $r['siren'] !== null && str_starts_with($r['siren'], $search);
+                return $nameMatch || $sirenMatch;
             });
         }
 
         if ($dept !== '') {
-            $query->whereRaw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) = ?", [$dept]);
+            $base = array_filter($base, fn ($r) => $r['departement'] === $dept);
         }
 
         if ($famille !== '') {
-            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code', withDot: true);
-            $query->whereRaw("({$familleSql}) = ?", [$famille]);
+            $base = array_filter($base, fn ($r) => $r['famille'] === $famille);
         }
 
-        $total  = (clone $query)->count();
+        $base   = array_values($base);
+        $total  = count($base);
         $offset = ($page - 1) * $perPage;
 
-        $rows = $query->orderByDesc('ba.date')
-            ->offset($offset)
-            ->limit($perPage)
-            ->get();
-
-        $data = $rows->map(function ($row) {
-            $nature = null;
-            $parts  = explode(' | ', $row->content ?? '', 4);
-            foreach ($parts as $part) {
-                $decoded = json_decode($part, true);
-                if (is_array($decoded) && isset($decoded['nature'])) {
-                    $nature = $decoded['nature'];
-                    break;
-                }
-            }
-
-            return [
-                'id'             => $row->id,
-                'date'           => $row->date,
-                'siren'          => $row->siren,
-                'raison_sociale' => $row->raison_sociale,
-                'code_naf'       => $row->code_naf,
-                'departement'    => $row->departement,
-                'city'           => $row->city,
-                'nature'         => $nature ?? 'Plan de cession',
-                'category'       => $row->category,
-                'vendeur_score'  => $row->vendeur_score !== null ? (int) $row->vendeur_score : null,
-                'vendeur_level'  => $row->vendeur_level,
-            ];
-        })->values()->all();
+        // Le jeu de base est déjà trié date DESC (ORDER BY dans buildAnnoncesBaseSet).
+        $data = array_slice($base, $offset, $perPage);
 
         return [
             'data'         => $data,
@@ -2097,23 +2052,89 @@ class VendeurRepository
 
     /**
      * Départements distincts présents dans les annonces officielles.
+     * Dérivé du même jeu de base caché que getAnnonces() — supprime le 2e scan LIKE.
      */
     public function getAnnoncesDepartements(): array
     {
-        return DB::table('bodacc_announcements AS ba')
-            ->join('companies AS c', function ($join) {
-                $join->on('c.id', '=', 'ba.company_id')
-                     ->whereNull('c.deleted_at');
-            })
-            ->where('ba.content', 'LIKE', '%plan de cession%')
-            ->whereNotNull('c.postal_code')
-            ->where('c.postal_code', '!=', '')
-            ->selectRaw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS dept")
-            ->groupBy(DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2))"))
-            ->orderBy('dept')
-            ->pluck('dept')
-            ->values()
-            ->all();
+        $depts = [];
+        foreach ($this->buildAnnoncesBaseSet() as $r) {
+            if (!empty($r['departement'])) {
+                $depts[$r['departement']] = true;
+            }
+        }
+        $depts = array_keys($depts);
+        sort($depts);
+
+        return $depts;
+    }
+
+    /**
+     * Jeu de base complet des annonces « plan de cession » (BODACC), enrichi et mis en cache.
+     * La famille NAF est calculée en SQL au build → filtrage PHP par égalité ensuite.
+     * Cache 30 min — le set ne change qu'au scan BODACC quotidien.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildAnnoncesBaseSet(): array
+    {
+        return Cache::remember('vendeur.annonces_base.v1', 1800, function () {
+            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code', withDot: true);
+
+            $rows = DB::table('bodacc_announcements AS ba')
+                ->leftJoin('companies AS c', function ($join) {
+                    $join->on('c.id', '=', 'ba.company_id')
+                         ->whereNull('c.deleted_at');
+                })
+                ->leftJoinSub(
+                    DB::table('vendeur_scores')->select(['siren', 'score', 'level']),
+                    'vs',
+                    fn ($j) => $j->on('vs.siren', '=', 'c.siren')
+                )
+                ->where('ba.content', 'LIKE', '%plan de cession%')
+                ->select([
+                    'ba.id',
+                    'ba.date',
+                    'ba.content',
+                    'ba.category',
+                    'c.siren',
+                    'c.name AS raison_sociale',
+                    'c.naf_code AS code_naf',
+                    DB::raw("IF(LEFT(c.postal_code, 2) IN ('97', '98'), LEFT(c.postal_code, 3), LEFT(c.postal_code, 2)) AS departement"),
+                    'c.city',
+                    'vs.score AS vendeur_score',
+                    'vs.level AS vendeur_level',
+                    DB::raw("({$familleSql}) AS famille"),
+                ])
+                ->orderByDesc('ba.date')
+                ->get();
+
+            return $rows->map(function ($row) {
+                $nature = null;
+                $parts  = explode(' | ', $row->content ?? '', 4);
+                foreach ($parts as $part) {
+                    $decoded = json_decode($part, true);
+                    if (is_array($decoded) && isset($decoded['nature'])) {
+                        $nature = $decoded['nature'];
+                        break;
+                    }
+                }
+
+                return [
+                    'id'             => $row->id,
+                    'date'           => $row->date,
+                    'siren'          => $row->siren,
+                    'raison_sociale' => $row->raison_sociale,
+                    'code_naf'       => $row->code_naf,
+                    'departement'    => $row->departement,
+                    'city'           => $row->city,
+                    'nature'         => $nature ?? 'Plan de cession',
+                    'category'       => $row->category,
+                    'vendeur_score'  => $row->vendeur_score !== null ? (int) $row->vendeur_score : null,
+                    'vendeur_level'  => $row->vendeur_level,
+                    'famille'        => $row->famille,
+                ];
+            })->values()->all();
+        });
     }
 
     public function getListings(array $filters, int $perPage = 25): array

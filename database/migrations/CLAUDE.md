@@ -1,6 +1,6 @@
 # CLAUDE.md — `database/migrations/` : Migrations
 
-> 51 migrations de nov 2025 à mai 2026. Ne jamais modifier une migration déjà exécutée en production.
+> ~55 migrations de nov 2025 à juin 2026. Ne jamais modifier une migration déjà exécutée en production.
 
 ## Chronologie des tables principales
 
@@ -99,6 +99,8 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 > 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).
 
+> 2026-06-01 — `add_vue_ensemble_covering_indexes_to_bodacc_scan` : 3 index couvrants menés par `type_annonce` — `(type_annonce, cession_type)`, `(type_annonce, sous_type, siren)`, `(type_annonce, prix_cession)`. Optimisent la page Vue d'ensemble Module Cessions year=0 (agrégations sans `scan_year` → full scan évité, scan index-only). Page cold ~74 s → ~12 s. L'index mono-colonne `(type_annonce)` est conservé. Idempotente (gardes `information_schema`). Voir OPTIMISATION.md §13.
+>
 > Dernière mise à jour : 2026-05-26 (v3) — `add_enrichment_fields_to_ma_news` : +3 colonnes Phase B sur `ma_news` (`secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL`). Alimentées par `ExtractMaEntitiesRequest` (prompt étendu, max_tokens 1024→1300). Articles existants = NULL (pas de re-traitement). Total migrations : ~54.
 >
 > 2026-05-26 (v2) — `ma_news` ajouté dans la ligne Mai 2026 : table presse M&A (source, external_id, is_relevant, claude_processed, siren, type_operation, montant_euros, acheteur, cible, ville). UNIQUE sur (source, external_id). Total migrations : ~53.
