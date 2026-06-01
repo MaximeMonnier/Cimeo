@@ -309,7 +309,6 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-R1** | 🔴 | `Dashboard` (`/`) | `DashboardController` + `CompanyRepository` | A puis B si > 30 s | ⬜ | — |
 | **OPT-R2** | 🔴 | `Analytics` | `AnalyticsController` + `AnalyticsRepository` | A/B | ⬜ | — |
 | **OPT-V3** | 🟠 | Module Vendeur — `Dashboard` | `VendeurController::page` + `getStats`/`getTopVendeurs` | A (cache file existant) | ⬜ | — |
 | **OPT-V4** | 🟠 | Module Vendeur — `Acquereurs` | `VendeurRepository::getAcquereurs` | A | ⬜ | — |
@@ -321,6 +320,7 @@ return json_decode($row, true);
 |----|------|------|-------|
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
 | OPT-A1 | `/admin` — cold résiduel `getStatus()` | 9 504 ms → ~10–39 ms warm | Fiche §15 · cmd `admin:warm-status` (cron 4 min) + TTL 600 s |
+| OPT-R1 | `Dashboard` (`/`) — cold `getDashboardStats` + top opps | ~1,4 s cold → **~26 ms warm** | Fiche §16 · cmd `dashboard:warm` (cron 30 min) + TTL 90 min |
 | OPT-VA | Module Vendeur — `Annonces` (BODACC) | ~10 s/req → 9 ms warm | Fiche §12 |
 | OPT-CV | Module Cessions — `Vue d'ensemble` | ~74 s → ~12 s cold | Fiche §13 · migration `2026_06_01_000001` |
 | OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
@@ -356,6 +356,7 @@ return json_decode($row, true);
 | 2026-06-01 | Module Vendeur — `Vendeurs` (`getVendeursPotentiels` + `getDistinctFamilles`/`getDistinctDepartements`) | **~60 s cold** (33 s liste + 13 s + 13 s) / 1,5 s warm | **26–46 ms** (cold = warm, plus de cache) | Stratégie B — table `vendeur_potentiels` (1 ligne/SIREN, 169 374), migrations `2026_06_01_000002` (table+10 index) + `000003` (index `(nb_signaux, siren)` pour le tri par défaut), commande `vendeur:rebuild-potentiels` (INSERT…SELECT server-side + swap atomique, cron 00:45). Filtres/tri/pagination 100 % SQL-level. Hacks supprimés : cache file 177k, `memory_limit 1024M`, tri/post-query PHP. Voir §10 |
 | 2026-06-01 | Module Vendeur — `Analyse` (`getAnalyseAggregates` + `getVendeurGeographicData`) | **~158 s cold** (Q2 score/famille 58 s + Q6 JSON 45 s + Q3 âge 17 s + carte 28 s + getDistinct 17 s) | **~2 ms warm** (cold ~2,5 s, jamais subi) | Stratégie B — *même table* `vendeur_potentiels` (GROUP BY triviaux, plus de `JSON_EXTRACT`/`REGEXP`). `getSignauxMensuel` (granularité mensuelle, reste sur `bodacc_scan`) → Stratégie A : TTL 26 h + réchauffage par le rebuild. Réchauffage des vues par défaut dans `vendeur:rebuild-potentiels`. Voir §11 |
 | 2026-06-01 | `/admin` — cold résiduel `getStatus()` | **9 504 ms cold** (3 agrégations companies + bodacc_scan + UNION ALL table counts dans la requête HTTP) | **~10–39 ms warm** (warm garanti) | Stratégie A — cmd `admin:warm-status` (`Cache::forget` + recalcul ~8,8 s CLI), TTL agrégats 300 s → 600 s (`AdminStatusService::AGGREGATES_TTL`), cron `everyFourMinutes()`. Fingerprint des valeurs identique avant/après. Voir §15 |
+| 2026-06-01 | `Dashboard` (`/`) — `getDashboardStats` + top opportunités | **~1,4 s cold** (Q1 agrégation companies 230k ~700 ms + Q2 stats score ~210–555 ms + top opps ~100 ms — dans la requête HTTP à l'expiration du cache) | **~26 ms warm** (warm garanti) | Stratégie A — agrégation déplacée du controller vers `CompanyRepository::getDashboardStats()`/`getDashboardTopOpportunities()`, cmd `dashboard:warm` (`Cache::forget` + recalcul ~0,9 s CLI), TTL 1800 s → **90 min** (`CacheKeys::DASHBOARD_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur Q1 → `Using index` mais aucun gain (coût = agrégation 237k + 2 join probes, pas la lecture de ligne) → pas d'index ajouté. Fingerprint identique. Voir §16 |
 
 ---
 
@@ -697,3 +698,89 @@ le lit (web/php-fpm) partagent le même magasin de cache**. C'est garanti ici :
 
 **Terminé** : DoD §8 cochée — TTL 600 s + commande `admin:warm-status` + cron 4 min, fingerprint identique,
 warm < 40 ms, prod vérifiée (driver `database` partagé), doc + Journal à jour.
+
+---
+
+## 16. Fiche `OPT-R1` ✅ Traité — `Dashboard` (`/`)
+
+> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Stratégie A — réchauffage de cache.
+> Jumeau structurel d'**OPT-A1 (§15)** : page déjà entièrement cachée, calcul < 30 s, seul le cold path
+> est en cause.
+
+### Mesures (étape 1)
+
+`DashboardController::index()` (route `/`) calcule 2 blocs cachés (TTL 1800 s à l'origine) + une injection
+`is_favorite` per-visiteur (hors cache, légère). Chaque requête profilée séparément (PHP, 2 passes) :
+
+| Requête | COLD (run 1) | WARM (run 2) | Rôle |
+|---------|-------------:|-------------:|------|
+| **Q1 — agrégation `companies`** (`getDashboardStats`) | **685 ms** | 781 ms | total_companies/targets/scored/valuations/liquidations — `companies` 230k + 2 LEFT JOIN DISTINCT (opportunity_scores, company_valuations) |
+| **Q2 — stats de score** | **555 ms** | 210 ms | avg_score + excellent/good — `opportunity_scores` 33k INNER JOIN companies |
+| Q3 — derniers scans | 19 ms | 2 ms | `ScanHistory` 5 lignes (négligeable) |
+| Q4 — `getTopOpportunities(10)` | 100 ms | 9 ms | top 10 par score (négligeable) |
+| **Total premier chargement** | **~1,4 s** | — | warm read end-to-end de `index()` mesuré à **26 ms** |
+
+Les deux goulots sont Q1 (~700 ms, **stable** — ne profite pas du buffer pool) et Q2 (~210 ms warm).
+Q3/Q4 sont négligeables (la passe Pattern 6 antérieure les avait déjà optimisés).
+
+### Cause / pourquoi un index ne suffit pas
+
+EXPLAIN Q1 : `type=ALL` sur `companies` (237k lignes), pas de WHERE → MySQL agrège **toute** la table.
+Hypothèse testée : index couvrant `(deleted_at, source, is_target, health_status)` (le PK `id` est inclus
+implicitement par InnoDB pour le JOIN). Résultat : EXPLAIN passe à `type=index` + `Using index` (scan
+index-only) **mais le temps ne bouge pas** (639 ms / 694 ms). Le coût n'est pas la lecture des lignes de
+base — c'est l'agrégation sur 237k lignes **plus les 2 probes par ligne** dans les tables dérivées
+matérialisées (`<auto_key0>`). **→ pas d'index ajouté** (guard-rail §0 : ne pas ajouter d'index « au cas
+où » ; un index inutilisé n'alourdirait que les écritures sur `companies`, table chaude des crons).
+
+La requête est intrinsèquement une agrégation 237k + 2 joins (~700 ms) ; Stratégie B (table de stats)
+serait surdimensionnée pour ~1,4 s. → Stratégie A.
+
+### Correctif appliqué (Stratégie A — cache warming) — 2026-06-01
+
+1. **Calcul + cache déplacés du controller vers le repository** (PATTERNS.md §1/§6 : l'agrégation multi-JOIN
+   n'a plus sa place dans le controller). `CompanyRepository::getDashboardStats(): array` et
+   `getDashboardTopOpportunities(): array` encapsulent chacun leur `Cache::remember` (clés inchangées
+   `CacheKeys::DASHBOARD_STATS` / `DASHBOARD_TOP_OPPORTUNITIES`). Le controller délègue en 2 lignes ;
+   l'injection `is_favorite` per-visiteur reste dans le controller (donnée per-user, hors cache).
+2. **Commande `dashboard:warm`** (`WarmDashboardCommand`) : `set_time_limit(0)` + `Cache::forget` des 2 clés
+   + rappel des 2 méthodes (repeuplent via le `Cache::remember` interne). Mesuré **~0,9 s** en CLI.
+3. **Cron `bootstrap/app.php` — `everyThirtyMinutes()`** (`withoutOverlapping()->runInBackground()`).
+   Cadence = contrat de fraîcheur **existant** (l'ancien TTL était déjà 30 min) → le Dashboard reste aussi
+   frais qu'avant, sans le cold path. Reflète les crons d'enrichissement (scoring 00:00, valuation 01:00,
+   scan 11:00, enrichissements 12:00–14:00) dans les 30 min suivant leur fin. **TTL porté de 1800 s à 90 min**
+   (`CacheKeys::DASHBOARD_TTL = 5400`, ≥ **3×** l'intervalle) → survit à un cycle de warm manqué sans
+   réexposer le cold path.
+
+> Cadence 30 min (vs `everyFourMinutes()` d'OPT-A1) : les données du Dashboard ne changent qu'à quelques
+> heures fixes via les crons (≠ `/admin`, page de monitoring dev consultée en continu). 30 min suffit et
+> évite 360 recalculs/jour d'une requête de ~1 s pour une donnée quasi-quotidienne.
+
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
+
+**Byte-identique** — fingerprint capturé avant/après (forget + recompute des 2 blocs) : `stats` (8 KPIs +
+`avg_score` `"62.3410"` + 5 `recent_scans`) et les 10 `top_ids` (id/siren/score) sont **identiques**. La
+Stratégie A ne touche ni les requêtes ni le mapping — code déplacé tel quel du controller au repository,
+clés de cache inchangées (pas de bump `vN` nécessaire : la structure cachée ne change pas). `diff` = IDENTICAL.
+
+**Résultat vérifié :** cold confirmé ~1,4 s ; warm read de `index()` **26 ms** (1ère désérialisation du blob,
+~ms ensuite). Premier chargement utilisateur < 300 ms garanti tant que le cron tourne.
+
+### Note — invalidation `ALL_SCORE_DEPENDENT`
+
+`CacheKeys::ALL_SCORE_DEPENDENT` (forgé après `scoring:calculate` 00:00 / `valuation:calculate` 01:00) inclut
+les 2 clés Dashboard. Après ces crons de nuit, le cache est vide jusqu'au prochain `dashboard:warm` (≤ 30 min).
+Fenêtre cold de nuit, trafic ≈ nul → acceptable (non chaîné explicitement après scoring/valuation pour
+garder un seul cron périodique simple).
+
+### Prod / déploiement (même garantie qu'OPT-A1 §15)
+
+- **Driver `CACHE_STORE=database`** : le cache vit dans la table MySQL `cache`, partagée par les conteneurs
+  scheduler + web → le cache réchauffé par le cron est immédiatement visible par le web, sans volume partagé.
+  Le piège permissions `root`/`www-data` (dette §9 Infra) ne concerne que le driver **`file`** — inapplicable ici.
+- **Scheduler prod** (`php artisan schedule:work`) déclenche `everyThirtyMinutes()` exactement comme en local.
+  Aucune action de déploiement : le cron est versionné dans `bootstrap/app.php`.
+- **Volumétrie** : 2 petits blobs (8 KPIs + 10 lignes top opps) ≪ `max_allowed_packet` → `database` convient.
+
+**Terminé** : DoD §8 cochée — 2 méthodes repository + commande `dashboard:warm` + cron 30 min, TTL 90 min,
+fingerprint identique, cold ~1,4 s → warm 26 ms, prod vérifiée (driver `database` partagé), doc + Journal à jour.

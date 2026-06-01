@@ -186,6 +186,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn() => \Log::error('🔴 admin:warm-status FAILED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE Dashboard (/) — toutes les 30 min
+        // Le calcul (~1 s : agrégation companies 230k + scores) ne doit jamais s'exécuter
+        // dans une requête HTTP. Cadence 30 min = contrat de fraîcheur existant (ancien
+        // TTL 30 min) ; reflète les crons d'enrichissement (scoring 00:00, valuation 01:00,
+        // scan 11:00) dans les 30 min. TTL agrégats = 90 min ≥ 3× l'intervalle → le cold
+        // path ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §16.
+        // ========================
+        $schedule->command('dashboard:warm')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 dashboard:warm FAILED at ' . now()));
+
+        // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00
         // ========================
         $schedule->command('enrich:annuaire')
