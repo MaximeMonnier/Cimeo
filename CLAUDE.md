@@ -342,6 +342,12 @@ docker-compose exec app php artisan decp:import --force      # Écrase les enreg
 # Module Cessions
 docker-compose exec app php artisan cessions:classify        # Classifie les cessions par famille NAF
 docker-compose exec app php artisan bodacc:backfill-fields   # Extrait prix_cession, siren_acheteur, etc. depuis JSON
+docker-compose exec app php artisan cessions:warm-analyse    # Réchauffe le cache page AnalyseSectorielle (6 panels, year=0 + 2022..2025) — cold ~97s → warm ~ms (OPT-C1, cron 11:45)
+docker-compose exec app php artisan cessions:warm-marche     # Réchauffe les caches pages Synthèse Marché (year=0 + 2022..2025) + Comparaison (mode global + paire récente) hors requête HTTP — Synthèse getCarte ~12s/req + cold ~26s → ~4-80ms warm, Comparaison ~13s/req → ~2ms warm (OPT-C2, calcul+cache controller→repository, cron 11:50)
+docker-compose exec app php artisan admin:warm-status        # Réchauffe le cache des stats /admin (getStatus) hors requête HTTP — cold ~9,5s → ~10-39ms warm (OPT-A1, cron toutes les 4 min)
+docker-compose exec app php artisan dashboard:warm           # Réchauffe le cache du Dashboard / (getDashboardStats + top opps) hors requête HTTP — cold ~1,4s → ~26ms warm (OPT-R1, cron toutes les 30 min)
+docker-compose exec app php artisan analytics:warm          # Réchauffe le cache de la page Analytics (bloc agrégé + top opps + timeline 6/12/24) hors requête HTTP — cold ~2,3s → ~3-17ms warm (OPT-R2, cron toutes les 30 min)
+docker-compose exec app php artisan vendeur:warm-acquereurs # Réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur, vues par défaut 2024+2025) hors requête HTTP — cold ~12s/an → ~150-220ms warm (OPT-V4, cache file→database, cron toutes les 30 min)
 
 # INPI Open Data — Comptes annuels (source locale, aucun quota API)
 docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
@@ -383,6 +389,8 @@ docker-compose exec app php artisan bodacc:sync-vendeurs                   # Syn
 docker-compose exec app php artisan vendeur:calculate-scores               # Tous les vendeurs potentiels
 docker-compose exec app php artisan vendeur:calculate-scores --limit=500
 docker-compose exec app php artisan vendeur:calculate-scores --force       # Recalcul même si score existant
+docker-compose exec app php artisan vendeur:rebuild-potentiels             # Reconstruit la table vendeur_potentiels (pages Vendeurs + Analyse — OPT-V1/V2, cron 00h45)
+docker-compose exec app php artisan vendeur:rebuild-potentiels --dry-run   # Compte les lignes sans remplacer la table
 
 # Presse M&A — Veille RSS + extraction Claude Haiku 4.5 (→ table ma_news)
 docker-compose exec app php artisan ma:watch-rss --dry-run --skip-claude   # Simulation (ni BDD ni Claude)
@@ -407,6 +415,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ### Crons configurés
 - **Scoring Vendeur** (`vendeur:calculate-scores`) : quotidien à 00h30 — calcule les scores de probabilité de cession (table `vendeur_scores`). Options : `--limit=`, `--force`
+- **Table Vendeurs potentiels** (`vendeur:rebuild-potentiels`) : quotidien à 00h45 — reconstruit la table précalculée `vendeur_potentiels` (169 374 lignes) qui alimente les pages **Dashboard + Vendeurs + Analyse**, chaînée **après** le scoring vendeur. INSERT…SELECT server-side + swap atomique + réchauffage caches (Dashboard `vendeur.stats.v5`/`top_10.v3` — OPT-V3, + Vendeurs/Analyse). Pages : Dashboard ~37 s cold → ~25 ms warm ; Vendeurs ~60 s cold → 26–46 ms ; Analyse ~158 s cold → ~2 ms warm. OPT-V1/V2/V3 (OPTIMISATION.md §10/§11/§18)
 - **Scoring M&A** (`scoring:calculate`) : quotidien à 00h
 - **Valorisation** (`valuation:calculate --only-targets --no-interaction`) : quotidien à 01h
 - **Enrichissement SIRENE BODACC 2025** (`bodacc:enrich-sirene --year=2025`) : quotidien à 02h
@@ -423,6 +432,12 @@ docker-compose logs -f                                   # Logs Docker
 - **Cleanup listings** (`listings:cleanup --source=all`) : hebdomadaire dimanche à 09h00 — vérification HTTP 404 des URLs actives → marquage inactif
 - **Import marchés publics DECP** (`decp:import --force`) : lundi à 07h30 — téléchargement CSV data.gouv.fr + upsert `public_contracts` (uid unique). Alimente le bonus valorisation (+5% à +30% selon montant contrats actifs)
 - **Scan BODACC** (`bodacc:scan`) : quotidien à 11h
+- **Réchauffage cache Analyse Sectorielle** (`cessions:warm-analyse`) : quotidien à 11h45 — recalcule hors requête HTTP les 6 panels de la page AnalyseSectorielle (Module Cessions) pour `year=0` + `2022..2025`. Cold ~97 s → warm ~ms. TTL cache 26 h. OPT-C1 (OPTIMISATION.md §14)
+- **Réchauffage cache Synthèse Marché + Comparaison** (`cessions:warm-marche`) : quotidien à 11h50 (après `cessions:warm-analyse` 11:45, `bodacc:scan` 11:00, `valuation` 01:00) — recalcule hors requête HTTP les caches des pages **Synthèse Marché** (`getSyntheseData` : stats + carte + acquéreurs, `year=0` + `2022..2025`) et **Comparaison** (`getComparaisonAllYearsData` vue globale + `getComparaisonPairData` paire des 2 années récentes). Calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository` (PATTERNS.md §1/§2). `getCarte` (non caché, ~12 s/req year=0) enveloppé dans `getSyntheseCarte`. TTL caches 26 h (`CessionsRepository::MARCHE_CACHE_TTL`). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm. OPT-C2 (OPTIMISATION.md §20)
+- **Réchauffage cache /admin** (`admin:warm-status`) : **toutes les 4 min** — recalcule hors requête HTTP les agrégats de la page `/admin` (`AdminStatusService::getStatus`) et réécrit le cache `admin.status.aggregates` (TTL 600 s ≥ 2× l'intervalle). Cold ~9,5 s → ~10–39 ms warm. OPT-A1 (OPTIMISATION.md §15)
+- **Réchauffage cache Dashboard** (`dashboard:warm`) : **toutes les 30 min** — recalcule hors requête HTTP les agrégats du Dashboard `/` (`CompanyRepository::getDashboardStats` + `getDashboardTopOpportunities`) et réécrit les caches `dashboard.stats` + `dashboard.top_opportunities_v2` (TTL 90 min ≥ 3× l'intervalle). Cold ~1,4 s → ~26 ms warm. OPT-R1 (OPTIMISATION.md §16)
+- **Réchauffage cache Analytics** (`analytics:warm`) : **toutes les 30 min** — recalcule hors requête HTTP le bloc agrégé de la page `/analytics` (`AnalyticsRepository::getAnalyticsIndexData` + `getTopOpportunitiesData` + les 3 vues `getTimelineData` 6/12/24) et réécrit les caches `analytics.index` + `analytics.top_opportunities_v2` + `analytics.timeline.v1.{months}` (TTL 90 min ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Cold ~2,3 s → ~3–17 ms warm. OPT-R2 (OPTIMISATION.md §17)
+- **Réchauffage cache Acquereurs Module Vendeur** (`vendeur:warm-acquereurs`) : **toutes les 30 min** — recalcule hors requête HTTP le jeu de base agrégé de la page Acquereurs (`VendeurRepository::warmAcquereurs()` — vues par défaut `famille=''` pour 2024 + 2025) et réécrit le cache `vendeur.acquereurs_all_v3_*` (TTL 90 min ≥ 3× l'intervalle, `VendeurRepository::ACQUEREURS_TTL`). Cache migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) → store partagé scheduler↔web, élimine le piège permissions `root`/`www-data` (§9 Infra). Cold ~12 s/an (scan JSON `bodacc_raw` ~44k `cession_fonds` + `json_decode` PHP, non-indexable) → ~150–220 ms warm. OPT-V4 (OPTIMISATION.md §19)
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
 - **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
@@ -559,7 +574,19 @@ ANTHROPIC_API_KEY=       # Clé Anthropic (claude Haiku 4.5 — extraction entit
 # MA_NEWS_DISABLE_SSL_VERIFY=true  # Désactive la vérification SSL pour les flux RSS (ex: certificat auto-signé en local)
 ```
 
-> Dernière mise à jour : 2026-06-01 — §9 Dette Technique : section **Infra** ajoutée — `memory_limit` PHP non appliqué en prod (`docker/php/uploads.ini` monté en local uniquement → php-fpm prod à 128M → 500 Module Vendeur) + conflit cron `root` / web `www-data` sur `storage`.
+> Dernière mise à jour : 2026-06-01 (OPT-C2) — §7 : commande `cessions:warm-marche` + cron quotidien 11:50 ajoutés (réchauffage des caches pages **Synthèse Marché** + **Comparaison** Module Cessions hors requête HTTP). Calcul + `Cache::remember` déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers `CessionsRepository` (PATTERNS.md §1/§2 — `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). `StatsController::page` appelle désormais `getSyntheseStats` (clé `module_cessions_synthese_{year}` inchangée, partagée). Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only mais 0 gain (CASE WHEN famille non-indexable + temporary GROUP BY) → rejeté. TTL caches 3600 s → 26 h. Quirk `withDot:false` du CASE WHEN famille (préexistant, ≠ AnalyseSectorielle) préservé pour l'identité. Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm. Fingerprint byte-identique. Voir OPTIMISATION.md §20.
+>
+> 2026-06-01 (OPT-V4) — §7 : commande `vendeur:warm-acquereurs` + cron toutes les 30 min ajoutés (réchauffage du cache de la page **Acquereurs** Module Vendeur hors requête HTTP). `VendeurRepository::getAcquereurs()` : cache du jeu de base migré du driver **`file` → `database`** (blob 9,57 Mo tient en MEDIUMTEXT 16 Mo < `max_allowed_packet` 64 Mo — l'ancienne contrainte « `file` obligatoire » était inexacte), clé `v2→v3`, TTL 1800 s → 90 min (`ACQUEREURS_TTL`). Helper `acquereursCacheKey()` + méthode `warmAcquereurs()`. Le store `database` partagé scheduler↔web élimine le piège permissions `root`/`www-data` (§9 Infra) qui rendait le warming d'un cache `file` non trivial. Cold ~12 s/an (scan JSON `bodacc_raw` non-indexable) → warm ~150–220 ms. Fingerprint byte-identique (2024+2025, 3 tris). Voir OPTIMISATION.md §19.
+>
+> 2026-06-01 (OPT-V3) — §7 : cron `vendeur:rebuild-potentiels` (00h45) réchauffe désormais aussi les 2 caches du **Dashboard** Module Vendeur. `VendeurRepository::getStats()` + `getTopVendeurs()` lisent la table précalculée `vendeur_potentiels` (Stratégie B — réutilise OPT-V1/V2, aucune nouvelle table/commande/cron) : `getStats` 4 agrégats → `COUNT(*)`/`SUM(signal_*)` (byte-identique), `getTopVendeurs` → `ORDER BY nb_signaux DESC, siren DESC LIMIT N` via index `(nb_signaux, siren)`. Caches `vendeur.stats.v4→v5` + `top_{n}.v2→v3`, TTL 1800 s → 26 h. Méthodes `attachOpportunityData`/`attachVendeurScoreData` supprimées (devenues mortes). Page Dashboard cold ~37 s → ~25 ms warm. Voir OPTIMISATION.md §18.
+>
+> 2026-06-01 (OPT-R2) — §7 : commande `analytics:warm` + cron toutes les 30 min ajoutés (réchauffage cache page `/analytics` hors requête HTTP, TTL caches 1 h → 90 min `CacheKeys::ANALYTICS_TTL`). Calcul + cache déplacés de `AnalyticsController` vers `AnalyticsRepository::getAnalyticsIndexData()` / `getTopOpportunitiesData()` ; `getTimelineData` caché par valeur de `timeline_months` (6/12/24). Index `bodacc_announcements.date` ajouté (migration `2026_06_01_000004`) → `getTimelineData` 780 ms → 47 ms (index-only). Cold ~2,3 s → ~3–17 ms warm. Voir OPTIMISATION.md §17.
+>
+> 2026-06-01 (OPT-R1) — §7 : commande `dashboard:warm` + cron toutes les 30 min ajoutés (réchauffage cache Dashboard `/` hors requête HTTP, TTL caches 1800 s → 90 min `CacheKeys::DASHBOARD_TTL`). Calcul + cache déplacés de `DashboardController` vers `CompanyRepository::getDashboardStats()` / `getDashboardTopOpportunities()`. Cold ~1,4 s → ~26 ms warm. Voir OPTIMISATION.md §16.
+>
+> 2026-06-01 (OPT-A1) — §7 : commande `admin:warm-status` + cron toutes les 4 min ajoutés (réchauffage cache `/admin` hors requête HTTP, TTL agrégats 300 s → 600 s). Cold `getStatus()` 9 504 ms → ~10–39 ms warm. Voir OPTIMISATION.md §15.
+>
+> 2026-06-01 — §9 Dette Technique : section **Infra** ajoutée — `memory_limit` PHP non appliqué en prod (`docker/php/uploads.ini` monté en local uniquement → php-fpm prod à 128M → 500 Module Vendeur) + conflit cron `root` / web `www-data` sur `storage`.
 >
 > 2026-05-26 (v10) — §5 : `Guide.tsx` Module Vendeur — mention des 2 onglets (Fonctionnement + Référence Technique). §7 : `bodacc:sync-vendeurs` — auto-calcul score vendeur ajouté. `ma:reprocess-enrichment` ajouté (one-shot Phase B, déjà exécuté). §7 Crons : `listings:resolve-sirens` — recalcul auto score vendeur documenté.
 >

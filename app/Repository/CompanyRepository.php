@@ -5,10 +5,13 @@ namespace App\Repository;
 use App\DTO\Company\CompanyDto;
 use App\Models\Company;
 use App\Models\Favorite;
+use App\Models\ScanHistory;
 use App\Services\Company\CompanyQualifier;
+use App\Support\CacheKeys;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class CompanyRepository
@@ -28,6 +31,94 @@ class CompanyRepository
             ->limit($limit)
             ->select('companies.*')
             ->get();
+    }
+
+    // ─── Dashboard (/) — OPT-R1 ───────────────────────────────────────────────
+    // Le calcul (~1 s : agrégation companies + scores) est sorti de la requête HTTP.
+    // Réchauffé hors requête par la commande `dashboard:warm` (cron 30 min, TTL 90 min)
+    // → l'utilisateur ne tombe jamais sur un cache vide. Voir OPTIMISATION.md §16.
+
+    /**
+     * KPIs du Dashboard (total entreprises/cibles/scorées/valorisées, stats de score,
+     * derniers scans). Cache::remember interne — clé CacheKeys::DASHBOARD_STATS.
+     */
+    public function getDashboardStats(): array
+    {
+        return Cache::remember(CacheKeys::DASHBOARD_STATS, CacheKeys::DASHBOARD_TTL, function () {
+            // Agrégation companies + relations en une seule passe — PATTERNS.md §6
+            $row = DB::selectOne("
+                SELECT
+                    SUM(c.deleted_at IS NULL AND c.source = 'bodacc')                AS total_companies,
+                    SUM(c.deleted_at IS NULL AND c.is_target = 1)                    AS total_targets,
+                    SUM(c.deleted_at IS NULL AND c.health_status = 'liquidation')    AS liquidations,
+                    SUM(c.deleted_at IS NULL AND os.company_id IS NOT NULL)          AS total_scored,
+                    SUM(c.deleted_at IS NULL AND cv.company_id IS NOT NULL)          AS total_valuations
+                FROM companies c
+                LEFT JOIN (SELECT DISTINCT company_id FROM opportunity_scores) os ON os.company_id = c.id
+                LEFT JOIN (SELECT DISTINCT company_id FROM company_valuations)  cv ON cv.company_id = c.id
+            ");
+
+            // Stats de score — table légère, passe séparée
+            $scoreRow = DB::selectOne("
+                SELECT
+                    AVG(os.score)               AS avg_score,
+                    SUM(os.level = 'excellent') AS excellent_count,
+                    SUM(os.level = 'good')      AS good_count
+                FROM opportunity_scores os
+                INNER JOIN companies c ON c.id = os.company_id
+                WHERE c.deleted_at IS NULL
+            ");
+
+            $recentScans = ScanHistory::latest('started_at')
+                ->take(5)
+                ->get(['id', 'started_at', 'sirens_detected', 'companies_synced', 'status'])
+                ->map(fn ($scan) => [
+                    'id'                     => $scan->id,
+                    'created_at'             => $scan->started_at,
+                    'total_siren_detected'   => $scan->sirens_detected,
+                    'companies_synchronized' => $scan->companies_synced,
+                    'status'                 => $scan->status,
+                ]);
+
+            return [
+                'total_companies'  => (int) ($row->total_companies ?? 0),
+                'total_targets'    => (int) ($row->total_targets ?? 0),
+                'total_scored'     => (int) ($row->total_scored ?? 0),
+                'total_valuations' => (int) ($row->total_valuations ?? 0),
+                'avg_score'        => $scoreRow->avg_score ?? 0,
+                'excellent_count'  => (int) ($scoreRow->excellent_count ?? 0),
+                'good_count'       => (int) ($scoreRow->good_count ?? 0),
+                'liquidations'     => (int) ($row->liquidations ?? 0),
+                'recent_scans'     => $recentScans,
+            ];
+        });
+    }
+
+    /**
+     * Top 10 opportunités (sans `is_favorite` — donnée per-visiteur injectée hors cache
+     * par le controller). Cache::remember interne — clé CacheKeys::DASHBOARD_TOP_OPPORTUNITIES.
+     */
+    public function getDashboardTopOpportunities(): array
+    {
+        return Cache::remember(CacheKeys::DASHBOARD_TOP_OPPORTUNITIES, CacheKeys::DASHBOARD_TTL, function () {
+            return $this->getTopOpportunities(10)
+                ->map(fn ($c) => [
+                    'id'                => $c->id,
+                    'siren'             => $c->siren,
+                    'name'              => $c->name,
+                    'city'              => $c->city,
+                    'naf_code'          => $c->naf_code,
+                    'ape_label'         => $c->ape_label,
+                    'effectifs'         => $c->effectifs,
+                    'opportunity_score' => $c->opportunityScore ? [
+                        'score'       => $c->opportunityScore->score,
+                        'level'       => $c->opportunityScore->level,
+                        'level_label' => $c->opportunityScore->level_label,
+                    ] : null,
+                ])
+                ->values()
+                ->all();
+        });
     }
 
     public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection

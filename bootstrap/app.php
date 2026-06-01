@@ -53,6 +53,20 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
 
         // ========================
+        // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45
+        // Chaînée APRÈS vendeur:calculate-scores (00:30) pour figer les scores frais.
+        // Reconstruit `vendeur_potentiels` (pages Vendeurs + Analyse) hors requête HTTP :
+        // page Vendeurs ~60 s cold → <150 ms ; page Analyse ~158 s cold → <200 ms. OPTIMISATION.md §10/§11.
+        // ========================
+        $schedule->command('vendeur:rebuild-potentiels')
+            ->dailyAt('00:45')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(1800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:rebuild-potentiels FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ vendeur:rebuild-potentiels COMPLETED at ' . now()));
+
+        // ========================
         // VALORISATION — 01:00
         // ========================
         $schedule->command('valuation:calculate --only-targets --no-interaction')
@@ -143,6 +157,94 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:scan FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
+        // Après bodacc:scan (11:00) + enrichissements INPI/NAF du matin.
+        // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
+        // TTL cache = 26 h → le cold path ne réapparaît jamais. OPTIMISATION.md §14.
+        // ========================
+        $schedule->command('cessions:warm-analyse')
+            ->dailyAt('11:45')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(1800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 cessions:warm-analyse FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ cessions:warm-analyse COMPLETED at ' . now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
+        // Après bodacc:scan (11:00) + valuation (01:00). Synthèse cold ~26 s (computeStats
+        // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
+        // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
+        // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais. OPTIMISATION.md §20 (OPT-C2).
+        // ========================
+        $schedule->command('cessions:warm-marche')
+            ->dailyAt('11:50')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(1800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 cessions:warm-marche FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ cessions:warm-marche COMPLETED at ' . now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE /admin — toutes les 4 min
+        // Les 3 agrégations lourdes de getStatus() (~9,5 s à froid) ne doivent jamais
+        // s'exécuter dans une requête HTTP. TTL agrégats = 600 s ≥ 2× l'intervalle (4 min)
+        // → le cold path ne réapparaît jamais entre deux warms. OPTIMISATION.md §4 (OPT-A1).
+        // ========================
+        $schedule->command('admin:warm-status')
+            ->everyFourMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 admin:warm-status FAILED at ' . now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE Dashboard (/) — toutes les 30 min
+        // Le calcul (~1 s : agrégation companies 230k + scores) ne doit jamais s'exécuter
+        // dans une requête HTTP. Cadence 30 min = contrat de fraîcheur existant (ancien
+        // TTL 30 min) ; reflète les crons d'enrichissement (scoring 00:00, valuation 01:00,
+        // scan 11:00) dans les 30 min. TTL agrégats = 90 min ≥ 3× l'intervalle → le cold
+        // path ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §16.
+        // ========================
+        $schedule->command('dashboard:warm')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 dashboard:warm FAILED at ' . now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE Analytics (/analytics) — toutes les 30 min
+        // Le calcul (~2,3 s : bloc agrégé getGeographicData ~850 ms + getTopNafCodes + 6 panels
+        // + getTimelineData ~780 ms) ne doit jamais s'exécuter dans une requête HTTP. Réchauffe
+        // ANALYTICS_INDEX + ANALYTICS_TOP_OPPORTUNITIES + les 3 vues timeline (6/12/24). Cadence
+        // 30 min ; TTL caches = 90 min ≥ 3× l'intervalle (CacheKeys::ANALYTICS_TTL) → le cold path
+        // ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §17 (OPT-R2).
+        // ========================
+        $schedule->command('analytics:warm')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 analytics:warm FAILED at ' . now()));
+
+        // ========================
+        // RÉCHAUFFAGE CACHE Acquereurs (Module Vendeur) — toutes les 30 min
+        // Le cold path (~12 s/an : scan JSON bodacc_raw de ~44k annonces cession_fonds +
+        // json_decode PHP, non-indexable) ne doit jamais s'exécuter dans une requête HTTP.
+        // Réchauffe les vues par défaut (famille='') pour 2024 + 2025. Cache migré du driver
+        // `file` → `database` (store partagé scheduler↔web, pas de piège permissions root/www-data —
+        // dette §9 Infra). TTL caches = 90 min ≥ 3× l'intervalle (VendeurRepository::ACQUEREURS_TTL)
+        // → le cold path ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §19.
+        // ========================
+        $schedule->command('vendeur:warm-acquereurs')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
 
         // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00

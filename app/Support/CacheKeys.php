@@ -6,12 +6,13 @@ final class CacheKeys
 {
     // ── Clés nommées ──────────────────────────────────────────────────────────
 
-    const DASHBOARD_STATS             = 'dashboard.stats';
-    const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2';
-    const ANALYTICS_INDEX             = 'analytics.index';
-    const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2';
+    const DASHBOARD_STATS             = 'dashboard.stats'; // TTL DASHBOARD_TTL — réchauffé par dashboard:warm toutes les 30 min (OPT-R1)
+    const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2'; // idem (OPT-R1)
+    const ANALYTICS_INDEX             = 'analytics.index'; // TTL ANALYTICS_TTL — réchauffé par analytics:warm toutes les 30 min (OPT-R2)
+    const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2'; // idem (OPT-R2)
+    const ANALYTICS_TIMELINE_PREFIX   = 'analytics.timeline.v1.'; // suffixé par months (6/12/24) — réchauffé par analytics:warm (OPT-R2)
     const OPPORTUNITIES_STATS         = 'opportunities.stats';
-    const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 300s — AdminStatusService
+    const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 600s — AdminStatusService::AGGREGATES_TTL, réchauffé par admin:warm-status (OPT-A1)
 
     // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
 
@@ -27,6 +28,18 @@ final class CacheKeys
 
     const TTL_SHORT  = 1800;       // 30 min
     const TTL_MEDIUM = 3600;       // 1h
+
+    // Dashboard (/) — OPT-R1 : réchauffé hors requête HTTP par `dashboard:warm` (cron 30 min).
+    // TTL ≥ 3× l'intervalle de réchauffage (90 min ≥ 3×30 min) → survit à un cycle de warm manqué,
+    // le cold path (~1 s d'agrégation companies + scores) ne s'exécute jamais dans une requête utilisateur.
+    const DASHBOARD_TTL = 5400;    // 90 min
+
+    // Analytics (/analytics) — OPT-R2 : réchauffé hors requête HTTP par `analytics:warm` (cron 30 min).
+    // TTL ≥ 3× l'intervalle de réchauffage (90 min ≥ 3×30 min) → survit à un cycle de warm manqué,
+    // le cold path (~2,3 s : getGeographicData ~850 ms + getTopNafCodes + timeline) ne s'exécute
+    // jamais dans une requête utilisateur. Couvre ANALYTICS_INDEX + ANALYTICS_TOP_OPPORTUNITIES +
+    // les 3 vues timeline (6/12/24).
+    const ANALYTICS_TTL = 5400;    // 90 min
 
     // ── Cookie ────────────────────────────────────────────────────────────────
 
