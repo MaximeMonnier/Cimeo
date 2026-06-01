@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
-| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
+| **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -100,6 +100,9 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
 
+**`vendeur:rebuild-potentiels`** (OPT-V1/V2, OPTIMISATION.md §10/§11) — reconstruit la table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374 = population `modification` 24 mois hors cédants, tous scorés) qui alimente les pages **Vendeurs** et **Analyse**. Une seule requête `INSERT … SELECT` **server-side** (aucune mémoire PHP, ~39 s) construite dans une table jumelle `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE` → `_old` droppée) : aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`. Figé au rebuild : famille NafService, `code_postal`/`departement_carte` (DOM-TOM), `age_dirigeant` (entier dérivé), `types_signaux` + flags `signal_direction/capital/siege/en_dissolution`, `has_active_listing`/`has_official_listing`, scores + valorisation. En fin de `handle()`, réchauffe les caches des vues par défaut (familles, départements, analyse, carte, signaux mensuels 6/12/24). Options : `--dry-run` (compte sans remplacer). **Cron quotidien à 00h45**, chaîné **après** `vendeur:calculate-scores` (00h30) pour figer les scores frais. MySQL-only (JSON/GROUP_CONCAT).
+- ⚠️ **Date stricte requise** : le calcul `age_dirigeant` n'accepte que `date_naissance_dirigeant` au format `YYYY-MM` avec année 1900–2029 et mois 01–12 (REGEXP), sinon NULL — évite l'erreur MySQL strict mode 1411 (`STR_TO_DATE` sur `0000-00`) qui ferait échouer l'`INSERT … SELECT`.
+
 ⚠️ **Pièges connus `vendeur:calculate-scores`** :
 - **`count()` sur GROUP BY retourne toujours 1** dans Laravel : la requête principale utilise `GROUP BY m.siren`. Un `(clone $query)->count()` ou `->count(DB::raw('DISTINCT m.siren'))` sur ce builder retourne le nombre de groupes (= 1). Fix : construire un `$countQuery` séparé **sans GROUP BY**, avec les mêmes filtres WHERE, puis `->distinct()->count('m.siren')`.
 - **`types_signaux` obligatoire dans le SELECT** : le critère `TypeSignauxCriterion` (20pts) lit `$data['types_signaux']`. Si ce champ est absent du SELECT, il retourne toujours `''` → toujours 0pts, tous les scores sont sous-estimés de ~20pts. Le SELECT doit inclure un `GROUP_CONCAT(DISTINCT CASE WHEN … END ORDER BY … SEPARATOR ',') AS types_signaux` basé sur `JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')`. Toujours activer `SET SESSION group_concat_max_len = 65536` avant la requête (guard `DB::getDriverName() === 'mysql'`).
@@ -179,7 +182,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
+> Dernière mise à jour : 2026-06-01 (v8 — OPT-V1/V2) — `vendeur:rebuild-potentiels` ajouté (catégorie Module Vendeur, table précalculée `vendeur_potentiels` pour pages Vendeurs + Analyse, INSERT…SELECT + swap atomique + réchauffage caches, cron 00h45 chaîné après `vendeur:calculate-scores`). Piège date stricte `age_dirigeant` documenté. Voir OPTIMISATION.md §10/§11.
+>
+> 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
 >
 > 2026-05-26 (v6) — `ma:watch-rss` : description mise à jour 3→5 sources (+`google_news_pme` PME/ETI, +`maddyness` startups), option `--source` étendue.
 >

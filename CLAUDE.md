@@ -384,6 +384,8 @@ docker-compose exec app php artisan bodacc:sync-vendeurs                   # Syn
 docker-compose exec app php artisan vendeur:calculate-scores               # Tous les vendeurs potentiels
 docker-compose exec app php artisan vendeur:calculate-scores --limit=500
 docker-compose exec app php artisan vendeur:calculate-scores --force       # Recalcul même si score existant
+docker-compose exec app php artisan vendeur:rebuild-potentiels             # Reconstruit la table vendeur_potentiels (pages Vendeurs + Analyse — OPT-V1/V2, cron 00h45)
+docker-compose exec app php artisan vendeur:rebuild-potentiels --dry-run   # Compte les lignes sans remplacer la table
 
 # Presse M&A — Veille RSS + extraction Claude Haiku 4.5 (→ table ma_news)
 docker-compose exec app php artisan ma:watch-rss --dry-run --skip-claude   # Simulation (ni BDD ni Claude)
@@ -408,6 +410,7 @@ docker-compose logs -f                                   # Logs Docker
 
 ### Crons configurés
 - **Scoring Vendeur** (`vendeur:calculate-scores`) : quotidien à 00h30 — calcule les scores de probabilité de cession (table `vendeur_scores`). Options : `--limit=`, `--force`
+- **Table Vendeurs potentiels** (`vendeur:rebuild-potentiels`) : quotidien à 00h45 — reconstruit la table précalculée `vendeur_potentiels` (169 374 lignes) qui alimente les pages Vendeurs + Analyse, chaînée **après** le scoring vendeur. INSERT…SELECT server-side + swap atomique + réchauffage caches. Pages : Vendeurs ~60 s cold → 26–46 ms ; Analyse ~158 s cold → ~2 ms warm. OPT-V1/V2 (OPTIMISATION.md §10/§11)
 - **Scoring M&A** (`scoring:calculate`) : quotidien à 00h
 - **Valorisation** (`valuation:calculate --only-targets --no-interaction`) : quotidien à 01h
 - **Enrichissement SIRENE BODACC 2025** (`bodacc:enrich-sirene --year=2025`) : quotidien à 02h

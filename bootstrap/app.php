@@ -53,6 +53,20 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
 
         // ========================
+        // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45
+        // Chaînée APRÈS vendeur:calculate-scores (00:30) pour figer les scores frais.
+        // Reconstruit `vendeur_potentiels` (pages Vendeurs + Analyse) hors requête HTTP :
+        // page Vendeurs ~60 s cold → <150 ms ; page Analyse ~158 s cold → <200 ms. OPTIMISATION.md §10/§11.
+        // ========================
+        $schedule->command('vendeur:rebuild-potentiels')
+            ->dailyAt('00:45')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(1800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:rebuild-potentiels FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ vendeur:rebuild-potentiels COMPLETED at ' . now()));
+
+        // ========================
         // VALORISATION — 01:00
         // ========================
         $schedule->command('valuation:calculate --only-targets --no-interaction')

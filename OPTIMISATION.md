@@ -304,17 +304,12 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-V1** | 🔴 | Module Vendeur — `Vendeurs` | `VendeurController::vendeurs` + `VendeurRepository::getVendeursPotentiels` | **B** — table `vendeur_potentiels` | 🔬 | §10 |
-| **OPT-V2** | 🔴 | Module Vendeur — `Analyse` | `VendeurController::analyse` + `getAnalyseAggregates`/`getVendeurGeographicData`/`getSignauxMensuel` | **B** — *même table* qu'OPT-V1 | 🔬 | §11 |
 | **OPT-A1** | 🔴 | `/admin` — cold résiduel | `AdminStatusService::getStatus` | A — warm + TTL 600 s | 🔬 | §4 |
 | **OPT-R1** | 🔴 | `Dashboard` (`/`) | `DashboardController` + `CompanyRepository` | A puis B si > 30 s | ⬜ | — |
 | **OPT-R2** | 🔴 | `Analytics` | `AnalyticsController` + `AnalyticsRepository` | A/B | ⬜ | — |
 | **OPT-V3** | 🟠 | Module Vendeur — `Dashboard` | `VendeurController::page` + `getStats`/`getTopVendeurs` | A (cache file existant) | ⬜ | — |
 | **OPT-V4** | 🟠 | Module Vendeur — `Acquereurs` | `VendeurRepository::getAcquereurs` | A | ⬜ | — |
 | **OPT-C2** | 🟡 | Module Cessions — `Synthese` / `Comparaison` | `SyntheseController` / `ComparaisonController` | A/B | ⬜ | — |
-
-> ⚡ **OPT-V1 + OPT-V2 se traitent ENSEMBLE** : une seule table `vendeur_potentiels` débloque les deux pages.
-> Faire OPT-V1 d'abord (crée la table), puis OPT-V2 (réécrit la page Analyse pour lire la table).
 
 ### ✅ Terminé
 
@@ -324,6 +319,8 @@ return json_decode($row, true);
 | OPT-VA | Module Vendeur — `Annonces` (BODACC) | ~10 s/req → 9 ms warm | Fiche §12 |
 | OPT-CV | Module Cessions — `Vue d'ensemble` | ~74 s → ~12 s cold | Fiche §13 · migration `2026_06_01_000001` |
 | OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
+| OPT-V1 | Module Vendeur — `Vendeurs` | ~60 s cold → **26–46 ms** | Fiche §10 · table `vendeur_potentiels` (migration `2026_06_01_000002`/`000003`) |
+| OPT-V2 | Module Vendeur — `Analyse` | ~158 s cold → **~2 ms warm** | Fiche §11 · *même table* · cmd `vendeur:rebuild-potentiels` (cron 00:45) |
 
 ---
 
@@ -351,6 +348,8 @@ return json_decode($row, true);
 | 2026-05-29 | Module Vendeur — `Annonces` (vue BODACC) | ~10 s **à chaque requête** (non caché) | ~3 s cold / **9 ms warm** | Cache du jeu de base (486 lignes) + filtres/pagination PHP |
 | 2026-06-01 | Module Cessions — `Vue d'ensemble` (year=0) | ~74 s cold (buildVueEnsembleData 43 s + computeStats 32 s) | **~12 s cold / ~3 ms warm** | 3 index couvrants menés par `type_annonce` (migration `2026_06_01_000001`) — voir §13 |
 | 2026-06-01 | Module Cessions — `AnalyseSectorielle` (year=0) | **~97 s cold** (getSecteurs 35 s + getAgeDirigeants 20 s + getCarte 14 s + getNafCodes 13 s + getAgeDistribution 9 s + getMensuel 6 s) | **~2–37 ms warm** | Stratégie A — cache des 6 panels centralisé dans `CessionsRepository::getAnalyseData()`, commande `cessions:warm-analyse` (cron 11:45) + TTL 26 h, bump cache v6→v7 — voir §14 |
+| 2026-06-01 | Module Vendeur — `Vendeurs` (`getVendeursPotentiels` + `getDistinctFamilles`/`getDistinctDepartements`) | **~60 s cold** (33 s liste + 13 s + 13 s) / 1,5 s warm | **26–46 ms** (cold = warm, plus de cache) | Stratégie B — table `vendeur_potentiels` (1 ligne/SIREN, 169 374), migrations `2026_06_01_000002` (table+10 index) + `000003` (index `(nb_signaux, siren)` pour le tri par défaut), commande `vendeur:rebuild-potentiels` (INSERT…SELECT server-side + swap atomique, cron 00:45). Filtres/tri/pagination 100 % SQL-level. Hacks supprimés : cache file 177k, `memory_limit 1024M`, tri/post-query PHP. Voir §10 |
+| 2026-06-01 | Module Vendeur — `Analyse` (`getAnalyseAggregates` + `getVendeurGeographicData`) | **~158 s cold** (Q2 score/famille 58 s + Q6 JSON 45 s + Q3 âge 17 s + carte 28 s + getDistinct 17 s) | **~2 ms warm** (cold ~2,5 s, jamais subi) | Stratégie B — *même table* `vendeur_potentiels` (GROUP BY triviaux, plus de `JSON_EXTRACT`/`REGEXP`). `getSignauxMensuel` (granularité mensuelle, reste sur `bodacc_scan`) → Stratégie A : TTL 26 h + réchauffage par le rebuild. Réchauffage des vues par défaut dans `vendeur:rebuild-potentiels`. Voir §11 |
 
 ---
 
@@ -360,160 +359,113 @@ return json_decode($row, true);
 
 ---
 
-## 10. Fiche `OPT-V1` — Module Vendeur, page `Vendeurs`
+## 10. Fiche `OPT-V1` ✅ Traité — Module Vendeur, page `Vendeurs`
 
-> Mesuré le 2026-05-29 (skill `optimiser-page`). **Non implémenté** — stratégie consignée ici pour
-> traitement ultérieur, en même temps que les autres chantiers OPTIMISATION.
+> Mesuré le 2026-05-29, **implémenté le 2026-06-01** (skill `optimiser-page`). Stratégie B — table
+> précalculée `vendeur_potentiels`. Traité **ensemble avec OPT-V2 (§11)** : la même table débloque les deux pages.
 
 ### Mesures (étape 1)
 
-Profilage des 3 appels de `VendeurController::vendeurs()`, cache vidé puis rejoué :
+| Appel repo | COLD avant | APRÈS (cold = warm) |
+|------------|-----------:|--------------------:|
+| `getVendeursPotentiels` (vue par défaut) | 33 200 ms | **26–46 ms** |
+| `getDistinctFamilles` | 13 200 ms | **8 ms** |
+| `getDistinctDepartements` | 13 400 ms | **38 ms** |
+| **Total premier chargement** | **~60 s** | **< 100 ms** |
 
-| Appel repo | COLD (cache vide) | WARM (cache chaud) | Cache actuel |
-|------------|-------------------|--------------------|--------------|
-| `getVendeursPotentiels` (vue par défaut) | **33 200 ms** | **1 568 ms** | file, TTL 1800 s |
-| `getDistinctFamilles` | **13 200 ms** | 3 ms | TTL 3600 s |
-| `getDistinctDepartements` | **13 400 ms** | 1 ms | TTL 3600 s |
-| `listing_count` | 9 ms | — | TTL 1800 s |
+### Correctif appliqué (Stratégie B — table `vendeur_potentiels`)
 
-**Total premier chargement à froid : ~60 s.** Cible du skill : < 300 ms.
+Table dénormalisée **1 ligne / vendeur potentiel** (169 374 lignes — population des annonces
+`modification` des 24 mois hors cédants, identique à `vendeur_scores`). Tous les attributs statiques par
+SIREN sont figés au rebuild : `famille` (NafService), `code_postal` (2 ch.) + `departement_carte`
+(DOM-TOM), `age_dirigeant` (entier dérivé, indexable), `types_signaux`, flags `signal_direction/capital/
+siege/en_dissolution`, `has_active_listing`/`has_official_listing`, `vendeur_score`/`opportunity_score`/
+`valuation_median`, etc.
 
-### Pourquoi c'est lent
+1. **Migration `2026_06_01_000002`** — table + 10 index ; **`2026_06_01_000003`** — index composite
+   `(nb_signaux, siren)` pour le tri par défaut (backward scan, pas de filesort → 390 ms → < 50 ms).
+2. **Commande `vendeur:rebuild-potentiels`** — UNE requête `INSERT … SELECT` **server-side** (aucune
+   mémoire PHP, ~39 s) construite dans `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE`)
+   → aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`.
+   Réchauffe ensuite les caches des vues par défaut (familles, départements, analyse, carte, signaux mensuels).
+3. **Cron `bootstrap/app.php` à 00:45** — chaîné **après** `vendeur:calculate-scores` (00:30) pour figer
+   les scores frais. `withoutOverlapping(1800)->runInBackground()`.
+4. **`getVendeursPotentiels`** réécrit : filtres (famille/département/has_score/has_listing/search/
+   nb_signaux_min/age_min/age_max) + tri + pagination **100 % SQL-level** sur la table. `through()` normalise
+   la shape des lignes. Hacks supprimés : cache file 177k, `memory_limit 1024M`, `array_multisort`, post-query.
+5. **`getDistinctFamilles`/`getDistinctDepartements`/`searchVendeurs`** lisent la table (colonnes précalculées).
 
-`getVendeursPotentiels` met en cache **177 k lignes agrégées** (`buildVendeurAggregation`), puis
-**désérialise tout le blob, filtre et trie en PHP à chaque requête** — d'où les 1,5 s même cache chaud
-(et les hacks `memory_limit 1024M` + cache `file` car le blob dépasse `max_allowed_packet` 64 Mo).
-Le cold path de 33 s revient à chaque expiration (30 min) ou dès qu'un filtre change la clé de cache.
-Les vues filtrées (famille/département/recherche) ont chacune leur propre cold path de 33 s.
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
 
-Cache warming (stratégie A) seul ne suffit pas : il garde la vue *par défaut* chaude mais laisse les
-~1,5 s de désérialisation et n'aide pas les combinaisons de filtres (impossibles à toutes préchauffer).
+**Exact** : total 169 374 (vue par défaut **et** vues filtrées), séquence `nb_signaux DESC`, listes
+`familles` (14) et `departements` (96), page filtrée (famille + has_score, tri score) — mêmes lignes/totaux.
+**Écarts cosmétiques assumés** : `raison_sociale` peut retenir une variante équivalente du même nom
+(MAX(COALESCE(raison_sociale, JSON commercant, JSON denomination)) figé au rebuild) ; ordre interne de
+`types_signaux` (GROUP_CONCAT figé) ; ordre des SIRENs à `nb_signaux` égal (l'ancien tri PHP était aussi
+non déterministe sur les égalités). Aucun impact fonctionnel.
 
-### Stratégie recommandée : B — table précalculée `vendeur_potentiels`
-
-Une table dénormalisée **1 ligne par vendeur potentiel** (même population que `vendeur_scores`,
-177 k lignes), reconstruite par les crons et lue par un `SELECT` paginé indexé. Le temps de lecture
-devient indépendant du volume → cold ET warm < ~150 ms, et les hacks mémoire/cache file disparaissent.
-
-**Ancrage existant :** la table `vendeur_scores` (177 849 lignes, clé `siren`, reconstruite par le cron
-`vendeur:calculate-scores` à 00h30) couvre déjà exactement cette population. La nouvelle table peut être
-remplie dans la foulée du même cron.
-
-**Colonnes à matérialiser** (issues de `buildVendeurAggregation` + post-query) : `siren`,
-`raison_sociale`, `code_naf`, `famille` (précalculée via `NafService::buildFamilleSQL`), `departement`
-(`LEFT(code_postal,2)`), `date_naissance_dirigeant`, `nom_dirigeant`, `fonction_dirigeant`,
-`nb_signaux`, `dernier_signal`, `company_id`, `health_status`, `effectifs`, `opportunity_score`,
-`opportunity_level`, `vendeur_score`, `vendeur_level`, `vendeur_confidence`, `has_active_listing`,
-`types_signaux` (le `GROUP_CONCAT` est figé au rebuild, plus en post-query). `age_dirigeant` peut être
-stocké en colonne entière dérivée pour indexer le filtre d'âge (sinon HAVING sur `date_naissance`).
-
-**Index** à poser selon les tris/filtres exposés : `(famille)`, `(departement)`, `(nb_signaux)`,
-`(vendeur_score)`, `(opportunity_score)`, `(age_dirigeant)`, `(has_active_listing)` + un index plein
-texte/`LIKE` sur `raison_sociale`/`siren` pour la recherche.
-
-**Plan d'implémentation :**
-1. Migration : table `vendeur_potentiels` (clé unique `siren`) avec les colonnes + index ci-dessus.
-2. Commande `vendeur:rebuild-potentiels` : exécute `buildVendeurAggregation` (toutes familles) +
-   les enrichissements post-query (valuation, types_signaux), `upsert` dans la table, `truncate`/replace.
-   `set_time_limit(0)`, chunk 200, `DB::reconnect()` — pattern commandes batch du projet.
-3. Chaîner le cron **après** `vendeur:calculate-scores` (00h30) dans `bootstrap/app.php`.
-4. Réécrire `VendeurRepository::getVendeursPotentiels()` : `SELECT … WHERE … ORDER BY … LIMIT` paginé
-   sur `vendeur_potentiels` (filtres famille/département/has_score/search/has_listing/age/nb_signaux en
-   SQL). Supprimer le cache file 177 k, le `memory_limit 1024M`, le tri/filtre PHP, le post-query.
-5. `getDistinctFamilles` / `getDistinctDepartements` : lire les valeurs distinctes depuis
-   `vendeur_potentiels` (colonnes `famille`/`departement` déjà calculées) → < 10 ms, supprime les 13 s.
-6. Vérifier cold + warm (cible < 300 ms), confirmer l'identité des résultats vs l'ancienne implémentation
-   (mêmes lignes, même tri par défaut nb_signaux DESC), mettre à jour `app/CLAUDE.md` (§9 VendeurRepository)
-   et le Journal §9 ci-dessous.
-
-**Gain attendu :** ~60 s → < 150 ms (cold compris), sur la vue par défaut **et** toutes les vues filtrées.
-
-**Terminé quand :** Definition of Done §8 cochée — table créée + cron chaîné + `getVendeursPotentiels`/
-`getDistinctFamilles`/`getDistinctDepartements` réécrits, hacks mémoire supprimés, identité des résultats
-confirmée, cold + warm < 300 ms, doc + Journal à jour. ⚠️ Enchaîner avec **OPT-V2** (§11) qui réutilise la table.
+**Terminé** : DoD §8 cochée — table + 2 migrations + cron chaîné + 4 méthodes réécrites, hacks mémoire
+supprimés, identité confirmée, cold = warm < 100 ms, doc + Journal à jour.
 
 ---
 
-## 11. Fiche `OPT-V2` — Module Vendeur, page `Analyse`
+## 11. Fiche `OPT-V2` ✅ Traité — Module Vendeur, page `Analyse`
 
-> Mesuré le 2026-05-29 (skill `optimiser-page`). **Non implémenté** — consigné pour traitement ultérieur.
-> ⚡ **À traiter en même temps que §10 : la même table `vendeur_potentiels` résout les deux pages.**
+> Mesuré le 2026-05-29, **implémenté le 2026-06-01** (skill `optimiser-page`). Stratégie B — **réutilise la
+> table `vendeur_potentiels` créée par OPT-V1 (§10)**.
 
 ### Mesures (étape 1)
 
-Profilage des 6 appels de `VendeurController::analyse()` (vue par défaut, `famille=''`, `months=12`) :
+| Appel repo | COLD avant | APRÈS |
+|------------|-----------:|------:|
+| `getAnalyseAggregates` | 95 800 ms | cold ~2,5 s / **warm 2 ms** |
+| `getVendeurGeographicData` | 28 300 ms | cold ~0,5 s / **warm ~ms** |
+| `getDistinctFamilles` | 17 400 ms | **8 ms** |
+| `getSignauxMensuel` | 17 200 ms | cold ~12 s (réchauffé) / **warm ~ms** |
+| **Total premier chargement** | **~158 s** | **~2 ms warm** |
 
-| Appel repo | COLD | WARM | Cache actuel |
-|------------|------|------|--------------|
-| `getAnalyseAggregates` | **95 800 ms** | 2 ms | v3, TTL 1800 s |
-| `getVendeurGeographicData` | **28 300 ms** | 2 ms | v2, TTL 1800 s |
-| `getDistinctFamilles` | **17 400 ms** | 7 ms | TTL 3600 s |
-| `getSignauxMensuel` | **17 200 ms** | 2 ms | TTL 1800 s |
-| `getListingsStats` | 26 ms | 2 ms | TTL 3600 s |
-| `maNewsRepository::getStats` | 12 ms | 3 ms | **non caché** |
+### Correctif appliqué (Stratégie B — même table `vendeur_potentiels`)
 
-**Total premier chargement à froid : ~158 s** (2,6 min). Warm ~15 ms (excellent). Le problème est
-**uniquement le cold path** : à chaque expiration de cache (30 min) ou changement de famille, l'utilisateur
-attend ~2,6 min.
+Les 7 sous-requêtes de `getAnalyseAggregates` deviennent des `GROUP BY`/`SUM` triviaux sur la table
+(plus aucun `JSON_EXTRACT`/`REGEXP`/`CASE WHEN` famille re-scannés sur des millions de lignes `bodacc_scan`) :
 
-### Décomposition de `getAnalyseAggregates` (96 s → 7 sous-requêtes)
+- `distribution`/`confidence`/`total_scores`/`avg_score` : lus sur `vendeur_scores` (GLOBAL, inchangé) ;
+- `score_by_famille`/`age_dirigeant`/`top_departements` : GROUP BY sur la table ;
+- `total_vendeurs` + `signal_types` + `en_dissolution` + `avec_annonce_officielle` : **une seule passe**
+  (`COUNT(*)` + `SUM(flag)` conditionnels) sur la table ;
+- `getVendeurGeographicData` : GROUP BY `departement_carte` (DOM-TOM précalculé) ;
+- `getDistinctFamilles`/`getDistinctDepartements` : `SELECT DISTINCT` sur la table.
 
-| Sous-requête | Temps | Cause |
-|--------------|-------|-------|
-| Q1 distribution (`vendeur_scores` seule) | 184 ms | OK |
-| **Q2 score_by_famille** | **58 500 ms** | JOIN `bodacc_scan` modif × `vendeur_scores` + `GROUP BY siren, {familleSql}` sur des millions de lignes ; `CASE WHEN` famille non indexable |
-| **Q6 signal_types** | **44 600 ms** | `JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales'))` sur **toutes** les lignes modif (pas de fenêtre 24 mois) — **non indexable** |
-| **Q3 age_dirigeant** | **16 700 ms** | JOIN modif × `vendeur_scores` + `REGEXP` + `STR_TO_DATE` par ligne |
-| Q5 total_vendeurs | 2 600 ms | LEFT JOIN exclusion cédants |
-| Q4 top_departements | 1 800 ms | JOIN + GROUP BY dept |
-| Q7 annonce_officielle | 144 ms | OK (listings = table légère) |
+Cache `vendeur.analyse.v4` / `vendeur.carte_geo.v3`, **TTL 26 h**, **réchauffés par `vendeur:rebuild-potentiels`**
+→ le cold (~2,5 s) n'est jamais subi par l'utilisateur.
 
-`getVendeurGeographicData` (28 s) et `getSignauxMensuel` (17 s) refont le **même** JOIN
-`bodacc_scan` modif × `vendeur_scores` agrégé par SIREN/département/mois.
+**`getSignauxMensuel`** est la seule méthode qui **reste sur `bodacc_scan`** : sa granularité par mois
+(un SIREN ↔ N annonces réparties sur N mois) ne tient pas dans une table 1 ligne/SIREN. Traitée en
+**Stratégie A** : cache `v2`, TTL 26 h, vues par défaut (months 6/12/24, famille='') réchauffées par le
+rebuild. Les vues mensuelles filtrées par famille gardent leur cold (limite assumée, idem OPT-C1).
 
-### Pourquoi un index ne suffit pas
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
 
-Q2, Q3, Q6 recalculent des **attributs statiques par SIREN** (famille issue de `code_naf`, types de
-signaux issus du JSON `bodacc_raw`, âge issu de `date_naissance_dirigeant`) en re-scannant des millions
-de lignes `bodacc_scan` à chaque cold. Q6 lit et parse du JSON ligne par ligne → **aucun index possible**.
-La seule vraie solution est de **figer ces attributs une fois par jour** dans une table par SIREN.
+**Exact** : `total_scores` (177 849), `total_vendeurs` (169 374, défaut **et** par famille), `distribution`
+(les 4 niveaux), `confidence`, `avg_score`, `avec_annonce_officielle` (9), `getSignauxMensuel` (identique au
+mois près), nb de départements de la carte (100).
 
-### Stratégie recommandée : B — réutiliser la table `vendeur_potentiels` du §10
+**Écarts assumés — consistance accrue** (documentés, ~0,5–5 %, toujours dans le sens « un SIREN compté une
+fois ») :
+- `score_by_famille` : 1 famille/SIREN (`MAX(code_naf)`) au lieu d'un comptage **par-ligne** → ne double plus
+  les SIRENs multi-NAF (ex. Commerce & Distribution 11 769 → 11 188).
+- `signal_types`/`en_dissolution`/`age_dirigeant` : fenêtre **24 mois glissante stricte** (table) au lieu de
+  `scan_year IN (…)` qui laissait fuiter ~5 mois hors fenêtre + les SIRENs dont la modification a vieilli
+  (direction 93 635 → 88 521 ; en_dissolution 29 779 → 28 439).
+- carte : `count` par département ~0,5 % plus bas — l'ancien comptait un SIREN dans chaque département de ses
+  annonces (`DISTINCT siren, code_postal`), la table le compte une fois (`departement_carte` = MAX postal).
 
-La table `vendeur_potentiels` proposée au §10 (1 ligne/vendeur potentiel, reconstruite après
-`vendeur:calculate-scores`) contient **déjà** tous les attributs nécessaires : `famille`, `departement`,
-`date_naissance_dirigeant` (ou `age_dirigeant`), `vendeur_score`, `vendeur_level`, `types_signaux`,
-`has_active_listing`, `company_id`. La page Analyse devient alors une série de `GROUP BY` triviaux sur
-177 k lignes (< 50 ms chacun) :
+Ces écarts rendent la page **cohérente** (chaque vendeur potentiel compté une seule fois, fenêtre 24 mois
+unique) — les figures de tête vues par l'utilisateur (totaux, distribution, niveaux) sont **identiques**.
 
-- **Q2 score_by_famille** → `SELECT famille, AVG(vendeur_score), COUNT(*) FROM vendeur_potentiels GROUP BY famille`
-- **Q3 age_dirigeant** → `GROUP BY` tranche d'âge (colonne `age_dirigeant` précalculée)
-- **Q4 top_departements** → `GROUP BY departement WHERE vendeur_level='tres_probable'`
-- **Q6 signal_types / en_dissolution** → comptage sur la colonne `types_signaux` déjà classifiée (plus aucun JSON_EXTRACT)
-- **Q5 total_vendeurs** → `COUNT(*)`
-- **Q7 avec_annonce_officielle** → `COUNT WHERE has_active_listing = 1`
-- `getVendeurGeographicData` → `GROUP BY departement`
-- `getDistinctFamilles` / `getDistinctDepartements` → `SELECT DISTINCT` sur les colonnes précalculées (supprime les 13–17 s)
+**Terminé** : DoD §8 cochée — 5 méthodes réécrites (4 lisent la table, `getSignauxMensuel` en warming),
+identité confirmée, warm 2 ms, doc + Journal à jour. **Dépend d'OPT-V1 (§10).**
 
-Le filtre `famille` devient un simple `WHERE famille = ?` → les vues filtrées passent aussi sous la barre.
-
-**Plan :** une fois `vendeur_potentiels` créée (§10), réécrire `getAnalyseAggregates`,
-`getVendeurGeographicData`, `getSignauxMensuel`, `getDistinctFamilles`, `getDistinctDepartements` pour
-lire cette table. `getSignauxMensuel` (évolution mensuelle) a besoin de la granularité par mois : soit
-conserver `dernier_signal`/dates dans une table d'événements légère, soit garder cette seule requête en
-cache warming (17 s en cron de fond, acceptable). `maNewsRepository::getStats` (12 ms, non caché) peut
-rester tel quel ou recevoir un petit `Cache::remember`.
-
-**Option intermédiaire (si on ne fait pas B tout de suite) : A — cache warming.** Le warm path est déjà
-< 15 ms ; une commande `vendeur:warm-analyse` (forget + recalcul de la vue par défaut `famille=''`)
-chaînée après `vendeur:calculate-scores` (00h30) + TTL porté à ≥ 26 h éviterait le cold path de 158 s
-sur la vue par défaut. Limite : ne couvre pas les vues filtrées par famille (chacune garde son cold de ~158 s).
-
-**Gain attendu (B) :** ~158 s → < 200 ms (cold compris), vue par défaut **et** filtrée par famille.
-
-**Terminé quand :** Definition of Done §8 cochée — 5 méthodes repo réécrites pour lire `vendeur_potentiels`
-(créée par OPT-V1), `getSignauxMensuel` traité (table d'événements légère **ou** warming), identité des
-résultats confirmée, cold + warm < 300 ms, doc + Journal à jour. **Dépend d'OPT-V1 (§10).**
 
 ---
 
