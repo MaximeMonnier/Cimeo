@@ -9,6 +9,7 @@ use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
 use App\Models\RcsChange2025;
 use App\Models\ScanHistory;
+use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -158,14 +159,15 @@ class StatsController extends Controller
      *
      * GET /module-cessions
      */
-    public function page(Request $request): Response
+    public function page(Request $request, CessionsRepository $repository): Response
     {
         $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
             ? (int) $request->get('year', 0) : 0;
 
         return Inertia::render('ModuleCessions/Dashboard', [
             'vue_ensemble' => $this->buildVueEnsembleData($year),
-            'synthese'     => app(SyntheseController::class)->computeStats($year),
+            // OPT-C2 : computeStats déplacé vers CessionsRepository::getSyntheseStats (clé inchangée).
+            'synthese'     => $repository->getSyntheseStats($year),
             'year'         => $year,
         ]);
     }

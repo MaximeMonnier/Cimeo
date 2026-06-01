@@ -173,6 +173,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ cessions:warm-analyse COMPLETED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
+        // Après bodacc:scan (11:00) + valuation (01:00). Synthèse cold ~26 s (computeStats
+        // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
+        // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
+        // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais. OPTIMISATION.md §20 (OPT-C2).
+        // ========================
+        $schedule->command('cessions:warm-marche')
+            ->dailyAt('11:50')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(1800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 cessions:warm-marche FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ cessions:warm-marche COMPLETED at ' . now()));
+
+        // ========================
         // RÉCHAUFFAGE CACHE /admin — toutes les 4 min
         // Les 3 agrégations lourdes de getStatus() (~9,5 s à froid) ne doivent jamais
         // s'exécuter dans une requête HTTP. TTL agrégats = 600 s ≥ 2× l'intervalle (4 min)

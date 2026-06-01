@@ -11,7 +11,7 @@
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
-| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` |
+| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
 | **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` |
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
@@ -142,6 +142,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`cessions:warm-analyse`** (OPT-C1, OPTIMISATION.md §14) — réchauffe les 6 panels de la page Analyse Sectorielle (`year=0` + `2022..2025`) hors requête HTTP. Cron quotidien à 11h45.
 
+**`cessions:warm-marche`** (OPT-C2, OPTIMISATION.md §20) — réchauffe les caches des pages **Synthèse Marché** + **Comparaison** hors requête HTTP. `Cache::forget` + recalcul de `CessionsRepository::getSyntheseData()` (`year=0` + `2022..2025` : stats + carte + acquéreurs) + `getComparaisonAllYearsData()`/`getComparaisonPairData()` (vue globale + paire des 2 années récentes). ~71 s en CLI. **Cron quotidien à 11h50** (après `cessions:warm-analyse` 11:45, `bodacc:scan` 11:00, `valuation` 01:00) — TTL caches porté à 26 h (`CessionsRepository::MARCHE_CACHE_TTL`). Le calcul + `Cache::remember` ont été déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers le repo (PATTERNS.md §1/§2). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). Aucune option. Ne change aucune valeur affichée (fingerprint byte-identique). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm.
+
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
 **`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
@@ -193,7 +195,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-01 (v13 — OPT-V4) — `vendeur:warm-acquereurs` ajouté (catégorie Module Vendeur — réchauffage cache page Acquereurs hors requête HTTP, cron toutes les 30 min). Cache migré driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo), TTL 1800 s → 90 min (`VendeurRepository::ACQUEREURS_TTL`). Comportement spécial documenté (réchauffe les vues par défaut `famille=''` 2024+2025 ; cold path scan JSON `bodacc_raw` non-indexable). Cold ~12 s/an → ~150–220 ms warm. Voir OPTIMISATION.md §19.
+> Dernière mise à jour : 2026-06-01 (v14 — OPT-C2) — `cessions:warm-marche` ajouté (catégorie Module Cessions — réchauffage caches pages **Synthèse Marché** + **Comparaison** hors requête HTTP, cron 11:50). Calcul + cache déplacés des contrôleurs vers `CessionsRepository` (`getSyntheseData`/`getComparaison*`). `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). TTL caches 26 h. Index couvrant `getCarte` testé → rejeté (0 gain). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
+>
+> 2026-06-01 (v13 — OPT-V4) — `vendeur:warm-acquereurs` ajouté (catégorie Module Vendeur — réchauffage cache page Acquereurs hors requête HTTP, cron toutes les 30 min). Cache migré driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo), TTL 1800 s → 90 min (`VendeurRepository::ACQUEREURS_TTL`). Comportement spécial documenté (réchauffe les vues par défaut `famille=''` 2024+2025 ; cold path scan JSON `bodacc_raw` non-indexable). Cold ~12 s/an → ~150–220 ms warm. Voir OPTIMISATION.md §19.
 >
 > 2026-06-01 (v12 — OPT-V3) — `vendeur:rebuild-potentiels` : `warmCaches()` réchauffe désormais aussi les 2 caches du **Dashboard** Module Vendeur (`vendeur.stats.v5` + `vendeur.top_10.v3`) en plus des vues Vendeurs/Analyse. `getStats`/`getTopVendeurs` lisent la table `vendeur_potentiels` (cold ~37 s → ~25 ms warm). Pas de nouvelle commande/cron. Voir OPTIMISATION.md §18.
 >

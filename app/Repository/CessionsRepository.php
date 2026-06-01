@@ -15,10 +15,27 @@ class CessionsRepository
     private string $familleSql;
     private string $companyFamilleSql;
 
+    /**
+     * Variantes `withDot: false` du CASE WHEN famille — utilisées EXCLUSIVEMENT par
+     * les pages Synthèse Marché et Comparaison (méthodes getSyntheseStats /
+     * getComparaisonPairData), qui reproduisent à l'identique le comportement des contrôleurs
+     * `SyntheseController`/`ComparaisonController` (tous deux construisaient leur famille
+     * SQL avec `withDot: false`). ⚠️ Ne PAS confondre avec `$familleSql` (withDot: true)
+     * utilisé par AnalyseSectorielle : `withDot: false` classe une partie des codes NAF
+     * en « Autres / Non classé » — c'est un quirk préexistant de ces deux pages, conservé
+     * pour préserver l'identité des valeurs affichées (OPT-C2). Le « corriger » changerait
+     * les répartitions sectorielles → hors périmètre d'une optimisation.
+     */
+    private string $familleSqlNoDot;
+    private string $familleSqlJoinNoDot;
+
     public function __construct(private NafService $nafService)
     {
         $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: true);
         $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code', withDot: true);
+
+        $this->familleSqlNoDot     = $nafService->buildFamilleSQL('code_naf', withDot: false);
+        $this->familleSqlJoinNoDot = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false);
     }
 
     // =========================================================================
@@ -741,6 +758,498 @@ class CessionsRepository
                 'prix_moyen'      => (float) $r->prix_moyen,
             ], $rows);
         });
+    }
+
+    // =========================================================================
+    // Page Synthèse Marché + page Comparaison (OPT-C2, voir OPTIMISATION.md §20)
+    //
+    // Calcul + Cache::remember déplacés des contrôleurs SyntheseController /
+    // ComparaisonController vers le repository (PATTERNS.md §1/§2 — zéro agrégation
+    // dans le controller). Réchauffés hors requête HTTP par `cessions:warm-marche`
+    // (cron 11:50). Stratégie A (réchauffage de cache) — OPTIMISATION.md §3.
+    // =========================================================================
+
+    /**
+     * TTL des caches Synthèse + Comparaison = 26 h (> 2× l'intervalle quotidien du
+     * réchauffage `cessions:warm-marche`), pour que le cold path (~26 s Synthèse /
+     * ~13 s Comparaison) ne réapparaisse jamais entre deux warms. Cf. OPT-C1 (§14).
+     */
+    public const MARCHE_CACHE_TTL = 93600;
+
+    /** Années standards à préchauffer (vue par défaut Synthèse = year=0). */
+    public const MARCHE_WARM_YEARS = [0, 2022, 2023, 2024, 2025];
+
+    /**
+     * Référence Altares — cessions de fonds BODACC (source : Baromètre Altares).
+     * ⚠️ Dupliqué depuis ComparaisonController (qui le conserve pour les endpoints
+     * de réconciliation `stats`/`export`) — table de référence statique, 4 entrées.
+     */
+    private const ALTARES_REF = [
+        2025 => 31700,
+        2024 => 31703,
+        2023 => null,
+        2022 => null,
+    ];
+
+    // ── Synthèse Marché ──────────────────────────────────────────────────────
+
+    /**
+     * Données complètes de la page Synthèse Marché (stats + carte + top acquéreurs).
+     * Lu par SyntheseController::index() (requête HTTP) ET par `cessions:warm-marche`.
+     * year=0 → toutes les années confondues (2022–2025).
+     */
+    public function getSyntheseData(int $year): array
+    {
+        return [
+            'stats'      => $this->getSyntheseStats($year),
+            'carte'      => $this->getSyntheseCarte($year),
+            'acquereurs' => $this->getTopAcquereursByVolume($year, 10),
+        ];
+    }
+
+    /**
+     * KPIs de synthèse : cessions, procédures, intersection, valeur marché, top secteurs.
+     * Déplacé depuis SyntheseController::computeStats() — clé inchangée (partagée avec
+     * StatsController::page() / vueEnsemble), TTL porté de 3600 s à 26 h (réchauffé).
+     */
+    public function getSyntheseStats(int $year): array
+    {
+        return Cache::remember("module_cessions_synthese_{$year}", self::MARCHE_CACHE_TTL, function () use ($year) {
+            $allYears = $year === 0;
+
+            // ── 1. Cessions ──────────────────────────────────────────────────
+            if ($allYears) {
+                $cessionsTotal    = (int) DB::selectOne("
+                    SELECT COUNT(*) AS cnt FROM bodacc_scan
+                    WHERE type_annonce = 'cession_fonds'
+                      AND sous_type NOT IN ('rectificatif', 'annulation')
+                ")->cnt;
+                $cessionsPrevYear = 0;
+            } else {
+                $cessionsTotal = (int) DB::selectOne("
+                    SELECT COUNT(*) AS cnt FROM bodacc_scan
+                    WHERE scan_year = ? AND type_annonce = 'cession_fonds'
+                      AND sous_type NOT IN ('rectificatif', 'annulation')
+                ", [$year])->cnt;
+                $cessionsPrevYear = (int) DB::selectOne("
+                    SELECT COUNT(*) AS cnt FROM bodacc_scan
+                    WHERE scan_year = ? AND type_annonce = 'cession_fonds'
+                      AND sous_type NOT IN ('rectificatif', 'annulation')
+                ", [$year - 1])->cnt;
+            }
+
+            // ── 2. Procédures ────────────────────────────────────────────────
+            if ($allYears) {
+                $proceduresTotal    = (int) DB::selectOne("
+                    SELECT COUNT(*) AS cnt FROM companies WHERE deleted_at IS NULL AND is_target = 1
+                ")->cnt;
+                $proceduresPrevYear = 0;
+            } else {
+                $proceduresRow = DB::selectOne("
+                    SELECT
+                        SUM(YEAR(procedure_date) = ?) AS current_year,
+                        SUM(YEAR(procedure_date) = ?) AS prev_year
+                    FROM companies
+                    WHERE deleted_at IS NULL AND is_target = 1
+                ", [$year, $year - 1]);
+                $proceduresTotal    = (int) ($proceduresRow->current_year ?? 0);
+                $proceduresPrevYear = (int) ($proceduresRow->prev_year   ?? 0);
+            }
+
+            // ── 3+4. Intersection + Valorisations ────────────────────────────
+            if ($allYears) {
+                $combined = DB::selectOne("
+                    SELECT
+                        COUNT(DISTINCT c.id)     AS intersection_count,
+                        SUM(cv.valuation_min)    AS valeur_min,
+                        SUM(cv.valuation_median) AS valeur_median,
+                        SUM(cv.valuation_max)    AS valeur_max,
+                        COUNT(cv.id)             AS nb_valorisees
+                    FROM companies c
+                    INNER JOIN (
+                        SELECT DISTINCT siren FROM bodacc_scan
+                        WHERE type_annonce = 'cession_fonds'
+                          AND sous_type NOT IN ('rectificatif', 'annulation')
+                          AND siren IS NOT NULL AND siren != ''
+                    ) bs ON bs.siren = c.siren
+                    LEFT JOIN company_valuations cv ON cv.company_id = c.id
+                    WHERE c.deleted_at IS NULL AND c.is_target = 1
+                ");
+            } else {
+                $combined = DB::selectOne("
+                    SELECT
+                        COUNT(*)              AS intersection_count,
+                        SUM(cv.valuation_min)    AS valeur_min,
+                        SUM(cv.valuation_median) AS valeur_median,
+                        SUM(cv.valuation_max)    AS valeur_max,
+                        COUNT(cv.id)          AS nb_valorisees
+                    FROM companies c
+                    INNER JOIN (
+                        SELECT DISTINCT siren FROM bodacc_scan
+                        WHERE scan_year = ?
+                          AND type_annonce = 'cession_fonds'
+                          AND sous_type NOT IN ('rectificatif', 'annulation')
+                          AND siren IS NOT NULL AND siren != ''
+                    ) bs ON bs.siren = c.siren
+                    LEFT JOIN company_valuations cv ON cv.company_id = c.id
+                    WHERE c.deleted_at IS NULL AND c.is_target = 1
+                ", [$year]);
+            }
+
+            $intersectionCount = (int) ($combined->intersection_count ?? 0);
+            $nbValorisees      = (int) ($combined->nb_valorisees ?? 0);
+            $tauxCouverture    = $intersectionCount > 0
+                ? round($nbValorisees / $intersectionCount * 100, 1)
+                : 0.0;
+
+            // ── 4c. Volume réel BODACC ───────────────────────────────────────
+            $vrSql = $allYears
+                ? "SELECT COUNT(*) AS nb_avec_prix, SUM(prix_cession) AS volume_total,
+                       ROUND(AVG(prix_cession)) AS prix_moyen,
+                       SUM(CASE WHEN prix_cession < 100000   THEN 1 ELSE 0 END) AS tranche_inf_100k,
+                       SUM(CASE WHEN prix_cession BETWEEN 100000 AND 499999  THEN 1 ELSE 0 END) AS tranche_100k_500k,
+                       SUM(CASE WHEN prix_cession BETWEEN 500000 AND 1999999 THEN 1 ELSE 0 END) AS tranche_500k_2m,
+                       SUM(CASE WHEN prix_cession >= 2000000 THEN 1 ELSE 0 END) AS tranche_sup_2m
+                   FROM bodacc_scan WHERE type_annonce = 'cession_fonds' AND prix_cession > 0"
+                : "SELECT COUNT(*) AS nb_avec_prix, SUM(prix_cession) AS volume_total,
+                       ROUND(AVG(prix_cession)) AS prix_moyen,
+                       SUM(CASE WHEN prix_cession < 100000   THEN 1 ELSE 0 END) AS tranche_inf_100k,
+                       SUM(CASE WHEN prix_cession BETWEEN 100000 AND 499999  THEN 1 ELSE 0 END) AS tranche_100k_500k,
+                       SUM(CASE WHEN prix_cession BETWEEN 500000 AND 1999999 THEN 1 ELSE 0 END) AS tranche_500k_2m,
+                       SUM(CASE WHEN prix_cession >= 2000000 THEN 1 ELSE 0 END) AS tranche_sup_2m
+                   FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND prix_cession > 0";
+            $volumeReel = DB::selectOne($vrSql, $allYears ? [] : [$year]);
+
+            // ── 4b. Top 5 secteurs par valeur médiane ────────────────────────
+            $valeurQuery = DB::table('bodacc_scan')
+                ->join('companies', 'bodacc_scan.siren', '=', 'companies.siren')
+                ->join('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                ->where('bodacc_scan.type_annonce', 'cession_fonds')
+                ->whereNotIn('bodacc_scan.sous_type', ['rectificatif', 'annulation'])
+                ->where('companies.is_target', true)
+                ->selectRaw(
+                    $this->familleSqlJoinNoDot . ' AS famille,
+                    SUM(company_valuations.valuation_min)    AS valeur_min,
+                    SUM(company_valuations.valuation_median) AS valeur_median,
+                    SUM(company_valuations.valuation_max)    AS valeur_max,
+                    COUNT(*)                                 AS nb_entreprises'
+                )
+                ->groupBy('famille')
+                ->orderByDesc('valeur_median')
+                ->limit(5);
+            if (!$allYears) {
+                $valeurQuery->where('bodacc_scan.scan_year', $year);
+            }
+            $valeurParSecteur = $valeurQuery->get()->map(fn ($r) => [
+                'famille'        => $r->famille,
+                'valeur_min'     => (float) ($r->valeur_min     ?? 0),
+                'valeur_median'  => (float) ($r->valeur_median  ?? 0),
+                'valeur_max'     => (float) ($r->valeur_max     ?? 0),
+                'nb_entreprises' => (int)   ($r->nb_entreprises ?? 0),
+            ]);
+
+            // ── 5. Top 10 secteurs par volume ────────────────────────────────
+            $topQuery = BodaccScan::where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->selectRaw($this->familleSqlNoDot . ' AS famille, COUNT(*) AS cnt')
+                ->groupBy('famille')
+                ->orderByDesc('cnt')
+                ->limit(10);
+            if (!$allYears) {
+                $topQuery->where('scan_year', $year);
+            }
+            $topSecteurs = $topQuery->get()->map(fn ($r) => [
+                'famille' => $r->famille,
+                'count'   => (int) $r->cnt,
+                'pct'     => $cessionsTotal > 0
+                    ? round($r->cnt / $cessionsTotal * 100, 1)
+                    : 0.0,
+            ]);
+
+            // ── 6. Évolutions (nulles pour toutes années confondues) ─────────
+            $evolutionCessions   = (!$allYears && $cessionsPrevYear > 0)
+                ? round(($cessionsTotal - $cessionsPrevYear) / $cessionsPrevYear * 100, 1)
+                : null;
+            $evolutionProcedures = (!$allYears && $proceduresPrevYear > 0)
+                ? round(($proceduresTotal - $proceduresPrevYear) / $proceduresPrevYear * 100, 1)
+                : null;
+
+            return [
+                'year'                  => $year,
+                'cessions_total'        => $cessionsTotal,
+                'cessions_prev_year'    => $cessionsPrevYear,
+                'procedures_total'      => $proceduresTotal,
+                'procedures_prev_year'  => $proceduresPrevYear,
+                'intersection_count'    => $intersectionCount,
+                'valeur_marche_min'     => (float) ($combined->valeur_min    ?? 0),
+                'valeur_marche_median'  => (float) ($combined->valeur_median ?? 0),
+                'valeur_marche_max'     => (float) ($combined->valeur_max    ?? 0),
+                'nb_valorisees'         => $nbValorisees,
+                'taux_couverture'       => $tauxCouverture,
+                'volume_reel'           => (float) ($volumeReel->volume_total ?? 0),
+                'volume_reel_nb'        => (int)   ($volumeReel->nb_avec_prix ?? 0),
+                'prix_moyen_reel'       => (float) ($volumeReel->prix_moyen   ?? 0),
+                'tranches_prix'         => [
+                    'inf_100k'   => (int) ($volumeReel->tranche_inf_100k   ?? 0),
+                    '100k_500k'  => (int) ($volumeReel->tranche_100k_500k  ?? 0),
+                    '500k_2m'    => (int) ($volumeReel->tranche_500k_2m    ?? 0),
+                    'sup_2m'     => (int) ($volumeReel->tranche_sup_2m     ?? 0),
+                ],
+                'disclaimer'            => $allYears
+                    ? "Basé sur {$nbValorisees} entreprises valorisées sur {$intersectionCount} détectées en intersection (toutes années confondues). Les cessions amiables non publiées ne sont pas incluses."
+                    : "Basé sur {$nbValorisees} entreprises valorisées sur {$intersectionCount} détectées en intersection. Les cessions amiables non publiées ne sont pas incluses.",
+                'valeur_par_secteur'    => $valeurParSecteur,
+                'top_secteurs'          => $topSecteurs,
+                'evolution_cessions'    => $evolutionCessions,
+                'evolution_procedures'  => $evolutionProcedures,
+            ];
+        });
+    }
+
+    /**
+     * Carte de la page Synthèse — délègue à getCarte(['year'=>…]) mais ajoute un
+     * Cache::remember (getCarte est non caché et coûte ~12 s pour year=0 — full scan
+     * cession_fonds + CASE WHEN famille non-indexable). Réchauffé par cessions:warm-marche.
+     */
+    public function getSyntheseCarte(int $year): Collection
+    {
+        return Cache::remember("module_cessions_synthese_carte.v1.{$year}", self::MARCHE_CACHE_TTL,
+            fn () => $this->getCarte(['year' => $year]));
+    }
+
+    // ── Comparaison ────────────────────────────────────────────────────────
+
+    /** Années disponibles dans bodacc_scan pour les cessions (cache léger). */
+    public function getComparaisonAvailableYears(): array
+    {
+        return Cache::remember('module_cessions_comparaison_years.v1', self::MARCHE_CACHE_TTL, fn () =>
+            BodaccScan::where('type_annonce', 'cession_fonds')
+                ->distinct()
+                ->orderByDesc('scan_year')
+                ->pluck('scan_year')
+                ->map(fn ($y) => (int) $y)
+                ->values()
+                ->all()
+        );
+    }
+
+    /**
+     * Vue globale (toutes années) de la page Comparaison — indépendante de la paire
+     * year_a/year_b sélectionnée → cache propre (réutilisé pour toute paire).
+     */
+    public function getComparaisonAllYearsData(array $availableYears): array
+    {
+        return Cache::remember('module_cessions_comparaison_allyears.v1', self::MARCHE_CACHE_TTL, fn () => [
+            'all_years_kpis'    => $this->computeAllYearsKpis($availableYears),
+            'all_years_mensuel' => $this->computeAllYearsMensuel($availableYears),
+        ]);
+    }
+
+    /**
+     * Vue comparaison d'une paire d'années (kpis + mensuel + secteurs) — caché par paire.
+     * Lu par ComparaisonController::page() ET les endpoints JSON kpis()/mensuel()/secteurs().
+     */
+    public function getComparaisonPairData(int $yearA, int $yearB): array
+    {
+        return Cache::remember("module_cessions_comparaison_pair.v1.{$yearA}_{$yearB}", self::MARCHE_CACHE_TTL, fn () => [
+            'kpis'             => $this->computeKpis($yearA, $yearB),
+            'mensuel_compare'  => $this->computeMensuel($yearA, $yearB),
+            'secteurs_compare' => $this->computeSecteurs($yearA, $yearB),
+        ]);
+    }
+
+    /** KPIs de comparaison (déplacé depuis ComparaisonController::computeKpis). */
+    private function computeKpis(int $yearA, int $yearB): array
+    {
+        $years = [$yearB, $yearA];
+
+        $rows = BodaccScan::whereIn('scan_year', $years)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw('scan_year, COUNT(*) as total')
+            ->groupBy('scan_year')
+            ->get()
+            ->keyBy('scan_year');
+
+        $data = [];
+        foreach ($years as $year) {
+            $row   = $rows->get($year);
+            $total = (int) ($row?->total ?? 0);
+            $ref   = self::ALTARES_REF[$year] ?? null;
+
+            $data[$year] = [
+                'year'        => $year,
+                'total'       => $total,
+                'altares_ref' => $ref,
+                'ecart_pct'   => ($ref && $total > 0)
+                    ? round(abs($total - $ref) / $ref * 100, 1)
+                    : null,
+                'is_partial'  => $this->isPartialYear($year),
+            ];
+        }
+
+        $n   = $data[$yearB]['total'];
+        $n1  = $data[$yearA]['total'];
+        $evo = ($n1 > 0) ? round(($n - $n1) / $n1 * 100, 1) : null;
+
+        return [
+            'years'        => $data,
+            'evolution'    => $evo,
+            'year_a'       => $yearA,
+            'year_b'       => $yearB,
+            'note_partiel' => ($data[$yearB]['is_partial'] || $data[$yearA]['is_partial'])
+                ? 'Une ou plusieurs années sont partiellement scannées — les totaux sont provisoires.'
+                : null,
+        ];
+    }
+
+    /** Évolution mensuelle d'une paire (déplacé depuis ComparaisonController::computeMensuel). */
+    private function computeMensuel(int $yearA, int $yearB): array
+    {
+        $years = [$yearA, $yearB];
+
+        $rows = BodaccScan::whereIn('scan_year', $years)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw("scan_year, DATE_FORMAT(date_publication, '%m') AS mois, COUNT(*) AS count")
+            ->groupBy('scan_year', DB::raw("DATE_FORMAT(date_publication, '%m')"))
+            ->orderBy('mois')
+            ->get();
+
+        $pivot = [];
+        foreach ($rows as $row) {
+            $m = $row->mois;
+            if (!isset($pivot[$m])) {
+                $pivot[$m] = ['mois' => $m, $yearA => 0, $yearB => 0];
+            }
+            $pivot[$m][(int) $row->scan_year] = (int) $row->count;
+        }
+
+        for ($m = 1; $m <= 12; $m++) {
+            $key = str_pad($m, 2, '0', STR_PAD_LEFT);
+            if (!isset($pivot[$key])) {
+                $pivot[$key] = ['mois' => $key, $yearA => 0, $yearB => 0];
+            }
+        }
+
+        ksort($pivot);
+
+        return array_values($pivot);
+    }
+
+    /** Comparaison sectorielle d'une paire (déplacé depuis ComparaisonController::computeSecteurs). */
+    private function computeSecteurs(int $yearA, int $yearB): array
+    {
+        $years = [$yearA, $yearB];
+
+        $rows = BodaccScan::whereIn('scan_year', $years)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw('scan_year, (' . $this->familleSqlNoDot . ') AS famille, COUNT(*) AS count')
+            ->groupBy('scan_year', DB::raw('(' . $this->familleSqlNoDot . ')'))
+            ->orderByDesc('count')
+            ->get();
+
+        $pivot = [];
+        foreach ($rows as $row) {
+            $f = $row->famille;
+            if (!isset($pivot[$f])) {
+                $pivot[$f] = ['famille' => $f, $yearA => 0, $yearB => 0];
+            }
+            $pivot[$f][(int) $row->scan_year] = (int) $row->count;
+        }
+
+        uasort($pivot, fn ($a, $b) => $b[$yearB] <=> $a[$yearB]);
+
+        foreach ($pivot as &$row) {
+            $row['variation'] = $row[$yearA] > 0
+                ? round(($row[$yearB] - $row[$yearA]) / $row[$yearA] * 100, 1)
+                : null;
+        }
+        unset($row);
+
+        return array_values($pivot);
+    }
+
+    /** KPIs par année pour la vue globale (déplacé depuis ComparaisonController). */
+    private function computeAllYearsKpis(array $availableYears): array
+    {
+        if (empty($availableYears)) {
+            return [];
+        }
+
+        $rows = BodaccScan::whereIn('scan_year', $availableYears)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw('scan_year, COUNT(*) as total')
+            ->groupBy('scan_year')
+            ->get()
+            ->keyBy('scan_year');
+
+        $result = [];
+        foreach ($availableYears as $year) {
+            $row   = $rows->get($year);
+            $total = (int) ($row?->total ?? 0);
+            $ref   = self::ALTARES_REF[$year] ?? null;
+
+            $result[] = [
+                'year'        => $year,
+                'total'       => $total,
+                'ref_altares' => $ref,
+                'ecart_pct'   => ($ref !== null && $ref > 0)
+                    ? round(($total - $ref) / $ref * 100, 1)
+                    : null,
+                'is_partial'  => $this->isPartialYear($year),
+            ];
+        }
+
+        usort($result, fn ($a, $b) => $a['year'] <=> $b['year']);
+
+        return $result;
+    }
+
+    /** Évolution mensuelle toutes années (déplacé depuis ComparaisonController). */
+    private function computeAllYearsMensuel(array $availableYears): array
+    {
+        if (empty($availableYears)) {
+            return [];
+        }
+
+        $sortedYears = $availableYears;
+        sort($sortedYears);
+
+        $rows = BodaccScan::whereIn('scan_year', $sortedYears)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw("scan_year, DATE_FORMAT(date_publication, '%m') AS mois, COUNT(*) AS count")
+            ->groupBy('scan_year', DB::raw("DATE_FORMAT(date_publication, '%m')"))
+            ->orderBy('mois')
+            ->get();
+
+        $pivot = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $key = str_pad($m, 2, '0', STR_PAD_LEFT);
+            $pivot[$key] = ['mois' => $key];
+            foreach ($sortedYears as $year) {
+                $pivot[$key][$year] = 0;
+            }
+        }
+
+        foreach ($rows as $row) {
+            $m = $row->mois;
+            if (isset($pivot[$m])) {
+                $pivot[$m][(int) $row->scan_year] = (int) $row->count;
+            }
+        }
+
+        return array_values($pivot);
+    }
+
+    /** Une année est partielle si < 12 mois scannés (déplacé depuis ComparaisonController). */
+    private function isPartialYear(int $year): bool
+    {
+        $months = BodaccScan::where('scan_year', $year)
+            ->where('type_annonce', 'cession_fonds')
+            ->selectRaw("DATE_FORMAT(date_publication, '%Y-%m') AS ym")
+            ->distinct()
+            ->count();
+
+        return $months < 12;
     }
 
     // =========================================================================

@@ -312,12 +312,13 @@ return json_decode($row, true);
 
 | ID | Prio | Page / Endpoint | Cible (fichiers clés) | Stratégie | Statut | Fiche |
 |----|------|-----------------|-----------------------|-----------|--------|-------|
-| **OPT-C2** | 🟡 | Module Cessions — `Synthese` / `Comparaison` | `SyntheseController` / `ComparaisonController` | A/B | ⬜ | — |
+| — | — | _(backlog vide — toutes les pages lentes identifiées sont traitées)_ | — | — | — | — |
 
 ### ✅ Terminé
 
 | ID | Page | Gain | Trace |
 |----|------|------|-------|
+| OPT-C2 | Module Cessions — `Synthese` + `Comparaison` | Synthèse ~26 s + getCarte ~12 s/req → **~4–80 ms warm** · Comparaison ~13 s/req → **~2 ms warm** | Fiche §20 · cmd `cessions:warm-marche` (cron 11:50) + TTL 26 h |
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
 | OPT-A1 | `/admin` — cold résiduel `getStatus()` | 9 504 ms → ~10–39 ms warm | Fiche §15 · cmd `admin:warm-status` (cron 4 min) + TTL 600 s |
 | OPT-R1 | `Dashboard` (`/`) — cold `getDashboardStats` + top opps | ~1,4 s cold → **~26 ms warm** | Fiche §16 · cmd `dashboard:warm` (cron 30 min) + TTL 90 min |
@@ -363,6 +364,7 @@ return json_decode($row, true);
 | 2026-06-01 | Module Vendeur — `Dashboard` (`getStats` + `getTopVendeurs`) | **~37 s cold** (getStats 19 s : agrégation `bodacc_scan` 24 mois + JSON_EXTRACT + LEFT JOIN cédants 16,7 s ; getTopVendeurs 18,3 s : même agrégation GROUP BY + `attachOpportunityData` + `attachVendeurScoreData`) | **~25 ms warm** (cold fallback ~2,6 s) | **Stratégie B — réutilise la table `vendeur_potentiels`** (OPT-V1/V2, aucune nouvelle table/migration). getStats : les 4 agrégats lourds → `COUNT(*)`/`SUM(signal_*)` sur la table (~320 ms), reste (acquéreurs/scores/listings/presse) inchangé, byte-identique. getTopVendeurs : `ORDER BY nb_signaux DESC, siren DESC LIMIT 10` via index `(nb_signaux, siren)` (backward scan, `Using index`, 19 ms), supprime `attachOpportunityData`/`attachVendeurScoreData` (devenues mortes → supprimées). Caches `vendeur.stats.v4→v5` + `vendeur.top_10.v2→v3`, TTL 1800 s → **26 h**, réchauffés par `vendeur:rebuild-potentiels` (cron 00:45). Voir §18 |
 | 2026-06-01 | Module Vendeur — `Acquereurs` (`getAcquereurs`) | **~12 s/an cold à chaque expiration** (build du blob : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds`/an + `json_decode` PHP par ligne — non-indexable ; warm ~150–230 ms) | **~150–220 ms warm** (warm garanti) | Stratégie A — réchauffage. (1) Cache migré du driver **`file` → `database`** (blob sérialisé 9,57 Mo < `cache.value` MEDIUMTEXT 16 Mo < `max_allowed_packet` 64 Mo) → store partagé scheduler↔web, **élimine le piège de permissions `root`/`www-data`** du driver `file` (dette §9 Infra) qui rendait le warming non trivial. Clé `vendeur.acquereurs_all_v2_*` → **`v3`**. (2) Helper `acquereursCacheKey()` (clé partagée lecture/warm) + `warmAcquereurs()` (forget + recalcul des vues par défaut `famille=''` 2024+2025). cmd `vendeur:warm-acquereurs` (`WarmAcquereursCommand`, ~18,7 s CLI), cron `everyThirtyMinutes()`, TTL 1800 s → **90 min** (`VendeurRepository::ACQUEREURS_TTL` ≥ 3× l'intervalle). EXPLAIN : filtre déjà sur `bodacc_scan_year_type_idx` (`type=ref`) — le coût est la lecture du JSON `bodacc_raw`, **aucun index ne le réduit** → pas d'index ajouté. Fingerprint byte-identique (2024 ET 2025, 3 tris). Vues filtrées par famille (interactives) gardent leur cold — limite assumée (cf. OPT-C1/V2). Voir §19 |
 | 2026-06-01 | `Analytics` (`/analytics`) — `getGeographicData` (bloc caché) + `getTimelineData` (HORS cache, chaque requête) | **~2,3 s/req** (cold bloc ~1,5 s : getGeographicData ~850 ms + getTopNafCodes ~400 ms ; **+ getTimelineData ~780 ms à CHAQUE requête**, hors cache car dépend de `?timeline_months`) | **~3–17 ms warm** (warm garanti) | **Index + Stratégie A**. (1) Index simple `bodacc_announcements.date` (migration `2026_06_01_000004`) : `getTimelineData` full scan 285k → **range scan index-only** — 6 mois 780 ms → **47 ms**, 24 mois 880 ms → **96 ms**. (2) Calcul + cache déplacés du controller vers `AnalyticsRepository::getAnalyticsIndexData()`/`getTopOpportunitiesData()` ; `getTimelineData` cachée **par valeur de months** (6/12/24, clé `analytics.timeline.v1.{months}`). cmd `analytics:warm` (`Cache::forget` + recalcul ~1,8 s CLI, préchauffe les 3 vues timeline comme OPT-V2 pour getSignauxMensuel), TTL 3600 s → **90 min** (`CacheKeys::ANALYTICS_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur `getGeographicData` (`opportunity_scores(company_id, level, score)`) → `Using index` mais **aucun gain** (787 ms — coût = 35k probes PK dans `companies` pour `postal_code`, pas la lecture des scores) → pas ajouté. Fingerprint byte-identique. Voir §17 |
+| 2026-06-01 | Module Cessions — `Synthese` + `Comparaison` | **Synthèse ~26 s cold** (computeStats 13 s **cachée** + `getCarte` ~12 s **NON cachée → à CHAQUE requête** + acquéreurs cachés) · **Comparaison ~13 s à CHAQUE requête** (tout non caché : computeSecteurs 6 s + computeAllYearsMensuel 5 s + computeAllYearsKpis/Kpis/Mensuel) | **Synthèse ~4–80 ms warm · Comparaison ~2 ms warm** (warm garanti) | **Stratégie A — réchauffage** (jumeau d'OPT-C1). Calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository` (PATTERNS.md §1/§2) : `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`. `getCarte` (non caché, ~12 s/req year=0) enveloppé dans `getSyntheseCarte`. Comparaison entièrement non cachée → 2 caches (vue globale indépendante de la paire + 1 cache/paire). cmd `cessions:warm-marche` (`Cache::forget` + recalcul ~71 s CLI : Synthèse year=0+2022..2025 + Comparaison global+paire récente), cron `dailyAt('11:50')` (après bodacc:scan 11:00 + valuation 01:00), TTL 3600 s → **26 h** (`CessionsRepository::MARCHE_CACHE_TTL`, ≥ 2× l'intervalle). **EXPLAIN : index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → `Using index` (index-only) mais aucun gain (~12 s — coût = CASE WHEN famille non-indexable + `Using temporary` GROUP BY sur 289k lignes, pas la lecture de ligne ; jumeau OPT-R1/R2/V4) → pas ajouté.** Fingerprint byte-identique (year=0, 2025, all-years, paires 2024/2025 + 2022/2023). Quirk `withDot:false` du CASE WHEN famille (préexistant, classe une partie en « Autres ») préservé tel quel pour l'identité. Vues filtrées interactives (Synthèse autre année déjà couverte ; Comparaison autre paire) gardent leur cold (limite assumée, cf. OPT-C1). Voir §20 |
 
 ---
 
@@ -1098,3 +1100,121 @@ cron tourne (cible §8 atteinte). Le warm reste du même ordre que l'ancien driv
 commande `vendeur:warm-acquereurs` + cron 30 min, TTL 90 min, clé `v2→v3`, fingerprint identique (2024+2025),
 cold ~12 s/an → warm ~150–220 ms, prod vérifiée (driver `database` partagé, risque permissions `file`
 éliminé), doc + Journal à jour.
+
+---
+
+## 20. Fiche `OPT-C2` ✅ Traité — Module Cessions, pages `Synthèse Marché` + `Comparaison`
+
+> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Tâche partie en ⬜ (non mesuré) →
+> étape 1 d'abord. **Stratégie A — réchauffage de cache** (jumeau structurel d'OPT-C1 §14 : même domaine
+> Module Cessions, mêmes goulots `bodacc_scan` cession_fonds + CASE WHEN famille non-indexable, daily warm).
+
+### Mesures (étape 1) — chaque méthode profilée séparément (PHP, cold + warm)
+
+**Page Synthèse Marché** (`SyntheseController::index` → `getSyntheseData`), vue par défaut `year=0` :
+
+| Appel repo | COLD | WARM | Cache d'origine |
+|------------|-----:|-----:|-----------------|
+| `computeStats(0)` | **13 274 ms** | 2–5 ms | cachée `module_cessions_synthese_0` (TTL 3600 s) |
+| **`getCarte(year=0)`** | **~12 000 ms à CHAQUE requête** | — | **NON cachée** |
+| `getTopAcquereursByVolume(0)` | 69 ms | 2 ms | cachée (TTL 3600 s) |
+| `computeStats(2025)` | 11 266 ms | 1 ms | idem |
+| `getCarte(year=2025)` | ~1 100 ms/req | — | NON cachée |
+
+**Page Comparaison** (`ComparaisonController::page`), vue par défaut mode global, paire 2024/2025 — **tout non caché** :
+
+| Appel | run1 | run2 |
+|-------|-----:|-----:|
+| `getAvailableYears` | 2 ms | 3 ms |
+| `computeAllYearsKpis` | 244 ms | 142 ms |
+| **`computeAllYearsMensuel`** | **4 584 ms** | **5 794 ms** |
+| `computeKpis` | 121 ms | 75 ms |
+| `computeMensuel` | 244 ms | 113 ms |
+| **`computeSecteurs`** | **6 048 ms** | **6 760 ms** |
+| **Total page** | **~11–13 s à CHAQUE requête** | |
+
+**Lecture des goulots :** Synthèse subissait ~12 s/req via `getCarte` **non caché** (même quand `computeStats`
+était warm) + ~26 s au premier chargement. Comparaison était **intégralement non cachée** → ~11–13 s à chaque
+requête (dominée par `computeSecteurs` 6 s + `computeAllYearsMensuel` 5 s).
+
+### Étape 2 — INDEXER : testé, rejeté (comme OPT-C1/R1/R2/V4)
+
+EXPLAIN des 4 agrégations : toutes choisissent un index mono-colonne `type_annonce` (`bodacc_scan_2025_type_annonce_index`)
++ lookup PK + `Using where; Using temporary` (jamais index-only). Le plus lourd, `getCarte` (year=0, ~12 s),
+lit `code_postal` + `code_naf`.
+
+**Hypothèse testée** — index couvrant `(type_annonce, code_postal, code_naf)` : EXPLAIN passe à `range` +
+**`Using index`** (index-only, plus de lookup PK). **Mais le temps ne bouge pas (~12 s).** Le coût dominant
+n'est pas la lecture des lignes mais le **CASE WHEN famille** (`$familleSql`, non-indexable) évalué par ligne
++ la **table temporaire** du `GROUP BY LEFT(code_postal,2)`/famille sur 289 k lignes. → **index non ajouté**
+(guard-rail §0 : ne pas alourdir les écritures de `bodacc_scan`, table chaude des crons, pour 0 gain).
+Conclusion identique à OPT-C1 : dataset volumineux + multi-dimensionnel + expression non-indexable → sortir le calcul.
+
+### Étape 3 — SORTIR LE CALCUL (Stratégie A — réchauffage de cache)
+
+1. **Calcul + cache déplacés des contrôleurs vers `CessionsRepository`** (PATTERNS.md §1/§2 — zéro agrégation
+   dans le controller) :
+   - **Synthèse** — `getSyntheseData(int $year)` compose `getSyntheseStats` (= ex-`computeStats`, clé inchangée
+     `module_cessions_synthese_{year}`, **partagée avec `StatsController::page`/`vueEnsemble`**), `getSyntheseCarte`
+     (enveloppe `getCarte(['year'=>…])` non caché dans un `Cache::remember` `module_cessions_synthese_carte.v1.{year}`)
+     et `getTopAcquereursByVolume` (déjà caché). `SyntheseController::index()`/`stats()` délèguent ;
+     `StatsController::page()` appelle `getSyntheseStats` (injection `CessionsRepository`).
+   - **Comparaison** — `getComparaisonAvailableYears()` (cache léger), `getComparaisonAllYearsData($years)`
+     (vue globale **indépendante de la paire** → cache propre `module_cessions_comparaison_allyears.v1`, réutilisé
+     pour toute paire → pas de recalcul des 5 s `computeAllYearsMensuel` à chaque switch de paire) et
+     `getComparaisonPairData($a,$b)` (cache **par paire** `module_cessions_comparaison_pair.v1.{a}_{b}`).
+     `page()` + endpoints JSON `kpis()`/`mensuel()`/`secteurs()` délèguent (les endpoints gagnent le cache au passage).
+     Les méthodes `computeKpis/Mensuel/Secteurs/AllYears*`/`isPartialYear`/`getAvailableYears` **déplacées dans le
+     repo** ; `NafService`/`$familleSql` retirés du controller. Les endpoints de réconciliation (`stats`/`sousTypes`/
+     `export` + `buildFilteredQuery`) **restent** dans le controller (interactifs, filtrés, hors chargement de page).
+2. **Commande `cessions:warm-marche`** (`WarmMarcheCommand`, `set_time_limit(0)`) : `Cache::forget` + recalcul
+   de Synthèse (`year=0` + `2022..2025`) + Comparaison (vue globale + paire des 2 années récentes). **~71 s en CLI.**
+3. **Cron `bootstrap/app.php` — `dailyAt('11:50')`** (juste après `cessions:warm-analyse` 11:45 ; après `bodacc:scan`
+   11:00 + `valuation` 01:00), `withoutOverlapping(1800)->runInBackground()`. **TTL porté de 3600 s à 26 h**
+   (`CessionsRepository::MARCHE_CACHE_TTL = 93600`, ≥ 2× l'intervalle quotidien) → le cold path ne réapparaît
+   jamais entre deux warms. Même cadence/justification qu'OPT-C1 (données = `cession_fonds`, changent une fois/jour).
+
+### Identité des résultats (vérifiée vs l'ancienne implémentation)
+
+**Byte-identique** — fingerprints md5 comparés entre l'**ancien code récupéré depuis git HEAD** (classes
+`SyntheseControllerOLD`/`ComparaisonControllerOLD` renommées, méthodes privées appelées par réflexion) et le
+nouveau repo : `synthese stats` (year=0 **et** 2025), `available_years`, `all_years_kpis`, `all_years_mensuel`,
+et les paires **2024/2025** (défaut) **+ 2022/2023** (≥1 année, couvre mode compare) — `kpis`/`mensuel`/`secteurs` —
+**toutes IDENTIQUES**. `getSyntheseCarte` == `getCarte` direct (simple wrapping). Le code agrégé a été déplacé
+**verbatim** ; seul changement : `$this->familleSql`/`$familleSqlJoin` (withDot:false) des contrôleurs → variantes
+`$this->familleSqlNoDot`/`$familleSqlJoinNoDot` du repo (= **mêmes** `buildFamilleSQL(..., withDot:false)`).
+
+> ⚠️ **Quirk préexistant préservé.** Les deux contrôleurs construisaient leur CASE WHEN famille avec `withDot:false`
+> (≠ AnalyseSectorielle qui utilise `withDot:true` depuis le fix 2026-05-04). `withDot:false` classe une partie des
+> codes NAF (point dans `bodacc_scan.code_naf`, ex. `56.10A`) en « Autres / Non classé ». C'est le comportement
+> **affiché actuellement** par Synthèse top_secteurs/valeur_par_secteur et Comparaison secteurs. Il est **conservé
+> tel quel** (variantes `*NoDot` dédiées) pour préserver l'identité — le « corriger » changerait les répartitions
+> sectorielles, ce qui sort du périmètre d'une optimisation. À traiter séparément si souhaité.
+
+**Résultat vérifié :** cold confirmé (warm CLI ~71 s) ; warm read `getSyntheseData(0)` 4–80 ms (1ère désérialisation
+du blob carte), `getSyntheseData(2025)` 3–6 ms, Comparaison (global + paire) ~2 ms. Props Inertia inchangées
+(Synthèse : stats/carte/acquereurs/year ; Comparaison : 9 props ; Dashboard StatsController : vue_ensemble/synthese/year).
+Premier chargement utilisateur < 300 ms garanti tant que le cron tourne.
+
+### Limite assumée — vues filtrées interactives
+
+Seules les **vues par défaut** sont réchauffées : Synthèse `year=0` + chaque année (toutes couvertes) ; Comparaison
+mode global + paire des 2 années récentes. Sélectionner une **autre paire** sur Comparaison déclenche une clé de
+cache distincte (`module_cessions_comparaison_pair.v1.{a}_{b}`) → cold ~6 s au premier accès, puis warm 26 h
+(la vue globale `all_years_*`, identique pour toute paire, reste warm). Limite identique à OPT-C1/V4.
+
+### Prod / déploiement (même garantie qu'OPT-C1 §14 / OPT-R1 §16)
+
+- **Driver `CACHE_STORE=database`** : cache dans la table MySQL `cache`, partagée scheduler↔web → le cache réchauffé
+  par le cron 11:50 est immédiatement visible par le web. Le piège permissions `root`/`www-data` (dette §9 Infra) ne
+  concerne que le driver `file` — inapplicable. Volumétrie : petits blobs (stats + carte ~100 dépts + séries mensuelles)
+  ≪ `max_allowed_packet` → `database` convient.
+- **Scheduler prod** (`php artisan schedule:work`) déclenche `dailyAt('11:50')` exactement comme en local. Aucune
+  action de déploiement : cron versionné dans `bootstrap/app.php`, **aucune migration de schéma** (index rejeté).
+- **Invalidation après scoring/valuation de nuit** : `module_cessions_synthese_*` dépend de `company_valuations`
+  (valeur_marche). Non inclus dans `ALL_SCORE_DEPENDENT` → reste sur l'ancienne valeur jusqu'au warm de 11:50
+  (≤ ~24 h). Les figures valuation croissent lentement → impact négligeable (cohérent OPT-V3 §18).
+
+**Terminé** : DoD §8 cochée — 6 méthodes repo (Synthèse) + 6 (Comparaison) + commande `cessions:warm-marche` + cron
+11:50 + TTL 26 h, index testé & rejeté (0 gain), fingerprint byte-identique (year=0/2025/all-years/2 paires), quirk
+`withDot:false` préservé, cold ~26 s/~13 s → warm ~2–80 ms, prod vérifiée (driver `database`), doc + Journal à jour.

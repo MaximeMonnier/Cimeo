@@ -12,7 +12,11 @@
       "Bash(curl -s -D - -o /dev/null http://localhost:8080/analytics)",
       "Bash(grep -n '->attachOpportunityData\\\\|->attachVendeurScoreData\\\\|$this->attach' app/Repository/VendeurRepository.php)",
       "Bash(grep -rn 'vendeur.stats.v5\\\\|vendeur.top_10.v3\\\\|vendeur.top_{$limit}.v3' app/Repository/VendeurRepository.php app/Console/Commands/RebuildVendeurPotentielsCommand.php)",
-      "Bash(curl -s -o /dev/null -w \"Location: %{redirect_url}\\\\n\" \"http://localhost:8080/module-vendeur/acquereurs?year=2025\")"
+      "Bash(curl -s -o /dev/null -w \"Location: %{redirect_url}\\\\n\" \"http://localhost:8080/module-vendeur/acquereurs?year=2025\")",
+      "Bash(grep -n 'SyntheseController` — props\\\\|ComparaisonController` injecte NafService\\\\|ComparaisonController::page\\(\\)` — mode\\\\|StatsController` + `SyntheseController` — year=0\\\\|computeStats\\(int \\\\$year\\)\\\\|Dernière mise à jour : 2026-06-01 \\(v2\\) — `AnalyseSectorielleController` \\(OPT-C1\\)' app/Http/Controllers/CLAUDE.md)",
+      "Bash(grep -iE 'md$|CLAUDE')",
+      "Bash(sed -n '/public function index/,/^    }/p' /tmp/SyntheseOLD.php)",
+      "Bash(sed -n '/public function page/,/^    }/p' /tmp/ComparaisonOLD.php)"
     ],
     "additionalDirectories": [
       "/tmp"
