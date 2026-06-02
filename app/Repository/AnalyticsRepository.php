@@ -198,6 +198,51 @@ class AnalyticsRepository
     }
 
     /**
+     * Carte d'accueil — opportunités agrégées par (département × famille NAF).
+     *
+     * Alimente la couche "Opportunités" de la carte d'accueil (`/`). "Opportunités" = entreprises
+     * is_target scorées (JOIN opportunity_scores), cohérent avec la carte Analytics existante
+     * (getGeographicData + endpoint companies-map réutilisés pour le drill-down points zoom ≥ 8).
+     *
+     * Groupé par famille pour permettre le filtrage secteur 100 % côté client (la vue par défaut
+     * somme les familles par département). La famille est dérivée du code NAF via
+     * NafService::buildFamilleSQL — MÊME expression que celle figeant `vendeur_potentiels.famille`
+     * au rebuild → les libellés sont identiques entre couches (filtre secteur cohérent).
+     *
+     * Garde DOM-TOM : départements 97x/98x sur 3 caractères, cohérent avec `departement_carte`
+     * du Module Vendeur (cf. piège documenté dans app/Models/CLAUDE.md).
+     *
+     * ⚡ Caché (CacheKeys::CARTE_OPPORTUNITES, TTL CARTE_TTL = 90 min). Réchauffage possible via une
+     * tâche planifiée dédiée ; sinon le cold path est ~850 ms (probes PK postal_code, non indexable).
+     *
+     * @return Collection<int, array{department: string, famille: string, count: int}>
+     */
+    public function getCarteOpportunites(): Collection
+    {
+        return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $deptSql = "CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
+                             THEN SUBSTR(companies.postal_code, 1, 3)
+                             ELSE SUBSTR(companies.postal_code, 1, 2) END";
+
+            return DB::table('companies')
+                ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                ->whereNull('companies.deleted_at')
+                ->whereNotNull('companies.postal_code')
+                ->where('companies.postal_code', '!=', '')
+                ->selectRaw("{$deptSql} AS department, {$familleSql} AS famille, COUNT(*) AS count")
+                ->groupBy('department', 'famille')
+                ->get()
+                ->map(fn ($r) => [
+                    'department' => (string) $r->department,
+                    'famille'    => (string) $r->famille,
+                    'count'      => (int) $r->count,
+                ])
+                ->values();
+        });
+    }
+
+    /**
      * Évolution mensuelle des annonces BODACC sur N mois (6/12/24 — paramètre dynamique).
      *
      * ⚡ OPT-R2 (OPTIMISATION.md §17) : cachée par valeur de `months` (les 3 vues 6/12/24 sont

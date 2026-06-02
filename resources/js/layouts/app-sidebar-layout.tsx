@@ -21,6 +21,7 @@ import {
     Heart,
     Home,
     LogOut,
+    Map,
     MessageSquare,
     Moon,
     Newspaper,
@@ -76,7 +77,7 @@ interface ModuleConfig {
 // ─── Données de navigation ────────────────────────────────────────────────────
 
 const opportunitesItems: MenuItem[] = [
-    { title: "Vue d'ensemble", url: route('home'), icon: Home },
+    { title: "Vue d'ensemble", url: route('dashboard'), icon: Home, exact: true },
     { title: 'Reprise', url: route('show.entreprise'), icon: Target },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
@@ -557,7 +558,7 @@ function AppSidebarPanel({
                         'absolute inset-0 flex items-center justify-center transition-opacity duration-200 ease-in-out',
                         open ? 'pointer-events-none opacity-0' : 'opacity-100',
                     )}
-                    title="Dashboard"
+                    title="Carte d'accueil"
                 >
                     <svg
                         width="30"
@@ -590,7 +591,7 @@ function AppSidebarPanel({
                         'flex w-full items-center transition-opacity duration-200 ease-in-out',
                         open ? 'opacity-100' : 'pointer-events-none opacity-0',
                     )}
-                    title="Dashboard"
+                    title="Carte d'accueil"
                 >
                     <CimeoLogo size={0.9} showSubtitle={false} />
                 </Link>
@@ -817,6 +818,13 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                     >
                         <PanelLeft className="h-4 w-4" />
                     </button>
+                    <Link
+                        href={route('home')}
+                        title="Carte d'accueil"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                        <Map className="h-4 w-4" />
+                    </Link>
                     <div className="flex items-center gap-2">
                         <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                             <currentModuleConfig.icon className="h-4 w-4" />

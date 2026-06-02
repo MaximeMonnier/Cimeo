@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Services\NafService;
+use App\Support\CacheKeys;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -1463,6 +1464,27 @@ class VendeurRepository
         });
     }
 
+    /**
+     * Carte d'accueil — annonces officielles actives agrégées par département.
+     *
+     * Couche "Annonces" de la carte d'accueil (`/`). Réutilise getListingsMapData() (déjà cachée,
+     * DOM-TOM aware) et normalise la shape sur les couches Opportunités/Vendeurs : {department, count}
+     * + détail par source pour les popups. Pas de dimension famille (les listings n'ont pas de code
+     * NAF structuré) → couche non filtrable par secteur (assumé, cf. getListingsMapData).
+     *
+     * @return array<int, array{department: string, count: int, jal: int, greffe: int, transentreprise: int}>
+     */
+    public function getCarteAnnonces(): array
+    {
+        return array_map(fn ($r) => [
+            'department'      => (string) $r['dept'],
+            'count'           => (int) $r['total'],
+            'jal'             => (int) $r['jal'],
+            'greffe'          => (int) $r['greffe'],
+            'transentreprise' => (int) $r['transentreprise'],
+        ], $this->getListingsMapData());
+    }
+
     // =========================================================================
     // Helpers privés
 
@@ -1508,6 +1530,41 @@ class VendeurRepository
                 'excellent'  => (int) $r->excellent,
                 'good'       => (int) $r->good,
                 'avg_score'  => (float) $r->avg_score,
+            ])->values();
+        });
+    }
+
+    /**
+     * Carte d'accueil — vendeurs potentiels agrégés par (département × famille NAF).
+     *
+     * Alimente la couche "Vendeurs" de la carte d'accueil (`/`). Lit la table précalculée
+     * `vendeur_potentiels` : `famille` (figée via NafService::buildFamilleSQL au rebuild — MÊME
+     * expression que la couche Opportunités → libellés identiques) et `departement_carte`
+     * (déjà DOM-TOM aware). Groupé par famille pour le filtrage secteur 100 % côté client
+     * (la vue par défaut somme les familles par département).
+     *
+     * ⚡ Caché (CacheKeys::CARTE_VENDEURS, TTL CARTE_TTL = 90 min). Réchauffage possible via une
+     * tâche planifiée dédiée ; le calcul reste un GROUP BY trivial sur table indexée.
+     *
+     * @return Collection<int, array{department: string, famille: string, count: int}>
+     */
+    public function getVendeursByDeptFamille(): Collection
+    {
+        return Cache::remember(CacheKeys::CARTE_VENDEURS, CacheKeys::CARTE_TTL, function () {
+            $rows = DB::table('vendeur_potentiels')
+                ->whereNotNull('departement_carte')
+                ->where('departement_carte', '!=', '')
+                ->groupBy('departement_carte', 'famille')
+                ->get([
+                    DB::raw('departement_carte AS department'),
+                    DB::raw('famille AS famille'),
+                    DB::raw('COUNT(*) AS count'),
+                ]);
+
+            return collect($rows)->map(fn ($r) => [
+                'department' => (string) $r->department,
+                'famille'    => (string) ($r->famille ?? ''),
+                'count'      => (int) $r->count,
             ])->values();
         });
     }

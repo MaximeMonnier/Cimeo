@@ -1,11 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import CitySearchBox from '@/components/common/CitySearchBox';
 import L from 'leaflet';
-import { MapPin, Search, X } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LeafletMap } from 'leaflet';
 import type { GeographicDataPoint } from '@/types';
+import { departmentCoordinates } from '@/lib/departmentCoordinates';
 
 interface GeographicMapProps {
     data: GeographicDataPoint[];
@@ -27,103 +29,6 @@ interface CompanyMapData {
     longitude: number;
 }
 
-// Coordonnées des préfectures de département (ville principale, pas centroïde géographique)
-const departmentCoordinates: Record<string, { lat: number; lng: number; name: string }> = {
-    '01': { lat: 46.205, lng: 5.225,  name: 'Ain' },
-    '02': { lat: 49.564, lng: 3.625,  name: 'Aisne' },
-    '03': { lat: 46.340, lng: 3.410,  name: 'Allier' },
-    '04': { lat: 43.955, lng: 6.073,  name: 'Alpes-de-Haute-Provence' },
-    '05': { lat: 44.563, lng: 6.083,  name: 'Hautes-Alpes' },
-    '06': { lat: 43.710, lng: 7.262,  name: 'Alpes-Maritimes' },
-    '07': { lat: 44.735, lng: 4.600,  name: 'Ardèche' },
-    '08': { lat: 49.773, lng: 4.720,  name: 'Ardennes' },
-    '09': { lat: 43.051, lng: 1.607,  name: 'Ariège' },
-    '10': { lat: 48.297, lng: 4.074,  name: 'Aube' },
-    '11': { lat: 43.212, lng: 2.353,  name: 'Aude' },
-    '12': { lat: 44.350, lng: 2.575,  name: 'Aveyron' },
-    '13': { lat: 43.296, lng: 5.381,  name: 'Bouches-du-Rhône' },
-    '14': { lat: 49.182, lng: -0.371, name: 'Calvados' },
-    '15': { lat: 44.922, lng: 2.441,  name: 'Cantal' },
-    '16': { lat: 45.648, lng: 0.156,  name: 'Charente' },
-    '17': { lat: 45.748, lng: -0.631, name: 'Charente-Maritime' },
-    '18': { lat: 47.081, lng: 2.398,  name: 'Cher' },
-    '19': { lat: 45.270, lng: 1.775,  name: 'Corrèze' },
-    '21': { lat: 47.321, lng: 5.042,  name: "Côte-d'Or" },
-    '22': { lat: 48.514, lng: -2.765, name: "Côtes-d'Armor" },
-    '23': { lat: 46.166, lng: 1.871,  name: 'Creuse' },
-    '24': { lat: 45.185, lng: 0.721,  name: 'Dordogne' },
-    '25': { lat: 47.239, lng: 6.022,  name: 'Doubs' },
-    '26': { lat: 44.933, lng: 4.892,  name: 'Drôme' },
-    '27': { lat: 49.024, lng: 1.151,  name: 'Eure' },
-    '28': { lat: 48.447, lng: 1.490,  name: 'Eure-et-Loir' },
-    '29': { lat: 48.390, lng: -4.486, name: 'Finistère' },
-    '30': { lat: 43.836, lng: 4.360,  name: 'Gard' },
-    '31': { lat: 43.604, lng: 1.444,  name: 'Haute-Garonne' },
-    '32': { lat: 43.646, lng: 0.589,  name: 'Gers' },
-    '33': { lat: 44.837, lng: -0.580, name: 'Gironde' },
-    '34': { lat: 43.610, lng: 3.877,  name: 'Hérault' },
-    '35': { lat: 48.114, lng: -1.680, name: 'Ille-et-Vilaine' },
-    '36': { lat: 46.811, lng: 1.691,  name: 'Indre' },
-    '37': { lat: 47.394, lng: 0.689,  name: 'Indre-et-Loire' },
-    '38': { lat: 45.188, lng: 5.724,  name: 'Isère' },
-    '39': { lat: 46.668, lng: 5.556,  name: 'Jura' },
-    '40': { lat: 43.893, lng: -0.499, name: 'Landes' },
-    '41': { lat: 47.590, lng: 1.335,  name: 'Loir-et-Cher' },
-    '42': { lat: 45.439, lng: 4.387,  name: 'Loire' },
-    '43': { lat: 45.044, lng: 3.884,  name: 'Haute-Loire' },
-    '44': { lat: 47.218, lng: -1.554, name: 'Loire-Atlantique' },
-    '45': { lat: 47.903, lng: 1.909,  name: 'Loiret' },
-    '46': { lat: 44.449, lng: 1.441,  name: 'Lot' },
-    '47': { lat: 44.209, lng: 0.622,  name: 'Lot-et-Garonne' },
-    '48': { lat: 44.519, lng: 3.500,  name: 'Lozère' },
-    '49': { lat: 47.478, lng: -0.563, name: 'Maine-et-Loire' },
-    '50': { lat: 49.117, lng: -1.076, name: 'Manche' },
-    '51': { lat: 49.044, lng: 4.023,  name: 'Marne' },
-    '52': { lat: 48.111, lng: 5.139,  name: 'Haute-Marne' },
-    '53': { lat: 48.074, lng: -0.771, name: 'Mayenne' },
-    '54': { lat: 48.693, lng: 6.184,  name: 'Meurthe-et-Moselle' },
-    '55': { lat: 49.160, lng: 5.384,  name: 'Meuse' },
-    '56': { lat: 47.658, lng: -2.760, name: 'Morbihan' },
-    '57': { lat: 49.119, lng: 6.177,  name: 'Moselle' },
-    '58': { lat: 46.989, lng: 3.159,  name: 'Nièvre' },
-    '59': { lat: 50.629, lng: 3.057,  name: 'Nord' },
-    '60': { lat: 49.415, lng: 2.083,  name: 'Oise' },
-    '61': { lat: 48.431, lng: 0.093,  name: 'Orne' },
-    '62': { lat: 50.291, lng: 2.781,  name: 'Pas-de-Calais' },
-    '63': { lat: 45.777, lng: 3.087,  name: 'Puy-de-Dôme' },
-    '64': { lat: 43.296, lng: -0.371, name: 'Pyrénées-Atlantiques' },
-    '65': { lat: 43.233, lng: 0.078,  name: 'Hautes-Pyrénées' },
-    '66': { lat: 42.699, lng: 2.895,  name: 'Pyrénées-Orientales' },
-    '67': { lat: 48.573, lng: 7.752,  name: 'Bas-Rhin' },
-    '68': { lat: 47.750, lng: 7.335,  name: 'Haut-Rhin' },
-    '69': { lat: 45.750, lng: 4.850,  name: 'Rhône' },
-    '70': { lat: 47.623, lng: 6.154,  name: 'Haute-Saône' },
-    '71': { lat: 46.307, lng: 4.833,  name: 'Saône-et-Loire' },
-    '72': { lat: 48.003, lng: 0.199,  name: 'Sarthe' },
-    '73': { lat: 45.564, lng: 5.921,  name: 'Savoie' },
-    '74': { lat: 45.900, lng: 6.118,  name: 'Haute-Savoie' },
-    '75': { lat: 48.856, lng: 2.352,  name: 'Paris' },
-    '76': { lat: 49.443, lng: 1.099,  name: 'Seine-Maritime' },
-    '77': { lat: 48.540, lng: 2.660,  name: 'Seine-et-Marne' },
-    '78': { lat: 48.801, lng: 2.130,  name: 'Yvelines' },
-    '79': { lat: 46.323, lng: -0.459, name: 'Deux-Sèvres' },
-    '80': { lat: 49.894, lng: 2.296,  name: 'Somme' },
-    '81': { lat: 43.929, lng: 2.148,  name: 'Tarn' },
-    '82': { lat: 44.016, lng: 1.355,  name: 'Tarn-et-Garonne' },
-    '83': { lat: 43.124, lng: 5.928,  name: 'Var' },
-    '84': { lat: 43.950, lng: 4.806,  name: 'Vaucluse' },
-    '85': { lat: 46.670, lng: -1.426, name: 'Vendée' },
-    '86': { lat: 46.580, lng: 0.340,  name: 'Vienne' },
-    '87': { lat: 45.834, lng: 1.261,  name: 'Haute-Vienne' },
-    '88': { lat: 48.194, lng: 6.450,  name: 'Vosges' },
-    '89': { lat: 47.798, lng: 3.568,  name: 'Yonne' },
-    '90': { lat: 47.638, lng: 6.863,  name: 'Territoire de Belfort' },
-    '91': { lat: 48.626, lng: 2.443,  name: 'Essonne' },
-    '92': { lat: 48.892, lng: 2.239,  name: 'Hauts-de-Seine' },
-    '93': { lat: 48.936, lng: 2.357,  name: 'Seine-Saint-Denis' },
-    '94': { lat: 48.794, lng: 2.456,  name: 'Val-de-Marne' },
-    '95': { lat: 49.051, lng: 2.114,  name: "Val-d'Oise" },
-};
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -216,12 +121,6 @@ function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
     return null;
 }
 
-interface CitySuggestion {
-    label: string;
-    lat: number;
-    lng: number;
-}
-
 // ─── Handle exposé au parent ────────────────────────────────────────────────
 
 export interface GeographicMapHandle {
@@ -245,14 +144,8 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
     const [bounds, setBounds]                     = useState<{ north: number; south: number; east: number; west: number } | null>(null);
     const [companies, setCompanies]               = useState<CompanyMapData[]>([]);
     const [loadingCompanies, setLoadingCompanies] = useState(false);
-    const [citySearch, setCitySearch]           = useState('');
-    const [suggestions, setSuggestions]         = useState<CitySuggestion[]>([]);
-    const [showSuggestions, setShowSuggestions] = useState(false);
-    const [activeIndex, setActiveIndex]         = useState(-1);
     const mapRef          = useRef<LeafletMap | null>(null);
     const fetchTimeout    = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const suggestTimeout  = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const searchRef       = useRef<HTMLDivElement>(null);
 
     useImperativeHandle(ref, () => ({
         flyToDepartment(dept: string, zoom = 9) {
@@ -261,57 +154,6 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
             mapRef.current.flyTo([coords.lat, coords.lng], zoom, { duration: 1 });
         },
     }));
-
-    // Fermer le dropdown au clic extérieur
-    useEffect(() => {
-        function onClickOutside(e: MouseEvent) {
-            if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
-                setShowSuggestions(false);
-            }
-        }
-        document.addEventListener('mousedown', onClickOutside);
-        return () => document.removeEventListener('mousedown', onClickOutside);
-    }, []);
-
-    // Autocomplete via API Adresse (data.gouv.fr) — gratuit, sans clé
-    useEffect(() => {
-        const q = citySearch.trim();
-        if (q.length < 2) { setSuggestions([]); return; }
-
-        if (suggestTimeout.current) clearTimeout(suggestTimeout.current);
-        suggestTimeout.current = setTimeout(async () => {
-            try {
-                const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&type=municipality&limit=6&autocomplete=1`;
-                const res = await fetch(url);
-                if (!res.ok) return;
-                const json = await res.json();
-                const items: CitySuggestion[] = (json.features ?? []).map((f: {
-                    properties: { label: string };
-                    geometry: { coordinates: [number, number] };
-                }) => ({
-                    label: f.properties.label,
-                    // GeoJSON : [lng, lat]
-                    lat: f.geometry.coordinates[1],
-                    lng: f.geometry.coordinates[0],
-                }));
-                setSuggestions(items);
-                setShowSuggestions(items.length > 0);
-            } catch {
-                // Silently ignore network errors
-            }
-        }, 300);
-
-        return () => { if (suggestTimeout.current) clearTimeout(suggestTimeout.current); };
-    }, [citySearch]);
-
-    // Naviguer vers une ville — sans filtrer les marqueurs existants
-    const flyToCity = useCallback((lat: number, lng: number, label: string) => {
-        setCitySearch(label);
-        setSuggestions([]);
-        setShowSuggestions(false);
-        setActiveIndex(-1);
-        mapRef.current?.flyTo([lat, lng], 12, { duration: 1 });
-    }, []);
 
     useEffect(() => { setMounted(true); }, []);
 
@@ -363,7 +205,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
         return () => {
             if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
         };
-    }, [zoom, bounds, mounted, getVisibleDepartments]);
+    }, [zoom, bounds, mounted, getVisibleDepartments, apiEndpoint]);
 
     if (!mounted) {
         return (
@@ -399,85 +241,13 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
                         </p>
                     </div>
 
-                    {/* Barre de recherche par ville avec suggestions */}
-                    <div ref={searchRef} className="relative w-56 shrink-0">
-                        <div className="flex items-center gap-1">
-                            <div className="relative flex-1">
-                                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                                <input
-                                    type="text"
-                                    value={citySearch}
-                                    onChange={(e) => {
-                                        setCitySearch(e.target.value);
-                                        setActiveIndex(-1);
-                                    }}
-                                    onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'ArrowDown') {
-                                            e.preventDefault();
-                                            setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
-                                        } else if (e.key === 'ArrowUp') {
-                                            e.preventDefault();
-                                            setActiveIndex((i) => Math.max(i - 1, -1));
-                                        } else if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            const target = activeIndex >= 0 ? suggestions[activeIndex] : suggestions[0];
-                                            if (target) flyToCity(target.lat, target.lng, target.label);
-                                        } else if (e.key === 'Escape') {
-                                            setShowSuggestions(false);
-                                            setActiveIndex(-1);
-                                        }
-                                    }}
-                                    placeholder="Rechercher une ville…"
-                                    className="h-8 w-full rounded-md border bg-background pl-8 pr-7 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                                />
-                                {citySearch && (
-                                    <button
-                                        onClick={() => { setCitySearch(''); setShowSuggestions(false); }}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                    >
-                                        <X className="h-3.5 w-3.5" />
-                                    </button>
-                                )}
-                            </div>
-                            {/* Bouton loupe */}
-                            <button
-                                onClick={() => {
-                                    const target = suggestions[0];
-                                    if (target) flyToCity(target.lat, target.lng, target.label);
-                                }}
-                                disabled={suggestions.length === 0}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
-                                title="Aller à la ville"
-                            >
-                                <Search className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-
-                        {/* Dropdown suggestions */}
-                        {showSuggestions && suggestions.length > 0 && (
-                            <ul className="absolute top-9 left-0 z-[9999] w-full rounded-md border bg-popover shadow-md overflow-hidden">
-                                {suggestions.map((s, i) => (
-                                    <li key={s.label}>
-                                        <button
-                                            onMouseDown={(e) => { e.preventDefault(); flyToCity(s.lat, s.lng, s.label); }}
-                                            className={`flex w-full items-center px-3 py-1.5 text-sm text-left transition-colors ${
-                                                i === activeIndex
-                                                    ? 'bg-accent text-accent-foreground'
-                                                    : 'hover:bg-accent hover:text-accent-foreground'
-                                            }`}
-                                        >
-                                            <span className="flex items-center gap-1.5">
-                                                <MapPin className="h-3 w-3 shrink-0 text-muted-foreground" />
-                                                {s.label}
-                                            </span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-
-                    </div>
+                    <CitySearchBox
+                        className="w-56 shrink-0"
+                        placeholder="Rechercher une ville…"
+                        onSelect={(lat, lng) => {
+                            mapRef.current?.flyTo([lat, lng], 12, { duration: 1 });
+                        }}
+                    />
                 </div>
             </CardHeader>
             <CardContent>

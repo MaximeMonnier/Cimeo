@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\Favorite;
 use App\Models\ScanHistory;
 use App\Services\Company\CompanyQualifier;
+use App\Services\NafService;
 use App\Support\CacheKeys;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
 class CompanyRepository
 {
     public function __construct(
-        protected CompanyQualifier $qualifier
+        protected CompanyQualifier $qualifier,
+        protected NafService $nafService,
     ) {
     }
 
@@ -260,6 +262,13 @@ class CompanyRepository
                 $q->where('naf_code', 'LIKE', $naf . '%')
                   ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
             });
+        }
+
+        // Filtre par famille NAF (carte d'accueil) — même expression que getCarteOpportunites
+        // (NafService::buildFamilleSQL) → la table reste cohérente avec les cercles de la carte.
+        if (!empty($filters['famille'])) {
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $query->whereRaw("({$familleSql}) = ?", [$filters['famille']]);
         }
 
         if (!empty($filters['departments'])) {
