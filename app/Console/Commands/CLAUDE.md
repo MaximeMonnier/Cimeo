@@ -11,11 +11,13 @@
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
-| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` |
-| **Module Vendeur** | `vendeur:calculate-scores` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
+| **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
+| **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` |
+| **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
+| **Monitoring** | `monitor:cron-digest` |
 
 ---
 
@@ -100,6 +102,9 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
 
+**`vendeur:rebuild-potentiels`** (OPT-V1/V2, OPTIMISATION.md §10/§11) — reconstruit la table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374 = population `modification` 24 mois hors cédants, tous scorés) qui alimente les pages **Vendeurs** et **Analyse**. Une seule requête `INSERT … SELECT` **server-side** (aucune mémoire PHP, ~39 s) construite dans une table jumelle `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE` → `_old` droppée) : aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`. Figé au rebuild : famille NafService, `code_postal`/`departement_carte` (DOM-TOM), `age_dirigeant` (entier dérivé), `types_signaux` + flags `signal_direction/capital/siege/en_dissolution`, `has_active_listing`/`has_official_listing`, scores + valorisation. En fin de `handle()`, réchauffe les caches des vues par défaut : **Dashboard** (`vendeur.stats.v5` + `vendeur.top_10.v3` — OPT-V3) + Vendeurs/Analyse (familles, départements, analyse, carte, signaux mensuels 6/12/24). Options : `--dry-run` (compte sans remplacer). **Cron quotidien à 00h45**, chaîné **après** `vendeur:calculate-scores` (00h30) pour figer les scores frais. MySQL-only (JSON/GROUP_CONCAT).
+- ⚠️ **Date stricte requise** : le calcul `age_dirigeant` n'accepte que `date_naissance_dirigeant` au format `YYYY-MM` avec année 1900–2029 et mois 01–12 (REGEXP), sinon NULL — évite l'erreur MySQL strict mode 1411 (`STR_TO_DATE` sur `0000-00`) qui ferait échouer l'`INSERT … SELECT`.
+
 ⚠️ **Pièges connus `vendeur:calculate-scores`** :
 - **`count()` sur GROUP BY retourne toujours 1** dans Laravel : la requête principale utilise `GROUP BY m.siren`. Un `(clone $query)->count()` ou `->count(DB::raw('DISTINCT m.siren'))` sur ce builder retourne le nombre de groupes (= 1). Fix : construire un `$countQuery` séparé **sans GROUP BY**, avec les mêmes filtres WHERE, puis `->distinct()->count('m.siren')`.
 - **`types_signaux` obligatoire dans le SELECT** : le critère `TypeSignauxCriterion` (20pts) lit `$data['types_signaux']`. Si ce champ est absent du SELECT, il retourne toujours `''` → toujours 0pts, tous les scores sont sous-estimés de ~20pts. Le SELECT doit inclure un `GROUP_CONCAT(DISTINCT CASE WHEN … END ORDER BY … SEPARATOR ',') AS types_signaux` basé sur `JSON_EXTRACT(bodacc_raw, '$.fields.modificationsgenerales')`. Toujours activer `SET SESSION group_concat_max_len = 65536` avant la requête (guard `DB::getDriverName() === 'mysql'`).
@@ -127,6 +132,18 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - ⚠️ **Google News RSS** : `<link>` = URL de redirection Google (stable pour `external_id = md5($link)`). `<description>` HTML à strip_tags. `<source>` tag = nom de la publication (fallback `resume`)
 
 **`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
+
+**`admin:warm-status`** (OPT-A1, OPTIMISATION.md §15) — réchauffe le cache des stats `/admin` hors requête HTTP. `Cache::forget(CacheKeys::ADMIN_STATUS_AGGREGATES)` + `AdminStatusService::getStatus()` (repeuple le cache via le `Cache::remember` interne). ~8,8 s en CLI. **Cron toutes les 4 min** (`everyFourMinutes()`) — le TTL des agrégats est porté à 600 s (`AdminStatusService::AGGREGATES_TTL`, ≥ 2× l'intervalle) pour que le cold path (~9,5 s d'agrégation) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique) — déplace seulement le moment du calcul.
+
+**`dashboard:warm`** (OPT-R1, OPTIMISATION.md §16) — réchauffe le cache du Dashboard (`/`) hors requête HTTP. `Cache::forget` des 2 clés (`DASHBOARD_STATS` + `DASHBOARD_TOP_OPPORTUNITIES`) + `CompanyRepository::getDashboardStats()` / `getDashboardTopOpportunities()` (repeuplent via le `Cache::remember` interne). ~0,9 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — le TTL des caches est porté à 90 min (`CacheKeys::DASHBOARD_TTL`, ≥ 3× l'intervalle) pour que le cold path (~1,4 s d'agrégation companies 230k + scores) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~1,4 s → ~26 ms warm.
+
+**`analytics:warm`** (OPT-R2, OPTIMISATION.md §17) — réchauffe le cache de la page Analytics (`/analytics`) hors requête HTTP. `Cache::forget` des 5 clés (`ANALYTICS_INDEX`, `ANALYTICS_TOP_OPPORTUNITIES`, `analytics.top_naf_codes.v1`, `analytics.timeline.v1.{6,12,24}`) + `AnalyticsRepository::getAnalyticsIndexData()` / `getTopOpportunitiesData()` / `getTimelineData(6|12|24)` (repeuplent via `Cache::remember` interne). ~1,8 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::ANALYTICS_TTL`, ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~2,3 s → ~3–17 ms warm.
+
+**`vendeur:warm-acquereurs`** (OPT-V4, OPTIMISATION.md §19) — réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur) hors requête HTTP. `VendeurRepository::warmAcquereurs()` = `Cache::forget` + recalcul des **vues par défaut** (`famille=''`) pour 2024 + 2025. ~18,7 s en CLI (9,2 s + 9,3 s). **Cron toutes les 30 min** (`everyThirtyMinutes()`) — le cache a été migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) ; le store partagé scheduler↔web élimine le piège permissions `root`/`www-data` (dette §9 Infra). TTL porté à 90 min (`VendeurRepository::ACQUEREURS_TTL`, ≥ 3× l'intervalle) → le cold path (~12 s/an : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds` + `json_decode` PHP, non-indexable) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique). Limite : seules les vues `famille=''` sont réchauffées (vues filtrées par famille gardent leur cold, cf. OPT-C1/V2). Cold ~12 s/an → ~150–220 ms warm.
+
+**`cessions:warm-analyse`** (OPT-C1, OPTIMISATION.md §14) — réchauffe les 6 panels de la page Analyse Sectorielle (`year=0` + `2022..2025`) hors requête HTTP. Cron quotidien à 11h45.
+
+**`cessions:warm-marche`** (OPT-C2, OPTIMISATION.md §20) — réchauffe les caches des pages **Synthèse Marché** + **Comparaison** hors requête HTTP. `Cache::forget` + recalcul de `CessionsRepository::getSyntheseData()` (`year=0` + `2022..2025` : stats + carte + acquéreurs) + `getComparaisonAllYearsData()`/`getComparaisonPairData()` (vue globale + paire des 2 années récentes). ~71 s en CLI. **Cron quotidien à 11h50** (après `cessions:warm-analyse` 11:45, `bodacc:scan` 11:00, `valuation` 01:00) — TTL caches porté à 26 h (`CessionsRepository::MARCHE_CACHE_TTL`). Le calcul + `Cache::remember` ont été déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers le repo (PATTERNS.md §1/§2). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). Aucune option. Ne change aucune valeur affichée (fingerprint byte-identique). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm.
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
 
@@ -161,6 +178,11 @@ $query->chunk(200, function ($companies) use (&$stats, $limit) {
 ```
 Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise `chunk()`.
 
+**`monitor:cron-digest`** (Monitoring) — récap quotidien de l'état des crons, envoyé via **ntfy** (notification push gratuite). Cron à **20h**. Ne dépend PAS des logs (en prod ils partent en stderr) : il lit la table `cron_runs`, alimentée automatiquement par le listener `App\Listeners\RecordCronRun` (écoute `ScheduledTaskFinished` / `ScheduledBackgroundTaskFinished` / `ScheduledTaskFailed` — enregistré dans `AppServiceProvider::boot()`).
+- Agrège les 24h par commande : ✅ réussis, 🔴 échoués, ⚠️ **non exécutés** (comparaison avec le planning via `Cron\CronExpression::getPreviousRunDate()` pour ne flagger que les tâches réellement dues dans la fenêtre — gère quotidien/hebdo/mensuel).
+- Envoi via `NtfyService` (topic `NTFY_TOPIC` ; **no-op** si vide). Option `--dry-run` pour afficher sans envoyer.
+- ⚠️ Le listener ignore l'event `ScheduledTaskFinished` pour les tâches `runInBackground` (il se déclenche au *démarrage*) et attend `ScheduledBackgroundTaskFinished` (fin réelle) — évite de compter un faux succès. Statut déduit de `exitCode === 0`.
+
 ---
 
 ## Enregistrement des crons (`routes/console.php`)
@@ -179,7 +201,23 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
+> Dernière mise à jour : 2026-06-01 — `monitor:cron-digest` ajouté (catégorie **Monitoring**) : récap quotidien (ntfy) de l'état des crons, lit la table `cron_runs` (alimentée par le listener `RecordCronRun`), détecte réussis/échoués/non-exécutés via `CronExpression`. Cron à 20h. Piège `runInBackground` documenté.
+>
+> 2026-06-01 (v14 — OPT-C2) — `cessions:warm-marche` ajouté (catégorie Module Cessions — réchauffage caches pages **Synthèse Marché** + **Comparaison** hors requête HTTP, cron 11:50). Calcul + cache déplacés des contrôleurs vers `CessionsRepository` (`getSyntheseData`/`getComparaison*`). `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). TTL caches 26 h. Index couvrant `getCarte` testé → rejeté (0 gain). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
+>
+> 2026-06-01 (v13 — OPT-V4) — `vendeur:warm-acquereurs` ajouté (catégorie Module Vendeur — réchauffage cache page Acquereurs hors requête HTTP, cron toutes les 30 min). Cache migré driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo), TTL 1800 s → 90 min (`VendeurRepository::ACQUEREURS_TTL`). Comportement spécial documenté (réchauffe les vues par défaut `famille=''` 2024+2025 ; cold path scan JSON `bodacc_raw` non-indexable). Cold ~12 s/an → ~150–220 ms warm. Voir OPTIMISATION.md §19.
+>
+> 2026-06-01 (v12 — OPT-V3) — `vendeur:rebuild-potentiels` : `warmCaches()` réchauffe désormais aussi les 2 caches du **Dashboard** Module Vendeur (`vendeur.stats.v5` + `vendeur.top_10.v3`) en plus des vues Vendeurs/Analyse. `getStats`/`getTopVendeurs` lisent la table `vendeur_potentiels` (cold ~37 s → ~25 ms warm). Pas de nouvelle commande/cron. Voir OPTIMISATION.md §18.
+>
+> 2026-06-01 (v11 — OPT-R2) — `analytics:warm` ajouté (catégorie Admin / Perf — réchauffage cache page `/analytics` hors requête HTTP, cron toutes les 30 min, TTL caches 1 h → 90 min `CacheKeys::ANALYTICS_TTL`). Comportement spécial documenté (réchauffe les 3 vues timeline 6/12/24 + bloc agrégé + top opps ; s'appuie sur l'index `bodacc_announcements.date`). Cold ~2,3 s → ~3–17 ms warm. Voir OPTIMISATION.md §17.
+>
+> 2026-06-01 (v10 — OPT-R1) — `dashboard:warm` ajouté (catégorie Admin / Perf — réchauffage cache Dashboard `/` hors requête HTTP, cron toutes les 30 min, TTL caches 1800 s → 90 min `CacheKeys::DASHBOARD_TTL`). Comportement spécial documenté. Cold ~1,4 s → ~26 ms warm. Voir OPTIMISATION.md §16.
+>
+> 2026-06-01 (v9 — OPT-A1) — `admin:warm-status` ajouté (catégorie Admin / Perf — réchauffage cache `/admin` hors requête HTTP, cron toutes les 4 min, TTL agrégats 300 s → 600 s). `cessions:warm-analyse` ajouté au catalogue (catégorie Module Cessions, était manquant). Comportement spécial documenté pour les deux. Cold `getStatus()` 9 504 ms → ~10–39 ms warm. Voir OPTIMISATION.md §15.
+>
+> 2026-06-01 (v8 — OPT-V1/V2) — `vendeur:rebuild-potentiels` ajouté (catégorie Module Vendeur, table précalculée `vendeur_potentiels` pour pages Vendeurs + Analyse, INSERT…SELECT + swap atomique + réchauffage caches, cron 00h45 chaîné après `vendeur:calculate-scores`). Piège date stricte `age_dirigeant` documenté. Voir OPTIMISATION.md §10/§11.
+>
+> 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
 >
 > 2026-05-26 (v6) — `ma:watch-rss` : description mise à jour 3→5 sources (+`google_news_pme` PME/ETI, +`maddyness` startups), option `--source` étendue.
 >

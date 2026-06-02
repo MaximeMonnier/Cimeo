@@ -11,11 +11,19 @@ use Illuminate\Support\Facades\DB;
 
 class AdminStatusService
 {
+    /**
+     * TTL des agrégats /admin (OPT-A1, OPTIMISATION.md §4).
+     * ≥ 2× l'intervalle du réchauffage (admin:warm-status toutes les 4 min = 240 s) → le cold
+     * path (~9,5 s d'agrégation dans la requête HTTP) ne réapparaît jamais entre deux warms.
+     */
+    const AGGREGATES_TTL = 600;
+
     public function getStatus(): array
     {
-        // Les 3 agrégations lourdes sont calculées en une seule passe chacune, puis mises en cache 5 min.
+        // Les 3 agrégations lourdes sont calculées en une seule passe chacune, puis mises en cache.
         // Sur cache miss : ~3 requêtes au lieu de ~31. Sur cache hit : 0 requête d'agrégation.
-        [$companies, $bodacc, $tableCounts] = Cache::remember(CacheKeys::ADMIN_STATUS_AGGREGATES, 300, fn () => [
+        // Le cache est réchauffé hors requête HTTP par `admin:warm-status` (cron 4 min) — OPT-A1.
+        [$companies, $bodacc, $tableCounts] = Cache::remember(CacheKeys::ADMIN_STATUS_AGGREGATES, self::AGGREGATES_TTL, fn () => [
             $this->fetchCompaniesAggregates(),
             $this->fetchBodaccScanAggregates(),
             $this->fetchTableCounts(),
@@ -87,14 +95,20 @@ class AdminStatusService
     }
 
     /**
-     * UNION ALL sur des sous-requêtes index-friendly remplace le COUNT(DISTINCT IF(...)) sans WHERE
-     * qui forçait un full scan de 556k lignes (~5.7s → ~0.9s).
+     * UNION ALL index-friendly. Sur ~1,1M lignes bodacc_scan, le coût dominant venait des
+     * COUNT(DISTINCT siren) WHERE col IS NOT NULL : tant que l'index de la colonne filtrée ne
+     * couvrait pas `siren`, MySQL faisait un lookup PK aléatoire par ligne matchée (~750k–895k)
+     * pour récupérer `siren` → capital_social ≈ 263 s, nom_dirigeant > 220 s, total > 700 s
+     * (le timeout PHP coupait avant que le cache puisse se peupler).
      *
-     * Règle : COUNT(DISTINCT col) sans WHERE = full scan. Remplacer par :
-     *   - WHERE scan_year = ?     → bodacc_scan_year_type_idx  (~140 ms / année)
-     *   - WHERE enriched_at IS NULL → bodacc_scan_enriched_at_idx (~3 ms, petit subset)
-     *     puis enriched_sirene = total_sirens - not_enriched_sirens
-     *   - WHERE inpi/capital/dirigeant IS NOT NULL → index respectifs (~120–310 ms chacun)
+     * Fix (migration 2026_05_29_000001) : index couvrants (col, siren) → scan index-only, zéro
+     * lookup PK. capital_social : 263 s → 2,1 s ; UNION ALL complet : 701 s → 8,3 s.
+     *
+     * Règle : COUNT(DISTINCT siren) WHERE col … exige un index (col, siren) couvrant. Sinon :
+     *   - total (sans WHERE)        → loose index scan sur l'index siren (~1,4 s, index-only)
+     *   - WHERE scan_year = ?       → bodacc_scan_year_type_idx (~150 ms / année)
+     *   - WHERE enriched_at IS NULL → bodacc_scan_enriched_at_idx (subset minuscule, ~8 ms)
+     *   - WHERE inpi/capital/dirigeant IS NOT NULL → index COUVRANT (col, siren) (~1–3 s chacun)
      */
     private function fetchBodaccScanAggregates(): \stdClass
     {

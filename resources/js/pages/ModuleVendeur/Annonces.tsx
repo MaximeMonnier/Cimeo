@@ -1,4 +1,5 @@
 import ListingsMap, { type DeptPoint, type ListingMapItem } from '@/components/module-vendeur/ListingsMap';
+import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
@@ -10,8 +11,6 @@ import {
     ArrowRight,
     Building2,
     Calendar,
-    ChevronLeft,
-    ChevronRight,
     ExternalLink,
     List,
     Map,
@@ -190,8 +189,6 @@ export default function Annonces({ annonces, listings, listings_map, listings_ma
 
     const active     = source === 'bodacc' ? annonces : listings;
     const { data, total, per_page, current_page, last_page } = active;
-    const from = (current_page - 1) * per_page + 1;
-    const to   = Math.min(current_page * per_page, total);
 
     return (
         <AppSidebarLayout title="Annonces officielles">
@@ -403,31 +400,19 @@ export default function Annonces({ annonces, listings, listings_map, listings_ma
                             </div>
                         )}
 
-                        {/* Pagination */}
+                        {/* Pagination — composant partagé CompanyPagination (style identique à /entreprise) */}
                         {last_page > 1 && (
-                            <div className="flex items-center justify-between border-t pt-4">
-                                <p className="text-sm text-muted-foreground">
-                                    {from.toLocaleString('fr-FR')}–{to.toLocaleString('fr-FR')} sur {total.toLocaleString('fr-FR')} annonces
-                                </p>
-                                <div className="flex items-center gap-1">
-                                    <button
-                                        onClick={() => goToPage(current_page - 1)}
-                                        disabled={current_page <= 1}
-                                        className="flex h-8 w-8 items-center justify-center rounded-md border text-sm disabled:opacity-40 hover:bg-accent"
-                                    >
-                                        <ChevronLeft className="h-4 w-4" />
-                                    </button>
-                                    <span className="px-3 text-sm">
-                                        Page {current_page} / {last_page}
-                                    </span>
-                                    <button
-                                        onClick={() => goToPage(current_page + 1)}
-                                        disabled={current_page >= last_page}
-                                        className="flex h-8 w-8 items-center justify-center rounded-md border text-sm disabled:opacity-40 hover:bg-accent"
-                                    >
-                                        <ChevronRight className="h-4 w-4" />
-                                    </button>
-                                </div>
+                            <div className="border-t pt-4">
+                                <CompanyPagination
+                                    pagination={{
+                                        currentPage: current_page,
+                                        lastPage:    last_page,
+                                        total,
+                                        perPage:     per_page,
+                                    }}
+                                    onPageChange={goToPage}
+                                    itemNoun="annonce"
+                                />
                             </div>
                         )}
                     </>

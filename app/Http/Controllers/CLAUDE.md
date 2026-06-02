@@ -17,9 +17,9 @@ Controllers/
 │                      CessionsEnrichmentController ← POST enrich/sirene + enrich/inpi (bodacc_scan)
 │                      ⚠️ SyntheseController : double rôle — index() page Inertia + stats() JSON API
 ├── ModuleVendeur/     VendeurController ← trait ApiResponds + 6 méthodes Inertia + 2 JSON + extractVendeurFilters() + extractAcquereurFilters()
-│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 30 min, ⚠️ pas de Inertia::defer())
+│                      page()            → 'ModuleVendeur/Dashboard'      (stats, top_vendeurs synchrones — cache 26 h lu sur `vendeur_potentiels`, réchauffé par `vendeur:rebuild-potentiels` cron 00:45 — OPT-V3, ⚠️ pas de Inertia::defer())
 │                      vendeurs()        → 'ModuleVendeur/Vendeurs'        (vendeurs paginés, filters, familles, departements, listing_count — comptage listings actifs avec SIREN, Cache::remember 30 min, clé 'vendeur.listing_active_siren_count.v1')
-│                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year)
+│                      acquereurs()      → 'ModuleVendeur/Acquereurs'      (acquereurs, filters, familles, year — jeu de base caché 90 min via driver `database`, réchauffé par `vendeur:warm-acquereurs` cron 30 min, OPT-V4 §19 ; cold ~12 s/an → warm ~150–220 ms)
 │                      vendeurDetail()   → 'ModuleVendeur/VendeurDetail'   (fiche détail vendeur — vendeur prop)
 │                      acquereurDetail() → 'ModuleVendeur/AcquereurDetail' (fiche détail acheteur — acquereur prop)
 │                      analyse()         → 'ModuleVendeur/Analyse'          (analytics — valide $famille via getDistinctFamilles(), passe aux 3 méthodes repo, props: distribution, score_by_famille, age_dirigeant, top_departements, signaux_mensuel, carte_data, total_scores, total_vendeurs, avg_score, confidence, signal_types, months, familles, filters + **listings_stats** (getListingsStats()) + **ma_news_stats** (maNewsRepository->getStats()) — ces 2 props sont globales, non filtrées par famille)
@@ -87,17 +87,17 @@ Après un `scoring:calculate` ou `valuation:calculate`, invalider manuellement :
 Cache::forget(CacheKeys::DASHBOARD_STATS);
 ```
 
-**⚠️ Données dépendant d'un paramètre dynamique — sortir du cache :**
-`AnalyticsController::index()` lit `?timeline_months=6|12|24` et place `timelineData` **en dehors** du bloc `Cache::remember` — car le contenu change selon le paramètre. Les autres données (scoreDistribution, topSectors…) restent dans le cache.
+**⚠️ Données dépendant d'un paramètre dynamique — cacher PAR VALEUR :**
+`AnalyticsController::index()` lit `?timeline_months=6|12|24`. ⚡ **OPT-R2 (OPTIMISATION.md §17) — calcul + cache déplacés du controller vers `AnalyticsRepository`** (PATTERNS.md §1/§6). Le controller est mince : il délègue et n'injecte plus que `AnalyticsRepository`.
 ```php
-// ✅ Pattern correct — timelineData hors cache, tout le reste en cache
-$data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, fn() => [
-    'stats' => ..., 'scoreDistribution' => ..., // etc.
-]);
-$data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths);
+// ✅ Pattern correct (OPT-R2) — bloc agrégé caché dans le repo, timeline caché PAR VALEUR de months
+$data = $this->analyticsRepository->getAnalyticsIndexData();          // Cache::remember(ANALYTICS_INDEX) interne
+$data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths); // cache analytics.timeline.v1.{months}
 $data['timeline_months'] = $timelineMonths;
+$topOpportunities        = $this->analyticsRepository->getTopOpportunitiesData();         // Cache::remember(ANALYTICS_TOP_OPPORTUNITIES)
+// puis injection is_favorite per-visiteur (hors cache — donnée per-user)
 ```
-Appliquer ce pattern à tout controller qui lit un paramètre utilisateur affectant un sous-ensemble des données cachées.
+Le paramètre dynamique `timeline_months` (3 valeurs) est géré en **cachant chaque vue séparément** (`analytics.timeline.v1.6|12|24`) — les 3 vues sont préchauffées par `analytics:warm` (cron 30 min, TTL 90 min `CacheKeys::ANALYTICS_TTL`). Pattern identique à OPT-V2 (`getSignauxMensuel`). Le cold path (~2,3 s : `getGeographicData` 850 ms + `getTimelineData` 780 ms hors cache + bloc) ne s'exécute jamais dans une requête utilisateur. Index `bodacc_announcements.date` (migration `2026_06_01_000004`) rend `getTimelineData` index-only (780 ms → 47 ms).
 
 **Invalidation après enrichissement à la demande (`MesDonneesController`) :**
 Après chaque enrichissement réussi (annuaire, Pappers, INPI, Infogreffe), invalider les caches top opportunités via un helper privé :
@@ -154,53 +154,49 @@ $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',          wit
 ```
 Ne jamais hardcoder les familles NAF dans un controller — toujours passer par `NafService`.
 
-## `SyntheseController` — props Inertia + CessionsRepository + NafService
+## `SyntheseController` + `ComparaisonController` — délégation au repository (OPT-C2, OPTIMISATION.md §20)
 
-`SyntheseController::index()` passe 3 props Inertia (migration P-1, avr 2026) :
-```php
-return Inertia::render('ModuleCessions/Synthese', [
-    'stats' => $this->computeStats($year),          // agrégations cessions/procédures/valeur
-    'carte' => $this->repository->getCarte([...]),  // délégué à CessionsRepository
-    'year'  => $year,
-]);
-```
-Le controller injecte `CessionsRepository` **et** `NafService` en constructeur. `NafService` génère `$familleSql` et `$familleSqlJoin` — les constantes hardcodées ont été supprimées (avr 2026).
+⚡ **OPT-C2 (juin 2026) — calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository`** (PATTERNS.md §1/§2 — zéro agrégation dans le controller). Les deux contrôleurs sont désormais minces : valider l'année/la paire, déléguer.
 
-`ComparaisonController` injecte `NafService` en constructeur et génère `$familleSql = buildFamilleSQL('code_naf', withDot: false)` — utilisé dans `computeSecteurs()`. La constante `FAMILLE_CASE` hardcodée a été supprimée (avr 2026). Le trait `ApiResponds` a également été ajouté — tous les `response()->json()` (`stats()`, `sousTypes()`, `kpis()`, `mensuel()`, `secteurs()`) migrent vers `apiSuccess()` / `apiSuccess(['data' => ...])` selon le shape retourné.
+**`SyntheseController`** injecte uniquement `CessionsRepository` (plus de `NafService`). `index()` délègue à `getSyntheseData($year)` (props `stats`/`carte`/`acquereurs`/`year`) ; `stats()` (JSON) à `getSyntheseStats($year)`. `computeStats()` **supprimé du controller** → `CessionsRepository::getSyntheseStats()` (clé `module_cessions_synthese_{year}` inchangée, TTL 3600 s → 26 h). `getCarte` (non caché, ~12 s/req year=0) enveloppé dans `getSyntheseCarte()`.
 
-**`ComparaisonController::page()` — mode global/compare (mai 2026) :**
-`page()` accepte désormais `?mode=global|compare` (défaut `global`). Il calcule **toujours les deux datasets** et les passe tous en props :
-- `all_years_kpis` / `all_years_mensuel` — calculés par `computeAllYearsKpis()` + `computeAllYearsMensuel()` (toutes les années disponibles)
-- `kpis` / `mensuel_compare` / `secteurs_compare` — paire year_a/year_b (inchangés)
-- `view_mode` — transmis tel quel depuis le param `?mode`
+**`StatsController::page()`** appelle désormais `$repository->getSyntheseStats($year)` (injection `CessionsRepository`) au lieu de `app(SyntheseController::class)->computeStats($year)` — clé/valeur inchangées, donc la Vue d'ensemble (OPT-CV §13) bénéficie aussi du warm.
 
-Méthodes privées ajoutées : `computeAllYearsKpis(array $years)` et `computeAllYearsMensuel(array $years)`.
-`ALTARES_REF` étendu à 2022–2025 (valeurs null pour 2022/2023 — à compléter depuis rapports Altares).
-`resolveYear()` étendu : accepte désormais 2022–2025 (était 2024–2025).
+**`ComparaisonController`** injecte `CessionsRepository` (plus de `NafService`/`$familleSql`). `page()` délègue à `getComparaisonAvailableYears()` + `getComparaisonAllYearsData()` (vue globale, indépendante de la paire) + `getComparaisonPairData($a,$b)` (cache par paire). `resolveYearPair()`/`resolveYear()` (validation d'entrée) **restent** dans le controller. Les endpoints JSON `kpis()`/`mensuel()`/`secteurs()` délèguent à `getComparaisonPairData()` (gagnent le cache au passage). Les méthodes `computeKpis/Mensuel/Secteurs/AllYearsKpis/AllYearsMensuel/isPartialYear/getAvailableYears` ont été **déplacées dans le repo** (privées). Les endpoints de réconciliation (`stats()`/`sousTypes()`/`export()` + `buildFilteredQuery()` + `ALTARES_REF`/`FORME_MAP`/`TRANCHE_MAP`) **restent** dans le controller (interactifs, filtrés, hors chargement de page). `ApiResponds` conservé.
+
+> ⚠️ **Quirk `withDot:false` préservé.** Les deux contrôleurs construisaient leur CASE WHEN famille avec `buildFamilleSQL(..., withDot: false)` (≠ AnalyseSectorielle en `withDot: true`). Reproduit à l'identique dans le repo via `$familleSqlNoDot`/`$familleSqlJoinNoDot` pour préserver l'identité des valeurs (top_secteurs/secteurs classent une partie en « Autres »). Ne pas « corriger » sans intention explicite — changerait les répartitions affichées.
+
+> ⚠️ Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only (`Using index`) mais **0 gain** (CASE WHEN famille non-indexable + temporary GROUP BY sur 289k lignes) → **pas ajouté** (comme OPT-R1/R2/V4).
+
+Réchauffés hors requête HTTP par `cessions:warm-marche` (cron 11:50, TTL 26 h). Synthèse cold ~26 s / getCarte ~12 s/req → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm. Vues filtrées interactives (autre année / autre paire) gardent leur cold (limite assumée, cf. OPT-C1).
 
 **`StatsController` + `SyntheseController` — year=0 (mai 2026) :**
 Les méthodes `page()`, `vueEnsemble()` (`StatsController`) et `index()`, `stats()` (`SyntheseController`) acceptent désormais `year=0` comme valeur par défaut ("toutes les années confondues"). Validation : `in_array($year, [0, 2022, 2023, 2024, 2025])`.
 - `buildVueEnsembleData(int $year = 0)` : branche `$allYears = $year === 0` — agrégation `SUM(type_annonce = ...)` en une passe pour year=0 (évite le full scan × 5) ; UNION ALL index-optimisé pour year > 0
-- `computeStats(int $year)` : même pattern `$allYears` — requêtes sans `scan_year` pour year=0, `COUNT(DISTINCT c.id)` pour l'intersection (évite le double-comptage multi-années)
+- `computeStats(int $year)` (depuis OPT-C2 : `CessionsRepository::getSyntheseStats()`) : même pattern `$allYears` — requêtes sans `scan_year` pour year=0, `COUNT(DISTINCT c.id)` pour l'intersection (évite le double-comptage multi-années)
 - **Cache keys** : `module_cessions_vue_ensemble_0` et `module_cessions_synthese_0` pour la vue toutes années
+- ⚡ **Perf year=0 — index couvrants (juin 2026)** : les agrégations year=0 n'ont pas de filtre `scan_year`, or tous les index composites de `bodacc_scan` commencent par `scan_year` → MySQL faisait un **full table scan** (1,12M lignes avec le JSON `bodacc_raw`) à chaque reconstruction de cache. Migration `2026_06_01_000001_add_vue_ensemble_covering_indexes_to_bodacc_scan` ajoute 3 index couvrants **menés par `type_annonce`** — `(type_annonce, cession_type)` (agrégat `buildVueEnsembleData`), `(type_annonce, sous_type, siren)` (COUNT + DISTINCT siren `computeStats`), `(type_annonce, prix_cession)` (COUNT/SUM prix `computeStats`) → scan index-only (`Using index`). Page cold **~74 s → ~12 s** (warm ~3 ms inchangé). Détail : OPTIMISATION.md §13.
 
 **`CessionsRepository::buildFilteredQuery()` — year=0 (mai 2026) :**
 `scan_year` validé contre `[0, 2022, 2023, 2024, 2025]`, défaut `0`. Le filtre `->where('scan_year', $year)` n'est appliqué à la query BODACC que si `$year > 0`. RCS inclus pour `year=0` et `year=2025`.
 
 ---
 
-## Cache — `AnalyseSectorielleController`
+## Cache — `AnalyseSectorielleController` (OPT-C1, voir OPTIMISATION.md §14)
 
-`page()` (la route Inertia) utilise un cache avec **clé dynamique par filtres** plutôt que `CacheKeys` :
+⚡ **Cache + calcul des 6 panels déplacés dans `CessionsRepository` (juin 2026).** `page()` ne contient
+plus de `Cache::remember` ni de closure inline — il délègue tout à `CessionsRepository::getAnalyseData($filters)` :
 ```php
-$cacheKey = 'analyse_sectorielle.v5.' . md5(serialize($filters));
-[$secteurs, $carte, $mensuel, $nafCodes, $age, $ageDirigeants] = Cache::remember($cacheKey, 1800, fn() => [...]);
+$filters = $this->extractFilters($request);          // → CessionsRepository::normalizeAnalyseFilters()
+$data    = $this->repository->getAnalyseData($filters); // Cache::remember interne, clé dynamique par filtres
+// $data = ['secteurs','carte','mensuel','naf_codes','age','age_dirigeants'] (tableau ASSOCIATIF)
 ```
-- **Préfixe `v5`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (ajout `cession_type`), v3→v4 (acquereurs/signaux retirés — migrés vers Module Vendeur), v4→v5 (ajout `age_dirigeants` — avr 2026)
-- Tous les panels sont synchrones — pas de `Inertia::defer()`. Cache key `v5` (6 éléments : secteurs, carte, mensuel, nafCodes, age, ageDirigeants)
-- TTL : 1800s (30 min) — couvre les 6 panels
-- Invalidation automatique : chaque combinaison de filtres a sa propre clé — pas besoin de `Cache::forget()` manuel
-- Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — ils bénéficient du cache de `page()` si la page Inertia est appelée en premier
+- **Clé dynamique par filtres** (pas `CacheKeys`) : `analyse_sectorielle.v7.{md5(serialize($filters))}` — construite par `CessionsRepository::analyseCacheKey()`.
+- **Préfixe `v7`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (`cession_type`), v3→v4 (acquereurs/signaux migrés Vendeur), v4→v5 (`age_dirigeants`), v5→v6 (avr 2026), **v6→v7** (juin 2026 — valeur cachée : liste positionnelle → tableau **associatif** + cache déplacé dans le repository).
+- **TTL = 26 h** (`CessionsRepository::ANALYSE_CACHE_TTL = 93600`) — porté de 1800 s à ≥ 2× l'intervalle du réchauffage quotidien, pour que le cold path (~97 s) ne réapparaisse jamais entre deux warms.
+- **`extractFilters()` délègue à `CessionsRepository::normalizeAnalyseFilters()`** — source de vérité unique de la forme canonique des filtres (donc de la clé md5), partagée avec la commande de warm. Sans ça, le md5 divergerait et le warm préchaufferait une autre clé que celle lue par le visiteur.
+- **Réchauffage hors requête : commande `cessions:warm-analyse`** (cron 11:45) — `Cache::forget(analyseCacheKey)` + `getAnalyseData()` pour `year=0` + `2022..2025`. La vue par défaut + chaque année ne sont **jamais à froid**. Limite assumée : vues filtrées interactivement (famille/dépt) gardent leur cold ~97 s (Étape B / table de stats non faite — voir fiche §14).
+- Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — `getSecteurs`/`getCarte`/`getMensuel` n'ont pas de cache interne (ils ne bénéficient que du cache de `getAnalyseData`).
 
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
 
@@ -322,7 +318,13 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
+> Dernière mise à jour : 2026-06-01 (v3 — OPT-C2) — `SyntheseController` + `ComparaisonController` : ⚡ perf pages **Synthèse Marché** + **Comparaison**. Calcul + `Cache::remember` déplacés vers `CessionsRepository` (`getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAvailableYears`/`getComparaisonAllYearsData`/`getComparaisonPairData`). `SyntheseController::computeStats` supprimé → `StatsController::page` appelle `getSyntheseStats` (clé inchangée). `ComparaisonController` : `NafService`/`$familleSql` retirés, `computeKpis/Mensuel/Secteurs/AllYears*`/`isPartialYear`/`getAvailableYears` déplacées dans le repo ; endpoints réconciliation conservés. `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). Index `getCarte` testé → rejeté. Quirk `withDot:false` préservé. Commande `cessions:warm-marche` (cron 11:50, TTL 26 h). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
+>
+> 2026-06-01 (v2) — `AnalyseSectorielleController` (OPT-C1) : ⚡ perf page Analyse Sectorielle. `page()` ne contient plus de `Cache::remember` — cache + calcul des 6 panels déplacés dans `CessionsRepository::getAnalyseData()`. `extractFilters()` délègue à `normalizeAnalyseFilters()` (clé md5 partagée avec le warm). Cache `v6→v7` (liste → tableau associatif), TTL 1800 s → 26 h. Réchauffage : commande `cessions:warm-analyse` (cron 11:45). Cold ~97 s → warm ~2–37 ms. Import `Cache` retiré du controller. Voir OPTIMISATION.md §14.
+>
+> 2026-06-01 — `StatsController` + `SyntheseController` (Vue d'ensemble, year=0) : note perf ajoutée — agrégations year=0 désormais couvertes par 3 index `bodacc_scan` menés par `type_annonce` (migration `2026_06_01_000001`) → page cold ~74 s → ~12 s. Voir OPTIMISATION.md §13.
+>
+> 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
 >
 > 2026-05-26 (v3) — `VendeurController::presseMA()` ajouté (7e méthode Inertia → `'ModuleVendeur/PresseMA'`, injecte `MaNewsRepository`, cache stats 30 min). Compteur méthodes Inertia : 6→7.
 >

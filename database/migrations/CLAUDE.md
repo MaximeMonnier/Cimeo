@@ -1,6 +1,6 @@
 # CLAUDE.md — `database/migrations/` : Migrations
 
-> 51 migrations de nov 2025 à mai 2026. Ne jamais modifier une migration déjà exécutée en production.
+> ~55 migrations de nov 2025 à juin 2026. Ne jamais modifier une migration déjà exécutée en production.
 
 ## Chronologie des tables principales
 
@@ -50,6 +50,16 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 | `bodacc_scan_year_type_siren_idx` | `(scan_year, type_annonce, siren)` | `VendeurRepository` — index couvrant pour la sous-requête `SELECT DISTINCT siren WHERE type_annonce='cession_fonds'` (LEFT JOIN IS NULL, index-only scan) |
 | `bodacc_scan_year_type_date_idx` | `(scan_year, type_annonce, date_publication)` | `VendeurRepository::getVendeursPotentiels()` — WHERE `scan_year IN(…) AND type_annonce='modification' AND date_publication >= …` |
 
+**Index couvrants `(col, siren)` (mai 2026 — migration `2026_05_29_000001`) :**
+| Index | Colonnes | Utilisé par |
+|-------|----------|-------------|
+| `bodacc_scan_capital_siren_idx`   | `(capital_social, siren)`   | `AdminStatusService::fetchBodaccScanAggregates()` — `COUNT(DISTINCT siren) WHERE capital_social IS NOT NULL` en index-only (263 s → 2,1 s) |
+| `bodacc_scan_dirigeant_siren_idx` | `(nom_dirigeant, siren)`    | idem — `COUNT(DISTINCT siren) WHERE nom_dirigeant IS NOT NULL` (>220 s → ~2 s) |
+| `bodacc_scan_inpi_siren_idx`      | `(inpi_enriched_at, siren)` | idem — `COUNT(DISTINCT siren) WHERE inpi_enriched_at IS NOT NULL` (12,9 s → ~1 s) |
+
+⚠️ **Règle** : tout `COUNT(DISTINCT siren) WHERE col …` sur `bodacc_scan` exige un index **couvrant** `(col, siren)`. Sans `siren` dans l'index, MySQL fait un lookup PK aléatoire par ligne matchée — catastrophique sur ~1,1M lignes (la requête `/admin` dépassait 700 s et le timeout PHP empêchait le cache de se peupler).
+Les anciens index mono-colonne `bodacc_scan_capital_social_idx`, `bodacc_scan_nom_dirigeant_idx`, `bodacc_scan_inpi_enriched_at_index` ont été **supprimés** par cette migration (couverts par préfixe gauche des composites — bilan net : 0 index ajouté).
+
 **UTF8MB4** — migration `2026_03_25_000000_fix_utf8mb4_text_columns` corrige les colonnes `TEXT` pour supporter les emojis/caractères spéciaux BODACC. Toutes les nouvelles colonnes `TEXT`/`VARCHAR` doivent utiliser le charset par défaut du projet (utf8mb4).
 
 **`valuation_inputs`** — table supprimée (`2026_03_06_000001_drop_valuation_inputs_table`). Ne pas la recréer — la valorisation est calculée à la volée par `ValuationCalculator`.
@@ -77,7 +87,9 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-05-21 (v2) — `create_vendeur_scores_table` : table `vendeur_scores` (siren UNIQUE, score, level, confidence, details JSON, recommendation, index score+level). Migrations total : 51.
+> Dernière mise à jour : 2026-06-01 (v2) — `create_cron_runs_table` : table `cron_runs` (monitoring exécutions crons — `command`, `status` success/failed, `runtime_ms`, `ran_at` + index sur `command` et `ran_at`). Alimentée par `App\Listeners\RecordCronRun`, lue par `monitor:cron-digest` (récap ntfy quotidien). Total migrations : ~56.
+>
+> 2026-05-21 (v2) — `create_vendeur_scores_table` : table `vendeur_scores` (siren UNIQUE, score, level, confidence, details JSON, recommendation, index score+level). Migrations total : 51.
 >
 > 2026-05-21 — `create_public_contracts_table` : table `public_contracts` (uid UNIQUE, siren, montant, date_fin_estimee, index composé). Migrations total : 50.
 >
@@ -89,6 +101,12 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 > 2026-04-17 — 2 nouveaux index bodacc_scan : bodacc_scan_created_at_idx (created_at, pour requête signaux 7j) et bodacc_scan_year_raison_idx (scan_year, raison_sociale, pour ORDER BY page Entreprises).
 
+> 2026-06-01 (OPT-V1/V2) — `create_vendeur_potentiels_table` (`2026_06_01_000002`) : table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374) pour les pages Vendeurs + Analyse — `siren` UNIQUE + ~28 colonnes dénormalisées (famille, code_postal/departement_carte DOM-TOM, age_dirigeant, types_signaux + flags signal_*, scores, valuation, has_active/official_listing) + 10 index. `add_default_sort_index_to_vendeur_potentiels` (`2026_06_01_000003`) : index composite `(nb_signaux, siren)` pour le tri par défaut (backward scan, pas de filesort). Reconstruite par `vendeur:rebuild-potentiels` (cron 00h45) via INSERT…SELECT + swap atomique. Migrations idempotentes (gardes `information_schema`) + `down()`. Voir OPTIMISATION.md §10/§11. Total migrations : ~56.
+>
+> 2026-06-01 (OPT-R2) — `add_date_index_to_bodacc_announcements` (`2026_06_01_000004`) : index simple `bodacc_announcements_date_index (date)`. Optimise la page Analytics (`AnalyticsRepository::getTimelineData`, agrégation BODACC par mois sur fenêtre 6/12/24, exécutée hors cache à chaque requête). Avant : aucun index sur `date` → full scan ~285k lignes + temporary + filesort (~780 ms). Après : range scan index-only (`Using index`) sur la seule fenêtre (~54k lignes pour 6 mois) → 780 ms → 47 ms. Idempotente (garde `information_schema.statistics`) + `down()`. Voir OPTIMISATION.md §17.
+>
+> 2026-06-01 — `add_vue_ensemble_covering_indexes_to_bodacc_scan` : 3 index couvrants menés par `type_annonce` — `(type_annonce, cession_type)`, `(type_annonce, sous_type, siren)`, `(type_annonce, prix_cession)`. Optimisent la page Vue d'ensemble Module Cessions year=0 (agrégations sans `scan_year` → full scan évité, scan index-only). Page cold ~74 s → ~12 s. L'index mono-colonne `(type_annonce)` est conservé. Idempotente (gardes `information_schema`). Voir OPTIMISATION.md §13.
+>
 > Dernière mise à jour : 2026-05-26 (v3) — `add_enrichment_fields_to_ma_news` : +3 colonnes Phase B sur `ma_news` (`secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL`). Alimentées par `ExtractMaEntitiesRequest` (prompt étendu, max_tokens 1024→1300). Articles existants = NULL (pas de re-traitement). Total migrations : ~54.
 >
 > 2026-05-26 (v2) — `ma_news` ajouté dans la ligne Mai 2026 : table presse M&A (source, external_id, is_relevant, claude_processed, siren, type_operation, montant_euros, acheteur, cible, ville). UNIQUE sur (source, external_id). Total migrations : ~53.

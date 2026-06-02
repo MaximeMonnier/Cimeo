@@ -581,8 +581,28 @@ Toute agrégation coûteuse doit être mise en cache. Utiliser `CacheKeys` pour 
 ]);
 ```
 
+### Technique 5 — Index COUVRANT obligatoire pour `COUNT(DISTINCT col_b) WHERE col_a …`
+
+Réduire le nombre de requêtes (techniques 1–4) ne suffit pas si une requête reste intrinsèquement lente.
+`COUNT(DISTINCT siren) WHERE col IS NOT NULL` sur une grosse table exige un index **couvrant** `(col, siren)` :
+sinon MySQL filtre via l'index de `col` mais doit faire un **lookup PK aléatoire** vers la ligne pour lire
+`siren` à chaque ligne matchée — catastrophique sur des centaines de milliers de lignes.
+
+```sql
+-- ❌ index sur (capital_social) seul → lookup PK par ligne → 263 s sur 750k lignes matchées
+SELECT COUNT(DISTINCT siren) FROM bodacc_scan WHERE capital_social IS NOT NULL;
+
+-- ✅ index couvrant (capital_social, siren) → scan index-only (EXPLAIN : "Using index") → 2,1 s
+ALTER TABLE bodacc_scan ADD INDEX bodacc_scan_capital_siren_idx (capital_social, siren);
+```
+
+> Toujours `EXPLAIN` : viser `Using index` (index-only). Le composite `(col, x)` rend l'index mono-colonne
+> `(col)` redondant (préfixe gauche) → le supprimer pour ne pas alourdir les écritures. Cf. `OPTIMISATION.md` §6.
+
 ### Exceptions
 
 Les `COUNT(*)` simples sans `WHERE` sur des petites tables (< 10 000 lignes) sont acceptables en dehors du cache — MySQL les résout en O(1) via les statistiques InnoDB. La règle s'applique dès qu'il y a un `WHERE`, un `JOIN`, ou plus de 3 comptages sur la même table.
 
-> Dernière mise à jour : 2026-04-10 — Pattern 6 ajouté suite à l'optimisation de `AdminStatusService` (31 requêtes → 8, temps de chargement 15s → ~3s).
+> Dernière mise à jour : 2026-05-29 — Technique 5 ajoutée : index couvrant `(col, siren)` obligatoire pour `COUNT(DISTINCT siren) WHERE col …` (sinon lookup PK par ligne). Cas `AdminStatusService::fetchBodaccScanAggregates()` : 701 s → 8,3 s (migration `2026_05_29_000001`). Méthode complète : `OPTIMISATION.md`.
+>
+> 2026-04-10 — Pattern 6 ajouté suite à l'optimisation de `AdminStatusService` (31 requêtes → 8, temps de chargement 15s → ~3s).

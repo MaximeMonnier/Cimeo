@@ -3,11 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ApiResponds;
-use App\Models\Company;
 use App\Models\Favorite;
 use App\Repository\AnalyticsRepository;
-use App\Repository\CompanyRepository;
-use App\Support\CacheKeys;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -18,7 +15,6 @@ class AnalyticsController extends Controller
 {
     use ApiResponds;
     public function __construct(
-        protected CompanyRepository $repository,
         protected AnalyticsRepository $analyticsRepository,
     ) {}
 
@@ -30,68 +26,17 @@ class AnalyticsController extends Controller
         $timelineMonths = (int) $request->input('timeline_months', 6);
         $timelineMonths = in_array($timelineMonths, [6, 12, 24], true) ? $timelineMonths : 6;
 
-        $data = Cache::remember(CacheKeys::ANALYTICS_INDEX, CacheKeys::TTL_MEDIUM, function () {
-            // ──────────────────────────────────────────────────────────────
-            // NOTE : topOpportunities est mis en cache séparément et enrichi
-            // avec is_favorite HORS du cache (donnée per-user).
-            // timelineData est calculé hors cache (dépend de timeline_months).
-            // ──────────────────────────────────────────────────────────────
-            $scoreDistribution      = $this->analyticsRepository->getScoreDistribution();
-            $scoreRanges            = $this->analyticsRepository->getScoreRanges();
-            $confidenceDistribution = $this->analyticsRepository->getConfidenceDistribution();
-            $topSectors             = $this->analyticsRepository->getTopSectors();
-            $topRegions             = $this->analyticsRepository->getTopRegions();
-            $geographicData         = $this->analyticsRepository->getGeographicData();
-            $topNafCodes            = $this->analyticsRepository->getTopNafCodes(30);
+        // Bloc agrégé + cache déplacés dans le repository (PATTERNS.md §1/§6, OPT-R2).
+        // Réchauffés hors requête HTTP par `analytics:warm` (cron 30 min) → cold path jamais subi.
+        $data = $this->analyticsRepository->getAnalyticsIndexData();
 
-            $stats = [
-                'total_companies'       => Company::where('is_target', true)->count(),
-                'total_scored'          => \App\Models\OpportunityScore::count(),
-                'excellent_count'       => $scoreDistribution['excellent'] ?? 0,
-                'good_count'            => $scoreDistribution['good'] ?? 0,
-                'medium_count'          => $scoreDistribution['medium'] ?? 0,
-                'low_count'             => $scoreDistribution['low'] ?? 0,
-                'avg_score'             => round(\App\Models\OpportunityScore::avg('score'), 1),
-                'high_confidence_count' => $confidenceDistribution['high'] ?? 0,
-            ];
-
-            return [
-                'stats'                  => $stats,
-                'scoreDistribution'      => $scoreDistribution,
-                'scoreRanges'            => $scoreRanges,
-                'topOpportunities'       => [],  // injecté hors cache ci-dessous
-                'confidenceDistribution' => $confidenceDistribution,
-                'topSectors'             => $topSectors,
-                'topRegions'             => $topRegions,
-                'geographicData'         => $geographicData,
-                'topNafCodes'            => $topNafCodes,
-            ];
-        });
-
-        // timelineData hors cache — dépend de timeline_months (paramètre dynamique)
+        // timelineData — caché par valeur de timeline_months (paramètre dynamique : 6/12/24),
+        // les 3 vues sont préchauffées par `analytics:warm`.
         $data['timelineData']    = $this->analyticsRepository->getTimelineData($timelineMonths);
         $data['timeline_months'] = $timelineMonths;
 
-        // Top 10 mis en cache séparément (sans is_favorite, donnée globale) — v2: plain array
-        $topOpportunities = Cache::remember(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES, CacheKeys::TTL_MEDIUM, function () {
-            return $this->repository->getTopOpportunities(10)
-                ->map(fn($company) => [
-                    'id'               => $company->id,
-                    'siren'            => $company->siren,
-                    'name'             => $company->name,
-                    'city'             => $company->city,
-                    'score'            => $company->opportunityScore?->score,
-                    'level'            => $company->opportunityScore?->level,
-                    'level_label'      => $company->opportunityScore?->level_label,
-                    'confidence'       => $company->opportunityScore?->confidence,
-                    'confidence_label' => $company->opportunityScore?->confidence_label,
-                    'naf_code'         => $company->naf_code,
-                    'ape_label'        => $company->ape_label,
-                    'effectifs'        => $company->effectifs,
-                ])
-                ->values()
-                ->all();
-        });
+        // Top 10 caché séparément (sans is_favorite, donnée globale) — v2: plain array
+        $topOpportunities = $this->analyticsRepository->getTopOpportunitiesData();
 
         // Injecter is_favorite par visiteur (hors cache — donnée per-user)
         $sessionId = request()->cookie('ma_visitor_id');
