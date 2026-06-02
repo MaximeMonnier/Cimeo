@@ -46,7 +46,7 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 | Position | Id | Label | État | Items |
 |----------|----|-------|------|-------|
 | 1 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Guide Vendeur |
-| 2 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble, Reprise, Analytics, Mes Données, Guide |
+| 2 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble (→ `route('dashboard')`, `exact:true`), Reprise, Analytics, Mes Données, Guide |
 | 3 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
 | 4 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
 
@@ -63,6 +63,10 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 **Module `vendeur`** — 7 items (mai 2026) : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Annonces officielles, Veille Presse, Guide Vendeur. Routes nommées : `module-vendeur.dashboard`, `.vendeurs`, `.acquereurs`, `.analyse`, `.annonces`, `.presse-ma`, `.guide`. Fichier routes : `routes/module_vendeur.php`.
 
 Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite, badge "Bientôt").
+
+**Carte d'accueil (`/`)** — depuis le 2026-06-02, `/` rend la **page Carte** (cross-module, `name: home`) ; le Dashboard du Module Reprise est sur `/tableau-de-bord` (`route('dashboard')`). Conséquences sur ce layout :
+- Module Reprise : l'item « Vue d'ensemble » pointe désormais vers `route('dashboard')` (au lieu de `route('home')`) avec `exact: true`.
+- La Carte d'accueil n'est **pas** un item de menu de module — elle est atteinte via les liens du logo CIMEO (titres passés de "Dashboard" à "Carte d'accueil", `route('home')`) et via une **icône carte** (lucide `Map`) ajoutée dans le header (top bar) → `route('home')`.
 
 ---
 
@@ -110,7 +114,9 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
-> Dernière mise à jour : 2026-06-01 (v7) — Item nav `vendeurItems` : "Presse M&A" → "Veille Presse" (libellé affiché ; route `module-vendeur.presse-ma` inchangée).
+> Dernière mise à jour : 2026-06-02 (v8) — Carte d'accueil : `/` rend désormais la page Carte (`route('home')`, cross-module), le Dashboard déménage sur `/tableau-de-bord` (`route('dashboard')`). Module Reprise « Vue d'ensemble » pointe vers `route('dashboard')` (`exact:true`). Liens du logo CIMEO → `route('home')` (titres "Dashboard" → "Carte d'accueil"). Icône carte (lucide `Map`) ajoutée dans le header → `route('home')`.
+>
+> 2026-06-01 (v7) — Item nav `vendeurItems` : "Presse M&A" → "Veille Presse" (libellé affiché ; route `module-vendeur.presse-ma` inchangée).
 >
 > 2026-05-28 (v6) — Module `opportunites` renommé "Reprise" (label + groupLabel + item nav). `print:hidden` ajouté sur `AppSidebarPanel` + `<header>` — sidebar masquée lors des exports PDF. ASCII + tableau + "logique de l'ordre" mis à jour.
 >

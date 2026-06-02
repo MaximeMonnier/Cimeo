@@ -30,6 +30,7 @@ Controllers/
 │                      VendeurEnrichmentController ← 6 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs + POST enrich/infogreffe (throttle:20,1 — crée company via CompanySynchronizer si absente, appelle InfogreffeService::enrichCompany()) + POST recalculate-score (throttle:10,1 — recharge bodacc_scan + LEFT JOIN companies, appelle VendeurScorer::score(), updateOrInsert vendeur_scores)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
+├── CarteController.php       ← carte d'accueil `/` — page Inertia `Carte` (assemble 3 couches dept × famille + `tableData` en `Inertia::optional()`)
 ├── DashboardController.php
 ├── OpportunitiesController.php
 ├── AnalyticsController.php
@@ -204,6 +205,21 @@ $data    = $this->repository->getAnalyseData($filters); // Cache::remember inter
 
 ---
 
+## `CarteController` — Carte d'accueil (`/`)
+
+Route : `GET /` → `Inertia::render('Carte', [...])`. Injecte `AnalyticsRepository` + `VendeurRepository` + `CompanyRepository`.
+
+Assemble **3 couches** agrégées par `(département × famille)` lues sur des **caches déjà chauds** (passées en props Inertia au chargement initial) :
+- **opportunités scorées** — `AnalyticsRepository::getCarteOpportunites()` (cache `CARTE_OPPORTUNITES` ~357 ms cold) ;
+- **vendeurs** — `VendeurRepository::getVendeursByDeptFamille()` (cache `CARTE_VENDEURS` ~133 ms cold) ;
+- **annonces** — couche légère (~9 ms), non réchauffée.
+
+⚡ **Prop `tableData` via `Inertia::optional()`** (toggle « Tableau ») : calculée **uniquement** lors d'un partial reload explicite `only:['tableData']` — déclenché côté React quand l'utilisateur ouvre le tableau, change de couche, filtre ou pagine. **Jamais au chargement initial.** Cohérent avec la note ci-dessus (`Inertia::lazy()` deprecated → `Inertia::optional()` = manuel sur partial reload, ≠ `Inertia::defer()` auto-fetché). Selon la couche active, `tableData` réutilise `CompanyRepository::getPaginatedOpportunities()` / `VendeurRepository::getVendeursPotentiels()` / `VendeurRepository::getListings()`, puis mappe chaque ligne dans une shape uniforme `{siren, name, location, score, level, url, external?, badge?}`.
+
+Réchauffé hors requête HTTP par `carte:warm` (cron 30 min, TTL 90 min `CacheKeys::CARTE_TTL`). Chargement warm de la page ~16 ms (cold ~500 ms). Stratégie A — voir OPTIMISATION.md §21.
+
+---
+
 ## Dettes connues à ne pas reproduire
 
 ⚠️ **`CompanyEnrichmentController::show()`** : vérifie l'authentification (`abort_unless(auth()->check(), 403)`) mais pas l'**autorisation par ressource** — tout utilisateur connecté peut lire l'enrichissement de n'importe quelle entreprise. À corriger lors de la migration multi-users (ADR-002).
@@ -318,7 +334,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-06-01 (v3 — OPT-C2) — `SyntheseController` + `ComparaisonController` : ⚡ perf pages **Synthèse Marché** + **Comparaison**. Calcul + `Cache::remember` déplacés vers `CessionsRepository` (`getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAvailableYears`/`getComparaisonAllYearsData`/`getComparaisonPairData`). `SyntheseController::computeStats` supprimé → `StatsController::page` appelle `getSyntheseStats` (clé inchangée). `ComparaisonController` : `NafService`/`$familleSql` retirés, `computeKpis/Mensuel/Secteurs/AllYears*`/`isPartialYear`/`getAvailableYears` déplacées dans le repo ; endpoints réconciliation conservés. `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). Index `getCarte` testé → rejeté. Quirk `withDot:false` préservé. Commande `cessions:warm-marche` (cron 11:50, TTL 26 h). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
+> Dernière mise à jour : 2026-06-02 — `CarteController` (nouveau) : carte d'accueil `/` → page Inertia `Carte`. Assemble 3 couches (opportunités scorées / vendeurs / annonces) agrégées par `(dept × famille)` depuis des caches chauds en props. ⚡ Prop `tableData` en `Inertia::optional()` — calculée uniquement au partial reload explicite `only:['tableData']` (toggle Tableau / changement de couche / filtre / pagination), jamais au chargement initial ; réutilise `getPaginatedOpportunities`/`getVendeursPotentiels`/`getListings`, shape uniforme `{siren,name,location,score,level,url,external?,badge?}`. Injecte `AnalyticsRepository` + `VendeurRepository` + `CompanyRepository`. Réchauffé par `carte:warm` (cron 30 min, TTL 90 min). Cold ~500 ms → warm ~16 ms. Voir OPTIMISATION.md §21.
+>
+> 2026-06-01 (v3 — OPT-C2) — `SyntheseController` + `ComparaisonController` : ⚡ perf pages **Synthèse Marché** + **Comparaison**. Calcul + `Cache::remember` déplacés vers `CessionsRepository` (`getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAvailableYears`/`getComparaisonAllYearsData`/`getComparaisonPairData`). `SyntheseController::computeStats` supprimé → `StatsController::page` appelle `getSyntheseStats` (clé inchangée). `ComparaisonController` : `NafService`/`$familleSql` retirés, `computeKpis/Mensuel/Secteurs/AllYears*`/`isPartialYear`/`getAvailableYears` déplacées dans le repo ; endpoints réconciliation conservés. `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). Index `getCarte` testé → rejeté. Quirk `withDot:false` préservé. Commande `cessions:warm-marche` (cron 11:50, TTL 26 h). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
 >
 > 2026-06-01 (v2) — `AnalyseSectorielleController` (OPT-C1) : ⚡ perf page Analyse Sectorielle. `page()` ne contient plus de `Cache::remember` — cache + calcul des 6 panels déplacés dans `CessionsRepository::getAnalyseData()`. `extractFilters()` délègue à `normalizeAnalyseFilters()` (clé md5 partagée avec le warm). Cache `v6→v7` (liste → tableau associatif), TTL 1800 s → 26 h. Réchauffage : commande `cessions:warm-analyse` (cron 11:45). Cold ~97 s → warm ~2–37 ms. Import `Cache` retiré du controller. Voir OPTIMISATION.md §14.
 >

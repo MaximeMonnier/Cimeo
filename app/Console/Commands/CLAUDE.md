@@ -12,7 +12,7 @@
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
-| **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` |
+| **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` `carte:warm` |
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
@@ -139,6 +139,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`analytics:warm`** (OPT-R2, OPTIMISATION.md §17) — réchauffe le cache de la page Analytics (`/analytics`) hors requête HTTP. `Cache::forget` des 5 clés (`ANALYTICS_INDEX`, `ANALYTICS_TOP_OPPORTUNITIES`, `analytics.top_naf_codes.v1`, `analytics.timeline.v1.{6,12,24}`) + `AnalyticsRepository::getAnalyticsIndexData()` / `getTopOpportunitiesData()` / `getTimelineData(6|12|24)` (repeuplent via `Cache::remember` interne). ~1,8 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::ANALYTICS_TTL`, ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~2,3 s → ~3–17 ms warm.
 
+**`carte:warm`** (OPT-Carte, OPTIMISATION.md §21) — réchauffe le cache de la carte d'accueil (`/`, page Inertia `Carte`) hors requête HTTP. `Cache::forget` des 2 clés lourdes (`CARTE_OPPORTUNITES` + `CARTE_VENDEURS`) + `AnalyticsRepository::getCarteOpportunites()` / `VendeurRepository::getVendeursByDeptFamille()` (repeuplent via `Cache::remember` interne — agrégations `dept × famille`). ~0,5 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::CARTE_TTL`, ≥ 3× l'intervalle). La 3e couche **annonces** (~9 ms) n'est pas réchauffée (négligeable). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~500 ms → ~16 ms warm.
+
 **`vendeur:warm-acquereurs`** (OPT-V4, OPTIMISATION.md §19) — réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur) hors requête HTTP. `VendeurRepository::warmAcquereurs()` = `Cache::forget` + recalcul des **vues par défaut** (`famille=''`) pour 2024 + 2025. ~18,7 s en CLI (9,2 s + 9,3 s). **Cron toutes les 30 min** (`everyThirtyMinutes()`) — le cache a été migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) ; le store partagé scheduler↔web élimine le piège permissions `root`/`www-data` (dette §9 Infra). TTL porté à 90 min (`VendeurRepository::ACQUEREURS_TTL`, ≥ 3× l'intervalle) → le cold path (~12 s/an : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds` + `json_decode` PHP, non-indexable) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique). Limite : seules les vues `famille=''` sont réchauffées (vues filtrées par famille gardent leur cold, cf. OPT-C1/V2). Cold ~12 s/an → ~150–220 ms warm.
 
 **`cessions:warm-analyse`** (OPT-C1, OPTIMISATION.md §14) — réchauffe les 6 panels de la page Analyse Sectorielle (`year=0` + `2022..2025`) hors requête HTTP. Cron quotidien à 11h45.
@@ -185,12 +187,12 @@ Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise
 
 ---
 
-## Enregistrement des crons (`routes/console.php`)
+## Enregistrement des crons (`bootstrap/app.php`)
 
 ```bash
 php artisan schedule:list   # vérifier les crons actifs
 ```
-Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console/Kernel.php` (Laravel 12 utilise `console.php`).
+Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** via `->withSchedule(function (Schedule $schedule) { $schedule->command(...)->everyThirtyMinutes()->timezone('Europe/Paris')->withoutOverlapping()->runInBackground()...; })` — **pas** dans `routes/console.php` ni dans `app/Console/Kernel.php` (qui n'existe pas en Laravel 12). Ajouter tout nouveau cron dans `bootstrap/app.php`, à la suite des crons existants.
 
 ---
 
@@ -201,7 +203,9 @@ Ajouter tout nouveau cron dans `routes/console.php` — jamais dans `app/Console
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-01 — `monitor:cron-digest` ajouté (catégorie **Monitoring**) : récap quotidien (ntfy) de l'état des crons, lit la table `cron_runs` (alimentée par le listener `RecordCronRun`), détecte réussis/échoués/non-exécutés via `CronExpression`. Cron à 20h. Piège `runInBackground` documenté.
+> Dernière mise à jour : 2026-06-02 — `carte:warm` ajouté (catégorie **Admin / Perf** — réchauffage des 2 caches lourds de la carte d'accueil `/` hors requête HTTP : `CARTE_OPPORTUNITES` ~357 ms + `CARTE_VENDEURS` ~133 ms, agrégations `dept × famille`). `Cache::forget` des 2 clés + recalcul (`AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`), ~0,5 s CLI. Cron `everyThirtyMinutes()`, TTL caches 90 min (`CacheKeys::CARTE_TTL`). Couche annonces (~9 ms) non réchauffée. Aucune option. Cold ~500 ms → ~16 ms warm. **Section « Enregistrement des crons » corrigée** : les crons de ce projet sont définis dans `bootstrap/app.php` (`->withSchedule(...)`), **pas** dans `routes/console.php` ni `app/Console/Kernel.php`. Voir OPTIMISATION.md §21.
+>
+> 2026-06-01 — `monitor:cron-digest` ajouté (catégorie **Monitoring**) : récap quotidien (ntfy) de l'état des crons, lit la table `cron_runs` (alimentée par le listener `RecordCronRun`), détecte réussis/échoués/non-exécutés via `CronExpression`. Cron à 20h. Piège `runInBackground` documenté.
 >
 > 2026-06-01 (v14 — OPT-C2) — `cessions:warm-marche` ajouté (catégorie Module Cessions — réchauffage caches pages **Synthèse Marché** + **Comparaison** hors requête HTTP, cron 11:50). Calcul + cache déplacés des contrôleurs vers `CessionsRepository` (`getSyntheseData`/`getComparaison*`). `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). TTL caches 26 h. Index couvrant `getCarte` testé → rejeté (0 gain). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
 >

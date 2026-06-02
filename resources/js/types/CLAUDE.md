@@ -51,6 +51,15 @@ interface TimelineDataPoint    // { month, count }
 // Dashboard — partagés entre Dashboard.tsx et ses composants
 interface DashboardStats       // KPIs globaux (total_companies, total_targets, liquidations, recent_scans…)
 interface DashboardOpportunity // Entrée du top 10 (id, siren, name, effectifs, is_favorite, opportunity_score?)
+
+// Carte d'accueil — partagés entre Carte.tsx (route `/`) et components/carte/HomeMap.tsx (backend : CarteController)
+type CarteLayer              = 'opportunites' | 'vendeurs' | 'annonces'         // les 3 couches superposables
+interface CarteDeptFamillePoint // { department, famille, count } — point agrégé d'une couche opportunités/vendeurs
+interface CarteAnnoncePoint     // { department, count, jal, greffe, transentreprise } — point agrégé couche annonces
+interface CarteListingItem      // ligne d'une annonce officielle (source JAL/Greffe/Transentreprise, lien externe)
+interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active
+interface CarteTableData        // payload `tableData` (Inertia::optional) — lignes filtrées de la couche active
+interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?)
 ```
 
 ---
@@ -99,6 +108,8 @@ export interface MonNouveauType {
 | `TimelineDataPoint` | `AnalyticsRepository::getTimelineData()` — prop `timelineData` d'`Analytics.tsx` |
 | `DashboardStats` | `DashboardController` — prop `stats` de `Dashboard.tsx` |
 | `DashboardOpportunity` | `CompanyRepository::getTopOpportunities()` — prop `topOpportunities` de `Dashboard.tsx` |
+| `CarteLayer` / `CartePageProps` | `CarteController@index` — props `layers`/`familles`/`tableData?` de `Carte.tsx` (route `/`) |
+| `CarteTableData` | `CarteController` — prop `tableData` (`Inertia::optional`, rechargée via `router.reload`) |
 
 ---
 
@@ -110,6 +121,8 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-05-26 — `ziggy.d.ts` ajouté (déclaration globale `route()` Ziggy — corrige `Cannot find name 'route'` sur tsc --noEmit dans PresseMA.tsx, Comparaison.tsx, Analytics.tsx). Section "Fichiers du dossier" ajoutée. Règle `vite-env.d.ts` corrigée (n'est pas auto-générée par Vite).
+> Dernière mise à jour : 2026-06-02 — 7 types Carte d'accueil ajoutés à `index.ts` (`CarteLayer`, `CarteDeptFamillePoint`, `CarteAnnoncePoint`, `CarteListingItem`, `CarteTableRow`, `CarteTableData`, `CartePageProps`), partagés entre `Carte.tsx` (route `/`) et `components/carte/HomeMap.tsx`. Correspondance backend `CarteController` ajoutée au tableau (`layers`/`familles`/`tableData?` ; `tableData` = `Inertia::optional`). ⚠️ La prop `annoncesItems` (+ le type `CarteListingItem` associé) a été retirée en review PR (inutilisée par la page v1) — `CarteListingItem` reste défini mais n'est plus câblé.
+>
+> 2026-05-26 — `ziggy.d.ts` ajouté (déclaration globale `route()` Ziggy — corrige `Cannot find name 'route'` sur tsc --noEmit dans PresseMA.tsx, Comparaison.tsx, Analytics.tsx). Section "Fichiers du dossier" ajoutée. Règle `vite-env.d.ts` corrigée (n'est pas auto-générée par Vite).
 >
 > 2026-04-17 — Ajout des types partagés Analytics (`AnalyticsStats`, `GeographicDataPoint`, `TimelineDataPoint`) et Dashboard (`DashboardStats`, `DashboardOpportunity`) suite à la revue des pages Module Opportunités.

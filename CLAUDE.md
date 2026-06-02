@@ -174,7 +174,8 @@ app/
 │   ├── Company/
 │   │   ├── CompanyController.php      # CRUD entreprises + routes /entreprise
 │   │   └── CompanyLookupController.php # Recherche SIREN/SIRET/nom (/api/lookup)
-│   ├── DashboardController.php        # Stats dashboard (cache 1h)
+│   ├── CarteController.php            # Carte d'accueil `/` (name `home`) — 3 couches dept×famille (opportunités/vendeurs/annonces), tableData en Inertia::optional()
+│   ├── DashboardController.php        # Stats dashboard (déplacé sur `/tableau-de-bord`, name `dashboard`, cache 1h)
 │   ├── AnalyticsController.php        # Données carte/charts (cache 1h)
 │   ├── OpportunitiesController.php    # Liste + favoris + export CSV
 │   ├── MesDonneesController.php       # Entreprises suivies + enrichissement à la demande
@@ -197,7 +198,8 @@ app/
 │   └── BodaccSyncQueue.php            # File de staging scan BODACC → sync SIRENE (ADR-003)
 
 resources/js/pages/
-├── Dashboard.tsx                      # KPIs globaux + top opportunités
+├── Carte.tsx                          # Page d'accueil `/` — carte interactive multi-couches (opportunités / vendeurs potentiels / annonces officielles, agrégées par département × famille) + toggle Tableau (partial reload only:['tableData'])
+├── Dashboard.tsx                      # KPIs globaux + top opportunités (déplacé sur `/tableau-de-bord`)
 ├── Entreprises.tsx                    # Page duale — toggle "Toutes les entreprises" / "Opportunités" (défaut). Props : sectors, departments, stats?, initial_mode?
 ├── EntrepriseDetails.tsx              # Fiche complète entreprise
 ├── Analytics.tsx                      # Carte France + charts + tableau Top codes NAF (topNafCodes prop)
@@ -226,6 +228,15 @@ resources/js/pages/
     ├── Annonces.tsx                   # Feed annonces de cession — BODACC plans de cession + Annonces légales (JAL/Greffe/Transentreprise)
     ├── PresseMA.tsx                   # Presse M&A — feed RSS La Tribune + Google News M&A/OPA, extraction Claude Haiku 4.5
     └── Guide.tsx                      # Documentation module Vendeur (2 onglets : Fonctionnement + Référence Technique)
+
+resources/js/components/
+├── carte/HomeMap.tsx                  # Carte interactive multi-couches de la page d'accueil Carte.tsx
+└── common/CitySearchBox.tsx          # Autocomplete ville (API BAN) factorisé — utilisé par HomeMap ET GeographicMap (retrofité en review PR, plus de duplication)
+
+resources/js/lib/
+└── departmentCoordinates.ts          # Centroïdes des départements (Corse "20" + DOM 971-976) — factorisé depuis GeographicMap (qui l'importe désormais)
+
+> Note : `/` rend désormais la page **Carte** (`CarteController`, name `home`) ; le **Dashboard** est déplacé sur `/tableau-de-bord` (name `dashboard`, code inchangé).
 
 routes/
 ├── web.php                            # Routes principales
@@ -348,6 +359,7 @@ docker-compose exec app php artisan admin:warm-status        # Réchauffe le cac
 docker-compose exec app php artisan dashboard:warm           # Réchauffe le cache du Dashboard / (getDashboardStats + top opps) hors requête HTTP — cold ~1,4s → ~26ms warm (OPT-R1, cron toutes les 30 min)
 docker-compose exec app php artisan analytics:warm          # Réchauffe le cache de la page Analytics (bloc agrégé + top opps + timeline 6/12/24) hors requête HTTP — cold ~2,3s → ~3-17ms warm (OPT-R2, cron toutes les 30 min)
 docker-compose exec app php artisan vendeur:warm-acquereurs # Réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur, vues par défaut 2024+2025) hors requête HTTP — cold ~12s/an → ~150-220ms warm (OPT-V4, cache file→database, cron toutes les 30 min)
+docker-compose exec app php artisan carte:warm              # Réchauffe le cache de la page d'accueil Carte / (CARTE_OPPORTUNITES + CARTE_VENDEURS, agrégats dept×famille) hors requête HTTP — warm ~16ms (Stratégie A, cron toutes les 30 min)
 
 # INPI Open Data — Comptes annuels (source locale, aucun quota API)
 docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
@@ -438,6 +450,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Réchauffage cache Dashboard** (`dashboard:warm`) : **toutes les 30 min** — recalcule hors requête HTTP les agrégats du Dashboard `/` (`CompanyRepository::getDashboardStats` + `getDashboardTopOpportunities`) et réécrit les caches `dashboard.stats` + `dashboard.top_opportunities_v2` (TTL 90 min ≥ 3× l'intervalle). Cold ~1,4 s → ~26 ms warm. OPT-R1 (OPTIMISATION.md §16)
 - **Réchauffage cache Analytics** (`analytics:warm`) : **toutes les 30 min** — recalcule hors requête HTTP le bloc agrégé de la page `/analytics` (`AnalyticsRepository::getAnalyticsIndexData` + `getTopOpportunitiesData` + les 3 vues `getTimelineData` 6/12/24) et réécrit les caches `analytics.index` + `analytics.top_opportunities_v2` + `analytics.timeline.v1.{months}` (TTL 90 min ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Cold ~2,3 s → ~3–17 ms warm. OPT-R2 (OPTIMISATION.md §17)
 - **Réchauffage cache Acquereurs Module Vendeur** (`vendeur:warm-acquereurs`) : **toutes les 30 min** — recalcule hors requête HTTP le jeu de base agrégé de la page Acquereurs (`VendeurRepository::warmAcquereurs()` — vues par défaut `famille=''` pour 2024 + 2025) et réécrit le cache `vendeur.acquereurs_all_v3_*` (TTL 90 min ≥ 3× l'intervalle, `VendeurRepository::ACQUEREURS_TTL`). Cache migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) → store partagé scheduler↔web, élimine le piège permissions `root`/`www-data` (§9 Infra). Cold ~12 s/an (scan JSON `bodacc_raw` ~44k `cession_fonds` + `json_decode` PHP, non-indexable) → ~150–220 ms warm. OPT-V4 (OPTIMISATION.md §19)
+- **Réchauffage cache Carte d'accueil** (`carte:warm`) : **toutes les 30 min** — recalcule hors requête HTTP les agrégats dept×famille de la page d'accueil `/` (`AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`) et réécrit les caches `carte.opportunites_dept_famille.v1` + `carte.vendeurs_dept_famille.v1` (TTL `CacheKeys::CARTE_TTL` 90 min ≥ 3× l'intervalle). Chargement warm de la page ~16 ms. Stratégie A (réchauffage de cache)
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
 - **Raisons de difficulté** (`enrich:legifrance`) : quotidien à 14h — lecture locale `bodacc_announcements`, aucun appel API
@@ -580,7 +593,9 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 ```
 > ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-06-01 (v2) — Monitoring crons via **ntfy** : §7 Crons — cron `monitor:cron-digest` (20h, récap réussis/échoués/non-exécutés, lit `cron_runs` alimentée par le listener `RecordCronRun`). §13 — variables `NTFY_URL` + `NTFY_TOPIC` (no-op si topic vide ; à déclarer aussi dans `docker-compose.prod.yml`).
+> Dernière mise à jour : 2026-06-02 — **Page d'accueil cartographique**. La route `/` rend désormais la page **Carte** (`CarteController@index`, name `home`, rend `Carte.tsx`) ; le **Dashboard** est déplacé sur `/tableau-de-bord` (name `dashboard`, code inchangé). §5 : `CarteController.php` (3 couches dept×famille — opportunités scorées / vendeurs potentiels / annonces officielles ; prop `tableData` en `Inertia::optional()`, calculée seulement lors d'un partial reload `only:['tableData']`) + `Carte.tsx` + composants `components/carte/HomeMap.tsx` + `components/common/CitySearchBox.tsx` + `lib/departmentCoordinates.ts` (centroïdes factorisés depuis `GeographicMap`). Repositories : `AnalyticsRepository::getCarteOpportunites()`, `VendeurRepository::getVendeursByDeptFamille()` + `getCarteAnnonces()` ; `CompanyRepository` injecte désormais `NafService` + filtre `famille` non-breaking dans `buildOpportunityQuery()` (table tableData cohérente avec les cercles carte). §7 : commande `carte:warm` + cron toutes les 30 min (caches `CARTE_OPPORTUNITES`/`CARTE_VENDEURS`, TTL `CARTE_TTL` 90 min, warm ~16 ms). Review PR (commit `3e6ff63`) : prop `annoncesItems` retirée (inutilisée par la page v1) ; `GeographicMap.tsx` retrofité pour utiliser `CitySearchBox` (plus de duplication) ; `type="button"` ajouté aux boutons de `CitySearchBox`.
+>
+> 2026-06-01 (v2) — Monitoring crons via **ntfy** : §7 Crons — cron `monitor:cron-digest` (20h, récap réussis/échoués/non-exécutés, lit `cron_runs` alimentée par le listener `RecordCronRun`). §13 — variables `NTFY_URL` + `NTFY_TOPIC` (no-op si topic vide ; à déclarer aussi dans `docker-compose.prod.yml`).
 >
 > 2026-06-01 (OPT-C2) — §7 : commande `cessions:warm-marche` + cron quotidien 11:50 ajoutés (réchauffage des caches pages **Synthèse Marché** + **Comparaison** Module Cessions hors requête HTTP). Calcul + `Cache::remember` déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers `CessionsRepository` (PATTERNS.md §1/§2 — `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). `StatsController::page` appelle désormais `getSyntheseStats` (clé `module_cessions_synthese_{year}` inchangée, partagée). Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only mais 0 gain (CASE WHEN famille non-indexable + temporary GROUP BY) → rejeté. TTL caches 3600 s → 26 h. Quirk `withDot:false` du CASE WHEN famille (préexistant, ≠ AnalyseSectorielle) préservé pour l'identité. Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm. Fingerprint byte-identique. Voir OPTIMISATION.md §20.
 >

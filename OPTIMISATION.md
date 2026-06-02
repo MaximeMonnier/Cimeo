@@ -318,6 +318,7 @@ return json_decode($row, true);
 
 | ID | Page | Gain | Trace |
 |----|------|------|-------|
+| OPT-Carte | Carte d'accueil (`/`) — couches opportunités + vendeurs (dept × famille) | ~500 ms cold → **~16 ms warm** | Fiche §21 · cmd `carte:warm` (cron 30 min) + TTL 90 min |
 | OPT-C2 | Module Cessions — `Synthese` + `Comparaison` | Synthèse ~26 s + getCarte ~12 s/req → **~4–80 ms warm** · Comparaison ~13 s/req → **~2 ms warm** | Fiche §20 · cmd `cessions:warm-marche` (cron 11:50) + TTL 26 h |
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
 | OPT-A1 | `/admin` — cold résiduel `getStatus()` | 9 504 ms → ~10–39 ms warm | Fiche §15 · cmd `admin:warm-status` (cron 4 min) + TTL 600 s |
@@ -364,6 +365,7 @@ return json_decode($row, true);
 | 2026-06-01 | Module Vendeur — `Dashboard` (`getStats` + `getTopVendeurs`) | **~37 s cold** (getStats 19 s : agrégation `bodacc_scan` 24 mois + JSON_EXTRACT + LEFT JOIN cédants 16,7 s ; getTopVendeurs 18,3 s : même agrégation GROUP BY + `attachOpportunityData` + `attachVendeurScoreData`) | **~25 ms warm** (cold fallback ~2,6 s) | **Stratégie B — réutilise la table `vendeur_potentiels`** (OPT-V1/V2, aucune nouvelle table/migration). getStats : les 4 agrégats lourds → `COUNT(*)`/`SUM(signal_*)` sur la table (~320 ms), reste (acquéreurs/scores/listings/presse) inchangé, byte-identique. getTopVendeurs : `ORDER BY nb_signaux DESC, siren DESC LIMIT 10` via index `(nb_signaux, siren)` (backward scan, `Using index`, 19 ms), supprime `attachOpportunityData`/`attachVendeurScoreData` (devenues mortes → supprimées). Caches `vendeur.stats.v4→v5` + `vendeur.top_10.v2→v3`, TTL 1800 s → **26 h**, réchauffés par `vendeur:rebuild-potentiels` (cron 00:45). Voir §18 |
 | 2026-06-01 | Module Vendeur — `Acquereurs` (`getAcquereurs`) | **~12 s/an cold à chaque expiration** (build du blob : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds`/an + `json_decode` PHP par ligne — non-indexable ; warm ~150–230 ms) | **~150–220 ms warm** (warm garanti) | Stratégie A — réchauffage. (1) Cache migré du driver **`file` → `database`** (blob sérialisé 9,57 Mo < `cache.value` MEDIUMTEXT 16 Mo < `max_allowed_packet` 64 Mo) → store partagé scheduler↔web, **élimine le piège de permissions `root`/`www-data`** du driver `file` (dette §9 Infra) qui rendait le warming non trivial. Clé `vendeur.acquereurs_all_v2_*` → **`v3`**. (2) Helper `acquereursCacheKey()` (clé partagée lecture/warm) + `warmAcquereurs()` (forget + recalcul des vues par défaut `famille=''` 2024+2025). cmd `vendeur:warm-acquereurs` (`WarmAcquereursCommand`, ~18,7 s CLI), cron `everyThirtyMinutes()`, TTL 1800 s → **90 min** (`VendeurRepository::ACQUEREURS_TTL` ≥ 3× l'intervalle). EXPLAIN : filtre déjà sur `bodacc_scan_year_type_idx` (`type=ref`) — le coût est la lecture du JSON `bodacc_raw`, **aucun index ne le réduit** → pas d'index ajouté. Fingerprint byte-identique (2024 ET 2025, 3 tris). Vues filtrées par famille (interactives) gardent leur cold — limite assumée (cf. OPT-C1/V2). Voir §19 |
 | 2026-06-01 | `Analytics` (`/analytics`) — `getGeographicData` (bloc caché) + `getTimelineData` (HORS cache, chaque requête) | **~2,3 s/req** (cold bloc ~1,5 s : getGeographicData ~850 ms + getTopNafCodes ~400 ms ; **+ getTimelineData ~780 ms à CHAQUE requête**, hors cache car dépend de `?timeline_months`) | **~3–17 ms warm** (warm garanti) | **Index + Stratégie A**. (1) Index simple `bodacc_announcements.date` (migration `2026_06_01_000004`) : `getTimelineData` full scan 285k → **range scan index-only** — 6 mois 780 ms → **47 ms**, 24 mois 880 ms → **96 ms**. (2) Calcul + cache déplacés du controller vers `AnalyticsRepository::getAnalyticsIndexData()`/`getTopOpportunitiesData()` ; `getTimelineData` cachée **par valeur de months** (6/12/24, clé `analytics.timeline.v1.{months}`). cmd `analytics:warm` (`Cache::forget` + recalcul ~1,8 s CLI, préchauffe les 3 vues timeline comme OPT-V2 pour getSignauxMensuel), TTL 3600 s → **90 min** (`CacheKeys::ANALYTICS_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur `getGeographicData` (`opportunity_scores(company_id, level, score)`) → `Using index` mais **aucun gain** (787 ms — coût = 35k probes PK dans `companies` pour `postal_code`, pas la lecture des scores) → pas ajouté. Fingerprint byte-identique. Voir §17 |
+| 2026-06-02 | Carte d'accueil (`/`) — couches opportunités + vendeurs (dept × famille) | **~500 ms cold** (CARTE_OPPORTUNITES ~357 ms + CARTE_VENDEURS ~133 ms — agrégations `dept × famille` dans la requête HTTP à l'expiration du cache ; couche annonces ~9 ms négligeable) | **~16 ms warm** (warm garanti) | **Stratégie A — réchauffage.** cmd `carte:warm` (`Cache::forget` des 2 clés `CARTE_OPPORTUNITES` + `CARTE_VENDEURS` + recalcul `AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`, ~0,5 s CLI), cron `everyThirtyMinutes()` dans `bootstrap/app.php`, TTL caches 90 min (`CacheKeys::CARTE_TTL`, ≥ 3× l'intervalle). Prop `tableData` (toggle Tableau) en `Inertia::optional()` → calculée uniquement au partial reload `only:['tableData']`, jamais au chargement initial (réutilise `getPaginatedOpportunities`/`getVendeursPotentiels`/`getListings`). Fingerprint identique. Voir §21 |
 | 2026-06-01 | Module Cessions — `Synthese` + `Comparaison` | **Synthèse ~26 s cold** (computeStats 13 s **cachée** + `getCarte` ~12 s **NON cachée → à CHAQUE requête** + acquéreurs cachés) · **Comparaison ~13 s à CHAQUE requête** (tout non caché : computeSecteurs 6 s + computeAllYearsMensuel 5 s + computeAllYearsKpis/Kpis/Mensuel) | **Synthèse ~4–80 ms warm · Comparaison ~2 ms warm** (warm garanti) | **Stratégie A — réchauffage** (jumeau d'OPT-C1). Calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository` (PATTERNS.md §1/§2) : `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`. `getCarte` (non caché, ~12 s/req year=0) enveloppé dans `getSyntheseCarte`. Comparaison entièrement non cachée → 2 caches (vue globale indépendante de la paire + 1 cache/paire). cmd `cessions:warm-marche` (`Cache::forget` + recalcul ~71 s CLI : Synthèse year=0+2022..2025 + Comparaison global+paire récente), cron `dailyAt('11:50')` (après bodacc:scan 11:00 + valuation 01:00), TTL 3600 s → **26 h** (`CessionsRepository::MARCHE_CACHE_TTL`, ≥ 2× l'intervalle). **EXPLAIN : index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → `Using index` (index-only) mais aucun gain (~12 s — coût = CASE WHEN famille non-indexable + `Using temporary` GROUP BY sur 289k lignes, pas la lecture de ligne ; jumeau OPT-R1/R2/V4) → pas ajouté.** Fingerprint byte-identique (year=0, 2025, all-years, paires 2024/2025 + 2022/2023). Quirk `withDot:false` du CASE WHEN famille (préexistant, classe une partie en « Autres ») préservé tel quel pour l'identité. Vues filtrées interactives (Synthèse autre année déjà couverte ; Comparaison autre paire) gardent leur cold (limite assumée, cf. OPT-C1). Voir §20 |
 
 ---
@@ -1218,3 +1220,69 @@ cache distincte (`module_cessions_comparaison_pair.v1.{a}_{b}`) → cold ~6 s au
 **Terminé** : DoD §8 cochée — 6 méthodes repo (Synthèse) + 6 (Comparaison) + commande `cessions:warm-marche` + cron
 11:50 + TTL 26 h, index testé & rejeté (0 gain), fingerprint byte-identique (year=0/2025/all-years/2 paires), quirk
 `withDot:false` préservé, cold ~26 s/~13 s → warm ~2–80 ms, prod vérifiée (driver `database`), doc + Journal à jour.
+
+---
+
+## 21. Fiche `OPT-Carte` ✅ Traité — Carte d'accueil (`/`)
+
+> Mesuré **et** implémenté le 2026-06-02. **Stratégie A — réchauffage de cache** (jumeau structurel d'OPT-R1 §16 /
+> OPT-R2 §17 : page d'accueil, agrégations déjà cachées, calcul < 1 s en CLI, fraîcheur « quelques minutes » OK).
+
+### Contexte
+
+Nouvelle page d'accueil cartographique (`CarteController` → page Inertia `Carte`). Assemble **3 couches** agrégées
+par `(département × famille)` :
+- **opportunités scorées** — `AnalyticsRepository::getCarteOpportunites()` (cache `CARTE_OPPORTUNITES`) ;
+- **vendeurs** — `VendeurRepository::getVendeursByDeptFamille()` (cache `CARTE_VENDEURS`) ;
+- **annonces** — couche légère (~9 ms), non réchauffée.
+
+La prop `tableData` (toggle « Tableau ») est en **`Inertia::optional()`** : calculée uniquement lors d'un partial
+reload explicite `only:['tableData']` (ouverture du tableau / changement de couche / filtre / pagination), **jamais
+au chargement initial**. Elle réutilise `CompanyRepository::getPaginatedOpportunities()` /
+`VendeurRepository::getVendeursPotentiels()` / `VendeurRepository::getListings()` selon la couche active, mappées en
+shape uniforme `{siren, name, location, score, level, url, external?, badge?}`. → hors périmètre du chargement de page,
+non concernée par le warming.
+
+### Mesures (étape 1)
+
+| Couche (cache) | COLD | WARM |
+|----------------|-----:|-----:|
+| `getCarteOpportunites` (`CARTE_OPPORTUNITES`) | **~357 ms** | ~ms |
+| `getVendeursByDeptFamille` (`CARTE_VENDEURS`) | **~133 ms** | ~ms |
+| annonces | ~9 ms | ~9 ms |
+| **Total premier chargement** | **~500 ms** | **~16 ms** |
+
+Les deux couches lourdes sont des **agrégations `dept × famille`** déjà derrière `Cache::remember` ; seul le **cold
+path** (premier chargement / expiration de cache) s'exécutait dans la requête HTTP de l'utilisateur.
+
+### Étape 2 — INDEXER
+
+Non requis : le cold (~500 ms) est déjà sous le seuil critique, et le calcul rentre largement en CLI. Pas de goulot
+intrinsèque justifiant un index supplémentaire (cf. guard-rail §0 : ne pas alourdir les écritures sans gain mesuré).
+
+### Étape 3 — SORTIR LE CALCUL (Stratégie A — réchauffage de cache)
+
+1. **Commande `carte:warm`** (`WarmCarteCommand`, `set_time_limit(0)`) : `Cache::forget` des 2 clés
+   (`CARTE_OPPORTUNITES` + `CARTE_VENDEURS`) + recalcul `getCarteOpportunites()` + `getVendeursByDeptFamille()`
+   (repeuplent via le `Cache::remember` interne). **~0,5 s en CLI.** Aucune option. La couche annonces (~9 ms) n'est
+   pas réchauffée (négligeable).
+2. **Cron `bootstrap/app.php` — `everyThirtyMinutes()`** (`->timezone('Europe/Paris')->withoutOverlapping()->runInBackground()`).
+   **TTL porté à 90 min** (`CacheKeys::CARTE_TTL`, ≥ 3× l'intervalle) → le cold path ne réapparaît jamais entre deux
+   warms. Même cadence/justification qu'OPT-R1/R2 (page d'accueil, données changent en continu).
+
+### Identité des résultats
+
+Le warming ne change que le **moment** du calcul, pas son résultat — fingerprint identique avant/après (les caches
+sont repeuplés par les **mêmes** méthodes). `tableData` (`Inertia::optional()`) est inchangée : elle n'est ni cachée
+ni réchauffée (calcul à la demande sur partial reload).
+
+### Prod / déploiement (même garantie qu'OPT-R1 §16 / OPT-R2 §17)
+
+- **Driver `CACHE_STORE=database`** : caches dans la table MySQL `cache`, partagée scheduler↔web → le cache réchauffé
+  par le cron 30 min est immédiatement visible par le web. Petits blobs (agrégats `dept × famille`) ≪ `max_allowed_packet`
+  → `database` convient ; le piège permissions `root`/`www-data` du driver `file` (dette §9 Infra) ne s'applique pas.
+- **Scheduler prod** (`php artisan schedule:work`) déclenche `everyThirtyMinutes()` exactement comme en local. Aucune
+  action de déploiement : cron versionné dans `bootstrap/app.php`, **aucune migration de schéma**.
+
+**Terminé** : DoD §8 cochée — commande `carte:warm` + cron 30 min + TTL 90 min, fingerprint identique, cold ~500 ms →
+warm ~16 ms, `tableData` en `Inertia::optional()` (hors chargement initial), doc + Journal à jour.
