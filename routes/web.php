@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\CarteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MesDonneesController;
 use App\Http\Controllers\OpportunitiesController;
@@ -12,7 +13,11 @@ use Inertia\Inertia;
 
 Route::middleware('auth')->group(function () {
 
-    Route::get('/', [DashboardController::class, 'index'])->name('home');
+    // Carte d'accueil — vue géographique unifiée des 3 couches (opportunités / vendeurs / annonces)
+    Route::get('/', [CarteController::class, 'index'])->name('home');
+
+    // Dashboard Module Reprise (ex-accueil, déplacé dans son module)
+    Route::get('/tableau-de-bord', [DashboardController::class, 'index'])->name('dashboard');
 
     // Route Guide (fusion Présentation + Documentation)
     Route::get('/guide', function () {

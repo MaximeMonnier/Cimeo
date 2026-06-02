@@ -192,3 +192,46 @@ export interface Stats {
         collective_procedures: number;
     };
 }
+
+// ─── Carte d'accueil (/) — props de CarteController ──────────────────────────
+// Les 3 couches superposées de la carte d'accueil. Agrégées par (département × famille)
+// côté backend (caches chauds) → filtrage secteur/département 100 % côté client.
+
+export type CarteLayer = 'opportunites' | 'vendeurs' | 'annonces';
+
+// Couches Opportunités + Vendeurs : un point par (département × famille).
+export interface CarteDeptFamillePoint {
+    department: string;
+    famille: string;
+    count: number;
+}
+
+// Couche Annonces : par département (pas de famille — listings sans code NAF fiable).
+export interface CarteAnnoncePoint {
+    department: string;
+    count: number;
+    jal: number;
+    greffe: number;
+    transentreprise: number;
+}
+
+// Item individuel d'annonce officielle (popups / drill-down de la couche Annonces).
+export interface CarteListingItem {
+    id: number;
+    siren: string | null;
+    titre: string;
+    source: string;
+    commune: string | null;
+    departement: string;
+    url: string;
+}
+
+export interface CartePageProps {
+    layers: {
+        opportunites: CarteDeptFamillePoint[];
+        vendeurs: CarteDeptFamillePoint[];
+        annonces: CarteAnnoncePoint[];
+    };
+    annoncesItems: CarteListingItem[];
+    familles: string[];
+}
