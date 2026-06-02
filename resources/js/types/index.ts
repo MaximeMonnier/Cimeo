@@ -226,6 +226,26 @@ export interface CarteListingItem {
     url: string;
 }
 
+// Ligne normalisée du tableau (toggle Carte/Tableau) — shape uniforme entre les 3 couches.
+export interface CarteTableRow {
+    siren: string | null;
+    name: string;
+    location: string | null;
+    score: number | null;
+    level: string | null;
+    url: string;
+    external?: boolean; // true si url externe (annonce sans SIREN résolu)
+    badge?: string | null; // ex. source de l'annonce (jal/greffe/transentreprise)
+}
+
+export interface CarteTableData {
+    tab: CarteLayer;
+    rows: CarteTableRow[];
+    total: number;
+    current_page: number;
+    last_page: number;
+}
+
 export interface CartePageProps {
     layers: {
         opportunites: CarteDeptFamillePoint[];
@@ -234,4 +254,5 @@ export interface CartePageProps {
     };
     annoncesItems: CarteListingItem[];
     familles: string[];
+    tableData?: CarteTableData | null; // Inertia::optional — présent seulement en mode tableau
 }

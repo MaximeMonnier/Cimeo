@@ -250,6 +250,21 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
 
         // ========================
+        // RÉCHAUFFAGE CACHE Carte d'accueil (/) — toutes les 30 min
+        // Les 2 couches lourdes (opportunités ~357 ms, vendeurs ~133 ms) agrégées par
+        // (département × famille) ne doivent jamais se calculer dans une requête HTTP.
+        // Réchauffe CARTE_OPPORTUNITES + CARTE_VENDEURS (la couche annonces ~9 ms n'est pas
+        // réchauffée — cold path négligeable). TTL caches = 90 min ≥ 3× l'intervalle
+        // (CacheKeys::CARTE_TTL) → le cold path ne réapparaît jamais, même si un cycle est manqué.
+        // ========================
+        $schedule->command('carte:warm')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 carte:warm FAILED at ' . now()));
+
+        // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00  (DÉSACTIVÉ TEMPORAIREMENT — juin 2026)
         // ========================
         // Désactivé le temps du test de silence Annuaire (IP de prod bannie).
