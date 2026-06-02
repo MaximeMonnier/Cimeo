@@ -119,6 +119,7 @@ export default function CitySearchBox({
                     />
                     {query && (
                         <button
+                            type="button"
                             onClick={() => {
                                 setQuery('');
                                 setShow(false);
@@ -130,6 +131,7 @@ export default function CitySearchBox({
                     )}
                 </div>
                 <button
+                    type="button"
                     onClick={() => {
                         const target = suggestions[0];
                         if (target) select(target);
@@ -147,6 +149,7 @@ export default function CitySearchBox({
                     {suggestions.map((s, i) => (
                         <li key={s.label}>
                             <button
+                                type="button"
                                 onMouseDown={(e) => {
                                     e.preventDefault();
                                     select(s);

@@ -212,8 +212,8 @@ class AnalyticsRepository
      * Garde DOM-TOM : départements 97x/98x sur 3 caractères, cohérent avec `departement_carte`
      * du Module Vendeur (cf. piège documenté dans app/Models/CLAUDE.md).
      *
-     * ⚡ Caché (CacheKeys::CARTE_OPPORTUNITES, TTL CARTE_TTL = 90 min) — réchauffé hors requête HTTP
-     * par `carte:warm` (cron 30 min, étape 7). Cold ~850 ms (probes PK postal_code, non indexable).
+     * ⚡ Caché (CacheKeys::CARTE_OPPORTUNITES, TTL CARTE_TTL = 90 min). Réchauffage possible via une
+     * tâche planifiée dédiée ; sinon le cold path est ~850 ms (probes PK postal_code, non indexable).
      *
      * @return Collection<int, array{department: string, famille: string, count: int}>
      */
@@ -221,9 +221,9 @@ class AnalyticsRepository
     {
         return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
-            $deptSql = "CASE WHEN SUBSTRING(companies.postal_code, 1, 2) IN ('97', '98')
-                             THEN SUBSTRING(companies.postal_code, 1, 3)
-                             ELSE SUBSTRING(companies.postal_code, 1, 2) END";
+            $deptSql = "CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
+                             THEN SUBSTR(companies.postal_code, 1, 3)
+                             ELSE SUBSTR(companies.postal_code, 1, 2) END";
 
             return DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')

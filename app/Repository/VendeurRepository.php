@@ -1543,8 +1543,8 @@ class VendeurRepository
      * (déjà DOM-TOM aware). Groupé par famille pour le filtrage secteur 100 % côté client
      * (la vue par défaut somme les familles par département).
      *
-     * ⚡ Caché (CacheKeys::CARTE_VENDEURS, TTL CARTE_TTL = 90 min) — réchauffé hors requête HTTP
-     * par `carte:warm` (cron 30 min, étape 7). GROUP BY trivial sur table indexée.
+     * ⚡ Caché (CacheKeys::CARTE_VENDEURS, TTL CARTE_TTL = 90 min). Réchauffage possible via une
+     * tâche planifiée dédiée ; le calcul reste un GROUP BY trivial sur table indexée.
      *
      * @return Collection<int, array{department: string, famille: string, count: int}>
      */

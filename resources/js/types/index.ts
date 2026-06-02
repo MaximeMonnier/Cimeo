@@ -245,14 +245,12 @@ export interface CarteTableData {
     current_page: number;
     last_page: number;
 }
-
 export interface CartePageProps {
     layers: {
         opportunites: CarteDeptFamillePoint[];
         vendeurs: CarteDeptFamillePoint[];
         annonces: CarteAnnoncePoint[];
     };
-    annoncesItems: CarteListingItem[];
     familles: string[];
     tableData?: CarteTableData | null; // Inertia::optional — présent seulement en mode tableau
 }

@@ -15,7 +15,7 @@ final class CacheKeys
     const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 600s — AdminStatusService::AGGREGATES_TTL, réchauffé par admin:warm-status (OPT-A1)
 
     // Carte d'accueil (/) — couches opportunités + vendeurs agrégées par (département × famille).
-    // Réchauffées hors requête HTTP par `carte:warm` (cron 30 min). TTL CARTE_TTL ≥ 3× l'intervalle.
+    // Réchauffage optionnel via une tâche planifiée dédiée. TTL CARTE_TTL ≥ 3× l'intervalle.
     const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v1';
     const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v1';
 
@@ -46,9 +46,9 @@ final class CacheKeys
     // les 3 vues timeline (6/12/24).
     const ANALYTICS_TTL = 5400;    // 90 min
 
-    // Carte d'accueil (/) — OPT : réchauffée hors requête HTTP par `carte:warm` (cron 30 min).
-    // TTL ≥ 3× l'intervalle (90 min ≥ 3×30 min) → le cold path (agrégation opportunités ~850 ms
-    // + vendeurs GROUP BY) ne s'exécute jamais dans une requête utilisateur.
+    // Carte d'accueil (/) — OPT : réchauffage possible hors requête HTTP via tâche planifiée dédiée.
+    // TTL ≥ 3× l'intervalle (90 min ≥ 3×30 min) pour amortir un warm manqué ; cold path :
+    // agrégation opportunités ~850 ms + vendeurs GROUP BY.
     const CARTE_TTL = 5400;        // 90 min
 
     // ── Cookie ────────────────────────────────────────────────────────────────

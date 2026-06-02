@@ -51,7 +51,6 @@ class CarteController extends Controller
                 'vendeurs'     => $vendeurs,
                 'annonces'     => $this->vendeurRepository->getCarteAnnonces(),
             ],
-            'annoncesItems' => $this->vendeurRepository->getListingsMapItems(),
             'familles'      => $familles,
             'tableData'     => Inertia::optional(fn () => $this->buildTableData($request)),
         ]);
