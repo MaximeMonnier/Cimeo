@@ -20,7 +20,7 @@ resources/
     │   └── vite-env.d.ts               # Types Vite
     ├── lib/
     │   ├── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS
-    │   └── departmentCoordinates.ts     # Centroïdes (préfectures) des départements 01-95 + Corse "20" + DOM 971-976 — factorisé depuis GeographicMap (qui l'importe désormais)
+    │   └── departmentCoordinates.ts     # Coordonnées des préfectures des départements 01-95 + Corse "20" + DOM 971-976 — factorisé depuis GeographicMap (qui l'importe désormais)
     ├── hooks/
     │   ├── use-debounce.ts              # Debounce générique
     │   ├── use-paginated-fetch.ts       # Fetch paginé avec gestion race conditions
