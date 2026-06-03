@@ -19,7 +19,8 @@ resources/
     │   ├── index.ts                     # Toutes les interfaces partagées (source de vérité)
     │   └── vite-env.d.ts               # Types Vite
     ├── lib/
-    │   └── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS
+    │   ├── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS
+    │   └── departmentCoordinates.ts     # Coordonnées des préfectures des départements 01-95 + Corse "20" + DOM 971-976 — factorisé depuis GeographicMap (qui l'importe désormais)
     ├── hooks/
     │   ├── use-debounce.ts              # Debounce générique
     │   ├── use-paginated-fetch.ts       # Fetch paginé avec gestion race conditions
@@ -35,7 +36,8 @@ resources/
     │   ├── ui/                          # 14 composants Shadcn/UI (button, card, input, badge…)
     │   ├── ErrorBoundary.tsx            # Error Boundary React global (racine de components/)
     │   ├── BodaccAnnouncementDisplay.tsx # Affichage formaté d'une annonce BODACC (racine de components/)
-    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, CimeoLogo, ThemeSelector
+    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, CimeoLogo, ThemeSelector, CitySearchBox
+    │   ├── carte/                       # HomeMap (carte d'accueil multi-couches react-leaflet)
     │   ├── analytics/                   # TimelineChart, SectorChart, GeographicMap
     │   ├── company/                     # OpportunityScoreCard, ValuationCard
     │   ├── dashboard/                   # StatsCardsGrid, RecentScansList, CompanySearchWidget
@@ -45,7 +47,8 @@ resources/
     │   ├── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
 │   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit) · VendeurScoreCard (probabilité de cession — niveaux tres_probable/probable/possible/faible) · ListingsMap (carte Leaflet annonces légales — cercles par dept colorés par source dominante, flyTo, popups cliquables, SSR guard)
     └── pages/
-        ├── Dashboard.tsx
+        ├── Carte.tsx                   # Page d'accueil cartographique (route `/`) — carte multi-couches + toggle Carte/Tableau
+        ├── Dashboard.tsx               # Route `/tableau-de-bord` (déplacé de `/` le 2026-06-02)
         ├── Entreprises.tsx              # Page duale — toggle "Toutes les entreprises" / "Opportunités". Mode par défaut : opportunités. Props : sectors, departments, stats?, initial_mode?
         ├── EntrepriseDetails.tsx
         ├── Analytics.tsx
@@ -91,7 +94,8 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 
 | Page | Fichier | Props Inertia | Description |
 |------|---------|--------------|-------------|
-| Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 |
+| Carte d'accueil | `Carte.tsx` | `layers`, `familles`, `tableData?` | **Route `/` (page d'accueil cross-module)**. Carte interactive multi-couches (`HomeMap`) : opportunités scorées + vendeurs potentiels + annonces officielles, superposées en cercles par département. Barre de filtres : toggles de couches + select secteur (famille) + select département. Toggle Carte/Tableau : le tableau liste les entités de la couche active (onglets), filtrées par les mêmes critères, lignes cliquables → fiche (`router.visit`) / annonce externe. `tableData` chargé via `router.reload({ only: ['tableData'], data: {...} })` (pattern ADR-001, pas de fetch ; `Inertia::optional` côté backend `CarteController`). `layers` agrégées par dept×famille. |
+| Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 — **route `/tableau-de-bord`** (déplacé de `/` le 2026-06-02) |
 | Entreprises | `Entreprises.tsx` | `sectors`, `departments`, `stats?`, `initial_mode?` | Page duale — les deux routes (`/entreprise` et `/opportunites`) passent `initial_mode='opportunities'` (mode par défaut). Toggle `viewMode: 'all' \| 'opportunities'` : mode `all` → `/api/companies` (tri nom), mode `opportunities` → `/api/opportunites` (tri score, filtres M&A complets, stats bar, favoris, export). Filtres communs incluent `has_public_contracts` (marchés DECP). |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData`, `timeline_months`, `topNafCodes` | Carte + charts + tableau Top codes NAF. `timeline_months` (6/12/24) envoyé via `router.visit()` → `only: ['timelineData', 'timeline_months']`. `topNafCodes` : top 30 codes NAF des entreprises-cibles scorées (code, label, famille, count, pct, avg_score, excellent_cnt, good_cnt) — tableau filtrable par famille. ⚠️ prop `topOpportunities` et card "Top 10 Meilleures Opportunités" supprimées (mai 2026). |
@@ -213,6 +217,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `LoadingSpinner` | — | État de chargement |
 | `CimeoLogo` | — | Logo SVG de la plateforme |
 | `ThemeSelector` | — | Sélecteur de thème clair/sombre |
+| `CitySearchBox` | `onSelect(lat, lng, label)` | Recherche de ville avec autocomplete via l'API Adresse (`api-adresse.data.gouv.fr`, gratuit, sans clé), debounce 300ms. Factorisé depuis `GeographicMap`, qui l'**utilise désormais** (retrofit fait en review PR — plus de duplication). Réutilisé par `HomeMap` (carte d'accueil) |
 
 ### Company (`components/company/`)
 
@@ -258,6 +263,14 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `SecteurBarChart` | recharts `BarChart` | Comparaison par secteur NAF |
 | `DepartementMapCessions` | react-leaflet | Carte France cessions par département |
 | `SourcesMethodologie` | — | Panel explicatif des sources et de la méthodologie |
+
+### Carte d'accueil (`components/carte/`)
+
+| Composant | Bibliothèque | Description |
+|-----------|-------------|-------------|
+| `HomeMap` | react-leaflet | Carte de la page d'accueil (`Carte.tsx`) — 3 couches superposées de `CircleMarker` par département (opportunités / vendeurs / annonces). Rayon **normalisé par couche** (pour ne pas écraser les petites couches), léger offset pour distinguer les cercles superposés. Recherche de ville via `CitySearchBox`. **Pas** de drill-down points individuels en v1. Props : `layers` (`Record<CarteLayer, {department, count}[]>`) + `activeLayers`. |
+
+**HomeMap — Attention SSR :** comme `GeographicMap`, ne monte qu'après hydratation client (state `mounted`). Toujours respecter ce garde.
 
 ### Analytics (`components/analytics/`)
 
@@ -630,7 +643,9 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-05-28 (v6) — Pattern 5 ajouté : Export PDF (`window.print()` + `document.title` + `afterprint` restore + classes `print:hidden`/`print:flex`). Implémenté sur `EntrepriseDetails.tsx`, `CessionDetail.tsx`, `VendeurDetail.tsx`.
+> Dernière mise à jour : 2026-06-02 — Nouvelle page d'accueil cartographique. §1 : ajout `pages/Carte.tsx`, `components/carte/HomeMap.tsx`, `components/common/CitySearchBox.tsx`, `lib/departmentCoordinates.ts`. §3 : ligne `Carte` (route `/`, props `layers`/`familles`/`tableData?`) ; Dashboard déplacé sur `/tableau-de-bord`. §5 : `HomeMap` (`components/carte/`) + `CitySearchBox` (`components/common/`) documentés. Review PR : prop `annoncesItems` retirée (inutilisée) ; `GeographicMap` retrofité pour utiliser `CitySearchBox` (plus de duplication).
+>
+> 2026-05-28 (v6) — Pattern 5 ajouté : Export PDF (`window.print()` + `document.title` + `afterprint` restore + classes `print:hidden`/`print:flex`). Implémenté sur `EntrepriseDetails.tsx`, `CessionDetail.tsx`, `VendeurDetail.tsx`.
 >
 > 2026-05-22 (v5) — `ModuleVendeur/` : compteur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés dans le listing). `Analyse.tsx` : props corrigées (`score_by_famille`, `age_dirigeant`, `top_departements`) + props manquantes ajoutées (`carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`) + description enrichie (sélecteur famille NAF, carte géographique, taux couverture, types signaux).
 >

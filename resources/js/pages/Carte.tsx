@@ -98,7 +98,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             data: { tab: tableTab, famille, departement, q: debouncedSearch, page: tablePage },
             onFinish: () => setTableLoading(false),
         });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+         
     }, [viewMode, tableTab, famille, departement, debouncedSearch, tablePage]);
 
     const rows = tableData?.tab === tableTab ? tableData.rows : [];
