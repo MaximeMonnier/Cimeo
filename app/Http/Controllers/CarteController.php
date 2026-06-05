@@ -6,6 +6,7 @@ use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\VendeurRepository;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -63,33 +64,45 @@ class CarteController extends Controller
      */
     private function buildTableData(Request $request): array
     {
-        $tab         = in_array($request->get('tab'), ['opportunites', 'vendeurs', 'annonces'], true)
+        $tab          = in_array($request->get('tab'), ['opportunites', 'vendeurs', 'annonces'], true)
             ? $request->get('tab') : 'opportunites';
-        $famille     = (string) $request->get('famille', '');
-        $departement = (string) $request->get('departement', '');
-        $search      = (string) $request->get('q', '');
-        $page        = max(1, (int) $request->get('page', 1));
+        $familles     = $this->cleanArray($request->get('familles', []));
+        $departements = $this->cleanArray($request->get('departements', []));
+        $nafs         = $this->cleanArray($request->get('naf', []));
+        $search       = (string) $request->get('q', '');
+        $page         = max(1, (int) $request->get('page', 1));
 
         return match ($tab) {
-            'vendeurs' => $this->vendeursTable($famille, $departement, $search, $page),
-            'annonces' => $this->annoncesTable($departement, $search, $page),
-            default    => $this->opportunitesTable($famille, $departement, $search, $page),
+            'vendeurs' => $this->vendeursTable($familles, $departements, $search, $page),
+            'annonces' => $this->annoncesTable($departements, $search, $page),
+            default    => $this->opportunitesTable($familles, $departements, $search, $nafs, $page),
         };
     }
 
-    private function opportunitesTable(string $famille, string $departement, string $search, int $page): array
+    /** Normalise un paramètre de filtre multi-valeurs en tableau de chaînes non vides. */
+    private function cleanArray(mixed $value): array
+    {
+        return array_values(array_filter(
+            array_map(fn ($v) => trim((string) $v), (array) $value),
+            fn ($v) => $v !== '',
+        ));
+    }
+
+    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page): array
     {
         // getPaginatedOpportunities() lit `page` directement sur la requête HTTP (envoyée par router.reload).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
-            'famille'     => $famille !== '' ? $famille : null,
-            'departments' => $departement !== '' ? [$departement] : null,
+            'famille'     => $familles ?: null,
+            'departments' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
+            'naf_search'  => $nafs ?: null,
         ], 'score', 'desc', self::TABLE_PER_PAGE);
 
         $rows = collect($paginator->items())->map(fn ($c) => [
             'siren'    => $c->siren,
             'name'     => $c->name,
             'location' => $c->city,
+            'dept'     => $c->postal_code ? substr((string) $c->postal_code, 0, 2) : null,
             'score'    => $c->opportunityScore?->score,
             'level'    => $c->opportunityScore?->level,
             'url'      => "/entreprise/{$c->siren}",
@@ -98,11 +111,11 @@ class CarteController extends Controller
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function vendeursTable(string $famille, string $departement, string $search, int $page): array
+    private function vendeursTable(array $familles, array $departements, string $search, int $page): array
     {
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
-            'famille'     => $famille !== '' ? $famille : null,
-            'departement' => $departement !== '' ? $departement : null,
+            'famille'     => $familles ?: null,
+            'departement' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
             'page'        => $page,
         ], self::TABLE_PER_PAGE);
@@ -111,6 +124,7 @@ class CarteController extends Controller
             'siren'    => $r->siren,
             'name'     => $r->raison_sociale,
             'location' => $r->code_postal,
+            'dept'     => $r->code_postal ? substr((string) $r->code_postal, 0, 2) : null,
             'score'    => $r->vendeur_score,
             'level'    => $r->vendeur_level,
             'url'      => "/module-vendeur/vendeurs/{$r->siren}",
@@ -119,18 +133,19 @@ class CarteController extends Controller
         return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function annoncesTable(string $departement, string $search, int $page): array
+    private function annoncesTable(array $departements, string $search, int $page): array
     {
         $result = $this->vendeurRepository->getListings([
-            'departement' => $departement !== '' ? $departement : null,
+            'departement' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
             'page'        => $page,
         ], self::TABLE_PER_PAGE);
 
         $rows = collect($result['data'])->map(fn ($r) => [
             'siren'    => $r->siren,
-            'name'     => $r->titre,
-            'location' => $r->commune ?? $r->departement,
+            'name'     => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
+            'location' => html_entity_decode((string) ($r->commune ?? $r->departement), ENT_QUOTES | ENT_HTML5),
+            'dept'     => $r->departement,
             'score'    => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
             'level'    => $r->vendeur_level,
             'url'      => $r->siren ? "/entreprise/{$r->siren}" : $r->url,
@@ -145,10 +160,36 @@ class CarteController extends Controller
     {
         return [
             'tab'          => $tab,
-            'rows'         => $rows,
+            'rows'         => $this->attachCoords($rows),
             'total'        => $total,
             'current_page' => $currentPage,
             'last_page'    => $lastPage,
         ];
+    }
+
+    /**
+     * Attache les coordonnées géocodées (lat/lng) à chaque ligne via leur SIREN — une seule requête
+     * sur `companies`. Permet au front de zoomer sur l'emplacement précis de l'entité au clic.
+     * lat/lng restent null si l'entreprise n'est pas géocodée (ou annonce sans SIREN).
+     */
+    private function attachCoords(array $rows): array
+    {
+        $sirens = array_values(array_filter(array_map(fn ($r) => $r['siren'] ?? null, $rows)));
+
+        $coords = empty($sirens) ? collect() : DB::table('companies')
+            ->whereIn('siren', $sirens)
+            ->whereNull('deleted_at')
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->get(['siren', 'latitude', 'longitude'])
+            ->keyBy('siren');
+
+        return array_map(function ($r) use ($coords) {
+            $c = ! empty($r['siren']) ? $coords->get($r['siren']) : null;
+            $r['lat'] = $c ? (float) $c->latitude : null;
+            $r['lng'] = $c ? (float) $c->longitude : null;
+
+            return $r;
+        }, $rows);
     }
 }

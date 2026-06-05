@@ -174,11 +174,13 @@ class VendeurRepository
         $query = DB::table('vendeur_potentiels');
 
         // ── FILTRES (tous SQL-level, indexés) ────────────────────────────────────
+        // famille / departement : acceptent une valeur unique (string) OU plusieurs (array) → IN().
         if (!empty($filters['famille'])) {
-            $query->where('famille', $filters['famille']);
+            $query->whereIn('famille', array_values((array) $filters['famille']));
         }
         if (!empty($filters['departement'])) {
-            $query->where('code_postal', substr((string) $filters['departement'], 0, 2));
+            $depts = array_map(fn ($d) => substr((string) $d, 0, 2), (array) $filters['departement']);
+            $query->whereIn('code_postal', $depts);
         }
         if (!empty($filters['search'])) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
@@ -1783,7 +1785,11 @@ class VendeurRepository
     {
         $page      = max(1, (int) ($filters['page'] ?? 1));
         $search    = trim($filters['search'] ?? '');
-        $dept      = trim($filters['departement'] ?? '');
+        // departement : valeur unique (string) OU plusieurs (array) → whereIn.
+        $depts     = array_values(array_filter(
+            array_map(fn ($d) => trim((string) $d), (array) ($filters['departement'] ?? [])),
+            fn ($d) => $d !== '',
+        ));
         $subSource = trim($filters['sub_source'] ?? '');
 
         $valuationSub = DB::table('company_valuations')
@@ -1840,8 +1846,8 @@ class VendeurRepository
             });
         }
 
-        if ($dept !== '') {
-            $query->where('listings.departement', $dept);
+        if (!empty($depts)) {
+            $query->whereIn('listings.departement', $depts);
         }
 
         $total = $query->count();

@@ -236,6 +236,9 @@ export interface CarteTableRow {
     url: string;
     external?: boolean; // true si url externe (annonce sans SIREN résolu)
     badge?: string | null; // ex. source de l'annonce (jal/greffe/transentreprise)
+    lat?: number | null; // coordonnées géocodées → clic = zoom sur l'emplacement précis
+    lng?: number | null;
+    dept?: string | null; // code département (fallback localisation préfecture si non géocodé)
 }
 
 export interface CarteTableData {
