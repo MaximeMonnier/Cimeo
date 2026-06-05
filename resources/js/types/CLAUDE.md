@@ -121,7 +121,9 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-06-02 — 7 types Carte d'accueil ajoutés à `index.ts` (`CarteLayer`, `CarteDeptFamillePoint`, `CarteAnnoncePoint`, `CarteListingItem`, `CarteTableRow`, `CarteTableData`, `CartePageProps`), partagés entre `Carte.tsx` (route `/`) et `components/carte/HomeMap.tsx`. Correspondance backend `CarteController` ajoutée au tableau (`layers`/`familles`/`tableData?` ; `tableData` = `Inertia::optional`). ⚠️ La prop `annoncesItems` (+ le type `CarteListingItem` associé) a été retirée en review PR (inutilisée par la page v1) — `CarteListingItem` reste défini mais n'est plus câblé.
+> Dernière mise à jour : 2026-06-05 — `CarteTableRow` étendu avec `lat?`/`lng?` (coordonnées géocodées → clic « localiser » sur la carte) et `dept?` (code département → fallback préfecture quand non géocodé). Alimentés par `CarteController::attachCoords()` + le champ `dept` des lignes. Utilisés par `HomeMap` (drill-down : `localizeRow` + `LocatedCard`).
+>
+> 2026-06-02 — 7 types Carte d'accueil ajoutés à `index.ts` (`CarteLayer`, `CarteDeptFamillePoint`, `CarteAnnoncePoint`, `CarteListingItem`, `CarteTableRow`, `CarteTableData`, `CartePageProps`), partagés entre `Carte.tsx` (route `/`) et `components/carte/HomeMap.tsx`. Correspondance backend `CarteController` ajoutée au tableau (`layers`/`familles`/`tableData?` ; `tableData` = `Inertia::optional`). ⚠️ La prop `annoncesItems` (+ le type `CarteListingItem` associé) a été retirée en review PR (inutilisée par la page v1) — `CarteListingItem` reste défini mais n'est plus câblé.
 >
 > 2026-05-26 — `ziggy.d.ts` ajouté (déclaration globale `route()` Ziggy — corrige `Cannot find name 'route'` sur tsc --noEmit dans PresseMA.tsx, Comparaison.tsx, Analytics.tsx). Section "Fichiers du dossier" ajoutée. Règle `vite-env.d.ts` corrigée (n'est pas auto-générée par Vite).
 >

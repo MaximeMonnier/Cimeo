@@ -257,18 +257,27 @@ class CompanyRepository
         }
 
         if (!empty($filters['naf_search'])) {
-            $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['naf_search']));
-            $query->where(function ($q) use ($naf) {
-                $q->where('naf_code', 'LIKE', $naf . '%')
-                  ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
-            });
+            // Accepte un code unique (string) OU plusieurs codes (array) — OR de LIKE pour chaque code.
+            $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
+            if (!empty($nafs)) {
+                $query->where(function ($q) use ($nafs) {
+                    foreach ($nafs as $raw) {
+                        $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $raw);
+                        $q->orWhere('naf_code', 'LIKE', $naf . '%')
+                          ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
+                    }
+                });
+            }
         }
 
         // Filtre par famille NAF (carte d'accueil) — même expression que getCarteOpportunites
         // (NafService::buildFamilleSQL) → la table reste cohérente avec les cercles de la carte.
+        // Accepte une famille unique (string) OU plusieurs familles (array) → IN().
         if (!empty($filters['famille'])) {
             $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
-            $query->whereRaw("({$familleSql}) = ?", [$filters['famille']]);
+            $familles   = array_values((array) $filters['famille']);
+            $ph         = implode(',', array_fill(0, count($familles), '?'));
+            $query->whereRaw("({$familleSql}) IN ({$ph})", $familles);
         }
 
         if (!empty($filters['departments'])) {
@@ -501,5 +510,24 @@ class CompanyRepository
         $this->qualifier->updateCompanyStatus($company, $qualification);
 
         return $company->fresh(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
+    }
+
+    /**
+     * Retourne les coordonnées géocodées (latitude/longitude) des entreprises identifiées par leur SIREN.
+     * Résultat indexé par SIREN — seules les lignes avec lat+lng renseignées sont retournées.
+     * Utilisé par CarteController::attachCoords() pour enrichir les lignes du tableau de la carte.
+     *
+     * @param  string[]  $sirens
+     * @return \Illuminate\Support\Collection<string, object>
+     */
+    public function getCoordsBySirens(array $sirens): \Illuminate\Support\Collection
+    {
+        return DB::table('companies')
+            ->whereIn('siren', $sirens)
+            ->whereNull('deleted_at')
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->get(['siren', 'latitude', 'longitude'])
+            ->keyBy('siren');
     }
 }

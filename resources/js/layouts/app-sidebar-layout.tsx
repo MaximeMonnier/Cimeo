@@ -489,6 +489,7 @@ function CompactUserAvatar({ open }: { open: boolean }) {
 
 function AppSidebarPanel({
     activeModule,
+    carteActive,
     currentUrl,
     onModuleChange,
     open,
@@ -496,6 +497,7 @@ function AppSidebarPanel({
     onWidthChange,
 }: {
     activeModule: Module;
+    carteActive: boolean;
     currentUrl: string;
     onModuleChange: (m: Module) => void;
     open: boolean;
@@ -603,7 +605,7 @@ function AppSidebarPanel({
                 <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 py-3">
                     {/* Bulles modules */}
                     {MODULES.map((m) => {
-                        const isActive = activeModule === m.id;
+                        const isActive = activeModule === m.id && !carteActive;
                         return (
                             <button
                                 key={m.id}
@@ -725,8 +727,16 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     });
 
+    const [carteActive, setCarteActive] = useState(
+        () => (url.split('?')[0] || '/') === '/',
+    );
+
     const [sidebarOpen, setSidebarOpen] = useState(() => {
         try {
+            // Sur la carte d'accueil, le menu est fermé par défaut
+            if ((url.split('?')[0] || '/') === '/') {
+                return false;
+            }
             if (typeof window !== 'undefined' && window.innerWidth < 768) {
                 return false;
             }
@@ -737,19 +747,23 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     });
 
     useEffect(() => {
+        const onHome = (url.split('?')[0] || '/') === '/';
+        setCarteActive(onHome);
         const matched = MODULES.find((mod) =>
             mod.items.some((item) => isItemActive(item, url)),
         );
         if (matched) {
             setTimeout(() => setActiveModule(matched.id), 0);
         }
-        if (isMobile) {
+        // Fermer le menu uniquement quand on arrive sur la carte (pas sur les modules)
+        if (onHome || isMobile) {
             setSidebarOpen(false);
         }
     }, [url, isMobile]);
 
     const handleModuleChange = (module: Module) => {
         setActiveModule(module);
+        setCarteActive(false);
         if (!sidebarOpen) {
             setSidebarOpen(true);
             try {
@@ -803,6 +817,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         <div className="flex min-h-screen w-full">
             <AppSidebarPanel
                 activeModule={activeModule}
+                carteActive={carteActive}
                 currentUrl={url}
                 onModuleChange={handleModuleChange}
                 open={sidebarOpen}
@@ -821,16 +836,23 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                     <Link
                         href={route('home')}
                         title="Carte d'accueil"
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                        className={cn(
+                            'flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+                            carteActive
+                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                        )}
                     >
                         <Map className="h-4 w-4" />
                     </Link>
-                    <div className="flex items-center gap-2">
-                        <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-                            <currentModuleConfig.icon className="h-4 w-4" />
+                    {!carteActive && (
+                        <div className="flex items-center gap-2">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                                <currentModuleConfig.icon className="h-4 w-4" />
+                            </div>
+                            <h1 className="text-lg font-semibold">{currentModuleLabel}</h1>
                         </div>
-                        <h1 className="text-lg font-semibold">{currentModuleLabel}</h1>
-                    </div>
+                    )}
 
                     <div className="ml-auto flex items-center gap-1">
                         <PaletteButton />

@@ -1,22 +1,72 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
-import { Card, CardContent } from '@/components/ui/card';
+import CitySearchBox from '@/components/common/CitySearchBox';
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
 import { useDebounce } from '@/hooks/use-debounce';
-import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import { cn } from '@/lib/utils';
 import type { CarteLayer, CartePageProps } from '@/types';
 import { router } from '@inertiajs/react';
-import { Building2, ExternalLink, Map as MapIcon, Search, Table2, Tag, Target } from 'lucide-react';
+import {
+    Building2,
+    Check,
+    ExternalLink,
+    Hash,
+    Map as MapIcon,
+    MapPin,
+    Search,
+    Table2,
+    Tag,
+    Target,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import Select from 'react-select';
+import CreatableSelect from 'react-select/creatable';
 
-const LAYER_PILLS: { id: CarteLayer; label: string; color: string; icon: typeof Target }[] = [
-    { id: 'opportunites', label: 'Opportunités', color: '#e11d48', icon: Target },
+/** Option react-select (value = clé envoyée au backend, label = affichage). */
+type Opt = { value: string; label: string };
+
+/** Style react-select aligné sur le thème (cf. FiltersPanel). Portail pour passer au-dessus de la carte. */
+const RS_STYLES = {
+    control: (base: object) => ({
+        ...base,
+        minHeight: '38px',
+        backgroundColor: 'hsl(var(--background))',
+        borderColor: 'hsl(var(--input))',
+        '&:hover': { borderColor: 'hsl(var(--input))' },
+    }),
+    menuPortal: (base: object) => ({ ...base, zIndex: 9999 }),
+};
+const RS_PORTAL = typeof document !== 'undefined' ? document.body : undefined;
+
+const LAYER_PILLS: {
+    id: CarteLayer;
+    label: string;
+    color: string;
+    icon: typeof Target;
+}[] = [
+    {
+        id: 'opportunites',
+        label: 'Opportunités',
+        color: '#e11d48',
+        icon: Target,
+    },
     { id: 'vendeurs', label: 'Vendeurs', color: '#2563eb', icon: Tag },
     { id: 'annonces', label: 'Annonces', color: '#059669', icon: Building2 },
 ];
 
 const LAYER_ORDER: CarteLayer[] = ['opportunites', 'vendeurs', 'annonces'];
-const LAYER_LABEL: Record<CarteLayer, string> = { opportunites: 'Opportunités', vendeurs: 'Vendeurs', annonces: 'Annonces' };
+const LAYER_LABEL: Record<CarteLayer, string> = {
+    opportunites: 'Opportunités',
+    vendeurs: 'Vendeurs',
+    annonces: 'Annonces',
+};
 
 /**
  * Carte d'accueil — vue géographique unifiée des 3 couches (opportunités / vendeurs / annonces).
@@ -26,9 +76,28 @@ const LAYER_LABEL: Record<CarteLayer, string> = { opportunites: 'Opportunités',
  * (`tableData`), filtrée par les mêmes critères. Lignes cliquables → fiche / annonce.
  */
 export default function Carte({ layers, familles, tableData }: CartePageProps) {
-    const [activeLayers, setActiveLayers] = useState<CarteLayer[]>([...LAYER_ORDER]);
-    const [famille, setFamille] = useState('');
-    const [departement, setDepartement] = useState('');
+    const [activeLayers, setActiveLayers] = useState<CarteLayer[]>([
+        ...LAYER_ORDER,
+    ]);
+    // Filtres multi-sélection (carte d'accueil) : plusieurs secteurs / départements / codes NAF.
+    const [selFamilles, setSelFamilles] = useState<string[]>([]);
+    const [selDepts, setSelDepts] = useState<string[]>([]);
+    const [nafCodes, setNafCodes] = useState<string[]>([]);
+
+    // Ville recherchée (barre de filtres) → HomeMap.flyTo. `nonce` force le recentrage même
+    // si l'utilisateur resélectionne la même ville (nouvelle identité d'objet à chaque sélection).
+    const [cityFocus, setCityFocus] = useState<{
+        lat: number;
+        lng: number;
+        nonce: number;
+    } | null>(null);
+
+    // Drill-down carte : couche + département du cercle cliqué (popup détaillé). Réutilise `tableData`.
+    const [drill, setDrill] = useState<{
+        layer: CarteLayer;
+        dept: string;
+    } | null>(null);
+    const [drillLoading, setDrillLoading] = useState(false);
 
     // Vue carte / tableau
     const [viewMode, setViewMode] = useState<'carte' | 'tableau'>('carte');
@@ -37,6 +106,9 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
     const [tableSearch, setTableSearch] = useState('');
     const [tableLoading, setTableLoading] = useState(false);
     const debouncedSearch = useDebounce(tableSearch, 300);
+
+    // Le code NAF ne s'applique qu'à la couche Opportunités (seule à porter un NAF fiable au niveau ligne).
+    const nafApplies = tableTab === 'opportunites';
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
     const departementOptions = useMemo(() => {
@@ -50,6 +122,20 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             .map((d) => ({ code: d, name: departmentCoordinates[d].name }));
     }, [layers]);
 
+    // Options react-select (multi-sélection).
+    const familleOptions = useMemo<Opt[]>(
+        () => familles.map((f) => ({ value: f, label: f })),
+        [familles],
+    );
+    const deptOptions = useMemo<Opt[]>(
+        () =>
+            departementOptions.map((d) => ({
+                value: d.code,
+                label: `${d.code} — ${d.name}`,
+            })),
+        [departementOptions],
+    );
+
     // Agrégation filtrée (département + famille), sommée par département (pour la carte).
     const mapLayers = useMemo<Record<CarteLayer, LayerDeptPoint[]>>(() => {
         const aggregate = (
@@ -58,22 +144,34 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
         ): LayerDeptPoint[] => {
             const acc: Record<string, number> = {};
             for (const r of rows) {
-                if (departement && r.department !== departement) continue;
-                if (applyFamille && famille && r.famille !== famille) continue;
+                if (selDepts.length && !selDepts.includes(r.department))
+                    continue;
+                if (
+                    applyFamille &&
+                    selFamilles.length &&
+                    (r.famille == null || !selFamilles.includes(r.famille))
+                )
+                    continue;
                 acc[r.department] = (acc[r.department] ?? 0) + r.count;
             }
-            return Object.entries(acc).map(([department, count]) => ({ department, count }));
+            return Object.entries(acc).map(([department, count]) => ({
+                department,
+                count,
+            }));
         };
         return {
             opportunites: aggregate(layers.opportunites, true),
             vendeurs: aggregate(layers.vendeurs, true),
             annonces: aggregate(layers.annonces, false),
         };
-    }, [layers, famille, departement]);
+    }, [layers, selFamilles, selDepts]);
 
     const totals = useMemo(
         () => ({
-            opportunites: mapLayers.opportunites.reduce((s, p) => s + p.count, 0),
+            opportunites: mapLayers.opportunites.reduce(
+                (s, p) => s + p.count,
+                0,
+            ),
             vendeurs: mapLayers.vendeurs.reduce((s, p) => s + p.count, 0),
             annonces: mapLayers.annonces.reduce((s, p) => s + p.count, 0),
         }),
@@ -82,12 +180,14 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
 
     const orderedActive = LAYER_ORDER.filter((l) => activeLayers.includes(l));
     const toggleLayer = (l: CarteLayer) =>
-        setActiveLayers((prev) => (prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l]));
+        setActiveLayers((prev) =>
+            prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
+        );
 
     // Réinitialise la page quand la couche / les filtres / la recherche changent.
     useEffect(() => {
         setTablePage(1);
-    }, [tableTab, famille, departement, debouncedSearch]);
+    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes]);
 
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     useEffect(() => {
@@ -95,130 +195,321 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
         setTableLoading(true);
         router.reload({
             only: ['tableData'],
-            data: { tab: tableTab, famille, departement, q: debouncedSearch, page: tablePage },
+            data: {
+                tab: tableTab,
+                familles: selFamilles,
+                departements: selDepts,
+                q: debouncedSearch,
+                naf: nafApplies ? nafCodes : [],
+                page: tablePage,
+            },
             onFinish: () => setTableLoading(false),
         });
-         
-    }, [viewMode, tableTab, famille, departement, debouncedSearch, tablePage]);
+    }, [
+        viewMode,
+        tableTab,
+        selFamilles,
+        selDepts,
+        debouncedSearch,
+        nafCodes,
+        nafApplies,
+        tablePage,
+    ]);
+
+    // Drill-down (vue carte) : charge les entités du département cliqué via le même `tableData`.
+    useEffect(() => {
+        if (viewMode !== 'carte' || !drill) return;
+        setDrillLoading(true);
+        router.reload({
+            only: ['tableData'],
+            data: {
+                tab: drill.layer,
+                departements: [drill.dept],
+                familles: selFamilles,
+                naf: drill.layer === 'opportunites' ? nafCodes : [],
+                q: '',
+                page: 1,
+            },
+            onFinish: () => setDrillLoading(false),
+        });
+    }, [viewMode, drill, selFamilles, nafCodes]);
 
     const rows = tableData?.tab === tableTab ? tableData.rows : [];
+
+    // Données du drill (vue carte) — issues du même `tableData`, filtrées sur la couche cliquée.
+    const drillMatches = !!drill && tableData?.tab === drill.layer;
+    const drillRows = drillMatches ? (tableData?.rows ?? []) : [];
+    const drillTotal = drillMatches ? (tableData?.total ?? 0) : 0;
+
+    // « Voir tout dans le tableau » depuis le popup → bascule en vue Tableau filtrée par le département.
+    const openInTable = (layer: CarteLayer, dept: string) => {
+        setDrill(null);
+        setTableTab(layer);
+        setSelDepts([dept]);
+        setViewMode('tableau');
+    };
 
     return (
         <AppSidebarLayout title="Carte d'accueil">
             <div className="space-y-4">
-                {/* En-tête + toggle Carte/Tableau */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h1 className="flex items-center gap-2 text-2xl font-bold">
-                            <MapIcon className="h-6 w-6 text-primary" />
-                            Carte d'accueil
-                        </h1>
-                        <p className="text-sm text-muted-foreground">
-                            Vue unifiée — opportunités, vendeurs potentiels et annonces officielles.
+                {/* Barre de filtres unifiée — habillage aligné sur le widget « Rechercher une entreprise » */}
+                <Card className="border-primary/20 bg-gradient-to-br from-background to-primary/5">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                                <MapIcon className="h-4 w-4 text-primary" />
+                            </div>
+                            Explorer le marché M&amp;A
+                        </CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                            Opportunités, vendeurs potentiels et annonces
+                            officielles — filtrez par couche, secteur, code NAF,
+                            département ou recherchez une ville.
                         </p>
-                    </div>
-                    <div className="flex items-center rounded-lg border p-0.5">
-                        <button
-                            onClick={() => setViewMode('carte')}
-                            className={cn(
-                                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                                viewMode === 'carte' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
-                            )}
-                        >
-                            <MapIcon className="h-4 w-4" /> Carte
-                        </button>
-                        <button
-                            onClick={() => setViewMode('tableau')}
-                            className={cn(
-                                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                                viewMode === 'tableau' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
-                            )}
-                        >
-                            <Table2 className="h-4 w-4" /> Tableau
-                        </button>
-                    </div>
-                </div>
 
-                {/* Barre de filtres */}
-                <Card>
-                    <CardContent className="flex flex-wrap items-center gap-3 py-3">
-                        {viewMode === 'carte' ? (
-                            // Toggles multi-couches (carte)
-                            <div className="flex flex-wrap gap-2">
-                                {LAYER_PILLS.map((pill) => {
-                                    const active = activeLayers.includes(pill.id);
-                                    const Icon = pill.icon;
-                                    return (
-                                        <button
-                                            key={pill.id}
-                                            onClick={() => toggleLayer(pill.id)}
-                                            className={cn(
-                                                'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-                                                active ? 'text-white' : 'border-border bg-background text-muted-foreground hover:bg-accent',
-                                            )}
-                                            style={active ? { background: pill.color, borderColor: pill.color } : undefined}
-                                        >
-                                            <Icon className="h-3.5 w-3.5" />
-                                            {pill.label}
-                                            <span className={cn('rounded px-1 text-xs', active ? 'bg-white/20' : 'bg-muted')}>
-                                                {totals[pill.id].toLocaleString('fr-FR')}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
+                        {/* Toggle Carte / Tableau — action en haut à droite */}
+                        <CardAction>
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                <button
+                                    onClick={() => setViewMode('carte')}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'carte'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <MapIcon className="h-4 w-4" /> Carte
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setDrill(null);
+                                        setViewMode('tableau');
+                                    }}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'tableau'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <Table2 className="h-4 w-4" /> Tableau
+                                </button>
                             </div>
-                        ) : (
-                            // Onglets mono-couche (tableau)
-                            <div className="flex flex-wrap gap-2">
-                                {LAYER_PILLS.map((pill) => {
-                                    const active = tableTab === pill.id;
-                                    const Icon = pill.icon;
-                                    return (
-                                        <button
-                                            key={pill.id}
-                                            onClick={() => setTableTab(pill.id)}
-                                            className={cn(
-                                                'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-                                                active ? 'text-white' : 'border-border bg-background text-muted-foreground hover:bg-accent',
-                                            )}
-                                            style={active ? { background: pill.color, borderColor: pill.color } : undefined}
-                                        >
-                                            <Icon className="h-3.5 w-3.5" />
-                                            {pill.label}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
+                        </CardAction>
+                    </CardHeader>
 
-                        <div className="ml-auto flex flex-wrap items-center gap-2">
-                            <select
-                                value={famille}
-                                onChange={(e) => setFamille(e.target.value)}
-                                className="h-8 rounded-md border bg-background px-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none"
-                                title="Filtrer par secteur"
-                            >
-                                <option value="">Tous les secteurs</option>
-                                {familles.map((f) => (
-                                    <option key={f} value={f}>
-                                        {f}
-                                    </option>
-                                ))}
-                            </select>
-                            <select
-                                value={departement}
-                                onChange={(e) => setDepartement(e.target.value)}
-                                className="h-8 rounded-md border bg-background px-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none"
-                                title="Filtrer par département"
-                            >
-                                <option value="">Tous les départements</option>
-                                {departementOptions.map((d) => (
-                                    <option key={d.code} value={d.code}>
-                                        {d.code} — {d.name}
-                                    </option>
-                                ))}
-                            </select>
+                    <CardContent className="space-y-4">
+                        {/* Recherche héro — pleine largeur */}
+                        <div className="w-full">
+                            {viewMode === 'carte' ? (
+                                <CitySearchBox
+                                    size="lg"
+                                    className="w-full"
+                                    placeholder="Rechercher une ville sur la carte…"
+                                    onSelect={(lat, lng) =>
+                                        setCityFocus((prev) => ({
+                                            lat,
+                                            lng,
+                                            nonce: (prev?.nonce ?? 0) + 1,
+                                        }))
+                                    }
+                                />
+                            ) : (
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+                                    <input
+                                        type="text"
+                                        value={tableSearch}
+                                        onChange={(e) =>
+                                            setTableSearch(e.target.value)
+                                        }
+                                        placeholder="Rechercher (nom, SIREN, commune…)"
+                                        className="h-11 w-full rounded-lg border bg-background pr-3 pl-11 text-base shadow-sm placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-none"
+                                    />
+                                </div>
+                            )}
                         </div>
+
+                        {/* Couches — chips à cocher, pleine largeur (3 colonnes égales) */}
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            {LAYER_PILLS.map((pill) => {
+                                const Icon = pill.icon;
+                                const active =
+                                    viewMode === 'carte'
+                                        ? activeLayers.includes(pill.id)
+                                        : tableTab === pill.id;
+                                const onClick = () =>
+                                    viewMode === 'carte'
+                                        ? toggleLayer(pill.id)
+                                        : setTableTab(pill.id);
+                                return (
+                                    <button
+                                        key={pill.id}
+                                        onClick={onClick}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            'flex w-full items-center justify-center gap-2 rounded-full border px-3 py-2 text-sm font-medium transition-colors',
+                                            !active &&
+                                                'border-border bg-background text-muted-foreground hover:bg-accent',
+                                        )}
+                                        style={
+                                            active
+                                                ? {
+                                                      borderColor: pill.color,
+                                                      color: pill.color,
+                                                      backgroundColor: `${pill.color}14`,
+                                                  }
+                                                : undefined
+                                        }
+                                        title={
+                                            viewMode === 'carte'
+                                                ? `${active ? 'Masquer' : 'Afficher'} la couche ${pill.label}`
+                                                : `Voir le tableau ${pill.label}`
+                                        }
+                                    >
+                                        {/* Case à cocher visible */}
+                                        <span
+                                            className={cn(
+                                                'flex h-4 w-4 items-center justify-center rounded border-2 transition-colors',
+                                                !active &&
+                                                    'border-muted-foreground/40',
+                                            )}
+                                            style={
+                                                active
+                                                    ? {
+                                                          backgroundColor:
+                                                              pill.color,
+                                                          borderColor:
+                                                              pill.color,
+                                                      }
+                                                    : undefined
+                                            }
+                                        >
+                                            {active && (
+                                                <Check
+                                                    className="h-3 w-3 text-white"
+                                                    strokeWidth={3}
+                                                />
+                                            )}
+                                        </span>
+                                        <Icon className="h-3.5 w-3.5" />
+                                        {pill.label}
+                                        {viewMode === 'carte' && (
+                                            <span
+                                                className={cn(
+                                                    'rounded px-1 text-xs',
+                                                    !active && 'bg-muted',
+                                                )}
+                                                style={
+                                                    active
+                                                        ? {
+                                                              backgroundColor: `${pill.color}24`,
+                                                              color: pill.color,
+                                                          }
+                                                        : undefined
+                                                }
+                                            >
+                                                {totals[pill.id].toLocaleString(
+                                                    'fr-FR',
+                                                )}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            {/* Secteurs (familles) — multi */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <Tag className="h-3.5 w-3.5" /> Secteurs
+                                </label>
+                                <Select
+                                    isMulti
+                                    options={familleOptions}
+                                    value={familleOptions.filter((o) =>
+                                        selFamilles.includes(o.value),
+                                    )}
+                                    onChange={(opts) =>
+                                        setSelFamilles(
+                                            (opts as Opt[]).map((o) => o.value),
+                                        )
+                                    }
+                                    placeholder="Tous les secteurs"
+                                    noOptionsMessage={() => 'Aucun secteur'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+
+                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Opportunités */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <Hash className="h-3.5 w-3.5" /> Codes NAF
+                                </label>
+                                <CreatableSelect
+                                    isMulti
+                                    value={nafCodes.map((c) => ({
+                                        value: c,
+                                        label: c,
+                                    }))}
+                                    onChange={(opts) =>
+                                        setNafCodes(
+                                            (opts as Opt[]).map((o) =>
+                                                o.value.trim(),
+                                            ),
+                                        )
+                                    }
+                                    placeholder="Ex. 62.01Z, 41…"
+                                    formatCreateLabel={(v) =>
+                                        `Ajouter « ${v} »`
+                                    }
+                                    noOptionsMessage={() => 'Tapez un code NAF'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+
+                            {/* Départements — multi */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <MapPin className="h-3.5 w-3.5" />{' '}
+                                    Départements
+                                </label>
+                                <Select
+                                    isMulti
+                                    options={deptOptions}
+                                    value={deptOptions.filter((o) =>
+                                        selDepts.includes(o.value),
+                                    )}
+                                    onChange={(opts) =>
+                                        setSelDepts(
+                                            (opts as Opt[]).map((o) => o.value),
+                                        )
+                                    }
+                                    placeholder="Tous les départements"
+                                    noOptionsMessage={() => 'Aucun département'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Indices contextuels sur la portée des filtres */}
+                        {nafCodes.length > 0 &&
+                            viewMode === 'tableau' &&
+                            !nafApplies && (
+                                <p className="text-xs text-muted-foreground">
+                                    Les codes NAF ne s'appliquent qu'à la couche
+                                    Opportunités.
+                                </p>
+                            )}
                     </CardContent>
                 </Card>
 
@@ -226,52 +517,68 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                 {viewMode === 'carte' ? (
                     <Card>
                         <CardContent className="pt-4">
-                            <HomeMap layers={mapLayers} activeLayers={orderedActive} />
-                            {famille !== '' && activeLayers.includes('annonces') && (
-                                <p className="mt-2 text-center text-xs text-muted-foreground">
-                                    Le filtre secteur ne s'applique pas aux annonces officielles (sans code NAF).
-                                </p>
-                            )}
+                            <HomeMap
+                                layers={mapLayers}
+                                activeLayers={orderedActive}
+                                focusCoords={cityFocus}
+                                sectorFilterActive={selFamilles.length > 0}
+                                drill={drill}
+                                drillRows={drillRows}
+                                drillTotal={drillTotal}
+                                drillLoading={drillLoading}
+                                onDrill={(layer, dept) =>
+                                    setDrill({ layer, dept })
+                                }
+                                onOpenInTable={openInTable}
+                            />
+                            {selFamilles.length > 0 &&
+                                activeLayers.includes('annonces') && (
+                                    <p className="mt-2 text-center text-xs text-muted-foreground">
+                                        Le filtre secteur ne s'applique pas aux
+                                        annonces officielles (sans code NAF).
+                                    </p>
+                                )}
                         </CardContent>
                     </Card>
                 ) : (
                     <Card>
                         <CardContent className="space-y-3 pt-4">
-                            {/* Recherche table */}
-                            <div className="relative w-full max-w-sm">
-                                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                                <input
-                                    type="text"
-                                    value={tableSearch}
-                                    onChange={(e) => setTableSearch(e.target.value)}
-                                    placeholder="Rechercher (nom, SIREN, commune…)"
-                                    className="h-8 w-full rounded-md border bg-background pr-3 pl-8 text-sm placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-none"
-                                />
-                            </div>
-
                             {/* Tableau */}
                             <div className="overflow-x-auto rounded-md border">
                                 <table className="w-full text-sm">
                                     <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
                                         <tr>
-                                            <th className="px-3 py-2 font-medium">Nom</th>
-                                            <th className="px-3 py-2 font-medium">Localisation</th>
-                                            <th className="px-3 py-2 font-medium">Score</th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Nom
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Localisation
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Score
+                                            </th>
                                             <th className="px-3 py-2 font-medium"></th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {tableLoading && (
                                             <tr>
-                                                <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
+                                                <td
+                                                    colSpan={4}
+                                                    className="px-3 py-8 text-center text-muted-foreground"
+                                                >
                                                     Chargement…
                                                 </td>
                                             </tr>
                                         )}
                                         {!tableLoading && rows.length === 0 && (
                                             <tr>
-                                                <td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">
-                                                    Aucun résultat pour ces filtres.
+                                                <td
+                                                    colSpan={4}
+                                                    className="px-3 py-8 text-center text-muted-foreground"
+                                                >
+                                                    Aucun résultat pour ces
+                                                    filtres.
                                                 </td>
                                             </tr>
                                         )}
@@ -287,26 +594,45 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="px-3 py-2 text-muted-foreground">{row.location || '—'}</td>
+                                                        <td className="px-3 py-2 text-muted-foreground">
+                                                            {row.location ||
+                                                                '—'}
+                                                        </td>
                                                         <td className="px-3 py-2">
-                                                            {row.score != null ? (
-                                                                <span className="font-semibold">{row.score}</span>
+                                                            {row.score !=
+                                                            null ? (
+                                                                <span className="font-semibold">
+                                                                    {row.score}
+                                                                </span>
                                                             ) : (
-                                                                <span className="text-muted-foreground">—</span>
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
                                                             )}
-                                                            {row.level && <span className="ml-1 text-xs text-muted-foreground">{row.level}</span>}
+                                                            {row.level && (
+                                                                <span className="ml-1 text-xs text-muted-foreground">
+                                                                    {row.level}
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="px-3 py-2 text-right text-primary">
                                                             <ExternalLink className="ml-auto h-3.5 w-3.5" />
                                                         </td>
                                                     </>
                                                 );
-                                                const rowClass = 'cursor-pointer border-b transition-colors hover:bg-accent/50';
+                                                const rowClass =
+                                                    'cursor-pointer border-b transition-colors hover:bg-accent/50';
                                                 return row.external ? (
                                                     <tr
                                                         key={`${row.siren ?? row.url}-${i}`}
                                                         className={rowClass}
-                                                        onClick={() => window.open(row.url, '_blank', 'noopener')}
+                                                        onClick={() =>
+                                                            window.open(
+                                                                row.url,
+                                                                '_blank',
+                                                                'noopener',
+                                                            )
+                                                        }
                                                     >
                                                         {cells}
                                                     </tr>
@@ -314,7 +640,11 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                                     <tr
                                                         key={`${row.siren ?? row.url}-${i}`}
                                                         className={rowClass}
-                                                        onClick={() => router.visit(row.url)}
+                                                        onClick={() =>
+                                                            router.visit(
+                                                                row.url,
+                                                            )
+                                                        }
                                                     >
                                                         {cells}
                                                     </tr>
@@ -328,20 +658,41 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                             {tableData && tableData.last_page > 1 && (
                                 <div className="flex items-center justify-between text-sm">
                                     <span className="text-muted-foreground">
-                                        {tableData.total.toLocaleString('fr-FR')} {LAYER_LABEL[tableTab].toLowerCase()} · page{' '}
-                                        {tableData.current_page}/{tableData.last_page}
+                                        {tableData.total.toLocaleString(
+                                            'fr-FR',
+                                        )}{' '}
+                                        {LAYER_LABEL[tableTab].toLowerCase()} ·
+                                        page {tableData.current_page}/
+                                        {tableData.last_page}
                                     </span>
                                     <div className="flex gap-2">
                                         <button
-                                            onClick={() => setTablePage((p) => Math.max(1, p - 1))}
-                                            disabled={tablePage <= 1 || tableLoading}
+                                            onClick={() =>
+                                                setTablePage((p) =>
+                                                    Math.max(1, p - 1),
+                                                )
+                                            }
+                                            disabled={
+                                                tablePage <= 1 || tableLoading
+                                            }
                                             className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
                                         >
                                             Précédent
                                         </button>
                                         <button
-                                            onClick={() => setTablePage((p) => Math.min(tableData.last_page, p + 1))}
-                                            disabled={tablePage >= tableData.last_page || tableLoading}
+                                            onClick={() =>
+                                                setTablePage((p) =>
+                                                    Math.min(
+                                                        tableData.last_page,
+                                                        p + 1,
+                                                    ),
+                                                )
+                                            }
+                                            disabled={
+                                                tablePage >=
+                                                    tableData.last_page ||
+                                                tableLoading
+                                            }
                                             className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
                                         >
                                             Suivant
@@ -351,7 +702,8 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                             )}
 
                             <p className="text-xs text-muted-foreground">
-                                Cliquez sur une ligne pour ouvrir la fiche détaillée.
+                                Cliquez sur une ligne pour ouvrir la fiche
+                                détaillée.
                             </p>
                         </CardContent>
                     </Card>
