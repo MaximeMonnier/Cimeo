@@ -246,6 +246,15 @@ function DrillRow({
                 // Clic simple → localise l'entité sur la carte.
                 onLocate(row);
             }}
+            onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                if (row.external) {
+                    window.open(row.url, '_blank', 'noopener,noreferrer');
+                    return;
+                }
+                onLocate(row);
+            }}
             className={rowClass}
             title={
                 row.external

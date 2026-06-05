@@ -6,7 +6,6 @@ use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\VendeurRepository;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -79,12 +78,18 @@ class CarteController extends Controller
         };
     }
 
-    /** Normalise un paramètre de filtre multi-valeurs en tableau de chaînes non vides. */
+    /** Normalise un paramètre de filtre multi-valeurs en tableau de chaînes non vides, dédupliqué et borné. */
+    private const CLEAN_ARRAY_MAX = 50;
+
     private function cleanArray(mixed $value): array
     {
-        return array_values(array_filter(
-            array_map(fn ($v) => trim((string) $v), (array) $value),
-            fn ($v) => $v !== '',
+        return array_values(array_slice(
+            array_unique(array_filter(
+                array_map(fn ($v) => trim((string) $v), (array) $value),
+                fn ($v) => $v !== '',
+            )),
+            0,
+            self::CLEAN_ARRAY_MAX,
         ));
     }
 
@@ -102,7 +107,7 @@ class CarteController extends Controller
             'siren'    => $c->siren,
             'name'     => $c->name,
             'location' => $c->city,
-            'dept'     => $c->postal_code ? substr((string) $c->postal_code, 0, 2) : null,
+            'dept'     => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
             'score'    => $c->opportunityScore?->score,
             'level'    => $c->opportunityScore?->level,
             'url'      => "/entreprise/{$c->siren}",
@@ -124,7 +129,7 @@ class CarteController extends Controller
             'siren'    => $r->siren,
             'name'     => $r->raison_sociale,
             'location' => $r->code_postal,
-            'dept'     => $r->code_postal ? substr((string) $r->code_postal, 0, 2) : null,
+            'dept'     => $r->code_postal ? $this->extractDept((string) $r->code_postal) : null,
             'score'    => $r->vendeur_score,
             'level'    => $r->vendeur_level,
             'url'      => "/module-vendeur/vendeurs/{$r->siren}",
@@ -176,13 +181,7 @@ class CarteController extends Controller
     {
         $sirens = array_values(array_filter(array_map(fn ($r) => $r['siren'] ?? null, $rows)));
 
-        $coords = empty($sirens) ? collect() : DB::table('companies')
-            ->whereIn('siren', $sirens)
-            ->whereNull('deleted_at')
-            ->whereNotNull('latitude')
-            ->whereNotNull('longitude')
-            ->get(['siren', 'latitude', 'longitude'])
-            ->keyBy('siren');
+        $coords = empty($sirens) ? collect() : $this->companyRepository->getCoordsBySirens($sirens);
 
         return array_map(function ($r) use ($coords) {
             $c = ! empty($r['siren']) ? $coords->get($r['siren']) : null;
@@ -191,5 +190,18 @@ class CarteController extends Controller
 
             return $r;
         }, $rows);
+    }
+
+    /**
+     * Extrait le code département depuis un code postal.
+     * Gère les DOM-TOM : codes 97x et 98x → 3 caractères ; métropole → 2 caractères.
+     */
+    private function extractDept(string $postalCode): string
+    {
+        $prefix = substr($postalCode, 0, 2);
+
+        return in_array($prefix, ['97', '98'], true)
+            ? substr($postalCode, 0, 3)
+            : $prefix;
     }
 }

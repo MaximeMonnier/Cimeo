@@ -511,4 +511,23 @@ class CompanyRepository
 
         return $company->fresh(['bodaccAnnouncements' => fn($q) => $q->where('is_collective_procedure', true)->orderBy('date', 'desc')]);
     }
+
+    /**
+     * Retourne les coordonnées géocodées (latitude/longitude) des entreprises identifiées par leur SIREN.
+     * Résultat indexé par SIREN — seules les lignes avec lat+lng renseignées sont retournées.
+     * Utilisé par CarteController::attachCoords() pour enrichir les lignes du tableau de la carte.
+     *
+     * @param  string[]  $sirens
+     * @return \Illuminate\Support\Collection<string, object>
+     */
+    public function getCoordsBySirens(array $sirens): \Illuminate\Support\Collection
+    {
+        return DB::table('companies')
+            ->whereIn('siren', $sirens)
+            ->whereNull('deleted_at')
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->get(['siren', 'latitude', 'longitude'])
+            ->keyBy('siren');
+    }
 }
