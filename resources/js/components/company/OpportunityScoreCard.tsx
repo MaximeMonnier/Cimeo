@@ -41,10 +41,10 @@ const getLevelColor = (level: string) => {
 
 const getLevelLabel = (level: string) => {
     switch (level) {
-        case 'excellent': return 'Opportunité Excellente';
-        case 'good':      return 'Bonne Opportunité';
-        case 'medium':    return 'Opportunité Moyenne';
-        case 'low':       return 'Opportunité Faible';
+        case 'excellent': return 'Reprise Excellente';
+        case 'good':      return 'Bonne Reprise';
+        case 'medium':    return 'Reprise Moyenne';
+        case 'low':       return 'Reprise Faible';
         default:          return 'Non évalué';
     }
 };
@@ -81,12 +81,12 @@ export function OpportunityScoreCard({ score }: OpportunityScoreCardProps) {
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-muted-foreground">
                         <Award className="h-5 w-5" />
-                        Score d'Opportunité M&A
+                        Score de Reprise M&A
                     </CardTitle>
                 </CardHeader>
                 <CardContent>
                     <p className="text-sm text-muted-foreground">
-                        Le score d'opportunité n'a pas encore été calculé pour cette entreprise.
+                        Le score de reprise n'a pas encore été calculé pour cette entreprise.
                     </p>
                 </CardContent>
             </Card>
@@ -100,7 +100,7 @@ export function OpportunityScoreCard({ score }: OpportunityScoreCardProps) {
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2">
                     <Award className="h-5 w-5 text-primary" />
-                    Score d'Opportunité M&A
+                    Score de Reprise M&A
                 </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">

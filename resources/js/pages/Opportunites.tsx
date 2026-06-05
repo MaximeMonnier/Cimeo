@@ -191,10 +191,10 @@ export default function Opportunites({ departments = [], stats }: Props) {
                     <div>
                         <div className="flex items-center gap-2">
                             <Target className="h-6 w-6 text-primary" />
-                            <h2 className="text-3xl font-bold">Opportunités de reprise</h2>
+                            <h2 className="text-3xl font-bold">Reprises</h2>
                         </div>
                         <p className="mt-1 text-muted-foreground">
-                            {pagination.total.toLocaleString('fr-FR')} opportunités scorées
+                            {pagination.total.toLocaleString('fr-FR')} reprises scorées
                         </p>
                     </div>
                     <div className="flex gap-2">

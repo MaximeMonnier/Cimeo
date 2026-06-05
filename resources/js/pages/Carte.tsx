@@ -53,7 +53,7 @@ const LAYER_PILLS: {
 }[] = [
     {
         id: 'opportunites',
-        label: 'Opportunités',
+        label: 'Reprises',
         color: '#e11d48',
         icon: Target,
     },
@@ -63,13 +63,13 @@ const LAYER_PILLS: {
 
 const LAYER_ORDER: CarteLayer[] = ['opportunites', 'vendeurs', 'annonces'];
 const LAYER_LABEL: Record<CarteLayer, string> = {
-    opportunites: 'Opportunités',
+    opportunites: 'Reprises',
     vendeurs: 'Vendeurs',
     annonces: 'Annonces',
 };
 
 /**
- * Carte d'accueil — vue géographique unifiée des 3 couches (opportunités / vendeurs / annonces).
+ * Carte d'accueil — vue géographique unifiée des 3 couches (reprises / vendeurs / annonces).
  *
  * Carte : données en props Inertia (caches chauds), filtrage couches/secteur/département 100 % client.
  * Tableau : liste des résultats de la couche active (toggle), chargée à la demande via Inertia::optional
@@ -107,7 +107,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
     const [tableLoading, setTableLoading] = useState(false);
     const debouncedSearch = useDebounce(tableSearch, 300);
 
-    // Le code NAF ne s'applique qu'à la couche Opportunités (seule à porter un NAF fiable au niveau ligne).
+    // Le code NAF ne s'applique qu'à la couche Reprises (seule à porter un NAF fiable au niveau ligne).
     const nafApplies = tableTab === 'opportunites';
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
@@ -262,7 +262,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                             Explorer le marché M&amp;A
                         </CardTitle>
                         <p className="text-xs text-muted-foreground">
-                            Opportunités, vendeurs potentiels et annonces
+                            Reprises, vendeurs potentiels et annonces
                             officielles — filtrez par couche, secteur, code NAF,
                             département ou recherchez une ville.
                         </p>
@@ -446,7 +446,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                 />
                             </div>
 
-                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Opportunités */}
+                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Reprises */}
                             <div>
                                 <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                                     <Hash className="h-3.5 w-3.5" /> Codes NAF
@@ -507,7 +507,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                             !nafApplies && (
                                 <p className="text-xs text-muted-foreground">
                                     Les codes NAF ne s'appliquent qu'à la couche
-                                    Opportunités.
+                                    Reprises.
                                 </p>
                             )}
                     </CardContent>

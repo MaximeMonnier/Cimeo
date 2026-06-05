@@ -11,7 +11,7 @@ use Inertia\Response;
 
 /**
  * Carte d'accueil — vue géographique unifiée des 3 couches de la plateforme :
- * opportunités (Module Reprise), vendeurs potentiels (Module Vendeur) et
+ * reprises / Module Reprise (entreprises en procédure), vendeurs potentiels (Module Vendeur) et
  * annonces officielles (listings). Page d'accueil de Cimeo (route `/`).
  *
  * Les 3 couches arrivent agrégées par (département × famille) depuis des caches déjà chauds

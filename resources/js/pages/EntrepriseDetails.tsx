@@ -397,7 +397,7 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                     <OfficersListCard officers={enrichmentData.officers} />
                 )}
 
-                {/* 4. Score d'opportunité M&A */}
+                {/* 4. Score de reprise M&A */}
                 <OpportunityScoreCard score={company.opportunity_score || null} />
 
                 {/* 5. Valorisation estimée */}

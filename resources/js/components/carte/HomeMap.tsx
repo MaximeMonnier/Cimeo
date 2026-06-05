@@ -169,7 +169,7 @@ const LAYER_META: Record<
     CarteLayer,
     { label: string; color: string; offset: [number, number] }
 > = {
-    opportunites: { label: 'Opportunités', color: '#e11d48', offset: [0, 0] },
+    opportunites: { label: 'Reprises', color: '#e11d48', offset: [0, 0] },
     vendeurs: { label: 'Vendeurs', color: '#2563eb', offset: [0.14, 0.1] },
     annonces: { label: 'Annonces', color: '#059669', offset: [-0.1, 0.14] },
 };

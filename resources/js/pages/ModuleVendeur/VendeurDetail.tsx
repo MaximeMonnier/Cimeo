@@ -895,7 +895,7 @@ export default function VendeurDetail({ vendeur }: PageProps) {
                                     )}
                                 </div>
                                 <p className="text-sm text-muted-foreground">
-                                    Cette entreprise est également référencée dans le Module Reprise avec un score d'opportunité calculé.
+                                    Cette entreprise est également référencée dans le Module Reprise avec un score de reprise calculé.
                                 </p>
                                 <a
                                     href={`/entreprise/${vendeur.siren}`}

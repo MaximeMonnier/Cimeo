@@ -199,7 +199,7 @@ export interface Stats {
 
 export type CarteLayer = 'opportunites' | 'vendeurs' | 'annonces';
 
-// Couches Opportunités + Vendeurs : un point par (département × famille).
+// Couches Reprises + Vendeurs : un point par (département × famille).
 export interface CarteDeptFamillePoint {
     department: string;
     famille: string;

@@ -133,8 +133,8 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
     {
         data,
         apiEndpoint    = '/api/analytics/companies-map',
-        title          = 'Carte Géographique des Opportunités',
-        entityLabel    = 'opportunités',
+        title          = 'Carte Géographique des Reprises',
+        entityLabel    = 'reprises',
         detailUrlPrefix = '/entreprise/',
     },
     ref

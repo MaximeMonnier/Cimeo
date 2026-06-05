@@ -26,7 +26,7 @@ export default function Presentation() {
                         Plateforme M&A v1.3.0
                     </Badge>
                     <h1 className="text-4xl font-bold tracking-tight">
-                        Identifiez les Meilleures Opportunités M&A
+                        Identifiez les Meilleures Reprises M&A
                     </h1>
                     <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
                         Une plateforme intelligente qui analyse automatiquement
@@ -344,7 +344,7 @@ export default function Presentation() {
                                         Analyse et visualisation
                                     </h3>
                                     <p className="text-muted-foreground mb-3">
-                                        Explorez les opportunités via des
+                                        Explorez les reprises via des
                                         tableaux de bord interactifs et des
                                         filtres avancés.
                                     </p>
@@ -506,7 +506,7 @@ export default function Presentation() {
                                 </h3>
                                 <p className="text-sm text-muted-foreground">
                                     Gagnez du temps dans la prospection et la
-                                    qualification des opportunités M&A.
+                                    qualification des reprises M&A.
                                 </p>
                             </div>
                         </div>
@@ -561,11 +561,11 @@ export default function Presentation() {
                     <CardContent className="py-8">
                         <div className="text-center space-y-4">
                             <h2 className="text-2xl font-bold">
-                                Prêt à Explorer les Opportunités ?
+                                Prêt à Explorer les Reprises ?
                             </h2>
                             <p className="text-primary-foreground/80 max-w-2xl mx-auto">
                                 Commencez par consulter le Dashboard pour une
-                                vue d'ensemble, puis explorez les Opportunités
+                                vue d'ensemble, puis explorez les Reprises
                                 classées par score M&A.
                             </p>
                             <div className="flex justify-center gap-4 mt-6">
@@ -574,7 +574,7 @@ export default function Presentation() {
                                     className="inline-flex items-center gap-2 bg-background text-foreground px-6 py-3 rounded-md font-semibold hover:bg-background/90 transition-colors"
                                 >
                                     <Target className="h-4 w-4" />
-                                    Voir les Opportunités
+                                    Voir les Reprises
                                 </a>
                                 <a
                                     href="/analytics"

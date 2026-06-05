@@ -751,10 +751,10 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                     </button>
                                 </div>
 
-                                {/* Filtre opportunité M&A */}
+                                {/* Filtre reprise M&A */}
                                 <div>
                                     <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
-                                        Opportunité M&amp;A
+                                        Reprise M&amp;A
                                     </label>
                                     <button
                                         onClick={() => setFilter('has_opportunity', !filters.has_opportunity)}
@@ -844,7 +844,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                 <TableHead>CA</TableHead>
                                 <TableHead>Dirigeant</TableHead>
                                 <TableHead>Enrichissement</TableHead>
-                                <TableHead>Opportunité M&A</TableHead>
+                                <TableHead>Reprise M&A</TableHead>
                                 <TableHead>Source</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -1015,7 +1015,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                                             />
                                         </TableCell>
 
-                                        {/* Opportunité M&A */}
+                                        {/* Reprise M&A */}
                                         <TableCell>
                                             <OpportunityBadge
                                                 score={row.opportunity_score}
