@@ -11,7 +11,9 @@ declare module '@inertiajs/core' {
 }
 
 // ─── Réponses API standardisées (trait ApiResponds côté PHP) ─────────────────
-export type ApiResponse<T extends Record<string, unknown> = Record<string, never>> = {
+export type ApiResponse<
+    T extends Record<string, unknown> = Record<string, never>,
+> = {
     success: boolean;
     message: string;
     code?: string | null;
@@ -102,7 +104,7 @@ export interface Company {
 // ─── Analytics ───────────────────────────────────────────────────────────────
 
 export interface AnalyticsStats {
-    total_companies: number;     // is_target=true (cibles)
+    total_companies: number; // is_target=true (cibles)
     total_scored: number;
     excellent_count: number;
     good_count: number;
@@ -239,6 +241,15 @@ export interface CarteTableRow {
     lat?: number | null; // coordonnées géocodées → clic = zoom sur l'emplacement précis
     lng?: number | null;
     dept?: string | null; // code département (fallback localisation préfecture si non géocodé)
+    // Enrichissement optionnel selon la couche (déjà chargé côté back, aucune requête en plus) :
+    valuation?: number | null; // reprises + vendeurs : valorisation médiane (€)
+    effectifs?: number | null; // reprises + vendeurs
+    health_status?: HealthStatus | null; // reprises : statut de procédure
+    signals?: number | null; // vendeurs : nombre de signaux pré-cession
+    age?: number | null; // vendeurs : âge du dirigeant
+    price?: number | null; // annonces : prix demandé (€)
+    date?: string | null; // annonces : date de publication
+    motif?: string | null; // annonces : motif de cession
 }
 
 export interface CarteTableData {

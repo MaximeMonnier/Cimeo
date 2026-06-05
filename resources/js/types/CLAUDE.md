@@ -57,7 +57,7 @@ type CarteLayer              = 'opportunites' | 'vendeurs' | 'annonces'         
 interface CarteDeptFamillePoint // { department, famille, count } — point agrégé d'une couche opportunités/vendeurs
 interface CarteAnnoncePoint     // { department, count, jal, greffe, transentreprise } — point agrégé couche annonces
 interface CarteListingItem      // ligne d'une annonce officielle (source JAL/Greffe/Transentreprise, lien externe)
-interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active
+interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels (valuation/effectifs/health_status/signals/age/price/date/motif)
 interface CarteTableData        // payload `tableData` (Inertia::optional) — lignes filtrées de la couche active
 interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?)
 ```
@@ -121,7 +121,9 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-06-05 — `CarteTableRow` étendu avec `lat?`/`lng?` (coordonnées géocodées → clic « localiser » sur la carte) et `dept?` (code département → fallback préfecture quand non géocodé). Alimentés par `CarteController::attachCoords()` + le champ `dept` des lignes. Utilisés par `HomeMap` (drill-down : `localizeRow` + `LocatedCard`).
+> Dernière mise à jour : 2026-06-05 (v2) — `CarteTableRow` étendu de 8 champs d'enrichissement optionnels : `valuation?`/`effectifs?`/`health_status?` (`HealthStatus`) — reprises ; `signals?`/`age?` — vendeurs ; `price?`/`date?`/`motif?` — annonces. Alimentés par `CarteController` (données déjà chargées, 0 requête en plus). Rendus par `Carte.tsx` (colonne Valorisation/Prix + sous-titre) et `HomeMap` (`DrillRow`/`LocatedCard`).
+>
+> 2026-06-05 — `CarteTableRow` étendu avec `lat?`/`lng?` (coordonnées géocodées → clic « localiser » sur la carte) et `dept?` (code département → fallback préfecture quand non géocodé). Alimentés par `CarteController::attachCoords()` + le champ `dept` des lignes. Utilisés par `HomeMap` (drill-down : `localizeRow` + `LocatedCard`).
 >
 > 2026-06-02 — 7 types Carte d'accueil ajoutés à `index.ts` (`CarteLayer`, `CarteDeptFamillePoint`, `CarteAnnoncePoint`, `CarteListingItem`, `CarteTableRow`, `CarteTableData`, `CartePageProps`), partagés entre `Carte.tsx` (route `/`) et `components/carte/HomeMap.tsx`. Correspondance backend `CarteController` ajoutée au tableau (`layers`/`familles`/`tableData?` ; `tableData` = `Inertia::optional`). ⚠️ La prop `annoncesItems` (+ le type `CarteListingItem` associé) a été retirée en review PR (inutilisée par la page v1) — `CarteListingItem` reste défini mais n'est plus câblé.
 >

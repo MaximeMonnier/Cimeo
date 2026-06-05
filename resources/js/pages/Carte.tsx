@@ -1,5 +1,6 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
 import CitySearchBox from '@/components/common/CitySearchBox';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import {
     Card,
     CardAction,
@@ -10,8 +11,8 @@ import {
 import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
-import { cn } from '@/lib/utils';
-import type { CarteLayer, CartePageProps } from '@/types';
+import { cn, formatDateShort, formatEuro } from '@/lib/utils';
+import type { CarteLayer, CartePageProps, CarteTableRow } from '@/types';
 import { router } from '@inertiajs/react';
 import {
     Building2,
@@ -67,6 +68,24 @@ const LAYER_LABEL: Record<CarteLayer, string> = {
     vendeurs: 'Vendeurs',
     annonces: 'Annonces',
 };
+
+/** Ligne secondaire contextuelle d'une ligne du tableau, selon la couche active. */
+function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
+    const parts: string[] = [];
+    if (tab === 'vendeurs') {
+        if (row.signals != null)
+            parts.push(`${row.signals} signal${row.signals > 1 ? 'aux' : ''}`);
+        if (row.age != null) parts.push(`dirigeant ${row.age} ans`);
+        if (row.effectifs != null) parts.push(`${row.effectifs} sal.`);
+    } else if (tab === 'annonces') {
+        const d = formatDateShort(row.date);
+        if (d) parts.push(d);
+        if (row.motif) parts.push(row.motif);
+    } else if (row.effectifs != null) {
+        parts.push(`${row.effectifs} sal.`);
+    }
+    return parts.join(' · ');
+}
 
 /**
  * Carte d'accueil — vue géographique unifiée des 3 couches (reprises / vendeurs / annonces).
@@ -555,6 +574,11 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                                 Localisation
                                             </th>
                                             <th className="px-3 py-2 font-medium">
+                                                {tableTab === 'annonces'
+                                                    ? 'Prix demandé'
+                                                    : 'Valorisation'}
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
                                                 Score
                                             </th>
                                             <th className="px-3 py-2 font-medium"></th>
@@ -564,7 +588,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                         {tableLoading && (
                                             <tr>
                                                 <td
-                                                    colSpan={4}
+                                                    colSpan={5}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Chargement…
@@ -574,7 +598,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                         {!tableLoading && rows.length === 0 && (
                                             <tr>
                                                 <td
-                                                    colSpan={4}
+                                                    colSpan={5}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Aucun résultat pour ces
@@ -584,19 +608,66 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                         )}
                                         {!tableLoading &&
                                             rows.map((row, i) => {
+                                                const subtitle = rowSubtitle(
+                                                    row,
+                                                    tableTab,
+                                                );
+                                                const valuationText =
+                                                    formatEuro(
+                                                        tableTab === 'annonces'
+                                                            ? row.price
+                                                            : row.valuation,
+                                                    );
                                                 const cells = (
                                                     <>
                                                         <td className="px-3 py-2 font-medium">
-                                                            {row.name || '—'}
-                                                            {row.badge && (
-                                                                <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                                                    {row.badge}
+                                                            <div className="flex items-center gap-2">
+                                                                <span>
+                                                                    {row.name ||
+                                                                        '—'}
                                                                 </span>
+                                                                {row.badge && (
+                                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                                                        {
+                                                                            row.badge
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {(subtitle ||
+                                                                (tableTab ===
+                                                                    'opportunites' &&
+                                                                    row.health_status)) && (
+                                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                                    {tableTab ===
+                                                                        'opportunites' &&
+                                                                        row.health_status && (
+                                                                            <StatusBadge
+                                                                                healthStatus={
+                                                                                    row.health_status
+                                                                                }
+                                                                            />
+                                                                        )}
+                                                                    {subtitle && (
+                                                                        <span>
+                                                                            {
+                                                                                subtitle
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             )}
                                                         </td>
                                                         <td className="px-3 py-2 text-muted-foreground">
                                                             {row.location ||
                                                                 '—'}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap">
+                                                            {valuationText ?? (
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="px-3 py-2">
                                                             {row.score !=

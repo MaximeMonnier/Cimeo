@@ -1,4 +1,5 @@
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
+import { formatDateShort, formatEuro } from '@/lib/utils';
 import type { CarteLayer, CarteTableRow } from '@/types';
 import type { Map as LeafletMap } from 'leaflet';
 import { ExternalLink } from 'lucide-react';
@@ -119,6 +120,24 @@ function LocatedCard({
                 </div>
             </div>
             <div style={{ padding: '8px 10px 4px', background: '#fff' }}>
+                {(() => {
+                    const money = formatEuro(row.valuation ?? row.price);
+                    if (!money) return null;
+                    const label =
+                        row.price != null ? 'Prix demandé' : 'Valorisation';
+                    return (
+                        <p
+                            style={{
+                                margin: '0 0 6px',
+                                fontSize: 12,
+                                color: '#334155',
+                            }}
+                        >
+                            <span style={{ color: '#64748b' }}>{label} : </span>
+                            <strong>{money}</strong>
+                        </p>
+                    );
+                })()}
                 <a
                     href={row.url}
                     target={row.external ? '_blank' : undefined}
@@ -191,14 +210,31 @@ function radiusFor(count: number, max: number): number {
 function DrillRow({
     row,
     color,
+    layer,
     onLocate,
 }: {
     row: CarteTableRow;
     color: string;
+    layer: CarteLayer;
     onLocate: (row: CarteTableRow) => void;
 }) {
     const rowClass =
         'flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-accent';
+
+    // Ligne de détail compacte : valeur monétaire + 1 métrique pertinente selon la couche.
+    const value = formatEuro(layer === 'annonces' ? row.price : row.valuation);
+    const metric =
+        layer === 'vendeurs'
+            ? row.signals != null
+                ? `${row.signals} signaux`
+                : null
+            : layer === 'annonces'
+              ? formatDateShort(row.date)
+              : row.effectifs != null
+                ? `${row.effectifs} sal.`
+                : null;
+    const detail = [value, metric].filter(Boolean).join(' · ');
+
     const inner = (
         <>
             <span className="min-w-0 flex-1">
@@ -208,6 +244,11 @@ function DrillRow({
                 {row.location && (
                     <span className="block truncate text-[11px] text-muted-foreground">
                         {row.location}
+                    </span>
+                )}
+                {detail && (
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                        {detail}
                     </span>
                 )}
             </span>
@@ -508,6 +549,9 @@ export default function HomeMap({
                                                                             }
                                                                             color={
                                                                                 meta.color
+                                                                            }
+                                                                            layer={
+                                                                                layer
                                                                             }
                                                                             onLocate={
                                                                                 localizeRow
