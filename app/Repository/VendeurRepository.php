@@ -198,6 +198,10 @@ class VendeurRepository
         if (!empty($filters['nb_signaux_min'])) {
             $query->where('nb_signaux', '>=', (int) $filters['nb_signaux_min']);
         }
+        // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur dernier_signal.
+        if ($cutoff = \App\Support\Freshness::cutoffFor($filters['since_days'] ?? null)) {
+            $query->where('dernier_signal', '>=', $cutoff);
+        }
         // age_min/age_max : la colonne age_dirigeant (NULL si date manquante) exclut
         // automatiquement les SIRENs sans date de naissance dès qu'un filtre d'âge est posé
         // (comparaison SQL avec NULL = non match) — sémantique identique à l'ancien filtre PHP.
@@ -1457,9 +1461,13 @@ class VendeurRepository
     public function getListingsMapData(): array
     {
         // v2 : déduplication par SIREN (cohérence cercle ↔ tableau, cf. getListings) + code département
-        // canonique (Corse 2a/2b → 20). Bump de version car les comptages changent (étaient non dédupés).
-        return Cache::remember('vendeur.listings_map.v2', 3600, function () {
+        // canonique (Corse 2a/2b → 20). v3 : + compteurs par tranche de fraîcheur (date_publication).
+        return Cache::remember('vendeur.listings_map.v3', 3600, function () {
             $deptSql = $this->listingDeptSql('base.departement');
+
+            // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
+            // basés sur `date_publication`. Cutoffs (YYYY-MM-DD) issus de Freshness, rafraîchis 1h.
+            [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
 
             // Déduplication identique à getListings() : pour un SIREN résolu présent dans plusieurs
             // sources, on ne compte que la meilleure (greffe > jal > transentreprise). Les annonces
@@ -1470,7 +1478,11 @@ class VendeurRepository
                     COUNT(*)                                                     AS total,
                     SUM(base.source = 'jal')                                     AS jal,
                     SUM(base.source = 'greffe')                                  AS greffe,
-                    SUM(base.source = 'transentreprise')                         AS transentreprise
+                    SUM(base.source = 'transentreprise')                         AS transentreprise,
+                    SUM(base.date_publication >= '{$d7}')                        AS count_7d,
+                    SUM(base.date_publication >= '{$d30}')                       AS count_30d,
+                    SUM(base.date_publication >= '{$d90}')                       AS count_90d,
+                    SUM(base.date_publication >= '{$d365}')                      AS count_365d
                 FROM listings base
                 LEFT JOIN (
                     SELECT id,
@@ -1499,6 +1511,10 @@ class VendeurRepository
                 'jal'              => (int) $r->jal,
                 'greffe'           => (int) $r->greffe,
                 'transentreprise'  => (int) $r->transentreprise,
+                'count_7d'         => (int) $r->count_7d,
+                'count_30d'        => (int) $r->count_30d,
+                'count_90d'        => (int) $r->count_90d,
+                'count_365d'       => (int) $r->count_365d,
             ], $rows);
         });
     }
@@ -1521,6 +1537,10 @@ class VendeurRepository
             'jal'             => (int) $r['jal'],
             'greffe'          => (int) $r['greffe'],
             'transentreprise' => (int) $r['transentreprise'],
+            'count_7d'        => (int) $r['count_7d'],
+            'count_30d'       => (int) $r['count_30d'],
+            'count_90d'       => (int) $r['count_90d'],
+            'count_365d'      => (int) $r['count_365d'],
         ], $this->getListingsMapData());
     }
 
@@ -1590,6 +1610,10 @@ class VendeurRepository
     public function getVendeursByDeptFamille(): Collection
     {
         return Cache::remember(CacheKeys::CARTE_VENDEURS, CacheKeys::CARTE_TTL, function () {
+            // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
+            // basés sur `dernier_signal` (date du dernier signal). Cutoffs rafraîchis par carte:warm.
+            [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
+
             $rows = DB::table('vendeur_potentiels')
                 ->whereNotNull('departement_carte')
                 ->where('departement_carte', '!=', '')
@@ -1598,12 +1622,20 @@ class VendeurRepository
                     DB::raw('departement_carte AS department'),
                     DB::raw('famille AS famille'),
                     DB::raw('COUNT(*) AS count'),
+                    DB::raw("SUM(dernier_signal >= '{$d7}') AS count_7d"),
+                    DB::raw("SUM(dernier_signal >= '{$d30}') AS count_30d"),
+                    DB::raw("SUM(dernier_signal >= '{$d90}') AS count_90d"),
+                    DB::raw("SUM(dernier_signal >= '{$d365}') AS count_365d"),
                 ]);
 
             return collect($rows)->map(fn ($r) => [
                 'department' => (string) $r->department,
                 'famille'    => (string) ($r->famille ?? ''),
                 'count'      => (int) $r->count,
+                'count_7d'   => (int) $r->count_7d,
+                'count_30d'  => (int) $r->count_30d,
+                'count_90d'  => (int) $r->count_90d,
+                'count_365d' => (int) $r->count_365d,
             ])->values();
         });
     }
@@ -1889,6 +1921,11 @@ class VendeurRepository
             $deptSqlFilter = $this->listingDeptSql('listings.departement');
             $ph            = implode(',', array_fill(0, count($depts), '?'));
             $query->whereRaw("({$deptSqlFilter}) IN ({$ph})", $depts);
+        }
+
+        // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur date_publication.
+        if ($cutoff = \App\Support\Freshness::cutoffFor($filters['since_days'] ?? null)) {
+            $query->where('listings.date_publication', '>=', $cutoff);
         }
 
         $deptSqlSelect = $this->listingDeptSql('listings.departement');

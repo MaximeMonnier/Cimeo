@@ -74,11 +74,13 @@ class CarteController extends Controller
         $nafs         = $this->cleanArray($request->get('naf', []));
         $search       = (string) $request->get('q', '');
         $page         = max(1, (int) $request->get('page', 1));
+        // Filtre de fraîcheur (segmented control carte) — 7/30/90/365 jours, null = « Tout ».
+        $sinceDays    = \App\Support\Freshness::daysFor($request->get('since_days'));
 
         return match ($tab) {
-            'vendeurs' => $this->vendeursTable($familles, $departements, $search, $page),
-            'annonces' => $this->annoncesTable($departements, $search, $page),
-            default    => $this->opportunitesTable($familles, $departements, $search, $nafs, $page),
+            'vendeurs' => $this->vendeursTable($familles, $departements, $search, $page, $sinceDays),
+            'annonces' => $this->annoncesTable($departements, $search, $page, $sinceDays),
+            default    => $this->opportunitesTable($familles, $departements, $search, $nafs, $page, $sinceDays),
         };
     }
 
@@ -97,14 +99,18 @@ class CarteController extends Controller
         ));
     }
 
-    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page): array
+    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null): array
     {
         // getPaginatedOpportunities() lit `page` directement sur la requête HTTP (envoyée par router.reload).
+        // include_unscored : la couche « Reprises » de la carte est EXHAUSTIVE (toutes les is_target,
+        // scorées ou non) → cohérent avec les cercles (AnalyticsRepository::getCarteOpportunites).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
-            'famille'     => $familles ?: null,
-            'departments' => $departements ?: null,
-            'search'      => $search !== '' ? $search : null,
-            'naf_search'  => $nafs ?: null,
+            'famille'          => $familles ?: null,
+            'departments'      => $departements ?: null,
+            'search'           => $search !== '' ? $search : null,
+            'naf_search'       => $nafs ?: null,
+            'include_unscored' => true,
+            'since_days'       => $sinceDays,
         ], 'score', 'desc', self::TABLE_PER_PAGE);
 
         // valuation / opportunityScore déjà eager-loaded par buildOpportunityQuery (with([...])) —
@@ -125,13 +131,14 @@ class CarteController extends Controller
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function vendeursTable(array $familles, array $departements, string $search, int $page): array
+    private function vendeursTable(array $familles, array $departements, string $search, int $page, ?int $sinceDays = null): array
     {
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
             'famille'     => $familles ?: null,
             'departement' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
             'page'        => $page,
+            'since_days'  => $sinceDays,
         ], self::TABLE_PER_PAGE);
 
         // Tous les champs proviennent de la table précalculée vendeur_potentiels (getVendeursPotentiels)
@@ -153,12 +160,13 @@ class CarteController extends Controller
         return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function annoncesTable(array $departements, string $search, int $page): array
+    private function annoncesTable(array $departements, string $search, int $page, ?int $sinceDays = null): array
     {
         $result = $this->vendeurRepository->getListings([
             'departement' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
             'page'        => $page,
+            'since_days'  => $sinceDays,
         ], self::TABLE_PER_PAGE);
 
         // prix_demande / date_publication / motif_cession sont déjà sélectionnés par getListings()

@@ -12,11 +12,18 @@ import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import { cn, formatDateShort, formatEuro } from '@/lib/utils';
-import type { CarteLayer, CartePageProps, CarteTableRow } from '@/types';
+import type {
+    CarteFreshnessCounts,
+    CarteLayer,
+    CartePageProps,
+    CartePeriod,
+    CarteTableRow,
+} from '@/types';
 import { router } from '@inertiajs/react';
 import {
     Building2,
     Check,
+    Clock,
     ExternalLink,
     Hash,
     Map as MapIcon,
@@ -69,6 +76,31 @@ const LAYER_LABEL: Record<CarteLayer, string> = {
     annonces: 'Annonces',
 };
 
+/** Tranches de fraîcheur (alignées sur App\Support\Freshness côté back). 'all' = aucun filtre. */
+const PERIOD_OPTIONS: { id: CartePeriod; label: string }[] = [
+    { id: 'all', label: 'Tout' },
+    { id: '7', label: '7 j' },
+    { id: '30', label: '30 j' },
+    { id: '90', label: '90 j' },
+    { id: '365', label: '1 an' },
+];
+/** Période → nombre de jours envoyé au backend (`since_days`). null = pas de filtre. */
+const PERIOD_DAYS: Record<CartePeriod, number | null> = {
+    all: null,
+    '7': 7,
+    '30': 30,
+    '90': 90,
+    '365': 365,
+};
+/** Période → champ de compteur pré-calculé utilisé pour dimensionner les cercles de la carte. */
+const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
+    all: 'count',
+    '7': 'count_7d',
+    '30': 'count_30d',
+    '90': 'count_90d',
+    '365': 'count_365d',
+};
+
 /** Ligne secondaire contextuelle d'une ligne du tableau, selon la couche active. */
 function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
     const parts: string[] = [];
@@ -102,6 +134,8 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
     const [selFamilles, setSelFamilles] = useState<string[]>([]);
     const [selDepts, setSelDepts] = useState<string[]>([]);
     const [nafCodes, setNafCodes] = useState<string[]>([]);
+    // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
+    const [period, setPeriod] = useState<CartePeriod>('all');
 
     // Ville recherchée (barre de filtres) → HomeMap.flyTo. `nonce` force le recentrage même
     // si l'utilisateur resélectionne la même ville (nouvelle identité d'objet à chaque sélection).
@@ -157,8 +191,13 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
 
     // Agrégation filtrée (département + famille), sommée par département (pour la carte).
     const mapLayers = useMemo<Record<CarteLayer, LayerDeptPoint[]>>(() => {
+        // Champ de compteur selon la période active ('all' → count, sinon count_7d/30d/90d/365d).
+        const field = PERIOD_FIELD[period];
         const aggregate = (
-            rows: { department: string; famille?: string; count: number }[],
+            rows: (CarteFreshnessCounts & {
+                department: string;
+                famille?: string;
+            })[],
             applyFamille: boolean,
         ): LayerDeptPoint[] => {
             const acc: Record<string, number> = {};
@@ -171,7 +210,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                     (r.famille == null || !selFamilles.includes(r.famille))
                 )
                     continue;
-                acc[r.department] = (acc[r.department] ?? 0) + r.count;
+                acc[r.department] = (acc[r.department] ?? 0) + r[field];
             }
             return Object.entries(acc).map(([department, count]) => ({
                 department,
@@ -183,7 +222,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             vendeurs: aggregate(layers.vendeurs, true),
             annonces: aggregate(layers.annonces, false),
         };
-    }, [layers, selFamilles, selDepts]);
+    }, [layers, selFamilles, selDepts, period]);
 
     const totals = useMemo(
         () => ({
@@ -203,10 +242,10 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
         );
 
-    // Réinitialise la page quand la couche / les filtres / la recherche changent.
+    // Réinitialise la page quand la couche / les filtres / la recherche / la période changent.
     useEffect(() => {
         setTablePage(1);
-    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes]);
+    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes, period]);
 
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     useEffect(() => {
@@ -220,6 +259,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                 departements: selDepts,
                 q: debouncedSearch,
                 naf: nafApplies ? nafCodes : [],
+                since_days: PERIOD_DAYS[period] ?? undefined,
                 page: tablePage,
             },
             onFinish: () => setTableLoading(false),
@@ -232,6 +272,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
         debouncedSearch,
         nafCodes,
         nafApplies,
+        period,
         tablePage,
     ]);
 
@@ -246,12 +287,13 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                 departements: [drill.dept],
                 familles: selFamilles,
                 naf: drill.layer === 'opportunites' ? nafCodes : [],
+                since_days: PERIOD_DAYS[period] ?? undefined,
                 q: '',
                 page: 1,
             },
             onFinish: () => setDrillLoading(false),
         });
-    }, [viewMode, drill, selFamilles, nafCodes]);
+    }, [viewMode, drill, selFamilles, nafCodes, period]);
 
     const rows = tableData?.tab === tableTab ? tableData.rows : [];
 
@@ -348,6 +390,30 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                     />
                                 </div>
                             )}
+                        </div>
+
+                        {/* Fraîcheur — segmented control (s'applique à la carte ET au tableau) */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <Clock className="h-3.5 w-3.5" /> Fraîcheur
+                            </span>
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                {PERIOD_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        onClick={() => setPeriod(opt.id)}
+                                        aria-pressed={period === opt.id}
+                                        className={cn(
+                                            'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                                            period === opt.id
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-muted-foreground hover:bg-accent',
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
 
                         {/* Couches — chips à cocher, pleine largeur (3 colonnes égales) */}

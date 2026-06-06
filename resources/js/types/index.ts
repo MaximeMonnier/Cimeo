@@ -201,21 +201,33 @@ export interface Stats {
 
 export type CarteLayer = 'opportunites' | 'vendeurs' | 'annonces';
 
+// Compteurs par tranche de fraîcheur (filtre période côté front, pré-calculés backend) :
+// count = total (« Tout »), count_7d/30d/90d/365d = entités dont la date de fraîcheur ≥ N jours.
+// Reprises → procedure_date · Vendeurs → dernier_signal · Annonces → date_publication.
+export interface CarteFreshnessCounts {
+    count: number;
+    count_7d: number;
+    count_30d: number;
+    count_90d: number;
+    count_365d: number;
+}
+
 // Couches Reprises + Vendeurs : un point par (département × famille).
-export interface CarteDeptFamillePoint {
+export interface CarteDeptFamillePoint extends CarteFreshnessCounts {
     department: string;
     famille: string;
-    count: number;
 }
 
 // Couche Annonces : par département (pas de famille — listings sans code NAF fiable).
-export interface CarteAnnoncePoint {
+export interface CarteAnnoncePoint extends CarteFreshnessCounts {
     department: string;
-    count: number;
     jal: number;
     greffe: number;
     transentreprise: number;
 }
+
+// Période de fraîcheur sélectionnable (segmented control). 'all' = aucun filtre.
+export type CartePeriod = 'all' | '7' | '30' | '90' | '365';
 
 // Item individuel d'annonce officielle (popups / drill-down de la couche Annonces).
 export interface CarteListingItem {
