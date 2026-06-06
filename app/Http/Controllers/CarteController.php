@@ -11,7 +11,7 @@ use Inertia\Response;
 
 /**
  * Carte d'accueil — vue géographique unifiée des 3 couches de la plateforme :
- * opportunités (Module Reprise), vendeurs potentiels (Module Vendeur) et
+ * reprises / Module Reprise (entreprises en procédure), vendeurs potentiels (Module Vendeur) et
  * annonces officielles (listings). Page d'accueil de Cimeo (route `/`).
  *
  * Les 3 couches arrivent agrégées par (département × famille) depuis des caches déjà chauds
@@ -59,7 +59,11 @@ class CarteController extends Controller
     /**
      * Liste paginée de la couche active pour le toggle « Tableau ». Réutilise les méthodes repo
      * existantes (filtrées par les mêmes critères que la carte) et normalise les lignes en une
-     * shape uniforme {siren, name, location, score, level, url, external?, badge?}.
+     * shape uniforme {siren, name, location, dept, score, level, url, external?, badge?, lat, lng}
+     * + champs d'enrichissement optionnels selon la couche (déjà chargés, aucune requête en plus) :
+     *   – reprises : valuation, effectifs, health_status ;
+     *   – vendeurs : valuation, effectifs, signals (nb_signaux), age (dirigeant) ;
+     *   – annonces : price (prix_demande), date (date_publication), motif (motif_cession).
      */
     private function buildTableData(Request $request): array
     {
@@ -70,11 +74,13 @@ class CarteController extends Controller
         $nafs         = $this->cleanArray($request->get('naf', []));
         $search       = (string) $request->get('q', '');
         $page         = max(1, (int) $request->get('page', 1));
+        // Filtre de fraîcheur (segmented control carte) — 7/30/90/365 jours, null = « Tout ».
+        $sinceDays    = \App\Support\Freshness::daysFor($request->get('since_days'));
 
         return match ($tab) {
-            'vendeurs' => $this->vendeursTable($familles, $departements, $search, $page),
-            'annonces' => $this->annoncesTable($departements, $search, $page),
-            default    => $this->opportunitesTable($familles, $departements, $search, $nafs, $page),
+            'vendeurs' => $this->vendeursTable($familles, $departements, $search, $page, $sinceDays),
+            'annonces' => $this->annoncesTable($departements, $search, $page, $sinceDays),
+            default    => $this->opportunitesTable($familles, $departements, $search, $nafs, $page, $sinceDays),
         };
     }
 
@@ -93,69 +99,91 @@ class CarteController extends Controller
         ));
     }
 
-    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page): array
+    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null): array
     {
         // getPaginatedOpportunities() lit `page` directement sur la requête HTTP (envoyée par router.reload).
+        // include_unscored : la couche « Reprises » de la carte est EXHAUSTIVE (toutes les is_target,
+        // scorées ou non) → cohérent avec les cercles (AnalyticsRepository::getCarteOpportunites).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
-            'famille'     => $familles ?: null,
-            'departments' => $departements ?: null,
-            'search'      => $search !== '' ? $search : null,
-            'naf_search'  => $nafs ?: null,
+            'famille'          => $familles ?: null,
+            'departments'      => $departements ?: null,
+            'search'           => $search !== '' ? $search : null,
+            'naf_search'       => $nafs ?: null,
+            'include_unscored' => true,
+            'since_days'       => $sinceDays,
         ], 'score', 'desc', self::TABLE_PER_PAGE);
 
+        // valuation / opportunityScore déjà eager-loaded par buildOpportunityQuery (with([...])) —
+        // effectifs / health_status sont des colonnes : aucune requête supplémentaire (pas de N+1).
         $rows = collect($paginator->items())->map(fn ($c) => [
-            'siren'    => $c->siren,
-            'name'     => $c->name,
-            'location' => $c->city,
-            'dept'     => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
-            'score'    => $c->opportunityScore?->score,
-            'level'    => $c->opportunityScore?->level,
-            'url'      => "/entreprise/{$c->siren}",
+            'siren'         => $c->siren,
+            'name'          => $c->name,
+            'location'      => $c->city,
+            'dept'          => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
+            'score'         => $c->opportunityScore?->score,
+            'level'         => $c->opportunityScore?->level,
+            'url'           => "/entreprise/{$c->siren}",
+            'valuation'     => $c->valuation?->valuation_median !== null ? (float) $c->valuation->valuation_median : null,
+            'effectifs'     => $c->effectifs !== null ? (int) $c->effectifs : null,
+            'health_status' => $c->health_status,
         ])->all();
 
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function vendeursTable(array $familles, array $departements, string $search, int $page): array
+    private function vendeursTable(array $familles, array $departements, string $search, int $page, ?int $sinceDays = null): array
     {
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
             'famille'     => $familles ?: null,
             'departement' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
             'page'        => $page,
+            'since_days'  => $sinceDays,
         ], self::TABLE_PER_PAGE);
 
+        // Tous les champs proviennent de la table précalculée vendeur_potentiels (getVendeursPotentiels)
+        // — déjà chargés dans la ligne, aucune requête supplémentaire.
         $rows = collect($paginator->items())->map(fn ($r) => [
-            'siren'    => $r->siren,
-            'name'     => $r->raison_sociale,
-            'location' => $r->code_postal,
-            'dept'     => $r->code_postal ? $this->extractDept((string) $r->code_postal) : null,
-            'score'    => $r->vendeur_score,
-            'level'    => $r->vendeur_level,
-            'url'      => "/module-vendeur/vendeurs/{$r->siren}",
+            'siren'     => $r->siren,
+            'name'      => $r->raison_sociale,
+            'location'  => $r->code_postal,
+            'dept'      => $r->code_postal ? $this->extractDept((string) $r->code_postal) : null,
+            'score'     => $r->vendeur_score,
+            'level'     => $r->vendeur_level,
+            'url'       => "/module-vendeur/vendeurs/{$r->siren}",
+            'valuation' => $r->valuation_median !== null ? (float) $r->valuation_median : null,
+            'effectifs' => $r->effectifs !== null ? (int) $r->effectifs : null,
+            'signals'   => $r->nb_signaux !== null ? (int) $r->nb_signaux : null,
+            'age'       => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
         ])->all();
 
         return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function annoncesTable(array $departements, string $search, int $page): array
+    private function annoncesTable(array $departements, string $search, int $page, ?int $sinceDays = null): array
     {
         $result = $this->vendeurRepository->getListings([
             'departement' => $departements ?: null,
             'search'      => $search !== '' ? $search : null,
             'page'        => $page,
+            'since_days'  => $sinceDays,
         ], self::TABLE_PER_PAGE);
 
+        // prix_demande / date_publication / motif_cession sont déjà sélectionnés par getListings()
+        // (auparavant jetés au mapping). dept_canonical = code dept canonique (Corse 2a/2b → 20).
         $rows = collect($result['data'])->map(fn ($r) => [
             'siren'    => $r->siren,
             'name'     => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
             'location' => html_entity_decode((string) ($r->commune ?? $r->departement), ENT_QUOTES | ENT_HTML5),
-            'dept'     => $r->departement,
+            'dept'     => $r->dept_canonical,
             'score'    => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
             'level'    => $r->vendeur_level,
             'url'      => $r->siren ? "/entreprise/{$r->siren}" : $r->url,
             'external' => $r->siren === null,
             'badge'    => $r->source,
+            'price'    => $r->prix_demande !== null ? (float) $r->prix_demande : null,
+            'date'     => $r->date_publication,
+            'motif'    => $r->motif_cession !== null ? html_entity_decode((string) $r->motif_cession, ENT_QUOTES | ENT_HTML5) : null,
         ])->all();
 
         return $this->wrapTable('annonces', $rows, $result['total'], $result['current_page'], $result['last_page']);

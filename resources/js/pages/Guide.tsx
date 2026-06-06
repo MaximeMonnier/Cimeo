@@ -89,7 +89,7 @@ export default function Guide() {
                             <CardContent className="space-y-4">
                                 <p>
                                     La plateforme automatise l'identification
-                                    et l'évaluation d'opportunités d'acquisition
+                                    et l'évaluation de reprises
                                     parmi les entreprises françaises en procédure
                                     collective. Elle scanne quotidiennement le
                                     BODACC, enrichit les données via 6 sources
@@ -607,7 +607,7 @@ export default function Guide() {
                             <CardHeader>
                                 <CardTitle className="flex items-center gap-2">
                                     <Target className="h-5 w-5 text-primary" />
-                                    Comment on Identifie les Opportunités
+                                    Comment on Identifie les Reprises
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
@@ -681,7 +681,7 @@ export default function Guide() {
                                             <Badge variant="outline">25 pts</Badge>
                                         </div>
                                         <ul className="text-xs space-y-1 pl-4">
-                                            <li>• <strong>25 pts</strong> : Redressement judiciaire (meilleure opportunité d'acquisition)</li>
+                                            <li>• <strong>25 pts</strong> : Redressement judiciaire (meilleure reprise)</li>
                                             <li>• <strong>20 pts</strong> : Sauvegarde</li>
                                             <li>• <strong>12 pts</strong> : Liquidation (actifs récupérables, décote forte)</li>
                                             <li>• <strong>8 pts</strong> : En difficulté</li>
@@ -944,7 +944,7 @@ export default function Guide() {
                                                 { cmd: 'php artisan inpi:import-comptes [--resume]', desc: 'Import bulk comptes annuels INPI — fichiers stock_*.json dans storage/app/inpi_comptes/' },
                                                 { cmd: 'php artisan inpi:import-formalites [--resume]', desc: 'Import bulk formalités RNE — ZIP stock_RNE_formalites_*.zip (~15 Go)' },
                                                 { cmd: 'php artisan datainfogreffe:import-chiffres-cles', desc: 'Import CSV DataInfogreffe Chiffres Clés N-1 (annuel)' },
-                                                { cmd: 'php artisan opportunities:enrich --limit=500 --min-score=60', desc: 'Enrichissement Pappers top opportunités (~0.10€/appel)' },
+                                                { cmd: 'php artisan opportunities:enrich --limit=500 --min-score=60', desc: 'Enrichissement Pappers top reprises (~0.10€/appel)' },
                                             ].map(({ cmd, desc }) => (
                                                 <div key={cmd} className="rounded-md bg-muted/50 p-3">
                                                     <code className="text-xs font-mono">{cmd}</code>
@@ -1130,7 +1130,7 @@ export default function Guide() {
                                         { cls: 'App\\Services\\Valuation\\ValuationCalculator', desc: 'Calcul des valorisations (3 méthodes + moyenne pondérée + bonus marchés publics DECP)' },
                                         { cls: 'App\\Services\\NafService', desc: 'Logique NAF centralisée — familles, scores, labels (singleton)' },
                                         { cls: 'App\\Services\\BanGeocoderService', desc: 'Géocodage lat/lng via API BAN (adresse.data.gouv.fr)' },
-                                        { cls: 'App\\Repository\\CompanyRepository', desc: 'Requêtes complexes — opportunités filtrées, stats, pipeline BODACC' },
+                                        { cls: 'App\\Repository\\CompanyRepository', desc: 'Requêtes complexes — reprises filtrées, stats, pipeline BODACC' },
                                         { cls: 'App\\Repository\\AnalyticsRepository', desc: 'Données page Analytics — scores, carte, timeline' },
                                         { cls: 'App\\Repository\\VendeurRepository', desc: 'Module Vendeur — vendeurs potentiels, acquereurs, stats, analyse agrégée' },
                                     ].map(({ cls, desc }) => (

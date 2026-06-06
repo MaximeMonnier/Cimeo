@@ -771,7 +771,7 @@ export default function CessionDetail({ cession, annonces, rcs_changes, signaux,
                                             Dossier suivi dans le Module Reprise
                                         </p>
                                         <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
-                                            Cette entreprise est également qualifiée comme opportunité M&amp;A.
+                                            Cette entreprise est également qualifiée comme reprise M&amp;A.
                                         </p>
                                     </div>
                                 </div>

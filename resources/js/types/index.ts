@@ -11,7 +11,9 @@ declare module '@inertiajs/core' {
 }
 
 // ─── Réponses API standardisées (trait ApiResponds côté PHP) ─────────────────
-export type ApiResponse<T extends Record<string, unknown> = Record<string, never>> = {
+export type ApiResponse<
+    T extends Record<string, unknown> = Record<string, never>,
+> = {
     success: boolean;
     message: string;
     code?: string | null;
@@ -102,7 +104,7 @@ export interface Company {
 // ─── Analytics ───────────────────────────────────────────────────────────────
 
 export interface AnalyticsStats {
-    total_companies: number;     // is_target=true (cibles)
+    total_companies: number; // is_target=true (cibles)
     total_scored: number;
     excellent_count: number;
     good_count: number;
@@ -199,21 +201,33 @@ export interface Stats {
 
 export type CarteLayer = 'opportunites' | 'vendeurs' | 'annonces';
 
-// Couches Opportunités + Vendeurs : un point par (département × famille).
-export interface CarteDeptFamillePoint {
+// Compteurs par tranche de fraîcheur (filtre période côté front, pré-calculés backend) :
+// count = total (« Tout »), count_7d/30d/90d/365d = entités dont la date de fraîcheur ≥ N jours.
+// Reprises → procedure_date · Vendeurs → dernier_signal · Annonces → date_publication.
+export interface CarteFreshnessCounts {
+    count: number;
+    count_7d: number;
+    count_30d: number;
+    count_90d: number;
+    count_365d: number;
+}
+
+// Couches Reprises + Vendeurs : un point par (département × famille).
+export interface CarteDeptFamillePoint extends CarteFreshnessCounts {
     department: string;
     famille: string;
-    count: number;
 }
 
 // Couche Annonces : par département (pas de famille — listings sans code NAF fiable).
-export interface CarteAnnoncePoint {
+export interface CarteAnnoncePoint extends CarteFreshnessCounts {
     department: string;
-    count: number;
     jal: number;
     greffe: number;
     transentreprise: number;
 }
+
+// Période de fraîcheur sélectionnable (segmented control). 'all' = aucun filtre.
+export type CartePeriod = 'all' | '7' | '30' | '90' | '365';
 
 // Item individuel d'annonce officielle (popups / drill-down de la couche Annonces).
 export interface CarteListingItem {
@@ -239,6 +253,15 @@ export interface CarteTableRow {
     lat?: number | null; // coordonnées géocodées → clic = zoom sur l'emplacement précis
     lng?: number | null;
     dept?: string | null; // code département (fallback localisation préfecture si non géocodé)
+    // Enrichissement optionnel selon la couche (déjà chargé côté back, aucune requête en plus) :
+    valuation?: number | null; // reprises + vendeurs : valorisation médiane (€)
+    effectifs?: number | null; // reprises + vendeurs
+    health_status?: HealthStatus | null; // reprises : statut de procédure
+    signals?: number | null; // vendeurs : nombre de signaux pré-cession
+    age?: number | null; // vendeurs : âge du dirigeant
+    price?: number | null; // annonces : prix demandé (€)
+    date?: string | null; // annonces : date de publication
+    motif?: string | null; // annonces : motif de cession
 }
 
 export interface CarteTableData {

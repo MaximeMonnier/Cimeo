@@ -16,8 +16,8 @@ final class CacheKeys
 
     // Carte d'accueil (/) — couches opportunités + vendeurs agrégées par (département × famille).
     // Réchauffage optionnel via une tâche planifiée dédiée. TTL CARTE_TTL ≥ 3× l'intervalle.
-    const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v1';
-    const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v1';
+    const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v3'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v2';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
 
     // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
 

@@ -1,5 +1,6 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
 import CitySearchBox from '@/components/common/CitySearchBox';
+import { StatusBadge } from '@/components/common/StatusBadge';
 import {
     Card,
     CardAction,
@@ -10,12 +11,19 @@ import {
 import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
-import { cn } from '@/lib/utils';
-import type { CarteLayer, CartePageProps } from '@/types';
+import { cn, formatDateShort, formatEuro } from '@/lib/utils';
+import type {
+    CarteFreshnessCounts,
+    CarteLayer,
+    CartePageProps,
+    CartePeriod,
+    CarteTableRow,
+} from '@/types';
 import { router } from '@inertiajs/react';
 import {
     Building2,
     Check,
+    Clock,
     ExternalLink,
     Hash,
     Map as MapIcon,
@@ -53,7 +61,7 @@ const LAYER_PILLS: {
 }[] = [
     {
         id: 'opportunites',
-        label: 'Opportunités',
+        label: 'Reprises',
         color: '#e11d48',
         icon: Target,
     },
@@ -63,13 +71,58 @@ const LAYER_PILLS: {
 
 const LAYER_ORDER: CarteLayer[] = ['opportunites', 'vendeurs', 'annonces'];
 const LAYER_LABEL: Record<CarteLayer, string> = {
-    opportunites: 'Opportunités',
+    opportunites: 'Reprises',
     vendeurs: 'Vendeurs',
     annonces: 'Annonces',
 };
 
+/** Tranches de fraîcheur (alignées sur App\Support\Freshness côté back). 'all' = aucun filtre. */
+const PERIOD_OPTIONS: { id: CartePeriod; label: string }[] = [
+    { id: 'all', label: 'Tout' },
+    { id: '7', label: '7 j' },
+    { id: '30', label: '30 j' },
+    { id: '90', label: '90 j' },
+    { id: '365', label: '1 an' },
+];
+/** Période → nombre de jours envoyé au backend (`since_days`). null = pas de filtre. */
+const PERIOD_DAYS: Record<CartePeriod, number | null> = {
+    all: null,
+    '7': 7,
+    '30': 30,
+    '90': 90,
+    '365': 365,
+};
+/** Période → champ de compteur pré-calculé utilisé pour dimensionner les cercles de la carte. */
+const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
+    all: 'count',
+    '7': 'count_7d',
+    '30': 'count_30d',
+    '90': 'count_90d',
+    '365': 'count_365d',
+};
+
+/** Ligne secondaire contextuelle d'une ligne du tableau, selon la couche active. */
+function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
+    const parts: string[] = [];
+    if (tab === 'vendeurs') {
+        if (row.signals != null)
+            parts.push(
+                `${row.signals} ${row.signals === 1 ? 'signal' : 'signaux'}`,
+            );
+        if (row.age != null) parts.push(`dirigeant ${row.age} ans`);
+        if (row.effectifs != null) parts.push(`${row.effectifs} sal.`);
+    } else if (tab === 'annonces') {
+        const d = formatDateShort(row.date);
+        if (d) parts.push(d);
+        if (row.motif) parts.push(row.motif);
+    } else if (row.effectifs != null) {
+        parts.push(`${row.effectifs} sal.`);
+    }
+    return parts.join(' · ');
+}
+
 /**
- * Carte d'accueil — vue géographique unifiée des 3 couches (opportunités / vendeurs / annonces).
+ * Carte d'accueil — vue géographique unifiée des 3 couches (reprises / vendeurs / annonces).
  *
  * Carte : données en props Inertia (caches chauds), filtrage couches/secteur/département 100 % client.
  * Tableau : liste des résultats de la couche active (toggle), chargée à la demande via Inertia::optional
@@ -83,6 +136,8 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
     const [selFamilles, setSelFamilles] = useState<string[]>([]);
     const [selDepts, setSelDepts] = useState<string[]>([]);
     const [nafCodes, setNafCodes] = useState<string[]>([]);
+    // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
+    const [period, setPeriod] = useState<CartePeriod>('all');
 
     // Ville recherchée (barre de filtres) → HomeMap.flyTo. `nonce` force le recentrage même
     // si l'utilisateur resélectionne la même ville (nouvelle identité d'objet à chaque sélection).
@@ -107,7 +162,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
     const [tableLoading, setTableLoading] = useState(false);
     const debouncedSearch = useDebounce(tableSearch, 300);
 
-    // Le code NAF ne s'applique qu'à la couche Opportunités (seule à porter un NAF fiable au niveau ligne).
+    // Le code NAF ne s'applique qu'à la couche Reprises (seule à porter un NAF fiable au niveau ligne).
     const nafApplies = tableTab === 'opportunites';
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
@@ -138,8 +193,13 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
 
     // Agrégation filtrée (département + famille), sommée par département (pour la carte).
     const mapLayers = useMemo<Record<CarteLayer, LayerDeptPoint[]>>(() => {
+        // Champ de compteur selon la période active ('all' → count, sinon count_7d/30d/90d/365d).
+        const field = PERIOD_FIELD[period];
         const aggregate = (
-            rows: { department: string; famille?: string; count: number }[],
+            rows: (CarteFreshnessCounts & {
+                department: string;
+                famille?: string;
+            })[],
             applyFamille: boolean,
         ): LayerDeptPoint[] => {
             const acc: Record<string, number> = {};
@@ -152,7 +212,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                     (r.famille == null || !selFamilles.includes(r.famille))
                 )
                     continue;
-                acc[r.department] = (acc[r.department] ?? 0) + r.count;
+                acc[r.department] = (acc[r.department] ?? 0) + r[field];
             }
             return Object.entries(acc).map(([department, count]) => ({
                 department,
@@ -164,7 +224,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             vendeurs: aggregate(layers.vendeurs, true),
             annonces: aggregate(layers.annonces, false),
         };
-    }, [layers, selFamilles, selDepts]);
+    }, [layers, selFamilles, selDepts, period]);
 
     const totals = useMemo(
         () => ({
@@ -184,10 +244,10 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
         );
 
-    // Réinitialise la page quand la couche / les filtres / la recherche changent.
+    // Réinitialise la page quand la couche / les filtres / la recherche / la période changent.
     useEffect(() => {
         setTablePage(1);
-    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes]);
+    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes, period]);
 
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     useEffect(() => {
@@ -201,6 +261,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                 departements: selDepts,
                 q: debouncedSearch,
                 naf: nafApplies ? nafCodes : [],
+                since_days: PERIOD_DAYS[period] ?? undefined,
                 page: tablePage,
             },
             onFinish: () => setTableLoading(false),
@@ -213,6 +274,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
         debouncedSearch,
         nafCodes,
         nafApplies,
+        period,
         tablePage,
     ]);
 
@@ -227,12 +289,13 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                 departements: [drill.dept],
                 familles: selFamilles,
                 naf: drill.layer === 'opportunites' ? nafCodes : [],
+                since_days: PERIOD_DAYS[period] ?? undefined,
                 q: '',
                 page: 1,
             },
             onFinish: () => setDrillLoading(false),
         });
-    }, [viewMode, drill, selFamilles, nafCodes]);
+    }, [viewMode, drill, selFamilles, nafCodes, period]);
 
     const rows = tableData?.tab === tableTab ? tableData.rows : [];
 
@@ -262,7 +325,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                             Explorer le marché M&amp;A
                         </CardTitle>
                         <p className="text-xs text-muted-foreground">
-                            Opportunités, vendeurs potentiels et annonces
+                            Reprises, vendeurs potentiels et annonces
                             officielles — filtrez par couche, secteur, code NAF,
                             département ou recherchez une ville.
                         </p>
@@ -329,6 +392,30 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                     />
                                 </div>
                             )}
+                        </div>
+
+                        {/* Fraîcheur — segmented control (s'applique à la carte ET au tableau) */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <Clock className="h-3.5 w-3.5" /> Fraîcheur
+                            </span>
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                {PERIOD_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        onClick={() => setPeriod(opt.id)}
+                                        aria-pressed={period === opt.id}
+                                        className={cn(
+                                            'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                                            period === opt.id
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-muted-foreground hover:bg-accent',
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
 
                         {/* Couches — chips à cocher, pleine largeur (3 colonnes égales) */}
@@ -446,7 +533,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                 />
                             </div>
 
-                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Opportunités */}
+                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Reprises */}
                             <div>
                                 <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                                     <Hash className="h-3.5 w-3.5" /> Codes NAF
@@ -507,7 +594,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                             !nafApplies && (
                                 <p className="text-xs text-muted-foreground">
                                     Les codes NAF ne s'appliquent qu'à la couche
-                                    Opportunités.
+                                    Reprises.
                                 </p>
                             )}
                     </CardContent>
@@ -555,6 +642,11 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                                 Localisation
                                             </th>
                                             <th className="px-3 py-2 font-medium">
+                                                {tableTab === 'annonces'
+                                                    ? 'Prix demandé'
+                                                    : 'Valorisation'}
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
                                                 Score
                                             </th>
                                             <th className="px-3 py-2 font-medium"></th>
@@ -564,7 +656,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                         {tableLoading && (
                                             <tr>
                                                 <td
-                                                    colSpan={4}
+                                                    colSpan={5}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Chargement…
@@ -574,7 +666,7 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                         {!tableLoading && rows.length === 0 && (
                                             <tr>
                                                 <td
-                                                    colSpan={4}
+                                                    colSpan={5}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Aucun résultat pour ces
@@ -584,19 +676,66 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                         )}
                                         {!tableLoading &&
                                             rows.map((row, i) => {
+                                                const subtitle = rowSubtitle(
+                                                    row,
+                                                    tableTab,
+                                                );
+                                                const valuationText =
+                                                    formatEuro(
+                                                        tableTab === 'annonces'
+                                                            ? row.price
+                                                            : row.valuation,
+                                                    );
                                                 const cells = (
                                                     <>
                                                         <td className="px-3 py-2 font-medium">
-                                                            {row.name || '—'}
-                                                            {row.badge && (
-                                                                <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                                                    {row.badge}
+                                                            <div className="flex items-center gap-2">
+                                                                <span>
+                                                                    {row.name ||
+                                                                        '—'}
                                                                 </span>
+                                                                {row.badge && (
+                                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                                                        {
+                                                                            row.badge
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {(subtitle ||
+                                                                (tableTab ===
+                                                                    'opportunites' &&
+                                                                    row.health_status)) && (
+                                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                                    {tableTab ===
+                                                                        'opportunites' &&
+                                                                        row.health_status && (
+                                                                            <StatusBadge
+                                                                                healthStatus={
+                                                                                    row.health_status
+                                                                                }
+                                                                            />
+                                                                        )}
+                                                                    {subtitle && (
+                                                                        <span>
+                                                                            {
+                                                                                subtitle
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             )}
                                                         </td>
                                                         <td className="px-3 py-2 text-muted-foreground">
                                                             {row.location ||
                                                                 '—'}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap">
+                                                            {valuationText ?? (
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
+                                                            )}
                                                         </td>
                                                         <td className="px-3 py-2">
                                                             {row.score !=

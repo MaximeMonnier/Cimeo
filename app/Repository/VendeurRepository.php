@@ -198,6 +198,10 @@ class VendeurRepository
         if (!empty($filters['nb_signaux_min'])) {
             $query->where('nb_signaux', '>=', (int) $filters['nb_signaux_min']);
         }
+        // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur dernier_signal.
+        if ($cutoff = \App\Support\Freshness::cutoffFor($filters['since_days'] ?? null)) {
+            $query->where('dernier_signal', '>=', $cutoff);
+        }
         // age_min/age_max : la colonne age_dirigeant (NULL si date manquante) exclut
         // automatiquement les SIRENs sans date de naissance dès qu'un filtre d'âge est posé
         // (comparaison SQL avec NULL = non match) — sémantique identique à l'ancien filtre PHP.
@@ -219,6 +223,7 @@ class VendeurRepository
             'raison_sociale'           => $r->raison_sociale,
             'code_naf'                 => $r->code_naf,
             'date_naissance_dirigeant' => $r->date_naissance_dirigeant,
+            'age_dirigeant'            => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
             'nom_dirigeant'            => $r->nom_dirigeant,
             'fonction_dirigeant'       => $r->fonction_dirigeant,
             'code_postal'              => $r->code_postal,
@@ -1431,28 +1436,72 @@ class VendeurRepository
      * Utilisé par la vue carte de la page Annonces (onglet Annonces légales).
      * Pas de filtre famille — les listings n'ont pas de code NAF structuré.
      */
+    /**
+     * Expression SQL canonique du code département depuis `listings.departement`.
+     *
+     * Aligne la couche annonces sur les clés de `departmentCoordinates` (front) et sur les couches
+     * reprises/vendeurs (issues du code postal) :
+     *   – Corse "2a"/"2b" (insensible à la casse) → "20" ;
+     *   – DOM "97x"/"98x" → 3 caractères ;
+     *   – métropole → 2 caractères.
+     *
+     * À réutiliser partout où l'on extrait un code département de `listings.departement`
+     * (agrégation carte, filtre dept, liste des départements) — sinon les annonces corses
+     * disparaissent de la carte et ne matchent pas le filtre "20".
+     */
+    private function listingDeptSql(string $column = 'departement'): string
+    {
+        return "CASE
+            WHEN LOWER(SUBSTR({$column}, 1, 2)) IN ('2a', '2b') THEN '20'
+            WHEN SUBSTR({$column}, 1, 2) IN ('97', '98')        THEN SUBSTR({$column}, 1, 3)
+            ELSE SUBSTR({$column}, 1, 2)
+        END";
+    }
+
     public function getListingsMapData(): array
     {
-        return Cache::remember('vendeur.listings_map.v1', 3600, function () {
+        // v2 : déduplication par SIREN (cohérence cercle ↔ tableau, cf. getListings) + code département
+        // canonique (Corse 2a/2b → 20). v3 : + compteurs par tranche de fraîcheur (date_publication).
+        return Cache::remember('vendeur.listings_map.v3', 3600, function () {
+            $deptSql = $this->listingDeptSql('base.departement');
+
+            // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
+            // basés sur `date_publication`. Cutoffs (YYYY-MM-DD) issus de Freshness, rafraîchis 1h.
+            [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
+
+            // Déduplication identique à getListings() : pour un SIREN résolu présent dans plusieurs
+            // sources, on ne compte que la meilleure (greffe > jal > transentreprise). Les annonces
+            // sans SIREN (Transentreprise) sont toujours comptées (pas de doublon possible).
             $rows = DB::select("
                 SELECT
-                    CASE
-                        WHEN SUBSTR(departement, 1, 2) IN ('97', '98') THEN SUBSTR(departement, 1, 3)
-                        ELSE SUBSTR(departement, 1, 2)
-                    END AS dept,
-                    COUNT(*)                                                           AS total,
-                    SUM(CASE WHEN source = 'jal'             THEN 1 ELSE 0 END)       AS jal,
-                    SUM(CASE WHEN source = 'greffe'          THEN 1 ELSE 0 END)       AS greffe,
-                    SUM(CASE WHEN source = 'transentreprise' THEN 1 ELSE 0 END)       AS transentreprise
-                FROM listings
-                WHERE is_active = 1
-                  AND departement IS NOT NULL
-                  AND departement != ''
-                GROUP BY
-                    CASE
-                        WHEN SUBSTR(departement, 1, 2) IN ('97', '98') THEN SUBSTR(departement, 1, 3)
-                        ELSE SUBSTR(departement, 1, 2)
-                    END
+                    {$deptSql} AS dept,
+                    COUNT(*)                                                     AS total,
+                    SUM(base.source = 'jal')                                     AS jal,
+                    SUM(base.source = 'greffe')                                  AS greffe,
+                    SUM(base.source = 'transentreprise')                         AS transentreprise,
+                    SUM(base.date_publication >= '{$d7}')                        AS count_7d,
+                    SUM(base.date_publication >= '{$d30}')                       AS count_30d,
+                    SUM(base.date_publication >= '{$d90}')                       AS count_90d,
+                    SUM(base.date_publication >= '{$d365}')                      AS count_365d
+                FROM listings base
+                LEFT JOIN (
+                    SELECT id,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY siren
+                            ORDER BY CASE source
+                                WHEN 'greffe' THEN 1
+                                WHEN 'jal'    THEN 2
+                                ELSE 3
+                            END ASC, date_publication DESC
+                        ) AS rn
+                    FROM listings
+                    WHERE is_active = 1 AND siren IS NOT NULL
+                ) dedup ON dedup.id = base.id
+                WHERE base.is_active = 1
+                  AND base.departement IS NOT NULL
+                  AND base.departement != ''
+                  AND (base.siren IS NULL OR dedup.rn = 1)
+                GROUP BY dept
                 ORDER BY total DESC
             ");
 
@@ -1462,6 +1511,10 @@ class VendeurRepository
                 'jal'              => (int) $r->jal,
                 'greffe'           => (int) $r->greffe,
                 'transentreprise'  => (int) $r->transentreprise,
+                'count_7d'         => (int) $r->count_7d,
+                'count_30d'        => (int) $r->count_30d,
+                'count_90d'        => (int) $r->count_90d,
+                'count_365d'       => (int) $r->count_365d,
             ], $rows);
         });
     }
@@ -1484,6 +1537,10 @@ class VendeurRepository
             'jal'             => (int) $r['jal'],
             'greffe'          => (int) $r['greffe'],
             'transentreprise' => (int) $r['transentreprise'],
+            'count_7d'        => (int) $r['count_7d'],
+            'count_30d'       => (int) $r['count_30d'],
+            'count_90d'       => (int) $r['count_90d'],
+            'count_365d'      => (int) $r['count_365d'],
         ], $this->getListingsMapData());
     }
 
@@ -1553,6 +1610,10 @@ class VendeurRepository
     public function getVendeursByDeptFamille(): Collection
     {
         return Cache::remember(CacheKeys::CARTE_VENDEURS, CacheKeys::CARTE_TTL, function () {
+            // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
+            // basés sur `dernier_signal` (date du dernier signal). Cutoffs rafraîchis par carte:warm.
+            [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
+
             $rows = DB::table('vendeur_potentiels')
                 ->whereNotNull('departement_carte')
                 ->where('departement_carte', '!=', '')
@@ -1561,12 +1622,20 @@ class VendeurRepository
                     DB::raw('departement_carte AS department'),
                     DB::raw('famille AS famille'),
                     DB::raw('COUNT(*) AS count'),
+                    DB::raw("SUM(dernier_signal >= '{$d7}') AS count_7d"),
+                    DB::raw("SUM(dernier_signal >= '{$d30}') AS count_30d"),
+                    DB::raw("SUM(dernier_signal >= '{$d90}') AS count_90d"),
+                    DB::raw("SUM(dernier_signal >= '{$d365}') AS count_365d"),
                 ]);
 
             return collect($rows)->map(fn ($r) => [
                 'department' => (string) $r->department,
                 'famille'    => (string) ($r->famille ?? ''),
                 'count'      => (int) $r->count,
+                'count_7d'   => (int) $r->count_7d,
+                'count_30d'  => (int) $r->count_30d,
+                'count_90d'  => (int) $r->count_90d,
+                'count_365d' => (int) $r->count_365d,
             ])->values();
         });
     }
@@ -1847,9 +1916,19 @@ class VendeurRepository
         }
 
         if (!empty($depts)) {
-            $query->whereIn('listings.departement', $depts);
+            // Filtre sur le code département CANONIQUE (Corse 2a/2b → 20, DOM 3 car.) — cohérent
+            // avec les cercles de la carte et le dropdown (getListingsDepartements), qui sont canoniques.
+            $deptSqlFilter = $this->listingDeptSql('listings.departement');
+            $ph            = implode(',', array_fill(0, count($depts), '?'));
+            $query->whereRaw("({$deptSqlFilter}) IN ({$ph})", $depts);
         }
 
+        // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur date_publication.
+        if ($cutoff = \App\Support\Freshness::cutoffFor($filters['since_days'] ?? null)) {
+            $query->where('listings.date_publication', '>=', $cutoff);
+        }
+
+        $deptSqlSelect = $this->listingDeptSql('listings.departement');
         $total = $query->count();
         $rows  = $query->forPage($page, $perPage)
             ->get([
@@ -1857,6 +1936,7 @@ class VendeurRepository
                 'listings.departement', 'listings.commune', 'listings.prix_demande',
                 'listings.ca_min', 'listings.ca_max', 'listings.motif_cession',
                 'listings.date_publication', 'listings.siren', 'listings.url',
+                DB::raw("({$deptSqlSelect}) AS dept_canonical"),
                 'c.effectifs AS effectifs',
                 'vs.score AS vendeur_score',
                 'vs.level AS vendeur_level',
@@ -1874,13 +1954,17 @@ class VendeurRepository
 
     public function getListingsDepartements(): array
     {
+        // Codes département CANONIQUES (Corse 2a/2b → 20, DOM 3 car.) — alignés sur le filtre de
+        // getListings() et les cercles de la carte. Sans ça le dropdown afficherait "2a"/"2b".
+        $deptSql = $this->listingDeptSql('departement');
+
         return DB::table('listings')
             ->where('is_active', true)
             ->whereNotNull('departement')
             ->where('departement', '!=', '')
-            ->distinct()
-            ->orderBy('departement')
-            ->pluck('departement')
+            ->selectRaw("DISTINCT ({$deptSql}) AS dept")
+            ->orderByRaw("({$deptSql})")
+            ->pluck('dept')
             ->values()
             ->all();
     }

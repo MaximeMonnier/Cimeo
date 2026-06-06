@@ -290,7 +290,7 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                     </button>
                 </div>
 
-                {/* Stats bar (mode opportunités uniquement) */}
+                {/* Stats bar (mode reprises uniquement) */}
                 {viewMode === 'opportunities' && stats && (
                     <OpportunitiesStatsBar stats={stats} />
                 )}

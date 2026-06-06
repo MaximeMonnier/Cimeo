@@ -239,9 +239,18 @@ class CompanyRepository
     private function buildOpportunityQuery(array $filters): Builder
     {
         $query = Company::query()
-            ->whereHas('opportunityScore')
             ->with(['opportunityScore', 'valuation'])
             ->withCount('financialData');
+
+        // Carte d'accueil — couche « Reprises » EXHAUSTIVE : toutes les entreprises en procédure
+        // (is_target), scorées OU NON (score affiché « — » côté front). Opt-in via `include_unscored`,
+        // activé uniquement par CarteController. Les autres consommateurs (page Opportunités, export
+        // CSV, stats) gardent le comportement par défaut : seulement les entreprises scorées.
+        if (! empty($filters['include_unscored'])) {
+            $query->where('is_target', true);
+        } else {
+            $query->whereHas('opportunityScore');
+        }
 
         if ($this->hasValidNumericFilter($filters, 'score_min')) {
             $query->whereHas('opportunityScore', fn($q) => $q->where('score', '>=', $filters['score_min']));
@@ -287,6 +296,12 @@ class CompanyRepository
                     $q->orWhere('postal_code', 'LIKE', $dept . '%');
                 }
             });
+        }
+
+        // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur procedure_date.
+        // Distinct de `procedure_freshness` (3/6/12 mois). NULL procedure_date exclu quand actif.
+        if ($cutoff = \App\Support\Freshness::cutoffFor($filters['since_days'] ?? null)) {
+            $query->where('procedure_date', '>=', $cutoff);
         }
 
         if ($this->hasValidNumericFilter($filters, 'effectifs_min')) {
@@ -359,15 +374,28 @@ class CompanyRepository
     {
         $query = $this->buildOpportunityQuery($filters);
 
-        match ($sortBy) {
-            'score'      => $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-                                   ->orderBy('opportunity_scores.score', $sortOrder)
-                                   ->select('companies.*'),
-            'valuation'  => $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
-                                   ->orderBy('company_valuations.valuation_median', $sortOrder)
-                                   ->select('companies.*'),
-            default      => $query->orderBy($sortBy, $sortOrder),
-        };
+        // Avec `include_unscored` (carte d'accueil), les reprises non scorées doivent rester dans
+        // la liste : tri `score` via LEFT JOIN (vs INNER JOIN par défaut) + NULLs poussés en fin.
+        $includeUnscored = ! empty($filters['include_unscored']);
+
+        if ($sortBy === 'score') {
+            if ($includeUnscored) {
+                $query->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                      ->orderByRaw('opportunity_scores.score IS NULL') // non scorées toujours en fin
+                      ->orderBy('opportunity_scores.score', $sortOrder)
+                      ->select('companies.*');
+            } else {
+                $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
+                      ->orderBy('opportunity_scores.score', $sortOrder)
+                      ->select('companies.*');
+            }
+        } elseif ($sortBy === 'valuation') {
+            $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                  ->orderBy('company_valuations.valuation_median', $sortOrder)
+                  ->select('companies.*');
+        } else {
+            $query->orderBy($sortBy, $sortOrder);
+        }
 
         $companies = $query->paginate($perPage);
 

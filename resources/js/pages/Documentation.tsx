@@ -270,7 +270,7 @@ function Documentation() {
                             <AccordionContent>
                                 <div className="space-y-3 pt-2">
                                     <p className="text-sm">
-                                        Enrichissement premium des meilleures opportunités avec données financières complètes,
+                                        Enrichissement premium des meilleures reprises avec données financières complètes,
                                         dirigeants, et ratios calculés automatiquement.
                                     </p>
                                     <div className="rounded-md bg-muted/50 p-4">
@@ -290,7 +290,7 @@ function Documentation() {
                                             <strong>Source:</strong> API Pappers (https://www.pappers.fr/api)
                                         </p>
                                         <p className="text-sm text-purple-700">
-                                            <strong>Stratégie:</strong> Enrichissement ciblé des top 500 opportunités (score {'≥'} 60)
+                                            <strong>Stratégie:</strong> Enrichissement ciblé des top 500 reprises (score {'≥'} 60)
                                         </p>
                                         <p className="text-sm text-purple-700">
                                             <strong>Coût:</strong> ~0.10€ par entreprise (~50€ pour 500 entreprises)
@@ -301,7 +301,7 @@ function Documentation() {
                                             <strong>✅ Statut actuel:</strong> 482 entreprises enrichies avec succès (96.4%)
                                         </p>
                                         <p className="text-sm text-green-700">
-                                            <strong>📊 Résultat:</strong> 56% d'entreprises bénéficiaires parmi les meilleures opportunités
+                                            <strong>📊 Résultat:</strong> 56% d'entreprises bénéficiaires parmi les meilleures reprises
                                         </p>
                                         <p className="text-sm text-green-700">
                                             <strong>🏆 Top CA:</strong> CL DISTRIBUTION (46.7M€), PGD BATIMENT (41.2M€), I 2 C (38.7M€)
@@ -323,12 +323,12 @@ function Documentation() {
                 <div className="rounded-lg border bg-card p-6 shadow-sm">
                     <h2 className="mb-4 flex items-center gap-2 text-2xl font-semibold">
                         <BarChart3 className="h-6 w-6 text-primary" />
-                        Système de Scoring d'Opportunités M&A
+                        Système de Scoring de Reprises M&A
                     </h2>
                     <p className="mb-4 text-muted-foreground">
                         Le système de scoring analyse automatiquement chaque
                         entreprise en difficulté pour évaluer son potentiel en
-                        tant qu'opportunité M&A. Un score de 0 à 100 est
+                        tant que reprise M&A. Un score de 0 à 100 est
                         attribué selon 5 critères pondérés.
                     </p>
 
@@ -495,7 +495,7 @@ function Documentation() {
                                             Excellent (75-100 points)
                                         </h4>
                                         <p className="text-sm text-green-700">
-                                            Opportunité de premier choix. Secteur
+                                            Reprise de premier choix. Secteur
                                             attractif, taille idéale, procédure
                                             récente, potentiel de retournement
                                             élevé. À prioriser pour analyse
@@ -512,7 +512,7 @@ function Documentation() {
                                             Bon (60-74 points)
                                         </h4>
                                         <p className="text-sm text-blue-700">
-                                            Opportunité intéressante qui mérite
+                                            Reprise intéressante qui mérite
                                             approfondissement. Bon potentiel avec
                                             quelques points d'attention à
                                             vérifier.
@@ -528,7 +528,7 @@ function Documentation() {
                                             Moyen (40-59 points)
                                         </h4>
                                         <p className="text-sm text-yellow-700">
-                                            Opportunité moyenne avec risques
+                                            Reprise moyenne avec risques
                                             identifiés. Peut convenir si
                                             expertise dans le secteur ou volonté
                                             de restructuration profonde.
@@ -544,7 +544,7 @@ function Documentation() {
                                             Faible (0-39 points)
                                         </h4>
                                         <p className="text-sm text-red-700">
-                                            Opportunité faible avec risques
+                                            Reprise faible avec risques
                                             importants. Secteur peu attractif,
                                             difficultés multiples, ou procédure
                                             très avancée. À éviter sauf expertise
@@ -573,7 +573,7 @@ function Documentation() {
                                     <p className="text-sm">
                                         Le Dashboard Analytics (onglet "Analytics"
                                         dans la sidebar) offre une vue complète
-                                        des opportunités identifiées.
+                                        des reprises identifiées.
                                     </p>
 
                                     <div className="rounded-md bg-muted/50 p-4">
@@ -585,7 +585,7 @@ function Documentation() {
                                                 <strong>KPI Cards:</strong>{' '}
                                                 Statistiques globales (total
                                                 analysé, score moyen, nb
-                                                d'excellentes opportunités)
+                                                d'excellentes reprises)
                                             </li>
                                             <li>
                                                 <strong>Distribution par
@@ -600,21 +600,21 @@ function Documentation() {
                                             </li>
                                             <li>
                                                 <strong>Top 10
-                                                opportunités:</strong> Liste
+                                                reprises:</strong> Liste
                                                 cliquable des meilleures cibles
                                                 avec liens directs
                                             </li>
                                             <li>
                                                 <strong>Top secteurs:</strong>{' '}
                                                 Secteurs d'activité (NAF) avec le
-                                                plus d'opportunités qualifiées
+                                                plus de reprises qualifiées
                                                 (score 60+)
                                             </li>
                                             <li>
                                                 <strong>Top
                                                 départements:</strong>{' '}
                                                 Départements français avec le plus
-                                                d'opportunités géographiques
+                                                de reprises géographiques
                                             </li>
                                         </ul>
                                     </div>
@@ -653,7 +653,7 @@ function Documentation() {
                                             scoring:calculate
                                         </code>{' '}
                                         permet de calculer ou recalculer les
-                                        scores d'opportunité pour toutes les
+                                        scores de reprise pour toutes les
                                         entreprises cibles.
                                     </p>
 
@@ -685,7 +685,7 @@ docker exec laravel-inertia-app php artisan scoring:calculate --min-id=1000`}
                                         <p className="text-sm text-green-700">
                                             <strong>Résultat:</strong> Affichage
                                             détaillé avec statistiques par niveau,
-                                            confiance, et Top 5 opportunités
+                                            confiance, et Top 5 reprises
                                         </p>
                                     </div>
                                 </div>
@@ -880,7 +880,7 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                         Commandes Enrichissement Pappers
                     </h2>
                     <p className="mb-4 text-muted-foreground">
-                        Commandes pour enrichir et analyser les données financières des meilleures opportunités.
+                        Commandes pour enrichir et analyser les données financières des meilleures reprises.
                     </p>
 
                     <Accordion type="single" collapsible className="w-full">
@@ -889,14 +889,14 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                                 <div className="flex items-center gap-2">
                                     <Code className="h-5 w-5 text-blue-500" />
                                     <span className="font-semibold">
-                                        1. Enrichir les opportunités
+                                        1. Enrichir les reprises
                                     </span>
                                 </div>
                             </AccordionTrigger>
                             <AccordionContent>
                                 <div className="space-y-3 pt-2">
                                     <p className="text-sm">
-                                        Enrichit les meilleures opportunités avec les données Pappers (dirigeants, finances, ratios).
+                                        Enrichit les meilleures reprises avec les données Pappers (dirigeants, finances, ratios).
                                     </p>
                                     <div className="rounded-md bg-slate-900 p-4">
                                         <code className="text-sm text-slate-100">
@@ -940,7 +940,7 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                             <AccordionContent>
                                 <div className="space-y-3 pt-2">
                                     <p className="text-sm">
-                                        Recalcule les scores d'opportunité en intégrant les ratios financiers enrichis (profitabilité, croissance, solvabilité).
+                                        Recalcule les scores de reprise en intégrant les ratios financiers enrichis (profitabilité, croissance, solvabilité).
                                     </p>
                                     <div className="rounded-md bg-slate-900 p-4">
                                         <code className="text-sm text-slate-100">
@@ -978,7 +978,7 @@ docker exec laravel-inertia-app php artisan enrich:legifrance --force
                             <AccordionContent>
                                 <div className="space-y-3 pt-2">
                                     <p className="text-sm">
-                                        Analyse les patterns financiers des meilleures opportunités pour identifier les caractéristiques communes.
+                                        Analyse les patterns financiers des meilleures reprises pour identifier les caractéristiques communes.
                                     </p>
                                     <div className="rounded-md bg-slate-900 p-4">
                                         <code className="text-sm text-slate-100">

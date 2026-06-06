@@ -109,13 +109,13 @@ class OpportunityScorer
 
         // Recommandation selon score global
         if ($score >= 75) {
-            $recommendations[] = "🌟 Opportunité excellente pour reprise M&A.";
+            $recommendations[] = "🌟 Reprise M&A excellente.";
         } elseif ($score >= 60) {
-            $recommendations[] = "✅ Opportunité intéressante qui mérite approfondissement.";
+            $recommendations[] = "✅ Reprise intéressante qui mérite approfondissement.";
         } elseif ($score >= 40) {
-            $recommendations[] = "⚠️ Opportunité moyenne avec risques identifiés.";
+            $recommendations[] = "⚠️ Reprise moyenne avec risques identifiés.";
         } else {
-            $recommendations[] = "❌ Opportunité faible. Risques importants.";
+            $recommendations[] = "❌ Reprise faible. Risques importants.";
         }
 
         // Points positifs
