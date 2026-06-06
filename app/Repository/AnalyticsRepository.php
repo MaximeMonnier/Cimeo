@@ -198,6 +198,67 @@ class AnalyticsRepository
     }
 
     /**
+     * Carte d'accueil — reprises agrégées par (département × famille NAF).
+     *
+     * Alimente la couche "Reprises" de la carte d'accueil (`/`). "Reprises" = TOUTES les entreprises
+     * en procédure judiciaire (`is_target = true`), scorées OU NON — la carte donne la vision
+     * GÉNÉRALE (géographie + volume) des reprises, pas un classement (le scoring/la valorisation =
+     * page de détail du Module Reprise). Avant juin 2026 : seules les scorées (JOIN opportunity_scores)
+     * apparaissaient → ~1/3 des reprises (les plus récentes, pas encore scorées) étaient invisibles.
+     * Cohérent avec le tableau (CompanyRepository::getPaginatedOpportunities + `include_unscored`).
+     *
+     * Groupé par famille pour permettre le filtrage secteur 100 % côté client (la vue par défaut
+     * somme les familles par département). La famille est dérivée du code NAF via
+     * NafService::buildFamilleSQL — MÊME expression que celle figeant `vendeur_potentiels.famille`
+     * au rebuild → les libellés sont identiques entre couches (filtre secteur cohérent).
+     *
+     * Garde DOM-TOM : départements 97x/98x sur 3 caractères, cohérent avec `departement_carte`
+     * du Module Vendeur (cf. piège documenté dans app/Models/CLAUDE.md).
+     *
+     * ⚡ Caché (CacheKeys::CARTE_OPPORTUNITES, TTL CARTE_TTL = 90 min), réchauffé par `carte:warm`.
+     * Filtre `is_target` indexé + agrégation directe sur `companies` (plus de JOIN) → cold ~léger.
+     *
+     * @return Collection<int, array{department: string, famille: string, count: int}>
+     */
+    public function getCarteOpportunites(): Collection
+    {
+        return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $deptSql = "CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
+                             THEN SUBSTR(companies.postal_code, 1, 3)
+                             ELSE SUBSTR(companies.postal_code, 1, 2) END";
+
+            // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
+            // SUM(procedure_date >= cutoff). Cutoffs relatifs au moment du calcul, rafraîchis toutes
+            // les 30 min par carte:warm (drift négligeable). NULL procedure_date → exclu des tranches.
+            [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
+
+            return DB::table('companies')
+                ->whereNull('companies.deleted_at')
+                ->where('companies.is_target', true)
+                ->whereNotNull('companies.postal_code')
+                ->where('companies.postal_code', '!=', '')
+                ->selectRaw("{$deptSql} AS department, {$familleSql} AS famille, COUNT(*) AS count,
+                    SUM(companies.procedure_date >= ?) AS count_7d,
+                    SUM(companies.procedure_date >= ?) AS count_30d,
+                    SUM(companies.procedure_date >= ?) AS count_90d,
+                    SUM(companies.procedure_date >= ?) AS count_365d", [$d7, $d30, $d90, $d365])
+                ->groupBy('department', 'famille')
+                ->get()
+                ->map(fn ($r) => [
+                    'department' => (string) $r->department,
+                    'famille'    => (string) $r->famille,
+                    'count'      => (int) $r->count,
+                    'count_7d'   => (int) $r->count_7d,
+                    'count_30d'  => (int) $r->count_30d,
+                    'count_90d'  => (int) $r->count_90d,
+                    'count_365d' => (int) $r->count_365d,
+                ])
+                ->values();
+        });
+    }
+
+    /**
      * Évolution mensuelle des annonces BODACC sur N mois (6/12/24 — paramètre dynamique).
      *
      * ⚡ OPT-R2 (OPTIMISATION.md §17) : cachée par valeur de `months` (les 3 vues 6/12/24 sont

@@ -98,7 +98,7 @@ export default function Error({ status }: Props) {
 
                 {/* Branding */}
                 <p className="text-xs text-muted-foreground">
-                    Plateforme M&A — Analyse d'opportunités
+                    Plateforme M&A — Analyse de reprises
                 </p>
             </div>
         </div>

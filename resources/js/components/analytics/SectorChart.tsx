@@ -46,7 +46,7 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
             </p>
             {payload.map((entry, i) => (
                 <p key={i} style={{ margin: '2px 0', color: entry.color }}>
-                    {entry.name === 'count'    ? 'Opportunités' :
+                    {entry.name === 'count'    ? 'Reprises' :
                      entry.name === 'avgScore' ? 'Score moyen'  : entry.name}
                     {' : '}
                     {entry.value}
@@ -80,7 +80,7 @@ export default function SectorChart({ data }: SectorChartProps) {
                     Distribution par Secteur d'Activité
                 </CardTitle>
                 <p className="text-sm text-muted-foreground mt-1">
-                    Top 10 secteurs avec le plus d'opportunités qualifiées (score 60+)
+                    Top 10 secteurs avec le plus de reprises qualifiées (score 60+)
                 </p>
             </CardHeader>
             <CardContent>
@@ -101,7 +101,7 @@ export default function SectorChart({ data }: SectorChartProps) {
                         <Tooltip content={<CustomTooltip />} />
                         <Legend
                             formatter={(value) => {
-                                if (value === 'count')    return 'Opportunités';
+                                if (value === 'count')    return 'Reprises';
                                 if (value === 'avgScore') return 'Score moyen';
                                 return value;
                             }}

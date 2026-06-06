@@ -309,7 +309,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                                     <p className="text-2xl font-bold text-green-700 tabular-nums">
                                         +{fmt(signaux.nouvelles_opportunites_7j)}
                                     </p>
-                                    <p className="text-xs text-muted-foreground">nouvelles opportunités M&A</p>
+                                    <p className="text-xs text-muted-foreground">nouvelles reprises M&A</p>
                                 </div>
                                 <a
                                     href="/entreprises"

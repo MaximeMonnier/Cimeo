@@ -21,5 +21,8 @@
     "additionalDirectories": [
       "/tmp"
     ]
+  },
+  "worktree": {
+    "bgIsolation": "none"
   }
 }

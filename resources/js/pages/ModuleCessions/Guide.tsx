@@ -118,7 +118,7 @@ export default function ModuleCessionsGuide() {
                                 <p className="text-sm leading-relaxed text-muted-foreground">
                                     Chaque jour, les nouvelles annonces sont scannées, analysées et
                                     enrichies avec des données complémentaires (SIRENE, INPI) pour
-                                    construire une base de données des opportunités de cession en
+                                    construire une base de données des reprises en
                                     France.
                                 </p>
                             </CardContent>
@@ -933,7 +933,7 @@ export default function ModuleCessionsGuide() {
                                                 <li>La version JSON structurée (bilans saisis) est inaccessible avec notre niveau d&apos;accès INPI</li>
                                             </ul>
                                             <p className="text-xs italic border-t pt-2">
-                                                Sur le top 50-100 opportunités (score ≥ 85), un analyste peut télécharger
+                                                Sur le top 50-100 reprises (score ≥ 85), un analyste peut télécharger
                                                 manuellement le PDF via l&apos;INPI et saisir le CA dans la plateforme.
                                                 <strong className="not-italic text-foreground"> inpi_has_bilans_pdf = signal de scoring, pas source de données financières.</strong>
                                             </p>
@@ -1170,7 +1170,7 @@ export default function ModuleCessionsGuide() {
                                             plusieurs signaux : ancienneté de l&rsquo;entreprise, âge du
                                             dirigeant, secteur d&rsquo;activité, santé financière estimée
                                             et correspondance avec les critères acheteurs. Un score{' '}
-                                            <strong>≥ 75</strong> indique une opportunité prioritaire
+                                            <strong>≥ 75</strong> indique une reprise prioritaire
                                             à investiguer.
                                         </AccordionContent>
                                     </AccordionItem>
@@ -1188,7 +1188,7 @@ export default function ModuleCessionsGuide() {
                             </CardHeader>
                             <CardContent className="bg-yellow-50/30 pt-4 space-y-2">
                                 {[
-                                    "Elle ne remplace pas une analyse de terrain. Les données sont des signaux, pas des certitudes. Chaque opportunité doit être vérifiée directement.",
+                                    "Elle ne remplace pas une analyse de terrain. Les données sont des signaux, pas des certitudes. Chaque reprise doit être vérifiée directement.",
                                     "Elle ne couvre pas les cessions off-market (réseaux professionnels, mandats confidentiels).",
                                     "Les données financières (CA, résultat) ne sont pas encore disponibles automatiquement pour toutes les entreprises.",
                                     "Les données BODACC ont un délai de publication de 2 à 4 semaines.",

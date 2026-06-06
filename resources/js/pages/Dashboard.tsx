@@ -56,7 +56,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         Vue d'ensemble
                     </h1>
                     <p className="text-muted-foreground">
-                        Vue d'ensemble des opportunités d'acquisition en France
+                        Vue d'ensemble des reprises en France
                     </p>
                 </div>
 
@@ -83,7 +83,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         </CardContent>
                     </Card>
 
-                    {/* Opportunités Identifiées */}
+                    {/* Reprises Identifiées */}
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium">
@@ -150,7 +150,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                     </Card>
                 </div>
 
-                {/* Top 10 Opportunités */}
+                {/* Top 10 Reprises */}
                 <Card>
                     <CardHeader>
                         <div className="flex items-center justify-between">
@@ -238,7 +238,7 @@ function Dashboard({ stats, topOpportunities }: DashboardProps) {
                         ) : (
                             <div className="py-8 text-center text-muted-foreground">
                                 <AlertCircle className="mx-auto mb-2 h-12 w-12 opacity-50" />
-                                <p>Aucune opportunité trouvée</p>
+                                <p>Aucune reprise trouvée</p>
                             </div>
                         )}
                     </CardContent>

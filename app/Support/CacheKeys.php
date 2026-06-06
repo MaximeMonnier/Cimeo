@@ -14,6 +14,11 @@ final class CacheKeys
     const OPPORTUNITIES_STATS         = 'opportunities.stats';
     const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 600s — AdminStatusService::AGGREGATES_TTL, réchauffé par admin:warm-status (OPT-A1)
 
+    // Carte d'accueil (/) — couches opportunités + vendeurs agrégées par (département × famille).
+    // Réchauffage optionnel via une tâche planifiée dédiée. TTL CARTE_TTL ≥ 3× l'intervalle.
+    const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v3'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v2';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+
     // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
 
     const ALL_SCORE_DEPENDENT = [
@@ -40,6 +45,11 @@ final class CacheKeys
     // jamais dans une requête utilisateur. Couvre ANALYTICS_INDEX + ANALYTICS_TOP_OPPORTUNITIES +
     // les 3 vues timeline (6/12/24).
     const ANALYTICS_TTL = 5400;    // 90 min
+
+    // Carte d'accueil (/) — OPT : réchauffage possible hors requête HTTP via tâche planifiée dédiée.
+    // TTL ≥ 3× l'intervalle (90 min ≥ 3×30 min) pour amortir un warm manqué ; cold path :
+    // agrégation opportunités ~850 ms + vendeurs GROUP BY.
+    const CARTE_TTL = 5400;        // 90 min
 
     // ── Cookie ────────────────────────────────────────────────────────────────
 

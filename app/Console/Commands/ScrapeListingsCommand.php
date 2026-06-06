@@ -73,12 +73,25 @@ class ScrapeListingsCommand extends Command
         }
 
         if ($totals['errors'] > 0) {
-            $this->warn("{$totals['errors']} erreur(s) — vérifier les logs Laravel.");
+            $this->warn("{$totals['errors']} erreur(s) d'items isolées — voir les logs Laravel (non bloquant).");
         }
 
         $this->info('Terminé.');
 
-        return $totals['errors'] > 0 ? Command::FAILURE : Command::SUCCESS;
+        // Échec UNIQUEMENT en cas de panne réelle : la commande n'a produit aucun travail
+        // (aucune annonce insérée ni mise à jour) alors que des erreurs sont survenues
+        // → toutes les sources sont vraisemblablement injoignables/bloquées. Les erreurs
+        // d'items isolés (un 404 / timeout sur une page détail) sur un run par ailleurs
+        // productif ne doivent PAS faire passer le cron en rouge : c'est du bruit qui finit
+        // par désensibiliser au signal (faux positif de monitoring).
+        $producedWork = ($totals['inserted'] + $totals['updated']) > 0;
+
+        if (! $producedWork && $totals['errors'] > 0) {
+            $this->error('Aucune annonce traitée alors que des erreurs sont survenues — sources probablement injoignables.');
+            return Command::FAILURE;
+        }
+
+        return Command::SUCCESS;
     }
 
     private function printStats(string $label, array $stats): void

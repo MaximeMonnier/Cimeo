@@ -6,14 +6,14 @@
 
 | Fichier | Contenu |
 |---------|---------|
-| `web.php` | Dashboard, Analytics, Opportunités, MesDonnées, Admin, Settings |
+| `web.php` | Carte d'accueil (`/` → `CarteController@index`, name `home`, rend `Carte`), Dashboard (`/tableau-de-bord` → `DashboardController@index`, name `dashboard`), Analytics, Opportunités, MesDonnées, Admin, Settings |
 | `company.php` | `/entreprise`, `/api/companies`, `/api/lookup` |
 | `module_cessions.php` | Pages Inertia + API JSON du Module Cessions |
 | `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, **analyse**, **annonces**, **presse-ma**, guide) + fiches détail vendeur/acheteur + 2 endpoints JSON lecture (`GET /api/module-vendeur/search` throttle:60,1, `GET /api/module-vendeur/companies-map` throttle:60,1) + 6 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs + Infogreffe vendeurs throttle:20,1 + recalcul score vendeur throttle:10,1) — routes nommées `module-vendeur.*` |
 | `bodacc.php` | `/bodacc/{siren}` — proxy debug BODACC |
 | `insee.php` | `/insee/{siren}` — proxy debug SIRENE |
 | `inpi.php` | `/inpi/{siren}` — proxy debug INPI |
-| `console.php` | Crons Artisan (`Schedule::command(...)`) |
+| `console.php` | Commandes Closure Artisan — ⚠️ les crons réels sont définis dans `bootstrap/app.php` (`->withSchedule(...)`), pas ici |
 
 ---
 
@@ -49,11 +49,13 @@ Ne pas créer de route `{siren}` sans cette contrainte.
 
 ## Ajouter un cron
 
-Dans `routes/console.php` uniquement (Laravel 12) :
+Dans **`bootstrap/app.php`** (`->withSchedule(...)`) — c'est là que vivent les crons réels de ce projet, **pas** dans `routes/console.php` :
 ```php
-Schedule::command('ma:commande')->dailyAt('15:00');
+->withSchedule(function (Schedule $schedule) {
+    $schedule->command('ma:commande')->dailyAt('15:00');
+})
 ```
-Ne jamais modifier `app/Console/Kernel.php` pour les crons.
+Ne jamais modifier `app/Console/Kernel.php` pour les crons (inexistant en Laravel 12).
 
 ---
 
@@ -64,7 +66,9 @@ Ne jamais modifier `app/Console/Kernel.php` pour les crons.
 - Ajouter un endpoint d'enrichissement INPI sans `throttle:10,1` ou Annuaire sans `throttle:20,1`
 - Oublier de nommer les routes (`->name(...)`) — utilisé dans les redirections et tests
 
-> Dernière mise à jour : 2026-05-25 — `module_vendeur.php` : +2 routes POST API enrichissement dans le groupe `api/module-vendeur`. `POST /vendeurs/{siren}/enrich/infogreffe` (throttle:20,1, `module-vendeur.vendeur.enrich.infogreffe`) et `POST /vendeurs/{siren}/recalculate-score` (throttle:10,1, `module-vendeur.vendeur.recalculate-score`). Total endpoints enrichissement : 4→6.
+> Dernière mise à jour : 2026-06-02 — `web.php` : nouvelle Carte d'accueil — `/` → `CarteController@index` (name `home`, rend la page `Carte`) ; le Dashboard déménage sur `/tableau-de-bord` → `DashboardController@index` (name `dashboard`, code contrôleur inchangé). Correction : section « Ajouter un cron » + ligne `console.php` — les crons réels sont dans `bootstrap/app.php` (`->withSchedule(...)`), **pas** dans `routes/console.php`.
+>
+> 2026-05-25 — `module_vendeur.php` : +2 routes POST API enrichissement dans le groupe `api/module-vendeur`. `POST /vendeurs/{siren}/enrich/infogreffe` (throttle:20,1, `module-vendeur.vendeur.enrich.infogreffe`) et `POST /vendeurs/{siren}/recalculate-score` (throttle:10,1, `module-vendeur.vendeur.recalculate-score`). Total endpoints enrichissement : 4→6.
 >
 > 2026-05-22 (v2) — `module_vendeur.php` : +2 routes Inertia `GET /module-vendeur/annonces` (`module-vendeur.annonces`) et `GET /module-vendeur/presse-ma` (`module-vendeur.presse-ma`) — sans throttle (pages Inertia, pas d'API).
 >

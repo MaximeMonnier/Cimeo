@@ -36,6 +36,7 @@
 - `Guide.tsx` — widget stats sidebar : impact négligeable, pas de state complexe
 - `Admin.tsx` — page dev uniquement, chargement initial + refresh manuel du statut des services (`GET /api/admin/status`) : données volatiles non incluses dans les props Inertia pour ne pas bloquer le rendu de la page
 - Actions de mutation ponctuelles (favoris, enrichissement à la demande, untrack) — `POST`/`DELETE` déclenchés par l'utilisateur, hors scope ADR-001 (l'ADR vise le chargement de données de page, pas les mutations)
+- `HomeMap.tsx` — géocodage BAN dans `localizeRow` : appel tiers vers `api-adresse.data.gouv.fr` déclenché par l'utilisateur au clic sur une ligne, pas de chargement de page. L'URL est externe (hors Inertia/Laravel), un proxy backend serait disproportionné pour ce cas d'usage ponctuel.
 
 **Options écartées** :
 

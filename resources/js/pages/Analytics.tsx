@@ -165,7 +165,7 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
                                 Codes NAF — {selectedFamille}
                             </>
                         ) : (
-                            'Top codes NAF — Opportunités M&A'
+                            'Top codes NAF — Reprises M&A'
                         )}
                     </CardTitle>
                     <div className="flex items-center gap-3">
@@ -324,7 +324,7 @@ function Analytics({
                 <div>
                     <h2 className="text-3xl font-bold">Analytics Dashboard</h2>
                     <p className="text-muted-foreground mt-1">
-                        Analyse des opportunités de reprise et scoring des entreprises
+                        Analyse des reprises et scoring des entreprises
                         cibles
                     </p>
                 </div>
@@ -387,12 +387,12 @@ function Analytics({
                         </CardContent>
                     </Card>
 
-                    {/* Opportunités excellentes */}
+                    {/* Reprises excellentes */}
                     <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-emerald-50 to-emerald-100/50 dark:from-emerald-950/40 dark:to-emerald-900/20">
                         <div className="absolute right-0 top-0 h-20 w-20 translate-x-4 -translate-y-4 rounded-full bg-emerald-200/40 dark:bg-emerald-700/20" />
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-sm font-medium text-emerald-800 dark:text-emerald-300">
-                                Opportunités Excellentes
+                                Reprises Excellentes
                             </CardTitle>
                             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15">
                                 <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -563,7 +563,7 @@ function Analytics({
                         <p className="text-sm text-muted-foreground mt-1">
                             Répartition détaillée des entreprises par tranche de
                             10 points. Plus le score est élevé, plus
-                            l'opportunité est attractive pour une reprise.
+                            la reprise est attractive.
                         </p>
                     </CardHeader>
                     <CardContent>
@@ -612,7 +612,7 @@ function Analytics({
                         <CardTitle>Top Départements</CardTitle>
                         <p className="text-sm text-muted-foreground mt-1">
                             Départements français avec le plus
-                            d'opportunités qualifiées (score 60+). Basé sur
+                            de reprises qualifiées (score 60+). Basé sur
                             le code postal des entreprises.
                         </p>
                     </CardHeader>
@@ -632,7 +632,7 @@ function Analytics({
                                                 <MapPin className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                                             </div>
                                             <div className="text-sm text-muted-foreground">
-                                                {data.count} opportunités qualifiées (score 60+)
+                                                {data.count} reprises qualifiées (score 60+)
                                             </div>
                                         </div>
                                         <div className="text-right">

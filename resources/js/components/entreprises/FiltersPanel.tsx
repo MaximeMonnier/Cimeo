@@ -89,7 +89,7 @@ export function FiltersPanel({
                         </div>
                     </div>
 
-                    {/* Score range — opportunités seulement */}
+                    {/* Score range — reprises seulement */}
                     {viewMode === 'opportunities' && (
                         <div className="lg:col-span-2">
                             <label className="text-sm font-medium">
@@ -115,7 +115,7 @@ export function FiltersPanel({
                         </div>
                     )}
 
-                    {/* Niveau — opportunités seulement */}
+                    {/* Niveau — reprises seulement */}
                     {viewMode === 'opportunities' && (
                         <div>
                             <label className="text-sm font-medium">Niveau</label>
@@ -150,7 +150,7 @@ export function FiltersPanel({
                         </select>
                     </div>
 
-                    {/* Fraîcheur de la procédure — opportunités seulement */}
+                    {/* Fraîcheur de la procédure — reprises seulement */}
                     {viewMode === 'opportunities' && (
                         <div>
                             <label className="text-sm font-medium">Fraîcheur de la procédure</label>
@@ -223,7 +223,7 @@ export function FiltersPanel({
                         />
                     </div>
 
-                    {/* Valorisation + checkboxes — opportunités seulement */}
+                    {/* Valorisation + checkboxes — reprises seulement */}
                     {viewMode === 'opportunities' && (
                         <>
                             <div>

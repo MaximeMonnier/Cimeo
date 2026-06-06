@@ -401,7 +401,7 @@ export default function Guide() {
                                                 <div className="rounded-md bg-muted/50 p-4">
                                                     <h4 className="font-semibold mb-2">Interprétation par tranche :</h4>
                                                     <ul className="list-disc space-y-1 pl-5 text-sm">
-                                                        <li><strong>{'<'} 45 ans</strong> — cession peu probable sauf opportunité exceptionnelle</li>
+                                                        <li><strong>{'<'} 45 ans</strong> — cession peu probable sauf reprise exceptionnelle</li>
                                                         <li><strong>45–54 ans</strong> — à surveiller (restructuration, pivot)</li>
                                                         <li><strong className="text-orange-600">55–64 ans</strong> — signal fort de succession à 5 ans (badge orange)</li>
                                                         <li><strong className="text-red-600">65+ ans</strong> — cession imminente probable</li>
@@ -663,7 +663,7 @@ export default function Guide() {
                                 </div>
                                 <div className="rounded-lg border-2 border-primary/20 bg-primary/5 p-4">
                                     <p className="text-sm">
-                                        Ce croisement identifie les opportunités les plus urgentes — entreprises en difficulté qui montrent également des signaux actifs de réorganisation avant cession.
+                                        Ce croisement identifie les reprises les plus urgentes — entreprises en difficulté qui montrent également des signaux actifs de réorganisation avant cession.
                                     </p>
                                 </div>
                             </CardContent>

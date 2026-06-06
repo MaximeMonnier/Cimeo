@@ -1,6 +1,6 @@
 # CLAUDE.md — `js/layouts/` : Layout Principal
 
-> Un seul fichier : `app-sidebar-layout.tsx` (834 lignes).
+> Un seul fichier : `app-sidebar-layout.tsx` (871 lignes).
 > Toutes les pages l'utilisent. Lire ce fichier avant de toucher à la navigation.
 
 ## Usage dans une page
@@ -46,7 +46,7 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 | Position | Id | Label | État | Items |
 |----------|----|-------|------|-------|
 | 1 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Guide Vendeur |
-| 2 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble, Reprise, Analytics, Mes Données, Guide |
+| 2 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble (→ `route('dashboard')`, `exact:true`), Reprise, Analytics, Mes Données, Guide |
 | 3 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
 | 4 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
 
@@ -63,6 +63,17 @@ Ordre dans le rail (mai 2026) — du haut vers le bas :
 **Module `vendeur`** — 7 items (mai 2026) : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Annonces officielles, Veille Presse, Guide Vendeur. Routes nommées : `module-vendeur.dashboard`, `.vendeurs`, `.acquereurs`, `.analyse`, `.annonces`, `.presse-ma`, `.guide`. Fichier routes : `routes/module_vendeur.php`.
 
 Les items `soon: true` sont désactivés (pointer-events-none, opacité réduite, badge "Bientôt").
+
+**Carte d'accueil (`/`)** — depuis le 2026-06-02, `/` rend la **page Carte** (cross-module, `name: home`) ; le Dashboard du Module Reprise est sur `/tableau-de-bord` (`route('dashboard')`). Conséquences sur ce layout :
+- Module Reprise : l'item « Vue d'ensemble » pointe désormais vers `route('dashboard')` (au lieu de `route('home')`) avec `exact: true`.
+- La Carte d'accueil n'est **pas** un item de menu de module — elle est atteinte via les liens du logo CIMEO (titres passés de "Dashboard" à "Carte d'accueil", `route('home')`) et via une **icône carte** (lucide `Map`) ajoutée dans le header (top bar) → `route('home')`.
+
+**État `carteActive`** (2026-06-03) — `AppSidebarLayout` calcule `carteActive = (url.split('?')[0] || '/') === '/'` (state initialisé à la valeur courante + resynchronisé dans le `useEffect([url, isMobile])`). Ce flag traite la carte comme un « cinquième espace » distinct des 4 modules, sans bulle dédiée dans le rail. Effets quand `carteActive` est vrai :
+- **Menu fermé par défaut** : `sidebarOpen` est initialisé à `false` sur `/` (court-circuite la lecture `localStorage`), et le `useEffect` force `setSidebarOpen(false)` à chaque arrivée sur la carte (`onHome || isMobile`).
+- **Aucune bulle module surlignée** : dans `AppSidebarPanel`, `isActive = activeModule === m.id && !carteActive` — sur la carte, aucune bulle n'apparaît active même si un module reste sélectionné en mémoire.
+- **Icône carte du header surlignée** : le lien `route('home')` (icône `Map`) prend le style actif (`bg-primary text-primary-foreground shadow-sm`) au lieu du style discret par défaut.
+- **Titre/icône du module masqués** : le bloc `currentModuleConfig.icon` + `currentModuleLabel` du header n'est rendu que `{!carteActive && ...}`.
+- `handleModuleChange` repasse `carteActive` à `false` (clic sur une bulle module = on quitte l'espace carte) et rouvre le menu.
 
 ---
 
@@ -110,7 +121,11 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
-> Dernière mise à jour : 2026-06-01 (v7) — Item nav `vendeurItems` : "Presse M&A" → "Veille Presse" (libellé affiché ; route `module-vendeur.presse-ma` inchangée).
+> Dernière mise à jour : 2026-06-03 (v9) — État `carteActive` : la carte d'accueil `/` devient un « cinquième espace » distinct des 4 modules. Sur `/` : menu fermé par défaut (init `sidebarOpen=false` + `useEffect` `onHome || isMobile`), aucune bulle module surlignée (`isActive = … && !carteActive`), icône carte du header surlignée (style actif), titre/icône du module masqués (`{!carteActive && …}`). `handleModuleChange` repasse `carteActive=false` + rouvre le menu.
+>
+> 2026-06-02 (v8) — Carte d'accueil : `/` rend désormais la page Carte (`route('home')`, cross-module), le Dashboard déménage sur `/tableau-de-bord` (`route('dashboard')`). Module Reprise « Vue d'ensemble » pointe vers `route('dashboard')` (`exact:true`). Liens du logo CIMEO → `route('home')` (titres "Dashboard" → "Carte d'accueil"). Icône carte (lucide `Map`) ajoutée dans le header → `route('home')`.
+>
+> 2026-06-01 (v7) — Item nav `vendeurItems` : "Presse M&A" → "Veille Presse" (libellé affiché ; route `module-vendeur.presse-ma` inchangée).
 >
 > 2026-05-28 (v6) — Module `opportunites` renommé "Reprise" (label + groupLabel + item nav). `print:hidden` ajouté sur `AppSidebarPanel` + `<header>` — sidebar masquée lors des exports PDF. ASCII + tableau + "logique de l'ordre" mis à jour.
 >

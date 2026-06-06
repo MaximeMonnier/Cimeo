@@ -1,0 +1,853 @@
+import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
+import CitySearchBox from '@/components/common/CitySearchBox';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { useDebounce } from '@/hooks/use-debounce';
+import AppSidebarLayout from '@/layouts/app-sidebar-layout';
+import { departmentCoordinates } from '@/lib/departmentCoordinates';
+import { cn, formatDateShort, formatEuro } from '@/lib/utils';
+import type {
+    CarteFreshnessCounts,
+    CarteLayer,
+    CartePageProps,
+    CartePeriod,
+    CarteTableRow,
+} from '@/types';
+import { router } from '@inertiajs/react';
+import {
+    Building2,
+    Check,
+    Clock,
+    ExternalLink,
+    Hash,
+    Map as MapIcon,
+    MapPin,
+    Search,
+    Table2,
+    Tag,
+    Target,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import Select from 'react-select';
+import CreatableSelect from 'react-select/creatable';
+
+/** Option react-select (value = clé envoyée au backend, label = affichage). */
+type Opt = { value: string; label: string };
+
+/** Style react-select aligné sur le thème (cf. FiltersPanel). Portail pour passer au-dessus de la carte. */
+const RS_STYLES = {
+    control: (base: object) => ({
+        ...base,
+        minHeight: '38px',
+        backgroundColor: 'hsl(var(--background))',
+        borderColor: 'hsl(var(--input))',
+        '&:hover': { borderColor: 'hsl(var(--input))' },
+    }),
+    menuPortal: (base: object) => ({ ...base, zIndex: 9999 }),
+};
+const RS_PORTAL = typeof document !== 'undefined' ? document.body : undefined;
+
+const LAYER_PILLS: {
+    id: CarteLayer;
+    label: string;
+    color: string;
+    icon: typeof Target;
+}[] = [
+    {
+        id: 'opportunites',
+        label: 'Reprises',
+        color: '#e11d48',
+        icon: Target,
+    },
+    { id: 'vendeurs', label: 'Vendeurs', color: '#2563eb', icon: Tag },
+    { id: 'annonces', label: 'Annonces', color: '#059669', icon: Building2 },
+];
+
+const LAYER_ORDER: CarteLayer[] = ['opportunites', 'vendeurs', 'annonces'];
+const LAYER_LABEL: Record<CarteLayer, string> = {
+    opportunites: 'Reprises',
+    vendeurs: 'Vendeurs',
+    annonces: 'Annonces',
+};
+
+/** Tranches de fraîcheur (alignées sur App\Support\Freshness côté back). 'all' = aucun filtre. */
+const PERIOD_OPTIONS: { id: CartePeriod; label: string }[] = [
+    { id: 'all', label: 'Tout' },
+    { id: '7', label: '7 j' },
+    { id: '30', label: '30 j' },
+    { id: '90', label: '90 j' },
+    { id: '365', label: '1 an' },
+];
+/** Période → nombre de jours envoyé au backend (`since_days`). null = pas de filtre. */
+const PERIOD_DAYS: Record<CartePeriod, number | null> = {
+    all: null,
+    '7': 7,
+    '30': 30,
+    '90': 90,
+    '365': 365,
+};
+/** Période → champ de compteur pré-calculé utilisé pour dimensionner les cercles de la carte. */
+const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
+    all: 'count',
+    '7': 'count_7d',
+    '30': 'count_30d',
+    '90': 'count_90d',
+    '365': 'count_365d',
+};
+
+/** Ligne secondaire contextuelle d'une ligne du tableau, selon la couche active. */
+function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
+    const parts: string[] = [];
+    if (tab === 'vendeurs') {
+        if (row.signals != null)
+            parts.push(
+                `${row.signals} ${row.signals === 1 ? 'signal' : 'signaux'}`,
+            );
+        if (row.age != null) parts.push(`dirigeant ${row.age} ans`);
+        if (row.effectifs != null) parts.push(`${row.effectifs} sal.`);
+    } else if (tab === 'annonces') {
+        const d = formatDateShort(row.date);
+        if (d) parts.push(d);
+        if (row.motif) parts.push(row.motif);
+    } else if (row.effectifs != null) {
+        parts.push(`${row.effectifs} sal.`);
+    }
+    return parts.join(' · ');
+}
+
+/**
+ * Carte d'accueil — vue géographique unifiée des 3 couches (reprises / vendeurs / annonces).
+ *
+ * Carte : données en props Inertia (caches chauds), filtrage couches/secteur/département 100 % client.
+ * Tableau : liste des résultats de la couche active (toggle), chargée à la demande via Inertia::optional
+ * (`tableData`), filtrée par les mêmes critères. Lignes cliquables → fiche / annonce.
+ */
+export default function Carte({ layers, familles, tableData }: CartePageProps) {
+    const [activeLayers, setActiveLayers] = useState<CarteLayer[]>([
+        ...LAYER_ORDER,
+    ]);
+    // Filtres multi-sélection (carte d'accueil) : plusieurs secteurs / départements / codes NAF.
+    const [selFamilles, setSelFamilles] = useState<string[]>([]);
+    const [selDepts, setSelDepts] = useState<string[]>([]);
+    const [nafCodes, setNafCodes] = useState<string[]>([]);
+    // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
+    const [period, setPeriod] = useState<CartePeriod>('all');
+
+    // Ville recherchée (barre de filtres) → HomeMap.flyTo. `nonce` force le recentrage même
+    // si l'utilisateur resélectionne la même ville (nouvelle identité d'objet à chaque sélection).
+    const [cityFocus, setCityFocus] = useState<{
+        lat: number;
+        lng: number;
+        nonce: number;
+    } | null>(null);
+
+    // Drill-down carte : couche + département du cercle cliqué (popup détaillé). Réutilise `tableData`.
+    const [drill, setDrill] = useState<{
+        layer: CarteLayer;
+        dept: string;
+    } | null>(null);
+    const [drillLoading, setDrillLoading] = useState(false);
+
+    // Vue carte / tableau
+    const [viewMode, setViewMode] = useState<'carte' | 'tableau'>('carte');
+    const [tableTab, setTableTab] = useState<CarteLayer>('opportunites');
+    const [tablePage, setTablePage] = useState(1);
+    const [tableSearch, setTableSearch] = useState('');
+    const [tableLoading, setTableLoading] = useState(false);
+    const debouncedSearch = useDebounce(tableSearch, 300);
+
+    // Le code NAF ne s'applique qu'à la couche Reprises (seule à porter un NAF fiable au niveau ligne).
+    const nafApplies = tableTab === 'opportunites';
+
+    // Départements présents dans les données (avec centroïde connu) — pour le select.
+    const departementOptions = useMemo(() => {
+        const set = new Set<string>();
+        layers.opportunites.forEach((p) => set.add(p.department));
+        layers.vendeurs.forEach((p) => set.add(p.department));
+        layers.annonces.forEach((p) => set.add(p.department));
+        return [...set]
+            .filter((d) => departmentCoordinates[d])
+            .sort()
+            .map((d) => ({ code: d, name: departmentCoordinates[d].name }));
+    }, [layers]);
+
+    // Options react-select (multi-sélection).
+    const familleOptions = useMemo<Opt[]>(
+        () => familles.map((f) => ({ value: f, label: f })),
+        [familles],
+    );
+    const deptOptions = useMemo<Opt[]>(
+        () =>
+            departementOptions.map((d) => ({
+                value: d.code,
+                label: `${d.code} — ${d.name}`,
+            })),
+        [departementOptions],
+    );
+
+    // Agrégation filtrée (département + famille), sommée par département (pour la carte).
+    const mapLayers = useMemo<Record<CarteLayer, LayerDeptPoint[]>>(() => {
+        // Champ de compteur selon la période active ('all' → count, sinon count_7d/30d/90d/365d).
+        const field = PERIOD_FIELD[period];
+        const aggregate = (
+            rows: (CarteFreshnessCounts & {
+                department: string;
+                famille?: string;
+            })[],
+            applyFamille: boolean,
+        ): LayerDeptPoint[] => {
+            const acc: Record<string, number> = {};
+            for (const r of rows) {
+                if (selDepts.length && !selDepts.includes(r.department))
+                    continue;
+                if (
+                    applyFamille &&
+                    selFamilles.length &&
+                    (r.famille == null || !selFamilles.includes(r.famille))
+                )
+                    continue;
+                acc[r.department] = (acc[r.department] ?? 0) + r[field];
+            }
+            return Object.entries(acc).map(([department, count]) => ({
+                department,
+                count,
+            }));
+        };
+        return {
+            opportunites: aggregate(layers.opportunites, true),
+            vendeurs: aggregate(layers.vendeurs, true),
+            annonces: aggregate(layers.annonces, false),
+        };
+    }, [layers, selFamilles, selDepts, period]);
+
+    const totals = useMemo(
+        () => ({
+            opportunites: mapLayers.opportunites.reduce(
+                (s, p) => s + p.count,
+                0,
+            ),
+            vendeurs: mapLayers.vendeurs.reduce((s, p) => s + p.count, 0),
+            annonces: mapLayers.annonces.reduce((s, p) => s + p.count, 0),
+        }),
+        [mapLayers],
+    );
+
+    const orderedActive = LAYER_ORDER.filter((l) => activeLayers.includes(l));
+    const toggleLayer = (l: CarteLayer) =>
+        setActiveLayers((prev) =>
+            prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
+        );
+
+    // Réinitialise la page quand la couche / les filtres / la recherche / la période changent.
+    useEffect(() => {
+        setTablePage(1);
+    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes, period]);
+
+    // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
+    useEffect(() => {
+        if (viewMode !== 'tableau') return;
+        setTableLoading(true);
+        router.reload({
+            only: ['tableData'],
+            data: {
+                tab: tableTab,
+                familles: selFamilles,
+                departements: selDepts,
+                q: debouncedSearch,
+                naf: nafApplies ? nafCodes : [],
+                since_days: PERIOD_DAYS[period] ?? undefined,
+                page: tablePage,
+            },
+            onFinish: () => setTableLoading(false),
+        });
+    }, [
+        viewMode,
+        tableTab,
+        selFamilles,
+        selDepts,
+        debouncedSearch,
+        nafCodes,
+        nafApplies,
+        period,
+        tablePage,
+    ]);
+
+    // Drill-down (vue carte) : charge les entités du département cliqué via le même `tableData`.
+    useEffect(() => {
+        if (viewMode !== 'carte' || !drill) return;
+        setDrillLoading(true);
+        router.reload({
+            only: ['tableData'],
+            data: {
+                tab: drill.layer,
+                departements: [drill.dept],
+                familles: selFamilles,
+                naf: drill.layer === 'opportunites' ? nafCodes : [],
+                since_days: PERIOD_DAYS[period] ?? undefined,
+                q: '',
+                page: 1,
+            },
+            onFinish: () => setDrillLoading(false),
+        });
+    }, [viewMode, drill, selFamilles, nafCodes, period]);
+
+    const rows = tableData?.tab === tableTab ? tableData.rows : [];
+
+    // Données du drill (vue carte) — issues du même `tableData`, filtrées sur la couche cliquée.
+    const drillMatches = !!drill && tableData?.tab === drill.layer;
+    const drillRows = drillMatches ? (tableData?.rows ?? []) : [];
+    const drillTotal = drillMatches ? (tableData?.total ?? 0) : 0;
+
+    // « Voir tout dans le tableau » depuis le popup → bascule en vue Tableau filtrée par le département.
+    const openInTable = (layer: CarteLayer, dept: string) => {
+        setDrill(null);
+        setTableTab(layer);
+        setSelDepts([dept]);
+        setViewMode('tableau');
+    };
+
+    return (
+        <AppSidebarLayout title="Carte d'accueil">
+            <div className="space-y-4">
+                {/* Barre de filtres unifiée — habillage aligné sur le widget « Rechercher une entreprise » */}
+                <Card className="border-primary/20 bg-gradient-to-br from-background to-primary/5">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+                                <MapIcon className="h-4 w-4 text-primary" />
+                            </div>
+                            Explorer le marché M&amp;A
+                        </CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                            Reprises, vendeurs potentiels et annonces
+                            officielles — filtrez par couche, secteur, code NAF,
+                            département ou recherchez une ville.
+                        </p>
+
+                        {/* Toggle Carte / Tableau — action en haut à droite */}
+                        <CardAction>
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                <button
+                                    onClick={() => setViewMode('carte')}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'carte'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <MapIcon className="h-4 w-4" /> Carte
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setDrill(null);
+                                        setViewMode('tableau');
+                                    }}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'tableau'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <Table2 className="h-4 w-4" /> Tableau
+                                </button>
+                            </div>
+                        </CardAction>
+                    </CardHeader>
+
+                    <CardContent className="space-y-4">
+                        {/* Recherche héro — pleine largeur */}
+                        <div className="w-full">
+                            {viewMode === 'carte' ? (
+                                <CitySearchBox
+                                    size="lg"
+                                    className="w-full"
+                                    placeholder="Rechercher une ville sur la carte…"
+                                    onSelect={(lat, lng) =>
+                                        setCityFocus((prev) => ({
+                                            lat,
+                                            lng,
+                                            nonce: (prev?.nonce ?? 0) + 1,
+                                        }))
+                                    }
+                                />
+                            ) : (
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+                                    <input
+                                        type="text"
+                                        value={tableSearch}
+                                        onChange={(e) =>
+                                            setTableSearch(e.target.value)
+                                        }
+                                        placeholder="Rechercher (nom, SIREN, commune…)"
+                                        className="h-11 w-full rounded-lg border bg-background pr-3 pl-11 text-base shadow-sm placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-none"
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Fraîcheur — segmented control (s'applique à la carte ET au tableau) */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <Clock className="h-3.5 w-3.5" /> Fraîcheur
+                            </span>
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                {PERIOD_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        onClick={() => setPeriod(opt.id)}
+                                        aria-pressed={period === opt.id}
+                                        className={cn(
+                                            'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                                            period === opt.id
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-muted-foreground hover:bg-accent',
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Couches — chips à cocher, pleine largeur (3 colonnes égales) */}
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            {LAYER_PILLS.map((pill) => {
+                                const Icon = pill.icon;
+                                const active =
+                                    viewMode === 'carte'
+                                        ? activeLayers.includes(pill.id)
+                                        : tableTab === pill.id;
+                                const onClick = () =>
+                                    viewMode === 'carte'
+                                        ? toggleLayer(pill.id)
+                                        : setTableTab(pill.id);
+                                return (
+                                    <button
+                                        key={pill.id}
+                                        onClick={onClick}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            'flex w-full items-center justify-center gap-2 rounded-full border px-3 py-2 text-sm font-medium transition-colors',
+                                            !active &&
+                                                'border-border bg-background text-muted-foreground hover:bg-accent',
+                                        )}
+                                        style={
+                                            active
+                                                ? {
+                                                      borderColor: pill.color,
+                                                      color: pill.color,
+                                                      backgroundColor: `${pill.color}14`,
+                                                  }
+                                                : undefined
+                                        }
+                                        title={
+                                            viewMode === 'carte'
+                                                ? `${active ? 'Masquer' : 'Afficher'} la couche ${pill.label}`
+                                                : `Voir le tableau ${pill.label}`
+                                        }
+                                    >
+                                        {/* Case à cocher visible */}
+                                        <span
+                                            className={cn(
+                                                'flex h-4 w-4 items-center justify-center rounded border-2 transition-colors',
+                                                !active &&
+                                                    'border-muted-foreground/40',
+                                            )}
+                                            style={
+                                                active
+                                                    ? {
+                                                          backgroundColor:
+                                                              pill.color,
+                                                          borderColor:
+                                                              pill.color,
+                                                      }
+                                                    : undefined
+                                            }
+                                        >
+                                            {active && (
+                                                <Check
+                                                    className="h-3 w-3 text-white"
+                                                    strokeWidth={3}
+                                                />
+                                            )}
+                                        </span>
+                                        <Icon className="h-3.5 w-3.5" />
+                                        {pill.label}
+                                        {viewMode === 'carte' && (
+                                            <span
+                                                className={cn(
+                                                    'rounded px-1 text-xs',
+                                                    !active && 'bg-muted',
+                                                )}
+                                                style={
+                                                    active
+                                                        ? {
+                                                              backgroundColor: `${pill.color}24`,
+                                                              color: pill.color,
+                                                          }
+                                                        : undefined
+                                                }
+                                            >
+                                                {totals[pill.id].toLocaleString(
+                                                    'fr-FR',
+                                                )}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            {/* Secteurs (familles) — multi */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <Tag className="h-3.5 w-3.5" /> Secteurs
+                                </label>
+                                <Select
+                                    isMulti
+                                    options={familleOptions}
+                                    value={familleOptions.filter((o) =>
+                                        selFamilles.includes(o.value),
+                                    )}
+                                    onChange={(opts) =>
+                                        setSelFamilles(
+                                            (opts as Opt[]).map((o) => o.value),
+                                        )
+                                    }
+                                    placeholder="Tous les secteurs"
+                                    noOptionsMessage={() => 'Aucun secteur'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+
+                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Reprises */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <Hash className="h-3.5 w-3.5" /> Codes NAF
+                                </label>
+                                <CreatableSelect
+                                    isMulti
+                                    value={nafCodes.map((c) => ({
+                                        value: c,
+                                        label: c,
+                                    }))}
+                                    onChange={(opts) =>
+                                        setNafCodes(
+                                            (opts as Opt[]).map((o) =>
+                                                o.value.trim(),
+                                            ),
+                                        )
+                                    }
+                                    placeholder="Ex. 62.01Z, 41…"
+                                    formatCreateLabel={(v) =>
+                                        `Ajouter « ${v} »`
+                                    }
+                                    noOptionsMessage={() => 'Tapez un code NAF'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+
+                            {/* Départements — multi */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <MapPin className="h-3.5 w-3.5" />{' '}
+                                    Départements
+                                </label>
+                                <Select
+                                    isMulti
+                                    options={deptOptions}
+                                    value={deptOptions.filter((o) =>
+                                        selDepts.includes(o.value),
+                                    )}
+                                    onChange={(opts) =>
+                                        setSelDepts(
+                                            (opts as Opt[]).map((o) => o.value),
+                                        )
+                                    }
+                                    placeholder="Tous les départements"
+                                    noOptionsMessage={() => 'Aucun département'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Indices contextuels sur la portée des filtres */}
+                        {nafCodes.length > 0 &&
+                            viewMode === 'tableau' &&
+                            !nafApplies && (
+                                <p className="text-xs text-muted-foreground">
+                                    Les codes NAF ne s'appliquent qu'à la couche
+                                    Reprises.
+                                </p>
+                            )}
+                    </CardContent>
+                </Card>
+
+                {/* Contenu : carte ou tableau */}
+                {viewMode === 'carte' ? (
+                    <Card>
+                        <CardContent className="pt-4">
+                            <HomeMap
+                                layers={mapLayers}
+                                activeLayers={orderedActive}
+                                focusCoords={cityFocus}
+                                sectorFilterActive={selFamilles.length > 0}
+                                drill={drill}
+                                drillRows={drillRows}
+                                drillTotal={drillTotal}
+                                drillLoading={drillLoading}
+                                onDrill={(layer, dept) =>
+                                    setDrill({ layer, dept })
+                                }
+                                onOpenInTable={openInTable}
+                            />
+                            {selFamilles.length > 0 &&
+                                activeLayers.includes('annonces') && (
+                                    <p className="mt-2 text-center text-xs text-muted-foreground">
+                                        Le filtre secteur ne s'applique pas aux
+                                        annonces officielles (sans code NAF).
+                                    </p>
+                                )}
+                        </CardContent>
+                    </Card>
+                ) : (
+                    <Card>
+                        <CardContent className="space-y-3 pt-4">
+                            {/* Tableau */}
+                            <div className="overflow-x-auto rounded-md border">
+                                <table className="w-full text-sm">
+                                    <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+                                        <tr>
+                                            <th className="px-3 py-2 font-medium">
+                                                Nom
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Localisation
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                {tableTab === 'annonces'
+                                                    ? 'Prix demandé'
+                                                    : 'Valorisation'}
+                                            </th>
+                                            <th className="px-3 py-2 font-medium">
+                                                Score
+                                            </th>
+                                            <th className="px-3 py-2 font-medium"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {tableLoading && (
+                                            <tr>
+                                                <td
+                                                    colSpan={5}
+                                                    className="px-3 py-8 text-center text-muted-foreground"
+                                                >
+                                                    Chargement…
+                                                </td>
+                                            </tr>
+                                        )}
+                                        {!tableLoading && rows.length === 0 && (
+                                            <tr>
+                                                <td
+                                                    colSpan={5}
+                                                    className="px-3 py-8 text-center text-muted-foreground"
+                                                >
+                                                    Aucun résultat pour ces
+                                                    filtres.
+                                                </td>
+                                            </tr>
+                                        )}
+                                        {!tableLoading &&
+                                            rows.map((row, i) => {
+                                                const subtitle = rowSubtitle(
+                                                    row,
+                                                    tableTab,
+                                                );
+                                                const valuationText =
+                                                    formatEuro(
+                                                        tableTab === 'annonces'
+                                                            ? row.price
+                                                            : row.valuation,
+                                                    );
+                                                const cells = (
+                                                    <>
+                                                        <td className="px-3 py-2 font-medium">
+                                                            <div className="flex items-center gap-2">
+                                                                <span>
+                                                                    {row.name ||
+                                                                        '—'}
+                                                                </span>
+                                                                {row.badge && (
+                                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                                                        {
+                                                                            row.badge
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {(subtitle ||
+                                                                (tableTab ===
+                                                                    'opportunites' &&
+                                                                    row.health_status)) && (
+                                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                                    {tableTab ===
+                                                                        'opportunites' &&
+                                                                        row.health_status && (
+                                                                            <StatusBadge
+                                                                                healthStatus={
+                                                                                    row.health_status
+                                                                                }
+                                                                            />
+                                                                        )}
+                                                                    {subtitle && (
+                                                                        <span>
+                                                                            {
+                                                                                subtitle
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-muted-foreground">
+                                                            {row.location ||
+                                                                '—'}
+                                                        </td>
+                                                        <td className="px-3 py-2 whitespace-nowrap">
+                                                            {valuationText ?? (
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2">
+                                                            {row.score !=
+                                                            null ? (
+                                                                <span className="font-semibold">
+                                                                    {row.score}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-muted-foreground">
+                                                                    —
+                                                                </span>
+                                                            )}
+                                                            {row.level && (
+                                                                <span className="ml-1 text-xs text-muted-foreground">
+                                                                    {row.level}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-right text-primary">
+                                                            <ExternalLink className="ml-auto h-3.5 w-3.5" />
+                                                        </td>
+                                                    </>
+                                                );
+                                                const rowClass =
+                                                    'cursor-pointer border-b transition-colors hover:bg-accent/50';
+                                                return row.external ? (
+                                                    <tr
+                                                        key={`${row.siren ?? row.url}-${i}`}
+                                                        className={rowClass}
+                                                        onClick={() =>
+                                                            window.open(
+                                                                row.url,
+                                                                '_blank',
+                                                                'noopener',
+                                                            )
+                                                        }
+                                                    >
+                                                        {cells}
+                                                    </tr>
+                                                ) : (
+                                                    <tr
+                                                        key={`${row.siren ?? row.url}-${i}`}
+                                                        className={rowClass}
+                                                        onClick={() =>
+                                                            router.visit(
+                                                                row.url,
+                                                            )
+                                                        }
+                                                    >
+                                                        {cells}
+                                                    </tr>
+                                                );
+                                            })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Pagination */}
+                            {tableData && tableData.last_page > 1 && (
+                                <div className="flex items-center justify-between text-sm">
+                                    <span className="text-muted-foreground">
+                                        {tableData.total.toLocaleString(
+                                            'fr-FR',
+                                        )}{' '}
+                                        {LAYER_LABEL[tableTab].toLowerCase()} ·
+                                        page {tableData.current_page}/
+                                        {tableData.last_page}
+                                    </span>
+                                    <div className="flex gap-2">
+                                        <button
+                                            onClick={() =>
+                                                setTablePage((p) =>
+                                                    Math.max(1, p - 1),
+                                                )
+                                            }
+                                            disabled={
+                                                tablePage <= 1 || tableLoading
+                                            }
+                                            className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
+                                        >
+                                            Précédent
+                                        </button>
+                                        <button
+                                            onClick={() =>
+                                                setTablePage((p) =>
+                                                    Math.min(
+                                                        tableData.last_page,
+                                                        p + 1,
+                                                    ),
+                                                )
+                                            }
+                                            disabled={
+                                                tablePage >=
+                                                    tableData.last_page ||
+                                                tableLoading
+                                            }
+                                            className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
+                                        >
+                                            Suivant
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            <p className="text-xs text-muted-foreground">
+                                Cliquez sur une ligne pour ouvrir la fiche
+                                détaillée.
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
+            </div>
+        </AppSidebarLayout>
+    );
+}

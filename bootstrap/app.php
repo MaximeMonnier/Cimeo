@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withSchedule(function (Schedule $schedule): void {
+        $enableAnnuaireTasks = filter_var(env('SCHEDULE_ENABLE_ANNUAIRE_TASKS', true), FILTER_VALIDATE_BOOLEAN);
+
         // ========================
         // SCORING M&A — 00:00
         // ========================
@@ -135,20 +137,22 @@ return Application::configure(basePath: dirname(__DIR__))
         //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
 
         // ========================
-        // CORRECTION NAF MANQUANTS — 06:00  (DÉSACTIVÉ TEMPORAIREMENT — juin 2026)
+        // CORRECTION NAF MANQUANTS — 06:00  (RÉACTIVÉ le 2026-06-06 après expiration du ban IP data.gouv)
         // Pass A-C : SQL (rapide). Pass D : API Annuaire (300ms/req, ~5000/j = ~25 min).
-        // Désactivé le temps du test de silence Annuaire (IP de prod bannie) : le Pass D
+        // Avait été désactivé le temps du test de silence Annuaire (IP de prod bannie) : le Pass D
         // envoyait jusqu'à 5000 appels/jour à l'API Annuaire → principal suspect du ban.
-        // Pour réactiver en gardant les passes SQL gratuites sans rappeler l'Annuaire :
-        //   utiliser 'bodacc:fix-naf --skip-api' (saute le Pass D).
+        // ⚠️ Si le ban réapparaît : repasser en 'bodacc:fix-naf --skip-api' (garde les passes SQL
+        //    gratuites A-C, saute le Pass D Annuaire) ou recommenter ce bloc.
         // ========================
-        // $schedule->command('bodacc:fix-naf --api-limit=5000')
-        //     ->dailyAt('06:00')
-        //     ->timezone('Europe/Paris')
-        //     ->withoutOverlapping(3600)
-        //     ->runInBackground()
-        //     ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
-        //     ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+        if ($enableAnnuaireTasks) {
+            $schedule->command('bodacc:fix-naf --api-limit=5000')
+                ->dailyAt('06:00')
+                ->timezone('Europe/Paris')
+                ->withoutOverlapping(3600)
+                ->runInBackground()
+                ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
+                ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+        }
 
         // ========================
         // SCAN BODACC — 11:00
@@ -250,17 +254,34 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
 
         // ========================
-        // ENRICHISSEMENT ANNUAIRE — 12:00  (DÉSACTIVÉ TEMPORAIREMENT — juin 2026)
+        // RÉCHAUFFAGE CACHE Carte d'accueil (/) — toutes les 30 min
+        // Les 2 couches lourdes (opportunités ~357 ms, vendeurs ~133 ms) agrégées par
+        // (département × famille) ne doivent jamais se calculer dans une requête HTTP.
+        // Réchauffe CARTE_OPPORTUNITES + CARTE_VENDEURS (la couche annonces ~9 ms n'est pas
+        // réchauffée — cold path négligeable). TTL caches = 90 min ≥ 3× l'intervalle
+        // (CacheKeys::CARTE_TTL) → le cold path ne réapparaît jamais, même si un cycle est manqué.
         // ========================
-        // Désactivé le temps du test de silence Annuaire (IP de prod bannie).
-        // Réactiver après vérification que l'IP est débloquée (test curl 1×/jour).
-        // $schedule->command('enrich:annuaire')
-        //     ->dailyAt('12:00')
-        //     ->timezone('Europe/Paris')
-        //     ->withoutOverlapping(3600)
-        //     ->runInBackground()
-        //     ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
-        //     ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+        $schedule->command('carte:warm')
+            ->everyThirtyMinutes()
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 carte:warm FAILED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT ANNUAIRE — 12:00  (RÉACTIVÉ le 2026-06-06 après expiration du ban IP data.gouv)
+        // ========================
+        // Avait été désactivé le temps du test de silence Annuaire (IP de prod bannie).
+        // ⚠️ Si le ban réapparaît : recommenter ce bloc + vérifier l'IP via curl depuis le VPS.
+        if ($enableAnnuaireTasks) {
+            $schedule->command('enrich:annuaire')
+                ->dailyAt('12:00')
+                ->timezone('Europe/Paris')
+                ->withoutOverlapping(3600)
+                ->runInBackground()
+                ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
+                ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+        }
 
         // ========================
         // TIMELINE PROCÉDURES — 13:00
