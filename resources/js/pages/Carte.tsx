@@ -106,7 +106,9 @@ function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
     const parts: string[] = [];
     if (tab === 'vendeurs') {
         if (row.signals != null)
-            parts.push(`${row.signals} signal${row.signals > 1 ? 'aux' : ''}`);
+            parts.push(
+                `${row.signals} ${row.signals === 1 ? 'signal' : 'signaux'}`,
+            );
         if (row.age != null) parts.push(`dirigeant ${row.age} ans`);
         if (row.effectifs != null) parts.push(`${row.effectifs} sal.`);
     } else if (tab === 'annonces') {

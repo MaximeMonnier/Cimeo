@@ -30,8 +30,10 @@ class Freshness
      */
     public static function cutoffs(): array
     {
+        $now = Carbon::now();
+
         return array_map(
-            fn (int $days) => Carbon::now()->subDays($days)->toDateString(),
+            fn (int $days) => $now->copy()->subDays($days)->toDateString(),
             self::PERIODS,
         );
     }

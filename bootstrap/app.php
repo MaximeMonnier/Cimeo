@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withSchedule(function (Schedule $schedule): void {
+        $enableAnnuaireTasks = filter_var(env('SCHEDULE_ENABLE_ANNUAIRE_TASKS', true), FILTER_VALIDATE_BOOLEAN);
+
         // ========================
         // SCORING M&A — 00:00
         // ========================
@@ -142,13 +144,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // ⚠️ Si le ban réapparaît : repasser en 'bodacc:fix-naf --skip-api' (garde les passes SQL
         //    gratuites A-C, saute le Pass D Annuaire) ou recommenter ce bloc.
         // ========================
-        $schedule->command('bodacc:fix-naf --api-limit=5000')
-            ->dailyAt('06:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
-            ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+        if ($enableAnnuaireTasks) {
+            $schedule->command('bodacc:fix-naf --api-limit=5000')
+                ->dailyAt('06:00')
+                ->timezone('Europe/Paris')
+                ->withoutOverlapping(3600)
+                ->runInBackground()
+                ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
+                ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+        }
 
         // ========================
         // SCAN BODACC — 11:00
@@ -269,13 +273,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // Avait été désactivé le temps du test de silence Annuaire (IP de prod bannie).
         // ⚠️ Si le ban réapparaît : recommenter ce bloc + vérifier l'IP via curl depuis le VPS.
-        $schedule->command('enrich:annuaire')
-            ->dailyAt('12:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
-            ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+        if ($enableAnnuaireTasks) {
+            $schedule->command('enrich:annuaire')
+                ->dailyAt('12:00')
+                ->timezone('Europe/Paris')
+                ->withoutOverlapping(3600)
+                ->runInBackground()
+                ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
+                ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+        }
 
         // ========================
         // TIMELINE PROCÉDURES — 13:00
