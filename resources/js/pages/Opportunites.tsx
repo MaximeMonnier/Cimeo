@@ -29,6 +29,7 @@ const defaultFilters = (): Filters => ({
     has_valuation: false,
     has_financial_data: false,
     has_public_contracts: false,
+    plan_cession_only: false,
     favorites_only: false,
     health_status: '',
     procedure_freshness: '',

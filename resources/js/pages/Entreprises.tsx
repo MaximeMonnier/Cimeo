@@ -33,6 +33,7 @@ const defaultFiltersForMode = (mode: ViewMode): Filters => ({
     has_valuation: false,
     has_financial_data: false,
     has_public_contracts: false,
+    plan_cession_only: false,
     favorites_only: false,
     health_status: '',
     procedure_freshness: '',
@@ -78,6 +79,7 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
             if (filters.has_valuation) p.has_valuation = true;
             if (filters.has_financial_data) p.has_financial_data = true;
             if (filters.has_public_contracts) p.has_public_contracts = true;
+            if (filters.plan_cession_only) p.plan_cession_only = true;
             if (filters.favorites_only) p.favorites_only = true;
         }
 
@@ -212,6 +214,7 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
             if (filters.favorites_only) params.append('favorites_only', 'true');
             if (filters.has_financial_data) params.append('has_financial_data', 'true');
             if (filters.has_public_contracts) params.append('has_public_contracts', 'true');
+            if (filters.plan_cession_only) params.append('plan_cession_only', 'true');
             if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
             if (filters.health_status) params.append('health_status', filters.health_status);
             window.location.href = `/api/opportunites/export?${params}`;

@@ -403,7 +403,9 @@ php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude +
 php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-06-01 — `NtfyService` ajouté (notifications push ntfy via connecteur `Ntfy`). Consommé par `monitor:cron-digest` (récap crons quotidien). No-op si `NTFY_TOPIC` vide ; ne lève jamais.
+> Dernière mise à jour : 2026-06-07 — `BanGeocoderService` : +`geocodeCommune(string $commune, ?string $dept): ?array` (centroïde BAN `type=municipality`, désambiguïsation par département via `matchesDept()` privée — gère Corse 2A/2B + DOM 97x/98x). Utilisé par la commande `listings:geocode` pour poser les markers d'annonces sur leur vraie commune. Réutilise `GetGeocodeRequest` (params `type`/`limit`).
+>
+> 2026-06-01 — `NtfyService` ajouté (notifications push ntfy via connecteur `Ntfy`). Consommé par `monitor:cron-digest` (récap crons quotidien). No-op si `NTFY_TOPIC` vide ; ne lève jamais.
 >
 > 2026-05-26 (v6) — Section 10 `VendeurScorer` : formule corrigée (pattern bonus `isBonus(): bool`). `IsBaseCriterion` trait documenté. Tableau critères : colonne "Catégorie" ajoutée (Base vs Bonus). Explication du bug (dénominateur 147→115) et de la correction.
 >

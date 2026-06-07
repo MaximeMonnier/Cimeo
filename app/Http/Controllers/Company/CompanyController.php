@@ -8,6 +8,7 @@ use App\Jobs\SyncCompanyJob;
 use App\Models\Company;
 use App\Models\Favorite;
 use App\Repository\CompanyRepository;
+use App\Repository\VendeurRepository;
 use App\Services\Company\CompanyAggregator;
 use App\Services\Company\CompanySynchronizer;
 use App\Support\CacheKeys;
@@ -22,7 +23,8 @@ class CompanyController extends Controller
 {
     use ApiResponds;
     public function __construct(
-        protected CompanyRepository $repository
+        protected CompanyRepository $repository,
+        protected VendeurRepository $vendeurRepository,
     ) {
     }
 
@@ -108,6 +110,10 @@ class CompanyController extends Controller
         $isFavorite = $sessionId
             ? Favorite::where('company_id', $company->id)->where('session_id', $sessionId)->exists()
             : false;
+
+        // Plan de cession judiciaire ouvert (vente active) — set partagé déjà caché (lookup O(1)).
+        $planSet = array_flip($this->vendeurRepository->getPlanCessionSirens());
+        $company->has_plan_cession = isset($planSet[$company->siren]);
 
         return Inertia::render('EntrepriseDetails', [
             'company'    => $company,

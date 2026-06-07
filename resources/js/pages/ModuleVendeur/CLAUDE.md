@@ -388,7 +388,7 @@ interface PageProps {
     annonces: PaginatedResult<AnnonceRow>;    // BODACC plans de cession
     listings: PaginatedResult<ListingRow>;    // JAL + Greffe + Transentreprise combinés
     listings_map: DeptPoint[];               // agrégats par département pour vue carte
-    listings_map_items: ListingMapItem[];    // items individuels pour popups carte (tous actifs)
+    listings_map_items: ListingMapItem[];    // items individuels pour popups carte (tous actifs, dédupliqués par SIREN depuis cache v4 — greffe>jal>transentreprise)
     filters: { search: string; departement: string; famille: string; page: number; per_page: number; source: string; sub_source: string };
     departements: string[];   // dépend de la source active (BODACC ou listings)
     familles: string[];       // NAF familles — affiché uniquement sur l'onglet BODACC
@@ -486,7 +486,9 @@ interface Props {
 
 ---
 
-> Dernière mise à jour : 2026-06-01 (v14) — `PresseMA.tsx` : (1) pagination remplacée par le composant partagé `CompanyPagination` (`itemNoun="opération"`), même style que `/entreprise` ; (2) titre affiché renommé **"Presse M&A" → "Veille Presse"** (page, sidebar, cards Dashboard + Analyse, heading Guide). Route `module-vendeur.presse-ma` et fichier `PresseMA.tsx` **inchangés**. Les noms de sources RSS ("Google News M&A") restent.
+> Dernière mise à jour : 2026-06-07 — `Annonces.tsx` (vue carte) : `listings_map_items` est désormais **dédupliqué par SIREN** côté backend (`VendeurRepository::getListingsMapItems` cache v3→v4, `ROW_NUMBER` greffe>jal>transentreprise — annonces sans SIREN toujours incluses). Les popups carte n'affichent plus de doublon JAL/Greffe pour un même SIREN (cohérent avec le feed `listings` déjà dédupliqué). Commentaire du `PageProps` mis à jour.
+>
+> 2026-06-01 (v14) — `PresseMA.tsx` : (1) pagination remplacée par le composant partagé `CompanyPagination` (`itemNoun="opération"`), même style que `/entreprise` ; (2) titre affiché renommé **"Presse M&A" → "Veille Presse"** (page, sidebar, cards Dashboard + Analyse, heading Guide). Route `module-vendeur.presse-ma` et fichier `PresseMA.tsx` **inchangés**. Les noms de sources RSS ("Google News M&A") restent.
 >
 > 2026-06-01 (v13) — `Annonces.tsx` : pagination remplacée par le composant partagé `CompanyPagination` (même style que `/entreprise` : "Affichage de la page X sur Y", numéros avec première/dernière page + ellipses). `CompanyPagination` étendu d'une prop optionnelle `itemNoun` (rétro-compatible) pour afficher "annonce" au lieu de "entreprise". Imports `ChevronLeft`/`ChevronRight` retirés.
 >

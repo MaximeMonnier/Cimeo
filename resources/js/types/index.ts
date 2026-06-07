@@ -89,6 +89,7 @@ export interface Company {
     ape_label: string | null;
     health_status: HealthStatus;
     is_target: boolean;
+    has_plan_cession?: boolean; // plan de cession judiciaire ouvert (vente active)
     is_favorite?: boolean;
     favorite_note?: string | null;
     procedure_date?: string | null;
@@ -229,7 +230,7 @@ export interface CarteAnnoncePoint extends CarteFreshnessCounts {
 // Période de fraîcheur sélectionnable (segmented control). 'all' = aucun filtre.
 export type CartePeriod = 'all' | '7' | '30' | '90' | '365';
 
-// Item individuel d'annonce officielle (popups / drill-down de la couche Annonces).
+// Item individuel d'annonce officielle (markers de la couche Annonces au zoom ≥ 8).
 export interface CarteListingItem {
     id: number;
     siren: string | null;
@@ -238,6 +239,11 @@ export interface CarteListingItem {
     commune: string | null;
     departement: string;
     url: string;
+    prix_demande: number | null;
+    motif_cession: string | null;
+    date_publication: string | null;
+    lat: number | null; // coords précises (entreprise géocodée via SIREN) — sinon préfecture côté front
+    lng: number | null;
 }
 
 // Ligne normalisée du tableau (toggle Carte/Tableau) — shape uniforme entre les 3 couches.
@@ -257,6 +263,7 @@ export interface CarteTableRow {
     valuation?: number | null; // reprises + vendeurs : valorisation médiane (€)
     effectifs?: number | null; // reprises + vendeurs
     health_status?: HealthStatus | null; // reprises : statut de procédure
+    has_plan_cession?: boolean; // reprises : plan de cession judiciaire ouvert (vente active)
     signals?: number | null; // vendeurs : nombre de signaux pré-cession
     age?: number | null; // vendeurs : âge du dirigeant
     price?: number | null; // annonces : prix demandé (€)
@@ -279,4 +286,6 @@ export interface CartePageProps {
     };
     familles: string[];
     tableData?: CarteTableData | null; // Inertia::optional — présent seulement en mode tableau
+    annoncesItems?: CarteListingItem[] | null; // Inertia::optional — items annonces (markers zoom ≥ 8)
+    planCessionByDept?: Record<string, number>; // reprises : nb plans de cession ouverts par dept
 }

@@ -52,7 +52,13 @@ class CarteController extends Controller
                 'annonces'     => $this->vendeurRepository->getCarteAnnonces(),
             ],
             'familles'      => $familles,
+            // Plans de cession ouverts par département (popup dept « dont X plan de cession ») —
+            // léger (~100 entrées), dérivé d'un cache déjà chaud (buildAnnoncesBaseSet).
+            'planCessionByDept' => $this->vendeurRepository->getPlanCessionByDept(),
             'tableData'     => Inertia::optional(fn () => $this->buildTableData($request)),
+            // Items individuels d'annonces (markers carte au zoom ≥ 8) — lazy : calculés
+            // uniquement sur partial reload `only:['annoncesItems']` (déclenché au zoom côté front).
+            'annoncesItems' => Inertia::optional(fn () => $this->vendeurRepository->getListingsMapItems()),
         ]);
     }
 
@@ -105,12 +111,13 @@ class CarteController extends Controller
         // include_unscored : la couche « Reprises » de la carte est EXHAUSTIVE (toutes les is_target,
         // scorées ou non) → cohérent avec les cercles (AnalyticsRepository::getCarteOpportunites).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
-            'famille'          => $familles ?: null,
-            'departments'      => $departements ?: null,
-            'search'           => $search !== '' ? $search : null,
-            'naf_search'       => $nafs ?: null,
-            'include_unscored' => true,
-            'since_days'       => $sinceDays,
+            'famille'             => $familles ?: null,
+            'departments'         => $departements ?: null,
+            'search'              => $search !== '' ? $search : null,
+            'naf_search'          => $nafs ?: null,
+            'include_unscored'    => true,
+            'since_days'          => $sinceDays,
+            'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
         ], 'score', 'desc', self::TABLE_PER_PAGE);
 
         // valuation / opportunityScore déjà eager-loaded par buildOpportunityQuery (with([...])) —
@@ -126,6 +133,7 @@ class CarteController extends Controller
             'valuation'     => $c->valuation?->valuation_median !== null ? (float) $c->valuation->valuation_median : null,
             'effectifs'     => $c->effectifs !== null ? (int) $c->effectifs : null,
             'health_status' => $c->health_status,
+            'has_plan_cession' => (bool) ($c->has_plan_cession ?? false),
         ])->all();
 
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
