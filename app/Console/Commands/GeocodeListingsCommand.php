@@ -38,7 +38,10 @@ class GeocodeListingsCommand extends Command
             ->where('commune', '!=', '');
 
         if (! $force) {
-            $query->whereNull('latitude');
+            $query->where(function ($q) {
+                $q->whereNull('latitude')
+                    ->orWhereNull('longitude');
+            });
         }
 
         $rows = $query->orderByDesc('date_publication')->limit($limit)->get();
@@ -58,24 +61,29 @@ class GeocodeListingsCommand extends Command
         $i     = 0;
 
         foreach ($rows as $row) {
-            if ((++$i % 100) === 0) {
-                DB::reconnect();
-            }
-
-            $coords = $service->geocodeCommune((string) $row->commune, $row->departement);
-
-            if ($coords === null) {
-                $stats['failed']++;
-            } else {
-                $stats['success']++;
-                if (! $dryRun) {
-                    DB::table('listings')->where('id', $row->id)->update([
-                        'latitude'    => $coords['lat'],
-                        'longitude'   => $coords['lng'],
-                        'geocoded_at' => now(),
-                        'updated_at'  => now(),
-                    ]);
+            try {
+                if ((++$i % 100) === 0) {
+                    DB::reconnect();
                 }
+
+                $coords = $service->geocodeCommune((string) $row->commune, $row->departement);
+
+                if ($coords === null) {
+                    $stats['failed']++;
+                } else {
+                    $stats['success']++;
+                    if (! $dryRun) {
+                        DB::table('listings')->where('id', $row->id)->update([
+                            'latitude'    => $coords['lat'],
+                            'longitude'   => $coords['lng'],
+                            'geocoded_at' => now(),
+                            'updated_at'  => now(),
+                        ]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+                $stats['failed']++;
             }
 
             $bar->advance();
