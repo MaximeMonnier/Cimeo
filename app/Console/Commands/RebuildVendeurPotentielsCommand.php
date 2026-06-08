@@ -119,8 +119,11 @@ class RebuildVendeurPotentielsCommand extends Command
                         JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.denomination'))
                     )) AS raison_sociale,
                     MAX(m.code_naf) AS code_naf,
-                    LEFT(MAX(m.code_postal), 2) AS code_postal2,
-                    MAX(m.code_postal) AS code_postal_full,
+                    -- CP : modification BODACC en priorité, repli sur companies.postal_code (déjà joint)
+                    -- → place sur la carte les vendeurs dont bodacc_scan n'a pas de CP mais dont la
+                    --   company en a un (~27,7k). NULLIF('') évite qu'un CP vide masque un CP réel.
+                    LEFT(COALESCE(MAX(NULLIF(m.code_postal, '')), MAX(NULLIF(c.postal_code, ''))), 2) AS code_postal2,
+                    COALESCE(MAX(NULLIF(m.code_postal, '')), MAX(NULLIF(c.postal_code, ''))) AS code_postal_full,
                     MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant,
                     MAX(m.nom_dirigeant) AS nom_dirigeant,
                     MAX(m.fonction_dirigeant) AS fonction_dirigeant,
