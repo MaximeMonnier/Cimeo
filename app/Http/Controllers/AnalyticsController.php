@@ -73,10 +73,26 @@ class AnalyticsController extends Controller
             return $this->apiSuccess(['data' => []]);
         }
 
-        $cacheKey = 'analytics.companies_map.' . md5(implode(',', $departments));
+        // Opt-in : la carte d'accueil (couche Reprises exhaustive) demande TOUTES les reprises
+        // géocodées (is_target, scorées ou non) ; la page Analytics garde le défaut (scorées seules).
+        $includeUnscored = $request->boolean('include_unscored');
 
-        $companies = Cache::remember($cacheKey, 3600, function () use ($departments) {
-            return $this->analyticsRepository->getCompaniesMap($departments);
+        // Cadre visible (carte d'accueil au zoom ≥ 8) → renvoie les points réellement en vue.
+        $bounds = \App\Support\MapBounds::fromRequest($request);
+
+        // Vue par viewport : données dépendantes du cadre courant → non cachées (clés infinies).
+        if ($bounds !== null) {
+            return $this->apiSuccess([
+                'data' => $this->analyticsRepository->getCompaniesMap($departments, $includeUnscored, $bounds),
+            ]);
+        }
+
+        $cacheKey = 'analytics.companies_map.'
+            . ($includeUnscored ? 'all.' : '')
+            . md5(implode(',', $departments));
+
+        $companies = Cache::remember($cacheKey, 3600, function () use ($departments, $includeUnscored) {
+            return $this->analyticsRepository->getCompaniesMap($departments, $includeUnscored);
         });
 
         return $this->apiSuccess(['data' => $companies]);

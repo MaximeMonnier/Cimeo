@@ -246,6 +246,21 @@ export interface CarteListingItem {
     lng: number | null;
 }
 
+// Point individuel géocodé d'une entreprise (markers au zoom ≥ 8 des couches Reprises/Vendeurs).
+// Réponse des endpoints /api/analytics/companies-map (getCompaniesMap) et
+// /api/module-vendeur/companies-map (getVendeurCompaniesMap) — shape identique.
+export interface CompanyMapItem {
+    siren: string;
+    name: string;
+    city: string | null;
+    health_status: HealthStatus | string;
+    effectifs: number | null;
+    score: number | null;
+    level: string | null;
+    latitude: number;
+    longitude: number;
+}
+
 // Ligne normalisée du tableau (toggle Carte/Tableau) — shape uniforme entre les 3 couches.
 export interface CarteTableRow {
     siren: string | null;

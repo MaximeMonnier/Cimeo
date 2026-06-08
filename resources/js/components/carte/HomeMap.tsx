@@ -1,6 +1,11 @@
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import { formatDateShort, formatEuro } from '@/lib/utils';
-import type { CarteLayer, CarteListingItem, CarteTableRow } from '@/types';
+import type {
+    CarteLayer,
+    CarteListingItem,
+    CarteTableRow,
+    CompanyMapItem,
+} from '@/types';
 import L, { type Map as LeafletMap } from 'leaflet';
 import { ExternalLink, Gavel } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -330,26 +335,30 @@ function DrillRow({
     );
 }
 
-/** Icône verte d'un marker d'annonce officielle (zoom ≥ 8) — cohérente avec la couche Annonces. */
-const ANNONCE_MARKER_ICON = L.divIcon({
-    className: '',
-    html: '<div style="width:12px;height:12px;border-radius:50%;background:#059669;border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>',
-    iconSize: [12, 12],
-    iconAnchor: [6, 6],
-    popupAnchor: [0, -8],
-});
-
-/** Icône d'un cluster d'annonces (MarkerClusterGroup) — vert cohérent avec la couche. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function annonceClusterIcon(cluster: any): L.DivIcon {
-    const count = cluster.getChildCount();
-    const size = count < 10 ? 32 : count < 50 ? 38 : 44;
+/** Icône d'un point individuel (zoom ≥ 8) — couleur = couleur de la couche (réutilisée par les 3 couches). */
+function layerMarkerIcon(color: string): L.DivIcon {
     return L.divIcon({
         className: '',
-        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#059669;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);">${count}</div>`,
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size / 2],
+        html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`,
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+        popupAnchor: [0, -8],
     });
+}
+
+/** Fabrique d'icône de cluster (MarkerClusterGroup) colorée selon la couche. */
+function layerClusterIcon(color: string) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (cluster: any): L.DivIcon => {
+        const count = cluster.getChildCount();
+        const size = count < 10 ? 32 : count < 50 ? 38 : 44;
+        return L.divIcon({
+            className: '',
+            html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);">${count}</div>`,
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+        });
+    };
 }
 
 /**
@@ -386,15 +395,74 @@ function listingToRow(item: CarteListingItem): CarteTableRow {
     };
 }
 
-/** Suit le zoom de la carte et le remonte au parent (lazy-load des markers au zoom ≥ 8). */
-function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
+/** Convertit un point companies-map (Reprises/Vendeurs) en ligne normalisée pour réutiliser `LocatedCard`. */
+function companyToRow(item: CompanyMapItem, layer: CarteLayer): CarteTableRow {
+    return {
+        siren: item.siren,
+        name: item.name,
+        location: item.city,
+        score: item.score,
+        level: item.level,
+        url:
+            layer === 'vendeurs'
+                ? `/module-vendeur/vendeurs/${item.siren}`
+                : `/entreprise/${item.siren}`,
+        external: false,
+        lat: item.latitude,
+        lng: item.longitude,
+        effectifs: item.effectifs,
+    };
+}
+
+interface MapBounds {
+    north: number;
+    south: number;
+    east: number;
+    west: number;
+}
+
+/** Départements dont la préfecture est dans le cadre courant (+1,5° de marge) — pour le fetch par viewport. */
+function visibleDepartments(b: MapBounds): string[] {
+    const pad = 1.5;
+    return Object.entries(departmentCoordinates)
+        .filter(
+            ([, c]) =>
+                c.lat <= b.north + pad &&
+                c.lat >= b.south - pad &&
+                c.lng <= b.east + pad &&
+                c.lng >= b.west - pad,
+        )
+        .map(([dept]) => dept);
+}
+
+/** Suit le zoom ET les bounds de la carte, et les remonte au parent (lazy-load + fetch par viewport au zoom ≥ 8). */
+function MapWatcher({
+    onZoom,
+    onBounds,
+}: {
+    onZoom: (zoom: number) => void;
+    onBounds: (bounds: MapBounds) => void;
+}) {
+    const emit = (map: LeafletMap) => {
+        onZoom(map.getZoom());
+        const b = map.getBounds();
+        onBounds({
+            north: b.getNorth(),
+            south: b.getSouth(),
+            east: b.getEast(),
+            west: b.getWest(),
+        });
+    };
     const map = useMapEvents({
         zoomend() {
-            onZoom(map.getZoom());
+            emit(map);
+        },
+        moveend() {
+            emit(map);
         },
     });
     useEffect(() => {
-        onZoom(map.getZoom());
+        emit(map);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     return null;
@@ -433,10 +501,100 @@ export default function HomeMap({
     } | null>(null);
     const mapRef = useRef<LeafletMap | null>(null);
 
+    // Bounds courants + points individuels (zoom ≥ 8) des couches Reprises / Vendeurs.
+    const [bounds, setBounds] = useState<MapBounds | null>(null);
+    const [companyMarkers, setCompanyMarkers] = useState<{
+        opportunites: CompanyMapItem[];
+        vendeurs: CompanyMapItem[];
+    }>({ opportunites: [], vendeurs: [] });
+    const fetchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const reprisesActive = activeLayers.includes('opportunites');
+    const vendeursActive = activeLayers.includes('vendeurs');
+
     // react-leaflet ne monte qu'après hydratation client (SSR guard).
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    // Zoom ≥ 8 : charge les points individuels des couches Reprises / Vendeurs pour les départements
+    // visibles, en réutilisant /api/analytics/companies-map et /api/module-vendeur/companies-map.
+    // Fetch dépendant du viewport, non transposable en prop Inertia (précédent : GeographicMap). Debounce 400 ms.
+    useEffect(() => {
+        if (!mounted) return;
+
+        const wanted: ('opportunites' | 'vendeurs')[] = [];
+        if (reprisesActive) wanted.push('opportunites');
+        if (vendeursActive) wanted.push('vendeurs');
+
+        const clearAll = () =>
+            setCompanyMarkers((prev) =>
+                prev.opportunites.length === 0 && prev.vendeurs.length === 0
+                    ? prev
+                    : { opportunites: [], vendeurs: [] },
+            );
+
+        if (zoom < 8 || !bounds || wanted.length === 0) {
+            clearAll();
+            return;
+        }
+
+        const depts = visibleDepartments(bounds);
+        if (depts.length === 0) {
+            clearAll();
+            return;
+        }
+
+        let cancelled = false;
+        if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
+        fetchTimeout.current = setTimeout(() => {
+            // Vide les couches désactivées (sans toucher aux autres).
+            (['opportunites', 'vendeurs'] as const).forEach((layer) => {
+                if (!wanted.includes(layer)) {
+                    setCompanyMarkers((prev) =>
+                        prev[layer].length === 0
+                            ? prev
+                            : { ...prev, [layer]: [] },
+                    );
+                }
+            });
+
+            wanted.forEach(async (layer) => {
+                const params = new URLSearchParams();
+                depts.forEach((d) => params.append('departments[]', d));
+                // Cadre visible → le backend ne renvoie que les points réellement en vue
+                // (couverture locale complète, le plafond ne tronque plus les points au zoom).
+                params.append('north', String(bounds.north));
+                params.append('south', String(bounds.south));
+                params.append('east', String(bounds.east));
+                params.append('west', String(bounds.west));
+                // Couche Reprises exhaustive (is_target scorées OU non) — cohérent avec les cercles.
+                if (layer === 'opportunites')
+                    params.append('include_unscored', '1');
+                const endpoint =
+                    layer === 'opportunites'
+                        ? '/api/analytics/companies-map'
+                        : '/api/module-vendeur/companies-map';
+                try {
+                    const res = await fetch(`${endpoint}?${params}`);
+                    if (!res.ok) return;
+                    const json = await res.json();
+                    if (!cancelled)
+                        setCompanyMarkers((prev) => ({
+                            ...prev,
+                            [layer]: (json.data ?? []) as CompanyMapItem[],
+                        }));
+                } catch {
+                    /* erreurs réseau ignorées (cohérent avec GeographicMap) */
+                }
+            });
+        }, 400);
+
+        return () => {
+            cancelled = true;
+            if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
+        };
+    }, [zoom, bounds, reprisesActive, vendeursActive, mounted]);
 
     // Recentrage piloté par la barre de filtres (CitySearchBox remontée dans la page).
     useEffect(() => {
@@ -534,6 +692,16 @@ export default function HomeMap({
         activeLayers.includes('annonces') &&
         annonceItems.length > 0;
 
+    // Une couche bascule en markers individuels (zoom ≥ 8) → on masque alors ses cercles agrégés.
+    const markersShownFor = (layer: CarteLayer): boolean => {
+        if (layer === 'annonces') return showAnnonceMarkers;
+        return (
+            zoom >= 8 &&
+            (companyMarkers[layer as 'opportunites' | 'vendeurs']?.length ??
+                0) > 0
+        );
+    };
+
     return (
         <div>
             <div className="h-[600px] overflow-hidden rounded-lg border">
@@ -547,18 +715,18 @@ export default function HomeMap({
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     />
-                    <ZoomWatcher
+                    <MapWatcher
                         onZoom={(z) => {
                             setZoom(z);
                             onZoomChange?.(z);
                         }}
+                        onBounds={setBounds}
                     />
 
                     {activeLayers.map((layer) => {
-                        // Au zoom ≥ 8, les annonces passent en markers individuels (plus bas) :
-                        // on masque alors leurs cercles agrégés.
-                        if (layer === 'annonces' && showAnnonceMarkers)
-                            return null;
+                        // Au zoom ≥ 8, la couche passe en markers individuels (plus bas) :
+                        // on masque alors ses cercles agrégés.
+                        if (markersShownFor(layer)) return null;
                         const points = layers[layer] ?? [];
                         const max = points.reduce(
                             (m, p) => Math.max(m, p.count),
@@ -724,7 +892,9 @@ export default function HomeMap({
                     {showAnnonceMarkers && (
                         <MarkerClusterGroup
                             chunkedLoading
-                            iconCreateFunction={annonceClusterIcon}
+                            iconCreateFunction={layerClusterIcon(
+                                LAYER_META.annonces.color,
+                            )}
                         >
                             {annonceItems.map((item) => {
                                 const pos = annonceLatLng(item);
@@ -733,7 +903,9 @@ export default function HomeMap({
                                     <Marker
                                         key={`annonce-${item.id}`}
                                         position={pos}
-                                        icon={ANNONCE_MARKER_ICON}
+                                        icon={layerMarkerIcon(
+                                            LAYER_META.annonces.color,
+                                        )}
                                     >
                                         <Popup minWidth={240} maxWidth={240}>
                                             <LocatedCard
@@ -746,6 +918,42 @@ export default function HomeMap({
                                 );
                             })}
                         </MarkerClusterGroup>
+                    )}
+
+                    {/* Zoom ≥ 8 : points individuels des couches Reprises / Vendeurs (groupés), couleur par couche. */}
+                    {(['opportunites', 'vendeurs'] as const).map((layer) =>
+                        zoom >= 8 &&
+                        activeLayers.includes(layer) &&
+                        companyMarkers[layer].length > 0 ? (
+                            <MarkerClusterGroup
+                                key={`cluster-${layer}`}
+                                chunkedLoading
+                                iconCreateFunction={layerClusterIcon(
+                                    LAYER_META[layer].color,
+                                )}
+                            >
+                                {companyMarkers[layer].map((item) => (
+                                    <Marker
+                                        key={`${layer}-${item.siren}`}
+                                        position={[
+                                            item.latitude,
+                                            item.longitude,
+                                        ]}
+                                        icon={layerMarkerIcon(
+                                            LAYER_META[layer].color,
+                                        )}
+                                    >
+                                        <Popup minWidth={240} maxWidth={240}>
+                                            <LocatedCard
+                                                row={companyToRow(item, layer)}
+                                                lat={item.latitude}
+                                                lng={item.longitude}
+                                            />
+                                        </Popup>
+                                    </Marker>
+                                ))}
+                            </MarkerClusterGroup>
+                        ) : null,
                     )}
 
                     {/* Entité localisée au clic — marqueur + carte entreprise (ouverte automatiquement). */}
