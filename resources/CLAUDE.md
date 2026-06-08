@@ -29,7 +29,6 @@ resources/
     │   └── useCsrfToken.ts             # Lecture token CSRF (évite la duplication)
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
-    ├── wayfinder/                       # ⚠️ Wayfinder supprimé (avr 2026) — dossier contient uniquement CLAUDE.md historique
     ├── utils/
     │   └── nafUtils.ts                  # Miroir frontend de config/naf.php (14 familles, divisions, couleurs)
     ├── components/
@@ -643,32 +642,6 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-06-07 — **Carte : markers d'annonces (zoom ≥ 8) + plan de cession**. §3/§5 `Carte.tsx`/`HomeMap` : la couche **Annonces** passe en **markers individuels groupés** (`MarkerClusterGroup` de `react-leaflet-cluster`) au zoom ≥ 8 (cercles dept en dessous) ; popup = `LocatedCard` réutilisé ; position = coords précises (commune géocodée via `listings:geocode`) sinon préfecture + jitter. `annoncesItems` chargé en `Inertia::optional` (lazy au 1er zoom ≥ 8, `router.reload({only:['annoncesItems']})`). Badge ⚖️ **« Plan de cession »** (icône `Gavel`) : `HomeMap` (drill `DrillRow` + popup dept « dont X »), `FiltersPanel`/`CompanyTable` (filtre « Plan de cession ouvert » + badge liste), `Entreprises.tsx` (param + export), `EntrepriseDetails` (badge en-tête).
->
-> 2026-06-06 — **Carte d'accueil : filtre de fraîcheur**. §3 `Carte.tsx` : segmented control « Fraîcheur » (Tout / 7j / 30j / 90j / 1an, icône `Clock`) dans la barre héro — state `period` (défaut `'all'`), constantes `PERIOD_OPTIONS`/`PERIOD_DAYS`/`PERIOD_FIELD`. S'applique à la carte (`mapLayers.aggregate` choisit le compteur par tranche pré-calculé `count_7d/30d/90d/365d`) ET au tableau/drill (les 2 `useEffect` envoient `since_days`). `HomeMap` inchangé (reçoit `layers` déjà dimensionnés). Types : `CarteFreshnessCounts` + `CartePeriod` (cf. `types/CLAUDE.md`). Back : `App\Support\Freshness` (source unique des tranches).
->
-> 2026-06-05 (v2) — **Carte d'accueil : enrichissement des données affichées**. §1 `lib/utils.ts` : +`formatEuro()` (€ compact) + `formatDateShort()` (helpers partagés). §3 `Carte.tsx` : colonne « Valorisation »/« Prix demandé » (libellé dynamique) + ligne secondaire contextuelle par couche (`rowSubtitle`) + `StatusBadge` santé pour les reprises (réutilise `StatusBadge`/`formatEuro`/`formatDateShort`). §5 `HomeMap` : `DrillRow` reçoit `layer` + ligne de détail compacte (valeur + 1 métrique) ; `LocatedCard` affiche la valorisation/prix. Champs alimentés par `CarteController` (déjà chargés, 0 requête). Type `CarteTableRow` étendu (8 champs optionnels : valuation/effectifs/health_status/signals/age/price/date/motif).
->
-> 2026-06-05 — **Carte d'accueil : barre héro + multi-filtres + drill-down**. §3 `Carte.tsx` : barre de filtres « héro » (recherche ville centrale `CitySearchBox size="lg"`, couches en cases à cocher, filtres multi-sélection `react-select` secteurs/départements + `creatable` codes NAF), drill-down (clic cercle → liste, clic ligne → localisation + carte entreprise Street View, Ctrl/Cmd+clic → fiche). §5 `HomeMap` : drill-down complet (`onDrill`/`drill*`, `DrillRow`, `localizeRow` précis→BAN→préfecture, `LocatedCard` Street View), `focusCoords`, `sectorFilterActive` (grise les annonces), `zoomToDept` ; mention « pas de drill-down v1 » retirée. §5 `CitySearchBox` : prop `size`. Type `CarteTableRow` étendu (`lat`/`lng`/`dept`).
->
-> 2026-06-02 — Nouvelle page d'accueil cartographique. §1 : ajout `pages/Carte.tsx`, `components/carte/HomeMap.tsx`, `components/common/CitySearchBox.tsx`, `lib/departmentCoordinates.ts`. §3 : ligne `Carte` (route `/`, props `layers`/`familles`/`tableData?`) ; Dashboard déplacé sur `/tableau-de-bord`. §5 : `HomeMap` (`components/carte/`) + `CitySearchBox` (`components/common/`) documentés. Review PR : prop `annoncesItems` retirée (inutilisée) ; `GeographicMap` retrofité pour utiliser `CitySearchBox` (plus de duplication).
->
-> 2026-05-28 (v6) — Pattern 5 ajouté : Export PDF (`window.print()` + `document.title` + `afterprint` restore + classes `print:hidden`/`print:flex`). Implémenté sur `EntrepriseDetails.tsx`, `CessionDetail.tsx`, `VendeurDetail.tsx`.
->
-> 2026-05-22 (v5) — `ModuleVendeur/` : compteur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés dans le listing). `Analyse.tsx` : props corrigées (`score_by_famille`, `age_dirigeant`, `top_departements`) + props manquantes ajoutées (`carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`) + description enrichie (sélecteur famille NAF, carte géographique, taux couverture, types signaux).
->
-> 2026-05-21 (v4) — `ModuleVendeur/Analyse.tsx` ajoutée (5ème page — analytics scoring vendeur). `VendeurScoreCard` documenté dans `module-vendeur/`. `Analytics.tsx` : prop `topNafCodes` ajoutée, card "Top 10" supprimée, `topOpportunities` retirée. Section 3 : tableau Module Vendeur pages ajouté.
->
-> 2026-05-21 (v3) — `Entreprises.tsx` : mode par défaut passé à `'opportunities'` — les deux routes (`/entreprise` et `/opportunites`) ouvrent en mode opportunités. Sidebar : item "Entreprises" renommé "Opportunités" (icône `Target`). Item sidebar "Opportunités M&A" supprimé.
->
-> 2026-05-21 (v2) — `Entreprises.tsx` : toggle `viewMode` restauré avec prop `initial_mode` — `CompanyController` et `OpportunitiesController` passent tous deux `'opportunities'`. `Opportunites.tsx` rendue obsolète (aucun contrôleur ne la rend). `FiltersPanel` : `sectors: string[]` → `naf_search: string`. Filtre `has_public_contracts` ajouté (marchés DECP).
->
-> 2026-05-21 — `FiltersPanel` (`components/entreprises/`) : interface `Filters` — `sectors: string[]` remplacé par `naf_search: string` (input texte libre, ex: "47.11Z" ou "4711"). Prop `sectors` supprimée du composant. Pages `Entreprises.tsx` et `Opportunites.tsx` mises à jour : `defaultFilters` + `fetchParams` + appel FiltersPanel. `CompanyRepository` : filtre NAF dual LIKE (format avec et sans point).
->
-> 2026-05-02 (v2) — `EntrepriseDetails.tsx` : Pattern 3b ajouté — fetch POST enrichissement avec `Accept: application/json` + `res.text()`+`JSON.parse()` + cas 419 explicite + `enrichedTypes` Set state pour checkmark immédiat. `inpiDone` basé sur `company.inpi_enriched_at` (prop Inertia) + `enrichedTypes.has('inpi')`.
+---
 
-> 2026-05-02 — `TimelineChart` : props `months` et `onMonthsChange` ajoutées (sélecteur 6/12/24 mois). `Analytics.tsx` : prop `timeline_months` + `handleMonthsChange` via `router.visit()` + `only: ['timelineData', 'timeline_months']`. `OfficersListCard` : `birth_date?` dans l'interface `Officer`, `calcAge()` local, affichage de l'âge.
-
-> 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
-
-> 2026-04-19 — `ModuleVendeur/` ajouté dans l'arborescence (4 pages). Description `AnalyseSectorielle.tsx` corrigée : "7 panels" + âge dirigeants (suppression "acheteurs actifs" et "signaux pré-cession" migrés vers Module Vendeur).
+> Historique des modifications : voir `git log`.

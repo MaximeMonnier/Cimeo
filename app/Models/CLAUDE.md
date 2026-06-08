@@ -152,8 +152,6 @@ Les modèles `Company`, `OpportunityScore`, `CompanyValuation` et `BodaccScan` o
 - Oublier `withTrashed()` dans `upsertFromDto()` (réactive les soft-deleted au lieu de créer un doublon)
 - Utiliser `BodaccScan` pour des requêtes 2025 seules sans ajouter `where('scan_year', 2025)`
 
-> Dernière mise à jour : 2026-06-01 — `CronRun` ajouté (Infrastructure, table `cron_runs`) — monitoring des exécutions de crons, alimenté par `RecordCronRun`, lu par `monitor:cron-digest`.
->
-> 2026-05-21 — `PublicContract` ajouté dans Module Cessions (table `public_contracts`, clé `uid`, jointure via `siren`).
->
-> 2026-05-02 — Section "Factories disponibles" ajoutée : 6 factories créées pour `DevDataSeeder` (Company, OpportunityScore, CompanyValuation, FinancialData, CompanyOfficer, BodaccScan). `HasFactory` ajouté sur `Company`, `OpportunityScore`, `CompanyValuation`, `BodaccScan`. Pièges `cession_type NOT NULL` et `recommendation NOT NULL` documentés.
+---
+
+> Historique des modifications : voir `git log`.

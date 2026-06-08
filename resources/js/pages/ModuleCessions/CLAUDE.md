@@ -225,18 +225,4 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-04-30 — `CessionDetail.tsx` : `FinancialRow` étendu avec `total_assets` et `equity` (Total bilan + Capitaux propres — rouge si négatifs). Card "Données financières" : 2 colonnes supplémentaires. `Entreprises.tsx` : `EntrepriseRow` étendu avec `latest_revenue`/`latest_profit`/`latest_fiscal_year`, colonne "CA" ajoutée dans la table, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice via `attachFinancialData()`).
->
-> 2026-04-27 — `CessionDetail.tsx` : prop `financial_data: FinancialRow[]` ajoutée (3 derniers exercices CA/résultat/effectifs depuis `financial_data` — sources datainfogreffe/pappers/inpi). Card "Données financières" masquée si vide. `formatMontant()` helper local (M€/k€).
-
-> 2026-04-24 — `Synthese.tsx` : prop `acquereurs: AcquereurVolume[]` ajoutée (top 10 acquéreurs par volume déclaré BODACC via `CessionsRepository::getTopAcquereursByVolume`) + `SyntheseStats.volume_reel/tranches_prix` (SUM prix_cession). `Entreprises.tsx` : filtres `prix_min`/`prix_max` ajoutés (inputs numériques). Partial reload Synthese mis à jour : `only: ['stats', 'carte', 'acquereurs', 'year']`. Nouvelle commande `bodacc:backfill-fields` (extraits prix/acheteur/catégorie depuis JSON existant). Migration `categorie_vente` + colonnes `prix_cession`/`siren_acheteur`/`nom_acheteur` sur `bodacc_scan`.
-
-> 2026-04-20 — `Comparaison.tsx` : props `sous_types`/`stats`/`year` supprimées, `Inertia::lazy()` retiré — `kpis`/`mensuel_compare`/`secteurs_compare` maintenant synchrones. `Dashboard.tsx` simplifié : recharts + `FunnelBar` + `ScoreBlock` + `pct()` supprimés.
-
-> 2026-04-19 (session 2) — Module Vendeur (`pages/ModuleVendeur/`) documenté : 4 pages, props Inertia, partial reloads. Classifieurs `CessionsRepository` passés `public static`. Historique nettoyé (références `AcquereurRow`/`doVisit 2-step` supprimées — panneaux migrés).
-
-> 2026-04-19 — `AnalyseSectorielle.tsx` : section "Âge des dirigeants" ajoutée (prop `age_dirigeants` synchrone — KPI global, répartition par tranche, bar chart horizontal par famille). `acquereurs`/`signaux` supprimés (panels migrés vers Module Vendeur). Cache key `v5`. Nouvelle page `CessionDetail.tsx` (fiche individuelle SIREN) : enrichissement inline SIRENE/INPI, signaux pré-cession timeline, croisement Module Reprise, âge dirigeant. `Entreprises.tsx` : lignes cliquables, colonnes réordonnées, `date_naissance_dirigeant` + `calcAge()`. `CessionsRepository::getSignauxParSiren()` + classifieurs `classifierModifBodacc` / `classifierChangementRcs`. Migration `date_naissance_dirigeant VARCHAR(10)` sur `bodacc_scan`. `InpiEnrichmentService::parseCompanyData()` retourne `date_naissance_dirigeant`.
-
-> 2026-04-19 (antérieur) — `AnalyseSectorielle.tsx` : `navigateToCompany()` helper. `CompanyController::show()` auto-sync via SIRENE pour SIRENs hors base.
-
-> 2026-04-18 — `AnalyseSectorielle.tsx` : filtre `cession_type` ajouté aux props et à l'UI. `Entreprises.tsx` : filtre `cession_type` + badges `EnrichmentBadge` (SIR/RNE/PDF) dans la table, `cession_type`+score/level dans le CSV.
+> Historique des modifications : voir `git log`.

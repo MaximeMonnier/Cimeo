@@ -403,30 +403,6 @@ php artisan ma:watch-rss --source=all        # Presse M&A : fetch RSS + Claude +
 php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ```
 
-> Dernière mise à jour : 2026-06-07 — `BanGeocoderService` : +`geocodeCommune(string $commune, ?string $dept): ?array` (centroïde BAN `type=municipality`, désambiguïsation par département via `matchesDept()` privée — gère Corse 2A/2B + DOM 97x/98x). Utilisé par la commande `listings:geocode` pour poser les markers d'annonces sur leur vraie commune. Réutilise `GetGeocodeRequest` (params `type`/`limit`).
->
-> 2026-06-01 — `NtfyService` ajouté (notifications push ntfy via connecteur `Ntfy`). Consommé par `monitor:cron-digest` (récap crons quotidien). No-op si `NTFY_TOPIC` vide ; ne lève jamais.
->
-> 2026-05-26 (v6) — Section 10 `VendeurScorer` : formule corrigée (pattern bonus `isBonus(): bool`). `IsBaseCriterion` trait documenté. Tableau critères : colonne "Catégorie" ajoutée (Base vs Bonus). Explication du bug (dénominateur 147→115) et de la correction.
->
-> 2026-05-26 (v5) — Phase B+C. §15 : sources 3→5 (+`google_news_pme` PME/ETI, +`maddyness` startups). §16 : 3 champs Phase B ajoutés (`secteur/is_pme/pays_acheteur`) dans `normalizeItem()` + `neutralResults()`, `max_tokens` 1024→1300. Arborescence : "3 sources" → "5 sources".
->
-> 2026-05-26 (v4) — `MaNews/MaNewsWatcherService` + `MaNews/MaNewsExtractor` ajoutés (sections 15 et 16). Sources Google News RSS documentées (spécificités XML, signal qualité par source). Piège markdown Claude (`strip ```json``` avant json_decode`) documenté — critique. Structure Services : `MaNews/` + `GreffeScraperService` ajoutés dans l'arborescence.
->
-> 2026-05-25 (v3) — `VendeurScorer` : 6→8 critères, total max 115→147 pts. `ListingDetectedCriterion` (+20 pts — SIREN dans table `listings`) et `DissolutionAmiableCriterion` (+12 pts — annonce BODACC dissolution amiable) ajoutés. `VendeurRepository` : `getDissolutionDetail()` (double JSON decode `bodacc_raw.fields.modificationsgenerales`) et `getFinancialHistory()` (3 derniers exercices depuis `financial_data`) ajoutés ; `getVendeurDetail()` retourne désormais `listing_detected`, `dissolution_detail`, `financial_history`. `VendeurEnrichmentController` : 4→6 endpoints (+`enrichVendeurInfogreffe`, +`recalculateVendeurScore`).
->
-> 2026-05-25 (v2) — `GreffeScraperService` : fix `\xc2\xa0` (espaces insécables → résolution SIREN 0%→97%). Métriques réelles : 149 annonces, 145 SIREN résolus. `dissolution-amiable` supprimé (404). Total `listings` : 333 (JAL 100 + Greffe 149 + Transentreprise 84).
->
-> 2026-05-25 (v1) — `GreffeScraperService` ajouté (section 14 — lelegaliste.fr, SIREN cédant ~90%, source `'greffe'`). `ScrapeListingsCommand` étendu (`--source=greffe`). `ListingRepository::tryResolveSiren()` : `in_array(['jal', 'greffe'])` pour utiliser le titre comme nom. `Annonces.tsx` : badge violet + pill "Greffe".
->
-> 2026-05-24 — `RssWatcherService` + `SirenResolverService` ajoutés (sections 11 et 12). `listings:scrape` dans les commandes associées.
->
-> 2026-05-22 (v3) — `RetardDepotCriterion` ajouté comme 6e critère du `VendeurScorer` (15 pts max, source `financial_data.fiscal_year` via `company_id`). Total max 100 → 115 pts (score normalisé). `CalculateVendeurScoresCommand` : LEFT JOIN companies pour inclure `company_id` dans `$data`. Seul critère avec accès DB — les 5 autres sont purement fonctionnels sur `$data`.
->
-> 2026-05-21 (v2) — `VendeurScorer` ajouté (`Services/Scoring/VendeurScorer.php`) avec 5 critères dans `Criteria/Vendeur/` et DTO `DTOs/VendeurScore.php`. Commande `vendeur:calculate-scores` (cron 00h30). Table `vendeur_scores` créée. Voir section 10 pour la documentation complète.
->
-> 2026-05-21 — `ValuationCalculator` : `computePublicContractsBonus(Company $company): float` ajouté. Multiplicateur post-calcul ×1.05–×1.30 selon montant total des contrats DECP actifs (table `public_contracts`, `date_fin_estimee >= today()`). Seuils : <100k→×1.05 / 100k–500k→×1.10 / 500k–2M→×1.20 / >2M→×1.30.
->
-> 2026-04-19 — `InpiEnrichmentService::parseCompanyData()` : ajout `date_naissance_dirigeant` (format `"YYYY-MM"`) pour `personneMorale` et `personnePhysique`. Persisté dans `bodacc_scan` via `enrichSiren()` uniquement — pas dans `companies`.
+---
 
-> 2026-04-10 — Anti-pattern ajouté : N requêtes COUNT séquentielles interdites → agrégation conditionnelle obligatoire (PATTERNS.md section 6). Référence : optimisation `AdminStatusService` (31 requêtes → 8).
+> Historique des modifications : voir `git log`.
