@@ -1719,15 +1719,13 @@ class VendeurRepository
      * dans les départements visibles passés en paramètre. Max 300 résultats, triés par score desc.
      * Le score vendeur remplace le score M&A dans CompanyMapData.score/level côté frontend.
      */
-    public function getVendeurCompaniesMap(array $departments): array
+    public function getVendeurCompaniesMap(array $departments, ?array $bounds = null): array
     {
         if (empty($departments)) {
             return [];
         }
 
-        $cacheKey = 'vendeur.companies_map.v1.' . md5(implode(',', array_map('strval', $departments)));
-
-        return Cache::remember($cacheKey, 3600, function () use ($departments) {
+        $build = function () use ($departments, $bounds) {
             $query = DB::table('companies AS c')
                 ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
                 ->whereNull('c.deleted_at')
@@ -1744,10 +1742,16 @@ class VendeurRepository
                     'vs.score AS vendeur_score', 'vs.level AS vendeur_level',
                 ])
                 ->orderByDesc('vs.score')
-                ->limit(300)
-                ->get();
+                // Plafond élargi quand on filtre par cadre visible (couverture locale complète au zoom).
+                ->limit($bounds ? 1000 : 300);
 
-            return $query->map(fn($c) => [
+            // Restreint au cadre réellement visible (zoom ≥ 8) → le plafond ne tronque plus les points en vue.
+            if ($bounds !== null) {
+                $query->whereBetween('c.latitude', [$bounds['south'], $bounds['north']])
+                    ->whereBetween('c.longitude', [$bounds['west'], $bounds['east']]);
+            }
+
+            return $query->get()->map(fn($c) => [
                 'siren'         => $c->siren,
                 'name'          => $c->name,
                 'city'          => $c->city,
@@ -1758,7 +1762,16 @@ class VendeurRepository
                 'latitude'      => (float) $c->latitude,
                 'longitude'     => (float) $c->longitude,
             ])->values()->all();
-        });
+        };
+
+        // Vue par viewport (bounds) : dépendante du cadre → non cachée (clés infinies). Sinon cache 1h par dept-combo.
+        if ($bounds !== null) {
+            return $build();
+        }
+
+        $cacheKey = 'vendeur.companies_map.v1.' . md5(implode(',', array_map('strval', $departments)));
+
+        return Cache::remember($cacheKey, 3600, $build);
     }
 
     /**
