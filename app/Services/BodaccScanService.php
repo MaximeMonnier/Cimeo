@@ -417,6 +417,19 @@ class BodaccScanService
             // Appel raw via InseeConnector pour sirene_raw (servi du cache 24h si InseeService a déjà appelé)
             $rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
             $raw         = $rawResponse->json();
+            $httpStatus  = $rawResponse->status();
+
+            // ⚠️ Ne JAMAIS marquer enriched_at sur une erreur transitoire (429 rate-limit, 5xx).
+            // bodacc:enrich-sirene ne re-traite QUE whereNull('enriched_at') : une ligne marquée
+            // enriched_at sur un 429 est figée à jamais sans code_naf → "Non classé".
+            // Seuls 200 (données réelles) et 404 (SIREN définitivement absent) sont des réponses finales.
+            if ($httpStatus !== 200 && $httpStatus !== 404) {
+                Log::warning("BodaccScan: SIRENE HTTP {$httpStatus} pour {$siren} — non marqué enriched_at (sera re-tenté)", [
+                    'siren'  => $siren,
+                    'status' => $httpStatus,
+                ]);
+                return;
+            }
 
             $uniteLegale = $raw['uniteLegale'] ?? [];
             $periode     = $uniteLegale['periodesUniteLegale'][0] ?? [];

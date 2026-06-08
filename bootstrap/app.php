@@ -102,6 +102,20 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
 
         // ========================
+        // RATTRAPAGE NAF CESSIONS — 16:00 (fenêtre libre, hors crons SIRENE 02h/03h)
+        // Re-enrichit ~3000 SIREN cession/jour sans code_naf (stock empoisonné 429).
+        // delay 4500ms = 2 appels INSEE/SIREN sous la limite 30 req/min. ~3,75h.
+        // Auto-borné : reset+enrich par SIREN → pas d'exposition de masse aux crons de nuit.
+        // ========================
+        $schedule->command('bodacc:reenrich-cession-naf --limit=3000 --delay=4500')
+            ->dailyAt('16:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(18000)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:reenrich-cession-naf FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:reenrich-cession-naf COMPLETED at ' . now()));
+
+        // ========================
         // GÉOCODAGE ADRESSES — 04:00
         // ========================
         $schedule->command('enrich:geocode --limit=500')
