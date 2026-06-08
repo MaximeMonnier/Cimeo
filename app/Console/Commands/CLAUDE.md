@@ -13,7 +13,7 @@
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
 | **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` `carte:warm` |
-| **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `ma:watch-rss` `ma:reprocess-enrichment` |
+| **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `listings:geocode` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
 | **Logs** | `logs:purge` |
@@ -204,7 +204,9 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-06 — `listings:scrape` : code de sortie revu (anti faux-positif monitoring). `Command::FAILURE` **uniquement** si aucun travail produit (`inserted + updated == 0`) **et** `errors > 0` (sources injoignables) ; les erreurs d'items isolés sur un run productif → `Command::SUCCESS`. Documenté dans la section « Comportements spéciaux » de `listings:scrape`.
+> Dernière mise à jour : 2026-06-07 — `listings:geocode` ajouté (catégorie Module Vendeur). Géocode la commune des annonces (`listings`) via la BAN → `latitude`/`longitude` (`BanGeocoderService::geocodeCommune()`) pour les markers individuels de la carte d'accueil (zoom ≥ 8 ; coords précises de la commune sinon fallback préfecture côté front). 300 ms/appel, max 300/run, `--limit`/`--force`/`--dry-run`. **Cron quotidien 08h30** (après `listings:resolve-sirens` 08h00). Seules les annonces avec commune sont concernées (Transentreprise n'en a pas). ⚠️ Tape la BAN (data.gouv) — surveiller le ban IP (l'IP prod a déjà été bannie).
+>
+> 2026-06-06 — `listings:scrape` : code de sortie revu (anti faux-positif monitoring). `Command::FAILURE` **uniquement** si aucun travail produit (`inserted + updated == 0`) **et** `errors > 0` (sources injoignables) ; les erreurs d'items isolés sur un run productif → `Command::SUCCESS`. Documenté dans la section « Comportements spéciaux » de `listings:scrape`.
 >
 > 2026-06-02 — `carte:warm` ajouté (catégorie **Admin / Perf** — réchauffage des 2 caches lourds de la carte d'accueil `/` hors requête HTTP : `CARTE_OPPORTUNITES` ~357 ms + `CARTE_VENDEURS` ~133 ms, agrégations `dept × famille`). `Cache::forget` des 2 clés + recalcul (`AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`), ~0,5 s CLI. Cron `everyThirtyMinutes()`, TTL caches 90 min (`CacheKeys::CARTE_TTL`). Couche annonces (~9 ms) non réchauffée. Aucune option. Cold ~500 ms → ~16 ms warm. **Section « Enregistrement des crons » corrigée** : les crons de ce projet sont définis dans `bootstrap/app.php` (`->withSchedule(...)`), **pas** dans `routes/console.php` ni `app/Console/Kernel.php`. Voir OPTIMISATION.md §21.
 >

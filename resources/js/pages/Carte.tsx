@@ -15,6 +15,7 @@ import { cn, formatDateShort, formatEuro } from '@/lib/utils';
 import type {
     CarteFreshnessCounts,
     CarteLayer,
+    CarteListingItem,
     CartePageProps,
     CartePeriod,
     CarteTableRow,
@@ -25,6 +26,7 @@ import {
     Check,
     Clock,
     ExternalLink,
+    Gavel,
     Hash,
     Map as MapIcon,
     MapPin,
@@ -33,7 +35,7 @@ import {
     Tag,
     Target,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Select from 'react-select';
 import CreatableSelect from 'react-select/creatable';
 
@@ -128,7 +130,13 @@ function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
  * Tableau : liste des résultats de la couche active (toggle), chargée à la demande via Inertia::optional
  * (`tableData`), filtrée par les mêmes critères. Lignes cliquables → fiche / annonce.
  */
-export default function Carte({ layers, familles, tableData }: CartePageProps) {
+export default function Carte({
+    layers,
+    familles,
+    tableData,
+    annoncesItems,
+    planCessionByDept,
+}: CartePageProps) {
     const [activeLayers, setActiveLayers] = useState<CarteLayer[]>([
         ...LAYER_ORDER,
     ]);
@@ -138,6 +146,10 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
     const [nafCodes, setNafCodes] = useState<string[]>([]);
     // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
     const [period, setPeriod] = useState<CartePeriod>('all');
+
+    // Zoom courant de la carte (remonté par HomeMap) → déclenche le lazy-load des markers d'annonces.
+    const [mapZoom, setMapZoom] = useState(6);
+    const annoncesRequested = useRef(false);
 
     // Ville recherchée (barre de filtres) → HomeMap.flyTo. `nonce` force le recentrage même
     // si l'utilisateur resélectionne la même ville (nouvelle identité d'objet à chaque sélection).
@@ -238,6 +250,28 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
         [mapLayers],
     );
 
+    // Items d'annonces filtrés (département + fraîcheur) → markers individuels au zoom ≥ 8.
+    // Pas de filtre secteur : les annonces n'ont pas de code NAF (cohérent avec les cercles).
+    const annonceMarkers = useMemo<CarteListingItem[]>(() => {
+        if (!annoncesItems) return [];
+        const cutoff =
+            period === 'all'
+                ? null
+                : new Date(Date.now() - (PERIOD_DAYS[period] ?? 0) * 86400000)
+                      .toISOString()
+                      .slice(0, 10);
+        return annoncesItems.filter((item) => {
+            if (selDepts.length && !selDepts.includes(item.departement))
+                return false;
+            if (
+                cutoff &&
+                (!item.date_publication || item.date_publication < cutoff)
+            )
+                return false;
+            return true;
+        });
+    }, [annoncesItems, selDepts, period]);
+
     const orderedActive = LAYER_ORDER.filter((l) => activeLayers.includes(l));
     const toggleLayer = (l: CarteLayer) =>
         setActiveLayers((prev) =>
@@ -296,6 +330,16 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
             onFinish: () => setDrillLoading(false),
         });
     }, [viewMode, drill, selFamilles, nafCodes, period]);
+
+    // Lazy-load des items d'annonces : seulement au 1er zoom ≥ 8 avec la couche annonces active
+    // (chargés une fois via Inertia::optional — pattern identique à tableData, pas de fetch brut).
+    useEffect(() => {
+        if (viewMode !== 'carte') return;
+        if (mapZoom < 8 || !activeLayers.includes('annonces')) return;
+        if (annoncesItems || annoncesRequested.current) return;
+        annoncesRequested.current = true;
+        router.reload({ only: ['annoncesItems'] });
+    }, [viewMode, mapZoom, activeLayers, annoncesItems]);
 
     const rows = tableData?.tab === tableTab ? tableData.rows : [];
 
@@ -617,6 +661,9 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                     setDrill({ layer, dept })
                                 }
                                 onOpenInTable={openInTable}
+                                annonceItems={annonceMarkers}
+                                onZoomChange={setMapZoom}
+                                planCessionByDept={planCessionByDept ?? {}}
                             />
                             {selFamilles.length > 0 &&
                                 activeLayers.includes('annonces') && (
@@ -705,7 +752,8 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                                             {(subtitle ||
                                                                 (tableTab ===
                                                                     'opportunites' &&
-                                                                    row.health_status)) && (
+                                                                    (row.health_status ||
+                                                                        row.has_plan_cession))) && (
                                                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                                                                     {tableTab ===
                                                                         'opportunites' &&
@@ -715,6 +763,16 @@ export default function Carte({ layers, familles, tableData }: CartePageProps) {
                                                                                     row.health_status
                                                                                 }
                                                                             />
+                                                                        )}
+                                                                    {tableTab ===
+                                                                        'opportunites' &&
+                                                                        row.has_plan_cession && (
+                                                                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">
+                                                                                <Gavel className="h-3 w-3" />{' '}
+                                                                                Plan
+                                                                                de
+                                                                                cession
+                                                                            </span>
                                                                         )}
                                                                     {subtitle && (
                                                                         <span>

@@ -1,10 +1,18 @@
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import { formatDateShort, formatEuro } from '@/lib/utils';
-import type { CarteLayer, CarteTableRow } from '@/types';
-import type { Map as LeafletMap } from 'leaflet';
-import { ExternalLink } from 'lucide-react';
+import type { CarteLayer, CarteListingItem, CarteTableRow } from '@/types';
+import L, { type Map as LeafletMap } from 'leaflet';
+import { ExternalLink, Gavel } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
+import {
+    CircleMarker,
+    MapContainer,
+    Marker,
+    Popup,
+    TileLayer,
+    useMapEvents,
+} from 'react-leaflet';
+import MarkerClusterGroup from 'react-leaflet-cluster';
 
 const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
@@ -181,6 +189,12 @@ interface HomeMapProps {
     onDrill?: (layer: CarteLayer, dept: string) => void;
     /** « Voir tout » → bascule sur la vue Tableau filtrée par ce (couche, département). */
     onOpenInTable?: (layer: CarteLayer, dept: string) => void;
+    /** Items d'annonces (déjà filtrés dept/fraîcheur par la page) → markers individuels au zoom ≥ 8. */
+    annonceItems?: CarteListingItem[];
+    /** Remonte le zoom courant au parent (déclenche le lazy-load des items d'annonces). */
+    onZoomChange?: (zoom: number) => void;
+    /** Plans de cession ouverts par département (popup couche Reprises « dont X plan de cession »). */
+    planCessionByDept?: Record<string, number>;
 }
 
 /** Métadonnées d'affichage par couche. L'offset sépare visuellement les cercles superposés d'un même département. */
@@ -260,6 +274,14 @@ function DrillRow({
                     {row.score}
                 </span>
             )}
+            {layer === 'opportunites' && row.has_plan_cession && (
+                <span
+                    className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-700"
+                    title="Plan de cession judiciaire ouvert"
+                >
+                    Plan de cession
+                </span>
+            )}
             {row.badge && (
                 <span className="shrink-0 rounded bg-muted px-1 text-[10px] text-muted-foreground">
                     {row.badge}
@@ -308,6 +330,76 @@ function DrillRow({
     );
 }
 
+/** Icône verte d'un marker d'annonce officielle (zoom ≥ 8) — cohérente avec la couche Annonces. */
+const ANNONCE_MARKER_ICON = L.divIcon({
+    className: '',
+    html: '<div style="width:12px;height:12px;border-radius:50%;background:#059669;border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>',
+    iconSize: [12, 12],
+    iconAnchor: [6, 6],
+    popupAnchor: [0, -8],
+});
+
+/** Icône d'un cluster d'annonces (MarkerClusterGroup) — vert cohérent avec la couche. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function annonceClusterIcon(cluster: any): L.DivIcon {
+    const count = cluster.getChildCount();
+    const size = count < 10 ? 32 : count < 50 ? 38 : 44;
+    return L.divIcon({
+        className: '',
+        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:#059669;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);">${count}</div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+    });
+}
+
+/**
+ * Position d'une annonce : coordonnées précises (entreprise géocodée via SIREN) si dispo,
+ * sinon préfecture du département + léger décalage déterministe (par id) pour éviter
+ * l'empilement exact des annonces d'un même département.
+ */
+function annonceLatLng(item: CarteListingItem): [number, number] | null {
+    if (item.lat != null && item.lng != null) return [item.lat, item.lng];
+    const c = item.departement ? departmentCoordinates[item.departement] : null;
+    if (!c) return null;
+    const jitter = (salt: number) =>
+        (((item.id * 9301 + salt * 49297) % 233280) / 233280 - 0.5) * 0.16;
+    return [c.lat + jitter(1), c.lng + jitter(7)];
+}
+
+/** Convertit une annonce en ligne normalisée pour réutiliser le popup `LocatedCard`. */
+function listingToRow(item: CarteListingItem): CarteTableRow {
+    return {
+        siren: item.siren,
+        name: item.titre,
+        location: item.commune,
+        score: null,
+        level: null,
+        url: item.siren ? `/entreprise/${item.siren}` : item.url,
+        external: item.siren === null,
+        badge: item.source,
+        lat: item.lat,
+        lng: item.lng,
+        dept: item.departement,
+        price: item.prix_demande,
+        date: item.date_publication,
+        motif: item.motif_cession,
+    };
+}
+
+/** Suit le zoom de la carte et le remonte au parent (lazy-load des markers au zoom ≥ 8). */
+function ZoomWatcher({ onZoom }: { onZoom: (zoom: number) => void }) {
+    const map = useMapEvents({
+        zoomend() {
+            onZoom(map.getZoom());
+        },
+    });
+    useEffect(() => {
+        onZoom(map.getZoom());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return null;
+}
+
 /**
  * Carte d'accueil multi-couches — cercles par département pour les 3 couches superposées.
  *
@@ -327,8 +419,12 @@ export default function HomeMap({
     drillLoading = false,
     onDrill,
     onOpenInTable,
+    annonceItems = [],
+    onZoomChange,
+    planCessionByDept = {},
 }: HomeMapProps) {
     const [mounted, setMounted] = useState(false);
+    const [zoom, setZoom] = useState(6);
     // Entité localisée au clic d'une ligne → marqueur + carte entreprise affichés sur la carte.
     const [located, setLocated] = useState<{
         row: CarteTableRow;
@@ -432,6 +528,12 @@ export default function HomeMap({
         );
     }
 
+    // Au zoom ≥ 8 (et couche annonces active), les annonces passent en markers individuels.
+    const showAnnonceMarkers =
+        zoom >= 8 &&
+        activeLayers.includes('annonces') &&
+        annonceItems.length > 0;
+
     return (
         <div>
             <div className="h-[600px] overflow-hidden rounded-lg border">
@@ -445,8 +547,18 @@ export default function HomeMap({
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     />
+                    <ZoomWatcher
+                        onZoom={(z) => {
+                            setZoom(z);
+                            onZoomChange?.(z);
+                        }}
+                    />
 
                     {activeLayers.map((layer) => {
+                        // Au zoom ≥ 8, les annonces passent en markers individuels (plus bas) :
+                        // on masque alors leurs cercles agrégés.
+                        if (layer === 'annonces' && showAnnonceMarkers)
+                            return null;
                         const points = layers[layer] ?? [];
                         const max = points.reduce(
                             (m, p) => Math.max(m, p.count),
@@ -506,6 +618,24 @@ export default function HomeMap({
                                                     )}
                                                 </strong>
                                             </p>
+
+                                            {layer === 'opportunites' &&
+                                                (planCessionByDept[
+                                                    p.department
+                                                ] ?? 0) > 0 && (
+                                                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-amber-600">
+                                                        <Gavel className="h-3 w-3" />
+                                                        dont{' '}
+                                                        <strong>
+                                                            {
+                                                                planCessionByDept[
+                                                                    p.department
+                                                                ]
+                                                            }
+                                                        </strong>{' '}
+                                                        en plan de cession
+                                                    </p>
+                                                )}
 
                                             {dimmed && (
                                                 <p className="mt-1 text-[11px] leading-snug text-amber-600">
@@ -589,6 +719,34 @@ export default function HomeMap({
                             );
                         });
                     })}
+
+                    {/* Zoom ≥ 8 : annonces en markers individuels groupés — popup LocatedCard réutilisé. */}
+                    {showAnnonceMarkers && (
+                        <MarkerClusterGroup
+                            chunkedLoading
+                            iconCreateFunction={annonceClusterIcon}
+                        >
+                            {annonceItems.map((item) => {
+                                const pos = annonceLatLng(item);
+                                if (!pos) return null;
+                                return (
+                                    <Marker
+                                        key={`annonce-${item.id}`}
+                                        position={pos}
+                                        icon={ANNONCE_MARKER_ICON}
+                                    >
+                                        <Popup minWidth={240} maxWidth={240}>
+                                            <LocatedCard
+                                                row={listingToRow(item)}
+                                                lat={pos[0]}
+                                                lng={pos[1]}
+                                            />
+                                        </Popup>
+                                    </Marker>
+                                );
+                            })}
+                        </MarkerClusterGroup>
+                    )}
 
                     {/* Entité localisée au clic — marqueur + carte entreprise (ouverte automatiquement). */}
                     {located && (

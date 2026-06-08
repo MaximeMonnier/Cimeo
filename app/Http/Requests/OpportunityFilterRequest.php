@@ -27,6 +27,7 @@ class OpportunityFilterRequest extends FormRequest
             'favorites_only'       => 'sometimes|in:true,false',
             'has_financial_data'   => 'sometimes|in:true,false',
             'has_public_contracts' => 'sometimes|in:true,false',
+            'plan_cession_only'    => 'sometimes|in:true,false',
             'procedure_freshness'  => 'sometimes|in:3months,6months,1year',
             'search'               => 'sometimes|string|max:100',
             'sort_by'              => 'sometimes|in:score,valuation,name,effectifs,city,procedure_date',

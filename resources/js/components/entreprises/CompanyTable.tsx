@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { getLevelBadgeClass } from '@/lib/utils';
 import type { Company } from '@/types';
-import { ArrowUpDown, Database, Star } from 'lucide-react';
+import { ArrowUpDown, Database, Gavel, Star } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { nafLabel } from '@/utils/nafUtils';
 
@@ -193,6 +193,16 @@ export function CompanyTable({
                                                     >
                                                         <Database className="h-2.5 w-2.5" />
                                                         Pappers
+                                                    </span>
+                                                )}
+                                                {/* Badge Plan de cession (vente judiciaire active) */}
+                                                {viewMode === 'opportunities' && company.has_plan_cession && (
+                                                    <span
+                                                        title="Plan de cession judiciaire ouvert (vente active)"
+                                                        className="flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
+                                                    >
+                                                        <Gavel className="h-2.5 w-2.5" />
+                                                        Plan de cession
                                                     </span>
                                                 )}
                                             </div>

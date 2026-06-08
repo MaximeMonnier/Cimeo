@@ -18,6 +18,7 @@ export interface Filters {
     has_valuation: boolean;
     has_financial_data: boolean;
     has_public_contracts: boolean;
+    plan_cession_only: boolean;
     favorites_only: boolean;
     health_status: string;
     procedure_freshness: string;
@@ -294,6 +295,19 @@ export function FiltersPanel({
                                     />
                                     <span className="text-sm font-medium">
                                         Marchés publics (DECP)
+                                    </span>
+                                </label>
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={filters.plan_cession_only ?? false}
+                                        onChange={(e) =>
+                                            set({ plan_cession_only: e.target.checked })
+                                        }
+                                        className="h-4 w-4 rounded border-gray-300"
+                                    />
+                                    <span className="text-sm font-medium">
+                                        Plan de cession ouvert
                                     </span>
                                 </label>
                                 <label className="flex cursor-pointer items-center gap-2">
