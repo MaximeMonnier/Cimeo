@@ -346,6 +346,78 @@ function layerMarkerIcon(color: string): L.DivIcon {
     });
 }
 
+/**
+ * Palette des annonces par source — trois teintes franchement distinctes (vert / violet / orange,
+ * ~120° d'écart) pour les différencier au premier coup d'œil. Seule contrainte : éviter le rouge
+ * des Reprises (#e11d48) et le bleu des Vendeurs (#2563eb) pour ne pas confondre les couches.
+ * Le vert JAL conserve l'ancrage « annonces » (couleur de base de la couche).
+ */
+const ANNONCE_SOURCE_META: Record<string, { color: string; label: string }> = {
+    jal: { color: '#059669', label: 'JAL' }, // emerald
+    greffe: { color: '#7c3aed', label: 'Greffe' }, // violet
+    transentreprise: { color: '#ea580c', label: 'Transentreprise' }, // orange
+};
+const ANNONCE_SOURCE_FALLBACK = '#64748b'; // slate — source inconnue (neutre, distinct des 3 sources)
+
+/** Construit l'icône d'un marker d'annonce. Le champ custom `source` est conservé sur les options
+ *  de l'icône (Leaflet `setOptions`) → relu par `annonceClusterIcon` pour la source dominante. */
+function buildAnnonceIcon(color: string, source: string): L.DivIcon {
+    return L.divIcon({
+        className: '',
+        html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`,
+        iconSize: [12, 12],
+        iconAnchor: [6, 6],
+        popupAnchor: [0, -8],
+        source,
+    } as L.DivIconOptions & { source: string });
+}
+
+/** Icônes pré-construites par source (+ fallback) — évite de recréer un divIcon par marker au rendu. */
+const ANNONCE_ICONS: Record<string, L.DivIcon> = {
+    jal: buildAnnonceIcon(ANNONCE_SOURCE_META.jal.color, 'jal'),
+    greffe: buildAnnonceIcon(ANNONCE_SOURCE_META.greffe.color, 'greffe'),
+    transentreprise: buildAnnonceIcon(
+        ANNONCE_SOURCE_META.transentreprise.color,
+        'transentreprise',
+    ),
+    _fallback: buildAnnonceIcon(ANNONCE_SOURCE_FALLBACK, '_fallback'),
+};
+
+/** Icône d'un marker d'annonce (zoom ≥ 8) — colorée par source, fallback vert neutre. */
+function annonceIconFor(source: string | null | undefined): L.DivIcon {
+    return (source && ANNONCE_ICONS[source]) || ANNONCE_ICONS._fallback;
+}
+
+/** Icône d'un cluster d'annonces (MarkerClusterGroup) — colorée par la source DOMINANTE de ses enfants. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function annonceClusterIcon(cluster: any): L.DivIcon {
+    const count = cluster.getChildCount();
+
+    // Tally des sources des markers enfants (source stockée sur les options de leur icône).
+    const tally: Record<string, number> = {};
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const m of cluster.getAllChildMarkers() as any[]) {
+        const src = m.options?.icon?.options?.source as string | undefined;
+        if (src && src !== '_fallback') tally[src] = (tally[src] ?? 0) + 1;
+    }
+    let color = ANNONCE_SOURCE_FALLBACK;
+    let best = -1;
+    for (const [src, n] of Object.entries(tally)) {
+        if (n > best) {
+            best = n;
+            color = ANNONCE_SOURCE_META[src]?.color ?? ANNONCE_SOURCE_FALLBACK;
+        }
+    }
+
+    const size = count < 10 ? 32 : count < 50 ? 38 : 44;
+    return L.divIcon({
+        className: '',
+        html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:3px solid white;box-shadow:0 2px 6px rgba(0,0,0,.35);">${count}</div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+    });
+}
+
 /** Fabrique d'icône de cluster (MarkerClusterGroup) colorée selon la couche. */
 function layerClusterIcon(color: string) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -892,9 +964,7 @@ export default function HomeMap({
                     {showAnnonceMarkers && (
                         <MarkerClusterGroup
                             chunkedLoading
-                            iconCreateFunction={layerClusterIcon(
-                                LAYER_META.annonces.color,
-                            )}
+                            iconCreateFunction={annonceClusterIcon}
                         >
                             {annonceItems.map((item) => {
                                 const pos = annonceLatLng(item);
@@ -903,9 +973,7 @@ export default function HomeMap({
                                     <Marker
                                         key={`annonce-${item.id}`}
                                         position={pos}
-                                        icon={layerMarkerIcon(
-                                            LAYER_META.annonces.color,
-                                        )}
+                                        icon={annonceIconFor(item.source)}
                                     >
                                         <Popup minWidth={240} maxWidth={240}>
                                             <LocatedCard
@@ -998,6 +1066,22 @@ export default function HomeMap({
                     </span>
                 )}
             </div>
+
+            {/* Sous-légende des annonces par source (markers individuels au zoom ≥ 8) */}
+            {activeLayers.includes('annonces') && (
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span>Annonces par source :</span>
+                    {Object.entries(ANNONCE_SOURCE_META).map(([src, meta]) => (
+                        <div key={src} className="flex items-center gap-1.5">
+                            <span
+                                className="inline-block h-2.5 w-2.5 rounded-full"
+                                style={{ background: meta.color }}
+                            />
+                            <span>{meta.label}</span>
+                        </div>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }

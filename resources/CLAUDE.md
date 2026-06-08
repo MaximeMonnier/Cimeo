@@ -29,7 +29,6 @@ resources/
     │   └── useCsrfToken.ts             # Lecture token CSRF (évite la duplication)
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
-    ├── wayfinder/                       # ⚠️ Wayfinder supprimé (avr 2026) — dossier contient uniquement CLAUDE.md historique
     ├── utils/
     │   └── nafUtils.ts                  # Miroir frontend de config/naf.php (14 familles, divisions, couleurs)
     ├── components/
@@ -668,9 +667,6 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 > 2026-05-21 — `FiltersPanel` (`components/entreprises/`) : interface `Filters` — `sectors: string[]` remplacé par `naf_search: string` (input texte libre, ex: "47.11Z" ou "4711"). Prop `sectors` supprimée du composant. Pages `Entreprises.tsx` et `Opportunites.tsx` mises à jour : `defaultFilters` + `fetchParams` + appel FiltersPanel. `CompanyRepository` : filtre NAF dual LIKE (format avec et sans point).
 >
 > 2026-05-02 (v2) — `EntrepriseDetails.tsx` : Pattern 3b ajouté — fetch POST enrichissement avec `Accept: application/json` + `res.text()`+`JSON.parse()` + cas 419 explicite + `enrichedTypes` Set state pour checkmark immédiat. `inpiDone` basé sur `company.inpi_enriched_at` (prop Inertia) + `enrichedTypes.has('inpi')`.
+---
 
-> 2026-05-02 — `TimelineChart` : props `months` et `onMonthsChange` ajoutées (sélecteur 6/12/24 mois). `Analytics.tsx` : prop `timeline_months` + `handleMonthsChange` via `router.visit()` + `only: ['timelineData', 'timeline_months']`. `OfficersListCard` : `birth_date?` dans l'interface `Officer`, `calcAge()` local, affichage de l'âge.
-
-> 2026-04-20 — `Entreprises.tsx` : toggle `viewMode` supprimé, page dédiée "toutes les entreprises" uniquement (plus de mode opportunités). `GeographicMap` : 5 corrections carte (click-to-zoom, transition sans flash, coordonnées préfectures, suppression slice(0,10), bounds initialisées au montage).
-
-> 2026-04-19 — `ModuleVendeur/` ajouté dans l'arborescence (4 pages). Description `AnalyseSectorielle.tsx` corrigée : "7 panels" + âge dirigeants (suppression "acheteurs actifs" et "signaux pré-cession" migrés vers Module Vendeur).
+> Historique des modifications : voir `git log`.

@@ -119,31 +119,4 @@ Le module actif est stocké dans `localStorage('activeModule')` et restauré au 
 
 ---
 
----
-
-> Dernière mise à jour : 2026-06-03 (v9) — État `carteActive` : la carte d'accueil `/` devient un « cinquième espace » distinct des 4 modules. Sur `/` : menu fermé par défaut (init `sidebarOpen=false` + `useEffect` `onHome || isMobile`), aucune bulle module surlignée (`isActive = … && !carteActive`), icône carte du header surlignée (style actif), titre/icône du module masqués (`{!carteActive && …}`). `handleModuleChange` repasse `carteActive=false` + rouvre le menu.
->
-> 2026-06-02 (v8) — Carte d'accueil : `/` rend désormais la page Carte (`route('home')`, cross-module), le Dashboard déménage sur `/tableau-de-bord` (`route('dashboard')`). Module Reprise « Vue d'ensemble » pointe vers `route('dashboard')` (`exact:true`). Liens du logo CIMEO → `route('home')` (titres "Dashboard" → "Carte d'accueil"). Icône carte (lucide `Map`) ajoutée dans le header → `route('home')`.
->
-> 2026-06-01 (v7) — Item nav `vendeurItems` : "Presse M&A" → "Veille Presse" (libellé affiché ; route `module-vendeur.presse-ma` inchangée).
->
-> 2026-05-28 (v6) — Module `opportunites` renommé "Reprise" (label + groupLabel + item nav). `print:hidden` ajouté sur `AppSidebarPanel` + `<header>` — sidebar masquée lors des exports PDF. ASCII + tableau + "logique de l'ordre" mis à jour.
->
-> 2026-05-22 (v5) — `MenuItem` interface : `separator?: boolean` ajouté. `vendeurItems` passe de 5 à 7 items : "Annonces officielles" (route `module-vendeur.annonces`, icône `Building2`, `separator: true`) + "Presse M&A" (route `module-vendeur.presse-ma`, icône `Newspaper`). Séparateur visuel rendu dans le JSX nav via `{item.separator && <div className="my-1.5 border-t border-border/60" />}`.
->
-> 2026-05-21 (v4) — Item "Analyse" ajouté dans `vendeurItems` (route `module-vendeur.analyse`, icône `BarChart2`). Module `vendeur` passe de 4 à 5 items.
->
-> 2026-05-21 (v3) — Item "Entreprises" renommé "Opportunités" (icône `Target`) dans `opportunitesItems`. Item "Opportunités M&A" retiré — la route `/opportunites` rend désormais `Entreprises.tsx` avec `initial_mode='opportunities'`. Les deux routes (`/entreprise` et `/opportunites`) ouvrent en mode opportunités par défaut.
->
-> 2026-05-21 (v2) — Item "Opportunités M&A" retiré de `opportunitesItems` — la route `/opportunites` rend désormais `Entreprises.tsx` avec `initial_mode='opportunities'` (pas une page séparée).
->
-> 2026-05-21 — Ordre des modules révisé : Vendeur → Opportunités → Cessions → Acheteur (logique métier : meilleure opportunité en premier). Module par défaut changé de `'opportunites'` → `'vendeur'`.
->
-> 2026-04-19 — Module `vendeur` activé (4 pages réelles : Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Guide Vendeur). Module `analyse` renommé `Cessions` (label + groupLabel) ; `id` conservé `'analyse'` pour compatibilité localStorage.
-
-## Ce que Claude NE doit PAS faire ici
-
-- Hardcoder des URLs (`'/entreprise'`) — toujours utiliser `route('nom.route')` de Ziggy
-- Ajouter de la logique métier dans ce fichier — uniquement navigation et layout
-- Modifier `SIDEBAR_MIN_WIDTH` / `SIDEBAR_MAX_WIDTH` sans tester sur mobile
-- Créer un deuxième fichier layout — tout passe par `app-sidebar-layout.tsx`
+> Historique des modifications : voir `git log`.

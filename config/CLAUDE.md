@@ -114,10 +114,6 @@ Aucune modification nécessaire sauf changement d'infrastructure HTTP.
 - Hardcoder des clés API dans les connecteurs — toujours via `config('services.xxx')`
 - Décommenter des features Fortify sans vérifier les pages React et routes associées
 
-> Dernière mise à jour : 2026-06-01 — `services.ntfy.url` / `NTFY_URL` + `services.ntfy.topic` / `NTFY_TOPIC` ajoutés (notifications push ntfy — récap crons `monitor:cron-digest`). Topic vide = no-op. Penser à déclarer les 2 variables dans `docker-compose.prod.yml` (`app` + `scheduler`).
->
-> 2026-05-26 (v2) — `services.ma_news.disable_ssl_verify` / `MA_NEWS_DISABLE_SSL_VERIFY` ajouté dans le tableau `services.php` (SSL override RSS, défaut false, dev uniquement).
->
-> 2026-05-26 — `services.anthropic.key` / `ANTHROPIC_API_KEY` ajouté dans le tableau `services.php` (Claude Haiku 4.5, Presse M&A). Google News RSS ajouté dans la note "APIs sans clé".
->
-> 2026-04-10 — Correction description INPI (capital/dirigeant/forme juridique). Ajout alerte docker-compose.prod.yml : variables env à déclarer explicitement.
+---
+
+> Historique des modifications : voir `git log`.

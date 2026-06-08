@@ -142,7 +142,12 @@ Résultat = moyenne pondérée des méthodes applicables → fourchette Min/Méd
 ## Décisions d'architecture
 
 Toutes les décisions techniques structurantes sont documentées dans [`DECISIONS.md`](DECISIONS.md).
-**Lire ce fichier avant de proposer un pattern ou une alternative technique.**
+Ce fichier n'est **pas** chargé en permanence (c'est un *historique de décisions* + leur justification,
+pas des règles à appliquer — les règles vivent dans `@PATTERNS.md`). La table ci-dessous reste, elle,
+toujours en contexte : elle suffit à savoir quels sujets sont **tranchés**.
+
+**Décisions figées : ne pas reproposer les alternatives écartées. Lire `DECISIONS.md` avant de
+proposer un pattern ou une alternative sur l'un des sujets ci-dessous.**
 
 | ADR | Sujet | Statut |
 |-----|-------|--------|
@@ -291,7 +296,6 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`resources/js/pages/ModuleVendeur/CLAUDE.md`](resources/js/pages/ModuleVendeur/CLAUDE.md) | 9 pages Module Vendeur (184 583 SIRENs) — Dashboard, Vendeurs, VendeurDetail, Acquereurs, AcquereurDetail, Analyse, Annonces, PresseMA, Guide |
 | [`resources/js/utils/CLAUDE.md`](resources/js/utils/CLAUDE.md) | `nafUtils.ts` — miroir frontend de `config/naf.php`, ⚠️ sync manuelle requise |
 | [`resources/js/types/CLAUDE.md`](resources/js/types/CLAUDE.md) | `types/index.ts` — source de vérité types partagés, `ApiResponse<T>`, règles d'import |
-| [`resources/js/wayfinder/CLAUDE.md`](resources/js/wayfinder/CLAUDE.md) | Wayfinder supprimé (avr 2026) — CLAUDE.md conservé pour historique et instructions de réactivation |
 | [`REPRISE.md`](REPRISE.md) | Feuille de route enrichissement **Module Reprise** (47k entreprises judiciaires) — Nantissements, RNCS, ESANE, ICPE |
 | [`VENTE.md`](VENTE.md) | Feuille de route enrichissement **Module Vendeur** (184 583 SIRENs signaux) — JO DILA, RNCS, JAL listings, RSS presse |
 | [`SCRAPPING.md`](SCRAPPING.md) | État des lieux + plan d'enrichissement du **scraping des annonces de cession** (table `listings`) — sources actuelles (JAL/Greffe/Transentreprise), pipeline, 13 bonnes pratiques code, recette d'ajout de source, backlog de portails candidats |
@@ -650,3 +654,6 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 > 2026-05-21 (v2) — Section 5 : `Analyse.tsx` ajouté (Module Vendeur, 5ème page), `Analytics.tsx` mis à jour (prop `topNafCodes`, top 10 retiré), routes `module_vendeur.php`. Section 6 : compteur commandes 21→22, ModuleVendeur CLAUDE.md 5 pages. Section 7 : commande `vendeur:calculate-scores` + cron 00h30 (`vendeur_scores`). `AnalyticsRepository` : constructeur `NafService` + `getTopNafCodes()`.
 >
 > 2026-05-21 — Section 11 : DECP ajouté (marchés publics data.gouv.fr, `public_contracts`). Section 4.3 : bonus valorisation marchés publics (×1.05–×1.30). Section 5 : `PublicContract` + `publicContracts()` relation. Section 7 : commandes `decp:import` + cron 07h30.
+---
+
+> Historique des modifications : voir `git log`.
