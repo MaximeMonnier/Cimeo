@@ -51,40 +51,15 @@ class DashboardController extends Controller
 }
 ```
 
-### Anti-patterns (exemples réels)
+### Anti-pattern
 
-> ✅ **P-2 terminé (2026-04-08) :** `OpportunitiesController` entièrement refactorisé.
-> `buildOpportunityQuery()`, `getPaginatedOpportunities()`, `getOpportunitiesForExport()` et
-> `getOpportunitiesStats()` sont dans `CompanyRepository`. Le controller ne contient plus aucun
-> query builder ni logique métier — conservé ci-dessous comme référence de ce qu'il ne faut pas reproduire.
+> ✅ Corrigé (P-2, 2026-04-08) : `OpportunitiesController` ne contient plus aucun query builder.
+> Tout (`buildOpportunityQuery`, `getPaginatedOpportunities`, `getOpportunitiesForExport`,
+> `getOpportunitiesStats`) vit dans `CompanyRepository` ; le controller injecte et délègue.
 
-```php
-// ❌ Ancien anti-pattern supprimé — ne pas reproduire
-public function list(OpportunityFilterRequest $request)
-{
-    $query = Company::query()
-        ->whereHas('opportunityScore')
-        ->with(['opportunityScore', 'valuation'])
-        ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
-        ->orderBy('opportunity_scores.score', $sortOrder)
-        ->select('companies.*');
-    // [...80 lignes de filtres inline + duplication dans exportCsv()...]
-    return response()->json($query->paginate(20));
-}
-
-// ✅ Remplacé par
-public function list(OpportunityFilterRequest $request)
-{
-    $filters = array_merge($request->validated(), ['_visitor_id' => $this->getVisitorId()]);
-    $companies = $this->repository->getPaginatedOpportunities(
-        $filters,
-        $request->get('sort_by', 'score'),
-        $request->get('sort_order', 'desc'),
-        $request->get('per_page', 20),
-    );
-    return response()->json($companies); // Exception documentée — voir section 4
-}
-```
+À ne PAS reproduire : un `Company::query()->join('opportunity_scores'…)->orderBy('…score', …)`
+suivi de ~80 lignes de filtres inline dans le controller (et dupliqué dans `exportCsv()`).
+Toute requête à `join` / tri par relation → repository.
 
 ### Exceptions
 
@@ -128,42 +103,14 @@ class MesDonneesController extends Controller
 }
 ```
 
-### Anti-patterns (exemples réels)
+### Anti-pattern
 
-> ✅ **P-4 terminé (2026-04-08) :** `CompanyLookupController::fetchFromAnnuaire()` corrigé.
-> `AnnuaireEntreprisesService::getFirstResultBySiren()` ajouté — le connecteur Saloon est utilisé.
-> Conservé ci-dessous comme référence de ce qu'il ne faut pas reproduire.
+> ✅ Corrigé (P-4, 2026-04-08) : `CompanyLookupController::fetchFromAnnuaire()` n'appelle plus
+> `Http::` en direct — il délègue à `AnnuaireEntreprisesService::getFirstResultBySiren()`
+> (connecteur Saloon `GetCompanyRequest`).
 
-```php
-// ❌ Ancien anti-pattern supprimé — ne pas reproduire (CompanyLookupController.php)
-private function fetchFromAnnuaire(string $siren): ?array
-{
-    $response = Http::timeout(8)
-        ->withHeaders(['User-Agent' => 'M&A-Platform/1.0 (Laravel)'])
-        ->get('https://recherche-entreprises.api.gouv.fr/search', [...]);
-    // appel HTTP brut dans le Controller
-}
-
-// ✅ Remplacé par — AnnuaireEntreprisesService::getFirstResultBySiren()
-public function getFirstResultBySiren(string $siren): ?array
-{
-    $response = $this->connector->send(new GetCompanyRequest($siren));
-    $results  = $response->json('results') ?? [];
-    return $results[0] ?? null;
-}
-
-// ✅ Controller — injecte le service et délègue
-class CompanyLookupController extends Controller
-{
-    public function __construct(protected AnnuaireEntreprisesService $annuaireService) {}
-
-    private function fetchFromAnnuaire(string $siren): ?array
-    {
-        $r = $this->annuaireService->getFirstResultBySiren($siren);
-        // formatage du résultat uniquement, zéro HTTP
-    }
-}
-```
+À ne PAS reproduire : un `Http::timeout()->get('https://recherche-entreprises.api.gouv.fr/search', …)`
+brut dans le controller. Tout appel HTTP (hors auth initiale) → Service → Connecteur Saloon.
 
 ### Exceptions
 
@@ -444,6 +391,7 @@ const fetchStats = useCallback(async (year: number) => {
 | `CsvImport.tsx` | Polling progression job toutes les 2s | Pas d'équivalent Inertia pour du polling continu |
 | `Guide.tsx` | Widget stats sidebar autonome | Impact négligeable, pas de state complexe |
 | `EntrepriseDetails.tsx` | Données d'enrichissement chargées à la demande | Documenté dans CLAUDE.md racine — `/api/companies/{id}/enrichment` |
+| `GeographicMap.tsx` / `HomeMap.tsx` | Markers individuels au zoom ≥ 8 (`/api/analytics/companies-map`, `/api/module-vendeur/companies-map`) | Donnée dépendante du viewport (recalculée au déplacement/zoom) — non transposable en prop Inertia. `HomeMap` filtre par cadre visible (bounds → `MapBounds`, `whereBetween` lat/lng, plafond 1000, non caché) ; `GeographicMap` filtre par département (cache 1h, plafond 300). Debounce 400 ms, lazy zoom ≥ 8 |
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.
 

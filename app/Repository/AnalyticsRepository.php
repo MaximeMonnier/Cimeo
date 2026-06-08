@@ -333,21 +333,42 @@ class AnalyticsRepository
      *
      * @param array $departments Préfixes de départements (ex: ['75', '92'])
      */
-    public function getCompaniesMap(array $departments): array
+    public function getCompaniesMap(array $departments, bool $includeUnscored = false, ?array $bounds = null): array
     {
-        return Company::query()
-            ->whereHas('opportunityScore')
+        $query = Company::query()
             ->with('opportunityScore:id,company_id,score,level')
-            ->whereNotNull('latitude')
-            ->whereNotNull('longitude')
+            ->whereNotNull('companies.latitude')
+            ->whereNotNull('companies.longitude')
             ->where(function ($q) use ($departments) {
                 foreach ($departments as $dept) {
-                    $q->orWhere('postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
+                    $q->orWhere('companies.postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
                 }
             })
-            ->select('id', 'siren', 'name', 'city', 'postal_code', 'health_status', 'effectifs', 'latitude', 'longitude')
-            ->limit(300)
-            ->get()
+            ->select('companies.id', 'companies.siren', 'companies.name', 'companies.city', 'companies.postal_code', 'companies.health_status', 'companies.effectifs', 'companies.latitude', 'companies.longitude')
+            // Plafond élargi quand on filtre par cadre visible (couverture locale complète au zoom).
+            ->limit($bounds ? 1000 : 300);
+
+        // Restreint au cadre réellement visible (zoom ≥ 8) → le plafond ne tronque plus les points en vue
+        // (sans bounds, le filtre « département + padding » sature le plafond et évince des points locaux).
+        if ($bounds !== null) {
+            $query->whereBetween('companies.latitude', [$bounds['south'], $bounds['north']])
+                ->whereBetween('companies.longitude', [$bounds['west'], $bounds['east']]);
+        }
+
+        if ($includeUnscored) {
+            // Carte d'accueil — couche Reprises exhaustive : TOUTES les reprises géocodées (is_target,
+            // scorées ou non), scorées d'abord (score décroissant) pour que le plafond de 300 privilégie
+            // les meilleures opportunités. Cohérent avec getCarteOpportunites() (where is_target=true).
+            $query->where('companies.is_target', true)
+                ->leftJoin('opportunity_scores', 'opportunity_scores.company_id', '=', 'companies.id')
+                ->orderByRaw('opportunity_scores.score IS NULL')
+                ->orderByDesc('opportunity_scores.score');
+        } else {
+            // Page Analytics — comportement par défaut : reprises scorées uniquement.
+            $query->whereHas('opportunityScore');
+        }
+
+        return $query->get()
             ->map(fn($c) => [
                 'siren'         => $c->siren,
                 'name'          => $c->name,
