@@ -281,6 +281,20 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->runInBackground()
                 ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
                 ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+
+            // Récupération hebdomadaire des reprises NON LOCALISÉES sur la carte d'accueil :
+            // retente l'Annuaire pour les is_target sans adresse (donc sans code postal). Le cron
+            // quotidien ci-dessus ne les rattrape PAS (il exclut celles déjà loggées « success »
+            // même si l'API n'avait alors rien renvoyé). Hebdomadaire (et non quotidien) pour ne
+            // pas re-taper chaque jour les SIREN définitivement sans adresse publique (radiés/ND).
+            // Ensuite : enrich:geocode (quotidien) remplit lat/lng, carte:warm (30 min) rafraîchit.
+            $schedule->command('enrich:annuaire --missing-address --targets-only')
+                ->weeklyOn(0, '23:00')
+                ->timezone('Europe/Paris')
+                ->withoutOverlapping(3600)
+                ->runInBackground()
+                ->onFailure(fn() => \Log::error('🔴 enrich:annuaire --targets-only FAILED at ' . now()))
+                ->onSuccess(fn() => \Log::info('✅ enrich:annuaire --targets-only COMPLETED at ' . now()));
         }
 
         // ========================
