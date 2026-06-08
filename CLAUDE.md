@@ -335,6 +335,8 @@ docker-compose exec app php artisan enrich:boamp    # Timeline procédures (Proc
 docker-compose exec app php artisan enrich:geocode           # Géocodage adresses (API BAN)
 docker-compose exec app php artisan enrich:infogreffe        # Enrichissement Infogreffe
 docker-compose exec app php artisan bodacc:fix-naf           # Correction codes NAF manquants (4 passes)
+docker-compose exec app php artisan bodacc:reenrich-cession-naf --dry-run   # Rattrapage SIRENE des cessions sans code_naf (stock empoisonné 429)
+docker-compose exec app php artisan bodacc:reenrich-cession-naf --limit=3000 --delay=4500
 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
@@ -445,6 +447,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
+- **Rattrapage NAF cessions** (`bodacc:reenrich-cession-naf --limit=3000 --delay=4500`) : quotidien à **16h** (fenêtre libre, hors crons SIRENE 02h/03h) — re-enrichit via SIRENE les annonces `cession_fonds` restées sans `code_naf` (stock empoisonné par l'ancien bug 429 d'`enrichWithSirene`, corrigé juin 2026). Auto-borné (reset `enriched_at` + enrich par SIREN → pas d'exposition de masse aux crons de nuit). `delay=4500` = 2 appels INSEE/SIREN sous la limite 30 req/min. ~3 000 SIREN/run (~3,75h), stock ~62k vidé en ~21 nuits. Sans ce rattrapage, ces cessions restaient en famille « Autres / Non classé » sur l'Analyse Sectorielle
 - **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article, max_tokens 1300 — +3 champs Phase B : secteur/is_pme/pays_acheteur). ~150 articles/jour estimé (5 sources), résolution SIREN auto. ~2€/mois. Nécessite `ANTHROPIC_API_KEY`.
 - **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table `listings`. JAL : SIREN direct ~81% (100 annonces). Greffe : SIREN direct ~97% (149 annonces — mai 2026). Transentreprise : 0% SIREN (titre RSS = secteur, pas nom). ⚠️ CGU Transentreprise : usage personnel uniquement
 - **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run) + **recalcul automatique du score vendeur** pour les SIRENs nouvellement résolus (critère `ListingDetectedCriterion` +20 pts)
@@ -479,7 +482,7 @@ docker-compose logs -f                                   # Logs Docker
 | Annonces BODACC | 1 120 215 |
 | **Annonces légales** (`listings`) | 333 (100 JAL + 149 Greffe + 84 Transentreprise — mai 2026) / 226 SIREN résolus (JAL 81 + Greffe 145) |
 | **Presse M&A** (`ma_news`) | 140 articles (68 pertinents 49%, 52 SIREN résolus — mai 2026). Sources : La Tribune + Google News M&A (42%) + Google News OPA/Bourse (74%) |
-| Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
+| Familles NAF | 19 (dont Services aux entreprises, Enseignement & Formation, Arts/Sport/Loisirs, Agriculture, Énergie & Environnement — ajoutées juin 2026) |
 | BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
 | Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
 **Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).

@@ -7,7 +7,7 @@
 
 | Catégorie | Commandes |
 |-----------|-----------|
-| **BODACC** | `bodacc:scan` `bodacc:scan-year` `bodacc:backfill` `bodacc:fix-naf` `bodacc:enrich-sirene` `bodacc:enrich-inpi` |
+| **BODACC** | `bodacc:scan` `bodacc:scan-year` `bodacc:backfill` `bodacc:fix-naf` `bodacc:reenrich-cession-naf` `bodacc:enrich-sirene` `bodacc:enrich-inpi` |
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
@@ -95,6 +95,8 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 - **`birth_date` format** : l'INPI fournit `YYYY-MM` (sans jour), MySQL `DATE` attend `YYYY-MM-DD`. Normaliser dans `flushOfficers()` : `1969-08` → `1969-08-01`, valeurs `?`/vide/invalides → `NULL`.
 - **Binary logs MySQL** : un import massif (1M+ lignes) génère 20-25 Go de binlogs si `--skip-log-bin` n'est pas configuré. Ajouter `--skip-log-bin` à la commande MySQL dans `docker-compose.prod.yml`. Purger les binlogs existants : `PURGE BINARY LOGS BEFORE NOW()` (nécessite SUPER/BINLOG_ADMIN), ou supprimer les fichiers `binlog.*` directement dans le volume sauf le dernier actif.
 - **stdin unzip** : `docker exec -it` connecte le terminal à stdin du processus PHP, que `unzip` hérite et attend — toujours fermer stdin avec `0 => ['file', '/dev/null', 'r']` dans `proc_open`.
+
+**`bodacc:reenrich-cession-naf`** — rattrape via SIRENE les annonces `cession_fonds` restées **sans `code_naf`** (famille « Autres / Non classé » sur l'Analyse Sectorielle). Cause : un ancien bug d'`BodaccScanService::enrichWithSirene()` posait `enriched_at` même sur une réponse **HTTP 429** (rate-limit) de SIRENE, figeant ~72k cessions hors du périmètre de `bodacc:enrich-sirene` (qui ne retraite que `enriched_at IS NULL`). Le bug est corrigé (garde `if ($httpStatus !== 200 && $httpStatus !== 404) return;` avant l'écriture). La commande est **auto-bornée et sans contention** : par run, elle sélectionne `--limit` SIREN cession sans NAF, et pour chacun **reset `enriched_at` PUIS re-enrichit immédiatement** (toutes années) — les lignes ne restent jamais exposées en masse aux crons `bodacc:enrich-sirene --year=...` de 02h/03h. Pacing strict : `enrichWithSirene` fait **2 appels INSEE/SIREN** (structuré + raw), donc `--delay ≥ 4000` (défaut 4500) pour rester sous **30 req/min**. Options : `--limit=3000`, `--delay=4500`, `--dry-run`. **Cron quotidien à 16h** (fenêtre libre). ~3 000 SIREN/run (~3,75h) → stock ~62k vidé en ~21 nuits. ⚠️ Ne JAMAIS baisser `--delay` sous 4000 ni lancer en parallèle des crons SIRENE 02h/03h (quota INSEE 30/min partagé).
 
 **`bodacc:sync-vendeurs`** — crée les `companies` manquantes pour les vendeurs potentiels (bodacc_scan type=modification → companies). Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : `--months=24` (fenêtre temporelle), `--batch=10000`, `--dry-run`. Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
 

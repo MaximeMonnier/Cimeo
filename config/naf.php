@@ -188,6 +188,13 @@ return [
         ],
         'Finance & Assurance'      => ['64', '65', '66'],
 
+        // Secteurs ajoutés (juin 2026) pour réduire "Autres / Non classé"
+        'Services aux entreprises' => ['77', '78', '79', '80', '82'],  // location, emploi, voyage, sécurité, soutien admin (81 reste dans Artisanat)
+        'Enseignement & Formation' => ['85'],
+        'Arts, Sport & Loisirs'    => ['90', '91', '92', '93'],
+        'Agriculture & Sylviculture' => ['01', '02', '03'],
+        'Énergie & Environnement'  => ['35', '36', '37', '38', '39'],  // électricité/gaz, eau, déchets, dépollution
+
         'Autres / Non classé'      => [],  // catch-all + NULL
     ],
 
@@ -208,6 +215,11 @@ return [
         'Conseil & Services B2B'   => '#14b8a6',  // teal
         'Industrie & Fabrication'  => '#78716c',  // stone
         'Finance & Assurance'      => '#22c55e',  // green
+        'Services aux entreprises' => '#d946ef',  // fuchsia
+        'Enseignement & Formation' => '#84cc16',  // lime
+        'Arts, Sport & Loisirs'    => '#f43f5e',  // rose
+        'Agriculture & Sylviculture' => '#4d7c0f',  // lime-800
+        'Énergie & Environnement'  => '#0d9488',  // teal-600
         'Autres / Non classé'      => '#94a3b8',  // slate
     ],
 
@@ -260,6 +272,11 @@ return [
         'Conseil & Services B2B'   => '70',
         'Industrie & Fabrication'  => '25',
         'Finance & Assurance'      => '64',
+        'Services aux entreprises' => '82',
+        'Enseignement & Formation' => '85',
+        'Arts, Sport & Loisirs'    => '93',
+        'Agriculture & Sylviculture' => '01',
+        'Énergie & Environnement'  => '35',
         'Autres / Non classé'      => '',
     ],
 
