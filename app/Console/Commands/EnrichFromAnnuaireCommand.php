@@ -20,7 +20,8 @@ class EnrichFromAnnuaireCommand extends Command
                             {--force : Forcer le ré-enrichissement même si déjà fait}
                             {--missing-officers : Cibler les entreprises sans aucun dirigeant enregistré}
                             {--missing-naf : Cibler les entreprises sans code NAF}
-                            {--missing-address : Cibler les entreprises sans adresse}';
+                            {--missing-address : Cibler les entreprises sans adresse}
+                            {--targets-only : Limiter aux entreprises cibles M&A (is_target = true)}';
 
     /**
      * The console command description.
@@ -72,6 +73,14 @@ class EnrichFromAnnuaireCommand extends Command
             }
 
             $this->info('Critères : ' . ($this->option('force') ? 'Toutes (force)' : 'Non enrichies uniquement'));
+        }
+
+        // Filtre additionnel composable avec tous les modes ci-dessus : restreindre aux cibles M&A.
+        // Cas d'usage : récupérer rapidement le code postal des reprises non localisées sur la carte
+        // (`--missing-address --targets-only`) sans traiter les ~184k vendeurs sans adresse.
+        if ($this->option('targets-only')) {
+            $query->where('is_target', true);
+            $this->info('Filtre : entreprises cibles M&A uniquement (is_target = true)');
         }
 
         // Compter le total sans charger en mémoire
