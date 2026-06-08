@@ -253,7 +253,7 @@ export interface CompanyMapItem {
     siren: string;
     name: string;
     city: string | null;
-    health_status: HealthStatus | string;
+    health_status: HealthStatus;
     effectifs: number | null;
     score: number | null;
     level: string | null;
