@@ -204,44 +204,6 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
 
-> Dernière mise à jour : 2026-06-07 — `listings:geocode` ajouté (catégorie Module Vendeur). Géocode la commune des annonces (`listings`) via la BAN → `latitude`/`longitude` (`BanGeocoderService::geocodeCommune()`) pour les markers individuels de la carte d'accueil (zoom ≥ 8 ; coords précises de la commune sinon fallback préfecture côté front). 300 ms/appel, max 300/run, `--limit`/`--force`/`--dry-run`. **Cron quotidien 08h30** (après `listings:resolve-sirens` 08h00). Seules les annonces avec commune sont concernées (Transentreprise n'en a pas). ⚠️ Tape la BAN (data.gouv) — surveiller le ban IP (l'IP prod a déjà été bannie).
->
-> 2026-06-06 — `listings:scrape` : code de sortie revu (anti faux-positif monitoring). `Command::FAILURE` **uniquement** si aucun travail produit (`inserted + updated == 0`) **et** `errors > 0` (sources injoignables) ; les erreurs d'items isolés sur un run productif → `Command::SUCCESS`. Documenté dans la section « Comportements spéciaux » de `listings:scrape`.
->
-> 2026-06-02 — `carte:warm` ajouté (catégorie **Admin / Perf** — réchauffage des 2 caches lourds de la carte d'accueil `/` hors requête HTTP : `CARTE_OPPORTUNITES` ~357 ms + `CARTE_VENDEURS` ~133 ms, agrégations `dept × famille`). `Cache::forget` des 2 clés + recalcul (`AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`), ~0,5 s CLI. Cron `everyThirtyMinutes()`, TTL caches 90 min (`CacheKeys::CARTE_TTL`). Couche annonces (~9 ms) non réchauffée. Aucune option. Cold ~500 ms → ~16 ms warm. **Section « Enregistrement des crons » corrigée** : les crons de ce projet sont définis dans `bootstrap/app.php` (`->withSchedule(...)`), **pas** dans `routes/console.php` ni `app/Console/Kernel.php`. Voir OPTIMISATION.md §21.
->
-> 2026-06-01 — `monitor:cron-digest` ajouté (catégorie **Monitoring**) : récap quotidien (ntfy) de l'état des crons, lit la table `cron_runs` (alimentée par le listener `RecordCronRun`), détecte réussis/échoués/non-exécutés via `CronExpression`. Cron à 20h. Piège `runInBackground` documenté.
->
-> 2026-06-01 (v14 — OPT-C2) — `cessions:warm-marche` ajouté (catégorie Module Cessions — réchauffage caches pages **Synthèse Marché** + **Comparaison** hors requête HTTP, cron 11:50). Calcul + cache déplacés des contrôleurs vers `CessionsRepository` (`getSyntheseData`/`getComparaison*`). `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). TTL caches 26 h. Index couvrant `getCarte` testé → rejeté (0 gain). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
->
-> 2026-06-01 (v13 — OPT-V4) — `vendeur:warm-acquereurs` ajouté (catégorie Module Vendeur — réchauffage cache page Acquereurs hors requête HTTP, cron toutes les 30 min). Cache migré driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo), TTL 1800 s → 90 min (`VendeurRepository::ACQUEREURS_TTL`). Comportement spécial documenté (réchauffe les vues par défaut `famille=''` 2024+2025 ; cold path scan JSON `bodacc_raw` non-indexable). Cold ~12 s/an → ~150–220 ms warm. Voir OPTIMISATION.md §19.
->
-> 2026-06-01 (v12 — OPT-V3) — `vendeur:rebuild-potentiels` : `warmCaches()` réchauffe désormais aussi les 2 caches du **Dashboard** Module Vendeur (`vendeur.stats.v5` + `vendeur.top_10.v3`) en plus des vues Vendeurs/Analyse. `getStats`/`getTopVendeurs` lisent la table `vendeur_potentiels` (cold ~37 s → ~25 ms warm). Pas de nouvelle commande/cron. Voir OPTIMISATION.md §18.
->
-> 2026-06-01 (v11 — OPT-R2) — `analytics:warm` ajouté (catégorie Admin / Perf — réchauffage cache page `/analytics` hors requête HTTP, cron toutes les 30 min, TTL caches 1 h → 90 min `CacheKeys::ANALYTICS_TTL`). Comportement spécial documenté (réchauffe les 3 vues timeline 6/12/24 + bloc agrégé + top opps ; s'appuie sur l'index `bodacc_announcements.date`). Cold ~2,3 s → ~3–17 ms warm. Voir OPTIMISATION.md §17.
->
-> 2026-06-01 (v10 — OPT-R1) — `dashboard:warm` ajouté (catégorie Admin / Perf — réchauffage cache Dashboard `/tableau-de-bord` hors requête HTTP, cron toutes les 30 min, TTL caches 1800 s → 90 min `CacheKeys::DASHBOARD_TTL`). Comportement spécial documenté. Cold ~1,4 s → ~26 ms warm. Voir OPTIMISATION.md §16.
->
-> 2026-06-01 (v9 — OPT-A1) — `admin:warm-status` ajouté (catégorie Admin / Perf — réchauffage cache `/admin` hors requête HTTP, cron toutes les 4 min, TTL agrégats 300 s → 600 s). `cessions:warm-analyse` ajouté au catalogue (catégorie Module Cessions, était manquant). Comportement spécial documenté pour les deux. Cold `getStatus()` 9 504 ms → ~10–39 ms warm. Voir OPTIMISATION.md §15.
->
-> 2026-06-01 (v8 — OPT-V1/V2) — `vendeur:rebuild-potentiels` ajouté (catégorie Module Vendeur, table précalculée `vendeur_potentiels` pour pages Vendeurs + Analyse, INSERT…SELECT + swap atomique + réchauffage caches, cron 00h45 chaîné après `vendeur:calculate-scores`). Piège date stricte `age_dirigeant` documenté. Voir OPTIMISATION.md §10/§11.
->
-> 2026-05-26 (v7) — `bodacc:sync-vendeurs` : auto-scoring des nouveaux SIRENs créés — `VendeurScorer` injecté (méthode injection), `$newSirens` collectés en boucle, `recalculateVendeurScores(array_slice($newSirens, 0, 500))` en fin de `handle()`, méthode privée identique au pattern `ResolveListingSirensCommand`.
->
-> 2026-05-26 (v6) — `ma:watch-rss` : description mise à jour 3→5 sources (+`google_news_pme` PME/ETI, +`maddyness` startups), option `--source` étendue.
->
-> 2026-05-26 (v5) — `ma:reprocess-enrichment` ajouté (one-shot Phase C.1, ré-enrichissement rétroactif `secteur/is_pme/pays_acheteur` sur 68 articles pré-Phase B). Catalogue : 26e commande.
->
-> 2026-05-26 (v4) — `ma:watch-rss` ajouté au catalogue (catégorie Module Vendeur, 25e commande). Documentation : sources Google News RSS (latribune/google_news_ma/google_news_opa), options --skip-claude/--dry-run/--limit, piège markdown JSON Claude, résolution SIREN conditionnelle (confiance ≥ 70).
->
-> 2026-05-25 (v3) — `listings:scrape` étendu (`--source=greffe` ajouté — `GreffeScraperService`, lelegaliste.fr, 97% SIREN, fix `\xc2\xa0`). `listings:resolve-sirens` + `listings:cleanup` : option `greffe` ajoutée. Piège `\xc2\xa0` documenté.
->
-> 2026-05-24 (v2) — `listings:scrape` étendu (`--source=jal|transentreprise|all`, `JalScraperService` + extraction SIREN directe ~81%). `listings:resolve-sirens` + `listings:cleanup` ajoutés (crons 08h00 + dim. 09h00). Catalogue : 22 → 24 commandes.
->
-> 2026-05-21 (v2) — `vendeur:calculate-scores` ajouté (calcul probabilité de cession → `vendeur_scores`, cron 00h30). 3 pièges documentés : count() sur GROUP BY = 1 (→ countQuery séparé), `types_signaux` absent du SELECT = TypeSignauxCriterion 0pts, `sous_type` inutilisable pour classifier les signaux.
->
-> 2026-05-21 — `decp:import` ajouté (import CSV marchés publics DECP → `public_contracts`).
->
-> 2026-04-30 — `inpi:import-comptes` : 3 pièges documentés (JSON tronqué fin `,` → fix `str_ends_with`; scope SIRENs chargé au démarrage → relancer sans `--resume` après ajout companies; contrainte unique `(company_id, fiscal_year_end)` — DataInfogreffe met à jour revenue/profit sur records INPI existants). `datainfogreffe:import-chiffres-cles` : correction documentation contrainte unique (clé réelle = `(company_id, fiscal_year_end)`, pas `(company_id, fiscal_year, source)`).
->
-> 2026-04-29 — `inpi:import-formalites` : technique de lecture ZIP remplacée par `proc_open` + `timeout unzip -p` + stdin `/dev/null` (abandon de `ZipArchive::getFromIndex()` qui bloque sur certaines entrées). 3 pièges documentés : collation `utf8mb4_unicode_ci` sur table temporaire MEMORY, `birth_date` INPI format `YYYY-MM` → normaliser en `YYYY-MM-01`, binary logs MySQL à désactiver avec `--skip-log-bin`.
+---
+
+> Historique des modifications : voir `git log`.

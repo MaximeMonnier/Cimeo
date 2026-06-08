@@ -66,20 +66,6 @@ Ne jamais modifier `app/Console/Kernel.php` pour les crons (inexistant en Larave
 - Ajouter un endpoint d'enrichissement INPI sans `throttle:10,1` ou Annuaire sans `throttle:20,1`
 - Oublier de nommer les routes (`->name(...)`) — utilisé dans les redirections et tests
 
-> Dernière mise à jour : 2026-06-02 — `web.php` : nouvelle Carte d'accueil — `/` → `CarteController@index` (name `home`, rend la page `Carte`) ; le Dashboard déménage sur `/tableau-de-bord` → `DashboardController@index` (name `dashboard`, code contrôleur inchangé). Correction : section « Ajouter un cron » + ligne `console.php` — les crons réels sont dans `bootstrap/app.php` (`->withSchedule(...)`), **pas** dans `routes/console.php`.
->
-> 2026-05-25 — `module_vendeur.php` : +2 routes POST API enrichissement dans le groupe `api/module-vendeur`. `POST /vendeurs/{siren}/enrich/infogreffe` (throttle:20,1, `module-vendeur.vendeur.enrich.infogreffe`) et `POST /vendeurs/{siren}/recalculate-score` (throttle:10,1, `module-vendeur.vendeur.recalculate-score`). Total endpoints enrichissement : 4→6.
->
-> 2026-05-22 (v2) — `module_vendeur.php` : +2 routes Inertia `GET /module-vendeur/annonces` (`module-vendeur.annonces`) et `GET /module-vendeur/presse-ma` (`module-vendeur.presse-ma`) — sans throttle (pages Inertia, pas d'API).
->
-> 2026-05-22 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/companies-map` (throttle:60,1, `module-vendeur.companies-map`) — markers individuels carte vendeurs potentiels (zoom ≥ 8).
->
-> 2026-05-21 (v2) — `module_vendeur.php` : +1 route Inertia `GET /module-vendeur/analyse` (`module-vendeur.analyse`) — page analytics scoring vendeur.
->
-> 2026-05-21 — `module_vendeur.php` : +1 route JSON `GET /api/module-vendeur/search` (throttle:60,1, `module-vendeur.search`) — widget de recherche live du Dashboard Vendeur.
->
-> 2026-04-20 (v2) — `module_vendeur.php` : +3 routes API POST enrichissement (throttle:20,1 pour Annuaire vendeurs/acquereurs, throttle:10,1 pour INPI acquereurs). Total API enrichissement : 4 routes. `throttle:20,1` ajouté au tableau de rate limiting.
->
-> 2026-04-20 — `module_vendeur.php` : +2 routes Inertia GET (`/module-vendeur/vendeurs/{siren}` → `module-vendeur.vendeur-detail`, `/module-vendeur/acquereurs/{siren}` → `module-vendeur.acquereur-detail`) + 1 route API POST enrichissement INPI (`/api/module-vendeur/vendeurs/{siren}/enrich/inpi`, throttle:10,1).
->
-> 2026-04-19 — Ajout `module_vendeur.php` (Module Vendeur activé — 4 routes Inertia : dashboard, vendeurs, acquereurs, guide).
+---
+
+> Historique des modifications : voir `git log`.

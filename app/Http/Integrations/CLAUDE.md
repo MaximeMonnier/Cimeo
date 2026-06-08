@@ -149,12 +149,6 @@ Ne pas fusionner ces deux connecteurs — ils ont des stratégies de pagination 
 - Stocker des credentials en dur — toujours via `config('services.xxx.key')`
 - Appeler un connecteur directement depuis un Controller — toujours passer par un Service
 
-> Dernière mise à jour : 2026-06-07 — `Ban/GetGeocodeRequest` : constructeur étendu (rétro-compatible) — `postcode` désormais optionnel + params `type` (ex. `municipality`) et `limit`. Permet à `BanGeocoderService::geocodeCommune()` de géocoder une commune (centroïde, sans code postal) pour `listings:geocode`. `BanConnector` inchangé.
->
-> 2026-06-01 — `Ntfy/` ajouté (11e connecteur — notifications push ntfy, sans auth, body string via `HasStringBody`, headers `Title`/`Tags`). `Request` `PublishMessageRequest` (POST `/{topic}`). Consommé par `NtfyService` → `monitor:cron-digest` (récap crons). Pas de cache, no-op si `NTFY_TOPIC` vide.
->
-> 2026-05-26 (v2) — `ExtractMaEntitiesRequest` : prompt étendu Phase B — +3 champs (`secteur`, `is_pme`, `pays_acheteur`) dans le JSON de sortie. `max_tokens` 1024→1300 (marge pour 3 champs × ~15 tokens × 10 articles). Articles existants non re-traités (null intentionnel).
->
-> 2026-05-26 (v1) — `Claude/ClaudeConnector` ajouté (10e connecteur — Anthropic API, clé statique `x-api-key`, timeout 60s). `ExtractMaEntitiesRequest` : piège `HasJsonBody` + `implements HasBody` documenté (body vide → HTTP 400 sans ces traits). Cache responses : `ClaudeConnector` sans cache (payant). Rate limits : Anthropic 500ms entre batches dans `MaNewsExtractor`.
->
-> 2026-04-27 — `InpiConnector` : proxy optionnel `config('services.inpi.proxy')` / `INPI_PROXY` ajouté dans `defaultConfig()` et l'appel `Http::` du login. Sans variable définie : comportement inchangé.
+---
+
+> Historique des modifications : voir `git log`.
