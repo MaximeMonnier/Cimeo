@@ -87,7 +87,9 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
 
-> Dernière mise à jour : 2026-06-01 (v2) — `create_cron_runs_table` : table `cron_runs` (monitoring exécutions crons — `command`, `status` success/failed, `runtime_ms`, `ran_at` + index sur `command` et `ran_at`). Alimentée par `App\Listeners\RecordCronRun`, lue par `monitor:cron-digest` (récap ntfy quotidien). Total migrations : ~56.
+> Dernière mise à jour : 2026-06-07 — `2026_06_07_000001_add_geocoding_to_listings_table` : colonnes `latitude`/`longitude` `decimal(10,7)` + `geocoded_at` sur `listings`. Géocodage de la commune des annonces via la BAN (commande `listings:geocode`, cron 08h30) → markers individuels de la carte d'accueil (zoom ≥ 8). Total migrations : ~57.
+>
+> 2026-06-01 (v2) — `create_cron_runs_table` : table `cron_runs` (monitoring exécutions crons — `command`, `status` success/failed, `runtime_ms`, `ran_at` + index sur `command` et `ran_at`). Alimentée par `App\Listeners\RecordCronRun`, lue par `monitor:cron-digest` (récap ntfy quotidien). Total migrations : ~56.
 >
 > 2026-05-21 (v2) — `create_vendeur_scores_table` : table `vendeur_scores` (siren UNIQUE, score, level, confidence, details JSON, recommendation, index score+level). Migrations total : 51.
 >

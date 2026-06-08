@@ -14,7 +14,9 @@ class GetGeocodeRequest extends Request
 
     public function __construct(
         protected string $address,
-        protected string $postcode
+        protected string $postcode = '',
+        protected ?string $type = null,
+        protected int $limit = 1,
     ) {}
 
     public function resolveEndpoint(): string
@@ -24,10 +26,19 @@ class GetGeocodeRequest extends Request
 
     protected function defaultQuery(): array
     {
-        return [
-            'q'        => $this->address,
-            'postcode' => $this->postcode,
-            'limit'    => 1,
+        $query = [
+            'q'     => $this->address,
+            'limit' => $this->limit,
         ];
+
+        // postcode/type omis si non fournis (ex. géocodage d'une commune sans code postal).
+        if ($this->postcode !== '') {
+            $query['postcode'] = $this->postcode;
+        }
+        if ($this->type !== null) {
+            $query['type'] = $this->type;
+        }
+
+        return $query;
     }
 }

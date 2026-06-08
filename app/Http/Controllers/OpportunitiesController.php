@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Favorite;
 use App\Repository\CompanyRepository;
+use App\Repository\VendeurRepository;
 use App\Http\Requests\OpportunityFilterRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +20,8 @@ class OpportunitiesController extends Controller
     use HandlesVisitorCookie, SanitizesCsvOutput, ApiResponds;
 
     public function __construct(
-        protected CompanyRepository $repository
+        protected CompanyRepository $repository,
+        protected VendeurRepository $vendeurRepository,
     ) {
     }
 
@@ -46,7 +48,10 @@ class OpportunitiesController extends Controller
      */
     public function list(OpportunityFilterRequest $request)
     {
-        $filters = array_merge($request->validated(), ['_visitor_id' => $this->getVisitorId()]);
+        $filters = array_merge($request->validated(), [
+            '_visitor_id'         => $this->getVisitorId(),
+            'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
+        ]);
 
         $companies = $this->repository->getPaginatedOpportunities(
             $filters,
@@ -124,7 +129,10 @@ class OpportunitiesController extends Controller
      */
     public function exportCsv(OpportunityFilterRequest $request)
     {
-        $filters = array_merge($request->validated(), ['_visitor_id' => $this->getVisitorId()]);
+        $filters = array_merge($request->validated(), [
+            '_visitor_id'         => $this->getVisitorId(),
+            'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
+        ]);
         $query   = $this->repository->getOpportunitiesForExport($filters);
 
         $filename = 'opportunites_' . date('Y-m-d_His') . '.csv';

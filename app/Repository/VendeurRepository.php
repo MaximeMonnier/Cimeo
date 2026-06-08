@@ -1400,7 +1400,15 @@ class VendeurRepository
      */
     public function getListingsMapItems(): array
     {
-        return Cache::remember('vendeur.listings_map_items.v1', 3600, function () {
+        // v2 : + lat/lng, prix/motif/date (popups markers carte d'accueil), dept canonique via
+        // listingDeptSql() (Corse 2a/2b → 20), titre/commune/motif décodés (entités HTML du scraper).
+        // v3 : coords = adresse entreprise (SIREN géocodé) sinon commune de l'annonce (listings:geocode).
+        // v4 : déduplication par SIREN (greffe>jal>transentreprise, même ROW_NUMBER que getListings/
+        //      getListingsMapData) — sinon un SIREN présent en JAL ET Greffe produit 2 markers au zoom ≥ 8,
+        //      total markers > compteur du cercle (dédupliqué). Annonces sans SIREN toujours incluses.
+        return Cache::remember('vendeur.listings_map_items.v4', 3600, function () {
+            $deptSql = $this->listingDeptSql('l.departement');
+
             $rows = DB::select("
                 SELECT
                     l.id,
@@ -1408,25 +1416,89 @@ class VendeurRepository
                     l.titre,
                     l.source,
                     l.commune,
-                    CASE
-                        WHEN SUBSTR(l.departement, 1, 2) IN ('97', '98') THEN SUBSTR(l.departement, 1, 3)
-                        ELSE SUBSTR(l.departement, 1, 2)
-                    END AS departement,
-                    l.url
+                    {$deptSql} AS departement,
+                    l.prix_demande,
+                    l.motif_cession,
+                    l.date_publication,
+                    l.url,
+                    COALESCE(c.latitude,  l.latitude)  AS lat,
+                    COALESCE(c.longitude, l.longitude) AS lng
                 FROM listings l
+                LEFT JOIN (
+                    SELECT id, ROW_NUMBER() OVER (
+                        PARTITION BY siren
+                        ORDER BY CASE source
+                            WHEN 'greffe' THEN 1
+                            WHEN 'jal'    THEN 2
+                            ELSE 3
+                        END ASC, date_publication DESC
+                    ) AS rn
+                    FROM listings
+                    WHERE is_active = 1 AND siren IS NOT NULL
+                ) dedup ON dedup.id = l.id
+                LEFT JOIN companies c ON c.siren = l.siren AND c.deleted_at IS NULL
                 WHERE l.is_active = 1
+                  AND (l.siren IS NULL OR dedup.rn = 1)
                 ORDER BY l.date_publication DESC
             ");
 
             return array_map(fn ($r) => [
-                'id'          => (int) $r->id,
-                'siren'       => $r->siren,
-                'titre'       => $r->titre,
-                'source'      => $r->source,
-                'commune'     => $r->commune,
-                'departement' => $r->departement,
-                'url'         => $r->url,
+                'id'               => (int) $r->id,
+                'siren'            => $r->siren,
+                'titre'            => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
+                'source'           => $r->source,
+                'commune'          => $r->commune !== null ? html_entity_decode((string) $r->commune, ENT_QUOTES | ENT_HTML5) : null,
+                'departement'      => $r->departement,
+                'prix_demande'     => $r->prix_demande !== null ? (int) $r->prix_demande : null,
+                'motif_cession'    => $r->motif_cession !== null ? html_entity_decode((string) $r->motif_cession, ENT_QUOTES | ENT_HTML5) : null,
+                'date_publication' => $r->date_publication,
+                'url'              => $r->url,
+                'lat'              => $r->lat !== null ? (float) $r->lat : null,
+                'lng'              => $r->lng !== null ? (float) $r->lng : null,
             ], $rows);
+        });
+    }
+
+    /**
+     * SIRENs des entreprises ayant un PLAN DE CESSION ouvert (vente judiciaire en cours).
+     *
+     * Sous-signal le plus chaud d'une reprise : le tribunal cède activement l'entreprise.
+     * Dérivé du jeu de base déjà caché (`buildAnnoncesBaseSet`, scan `plan de cession`) — réutilisé
+     * comme flag/filtre partout où une reprise est affichée (carte, liste Opportunités, fiche).
+     *
+     * @return array<int, string> SIRENs distincts
+     */
+    public function getPlanCessionSirens(): array
+    {
+        return Cache::remember('vendeur.plan_cession_sirens.v1', 1800, function () {
+            return collect($this->buildAnnoncesBaseSet())
+                ->pluck('siren')
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+        });
+    }
+
+    /**
+     * Nombre de plans de cession ouverts par département (clés alignées sur departmentCoordinates).
+     * Alimente le popup département de la carte d'accueil (« dont X plan de cession »).
+     *
+     * @return array<string, int> [dept => count]
+     */
+    public function getPlanCessionByDept(): array
+    {
+        return Cache::remember('vendeur.plan_cession_by_dept.v2', 1800, function () {
+            // 1 entreprise = 1 plan de cession ouvert. `buildAnnoncesBaseSet()` renvoie une ligne par
+            // annonce BODACC (jugement + rectificatifs peuvent matcher « plan de cession ») → dédupliquer
+            // par SIREN avant le comptage, sinon le popup « dont X » surcompte et diverge du badge et de
+            // `getPlanCessionSirens()` (tous deux distincts).
+            return collect($this->buildAnnoncesBaseSet())
+                ->filter(fn ($r) => ! empty($r['departement']) && ! empty($r['siren']))
+                ->unique('siren')
+                ->groupBy('departement')
+                ->map(fn ($g) => $g->count())
+                ->all();
         });
     }
 

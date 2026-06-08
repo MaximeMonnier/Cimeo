@@ -364,6 +364,13 @@ class CompanyRepository
             }
         }
 
+        // Filtre « Plan de cession ouvert » — opt-in. Le set de SIREN est fourni par le caller
+        // (VendeurRepository::getPlanCessionSirens) via `plan_cession_sirens` pour éviter un couplage
+        // CompanyRepository → VendeurRepository. whereIn([]) → aucun résultat (cohérent).
+        if (filter_var($filters['plan_cession_only'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $query->whereIn('companies.siren', (array) ($filters['plan_cession_sirens'] ?? []));
+        }
+
         return $query;
     }
 
@@ -411,6 +418,15 @@ class CompanyRepository
                 $fav = $favorites->get($company->id);
                 $company->is_favorite = !is_null($fav);
                 $company->favorite_note = $fav?->notes;
+                return $company;
+            });
+        }
+
+        // Flag « plan de cession ouvert » par ligne — set fourni par le caller (lookup O(1)).
+        if (! empty($filters['plan_cession_sirens'])) {
+            $planSet = array_flip((array) $filters['plan_cession_sirens']);
+            $companies->getCollection()->transform(function ($company) use ($planSet) {
+                $company->has_plan_cession = isset($planSet[$company->siren]);
                 return $company;
             });
         }

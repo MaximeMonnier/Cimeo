@@ -357,6 +357,18 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ listings:resolve-sirens COMPLETED at ' . now()));
 
         // ========================
+        // GÉOCODAGE LISTINGS — 08:30 (commune → lat/lng pour les markers carte d'accueil)
+        // 300ms/appel BAN, max 300/run. Après la résolution SIREN de 08:00.
+        // ========================
+        $schedule->command('listings:geocode --limit=300')
+            ->dailyAt('08:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 listings:geocode FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ listings:geocode COMPLETED at ' . now()));
+
+        // ========================
         // CLEANUP LISTINGS — Dimanche 09:00 (vérification 404 des URLs actives)
         // ========================
         $schedule->command('listings:cleanup --source=all --limit=500')

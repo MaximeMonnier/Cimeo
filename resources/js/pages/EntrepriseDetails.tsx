@@ -10,7 +10,7 @@ import { PublicContractsCard } from '@/components/entreprise-details/PublicContr
 import { OpportunityScoreCard } from '@/components/company/OpportunityScoreCard';
 import ValuationCard from '@/components/company/ValuationCard';
 import { Link } from '@inertiajs/react';
-import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw, FileDown } from 'lucide-react';
+import { ArrowLeft, Star, Database, TrendingUp, BookMarked, Loader2, CheckCircle2, RefreshCw, FileDown, Gavel } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
@@ -271,6 +271,15 @@ function EntrepriseDetails({ company, isFavorite }: EntrepriseDetailsProps) {
                         <div className="flex-1">
                             <h2 className="text-2xl font-bold">{company.name}</h2>
                             <p className="text-sm text-muted-foreground">SIREN: {company.siren}</p>
+                            {company.has_plan_cession && (
+                                <span
+                                    title="Une cession judiciaire de cette entreprise est officiellement ouverte (BODACC)"
+                                    className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700"
+                                >
+                                    <Gavel className="h-3.5 w-3.5" />
+                                    Plan de cession ouvert
+                                </span>
+                            )}
                         </div>
                     </div>
 

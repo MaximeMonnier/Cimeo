@@ -342,7 +342,9 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-06-06 (v2) — `CarteController` : **filtre de fraîcheur**. `buildTableData()` lit/valide `since_days` (7/30/90/365 via `App\Support\Freshness::daysFor`) et le propage aux 3 table-builders (`opportunitesTable`/`vendeursTable`/`annoncesTable`, param `$sinceDays`) → filtre `procedure_date`/`dernier_signal`/`date_publication`. Cohérent avec les compteurs par tranche pré-calculés des cercles (carte). Non-breaking (opt-in).
+> Dernière mise à jour : 2026-06-07 — **Carte markers annonces + plan de cession (Point 1)**. `CarteController` : prop `annoncesItems` (`Inertia::optional`, items annonces pour markers zoom ≥ 8, lazy via `only:['annoncesItems']`) + prop `planCessionByDept` (eager, popup dept « dont X plan de cession ») + flag `has_plan_cession` dans `opportunitesTable` (set `getPlanCessionSirens`). `OpportunitiesController` : injecte `VendeurRepository`, ajoute `plan_cession_sirens` aux filtres (flag) + filtre `plan_cession_only` (`list()` + export CSV). `CompanyController::show` : injecte `VendeurRepository`, expose `has_plan_cession` sur la fiche. `OpportunityFilterRequest` : règle `plan_cession_only`.
+>
+> 2026-06-06 (v2) — `CarteController` : **filtre de fraîcheur**. `buildTableData()` lit/valide `since_days` (7/30/90/365 via `App\Support\Freshness::daysFor`) et le propage aux 3 table-builders (`opportunitesTable`/`vendeursTable`/`annoncesTable`, param `$sinceDays`) → filtre `procedure_date`/`dernier_signal`/`date_publication`. Cohérent avec les compteurs par tranche pré-calculés des cercles (carte). Non-breaking (opt-in).
 >
 > 2026-06-06 — `CarteController` : couche **« Reprises » exhaustive**. `opportunitesTable()` passe `include_unscored => true` à `getPaginatedOpportunities()` → la table de la couche Reprises liste TOUTES les `is_target` (scorées ou non, non scorées en fin de tri). Cohérent avec `AnalyticsRepository::getCarteOpportunites()` (désormais `is_target` au lieu de `JOIN opportunity_scores`, cache `CARTE_OPPORTUNITES` v2). Vérifié 363=363 (dept 75 × « Conseil & Services B2B »). Front inchangé.
 >
