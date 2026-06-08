@@ -138,6 +138,11 @@ export const FAMILLE_COLORS: Record<string, string> = {
     'Conseil & Services B2B':   '#14b8a6',  // teal
     'Industrie & Fabrication':  '#78716c',  // stone
     'Finance & Assurance':      '#22c55e',  // green
+    'Services aux entreprises': '#d946ef',  // fuchsia
+    'Enseignement & Formation': '#84cc16',  // lime
+    'Arts, Sport & Loisirs':    '#f43f5e',  // rose
+    'Agriculture & Sylviculture': '#4d7c0f', // lime-800
+    'Énergie & Environnement':  '#0d9488',  // teal-600
     'Autres / Non classé':      '#94a3b8',  // slate
 };
 
@@ -163,6 +168,12 @@ const FAMILLE_RULES: Array<{ prefixes: string[]; famille: string }> = [
                  '20','21','22','23','24','25','26','27','28','29',
                  '30','31','32','33'],                                                famille: 'Industrie & Fabrication' },
     { prefixes: ['64', '65', '66'],                                                  famille: 'Finance & Assurance' },
+    // Secteurs ajoutés (juin 2026) pour réduire "Autres / Non classé"
+    { prefixes: ['77', '78', '79', '80', '82'],                                      famille: 'Services aux entreprises' },
+    { prefixes: ['85'],                                                              famille: 'Enseignement & Formation' },
+    { prefixes: ['90', '91', '92', '93'],                                            famille: 'Arts, Sport & Loisirs' },
+    { prefixes: ['01', '02', '03'],                                                  famille: 'Agriculture & Sylviculture' },
+    { prefixes: ['35', '36', '37', '38', '39'],                                      famille: 'Énergie & Environnement' },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

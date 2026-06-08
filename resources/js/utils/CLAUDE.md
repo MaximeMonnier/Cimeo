@@ -9,7 +9,7 @@ nafNormalize(code)            // "47.11Z" → "4711Z" (supprime le point)
 nafDivision(code)             // "47.11Z" → "47"
 nafLabel(code, apeLabel?)     // Label lisible — priorité : apeLabel BDD > mapping statique > fallback
 nafShortLabel(code, maxLen?)  // Version tronquée (défaut 25 chars)
-nafFamille(code)              // "4711Z" → "Commerce & Distribution" (14 familles M&A)
+nafFamille(code)              // "4711Z" → "Commerce & Distribution" (19 familles M&A)
 familleColor(famille)         // "Commerce & Distribution" → "#f59e0b" (hex CSS)
 nafCodeLabel(code, backendLabel?) // Alias de nafLabel avec fallback
 

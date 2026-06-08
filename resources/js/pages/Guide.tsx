@@ -107,7 +107,7 @@ export default function Guide() {
                                             <li>• 34 453 scores calculés (73.1%)</li>
                                             <li>• 23 559 valorisations (68.4% des scorées)</li>
                                             <li>• 1 120 215 annonces BODACC</li>
-                                            <li>• 14 familles NAF couvertes</li>
+                                            <li>• 19 familles NAF couvertes</li>
                                         </ul>
                                     </div>
                                     <div className="rounded-lg border bg-muted/50 p-4">
