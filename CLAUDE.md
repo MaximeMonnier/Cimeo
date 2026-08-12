@@ -341,6 +341,8 @@ docker-compose exec app php artisan enrich:boamp    # Timeline procédures (Proc
 docker-compose exec app php artisan enrich:geocode           # Géocodage adresses (API BAN)
 docker-compose exec app php artisan enrich:infogreffe        # Enrichissement Infogreffe
 docker-compose exec app php artisan bodacc:fix-naf           # Correction codes NAF manquants (4 passes)
+docker-compose exec app php artisan bodacc:reenrich-cession-naf --dry-run   # Rattrapage SIRENE des cessions sans code_naf (stock empoisonné 429)
+docker-compose exec app php artisan bodacc:reenrich-cession-naf --limit=3000 --delay=4500
 
 # Enrichissement Pappers (payant ~0.10€/appel)
 docker-compose exec app php artisan opportunities:enrich --limit=500 --min-score=60 --delay=500 --skip-closed
@@ -455,6 +457,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Enrichissement INPI bodacc_scan** (`bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600`) : quotidien à 05h — quota 10k appels/jour = 5k SIRENs max. Durée ~4h35 (pauses anti-blocage IP INPI toutes les 200 requêtes)
 - **Enrichissement INPI companies** (`companies:enrich-inpi`) : désactivé (commenté dans `bootstrap/app.php`) — quota basculé sur Module Cessions
 - **Correction NAF manquants** (`bodacc:fix-naf --api-limit=5000`) : quotidien à 06h — passes SQL A/B/C (instantanées) + passe D API Annuaire (300ms/req, ~25 min). ~5 000 SIRENs/jour. 480k sans NAF au départ (mai 2026) → stock couvert en ~96 jours
+- **Rattrapage NAF cessions** (`bodacc:reenrich-cession-naf --limit=3000 --delay=4500`) : quotidien à **16h** (fenêtre libre, hors crons SIRENE 02h/03h) — re-enrichit via SIRENE les annonces `cession_fonds` restées sans `code_naf` (stock empoisonné par l'ancien bug 429 d'`enrichWithSirene`, corrigé juin 2026). Auto-borné (reset `enriched_at` + enrich par SIREN → pas d'exposition de masse aux crons de nuit). `delay=4500` = 2 appels INSEE/SIREN sous la limite 30 req/min. ~3 000 SIREN/run (~3,75h), stock ~62k vidé en ~21 nuits. Sans ce rattrapage, ces cessions restaient en famille « Autres / Non classé » sur l'Analyse Sectorielle
 - **Presse M&A** (`ma:watch-rss`) : quotidien à 06h30 — La Tribune + Google News M&A + Google News OPA + Google News PME + Maddyness → table `ma_news`. Extraction entités via Claude Haiku 4.5 (batch 10, ~0.001€/article, max_tokens 1300 — +3 champs Phase B : secteur/is_pme/pays_acheteur). ~150 articles/jour estimé (5 sources), résolution SIREN auto. ~2€/mois. Nécessite `ANTHROPIC_API_KEY`.
 - **Annonces de cession** (`listings:scrape --source=all`) : quotidien à 07h00 — JAL annonces-legales.fr + Greffes lelegaliste.fr + Transentreprise RSS → table `listings`. JAL : SIREN direct ~81% (100 annonces). Greffe : SIREN direct ~97% (149 annonces — mai 2026). Transentreprise : 0% SIREN (titre RSS = secteur, pas nom). ⚠️ CGU Transentreprise : usage personnel uniquement
 - **Résolution SIREN listings** (`listings:resolve-sirens --source=all`) : quotidien à 08h00 — traite les listings sans SIREN via Annuaire Entreprises (300ms/appel, max 200/run) + **recalcul automatique du score vendeur** pour les SIRENs nouvellement résolus (critère `ListingDetectedCriterion` +20 pts)
@@ -489,128 +492,17 @@ docker-compose logs -f                                   # Logs Docker
 
 | Métrique | Valeur |
 |----------|--------|
-| **Module Reprise** — Entreprises en procédure judiciaire | **35 254** (`is_target=true`, soft-deletes inclus) |
-| **Module Vendeur** — Entreprises avec signaux pré-cession | **177 849** scores (`vendeur_scores`) / **169 374** lignes précalculées (`vendeur_potentiels`) |
-| Scores M&A calculés | **35 049** (99,4 % des `is_target`) |
-| Valorisations | **23 795** (67,9 % des scorées) |
-| Annonces BODACC (`bodacc_scan`) | **1 120 215** |
-| Entreprises (`companies`) | **374 058** (dont 144 062 acquéreurs de fonds créés le 12/08/2026 — voir §8.3) |
-| Données financières (`financial_data`) | **90 780 sociétés** (24,3 % de `companies`) · 333 663 lignes — INPI + DataInfogreffe · **0 ligne Pappers** |
-| Dirigeants (`company_officers`) | 409 077 |
-| Marchés publics (`public_contracts`) | 12 890 |
-| **Annonces légales** (`listings`) | 333 (149 Greffe + 100 JAL + 84 Transentreprise) / 226 SIREN résolus (Greffe 145 + JAL 81 ; Transentreprise 0) |
-| **Presse M&A** (`ma_news`) | **145 articles**, 53 SIREN résolus |
-| Familles NAF | 14 (dont Restauration & CHR, Immobilier, Autres/Non classé) |
-| Formalités INPI | Import stock RNE effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
-
-**Taux de valorisation (67,9 %) expliqué :** la méthode « multiples effectifs » est la seule toujours
-disponible. Les méthodes CA et patrimoniale exigent des données financières rattachées à `companies` —
-voir le trou de jointure ci-dessous.
-
-### 8.1 ⚠️ Couverture d'enrichissement par année — piège majeur
-
-`bodacc_scan` n'est **pas homogène dans le temps**. Le backfill historique 2022-2023 n'a jamais reçu
-l'enrichissement SIRENE, contrairement à 2024-2025 :
-
-| Année | NAF | Effectifs | Date création | Capital |
-|-------|-----|-----------|---------------|---------|
-| 2025 | **100 %** | 93,5 % | 100 % | 93,5 % |
-| 2024 | **100 %** | 100 % | 100 % | 92,9 % |
-| 2023 | **16,6 %** | 14,9 % | 14,9 % | 93,2 % |
-| 2022 | **16,6 %** | 14,9 % | 14,9 % | 92,9 % |
-
-> **Conséquence : toute analyse pluriannuelle par secteur, effectif ou âge d'entreprise est invalide
-> tant que le rattrapage n'est pas terminé** — l'effondrement apparent de 2024 vers 2023 est un
-> artefact d'enrichissement, pas un phénomène de marché.
-
-**Cause racine identifiée le 12/08/2026 — ce n'était pas un retard, c'était un bug.** L'enrichissement
-avait bien tourné, mais l'API répondait **429** et `BodaccScanService::enrichWithSirene()` écrivait le
-payload d'erreur dans `sirene_raw` **en posant `enriched_at` quand même** → les SIREN étaient marqués
-« faits » et n'étaient plus jamais retentés (100 % d'`enriched_at` pour 16,6 % de NAF).
-
-| Année | Lignes | Réponses d'erreur stockées |
-|-------|--------|----------------------------|
-| 2022 | 281 149 | **239 599 (85,2 %)** |
-| 2023 | 282 612 | **240 477 (85,1 %)** |
-| 2024 / 2025 | — | 0 |
-
-**Correctif appliqué :**
-1. Garde-fou dans `BodaccScanService::enrichWithSirene()` — sortie avant tout write si
-   `$rawResponse->failed()` ou si `uniteLegale` est absent (empêche d'en recréer)
-2. `bodacc:enrich-sirene --year=2022|2023 --reset-errors` → **480 076 lignes** remises en file
-   (**433 672 SIREN** à rejouer)
-3. Crons quotidiens `--year=2023` (15:00) et `--year=2022` (17:00), 10 000 SIREN/jour
-   → **rattrapage complet en ~44 jours**, sans intervention
-
-### 8.2 Périmètre cessions (`type_annonce='cession_fonds'`, hors rectificatif/annulation)
-
-| Métrique | 2025 | 2022-2025 |
-|----------|------|-----------|
-| Cessions | 43 972 | **175 854** (155 446 SIREN distincts) |
-| Prix de cession renseigné | 72,7 % | 75,4 % — **médiane 105 000 €**, moyenne 309 770 € |
-| SIREN acheteur identifié | 96,7 % | 96,4 % |
-| Âge du dirigeant **repreneur** disponible | 84,7 % | **85,9 %** |
-| Cessions **amiables** | 99,1 % | 99,2 % (seulement 1 373 judiciaires sur 4 ans) |
-
-Concentration sectorielle 2025 : restauration (NAF 56) 26 %, commerce de détail (NAF 47) 18 % — ce
-périmètre **n'est pas représentatif de la PME française** et ne couvre que les **fonds de commerce**
-(les cessions de parts et d'actions sont absentes du BODACC).
-
-> ⚠️ Le dirigeant rattaché à une cession est celui de la société **acquéreuse** (cf. §8.3) : ces
-> 85,9 % décrivent les **repreneurs**, pas les vendeurs. Deux conséquences comptées à part :
-> le panneau « Âge de l'entreprise au moment de la cession » a été **supprimé** (il mesurait l'âge
-> de la société acheteuse, souvent créée pour l'opération → artefact), et le panneau d'âge des
-> dirigeants est intitulé « **Profil d'âge des repreneurs** ».
->
-> ⚠️ **Périmètre « marché » (page Analyse Sectorielle uniquement)** : depuis juin 2026,
-> `CessionsRepository::applyMarketScope()` déduplique les annonces republiées et exclut les
-> apports/attributions → **2025 : 41 754** au lieu de 43 972 (−5,0 %). Les pages **Synthèse Marché**
-> et **Comparaison** conservent l'ancien périmètre : les totaux d'une même année **diffèrent entre
-> ces pages**. Écart connu et assumé — à trancher si les deux vues doivent converger.
-
-### 8.3 ✅ Trou de jointure SIREN de cession ↔ `companies` — corrigé le 12/08/2026
-
-> ⚠️ **Le SIREN d'une annonce de cession est celui de l'ACHETEUR, jamais du vendeur.** Mesuré :
-> `siren = siren_acheteur` sur **171 360 / 171 360 annonces (100 %)**. Le BODACC publie l'annonce
-> au nom de l'acquéreur ; le cédant n'apparaît que dans le texte libre (`origineFonds`) et n'est
-> **pas exploitable de façon structurée**. Conséquence : **le « profil des dirigeants vendeurs »
-> n'est PAS disponible** — tout indicateur bâti sur ce SIREN décrit les **repreneurs**
-> (c'est pourquoi le panneau d'âge s'intitule « Profil d'âge des repreneurs »).
-
-**Diagnostic initial** : seuls 11 612 des 155 446 SIREN d'acquéreurs (7,5 %) existaient dans `companies`.
-Comme `financial_data` est rattachée à `companies` via `company_id`, le CA n'était disponible que sur
-**528 cessions (0,3 %)** — alors que la donnée existait déjà en base. Problème de **rattachement**,
-pas de volume.
-
-**Correction appliquée**, sans aucun achat de données :
-
-1. `bodacc:sync-vendeurs --type=cession_fonds --months=0` → **144 062 companies créées**
-   (`health_status='unknown'`, `source='bodacc_sync_cession'` — passe identifiable et réversible)
-2. `datainfogreffe:import-chiffres-cles` relancé → **663 359 exercices importés** (les CSV
-   `storage/app/datainfogreffe/` étaient toujours sur le disque)
-
-| Métrique | Avant | Après |
-|----------|-------|-------|
-| `companies` | 229 996 | **374 058** |
-| Sociétés avec financiers | 13 987 (6,1 %) | **90 780 (24,3 %)** |
-| **Acquéreurs avec CA** | **528 (0,3 %)** | **33 581 (21,6 %)** |
-
-> ⚠️ **L'ordre est obligatoire** : `datainfogreffe:import-chiffres-cles` construit sa table de
-> correspondance SIREN → `company_id` **depuis `companies`** et ignore les SIREN absents. Importer
-> avant de créer les lignes `companies` ne ramène rien.
->
-> Le rendement réel (21,6 %) est inférieur à l'estimation par échantillon (51 %) : la présence d'un
-> SIREN dans le CSV ne garantit pas un CA exploitable (valeurs « Confidentiel », millésimes vides).
-
-### 8.4 Écarts corrigés le 12 août 2026
-
-| Indicateur | Doc précédente | Mesuré en base |
-|------------|----------------|----------------|
-| `is_target` | 47 119 | **35 254** (−25 %) |
-| Module Vendeur | 184 583 | **177 849** scores (le 184 583 n'est pas reproductible) |
-| Sociétés avec financiers | 482 (1,3 %) | **13 987 (6,1 %)** |
-| Enrichissements Pappers | 482 | **0** — `financial_data` ne contient que INPI + DataInfogreffe |
-| Couverture âge dirigeant | 24 % (`companies`) | **85,9 %** sur le périmètre cessions |
+| **Module Reprise** — Entreprises en procédure judiciaire | 47 119 (is_target=true) |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | 184 583 (toutes dans `companies` depuis mai 2026 — `bodacc:sync-vendeurs`) |
+| Scores M&A calculés | 34 453 (73.1% des 47k) |
+| Valorisations | 23 559 (68.4% des scorées) |
+| Annonces BODACC | 1 120 215 |
+| **Annonces légales** (`listings`) | 333 (100 JAL + 149 Greffe + 84 Transentreprise — mai 2026) / 226 SIREN résolus (JAL 81 + Greffe 145) |
+| **Presse M&A** (`ma_news`) | 140 articles (68 pertinents 49%, 52 SIREN résolus — mai 2026). Sources : La Tribune + Google News M&A (42%) + Google News OPA/Bourse (74%) |
+| Familles NAF | 19 (dont Services aux entreprises, Enseignement & Formation, Arts/Sport/Loisirs, Agriculture, Énergie & Environnement — ajoutées juin 2026) |
+| BODACC historique | Backfill 2022-2023 effectué (avr 2026) — enrichissement SIRENE 2022/2023 en cours |
+| Formalités INPI | Import stock RNE formalités effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
+**Taux de valorisation faible (51%) expliqué :** La méthode "multiples effectifs" est la seule toujours disponible. Les méthodes CA et patrimoniale nécessitent des données financières externes (Pappers, service payant — non activé).
 
 ---
 

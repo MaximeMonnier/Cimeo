@@ -13,7 +13,7 @@
 | Clé | Usage | Consommé par |
 |-----|-------|-------------|
 | `divisions` | Labels 88 divisions 2 chiffres | `NafService::divisionLabel()` |
-| `familles` | 14 regroupements M&A → prefixes NAF | `NafService::nafFamille()`, `AnalyseSectorielleController` |
+| `familles` | 19 regroupements M&A → prefixes NAF | `NafService::nafFamille()`, `AnalyseSectorielleController` |
 | `couleurs` | Couleurs hex par famille | `NafService::familleColor()`, graphiques frontend |
 | `scores` | Attractivité M&A par division (0-30) | `SectorCriterion::evaluate()` (30 pts du scoring) |
 | `famille_naf_filter` | Famille → préfixe pour lien `/opportunites` | Frontend |

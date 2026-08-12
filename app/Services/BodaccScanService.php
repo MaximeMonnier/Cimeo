@@ -416,27 +416,17 @@ class BodaccScanService
 
             // Appel raw via InseeConnector pour sirene_raw (servi du cache 24h si InseeService a déjà appelé)
             $rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
+            $raw         = $rawResponse->json();
+            $httpStatus  = $rawResponse->status();
 
-            // ⚠️ NE JAMAIS écrire une réponse en échec (429 rate-limit, 5xx, 404…).
-            // Sans ce garde-fou, le payload d'erreur était stocké dans `sirene_raw` ET `enriched_at`
-            // était posé → le SIREN était marqué « enrichi » sans données et n'était plus jamais
-            // retenté. C'est ce qui a empoisonné 480 076 lignes sur 2022-2023 (85 % des deux années)
-            // avec `{"message":"Rate limit exceeded!","http_status_code":429}` — voir CLAUDE.md §8.1.
-            // En sortant ici, `enriched_at` reste NULL et la ligne repassera au prochain run.
-            if ($rawResponse->failed()) {
-                Log::warning("BodaccScan: réponse INSEE en échec pour {$siren} — ligne laissée non enrichie", [
-                    'status' => $rawResponse->status(),
-                ]);
-                return;
-            }
-
-            $raw = $rawResponse->json();
-
-            // Garde-fou complémentaire : certaines passerelles renvoient HTTP 200 avec un corps
-            // d'erreur. Si `uniteLegale` est absent, il n'y a rien à écrire.
-            if (! is_array($raw) || ! isset($raw['uniteLegale'])) {
-                Log::warning("BodaccScan: réponse INSEE sans uniteLegale pour {$siren} — ligne laissée non enrichie", [
-                    'keys' => is_array($raw) ? array_keys($raw) : gettype($raw),
+            // ⚠️ Ne JAMAIS marquer enriched_at sur une erreur transitoire (429 rate-limit, 5xx).
+            // bodacc:enrich-sirene ne re-traite QUE whereNull('enriched_at') : une ligne marquée
+            // enriched_at sur un 429 est figée à jamais sans code_naf → "Non classé".
+            // Seuls 200 (données réelles) et 404 (SIREN définitivement absent) sont des réponses finales.
+            if ($httpStatus !== 200 && $httpStatus !== 404) {
+                Log::warning("BodaccScan: SIRENE HTTP {$httpStatus} pour {$siren} — non marqué enriched_at (sera re-tenté)", [
+                    'siren'  => $siren,
+                    'status' => $httpStatus,
                 ]);
                 return;
             }

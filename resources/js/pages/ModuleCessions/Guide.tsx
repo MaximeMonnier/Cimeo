@@ -680,11 +680,11 @@ export default function ModuleCessionsGuide() {
                                         <div className="rounded bg-indigo-100 p-1.5">
                                             <Layers className="h-4 w-4 text-indigo-600" />
                                         </div>
-                                        <p className="font-semibold text-sm">14 familles sectorielles</p>
+                                        <p className="font-semibold text-sm">19 familles sectorielles</p>
                                         <Badge variant="outline" className="text-xs">config/naf.php</Badge>
                                     </div>
                                     <p className="text-xs text-muted-foreground">
-                                        Les codes NAF (732 sous-classes) sont regroupés en 14 familles M&amp;A, du plus spécifique au plus général.
+                                        Les codes NAF (732 sous-classes) sont regroupés en 19 familles M&amp;A, du plus spécifique au plus général.
                                         La classification (<code className="bg-muted rounded px-1">config/naf.php</code> + <code className="bg-muted rounded px-1">nafUtils.ts</code>)
                                         est la source de vérité unique côté PHP et TypeScript. Le tableau détail affiche pour chaque famille :
                                         volume, % du total, capital moyen (INPI) et répartition judiciaire/amiable.

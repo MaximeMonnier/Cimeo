@@ -336,14 +336,20 @@ function DrillRow({
 }
 
 /** Icône d'un point individuel (zoom ≥ 8) — couleur = couleur de la couche (réutilisée par les 3 couches). */
+const LAYER_MARKER_ICONS: Record<string, L.DivIcon> = {};
+
 function layerMarkerIcon(color: string): L.DivIcon {
-    return L.divIcon({
-        className: '',
-        html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`,
-        iconSize: [12, 12],
-        iconAnchor: [6, 6],
-        popupAnchor: [0, -8],
-    });
+    if (!LAYER_MARKER_ICONS[color]) {
+        LAYER_MARKER_ICONS[color] = L.divIcon({
+            className: '',
+            html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`,
+            iconSize: [12, 12],
+            iconAnchor: [6, 6],
+            popupAnchor: [0, -8],
+        });
+    }
+
+    return LAYER_MARKER_ICONS[color];
 }
 
 /**

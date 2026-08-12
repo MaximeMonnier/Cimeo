@@ -132,9 +132,12 @@ class VendeurController extends Controller
      */
     public function companiesMap(Request $request): JsonResponse
     {
-        $departments = array_slice($request->input('departments', []), 0, 10);
         // Cadre visible (carte d'accueil au zoom ≥ 8) → renvoie les points réellement en vue (sinon cache par dept).
         $bounds      = \App\Support\MapBounds::fromRequest($request);
+        $departments = (array) $request->input('departments', []);
+        if ($bounds === null) {
+            $departments = array_slice($departments, 0, 10);
+        }
         $companies   = $this->repository->getVendeurCompaniesMap($departments, $bounds);
 
         return $this->apiSuccess(['data' => $companies]);

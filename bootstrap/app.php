@@ -102,35 +102,18 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
 
         // ========================
-        // ENRICHISSEMENT SIRENE BODACC 2023 — 15:00  (rattrapage historique)
+        // RATTRAPAGE NAF CESSIONS — 16:00 (fenêtre libre, hors crons SIRENE 02h/03h)
+        // Re-enrichit ~3000 SIREN cession/jour sans code_naf (stock empoisonné 429).
+        // delay 4500ms = 2 appels INSEE/SIREN sous la limite 30 req/min. ~3,75h.
+        // Auto-borné : reset+enrich par SIREN → pas d'exposition de masse aux crons de nuit.
         // ========================
-        // 2022 et 2023 avaient été marquées « enrichies » alors que l'API répondait 429 : le
-        // payload d'erreur était stocké dans `sirene_raw` et `enriched_at` posé quand même
-        // → NAF à 16,6 % sur ces années (contre 100 % en 2024-2025). Le garde-fou de
-        // BodaccScanService::enrichWithSirene() empêche d'en recréer ; ces deux crons rejouent
-        // le stock dépoisonné par `bodacc:enrich-sirene --year=… --reset-errors`.
-        // ~433 672 SIREN à rejouer → ~44 jours à 10 000/jour. Voir CLAUDE.md §8.1.
-        // ⚠️ Si des 429 réapparaissent, monter --delay (l'API a répondu « 30 requêtes/minute »
-        //    lors de l'incident). Le garde-fou rend l'échec sûr : la ligne reste retentable.
-        // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2023 --limit=10000 --delay=500')
-            ->dailyAt('15:00')
+        $schedule->command('bodacc:reenrich-cession-naf --limit=3000 --delay=4500')
+            ->dailyAt('16:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(7200)
+            ->withoutOverlapping(18000)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2023 FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2023 COMPLETED at ' . now()));
-
-        // ========================
-        // ENRICHISSEMENT SIRENE BODACC 2022 — 17:00  (rattrapage historique)
-        // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500')
-            ->dailyAt('17:00')
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(7200)
-            ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2022 FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2022 COMPLETED at ' . now()));
+            ->onFailure(fn() => \Log::error('🔴 bodacc:reenrich-cession-naf FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:reenrich-cession-naf COMPLETED at ' . now()));
 
         // ========================
         // GÉOCODAGE ADRESSES — 04:00
