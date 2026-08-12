@@ -102,6 +102,37 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
 
         // ========================
+        // ENRICHISSEMENT SIRENE BODACC 2023 — 15:00  (rattrapage historique)
+        // ========================
+        // 2022 et 2023 avaient été marquées « enrichies » alors que l'API répondait 429 : le
+        // payload d'erreur était stocké dans `sirene_raw` et `enriched_at` posé quand même
+        // → NAF à 16,6 % sur ces années (contre 100 % en 2024-2025). Le garde-fou de
+        // BodaccScanService::enrichWithSirene() empêche d'en recréer ; ces deux crons rejouent
+        // le stock dépoisonné par `bodacc:enrich-sirene --year=… --reset-errors`.
+        // ~433 672 SIREN à rejouer → ~44 jours à 10 000/jour. Voir CLAUDE.md §8.1.
+        // ⚠️ Si des 429 réapparaissent, monter --delay (l'API a répondu « 30 requêtes/minute »
+        //    lors de l'incident). Le garde-fou rend l'échec sûr : la ligne reste retentable.
+        // ========================
+        $schedule->command('bodacc:enrich-sirene --year=2023 --limit=10000 --delay=500')
+            ->dailyAt('15:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(7200)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2023 FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2023 COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT SIRENE BODACC 2022 — 17:00  (rattrapage historique)
+        // ========================
+        $schedule->command('bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500')
+            ->dailyAt('17:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(7200)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2022 FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2022 COMPLETED at ' . now()));
+
+        // ========================
         // GÉOCODAGE ADRESSES — 04:00
         // ========================
         $schedule->command('enrich:geocode --limit=500')
@@ -164,6 +195,41 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:scan FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
+
+        // ========================
+        // SCAN BODACC ANNÉE COURANTE (table bodacc_scan) — 21:00
+        // ========================
+        // ⚠️ `bodacc:scan` (11:00) et `bodacc:scan-year` alimentent DEUX tables différentes :
+        //     - bodacc:scan       → companies + bodacc_announcements  (Module Reprise)
+        //     - bodacc:scan-year  → bodacc_scan                        (Modules Vendeur + Cessions)
+        // Faute de cron sur la seconde, `bodacc_scan` s'était figée au 31/12/2025 : l'année 2026
+        // n'avait jamais été scannée, gelant la couche Vendeurs de la carte et tout le Module
+        // Cessions. Voir CLAUDE.md §8.1.
+        // `--resume` reprend sur les checkpoints `bodacc_scan_jobs` → un run interrompu repart
+        // où il s'était arrêté ; une année déjà complète se termine en quelques secondes.
+        // Placé à 21:00 pour alimenter la chaîne vendeur de 00:30 (scores) / 00:45 (rebuild).
+        // ========================
+        $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume')
+            ->dailyAt('21:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(10800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:scan-year FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:scan-year COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
+        // ========================
+        // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
+        // lignes fraîchement scannées, avant le scoring vendeur de 00:30 et le rebuild de 00:45.
+        // ========================
+        $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=500')
+            ->dailyAt('23:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at ' . now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45

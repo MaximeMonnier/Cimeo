@@ -98,7 +98,41 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`enrich:annuaire`** — enrichit adresse/effectifs/NAF via l'API Annuaire Entreprises. Modes mutuellement exclusifs : `--siren=`, `--missing-officers`, `--missing-naf`, `--missing-address` (sinon défaut = non encore enrichies, sauf `--force`). Option **`--targets-only`** (juin 2026) : filtre **composable** avec tous les modes → ajoute `->where('is_target', true)`. Cas d'usage : `enrich:annuaire --missing-address --targets-only` récupère le code postal des **reprises** non localisées sur la carte d'accueil (~3 400 sur prod, taux succès Annuaire ~65 %) sans traiter les ~184k vendeurs sans adresse. Enchaîner `enrich:geocode` (lat/lng) + `carte:warm` (rafraîchir le cache carte). ⚠️ `--missing-address` sans `--targets-only` cible TOUTES les companies sans adresse (très long en prod). **Automatisé** : cron **hebdomadaire dimanche 23h** (`enrich:annuaire --missing-address --targets-only`, sous le garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS`) retente les reprises sans adresse — hebdo (pas quotidien) pour ne pas re-taper chaque jour les SIREN définitivement sans adresse publique (radiés/ND). `enrich:geocode` (quotidien) + `carte:warm` (30 min) propagent ensuite lat/lng + cache automatiquement.
 
-**`bodacc:sync-vendeurs`** — crée les `companies` manquantes pour les vendeurs potentiels (bodacc_scan type=modification → companies). Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : `--months=24` (fenêtre temporelle), `--batch=10000`, `--dry-run`. Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
+**`bodacc:scan-year`** — scan BODACC A (cessions) + B (modifications, radiations) d'une **année entière** → table `bodacc_scan`. Checkpoints dans `bodacc_scan_jobs` : `--resume` (défaut) reprend où le run précédent s'est arrêté ; une année déjà complète se termine en quelques secondes. Options : `{year?}`, `--type=`, `--month=`, `--from-year=`/`--to-year=`, `--force`, `--dry-run`, `--batch-size=100`.
+
+⚠️ **`bodacc:scan` et `bodacc:scan-year` alimentent DEUX tables différentes — ne pas les confondre :**
+
+| Commande | Table alimentée | Modules servis | Cron |
+|----------|-----------------|----------------|------|
+| `bodacc:scan` | `companies` + `bodacc_announcements` | Module **Reprise** | quotidien 11:00 |
+| `bodacc:scan-year` | `bodacc_scan` | Modules **Vendeur** + **Cessions** | quotidien 21:00 *(ajouté août 2026)* |
+
+> Jusqu'en août 2026, `bodacc:scan-year` n'était **planifié nulle part** — il fallait le lancer à la main pour chaque année. Conséquence : `bodacc_scan` s'était figée au **31/12/2025** (l'année 2026 n'avait jamais été scannée), gelant la couche Vendeurs de la carte d'accueil et l'intégralité du Module Cessions, pendant que le Module Reprise restait à jour. Le cron utilise `date('Y')` — l'année courante est résolue au boot du scheduler, donc le passage à l'année suivante est automatique.
+
+**`bodacc:enrich-sirene`** — enrichit `bodacc_scan` via l'API SIRENE. Options : `--year=`, `--all-years`, `--offset=`, `--limit=`, `--delay=`, `--siren=`, **`--reset-errors`**, **`--dry-run`**.
+
+⚠️ **Piège corrigé (août 2026) — réponses d'erreur stockées comme des succès.** `BodaccScanService::enrichWithSirene()` écrivait `$rawResponse->json()` dans `sirene_raw` **sans vérifier le statut HTTP**, et posait `enriched_at` quand même. Sur un 429 (`{"message":"Rate limit exceeded! You reached the limit of 30 requests per 1 minutes","http_status_code":429}`), la ligne était donc marquée « enrichie » sans données — et n'était **jamais retentée**. Résultat : **480 076 lignes** empoisonnées sur 2022-2023 (85 % des deux années), d'où un NAF à 16,6 % malgré 100 % d'`enriched_at`.
+
+- **Correctif permanent** : garde-fou `if ($rawResponse->failed()) { return; }` + contrôle de présence de `uniteLegale` — la ligne reste `enriched_at = NULL` et repassera au prochain run.
+- **Correctif du stock** : `--reset-errors` remet `enriched_at`/`sirene_raw` à NULL sur les lignes dont `JSON_EXTRACT(sirene_raw, '$.http_status_code')` n'est pas NULL, **par lots de 5 000** (un UPDATE unique sur 240k lignes tient le verrou trop longtemps), puis **s'arrête** (action autonome — les crons normaux reprennent le stock). Combinable avec `--dry-run` pour compter d'abord. Exécuté le 12/08/2026 sur 2022 et 2023 → 480 076 lignes remises en file, 433 672 SIREN à rejouer.
+- ⚠️ L'appel raw passe par `$this->inseeConnector->send()` **directement**, court-circuitant la gestion 429 d'`InseeService` (pause 60 s). Si des 429 réapparaissent, monter `--delay` (l'API a annoncé 30 req/min lors de l'incident, soit 2 000 ms).
+
+**`bodacc:sync-vendeurs`** — crée les `companies` manquantes depuis `bodacc_scan`. Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : **`--type=modification|cession_fonds`**, `--months=24` (fenêtre temporelle, **`0` = pas de borne de date**), `--batch=10000`, `--dry-run`.
+
+**Deux populations (`--type`, août 2026)** — réglages figés dans la constante `TYPES` :
+
+| `--type` | Population | `health_status` | `source` | Scoring vendeur après sync |
+|----------|-----------|-----------------|----------|----------------------------|
+| `modification` (défaut) | Vendeurs potentiels (24 mois) | `healthy` | `bodacc_sync` | ✅ oui (max 500) |
+| `cession_fonds` | **Acquéreurs / repreneurs** (tout l'historique) | `unknown` | `bodacc_sync_cession` | ❌ non |
+
+> ⚠️ **Le SIREN d'une annonce de cession est celui de l'ACHETEUR, pas du vendeur.** Mesuré en base : `siren = siren_acheteur` sur **171 360 / 171 360 annonces (100 %)**. Le BODACC publie l'annonce au nom de l'acquéreur ; le cédant n'apparaît que dans le texte libre (`origineFonds`) et **n'est pas exploitable de façon structurée**. Toute lecture « profil des vendeurs » à partir de `bodacc_scan.type_annonce='cession_fonds'` est donc fausse — c'est le profil des **repreneurs**.
+>
+> **Pourquoi `cession_fonds`** : `financial_data` est rattachée à `companies` via `company_id`. Or seulement 7,5 % des 155 446 SIREN d'acquéreurs existaient dans `companies` → le CA était inaccessible sur les cessions (0,3 %) **alors que la donnée existait**. Créer leur ligne `companies` **puis** relancer `datainfogreffe:import-chiffres-cles` rattache le CA. Exécuté le 12/08/2026 : 144 062 companies créées → **repreneurs avec CA : 528 → 33 581**. Voir `CLAUDE.md` §8.3.
+>
+> ⚠️ `health_status = 'unknown'` et non `'healthy'` : on ignore l'état d'un acquéreur, l'affirmer fausserait les stats. La `source` distincte rend la passe identifiable et réversible (`DELETE FROM companies WHERE source = 'bodacc_sync_cession'`).
+>
+> ⚠️ Le scoring vendeur est **désactivé** pour `cession_fonds` : ces SIREN sont explicitement exclus du périmètre vendeur (`VendeurRepository` les retire via `LEFT JOIN IS NULL`) — les scorer produirait des lignes `vendeur_scores` orphelines. *(À noter : cette exclusion historique retire en réalité des acquéreurs, pas des cédants — comportement préexistant, non modifié.)* Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
 
 **Auto-scoring après sync (2026-05-26) :** à la fin de `handle()`, tous les SIRENs nouvellement créés sont collectés dans `$newSirens`, puis `recalculateVendeurScores(array_slice($newSirens, 0, 500), $vendeurScorer)` est appelé — max 500 recalculs/run pour éviter un timeout sur un gros backfill. Les SIRENs au-delà de 500 seront couverts par le cron `vendeur:calculate-scores` (00h30). Implémentation : `handle(VendeurScorer $vendeurScorer): int` (méthode injection Laravel). `recalculateVendeurScores()` privée : même pattern que `ResolveListingSirensCommand` — requête `bodacc_scan LEFT JOIN companies`, filtre `scan_year IN [Y, Y-1, Y-2]` + 24 mois, `VendeurScorer::score()`, `updateOrInsert` sur `vendeur_scores`.
 

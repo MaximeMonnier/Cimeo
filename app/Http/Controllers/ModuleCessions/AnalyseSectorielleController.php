@@ -45,9 +45,11 @@ class AnalyseSectorielleController extends Controller
             'mensuel'        => ['data' => $data['mensuel']],
             'carte'          => ['data' => $data['carte']],
             'naf_codes'      => ['data' => $data['naf_codes']],
-            'age'            => ['data' => $data['age']],
             'age_dirigeants' => $data['age_dirigeants'],
             'filters'        => $filters,
+            // Années sélectionnables calculées côté serveur (0 = toutes) — évite une liste
+            // figée côté React qui masquerait l'année courante alimentée par `bodacc:scan-year`.
+            'available_years' => CessionsRepository::selectableYears(),
         ]);
     }
 
@@ -101,18 +103,6 @@ class AnalyseSectorielleController extends Controller
         $filters          = $this->extractFilters($request);
         $filters['top']   = $request->get('top', 30);
         $result = $this->repository->getNafCodes($filters);
-        return $this->apiSuccess(['data' => $result]);
-    }
-
-    /**
-     * Distribution de l'âge des entreprises au moment de la cession.
-     *
-     * GET /api/module-cessions/analyse/age-distribution
-     * Params : year (2024|2025), famille (optionnel)
-     */
-    public function ageDistribution(CessionAnalyseRequest $request): JsonResponse
-    {
-        $result = $this->repository->getAgeDistribution($this->extractFilters($request));
         return $this->apiSuccess(['data' => $result]);
     }
 

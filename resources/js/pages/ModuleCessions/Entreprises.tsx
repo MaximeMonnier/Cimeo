@@ -173,7 +173,8 @@ function parseInitialFilters(): Filters {
     const year = parseInt(params.get('scan_year') ?? '2025', 10);
     const ct = params.get('cession_type') ?? '';
     return {
-        scan_year:        [0, 2022, 2023, 2024, 2025].includes(year) ? year : 2025,
+        // Borne haute dynamique : l'année courante est alimentée par le cron `bodacc:scan-year`.
+        scan_year:        (year === 0 || (year >= 2022 && year <= new Date().getFullYear())) ? year : 2025,
         search:           params.get('search') ?? '',
         type_annonce:     params.getAll('type_annonce[]'),
         sous_type:        params.getAll('sous_type[]'),

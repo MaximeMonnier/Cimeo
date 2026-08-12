@@ -4,14 +4,14 @@
 > Trois niveaux complémentaires : signaux prédictifs, annonces officielles PME, veille grandes opérations.
 > À mettre à jour au fur et à mesure des intégrations.
 >
-> ⚠️ Ce fichier couvre uniquement le **Module Vendeur** (184 583 SIRENs avec signaux pré-cession volontaire).
+> ⚠️ Ce fichier couvre uniquement le **Module Vendeur** (177 849 SIRENs scorés — signaux pré-cession volontaire).
 > Pour le Module Reprise (47k entreprises en procédure judiciaire) → voir [`REPRISE.md`](REPRISE.md).
 
 ---
 
 ## Vision du module
 
-Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux de modification BODACC (direction, capital, siège) dans les 24 derniers mois (177 849 scores calculés). L'objectif est de détecter les cessions volontaires **avant** qu'elles soient officielles, et de compléter avec de vraies annonces légales et une veille presse M&A.
+Le Module Vendeur surveille les SIRENs ayant émis des signaux de modification BODACC (direction, capital, siège) dans les 24 derniers mois : **177 849 scores calculés** (`vendeur_scores`), **169 374 lignes** dans la table précalculée `vendeur_potentiels`. *(Mesuré le 12/08/2026 — l'ancien chiffre de 184 583 n'est pas reproductible en base.)* L'objectif est de détecter les cessions volontaires **avant** qu'elles soient officielles, et de compléter avec de vraies annonces légales et une veille presse M&A.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -47,7 +47,7 @@ Le Module Vendeur surveille **184 583 SIRENs distincts** ayant émis des signaux
 | 1a | Signaux prédictifs BODACC passifs | ✅ Opérationnel (Module Vendeur + RetardDepotCriterion + DissolutionAmiableCriterion) | ★★★★★ |
 | 1b | Signaux intentionnels explicites (CCI/Transentreprise ✅ — JO DILA ❌ impasse confirmée) | ✅ Opérationnel (ListingDetectedCriterion — JAL + Greffe → 226 SIRENs boostés) | ★★★★★ |
 | 2 | Annonces officielles PME (BODACC plans ✅ — JAL ✅ — Greffes ✅) | ✅ Opérationnel — 333 annonces (JAL 100 + Greffe 149 + Transentreprise 84) | ★★★★ |
-| 3 | Veille grandes opérations (RSS presse) | ✅ Opérationnel — 5 sources actives (La Tribune + Google News M&A + OPA/Bourse + Google News PME + Maddyness). 140 articles, 49% pertinents. Phase B : +3 champs Claude (secteur/is_pme/pays_acheteur). Card "Couverture presse M&A" dans VendeurDetail si SIREN résolu. | ★★★ |
+| 3 | Veille grandes opérations (RSS presse) | ✅ Opérationnel — 5 sources actives (La Tribune + Google News M&A + OPA/Bourse + Google News PME + Maddyness). **145 articles, 72 pertinents (50 %)** — mesuré 12/08/2026. Phase B : +3 champs Claude (secteur/is_pme/pays_acheteur). Card "Couverture presse M&A" dans VendeurDetail si SIREN résolu. | ★★★ |
 | 5 | Enrichissement UX pages existantes | ✅ Implémenté — badge "En vente" + filtre toggle (226 SIRENs), ListingCard enrichie (score+effectifs+valorisation), recalcul auto après listings:resolve-sirens | — |
 | 6 | Nouvelles sources annonces légales | ❌ À investiguer — FranceLegal.fr + Infogreffe API officielle | — |
 
@@ -302,7 +302,7 @@ Le texte JAL contient systématiquement le SIREN : `"immatriculée au RCS de PAR
 - [x] `MaNewsRepository::getPaginated()` + `upsert(source, external_id)` + `markProcessed()`
 
 **Résultats mesurés (mai 2026) :**
-- 140 articles en base, 68 pertinents (49%), 52 SIREN résolus (37%)
+- **145 articles en base, 72 pertinents (50 %), 53 SIREN résolus (37 %)** — mesuré 12/08/2026
 - Sources : La Tribune (~35%) + Google News M&A (~42%) + Google News OPA/Bourse (~74% de pertinence)
 - Coût : ~1.50€/mois (~0.001€/article)
 
@@ -613,3 +613,5 @@ Un SIREN dans `listings` est une **confirmation explicite de mise en vente**. C'
 *2026-05-22 (v4) — 1.2 implémenté : `RetardDepotCriterion` (6e critère VendeurScorer, max 15 pts, source `financial_data`), `company_id` ajouté dans `CalculateVendeurScoresCommand`, `dernier_exercice` dans `getVendeurDetail()` + badge "Retard comptable" dans `VendeurDetail.tsx`. 1.4 implémenté : page `Annonces.tsx` + `checkHasPlanCession()` + badge "Repreneur recherché". Statut global et tableau MODULE VEILLE CESSION mis à jour.*
 *2026-05-24 (v5) — 1.3 implémenté : bourse-opportunites.cci.fr défunt → remplacé par Transentreprise RSS. `SirenResolverService` + `SearchByNameRequest` + `ScrapedListingDto` + `RssWatcherService` + commande `listings:scrape` + cron 07h00 + table `listings` + colonnes `listing_*` sur `companies`. Limitation : titre RSS = secteur/région → résolution SIREN 0% (nom entreprise non exposé par Transentreprise). Toggle BODACC / Transentreprise dans `Annonces.tsx` + `ListingCard`. `VendeurRepository::getListings()` + `getListingsDepartements()`. 2.1 marqué partiellement fait (infrastructure prête). Ordre d'implémentation mis à jour.*
 *2026-05-25 (v6) — 1.1 impasse confirmée (JO DILA = textes gouvernementaux uniquement). 1.1a `ListingDetectedCriterion` (7e critère, +20 pts), 1.1b `DissolutionAmiableCriterion` (8e critère, +12 pts). VendeurScorer : 6 → 8 critères, total max 115 → 147 pts normalisés. 2.1 `JalScraperService` (100 annonces, 81% SIREN). 2.2 `GreffeScraperService` (149 annonces, 97% SIREN, fix `\xc2\xa0`). Total listings : 333. 1.5 VendeurDetail enrichi : cards Annonce/Dissolution/Données financières + `getDissolutionDetail()` (date + motif) + `getFinancialHistory()` (3 exercices CA+résultat) + 2 nouveaux boutons enrichissement (Infogreffe + Recalcul score) + section vérification manuelle 4 liens. 4. Boucle de feedback listings anticipée via 1.1a (implémentée). Connexion bidirectionnelle Annonces ↔ VendeurDetail déjà opérationnelle.*
+
+*2026-08-12 — Volumes remesurés en SQL (base dev, snapshot 8 juin 2026) : population du module **177 849 scorés** / 169 374 lignes `vendeur_potentiels` (l'ancien « 184 583 » n'est pas reproductible en base) ; presse M&A **145 articles, 72 pertinents (50 %), 53 SIREN résolus**. Aucun code modifié — seules les métriques documentées étaient périmées. Détail des écarts : `CLAUDE.md` §8.4.*

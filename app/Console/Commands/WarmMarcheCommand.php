@@ -32,7 +32,7 @@ class WarmMarcheCommand extends Command
         $start = microtime(true);
 
         // ── Synthèse Marché : year=0 (défaut) + chaque année ──────────────────
-        foreach (CessionsRepository::MARCHE_WARM_YEARS as $year) {
+        foreach (CessionsRepository::warmYears() as $year) {
             Cache::forget("module_cessions_synthese_{$year}");
             Cache::forget("module_cessions_synthese_carte.v1.{$year}");
             Cache::forget("top_acquereurs_volume_{$year}_10");

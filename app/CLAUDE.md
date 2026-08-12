@@ -464,9 +464,9 @@ Appliqué dans `getListings()` et `getListingsDepartements()` — à reproduire 
 
 ```php
 // Page AnalyseSectorielle — cache global des 6 panels (OPT-C1, OPTIMISATION.md §14)
-getAnalyseData(array $filters): array            // Cache::remember des 6 panels (secteurs, carte, mensuel, naf_codes, age, age_dirigeants). Clé analyse_sectorielle.v7.{md5}, TTL 26h (ANALYSE_CACHE_TTL=93600). Lu par AnalyseSectorielleController::page() ET la commande cessions:warm-analyse.
+getAnalyseData(array $filters): array            // Cache::remember des 5 panels (secteurs, carte, mensuel, naf_codes, age_dirigeants). Clé analyse_sectorielle.v8.{md5}, TTL 26h (ANALYSE_CACHE_TTL=93600). Lu par AnalyseSectorielleController::page() ET la commande cessions:warm-analyse.
 normalizeAnalyseFilters(array $raw): array       // Forme canonique des filtres (clés/ordre fixes) — source de vérité unique de la clé md5, partagée controller + warm. extractFilters() du controller délègue ici.
-analyseCacheKey(array $filters): string          // 'analyse_sectorielle.v7.' . md5(serialize($filters))
+analyseCacheKey(array $filters): string          // 'analyse_sectorielle.v8.' . md5(serialize($filters))
 
 getSecteurs(array $filters): Collection
 getMensuel(array $filters, array $options): Collection
@@ -474,8 +474,39 @@ getCarte(array $filters): array
 getNafCodes(array $filters): Collection
 getAcquereurs(array $filters): Collection
 getSignaux(array $filters): array
-getAgeDistribution(array $filters): Collection
-getAgeDirigeants(array $filters): array       // Distribution âges dirigeants — {global: {tranches, moyenne, mediane}, par_famille: [...], couverture_pct: float}
+getAgeDirigeants(array $filters): array       // Distribution âges — {global: {tranches, moyenne, mediane}, par_famille: [...], couverture_pct: float}. ⚠️ Ce sont les âges des REPRENEURS, pas des cédants (le SIREN de l'annonce est celui de l'acheteur — cf. « Périmètre marché » ci-dessous).
+
+// ── Périmètre « marché » de la page Analyse Sectorielle (juin 2026) ──────────
+// applyMarketScope($query)   (privé) — appliqué par buildBaseQuery ET par les 3 panneaux qui
+//   reconstruisent leur propre requête (getNafCodes/getAgeDistribution supprimée/getAgeDirigeants).
+//   Sans ça, les panneaux d'une même page se contredisent. Fait 2 choses :
+//   1. exclut apports (`Apport%`) et attributions (`Attribution%` — donation/partage/licitation) :
+//      ce ne sont pas des ventes → fausseraient volumes ET prix ;
+//   2. applyDedup() — LEFT JOIN sur table dérivée `MIN(id) GROUP BY (siren, prix_cession)`
+//      (PATTERNS.md §6 Technique 2, PAS de whereExists corrélé). Une opération republiée
+//      (« insertion provisoire » puis définitive, parfois l'année suivante) était comptée 2 fois :
+//      8 969 lignes en trop sur 2022-2025 (~7 % des lignes avec prix). Lignes SANS prix jamais
+//      dédupliquées (rien ne distingue un doublon d'une opération distincte).
+//   Colonnes de la dérivée aliasées `d_siren`/`d_prix` → aucune ambiguïté avec les colonnes de
+//   `bodacc_scan` référencées sans qualificateur par les appelants (prix_cession, code_naf…).
+//   Volume : 175 854 → 165 581 (2022-2025).
+// applyTypeActe($query, ?string) (privé) — classement du type d'acte sur la colonne STRUCTURÉE
+//   `categorie_vente` (indexée `bodacc_scan_categorie_vente_idx`, via const CATEGORIE_VENTE_COL
+//   = `CONVERT(categorie_vente USING utf8)` — colonne stockée en latin1, motifs ASCII).
+//   ⚠️ Remplace l'ancien `LIKE '%pport%'` sur le JSON `bodacc_raw.fields.acte`, qui était FAUX :
+//   il capturait la catégorie fourre-tout « Autre achat, apport, attribution » ET toute mention
+//   d'« apport » dans le texte libre des annonces d'achat → 78 286 lignes classées « apport »
+//   pour ~1 256 apports réels, et symétriquement ~77 000 vraies ventes exclues du filtre « vente »
+//   (défini par exclusion). Valeurs : 'vente' | 'location_gerance' | 'indetermine' (= « Autre achat,
+//   apport, attribution », 13 619 lignes en 2025 — la source ne tranche pas, catégorie explicite).
+//   ⚠️ 'apport' n'est plus une valeur acceptée (exclu du périmètre). Mesuré 2025 : filtre « vente »
+//   23 979 → 27 707 (+15,5 %).
+// getPrixMedianByFamille($base): Collection (privé) — prix MÉDIAN par famille, via ROW_NUMBER +
+//   COUNT en window sur la partition famille (MySQL 8), moyenne des 1-2 valeurs centrales.
+//   La moyenne est inexploitable : distribution très asymétrique (masse à 50-150 k€, outliers à
+//   280-400 M€) → la moyenne « bondit » de 232 k€ (2022) à 340 k€ (2023) alors que la distribution
+//   par tranche est immobile. `getSecteurs` expose `prix_median` (référence) ET `prix_moyen`
+//   (conservé pour repérer les outliers).
 
 // Top acquéreurs par volume déclaré BODACC — utilise les colonnes dédiées (pas JSON parsing)
 getTopAcquereursByVolume(int $year, int $top = 10): array   // SUM(prix_cession) GROUP BY siren_acheteur. Cache 1h.
@@ -511,7 +542,11 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-06-08 — **Carte d'accueil : markers individuels TOUTES couches (zoom ≥ 8)**. `AnalyticsRepository::getCompaniesMap()` : 2e param opt-in `includeUnscored` (LEFT JOIN `opportunity_scores` + `where is_target=true`, scorées d'abord via `orderByRaw('score IS NULL')`+`score DESC`) → alimente les markers de la couche **Reprises** de la carte d'accueil (`HomeMap`, appelé avec `include_unscored=1`), en plus de la page Analytics (défaut = scorées seules, **inchangé**). `AnalyticsController::companiesMap` lit `$request->boolean('include_unscored')` (clé cache distincte `analytics.companies_map.all.*`). Front (`HomeMap`) : les couches Reprises/Vendeurs éclatent désormais en markers groupés au zoom ≥ 8 (fetch par viewport, réutilise `/api/analytics/companies-map` + `/api/module-vendeur/companies-map`). ⚠️ 0 reprise géocodée non scorée au national (19704=19704) → `includeUnscored` sans effet visible immédiat (anticipe le futur géocodage). Exception ADR-001 documentée (PATTERNS.md §5 / DECISIONS.md). **Raffinement (même jour) — filtrage par cadre visible (bounds)** : 3e param `?array $bounds` sur `getCompaniesMap` + `getVendeurCompaniesMap`, nouveau helper `App\Support\MapBounds::fromRequest(Request): ?array` (parse/valide north/south/east/west), lu par `AnalyticsController`/`VendeurController` (bypass cache si bounds). `HomeMap` envoie le cadre courant → `whereBetween` lat/lng, plafond 1000, points réellement en vue. Corrige le piège « département + padding 1,5° » (~9 départements, 938 reprises géocodées > plafond 300 → points locaux évincés ; ex. Saint-Vit reprises 3/4 → 4/4). Cartes des modules inchangées (appel sans bounds : Analytics 114 / Vendeur 10 sur dept 25).
+> Dernière mise à jour : 2026-08-12 (v2) — **Années de scan dynamiques (Module Cessions)**. `CessionsRepository` : `private const VALID_YEARS = [2022…2025]` et `public const MARCHE_WARM_YEARS` **supprimées**, remplacées par une source de vérité unique — `FIRST_SCAN_YEAR = 2022` + **`scanYears()`** (range jusqu'à `date('Y')`) / **`selectableYears()`** (+ 0 = toutes) / **`warmYears()`**. ⚠️ Motif : le cron `bodacc:scan-year <année courante>` (ajouté août 2026, 21:00) alimente `bodacc_scan` sur l'année en cours ; les listes figées rendaient ces lignes **invisibles partout**, y compris dans la vue « Toutes années » (qui filtre `whereIn('scan_year', …)`). Constaté : 2 473 cessions 2026 en base, affichées nulle part. 10 emplacements alignés (repository, `SyntheseController`, `StatsController` ×2, `WarmAnalyseSectorielleCommand`, `WarmMarcheCommand`, `CessionAnalyseRequest`, `CessionEntreprisesRequest`, + 2 côté React via la prop `available_years`). **Ne jamais recopier un `in_array($year, [0, 2022, …])`** — passer par ces méthodes.
+>
+> 2026-08-12 — **Analyse Sectorielle (Module Cessions) : fiabilisation du périmètre**. `CessionsRepository` : 4 helpers privés ajoutés — `applyMarketScope()` (exclusion apports/attributions + dédoublonnage, appliqué par `buildBaseQuery` ET les 3 panneaux autonomes), `applyDedup()` (LEFT JOIN dérivé `MIN(id) GROUP BY (siren, prix_cession)` — 8 969 annonces republiées comptées 2 fois), `applyTypeActe()` (classement sur `categorie_vente` indexée au lieu du `LIKE '%pport%'` sur le JSON `acte`, qui retournait 78 286 « apports » pour ~1 256 réels et excluait ~77 000 vraies ventes), `getPrixMedianByFamille()` (médiane par window function — la moyenne est écrasée par des outliers à 400 M€). `getSecteurs` expose `prix_median` + `prix_moyen`. **`getAgeDistribution()` SUPPRIMÉE** (panneau « Âge de l'entreprise à la cession » retiré : mesurait l'âge de la société ACQUÉREUSE, créée pour l'opération dans la majorité des cas — artefact du mode de publication BODACC). Cache `analyse_sectorielle` **v7→v8** (structure : clé `age` retirée ; **et valeurs** : le périmètre change). Volume 2022-2025 : 175 854 → **165 581** ; filtre « vente » 2025 : 23 979 → **27 707**. Warm `cessions:warm-analyse` 227 s (5 jeux), lecture chaude < 11 ms.
+>
+> 2026-06-08 — **Carte d'accueil : markers individuels TOUTES couches (zoom ≥ 8)**. `AnalyticsRepository::getCompaniesMap()` : 2e param opt-in `includeUnscored` (LEFT JOIN `opportunity_scores` + `where is_target=true`, scorées d'abord via `orderByRaw('score IS NULL')`+`score DESC`) → alimente les markers de la couche **Reprises** de la carte d'accueil (`HomeMap`, appelé avec `include_unscored=1`), en plus de la page Analytics (défaut = scorées seules, **inchangé**). `AnalyticsController::companiesMap` lit `$request->boolean('include_unscored')` (clé cache distincte `analytics.companies_map.all.*`). Front (`HomeMap`) : les couches Reprises/Vendeurs éclatent désormais en markers groupés au zoom ≥ 8 (fetch par viewport, réutilise `/api/analytics/companies-map` + `/api/module-vendeur/companies-map`). ⚠️ 0 reprise géocodée non scorée au national (19704=19704) → `includeUnscored` sans effet visible immédiat (anticipe le futur géocodage). Exception ADR-001 documentée (PATTERNS.md §5 / DECISIONS.md). **Raffinement (même jour) — filtrage par cadre visible (bounds)** : 3e param `?array $bounds` sur `getCompaniesMap` + `getVendeurCompaniesMap`, nouveau helper `App\Support\MapBounds::fromRequest(Request): ?array` (parse/valide north/south/east/west), lu par `AnalyticsController`/`VendeurController` (bypass cache si bounds). `HomeMap` envoie le cadre courant → `whereBetween` lat/lng, plafond 1000, points réellement en vue. Corrige le piège « département + padding 1,5° » (~9 départements, 938 reprises géocodées > plafond 300 → points locaux évincés ; ex. Saint-Vit reprises 3/4 → 4/4). Cartes des modules inchangées (appel sans bounds : Analytics 114 / Vendeur 10 sur dept 25).
 >
 > 2026-06-07 — **Carte : markers d'annonces géocodés (zoom ≥ 8) + plan de cession (Point 1)**. `VendeurRepository` : `getListingsMapItems` v1→**v4** (+`lat/lng` `COALESCE(companies via SIREN, listings.latitude)`, +prix/motif/date, dept canonique, html decode, **dédup SIREN** `ROW_NUMBER` greffe>jal>transentreprise depuis v4 — markers zoom ≥ 8 = compteur du cercle dédupliqué) + nouvelles **`getPlanCessionSirens()`** / **`getPlanCessionByDept()`** (set SIREN « plan de cession ouvert » dérivé de `buildAnnoncesBaseSet`, caché 30 min — réutilisé carte/liste/fiche ; `getPlanCessionByDept` **dédupliqué par SIREN** = 1 entreprise/1 plan). `CompanyRepository::buildOpportunityQuery` : filtre opt-in `plan_cession_only` (`whereIn(siren, plan_cession_sirens)`) ; `getPaginatedOpportunities` : flag `has_plan_cession` par ligne (lookup O(1), **set passé par les controllers** — pas de couplage CompanyRepository→VendeurRepository). `BanGeocoderService::geocodeCommune()` + commande `listings:geocode` (cron 08h30) + migration `add_geocoding_to_listings_table`. Vérifié : typecheck OK, php-lint OK, filtre = 341 reprises.
 >

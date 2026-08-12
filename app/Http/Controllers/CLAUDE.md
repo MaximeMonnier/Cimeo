@@ -185,21 +185,38 @@ Les méthodes `page()`, `vueEnsemble()` (`StatsController`) et `index()`, `stats
 
 ## Cache — `AnalyseSectorielleController` (OPT-C1, voir OPTIMISATION.md §14)
 
-⚡ **Cache + calcul des 6 panels déplacés dans `CessionsRepository` (juin 2026).** `page()` ne contient
+⚡ **Cache + calcul des 5 panels déplacés dans `CessionsRepository` (juin 2026).** `page()` ne contient
 plus de `Cache::remember` ni de closure inline — il délègue tout à `CessionsRepository::getAnalyseData($filters)` :
 ```php
 $filters = $this->extractFilters($request);          // → CessionsRepository::normalizeAnalyseFilters()
 $data    = $this->repository->getAnalyseData($filters); // Cache::remember interne, clé dynamique par filtres
-// $data = ['secteurs','carte','mensuel','naf_codes','age','age_dirigeants'] (tableau ASSOCIATIF)
+// $data = ['secteurs','carte','mensuel','naf_codes','age_dirigeants'] (tableau ASSOCIATIF)
 ```
-- **Clé dynamique par filtres** (pas `CacheKeys`) : `analyse_sectorielle.v7.{md5(serialize($filters))}` — construite par `CessionsRepository::analyseCacheKey()`.
-- **Préfixe `v7`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (`cession_type`), v3→v4 (acquereurs/signaux migrés Vendeur), v4→v5 (`age_dirigeants`), v5→v6 (avr 2026), **v6→v7** (juin 2026 — valeur cachée : liste positionnelle → tableau **associatif** + cache déplacé dans le repository).
+- **Clé dynamique par filtres** (pas `CacheKeys`) : `analyse_sectorielle.v8.{md5(serialize($filters))}` — construite par `CessionsRepository::analyseCacheKey()`.
+- **Préfixe `v8`** — à incrémenter si la structure du tableau caché change (évite un crash de destructuration sur cache stale). Historique : v1→v2 (ajout `age`), v2→v3 (`cession_type`), v3→v4 (acquereurs/signaux migrés Vendeur), v4→v5 (`age_dirigeants`), v5→v6 (avr 2026), v6→v7 (juin 2026 — valeur cachée : liste positionnelle → tableau **associatif** + cache déplacé dans le repository), **v7→v8** (août 2026 — clé `age` retirée + `prix_median` ajouté aux secteurs ; ⚠️ ici ce ne sont pas seulement la structure mais les **VALEURS** qui changent : dédoublonnage + exclusion apports/attributions + reclassement du type d'acte sur `categorie_vente`).
 - **TTL = 26 h** (`CessionsRepository::ANALYSE_CACHE_TTL = 93600`) — porté de 1800 s à ≥ 2× l'intervalle du réchauffage quotidien, pour que le cold path (~97 s) ne réapparaisse jamais entre deux warms.
 - **`extractFilters()` délègue à `CessionsRepository::normalizeAnalyseFilters()`** — source de vérité unique de la forme canonique des filtres (donc de la clé md5), partagée avec la commande de warm. Sans ça, le md5 divergerait et le warm préchaufferait une autre clé que celle lue par le visiteur.
-- **Réchauffage hors requête : commande `cessions:warm-analyse`** (cron 11:45) — `Cache::forget(analyseCacheKey)` + `getAnalyseData()` pour `year=0` + `2022..2025`. La vue par défaut + chaque année ne sont **jamais à froid**. Limite assumée : vues filtrées interactivement (famille/dépt) gardent leur cold ~97 s (Étape B / table de stats non faite — voir fiche §14).
+- **Réchauffage hors requête : commande `cessions:warm-analyse`** (cron 11:45) — `Cache::forget(analyseCacheKey)` + `getAnalyseData()` pour `year=0` + `2022..2025`. Mesuré août 2026 : **227 s** pour les 5 jeux (year=0 seul ~74 s), lecture chaude **< 11 ms**. La vue par défaut + chaque année ne sont **jamais à froid**. Limite assumée : vues filtrées interactivement (famille/dépt) gardent leur cold ~97 s (Étape B / table de stats non faite — voir fiche §14).
 - Les endpoints JSON individuels (`secteurs()`, `carte()`, etc.) n'ont pas de cache propre — `getSecteurs`/`getCarte`/`getMensuel` n'ont pas de cache interne (ils ne bénéficient que du cache de `getAnalyseData`).
 
 ⚠️ **Ne pas appliquer le pattern `CacheKeys` ici** — la clé dynamique est intentionnelle.
+
+**Panneaux et endpoints supprimés (août 2026, fiabilisation) :**
+- Panneau **« Âge de l'entreprise au moment de la cession »** + méthode `ageDistribution()` + route
+  `GET /api/module-cessions/analyse/age-distribution` + `CessionsRepository::getAgeDistribution()` :
+  l'indicateur calculait `date_publication − dateCreationUniteLegale` sur le SIREN de l'annonce — or
+  **ce SIREN est celui de l'ACQUÉREUR** (`siren_acheteur = siren` sur 169 594/169 594 annonces où
+  l'acheteur est renseigné), société le plus souvent créée POUR l'opération (« Mise en activité d'une
+  société suite à achat », « immatriculation »). La tranche 0-4 ans dominante était un artefact du
+  mode de publication BODACC, pas une réalité de marché.
+- **Filtres « Période (de → à) »** retirés côté page : doublon avec le sélecteur d'année ET sortie du
+  cache préchauffé (toute plage libre = clé md5 inédite → cold ~97 s). `date_min`/`date_max` restent
+  supportés par `normalizeAnalyseFilters()` + `buildBaseQuery()` (endpoints JSON), simplement plus
+  émis par l'UI.
+
+⚠️ Le panneau **« Profil d'âge des repreneurs »** (ex-« dirigeants cédants ») mesure l'âge du dirigeant
+de la société **acheteuse** — libellé corrigé en conséquence. La source BODACC ne donne aucune
+information sur le cédant (présent uniquement en texte libre : « Adresse de l'ancien propriétaire »).
 
 ⚠️ **`Inertia::lazy()` est deprecated en v2** — ne pas l'utiliser sur du nouveau code. `Inertia::defer()` = auto-fetché par le client Inertia v2 après rendu initial ; `optional()` = manuel sur partial reload explicite. Les panels `acquereurs` et `signaux` de `AnalyseSectorielle` ont été migrés vers Module Vendeur (avr 2026) — plus aucune prop différée dans ce controller actuellement.
 
@@ -344,7 +361,11 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-06-08 — **Carte d'accueil : markers individuels TOUTES couches (zoom ≥ 8)**. Section `CarteController` : paragraphe ajouté — les couches **Reprises**/**Vendeurs** éclatent en markers individuels groupés au zoom ≥ 8 (`HomeMap`), comme les cartes des modules. ⚠️ Non servis par `CarteController` : chargés en `fetch` par viewport sur `GET /api/analytics/companies-map` (avec **`include_unscored=1`** → `AnalyticsController::companiesMap` lit `$request->boolean('include_unscored')`, clé cache `analytics.companies_map.all.*`) + `GET /api/module-vendeur/companies-map`. Annonces restent page-managées (asymétrie assumée). Exception ADR-001 (fetch viewport) documentée.
+> Dernière mise à jour : 2026-08-12 (v2) — **Années dynamiques**. `SyntheseController::VALID_YEARS` et `StatsController` (×2) n'ont plus de liste d'années figée → `CessionsRepository::selectableYears()`. `AnalyseSectorielleController::page()` expose une prop **`available_years`** (le front ne code plus la liste en dur). `CessionAnalyseRequest` : règle `year` en `Rule::in(selectableYears())` et **`type_acte` corrigée** (`apport` retiré, **`indetermine` ajouté** — sans ça le nouveau filtre « Non déterminé » était rejeté par la validation et cassait la page).
+>
+> 2026-08-12 — **`AnalyseSectorielleController` : fiabilisation Analyse Sectorielle**. `page()` rend désormais **5 panels** (prop `age` retirée). Méthode `ageDistribution()` + route `GET /api/module-cessions/analyse/age-distribution` **supprimées** (le panneau qu'elles alimentaient seules mesurait l'âge de la société acquéreuse — artefact BODACC). Cache `analyse_sectorielle` **v7→v8** (⚠️ structure ET valeurs : dédoublonnage + exclusion apports/attributions + reclassement du type d'acte sur `categorie_vente`). Filtres « Période (de → à) » retirés de l'UI (doublon avec le sélecteur d'année + sortie du cache chaud) — `date_min`/`date_max` restent supportés côté backend. Warm remesuré : 227 s (5 jeux), lecture chaude < 11 ms.
+>
+> 2026-06-08 — **Carte d'accueil : markers individuels TOUTES couches (zoom ≥ 8)**. Section `CarteController` : paragraphe ajouté — les couches **Reprises**/**Vendeurs** éclatent en markers individuels groupés au zoom ≥ 8 (`HomeMap`), comme les cartes des modules. ⚠️ Non servis par `CarteController` : chargés en `fetch` par viewport sur `GET /api/analytics/companies-map` (avec **`include_unscored=1`** → `AnalyticsController::companiesMap` lit `$request->boolean('include_unscored')`, clé cache `analytics.companies_map.all.*`) + `GET /api/module-vendeur/companies-map`. Annonces restent page-managées (asymétrie assumée). Exception ADR-001 (fetch viewport) documentée.
 >
 > 2026-06-07 — **Carte markers annonces + plan de cession (Point 1)**. `CarteController` : prop `annoncesItems` (`Inertia::optional`, items annonces pour markers zoom ≥ 8, lazy via `only:['annoncesItems']`) + prop `planCessionByDept` (eager, popup dept « dont X plan de cession ») + flag `has_plan_cession` dans `opportunitesTable` (set `getPlanCessionSirens`). `OpportunitiesController` : injecte `VendeurRepository`, ajoute `plan_cession_sirens` aux filtres (flag) + filtre `plan_cession_only` (`list()` + export CSV). `CompanyController::show` : injecte `VendeurRepository`, expose `has_plan_cession` sur la fiche. `OpportunityFilterRequest` : règle `plan_cession_only`.
 >

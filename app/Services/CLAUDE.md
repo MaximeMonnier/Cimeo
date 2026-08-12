@@ -383,6 +383,41 @@ Types operation valides : `acquisition|fusion|cession|rachat|prise_participation
 - Utilise `SearchByNameRequest` (nouveau dans `AnnuaireEntreprises` integration)
 - ⚠️ **Limitation Transentreprise** : le titre RSS contient le secteur + région, pas le nom de l'entreprise → résolution SIREN 0%. Fonctionne correctement sur les sources JAL (nom réel + commune disponibles)
 
+### 17. ⚠️ Ne jamais persister une réponse API en échec — `BodaccScanService::enrichWithSirene()`
+
+Un enrichissement doit distinguer **« appelé »** de **« réussi »**. Écrire le corps d'une réponse
+sans vérifier son statut, puis poser le marqueur `enriched_at`, rend l'échec **définitif** : la ligne
+est considérée comme traitée et ne sera plus jamais reprise.
+
+```php
+// ❌ Ce qui a cassé 2022-2023 — le payload d'erreur était écrit et enriched_at posé
+$rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
+$raw         = $rawResponse->json();          // {"message":"Rate limit exceeded!","http_status_code":429}
+$updateQuery->update([... 'sirene_raw' => json_encode($raw), 'enriched_at' => now()]);
+
+// ✅ Garde-fou — sortir AVANT tout write, la ligne reste retentable
+if ($rawResponse->failed()) {
+    Log::warning("… réponse INSEE en échec pour {$siren}", ['status' => $rawResponse->status()]);
+    return;
+}
+$raw = $rawResponse->json();
+if (! is_array($raw) || ! isset($raw['uniteLegale'])) {   // 200 avec corps d'erreur
+    return;
+}
+```
+
+**Impact mesuré** : 480 076 lignes (85 % de 2022 et 2023) marquées enrichies sans données →
+NAF à 16,6 % sur ces années contre 100 % en 2024-2025, invalidant toute analyse pluriannuelle.
+Correction du stock via `bodacc:enrich-sirene --reset-errors`.
+
+**Règle générale** : dans tout service d'enrichissement, le marqueur de traitement
+(`enriched_at`, `claude_processed`, `siren_resolved_at`…) ne doit être posé **que** sur un succès
+vérifié. Un `try/catch` ne suffit pas — une réponse HTTP 4xx/5xx ne lève pas d'exception avec Saloon.
+
+⚠️ Piège associé : `enrichWithSirene()` appelle `$this->inseeConnector->send()` **directement**
+pour récupérer `sirene_raw`, ce qui court-circuite la gestion du 429 d'`InseeService` (pause 60 s).
+Les deux appels coexistent (`InseeService::fetch()` pour le DTO + le connecteur pour le brut).
+
 ---
 
 ## Commandes associées

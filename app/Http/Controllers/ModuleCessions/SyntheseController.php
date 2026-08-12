@@ -23,7 +23,8 @@ class SyntheseController extends Controller
     use ApiResponds;
 
     /** Années acceptées (0 = toutes années confondues). */
-    private const VALID_YEARS = [0, 2022, 2023, 2024, 2025];
+    // ⚠️ Plus de liste figée : `bodacc:scan-year <année courante>` alimente l'année en cours
+    //    → source de vérité unique dans CessionsRepository::selectableYears().
 
     public function __construct(private CessionsRepository $repository) {}
 
@@ -54,6 +55,6 @@ class SyntheseController extends Controller
     {
         $year = (int) $request->get('year', 0);
 
-        return in_array($year, self::VALID_YEARS, true) ? $year : 0;
+        return in_array($year, CessionsRepository::selectableYears(), true) ? $year : 0;
     }
 }

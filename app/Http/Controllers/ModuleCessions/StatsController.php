@@ -161,7 +161,7 @@ class StatsController extends Controller
      */
     public function page(Request $request, CessionsRepository $repository): Response
     {
-        $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
+        $year = in_array((int) $request->get('year', 0), CessionsRepository::selectableYears(), true)
             ? (int) $request->get('year', 0) : 0;
 
         return Inertia::render('ModuleCessions/Dashboard', [
@@ -180,7 +180,7 @@ class StatsController extends Controller
      */
     public function vueEnsemble(Request $request): JsonResponse
     {
-        $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
+        $year = in_array((int) $request->get('year', 0), CessionsRepository::selectableYears(), true)
             ? (int) $request->get('year', 0) : 0;
         return $this->apiSuccess($this->buildVueEnsembleData($year));
     }

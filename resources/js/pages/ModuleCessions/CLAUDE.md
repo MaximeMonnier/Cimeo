@@ -10,7 +10,7 @@
 | `Entreprises.tsx` | `/module-cessions/entreprises` | Table des cessions avec filtres (partial reload `only: ['entreprises']`) — lignes cliquables → fiche cession |
 | `CessionDetail.tsx` | `/module-cessions/cessions/{siren}` | Fiche individuelle par SIREN — infos légales, dirigeant + âge, enrichissement SIRENE/INPI, signaux pré-cession, croisement Module Reprise |
 | `Comparaison.tsx` | `/module-cessions/comparaison` | Comparaison 2024 vs 2025 — 3 KPIs + graphique mensuel + tableau sectoriel (mode réconciliation/filtres/sélecteur d'année supprimés avr 2026) |
-| `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Analyse sectorielle — 7 panels : bar chart familles, carte, évolution mensuelle, tableau détail, drilldown NAF, histogramme âge entreprise, **âge des dirigeants** (KPI moyen, tranches, bar chart par secteur) |
+| `AnalyseSectorielle.tsx` | `/module-cessions/analyse-sectorielle` | Analyse sectorielle — **5 panels** : bar chart familles, carte, évolution mensuelle, tableau détail (**prix médian**), drilldown NAF, **profil d'âge des repreneurs** (KPI moyen, tranches, bar chart par secteur) |
 | `Synthese.tsx` | `/module-cessions/synthese` | Synthèse Marché — page Inertia complète (stats KPIs, carte, top secteurs, valeur marché) avec sélecteur d'année |
 | `CsvImport.tsx` | `/module-cessions/import` | Import CSV DataInfogreffe (drag & drop, progress polling) |
 | `Guide.tsx` | `/module-cessions/guide` | Documentation module Cessions |
@@ -154,7 +154,6 @@ interface AnalyseSectoriellePage {
     mensuel:        { data: MensuelData[] };
     carte:          { data: CarteData[] };
     naf_codes:      { data: NafCodeRow[] };
-    age:            { data: AgeBucket[] };
     age_dirigeants: {
         global: { age_moyen: number | null; age_moins_45: number; age_45_54: number; age_55_64: number; age_65_plus: number; avec_age: number };
         par_famille: { famille: string; age_moyen: number; age_senior: number; avec_age: number; pct_senior: number }[];
@@ -166,11 +165,20 @@ interface AnalyseSectoriellePage {
         cession_type: 'judiciaire' | 'amiable' | null;
     };
 }
+// TypeActe = '' | 'vente' | 'location_gerance' | 'indetermine'
+//   ⚠️ 'apport' RETIRÉ (août 2026) : un apport de fonds (fonds apporté au capital contre des parts)
+//   n'est pas une vente — exclu du périmètre côté repository, avec les attributions
+//   (donation/partage/licitation). 'indetermine' = catégorie BODACC « Autre achat, apport,
+//   attribution » (~13 600/an), que la source ne tranche pas.
+//   ⚠️ date_min / date_max restent dans la shape (émis par normalizeAnalyseFilters) mais l'UI
+//   ne propose plus de filtres de période (doublon sélecteur d'année + sortie du cache chaud).
 ```
 
 **Navigation sur les lignes de tableau** — helper `navigateToCompany(siren)` : `window.location.href = /entreprise/${siren}`. Ne pas remplacer par `router.visit` (sortirait du contexte Inertia de la page cessions).
 
-**`age_dirigeants`** — prop synchrone (pas de defer). Retournée par `CessionsRepository::getAgeDirigeants()`, cachée 30 min par combinaison de filtres. Données calculées depuis `bodacc_scan.date_naissance_dirigeant` (VARCHAR 10, format INPI `"YYYY-MM"`). Couverture : ~40% des cessions enrichies INPI (12 572 / 30 719 au backfill initial avr 2026).
+**`prix_median`** (sur `SecteurData`) — prix de cession **médian** par famille, calculé côté SQL par window function (`CessionsRepository::getPrixMedianByFamille`). C'est l'indicateur de référence du tableau ; `prix_moyen` est conservé en ligne secondaire (tooltip) pour repérer les outliers. Ne pas rebasculer l'affichage sur la moyenne : la distribution est très asymétrique (masse 50-150 k€, quelques cessions à 280-400 M€) et la moyenne crée de fausses tendances annuelles.
+
+**`age_dirigeants`** — ⚠️ ce sont les âges des **repreneurs** (dirigeant de la société acheteuse), pas des cédants : le BODACC publie l'annonce au nom de l'acquéreur (`siren_acheteur = siren` sur 100 % des annonces où l'acheteur est renseigné). Le libellé du panneau a été corrigé en août 2026. Prop synchrone (pas de defer). Retournée par `CessionsRepository::getAgeDirigeants()`, cachée 30 min par combinaison de filtres. Données calculées depuis `bodacc_scan.date_naissance_dirigeant` (VARCHAR 10, format INPI `"YYYY-MM"`). Couverture : ~40% des cessions enrichies INPI (12 572 / 30 719 au backfill initial avr 2026).
 
 ---
 
@@ -196,7 +204,7 @@ Filtres `Vendeurs.tsx` → `router.visit` avec `only: ['vendeurs', 'filters']`. 
 | Dashboard | Changement d'année | `['synthese', 'vue_ensemble']` |
 | Entreprises | Tout filtre/pagination | `['entreprises']` |
 | CessionDetail | Après enrichissement SIRENE/INPI | `['cession']` (via `router.reload`) |
-| AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters']` |
+| AnalyseSectorielle | Tout filtre | `['secteurs', 'mensuel', 'carte', 'naf_codes', 'age_dirigeants', 'filters']` |
 | Comparaison | Toggle mode global/compare | `['view_mode']` — pas de reload données (tout est déjà chargé) |
 | Comparaison | Changement paire year_a/year_b | `['kpis', 'mensuel_compare', 'secteurs_compare', 'year_a', 'year_b', 'view_mode']` |
 | Synthese | Changement d'année | `['stats', 'carte', 'acquereurs', 'year']` |
@@ -219,10 +227,16 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 - Exception autorisée : `CessionDetail.tsx` utilise `fetch` pour les POST d'enrichissement (pas de données de page, juste une action)
 - Ajouter des props Inertia à `CsvImport.tsx` (le polling de job garde son `fetch`)
 - Oublier `preserveState: true` sur les `router.visit` — sinon le composant est remounté
-- Oublier le sélecteur d'année — toutes les requêtes doivent l'inclure (désormais `0 | 2022 | 2023 | 2024 | 2025`, défaut `0` = toutes années)
+- Réintroduire un panneau « âge de l'entreprise à la cession » ou parler de « cédants » — la source ne décrit que l'acquéreur
+- Coder en dur une liste d'années (`[0, 2022, 2023, 2024, 2025]`) — l'année courante est alimentée par le cron `bodacc:scan-year` et serait invisible. Utiliser la prop **`available_years`** (serveur : `CessionsRepository::selectableYears()`)
+- Oublier le sélecteur d'année — toutes les requêtes doivent l'inclure (défaut `0` = toutes années)
 - Créer une 9ème page sans l'ajouter dans `layouts/app-sidebar-layout.tsx` (menu `analyseItems`)
 - Hardcoder la date de naissance INPI — toujours passer par `calcAge(dateStr)` (format `"YYYY-MM"`, pas `"YYYY-MM-DD"`)
 
 ---
 
+> Dernière mise à jour : 2026-08-12 (v2) — **Années dynamiques**. `AnalyseSectorielle.tsx` : constante `YEARS` supprimée → nouvelle prop **`available_years: number[]`** (serveur). Titre « 2022–2025 » figé → bornes dynamiques. `Entreprises.tsx` : validation `scan_year` bornée par `new Date().getFullYear()`.
+>
+> 2026-08-12 — **Analyse Sectorielle : fiabilisation**. Props : `age` retirée (panneau « âge de l'entreprise à la cession » supprimé — mesurait la société acquéreuse), type local `AgeBucket` supprimé. `TypeActe` : `'apport'` → `'indetermine'`. Partial reload : `'age'` retiré du `only:`. Tableau détail : colonne « Prix médian » (+ moyenne en secondaire). Panneau âges renommé « repreneurs ». Filtres de période retirés de l'UI.
+>
 > Historique des modifications : voir `git log`.

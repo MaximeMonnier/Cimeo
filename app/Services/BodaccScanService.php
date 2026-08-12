@@ -416,7 +416,30 @@ class BodaccScanService
 
             // Appel raw via InseeConnector pour sirene_raw (servi du cache 24h si InseeService a déjà appelé)
             $rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
-            $raw         = $rawResponse->json();
+
+            // ⚠️ NE JAMAIS écrire une réponse en échec (429 rate-limit, 5xx, 404…).
+            // Sans ce garde-fou, le payload d'erreur était stocké dans `sirene_raw` ET `enriched_at`
+            // était posé → le SIREN était marqué « enrichi » sans données et n'était plus jamais
+            // retenté. C'est ce qui a empoisonné 480 076 lignes sur 2022-2023 (85 % des deux années)
+            // avec `{"message":"Rate limit exceeded!","http_status_code":429}` — voir CLAUDE.md §8.1.
+            // En sortant ici, `enriched_at` reste NULL et la ligne repassera au prochain run.
+            if ($rawResponse->failed()) {
+                Log::warning("BodaccScan: réponse INSEE en échec pour {$siren} — ligne laissée non enrichie", [
+                    'status' => $rawResponse->status(),
+                ]);
+                return;
+            }
+
+            $raw = $rawResponse->json();
+
+            // Garde-fou complémentaire : certaines passerelles renvoient HTTP 200 avec un corps
+            // d'erreur. Si `uniteLegale` est absent, il n'y a rien à écrire.
+            if (! is_array($raw) || ! isset($raw['uniteLegale'])) {
+                Log::warning("BodaccScan: réponse INSEE sans uniteLegale pour {$siren} — ligne laissée non enrichie", [
+                    'keys' => is_array($raw) ? array_keys($raw) : gettype($raw),
+                ]);
+                return;
+            }
 
             $uniteLegale = $raw['uniteLegale'] ?? [];
             $periode     = $uniteLegale['periodesUniteLegale'][0] ?? [];
