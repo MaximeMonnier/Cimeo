@@ -15,14 +15,15 @@ La plateforme repose aujourd'hui à **~95 % sur des sources publiques gratuites*
 
 | Trou data | Couverture actuelle | Conséquence métier | Comblé par |
 |-----------|---------------------|--------------------|------------|
-| **A. Financiers à jour (CA, bilan, ratios)** | ~1,3 % (482 via Pappers + stocks INPI/Infogreffe figés) | 2 des 3 méthodes de valorisation **bloquées** ; scoring sans dimension financière | Pappers / Infogreffe / Altares / Ellisphere |
+| **A. Financiers à jour (CA, bilan, ratios)** | **6,1 %** — 13 987 sociétés (INPI 44 709 lignes + DataInfogreffe 8 131). **0 via Pappers** (jamais activé) | 2 des 3 méthodes de valorisation **bloquées** ; scoring sans dimension financière. ⚠️ Sur le périmètre **cessions**, la couverture tombe à **0,3 %** — non par manque de données mais par **trou de jointure** (voir §2.3 A) | Pappers / Infogreffe / Altares / Ellisphere |
 | **B. Contacts dirigeants (email, téléphone)** | **0 %** | **Outreach direct impossible** — on détecte les cibles mais on ne peut pas les joindre | SocieteInfo / Dropcontact / Kaspr / Pappers |
 | **C. Multiples M&A réels (par secteur)** | 0 % — multiples **codés en dur** dans `ValuationCalculator` | Valorisations à ±50 %, peu crédibles face à un investisseur | Epsilon Research (EMAT / Argos) |
 
-**Recommandation centrale : ne PAS enrichir les 230 000 entreprises exhaustivement.** Ce serait coûteux (~35–70 k€ rien que pour les financiers) et inutile : >90 % du stock ne sera jamais actionné. La stratégie ROI est **l'enrichissement ciblé par score** (financiers Pappers sur les meilleures opportunités) + **deux abonnements transverses** (contacts B2B + multiples M&A) qui profitent à toute la plateforme pour un budget modeste.
+**Recommandation centrale : ne PAS enrichir les 373 830 entreprises exhaustivement.** Ce serait coûteux (~56–112 k€ rien que pour les financiers) et inutile : >90 % du stock ne sera jamais actionné. La stratégie ROI est **l'enrichissement ciblé par score** (financiers Pappers sur les meilleures opportunités) + **deux abonnements transverses** (contacts B2B + multiples M&A) qui profitent à toute la plateforme pour un budget modeste.
 
+- **Étape 0 — gratuite et prioritaire** : rattacher les **143 834 SIREN cédants absents de `companies`**. Le CA existe déjà pour 13 987 sociétés mais n'est pas joignable depuis les cessions. **À faire avant de payer quoi que ce soit.**
 - **Quick win immédiat (~50–500 €)** : activer Pappers sur le top des opportunités → débloque la valorisation CA + patrimoniale.
-- **Coût d'un enrichissement financier exhaustif (les 3 modules)** : **~35 000 à 70 000 €** one-shot (voir §6).
+- **Coût d'un enrichissement financier exhaustif (les 3 modules)** : **~56 000 à 112 000 €** one-shot (voir §6).
 - **Budget annuel recommandé (stratégie ciblée)** : **~3 000 à 8 000 €/an**, couvrant 95 % de la valeur d'un enrichissement total.
 
 ---
@@ -31,12 +32,18 @@ La plateforme repose aujourd'hui à **~95 % sur des sources publiques gratuites*
 
 ### 2.1 Volumes par module
 
+> Volumes **remesurés en SQL le 12 août 2026** (base dev, snapshot 8 juin 2026). Les valeurs de la
+> version précédente (47 119 / 184 583 / 482) étaient périmées — voir `CLAUDE.md` §8.4.
+
 | Module | Périmètre | Volume | Scorés | Valorisés | Financiers |
 |--------|-----------|--------|--------|-----------|------------|
-| **Reprise** | Procédures judiciaires (`is_target=true`) | 47 119 | 34 453 (73 %) | 23 559 (51 %) | ~482 (1 %) |
-| **Vendeur** | Signaux pré-cession (24 mois) | 184 583 | 177 849 (96 %) | — | ~1 % |
-| **Cessions** | Historique RCS / cessions de fonds | ~45–50 000 | — | — | ~1,5 % |
-| **Univers unique à enrichir** | (Reprise + Vendeur, Cessions largement chevauchant) | **~230 000** | | | |
+| **Reprise** | Procédures judiciaires (`is_target=true`) | **35 254** | 35 049 (99 %) | 23 795 (68 %) | — |
+| **Vendeur** | Signaux pré-cession (24 mois) | **177 849** scorés | 177 849 (100 %) | — | — |
+| **Cessions** | Cessions de fonds BODACC 2022-2025 | **175 854** (155 446 SIREN) | — | — | **0,3 %** (528) |
+| **Univers unique à enrichir** | `companies` (Reprise + Vendeur) | **229 996** | | | 13 987 (6,1 %) |
+
+> ⚠️ Les 155 446 SIREN cédants sont **majoritairement hors de `companies`** (7,5 % de recouvrement
+> seulement) — c'est ce qui écrase leur taux de financiers à 0,3 %, pas une absence de données.
 
 ### 2.2 Ce qui est déjà bien couvert (gratuit — ne rien racheter)
 
@@ -46,7 +53,7 @@ La plateforme repose aujourd'hui à **~95 % sur des sources publiques gratuites*
 | Adresse + géolocalisation | Annuaire Entreprises + API BAN | 76 % / 62 % |
 | Effectifs | Annuaire Entreprises | 71 % |
 | Procédures collectives (type, date, raisons, timeline) | BODACC + Légifrance | 95–100 % |
-| Dirigeants + capital + date naissance | INPI (API + Open Data) | 24 % (en croissance) |
+| Dirigeants + capital + date naissance | INPI (API + Open Data) | 24 % sur `companies` — mais **85,9 %** sur le périmètre cessions (`bodacc_scan`), 84,7 % en 2025 |
 | Marchés publics actifs | DECP / data.gouv | bonus valorisation |
 | Annonces de cession | JAL + Greffe + Transentreprise | 333 annonces |
 
@@ -54,13 +61,24 @@ La plateforme repose aujourd'hui à **~95 % sur des sources publiques gratuites*
 
 ### 2.3 Les trois trous (détail)
 
-**A — Financiers.** `financial_data` n'est rempli qu'à ~1,3 %. Les imports INPI Open Data et DataInfogreffe (avr. 2026) sont des **stocks figés one-shot** (pas de flux continu, latence 6+ mois). Conséquence dans [`ValuationCalculator`](app/Services/Valuation/ValuationCalculator.php) :
+**A — Financiers.** `financial_data` couvre **13 987 sociétés (6,1 %)** — et non 1,3 % comme indiqué
+jusqu'au 12/08/2026. Les imports INPI Open Data (44 709 lignes) et DataInfogreffe (8 131) ont
+largement comblé le trou ; **Pappers n'a jamais été activé** (0 ligne `source='pappers'`). Ces imports
+restent des **stocks figés one-shot** (pas de flux continu, latence 6+ mois).
+
+> 🔑 **Le vrai blocage est ailleurs.** Sur le périmètre **cessions**, seules 528 entreprises (0,3 %)
+> ont un CA — non par manque de données, mais parce que **7,5 % seulement des SIREN cédants existent
+> dans `companies`**, table à laquelle `financial_data` est rattachée via `company_id`. Rattacher les
+> cédants à `companies` est **gratuit** et débloquerait le CA sur les 13 987 sociétés déjà enrichies.
+> À faire **avant** d'envisager tout achat Pappers.
+
+Conséquence dans [`ValuationCalculator`](app/Services/Valuation/ValuationCalculator.php) :
 
 | Méthode de valorisation | Donnée requise | Statut |
 |-------------------------|----------------|--------|
 | Multiples effectifs | `effectifs > 0` | ✅ opérationnelle (71 %) |
-| Multiples CA | `financial_data.revenue` | ⚠️ **bloquée (1,3 %)** |
-| Patrimoniale | `total_assets` + `total_liabilities` | ⚠️ **bloquée (1 %)** |
+| Multiples CA | `financial_data.revenue` | ⚠️ **bloquée (6,1 % de `companies`, 0,3 % des cessions)** |
+| Patrimoniale | `total_assets` + `total_liabilities` | ⚠️ **bloquée** — 45 303 lignes avec bilan, mais même trou de jointure |
 
 **B — Contacts.** Email/téléphone du dirigeant = **0 %**, et c'est structurel : aucune source publique (INPI, BODACC, SIRENE) ne les diffuse. C'est le **blocage n°1 du business développement** : on identifie les vendeurs/cibles mais on ne peut pas les contacter.
 
@@ -144,10 +162,14 @@ Hypothèse : enrichissement financier Pappers complet (fiche + comptes + dirigea
 
 | Périmètre | Volume | Coût Pappers (0,15 €/ent. moy.) | Coût haut (0,30 €/ent.) |
 |-----------|--------|---------------------------------|-------------------------|
-| Reprise | 47 119 | ~7 100 € | ~14 100 € |
-| Vendeur | 184 583 | ~27 700 € | ~55 400 € |
-| Cessions (net du chevauchement) | ~10 000 | ~1 500 € | ~3 000 € |
-| **Total financiers (one-shot)** | **~230 000** | **~36 000 €** | **~72 000 €** |
+| `companies` (Reprise 35 254 + Vendeur) | 229 996 | ~34 500 € | ~69 000 € |
+| Cédants **hors** `companies` | 143 834 | ~21 600 € | ~43 200 € |
+| **Total financiers (one-shot)** | **373 830** | **~56 100 €** | **~112 100 €** |
+
+> ⚠️ **Révision à la hausse (12/08/2026).** L'estimation précédente (~36 000 €) supposait que les
+> cessions étaient « largement chevauchantes » avec `companies` et ne comptait que ~10 000 entreprises
+> à ce titre. La mesure montre l'inverse : **143 834 SIREN cédants sont absents de `companies`**, soit
+> +62 % de volume à enrichir. Raison de plus pour ne **pas** partir sur un enrichissement exhaustif.
 
 > Fourchette selon ce qu'on tire par entreprise (une fiche simple ≈ 1 crédit ; comptes annuels + actes = crédits supplémentaires) et la **remise de volume** négociée en abonnement annuel (le tarif unitaire baisse fortement au-delà de 100 k crédits). À noter : **beaucoup d'entreprises en liquidation n'ont pas de comptes déposés récents** → une partie des appels ne ramènera rien (crédit consommé pour rien).
 
@@ -159,19 +181,20 @@ Hypothèse : enrichissement financier Pappers complet (fiche + comptes + dirigea
 | Multiples M&A (Epsilon, abonnement) | ~3 000–6 000 €/an |
 | Scoring risque (Ellisphere/Altares, optionnel) | ~5 000–30 000 €/an |
 
-**Coût total d'un enrichissement vraiment exhaustif : ~40 000 à 100 000 € la première année.** Techniquement faisable, mais **mauvais ROI** : la grande majorité des 230 000 entreprises ne sera jamais traitée commercialement.
+**Coût total d'un enrichissement vraiment exhaustif : ~60 000 à 140 000 € la première année.** Techniquement faisable, mais **mauvais ROI** : la grande majorité des 373 830 entreprises ne sera jamais traitée commercialement.
 
 ### 6.2 Scénario ciblé recommandé (95 % de la valeur, ~5 % du coût)
 
 | Action | Volume | Coût |
 |--------|--------|------|
-| **Pappers** sur opportunités score ≥ 60 (Reprise) | ~14 600 | ~2 200–4 400 € one-shot |
-| **Pappers** sur vendeurs score ≥ 70 (Vendeur) | ~11 400 | ~1 700–3 400 € one-shot |
+| **Rattachement cédants → `companies`** (débloque le CA existant) | 143 834 | **0 €** — chantier interne, à faire **en premier** |
+| **Pappers** sur opportunités score ≥ 60 (Reprise) | **19 275** (mesuré) | ~2 900–5 800 € one-shot |
+| **Pappers** sur vendeurs score ≥ 70 (Vendeur) | **2 205** (mesuré) | ~330–660 € one-shot |
 | **DataInfogreffe** (re-import annuel gratuit) | tout le stock | **0 €** |
 | **Dropcontact / SocieteInfo** (contacts, à la demande) | ~5 000/an | ~1 000–1 800 €/an |
 | **Argos Index** (multiple EBITDA de base) | — | **0 €** |
 | **Epsilon EMAT** (multiples sectoriels) | — | ~3 000–6 000 €/an |
-| **TOTAL année 1** | | **~8 000–15 000 €** |
+| **TOTAL année 1** | | **~7 000–14 000 €** |
 | **TOTAL régime de croisière** | | **~3 000–8 000 €/an** |
 
 Ce scénario débloque **les trois trous** (valorisation CA/patrimoniale, contacts, multiples réels) pour une fraction du coût exhaustif.
@@ -186,7 +209,8 @@ Activer Pappers sur le **top 500 à 3 000 opportunités** (`opportunities:enrich
 
 | Phase | Action | Coût | Débloque |
 |-------|--------|------|----------|
-| **0 — Gratuit d'abord** | Automatiser le re-import annuel DataInfogreffe + relancer enrichissement INPI Open Data ; intégrer l'Argos Index comme multiple EBITDA de base | **0 €** | Financiers partiels + multiple de référence sans rien payer |
+| **0a — Gratuit, prioritaire** | **Rattacher les 143 834 SIREN cédants à `companies`** (7,5 % de recouvrement aujourd'hui) + lancer `bodacc:enrich-sirene --year=2022/2023` (historique à 16,6 %) | **0 €** | Rend joignables les financiers déjà en base (13 987 sociétés) + rend l'historique 2022-2023 exploitable |
+| **0b — Gratuit d'abord** | Automatiser le re-import annuel DataInfogreffe + relancer enrichissement INPI Open Data ; intégrer l'Argos Index comme multiple EBITDA de base | **0 €** | Financiers partiels + multiple de référence sans rien payer |
 | **1 — Quick win** | Pappers sur top opportunités (score ≥ 60), mesurer le taux de complétion | ~50–500 € | Valorisation CA + patrimoniale |
 | **2 — Outreach** | Dropcontact **ou** SocieteInfo (commencer petit, 16–29 €/mois), brancher sur la fiche entreprise + Module Vendeur | ~200–1 800 €/an | Email/téléphone dirigeant → contact direct |
 | **3 — Crédibilité valorisation** | Abonnement Epsilon EMAT, remplacer les multiples codés en dur par des multiples sectoriels réels | ~3 000–6 000 €/an | Valorisations défendables ±20 % |
@@ -216,4 +240,6 @@ Tarifs vérifiés en juin 2026. Les fournisseurs financiers B2B (Altares, Ellisp
 
 ---
 
-> Méthodologie : cartographie des données réalisée sur le code (`app/Models/`, `app/Services/Valuation/ValuationCalculator.php`, migrations) + `CLAUDE.md` / `REPRISE.md` / `VENTE.md`. Tarifs issus de recherche web (juin 2026). Les chiffrages sont des estimations — valider les volumes exacts par requête SQL et les tarifs par devis avant engagement.
+> Méthodologie : cartographie des données réalisée sur le code (`app/Models/`, `app/Services/Valuation/ValuationCalculator.php`, migrations) + `CLAUDE.md` / `REPRISE.md` / `VENTE.md`. Tarifs issus de recherche web (juin 2026) — à confirmer par devis avant engagement.
+>
+> Dernière mise à jour : 2026-08-12 — **volumes remesurés en SQL** (base dev, snapshot 8 juin 2026), la version de juin 2026 s'appuyait sur les chiffres de `CLAUDE.md` qui étaient faux. Corrections : trou A requalifié (financiers à **6,1 %** et non 1,3 % — 13 987 sociétés via INPI + DataInfogreffe, **0 via Pappers, jamais activé**) ; §2.1 volumes par module (35 254 / 177 849 / 175 854) ; §6.1 chiffrage exhaustif **révisé à la hausse** (~36 k€ → **~56–112 k€**, car 143 834 cédants sont hors `companies` et non ~10 000) ; §6.2 volumes ciblés mesurés (score ≥ 60 → **19 275**, vendeurs ≥ 70 → **2 205**). **Nouvelle conclusion structurante :** le blocage n° 1 sur le CA n'est pas un manque de données mais un **trou de jointure** — 7,5 % seulement des SIREN cédants existent dans `companies`. Phase 0a ajoutée (gratuite, prioritaire) avant tout achat. Détail des écarts : `CLAUDE.md` §8.4.
