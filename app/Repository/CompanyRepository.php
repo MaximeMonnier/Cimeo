@@ -400,6 +400,20 @@ class CompanyRepository
             $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
                   ->orderBy('company_valuations.valuation_median', $sortOrder)
                   ->select('companies.*');
+        } elseif ($sortBy === 'famille') {
+            // Tri sur la FAMILLE NAF (libellé affiché), pas sur le code : trier sur `naf_code`
+            // classerait « 01.11Z » avant « 62.01Z » sans rapport avec l'ordre alphabétique des
+            // libellés, donc sans rapport avec ce que l'utilisateur voit dans la colonne.
+            // ⚠️ Expression non indexable (filesort ~35k lignes) — acceptable car déclenchée
+            //    par un clic explicite sur l'en-tête. Cf. PATTERNS.md §6 Technique 6.
+            // ⚠️ Seule branche de cette méthode à interpoler la direction dans du SQL brut : les
+            //    autres passent par orderBy(), que Laravel valide. On normalise donc ici plutôt que
+            //    de dépendre de la validation de chaque appelant (aujourd'hui correcte, mais un
+            //    futur appelant qui l'oublierait ouvrirait une injection).
+            $dir        = strtolower($sortOrder) === 'asc' ? 'asc' : 'desc';
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $query->orderByRaw("({$familleSql}) {$dir}")
+                  ->orderBy('companies.siren');
         } elseif (in_array($sortBy, ['name', 'city'], true)) {
             // Colonnes texte : valeurs inexploitables TOUJOURS en fin, quel que soit le sens —
             // vides ET non diffusibles ([ND], [NON-DIFFUSIBLE]…). Sinon un tri ascendant ouvre sur
@@ -579,5 +593,40 @@ class CompanyRepository
             ->whereNotNull('longitude')
             ->get(['siren', 'latitude', 'longitude'])
             ->keyBy('siren');
+    }
+
+    /**
+     * Dernier exercice comptable connu (CA + année) des entreprises identifiées par leur SIREN.
+     * Résultat indexé par SIREN, seules les lignes avec un `revenue` renseigné sont retournées.
+     *
+     * Utilisé par `CarteController::attachFinancials()` pour la colonne « CA » du tableau de la
+     * carte d'accueil. Une seule requête par page (≤ 15 SIREN) : le `whereIn` sur `companies.siren`
+     * (unique) puis la jointure sur l'index `financial_data.company_id` restent en probes ponctuels.
+     *
+     * `financial_data` porte un exercice par ligne (jusqu'à ~8 par société) sans garantie d'ordre :
+     * on charge les lignes des SIREN demandés puis on garde le `fiscal_year` max côté PHP —
+     * un `MAX()` SQL ne permettrait pas de rapporter l'année ET le CA du même exercice.
+     *
+     * @param  string[]  $sirens
+     * @return \Illuminate\Support\Collection<string, object>
+     */
+    public function getLatestFinancialsBySirens(array $sirens): \Illuminate\Support\Collection
+    {
+        if (empty($sirens)) {
+            return collect();
+        }
+
+        return DB::table('companies')
+            ->join('financial_data', 'financial_data.company_id', '=', 'companies.id')
+            ->whereIn('companies.siren', $sirens)
+            ->whereNull('companies.deleted_at')
+            ->whereNotNull('financial_data.revenue')
+            ->get([
+                'companies.siren',
+                'financial_data.revenue',
+                'financial_data.fiscal_year',
+            ])
+            ->groupBy('siren')
+            ->map(fn ($rows) => $rows->sortByDesc('fiscal_year')->first());
     }
 }

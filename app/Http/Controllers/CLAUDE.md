@@ -235,9 +235,32 @@ Assemble **3 couches** agrégées par `(département × famille)` lues sur des *
 
 ⚡ **Prop `tableData` via `Inertia::optional()`** (toggle « Tableau » + drill-down carte) : calculée **uniquement** lors d'un partial reload explicite `only:['tableData']` — déclenché côté React quand l'utilisateur ouvre le tableau, change de couche, filtre, pagine **ou clique un cercle (drill-down)**. **Jamais au chargement initial.** Cohérent avec la note ci-dessus (`Inertia::lazy()` deprecated → `Inertia::optional()` = manuel sur partial reload, ≠ `Inertia::defer()` auto-fetché). Selon la couche active, `tableData` réutilise `CompanyRepository::getPaginatedOpportunities()` / `VendeurRepository::getVendeursPotentiels()` / `VendeurRepository::getListings()`, puis mappe chaque ligne dans une shape uniforme `{siren, name, location, dept, score, level, url, external?, badge?, lat, lng}` **+ champs d'enrichissement optionnels selon la couche (juin 2026)** — tous **déjà chargés** par les méthodes repo, donc **aucune requête supplémentaire** (reprises : `valuation` eager-loaded par `buildOpportunityQuery`, `effectifs`, `health_status` ; vendeurs : `valuation`, `effectifs`, `signals`=nb_signaux, `age`=age_dirigeant ; annonces : `price`=prix_demande, `date`=date_publication, `motif`=motif_cession, `dept`=`dept_canonical`).
 
+**Colonnes propres à chaque couche (août 2026)** : les 3 table-builders exposent désormais tout ce que leur requête ramène déjà, au lieu d'une shape commune tronquée. Ajouts (**aucune requête supplémentaire** — champs déjà en mémoire) :
+
+| Couche | Champs ajoutés | Origine |
+|---|---|---|
+| reprises | `sector` (famille via `NafService::famille`), `naf_code`, `date` (= `procedure_date`), `legal_form` | colonnes de `companies` (`SELECT companies.*`) |
+| vendeurs | `sector` (= `famille`), `naf_code`, `signal_types`, `date` (= `dernier_signal`), `dirigeant`, `dirigeant_role`, `en_dissolution`, `has_listing`, `health_status` | ligne `vendeur_potentiels` (`getVendeursPotentiels` — `famille`/`en_dissolution` ajoutés à son `through()`) |
+| annonces | `sector` (= `secteur_raw`), `effectifs`, `valuation`, `ca_min`/`ca_max`, `listing_url` | déjà `SELECT`ionnés par `getListings()`, **jetés au mapping** jusqu'ici |
+
+⚠️ `legal_form` est filtré : la colonne contient tantôt un libellé (« SAS, société par actions simplifiée », via l'Annuaire) tantôt un **code catégorie juridique INSEE nu** (« 5710 », via SIRENE) — un code seul n'apprend rien, il est remplacé par `null`.
+
+**Colonne « CA » — `attachFinancials()` (août 2026)** : helper privé appelé dans `wrapTable()`, en parallèle d'`attachCoords()`. Attache `revenue` + `fiscal_year` (dernier exercice déposé) via **une seule requête** `CompanyRepository::getLatestFinancialsBySirens()` sur les ≤ 15 SIREN de la page. Mesuré **< 3 ms**. Couverture : 30,6 % des reprises (10 781/35 254), marginale sur vendeurs et annonces — affiché « — » plutôt que masqué, l'absence de comptes déposés étant elle-même une information. ⚠️ Attaché après pagination → colonne **non triable** (absente de `SORTABLE`).
+
 **Filtres multi-valeurs (juin 2026)** : `buildTableData()` lit des **tableaux** `familles[]`, `departements[]`, `naf[]` (helper privé `cleanArray()` — normalise en tableau de chaînes non vides), passés tels quels aux méthodes repo (`getPaginatedOpportunities` `famille`/`naf_search`/`departments` en `IN`/`OR` ; `getVendeursPotentiels`/`getListings` `famille`/`departement` en `whereIn`). Rétro-compatible (une valeur unique = tableau d'un élément).
 
-**Tri du tableau (août 2026)** : `buildTableData()` lit `sort` (colonne **générique** : `name`/`location`/`value`/`score`) + `dir`, et les traduit en clé de tri propre à la couche via la constante **`SORTABLE`** — whitelist stricte, ces valeurs finissant dans un `orderBy`/`orderByRaw`. Colonne refusée → retour **intégral** au tri par défaut de la couche, **direction comprise** (sinon un `dir=asc` isolé inverserait silencieusement le tri par défaut). Le tri effectivement appliqué est renvoyé au front (`tableData.sort`/`dir`) pour l'indicateur ▲▼. Volontairement non triable : **vendeurs / `value`** — `valuation_median` n'est renseignée que sur 0,7 % des lignes, trier dessus ne produirait qu'une page de « — » (le front rend alors un en-tête inerte, cf. `SORTABLE_COLS` dans `Carte.tsx`, miroir de cette constante). Mesuré : 27 combinaisons toutes < ~310 ms, aucune requête ajoutée.
+**Tri du tableau (août 2026)** : `buildTableData()` lit `sort` (colonne **générique** : `name`/`location`/`sector`/`staff`/`value`/`signals`/`date`/`score`) + `dir`, et les traduit en clé de tri propre à la couche via la constante **`SORTABLE`** — whitelist stricte, ces valeurs finissant dans un `orderBy`/`orderByRaw`. Colonne refusée → retour **intégral** au tri par défaut de la couche, **direction comprise** (sinon un `dir=asc` isolé inverserait silencieusement le tri par défaut). Le tri effectivement appliqué est renvoyé au front (`tableData.sort`/`dir`) pour l'indicateur ▲▼. Le front rend un en-tête inerte pour toute colonne absente de la table d'une couche (cf. `SORTABLE_COLS` dans `Carte.tsx`, miroir de cette constante).
+
+Non triables **par mesure, pas par oubli** — chaque absence correspond à une colonne qui ne produirait qu'une page de « — », ou à un tri qui mentirait :
+
+| Couche / colonne | Raison |
+|---|---|
+| vendeurs / `value` | `valuation_median` renseignée sur **0,7 %** (1 021/152 555) — la colonne n'est même plus affichée |
+| annonces / `score` | `vendeur_score` renseigné sur **3 %** (10/326) — idem |
+| annonces / `staff` | effectifs connus sur **13/326** |
+| **les 3 couches / `revenue`** | le CA est attaché **après** la pagination (`attachFinancials`) : un tri ne porterait que sur les 15 lignes affichées |
+
+Mesuré : 24 combinaisons de tri (3 couches × colonnes × 2 sens) toutes **< ~310 ms**. Le tri `sector` des reprises passe par un `orderByRaw` sur l'expression famille (`CompanyRepository`, branche `famille`) et non sur `naf_code` : trier sur le code classerait « 01.11Z » avant « 62.01Z », sans rapport avec l'ordre alphabétique des libellés affichés.
 
 **Localisation des lignes (août 2026)** : couche vendeurs — `location` = **`ville`** (et non plus `code_postal`, qui est un code *département* en `char(2)` : le tableau affichait « 34 ») et `dept` = **`departement_carte`** (code canonique précalculé ; `extractDept(code_postal)` aurait renvoyé « 97 » pour tous les DOM, donc aucun centroïde côté front). `extractDept()` renvoie désormais **`?string`** : `null` si le code postal n'est pas numérique (`[ND]`, `[NON-DIFFUSIBLE]` — 285 reprises), au lieu de fabriquer un pseudo-département `[N` absent de `departmentCoordinates`.
 
@@ -245,7 +268,7 @@ Assemble **3 couches** agrégées par `(département × famille)` lues sur des *
 
 **Markers individuels au zoom ≥ 8 — toutes les couches (juin 2026)** : la carte (`HomeMap`) n'affichait des points individuels que pour la couche **Annonces** (prop `annoncesItems`, `Inertia::optional`). Désormais les couches **Reprises** et **Vendeurs** éclatent aussi en markers individuels groupés au zoom ≥ 8 — comme les cartes des modules. ⚠️ Ces points ne sont **pas** servis par `CarteController` : `HomeMap` les charge en `fetch` par **cadre visible** (départements visibles **+ bounds** `north/south/east/west` via `App\Support\MapBounds::fromRequest` → `whereBetween` lat/lng, plafond 1000, **non caché** — renvoie les points réellement en vue, couverture locale complète ; corrige le plafond de 300 qui évinçait les points locaux au zoom) sur les endpoints existants `GET /api/analytics/companies-map` (avec **`include_unscored=1`** → `AnalyticsController::companiesMap` lit `$request->boolean('include_unscored')`, clé de cache distincte `analytics.companies_map.all.*`) et `GET /api/module-vendeur/companies-map`. Exception ADR-001 documentée (donnée dépendante du viewport, cf. PATTERNS.md §5 / DECISIONS.md). La couche Annonces reste page-managée (jeu complet ~320 via Inertia, filtré client-side) — asymétrie assumée (volumes Reprises/Vendeurs 33k/141k → fetch par viewport obligatoire).
 
-**`attachCoords()` (juin 2026, drill-down « localiser au clic »)** : helper privé appelé dans `wrapTable()` — attache `lat`/`lng` à chaque ligne via **une seule requête** `DB::table('companies')->whereIn('siren', …)->whereNotNull('latitude')` (lat/lng `null` si non géocodée). Permet au front de zoomer sur l'emplacement précis. Chaque ligne porte aussi `dept` (code département, fallback préfecture côté front quand non géocodé) ; les annonces ont `titre`/`commune` **`html_entity_decode`** (le scraper JAL/Greffe stocke des entités HTML + un nom de département dans `commune`).
+**`attachCoords()` (juin 2026, drill-down « localiser au clic »)** : helper privé appelé dans `wrapTable()` — attache `lat`/`lng` à chaque ligne via **une seule requête** `DB::table('companies')->whereIn('siren', …)->whereNotNull('latitude')` (lat/lng `null` si non géocodée). ⚠️ **Ne comble que les lignes sans coordonnées (août 2026)** : il ÉCRASAIT auparavant celles déjà posées par la couche. Or la couche **annonces** porte les coordonnées de sa commune, géocodée par `listings:geocode` (`listings.latitude`) — **223 annonces sur 326**, contre **2** ayant une `companies.latitude`. Résultat : le tableau ne localisait précisément que 2 annonces au lieu de 224, et le clic retombait sur la préfecture alors que la donnée existait. `getListings()` sélectionne désormais `listings.latitude`/`longitude` et `annoncesTable()` les mappe. Permet au front de zoomer sur l'emplacement précis. Chaque ligne porte aussi `dept` (code département, fallback préfecture côté front quand non géocodé) ; les annonces ont `titre`/`commune` **`html_entity_decode`** (le scraper JAL/Greffe stocke des entités HTML + un nom de département dans `commune`).
 
 Réchauffé hors requête HTTP par `carte:warm` (cron 30 min, TTL 90 min `CacheKeys::CARTE_TTL`). Chargement warm de la page ~16 ms (cold ~500 ms). Stratégie A — voir OPTIMISATION.md §21.
 
@@ -365,7 +388,29 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-08-13 — **Carte d'accueil : tri + localisation du tableau**.
+> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : le tableau expose enfin toutes les données
+> disponibles**. Constat mesuré en base avant travaux : 2 des 5 colonnes étaient quasi vides (Valorisation
+> sur les vendeurs **0,7 %**, Score sur les annonces **3 %**), et des champs **déjà chargés en mémoire**
+> étaient jetés au mapping — au premier rang le **secteur d'activité, renseigné à 100 % sur les 3 couches**
+> et pourtant invisible alors que c'est un filtre de la page. `CarteController` : injecte `NafService` ;
+> `SORTABLE` passe de 4 à 8 colonnes génériques, **par couche** (les colonnes mortes disparaissent au lieu
+> d'être triables à vide) ; les 3 table-builders exposent ~10 champs de plus (0 requête ajoutée) ; nouveau
+> `attachFinancials()` → colonne **CA** (une requête/page, < 3 ms, non triable par construction).
+> `CompanyRepository` : `getLatestFinancialsBySirens()` + branche de tri **`famille`** dans
+> `getPaginatedOpportunities()` (`orderByRaw` sur l'expression famille — trier sur `naf_code` classerait
+> par code, pas par libellé affiché). `VendeurRepository` : `famille`/`en_dissolution` exposés au `through()`,
+> tris `famille`/`effectifs` (`applyVendeurSort`) et `secteur_raw` (`applyListingSort`). Mesuré : 24
+> combinaisons de tri < ~310 ms, coût du CA < 3 ms, `tsc` + build Vite OK.
+> **Revue du diff (même jour)** — 3 correctifs : (1) `attachCoords()` ne comble plus que les lignes **sans**
+> coordonnées (il écrasait celles de la couche) et `getListings()` remonte `listings.latitude`/`longitude`
+> → annonces localisables précisément **2 → 224 / 326** ; (2) la branche de tri `famille` normalise la
+> direction avant interpolation (seule branche en SQL brut — les autres sont couvertes par `orderBy()`) ;
+> (3) 4 champs étaient envoyés au front sans être rendus — `listing_url` (perte réelle : sur une annonce à
+> SIREN résolu, l'annonce d'origine devenait inatteignable), `dirigeant_role`, `effectifs`/`valuation` des
+> annonces — désormais tous affichés. Vérifié : payload **complet sur les 3 couches** (19/24/22 champs
+> présents, aucun manquant ni superflu) sur 5 pages échantillonnées par couche.
+>
+> 2026-08-13 — **Carte d'accueil : tri + localisation du tableau**.
 > `CarteController` : constante **`SORTABLE`** (colonne générique → clé de tri par couche, whitelist avant
 > `orderByRaw` — testée avec `sort=HACK; DROP`), lecture de `sort`/`dir` dans `buildTableData()` + écho au front
 > (`tableData.sort`/`dir`), propagation aux 3 table-builders. Couche vendeurs : `location` = **`ville`**,

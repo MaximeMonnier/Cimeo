@@ -167,7 +167,7 @@ class VendeurRepository
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
         $page    = max(1, (int) ($filters['page'] ?? 1));
-        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville'])
+        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville', 'famille', 'effectifs'])
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -241,6 +241,9 @@ class VendeurRepository
             'siren'                    => $r->siren,
             'raison_sociale'           => $r->raison_sociale,
             'code_naf'                 => $r->code_naf,
+            // Famille NAF précalculée au rebuild (100 % des lignes) — colonne « Secteur » du
+            // tableau de la carte d'accueil, et clé du filtre secteur de la page.
+            'famille'                  => $r->famille,
             'date_naissance_dirigeant' => $r->date_naissance_dirigeant,
             'age_dirigeant'            => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
             'nom_dirigeant'            => $r->nom_dirigeant,
@@ -263,6 +266,9 @@ class VendeurRepository
             'vendeur_level'            => $r->vendeur_level,
             'vendeur_confidence'       => $r->vendeur_confidence,
             'has_active_listing'       => (bool) $r->has_active_listing,
+            // Dissolution en cours (16,6 % des lignes) — signal fort de cession imminente, affiché
+            // en badge dans le tableau de la carte d'accueil.
+            'en_dissolution'           => (bool) $r->en_dissolution,
         ]);
 
         return $paginator;
@@ -309,6 +315,22 @@ class VendeurRepository
                 // DESC âge = plus âgé d'abord (age_dirigeant le plus grand) ; nulls en fin
                 $query->orderByRaw('age_dirigeant IS NULL asc')
                       ->orderBy('age_dirigeant', $dir)
+                      ->orderBy('siren');
+                break;
+
+            case 'famille':
+                // Famille toujours renseignée (100 % des lignes, « Autres / Non classé » par défaut) :
+                // pas de garde nulls à poser, donc l'index `famille` reste utilisable.
+                $query->orderBy('famille', $dir)
+                      ->orderBy('siren');
+                break;
+
+            case 'effectifs':
+                // 0 = « non renseigné » sur ce stock (65,7 % des lignes) au même titre que NULL :
+                // les deux sont poussés en fin dans les DEUX sens, sinon un tri croissant ouvre sur
+                // 100k lignes vides. Même intention que la garde des noms non diffusables.
+                $query->orderByRaw('(effectifs IS NULL OR effectifs = 0) asc')
+                      ->orderBy('effectifs', $dir)
                       ->orderBy('siren');
                 break;
 
@@ -1988,7 +2010,7 @@ class VendeurRepository
         $subSource = trim($filters['sub_source'] ?? '');
         // Tri (carte d'accueil — en-têtes cliquables). Whitelist stricte : la valeur finit dans un
         // orderByRaw. Défaut inchangé (`date_publication` desc = feed d'annonces).
-        $sortBy    = in_array($filters['sort_by'] ?? '', ['titre', 'commune', 'prix_demande', 'vendeur_score', 'date_publication'], true)
+        $sortBy    = in_array($filters['sort_by'] ?? '', ['titre', 'commune', 'prix_demande', 'vendeur_score', 'date_publication', 'secteur_raw'], true)
             ? $filters['sort_by'] : 'date_publication';
         $sortDir   = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -2078,6 +2100,10 @@ class VendeurRepository
                 'listings.departement', 'listings.commune', 'listings.prix_demande',
                 'listings.ca_min', 'listings.ca_max', 'listings.motif_cession',
                 'listings.date_publication', 'listings.siren', 'listings.url',
+                // Commune géocodée par `listings:geocode` — 230/326 annonces, alors que seules 2
+                // ont une `companies.latitude`. Sans ces colonnes, le tableau de la carte d'accueil
+                // ne pouvait localiser précisément presque aucune annonce (repli préfecture).
+                'listings.latitude', 'listings.longitude',
                 DB::raw("({$deptSqlSelect}) AS dept_canonical"),
                 'c.effectifs AS effectifs',
                 'vs.score AS vendeur_score',
@@ -2119,6 +2145,14 @@ class VendeurRepository
             case 'prix_demande':
                 $query->orderByRaw('listings.prix_demande IS NULL asc')
                       ->orderBy('listings.prix_demande', $dir)
+                      ->orderBy('listings.id');
+                break;
+
+            case 'secteur_raw':
+                // Renseigné sur 25 % des annonces seulement (Transentreprise) : les vides en fin
+                // dans les deux sens, sinon un tri croissant ouvre sur 3 pages de « — ».
+                $query->orderByRaw("(listings.secteur_raw IS NULL OR listings.secteur_raw = '') asc")
+                      ->orderBy('listings.secteur_raw', $dir)
                       ->orderBy('listings.id');
                 break;
 

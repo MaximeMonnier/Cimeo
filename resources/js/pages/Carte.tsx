@@ -124,18 +124,42 @@ const SCORE_HEADER: Record<CarteLayer, string> = {
 /**
  * Colonnes triables par couche — miroir exact de `CarteController::SORTABLE`.
  * Une colonne absente ici est rendue en en-tête inerte (pas de bouton, pas d'indicateur).
+ *
+ * Absences volontaires (mesurées en base, cf. la constante backend) : `value` sur les vendeurs
+ * (valorisation connue sur 0,7 % des lignes), `score` sur les annonces (3 %), et la colonne CA
+ * sur les 3 couches (attachée après pagination → un tri ne porterait que sur la page affichée).
  */
 const SORTABLE_COLS: Record<CarteLayer, CarteSortColumn[]> = {
-    opportunites: ['name', 'location', 'value', 'score'],
-    vendeurs: ['name', 'location', 'score'],
-    annonces: ['name', 'location', 'value', 'score'],
+    opportunites: [
+        'name',
+        'location',
+        'sector',
+        'staff',
+        'value',
+        'date',
+        'score',
+    ],
+    vendeurs: [
+        'name',
+        'location',
+        'sector',
+        'staff',
+        'signals',
+        'date',
+        'score',
+    ],
+    annonces: ['name', 'location', 'sector', 'value', 'date'],
 };
 
-/** Sens naturel au premier clic : alphabétique croissant pour du texte, décroissant pour un montant. */
+/** Sens naturel au premier clic : alphabétique croissant pour du texte, décroissant pour un chiffre. */
 const DEFAULT_DIR: Record<CarteSortColumn, 'asc' | 'desc'> = {
     name: 'asc',
     location: 'asc',
+    sector: 'asc',
+    staff: 'desc',
     value: 'desc',
+    signals: 'desc',
+    date: 'desc',
     score: 'desc',
 };
 
@@ -150,13 +174,13 @@ function SortableTh({
     sort,
     onSort,
 }: {
-    col: CarteSortColumn;
+    col?: CarteSortColumn;
     label: string;
     tab: CarteLayer;
     sort: { col: CarteSortColumn; dir: 'asc' | 'desc' } | null;
     onSort: (col: CarteSortColumn) => void;
 }) {
-    if (!SORTABLE_COLS[tab].includes(col)) {
+    if (!col || !SORTABLE_COLS[tab].includes(col)) {
         return <th className="px-3 py-2 font-medium">{label}</th>;
     }
 
@@ -198,25 +222,303 @@ function SortableTh({
     );
 }
 
-/** Ligne secondaire contextuelle d'une ligne du tableau, selon la couche active. */
+/** Valeur absente : un tiret discret, jamais une cellule vide (l'absence est une information). */
+const DASH = <span className="text-muted-foreground">—</span>;
+
+/** Libellés FR des natures de signal renvoyées dans `signal_types` (« capital,direction »). */
+const SIGNAL_LABELS: Record<string, string> = {
+    direction: 'direction',
+    capital: 'capital',
+    siege: 'siège',
+    activite: 'activité',
+    autre: 'autre',
+};
+
+function formatSignalTypes(raw?: string | null): string | null {
+    if (!raw) return null;
+    return (
+        raw
+            .split(',')
+            .map((t) => SIGNAL_LABELS[t.trim()] ?? t.trim())
+            .filter(Boolean)
+            .join(', ') || null
+    );
+}
+
+/**
+ * Ligne secondaire sous le nom — ne porte que ce qui n'a PAS sa propre colonne, pour éviter
+ * d'afficher deux fois la même donnée.
+ */
 function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
     const parts: string[] = [];
-    if (tab === 'vendeurs') {
-        if (row.signals != null)
-            parts.push(
-                `${row.signals} ${row.signals === 1 ? 'signal' : 'signaux'}`,
-            );
-        if (row.age != null) parts.push(`dirigeant ${row.age} ans`);
-        // effectifs = 0 signifie « non renseigné » sur la majorité du stock — on ne l'affiche pas.
-        if (row.effectifs) parts.push(`${row.effectifs} sal.`);
-    } else if (tab === 'annonces') {
-        const d = formatDateShort(row.date);
-        if (d) parts.push(d);
+    if (tab === 'annonces') {
         if (row.motif) parts.push(row.motif);
-    } else if (row.effectifs) {
-        parts.push(`${row.effectifs} sal.`);
+        // Effectifs (13/326) et valorisation (2/326) : trop rares pour justifier une colonne, mais
+        // l'information existe — elle apparaît sur les lignes qui la portent plutôt que d'être jetée.
+        if (row.effectifs) parts.push(`${row.effectifs} sal.`);
+        const valuation = formatEuro(row.valuation);
+        if (valuation) parts.push(`valorisée ${valuation}`);
+    } else if (tab === 'opportunites') {
+        if (row.legal_form) parts.push(row.legal_form);
     }
     return parts.join(' · ');
+}
+
+/** Une colonne du tableau : `sort` absent = en-tête inerte (colonne non triable pour la couche). */
+type CarteColumn = {
+    id: string;
+    label: string;
+    sort?: CarteSortColumn;
+    className?: string;
+    render: (row: CarteTableRow) => React.ReactNode;
+};
+
+/** Colonne « Secteur » — famille NAF (reprises/vendeurs) ou libellé du portail (annonces). */
+const SECTOR_COL: CarteColumn = {
+    id: 'sector',
+    label: 'Secteur',
+    sort: 'sector',
+    className: 'px-3 py-2',
+    render: (row) => {
+        const sector = cleanText(row.sector);
+        if (!sector) return DASH;
+        return (
+            <div>
+                <span>{sector}</span>
+                {row.naf_code && (
+                    <div className="text-[11px] text-muted-foreground">
+                        {row.naf_code}
+                    </div>
+                )}
+            </div>
+        );
+    },
+};
+
+/** Colonne « Effectifs » — `0` vaut « non renseigné » sur ce stock, affiché comme une absence. */
+const STAFF_COL: CarteColumn = {
+    id: 'staff',
+    label: 'Effectifs',
+    sort: 'staff',
+    className: 'px-3 py-2 whitespace-nowrap tabular-nums',
+    render: (row) =>
+        row.effectifs ? row.effectifs.toLocaleString('fr-FR') : DASH,
+};
+
+/**
+ * Colonne « CA » — dernier exercice déposé (`financial_data`), avec son millésime.
+ * Non triable sur toutes les couches : la valeur est attachée par page côté back.
+ */
+const REVENUE_COL: CarteColumn = {
+    id: 'revenue',
+    label: 'CA',
+    className: 'px-3 py-2 whitespace-nowrap tabular-nums',
+    render: (row) => {
+        const amount = formatEuro(row.revenue);
+        if (!amount) return DASH;
+        return (
+            <div>
+                <span>{amount}</span>
+                {row.fiscal_year && (
+                    <div className="text-[11px] text-muted-foreground">
+                        {row.fiscal_year}
+                    </div>
+                )}
+            </div>
+        );
+    },
+};
+
+/** Colonnes du tableau pour la couche active — chaque couche expose ce qu'elle a réellement. */
+function buildColumns(
+    tab: CarteLayer,
+    nameCell: (row: CarteTableRow) => React.ReactNode,
+): CarteColumn[] {
+    const common: CarteColumn[] = [
+        {
+            id: 'name',
+            label: tab === 'annonces' ? 'Annonce' : 'Nom',
+            sort: 'name',
+            className: 'px-3 py-2 font-medium',
+            render: nameCell,
+        },
+        {
+            id: 'siren',
+            label: 'SIREN',
+            className: 'px-3 py-2 font-mono text-xs text-muted-foreground',
+            render: (row) => row.siren ?? DASH,
+        },
+        {
+            id: 'location',
+            label: 'Localisation',
+            sort: 'location',
+            className: 'px-3 py-2 text-muted-foreground',
+            render: (row) => rowLocation(row) ?? DASH,
+        },
+        SECTOR_COL,
+    ];
+
+    const scoreCol: CarteColumn = {
+        id: 'score',
+        label: SCORE_HEADER[tab],
+        sort: 'score',
+        className: 'px-3 py-2 whitespace-nowrap',
+        render: (row) => (
+            <>
+                {row.score != null ? (
+                    <span className="font-semibold">{row.score}</span>
+                ) : (
+                    DASH
+                )}
+                {getLevelLabel(row.level) && (
+                    <span className="ml-1 text-xs text-muted-foreground">
+                        {getLevelLabel(row.level)}
+                    </span>
+                )}
+            </>
+        ),
+    };
+
+    if (tab === 'vendeurs') {
+        return [
+            ...common,
+            {
+                id: 'signals',
+                label: 'Signaux',
+                sort: 'signals',
+                className: 'px-3 py-2 whitespace-nowrap',
+                render: (row) => {
+                    if (row.signals == null) return DASH;
+                    const types = formatSignalTypes(row.signal_types);
+                    return (
+                        <div>
+                            <span className="tabular-nums">{row.signals}</span>
+                            {types && (
+                                <div className="text-[11px] text-muted-foreground">
+                                    {types}
+                                </div>
+                            )}
+                        </div>
+                    );
+                },
+            },
+            {
+                id: 'dirigeant',
+                label: 'Dirigeant',
+                className: 'px-3 py-2',
+                render: (row) => {
+                    const name = cleanText(row.dirigeant);
+                    if (!name && row.age == null) return DASH;
+                    // Fonction + âge sur la ligne secondaire : « Gérant · 63 ans ». La fonction seule
+                    // ne dit rien sans le nom, l'âge seul ne dit pas de qui il s'agit.
+                    const detail = [
+                        cleanText(row.dirigeant_role),
+                        row.age != null ? `${row.age} ans` : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ');
+
+                    return (
+                        <div>
+                            <span>{name ?? DASH}</span>
+                            {detail && (
+                                <div className="text-[11px] text-muted-foreground">
+                                    {detail}
+                                </div>
+                            )}
+                        </div>
+                    );
+                },
+            },
+            STAFF_COL,
+            REVENUE_COL,
+            {
+                id: 'date',
+                label: 'Dernier signal',
+                sort: 'date',
+                className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+                render: (row) => formatDateShort(row.date) ?? DASH,
+            },
+            scoreCol,
+        ];
+    }
+
+    if (tab === 'annonces') {
+        return [
+            ...common,
+            {
+                id: 'value',
+                label: 'Prix demandé',
+                sort: 'value',
+                className: 'px-3 py-2 whitespace-nowrap tabular-nums',
+                render: (row) => formatEuro(row.price) ?? DASH,
+            },
+            {
+                // CA comptable si les comptes sont déposés, sinon la fourchette annoncée par le
+                // cédant sur le portail — deux sources distinctes pour une même question.
+                ...REVENUE_COL,
+                render: (row) => {
+                    const amount = formatEuro(row.revenue);
+                    if (amount) {
+                        return (
+                            <div>
+                                <span>{amount}</span>
+                                {row.fiscal_year && (
+                                    <div className="text-[11px] text-muted-foreground">
+                                        {row.fiscal_year}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    }
+                    if (row.ca_min == null && row.ca_max == null) return DASH;
+                    return (
+                        <div>
+                            <span>
+                                {[
+                                    formatEuro(row.ca_min),
+                                    formatEuro(row.ca_max),
+                                ]
+                                    .filter(Boolean)
+                                    .join(' – ')}
+                            </span>
+                            <div className="text-[11px] text-muted-foreground">
+                                annoncé
+                            </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                id: 'date',
+                label: 'Publiée le',
+                sort: 'date',
+                className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+                render: (row) => formatDateShort(row.date) ?? DASH,
+            },
+        ];
+    }
+
+    return [
+        ...common,
+        STAFF_COL,
+        REVENUE_COL,
+        {
+            id: 'value',
+            label: 'Valorisation',
+            sort: 'value',
+            className: 'px-3 py-2 whitespace-nowrap tabular-nums',
+            render: (row) => formatEuro(row.valuation) ?? DASH,
+        },
+        {
+            id: 'date',
+            label: 'Procédure',
+            sort: 'date',
+            className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+            render: (row) => formatDateShort(row.date) ?? DASH,
+        },
+        scoreCol,
+    ];
 }
 
 /**
@@ -393,7 +695,15 @@ export default function Carte({
     // Réinitialise la page quand la couche / les filtres / la recherche / la période / le tri changent.
     useEffect(() => {
         setTablePage(1);
-    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes, period, sort]);
+    }, [
+        tableTab,
+        selFamilles,
+        selDepts,
+        debouncedSearch,
+        nafCodes,
+        period,
+        sort,
+    ]);
 
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     useEffect(() => {
@@ -456,6 +766,97 @@ export default function Carte({
     }, [viewMode, mapZoom, activeLayers, annoncesItems]);
 
     const rows = tableData?.tab === tableTab ? tableData.rows : [];
+
+    // Colonnes du tableau — propres à la couche active (cf. buildColumns). Recalculées seulement
+    // au changement de couche : le rendu des lignes est une simple projection de ce tableau.
+    const columns = useMemo(
+        () =>
+            buildColumns(tableTab, (row) => {
+                const subtitle = rowSubtitle(row, tableTab);
+                // Badges d'état — signalent en un coup d'œil ce qui change la lecture de la ligne :
+                // procédure en cours, vente judiciaire ouverte, dissolution, annonce publiée.
+                const badges = [
+                    tableTab === 'opportunites' && row.health_status && (
+                        <StatusBadge
+                            key="health"
+                            healthStatus={row.health_status}
+                        />
+                    ),
+                    // Sur la couche Vendeurs, 98,7 % des lignes sont « healthy » : n'afficher le
+                    // statut que lorsqu'il apporte une information (entreprise en procédure).
+                    tableTab === 'vendeurs' &&
+                        row.health_status &&
+                        row.health_status !== 'healthy' &&
+                        row.health_status !== 'unknown' && (
+                            <StatusBadge
+                                key="health"
+                                healthStatus={row.health_status}
+                            />
+                        ),
+                    tableTab === 'opportunites' && row.has_plan_cession && (
+                        <span
+                            key="plan"
+                            className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700"
+                        >
+                            <Gavel className="h-3 w-3" /> Plan de cession
+                        </span>
+                    ),
+                    tableTab === 'vendeurs' && row.en_dissolution && (
+                        <span
+                            key="dissolution"
+                            className="rounded bg-orange-100 px-1.5 py-0.5 font-medium text-orange-700"
+                        >
+                            Dissolution
+                        </span>
+                    ),
+                    tableTab === 'vendeurs' && row.has_listing && (
+                        <span
+                            key="listing"
+                            className="rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700"
+                        >
+                            Annonce active
+                        </span>
+                    ),
+                    // Annonce dont le SIREN est résolu : la ligne mène à la fiche entreprise, donc
+                    // l'annonce d'origine deviendrait inatteignable sans ce lien explicite.
+                    tableTab === 'annonces' &&
+                        !row.external &&
+                        row.listing_url && (
+                            <a
+                                key="source"
+                                href={row.listing_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-foreground"
+                            >
+                                <ExternalLink className="h-3 w-3" /> annonce
+                                d'origine
+                            </a>
+                        ),
+                ].filter(Boolean);
+
+                return (
+                    <>
+                        <div className="flex items-center gap-2">
+                            <span>{cleanText(row.name) ?? '—'}</span>
+                            {row.badge && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                    {row.badge}
+                                </span>
+                            )}
+                        </div>
+                        {(subtitle || badges.length > 0) && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                                {badges}
+                                {subtitle && <span>{subtitle}</span>}
+                            </div>
+                        )}
+                    </>
+                );
+            }),
+        [tableTab],
+    );
 
     // Données du drill (vue carte) — issues du même `tableData`, filtrées sur la couche cliquée.
     const drillMatches = !!drill && tableData?.tab === drill.layer;
@@ -650,7 +1051,9 @@ export default function Carte({
                                             <span
                                                 title={`${totals[
                                                     pill.id
-                                                ].toLocaleString('fr-FR')} entités localisables sur la carte (le tableau, lui, liste aussi celles sans adresse)`}
+                                                ].toLocaleString(
+                                                    'fr-FR',
+                                                )} entités localisables sur la carte (le tableau, lui, liste aussi celles sans adresse)`}
                                                 className={cn(
                                                     'rounded px-1 text-xs',
                                                     !active && 'bg-muted',
@@ -778,8 +1181,8 @@ export default function Carte({
                         {viewMode === 'tableau' && !familleApplies && (
                             <p className="text-xs text-muted-foreground">
                                 Les annonces officielles n'ont pas de code NAF :
-                                les filtres Secteurs et Codes NAF ne s'appliquent
-                                pas à cette couche.
+                                les filtres Secteurs et Codes NAF ne
+                                s'appliquent pas à cette couche.
                             </p>
                         )}
                     </CardContent>
@@ -823,41 +1226,16 @@ export default function Carte({
                                 <table className="w-full text-sm">
                                     <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
                                         <tr>
-                                            <SortableTh
-                                                col="name"
-                                                label="Nom"
-                                                tab={tableTab}
-                                                sort={sort}
-                                                onSort={toggleSort}
-                                            />
-                                            <th className="px-3 py-2 font-medium">
-                                                SIREN
-                                            </th>
-                                            <SortableTh
-                                                col="location"
-                                                label="Localisation"
-                                                tab={tableTab}
-                                                sort={sort}
-                                                onSort={toggleSort}
-                                            />
-                                            <SortableTh
-                                                col="value"
-                                                label={
-                                                    tableTab === 'annonces'
-                                                        ? 'Prix demandé'
-                                                        : 'Valorisation'
-                                                }
-                                                tab={tableTab}
-                                                sort={sort}
-                                                onSort={toggleSort}
-                                            />
-                                            <SortableTh
-                                                col="score"
-                                                label={SCORE_HEADER[tableTab]}
-                                                tab={tableTab}
-                                                sort={sort}
-                                                onSort={toggleSort}
-                                            />
+                                            {columns.map((c) => (
+                                                <SortableTh
+                                                    key={c.id}
+                                                    col={c.sort}
+                                                    label={c.label}
+                                                    tab={tableTab}
+                                                    sort={sort}
+                                                    onSort={toggleSort}
+                                                />
+                                            ))}
                                             <th className="px-3 py-2 font-medium"></th>
                                         </tr>
                                     </thead>
@@ -865,7 +1243,7 @@ export default function Carte({
                                         {tableLoading && (
                                             <tr>
                                                 <td
-                                                    colSpan={6}
+                                                    colSpan={columns.length + 1}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Chargement…
@@ -875,7 +1253,7 @@ export default function Carte({
                                         {!tableLoading && rows.length === 0 && (
                                             <tr>
                                                 <td
-                                                    colSpan={6}
+                                                    colSpan={columns.length + 1}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Aucun résultat pour ces
@@ -885,103 +1263,18 @@ export default function Carte({
                                         )}
                                         {!tableLoading &&
                                             rows.map((row, i) => {
-                                                const subtitle = rowSubtitle(
-                                                    row,
-                                                    tableTab,
-                                                );
-                                                const valuationText =
-                                                    formatEuro(
-                                                        tableTab === 'annonces'
-                                                            ? row.price
-                                                            : row.valuation,
-                                                    );
                                                 const cells = (
                                                     <>
-                                                        <td className="px-3 py-2 font-medium">
-                                                            <div className="flex items-center gap-2">
-                                                                <span>
-                                                                    {cleanText(
-                                                                        row.name,
-                                                                    ) ?? '—'}
-                                                                </span>
-                                                                {row.badge && (
-                                                                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                                                        {
-                                                                            row.badge
-                                                                        }
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            {(subtitle ||
-                                                                (tableTab ===
-                                                                    'opportunites' &&
-                                                                    (row.health_status ||
-                                                                        row.has_plan_cession))) && (
-                                                                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                                                                    {tableTab ===
-                                                                        'opportunites' &&
-                                                                        row.health_status && (
-                                                                            <StatusBadge
-                                                                                healthStatus={
-                                                                                    row.health_status
-                                                                                }
-                                                                            />
-                                                                        )}
-                                                                    {tableTab ===
-                                                                        'opportunites' &&
-                                                                        row.has_plan_cession && (
-                                                                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">
-                                                                                <Gavel className="h-3 w-3" />{' '}
-                                                                                Plan
-                                                                                de
-                                                                                cession
-                                                                            </span>
-                                                                        )}
-                                                                    {subtitle && (
-                                                                        <span>
-                                                                            {
-                                                                                subtitle
-                                                                            }
-                                                                        </span>
-                                                                    )}
-                                                                </div>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                                                            {row.siren ?? '—'}
-                                                        </td>
-                                                        <td className="px-3 py-2 text-muted-foreground">
-                                                            {rowLocation(row) ??
-                                                                '—'}
-                                                        </td>
-                                                        <td className="px-3 py-2 whitespace-nowrap">
-                                                            {valuationText ?? (
-                                                                <span className="text-muted-foreground">
-                                                                    —
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {row.score !=
-                                                            null ? (
-                                                                <span className="font-semibold">
-                                                                    {row.score}
-                                                                </span>
-                                                            ) : (
-                                                                <span className="text-muted-foreground">
-                                                                    —
-                                                                </span>
-                                                            )}
-                                                            {getLevelLabel(
-                                                                row.level,
-                                                            ) && (
-                                                                <span className="ml-1 text-xs text-muted-foreground">
-                                                                    {getLevelLabel(
-                                                                        row.level,
-                                                                    )}
-                                                                </span>
-                                                            )}
-                                                        </td>
+                                                        {columns.map((c) => (
+                                                            <td
+                                                                key={c.id}
+                                                                className={
+                                                                    c.className
+                                                                }
+                                                            >
+                                                                {c.render(row)}
+                                                            </td>
+                                                        ))}
                                                         <td className="px-3 py-2 text-right text-primary">
                                                             <ExternalLink className="ml-auto h-3.5 w-3.5" />
                                                         </td>

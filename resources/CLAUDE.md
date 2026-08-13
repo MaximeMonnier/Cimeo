@@ -646,7 +646,28 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-08-13 — **Carte d'accueil : exploitabilité du tableau**. §1 `lib/utils.ts` :
+> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : colonnes propres à chaque couche**.
+> §3 `Carte.tsx` : le tableau n'a plus un jeu de colonnes commun aux 3 couches mais un jeu **construit par
+> couche** (`buildColumns(tab, nameCell)` + type local `CarteColumn { id, label, sort?, className, render }`) —
+> `<thead>`/`<tbody>` deviennent une projection de ce tableau (plus de JSX dupliqué, `colSpan` dérivé de
+> `columns.length`). Reprises : Nom · SIREN · Localisation · **Secteur** · **Effectifs** · **CA** ·
+> Valorisation · **Procédure** · Score. Vendeurs : … **Secteur** · **Signaux (+ nature)** · **Dirigeant
+> (+ âge)** · **Effectifs** · **CA** · **Dernier signal** · Prob. cession — la colonne Valorisation, vide
+> à 99,3 %, est **retirée**. Annonces : … **Secteur** · Prix demandé · **CA** (comptable, sinon fourchette
+> annoncée par le cédant) · **Publiée le** — la colonne Score, vide à 97 %, est **retirée**.
+> Badges d'état sous le nom : `StatusBadge` (affiché sur les vendeurs **seulement** quand le statut est
+> informatif — 98,7 % sont « healthy »), Plan de cession, **Dissolution**, **Annonce active**.
+> `rowSubtitle` réduit à ce qui n'a pas sa propre colonne (forme juridique / motif) pour ne rien afficher
+> deux fois. Helpers ajoutés : `DASH` (une absence s'affiche, jamais une cellule vide), `formatSignalTypes`.
+> `SortableTh` accepte `col?` (en-tête inerte). Vérifié : `tsc` OK, build Vite OK, Prettier OK, 1 erreur
+> ESLint **préexistante** (`Date.now` ligne 641, hors diff). **Revue du diff (même jour)** : 4 champs
+> arrivaient du back sans être rendus — désormais affichés. `dirigeant_role` rejoint l'âge sur la ligne
+> secondaire de la colonne Dirigeant (« Gérant · 63 ans ») ; `effectifs` et `valuation` des annonces passent
+> dans `rowSubtitle` (13 % et 0,6 % des lignes — trop rares pour une colonne, trop utiles pour être jetés) ;
+> **`listing_url`** devient un lien « annonce d'origine » (`stopPropagation`) sur les annonces à SIREN
+> résolu — sans lui, la ligne menant à la fiche entreprise, l'annonce du portail devenait inatteignable.
+>
+> 2026-08-13 — **Carte d'accueil : exploitabilité du tableau**. §1 `lib/utils.ts` :
 > 6 exports ajoutés — `LEVEL_LABELS`/`getLevelLabel` (libellés FR des deux échelles ; **supprime 2 doublons**
 > locaux dans `ModuleVendeur/Vendeurs.tsx` et `VendeurScoreCard.tsx`), `cleanText`, `rowCity`, `rowLocation`,
 > `deptFromPostalCode`. §3 `Carte.tsx` : colonne **SIREN**, **en-têtes triables** (`SortableTh` +

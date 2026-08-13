@@ -283,8 +283,27 @@ export interface CarteTableRow {
     signals?: number | null; // vendeurs : nombre de signaux pré-cession
     age?: number | null; // vendeurs : âge du dirigeant
     price?: number | null; // annonces : prix demandé (€)
-    date?: string | null; // annonces : date de publication
     motif?: string | null; // annonces : motif de cession
+    // Date de référence de la ligne — la nature dépend de la couche, comme le filtre « Fraîcheur » :
+    // reprises = entrée en procédure, vendeurs = dernier signal, annonces = date de publication.
+    date?: string | null;
+    // Secteur d'activité — famille NAF (reprises + vendeurs, renseignée à 100 %) ou libellé brut
+    // du portail d'annonces (`secteur_raw`, 25 % des annonces).
+    sector?: string | null;
+    naf_code?: string | null; // reprises + vendeurs : code NAF détaillé (info-bulle du secteur)
+    // CA du dernier exercice déposé (`financial_data`) + son millésime — attaché par page côté
+    // back, donc NON triable (cf. CarteController::attachFinancials).
+    revenue?: number | null;
+    fiscal_year?: number | null;
+    legal_form?: string | null; // reprises : forme juridique (null si la source ne donne qu'un code)
+    signal_types?: string | null; // vendeurs : nature des signaux (« capital,direction »)
+    dirigeant?: string | null; // vendeurs : nom du dirigeant
+    dirigeant_role?: string | null; // vendeurs : fonction du dirigeant
+    en_dissolution?: boolean; // vendeurs : dissolution en cours
+    has_listing?: boolean; // vendeurs : annonce de cession active rattachée
+    ca_min?: number | null; // annonces : fourchette de CA annoncée par le cédant
+    ca_max?: number | null;
+    listing_url?: string | null; // annonces : URL du portail d'origine (même si SIREN résolu)
 }
 
 export interface CarteTableData {
@@ -300,7 +319,15 @@ export interface CarteTableData {
 }
 
 /** Colonnes triables du tableau de la carte d'accueil (miroir de `CarteController::SORTABLE`). */
-export type CarteSortColumn = 'name' | 'location' | 'value' | 'score';
+export type CarteSortColumn =
+    | 'name'
+    | 'location'
+    | 'sector'
+    | 'staff'
+    | 'value'
+    | 'signals'
+    | 'date'
+    | 'score';
 export interface CartePageProps {
     layers: {
         opportunites: CarteDeptFamillePoint[];

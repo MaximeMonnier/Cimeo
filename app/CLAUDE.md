@@ -342,7 +342,19 @@ getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int
 //    Sans ça, un tri ascendant ouvrait sur 243 lignes affichées « — » (`[` précède `A` en ASCII).
 //    Même convention que `getPaginatedCompanies()` et `applyVendeurSort()`. Partagé avec la page Opportunités.
 //    ⚠️ Cette expression de tête rend tout index sur `name`/`city` inutilisable — cf. `PATTERNS.md` §6 Technique 6.
+// ⚠️ Tri `famille` (août 2026, colonne « Secteur » du tableau de la carte d'accueil) : `orderByRaw`
+//    sur `NafService::buildFamilleSQL('companies.naf_code', withDot: true)` — le tri porte sur le
+//    LIBELLÉ de famille affiché, pas sur `naf_code` (qui classerait « 01.11Z » avant « 62.01Z »).
+//    Expression non indexable (filesort ~35k lignes, mesuré ~180 ms) — acceptable car déclenchée par
+//    un clic explicite sur l'en-tête. Cf. PATTERNS.md §6 Technique 6.
 getOpportunitiesForExport(array $filters): Builder   // prêt pour ->chunk(500)
+getLatestFinancialsBySirens(array $sirens): Collection
+// Dernier exercice déposé (revenue + fiscal_year) indexé par SIREN — une requête pour toute une page
+// (≤ 15 SIREN), mesurée < 3 ms. Alimente la colonne « CA » du tableau de la carte d'accueil
+// (`CarteController::attachFinancials`, appelée dans `wrapTable` pour les 3 couches).
+// `financial_data` portant un exercice par ligne, le millésime max est retenu côté PHP : un `MAX()`
+// SQL ne permettrait pas de rapporter l'année ET le CA du MÊME exercice.
+// ⚠️ Attaché APRÈS la pagination → la colonne n'est pas triable (absente de `CarteController::SORTABLE`).
 getOpportunitiesStats(): array                       // KPIs — Pattern 6 : LEFT JOIN DISTINCT (1 requête au lieu de 6)
 ```
 
@@ -550,7 +562,24 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-08-13 — **Carte d'accueil : exploitabilité du tableau (lots A→D)**.
+> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : le tableau expose toutes les données
+> disponibles**. `CompanyRepository` : **`getLatestFinancialsBySirens()`** (CA du dernier exercice par
+> SIREN, une requête/page, < 3 ms → colonne « CA ») + branche de tri **`famille`** dans
+> `getPaginatedOpportunities()`. `VendeurRepository` : `getVendeursPotentiels()` expose **`famille`** et
+> **`en_dissolution`** dans son `through()` (les colonnes existaient dans `vendeur_potentiels`, elles
+> n'étaient simplement pas remontées) et accepte les tris **`famille`** / **`effectifs`**
+> (`applyVendeurSort` — effectifs `0` traité comme « non renseigné », poussé en fin dans les deux sens
+> comme les NULL, sinon un tri croissant ouvre sur 100k lignes vides) ; `getListings()` accepte le tri
+> **`secteur_raw`** (`applyListingSort`). Motif : mesuré en base, la colonne « Valorisation » des vendeurs
+> était renseignée sur **0,7 %** des lignes et le « Score » des annonces sur **3 %**, tandis que le
+> **secteur (100 % des lignes sur les 3 couches)** n'était affiché nulle part. **Revue du diff (même jour)** :
+> `getListings()` sélectionne aussi **`listings.latitude`/`longitude`** (la commune géocodée par
+> `listings:geocode` couvre **223/326** annonces contre **2** via `companies`) — sans elles, le tableau de la
+> carte d'accueil ne pouvait localiser presque aucune annonce ; la branche de tri `famille` de
+> `getPaginatedOpportunities()` **normalise la direction** avant interpolation (`orderByRaw` — les autres
+> branches passent par `orderBy()`, que Laravel valide).
+>
+> 2026-08-13 — **Carte d'accueil : exploitabilité du tableau (lots A→D)**.
 > `VendeurRepository` : `getListings` — recherche étendue à **`listings.siren` + `c.name`** (chercher un SIREN
 > sur la couche Annonces renvoyait **toujours 0**) + **tri** `applyListingSort()` (`titre|commune|prix_demande|vendeur_score|date_publication`,
 > l'`orderBy` était figé) ; `getVendeursPotentiels` — expose **`ville`** + **`departement_carte`**, tri `ville`,

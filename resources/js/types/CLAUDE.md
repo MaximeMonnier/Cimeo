@@ -60,8 +60,8 @@ interface CarteDeptFamillePoint // extends CarteFreshnessCounts + { department, 
 interface CarteAnnoncePoint     // extends CarteFreshnessCounts + { department, jal, greffe, transentreprise } — couche annonces
 interface CarteListingItem      // ligne d'une annonce officielle (source JAL/Greffe/Transentreprise, lien externe)
 interface CompanyMapItem        // point géocodé d'une entreprise (markers zoom ≥ 8 Reprises/Vendeurs) — réponse des endpoints /api/analytics/companies-map + /api/module-vendeur/companies-map. +`postal_code` (août 2026) : repli de localisation quand `city` est absente
-type CarteSortColumn          = 'name' | 'location' | 'value' | 'score'         // colonnes triables du tableau — miroir de CarteController::SORTABLE
-interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels (valuation/effectifs/health_status/signals/age/price/date/motif)
+type CarteSortColumn          = 'name' | 'location' | 'sector' | 'staff' | 'value' | 'signals' | 'date' | 'score'  // miroir de CarteController::SORTABLE (table PAR COUCHE : une clé n'est pas triable partout)
+interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels : valuation/effectifs/health_status/signals/age/price/motif, sector/naf_code, revenue/fiscal_year (CA, non triable), legal_form, signal_types, dirigeant(_role), en_dissolution, has_listing, ca_min/ca_max, listing_url, et `date` = date de référence DE LA COUCHE (procédure / dernier signal / publication)
 interface CarteTableData        // payload `tableData` (Inertia::optional) — lignes filtrées de la couche active + `sort`/`dir` (tri effectivement appliqué ; `sort: null` = tri par défaut de la couche → aucun indicateur ▲▼)
 interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?)
 ```
@@ -125,7 +125,17 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-08-13 — **Tri du tableau de la carte d'accueil**. Nouveau type
+> Dernière mise à jour : 2026-08-13 (v2) — **Colonnes propres à chaque couche (carte d'accueil)**.
+> `CarteSortColumn` passe de 4 à **8 valeurs** (`+ 'sector' | 'staff' | 'signals' | 'date'`) — miroir de
+> `CarteController::SORTABLE`, qui est désormais une table **par couche** (une même clé n'est pas triable
+> partout : `value` ne l'est pas sur les vendeurs, `score` pas sur les annonces). `CarteTableRow` gagne
+> 13 champs optionnels : `sector`/`naf_code`, `revenue`/`fiscal_year` (CA du dernier exercice déposé —
+> **non triable**, attaché par page côté back), `legal_form`, `signal_types`, `dirigeant`/`dirigeant_role`,
+> `en_dissolution`, `has_listing`, `ca_min`/`ca_max`, `listing_url`. ⚠️ `date` n'est plus propre aux
+> annonces : c'est la **date de référence de la couche** (procédure / dernier signal / publication),
+> alignée sur ce que filtre le sélecteur « Fraîcheur ».
+>
+> 2026-08-13 — **Tri du tableau de la carte d'accueil**. Nouveau type
 > `CarteSortColumn = 'name' | 'location' | 'value' | 'score'` (miroir de `CarteController::SORTABLE` —
 > garder les deux alignés). `CarteTableData` : +`sort: CarteSortColumn | null` et +`dir: 'asc' | 'desc'`
 > (tri effectivement appliqué ; `null` = tri par défaut de la couche). `CompanyMapItem` : +`postal_code`

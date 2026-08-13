@@ -732,7 +732,32 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 ```
 > ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-08-13 — **Carte d'accueil : exploitabilité du tableau (lots A→D).** Le tableau
+> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : le tableau expose toutes les données
+> disponibles (colonnes propres à chaque couche).** Vérification en base préalable, sans se fier à la doc :
+> 2 des 5 colonnes étaient **quasi vides** (Valorisation sur les vendeurs **1 021/152 555 = 0,7 %**, Score
+> sur les annonces **10/326 = 3 %**), pendant que des champs **déjà chargés en mémoire** étaient jetés au
+> mapping du controller — dont le **secteur d'activité, renseigné à 100 % sur les 3 couches**, invisible
+> alors qu'il sert de filtre à la page. Le tableau passe donc d'un jeu de colonnes commun à **un jeu par
+> couche** : reprises → Nom · SIREN · Localisation · **Secteur** · **Effectifs** · **CA** · Valorisation ·
+> **Procédure** · Score ; vendeurs → … **Secteur** · **Signaux + leur nature** · **Dirigeant + âge** ·
+> **Effectifs** · **CA** · **Dernier signal** · Prob. cession (Valorisation retirée) ; annonces → …
+> **Secteur** · Prix · **CA** · **Publiée le** (Score retiré). Nouveaux badges : Dissolution, Annonce
+> active, et statut de procédure sur un vendeur (817 lignes concernées). Seule donnée payée d'une requête :
+> le **CA du dernier exercice déposé** (`attachFinancials` → `CompanyRepository::getLatestFinancialsBySirens`),
+> **une requête par page, < 3 ms**, couverture 30,6 % sur les reprises ; non triable par construction
+> (attachée après pagination). Tri étendu à 8 colonnes génériques, whitelistées **par couche** ; le tri
+> « Secteur » des reprises porte sur le **libellé de famille**, pas sur `naf_code`. Aucune migration.
+> **Revue du diff (même jour)** — 3 correctifs : les annonces localisables précisément au clic passent de
+> **2 à 224 / 326** (`attachCoords()` écrasait les coordonnées de la couche et ne connaissait que
+> `companies`, alors que `listings:geocode` géocode la commune de 223 annonces) ; la branche de tri
+> `famille` normalise sa direction avant interpolation SQL ; 4 champs envoyés au front sans être rendus
+> sont désormais affichés (dont `listing_url`, sans lequel l'annonce d'origine devenait inatteignable
+> depuis une ligne à SIREN résolu). Payload vérifié **complet sur les 3 couches** (19/24/22 champs).
+> Mesuré : 24 combinaisons de tri < ~310 ms, `tsc` + build Vite + Prettier OK. ⚠️ Écart carte ↔ tableau
+> constaté et non corrigé : le tableau des reprises annonce **35 254** là où les cercles somment **33 014**
+> (2 240 sans code postal exploitable — non localisables ; vendeurs : 152 555 vs 152 327).
+>
+> 2026-08-13 — **Carte d'accueil : exploitabilité du tableau (lots A→D).** Le tableau
 > de `/` est la vue qui sera la plus utilisée ; il était complet mais peu exploitable. Une migration
 > (`add_ville_to_vendeur_potentiels`), **zéro requête SQL ajoutée au chargement de la page**.
 > **(A) Lisibilité** — colonne SIREN ; en-tête de score contextuel (« Score M&A » / « Prob. cession » /
