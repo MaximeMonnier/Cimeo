@@ -547,10 +547,49 @@ ALTER TABLE bodacc_scan ADD INDEX bodacc_scan_capital_siren_idx (capital_social,
 > Toujours `EXPLAIN` : viser `Using index` (index-only). Le composite `(col, x)` rend l'index mono-colonne
 > `(col)` redondant (préfixe gauche) → le supprimer pour ne pas alourdir les écritures. Cf. `OPTIMISATION.md` §6.
 
+### Technique 6 — Une expression de TÊTE dans `ORDER BY` annule tout index sur la colonne triée
+
+Pendant négatif de la Technique 5. Le projet pousse systématiquement les valeurs inexploitables
+(NULL, vide, `[ND]`, `[NON-DIFFUSIBLE]`) **en fin de tri, dans les deux sens** — sinon un tri
+ascendant sur un nom ouvre sur une page de « — ». Cette garde s'écrit comme une expression placée
+**en premier** dans le `ORDER BY` : MySQL doit alors la calculer pour chaque ligne, donc **aucun
+index sur la colonne triée ne peut être utilisé**, même un index couvrant.
+
+```sql
+-- Garde « valeurs manquantes en fin » — comportement voulu, mais NON indexable
+SELECT * FROM vendeur_potentiels
+ORDER BY (raison_sociale IS NULL OR raison_sociale = '' OR raison_sociale LIKE '[%') ASC,
+         raison_sociale DESC, siren
+LIMIT 15;
+-- EXPLAIN : key=NULL, rows=150927, Extra=Using filesort  ← l'index (raison_sociale, siren) est ignoré
+```
+
+**Conséquence pratique : ne pas ajouter d'index « pour accélérer ce tri » — il ne servira jamais.**
+Vérifié à l'exécution (août 2026) : index `(raison_sociale, siren)` créé sur `vendeur_potentiels`
+→ `EXPLAIN` toujours `key=NULL`, gain nul → index supprimé.
+
+Les trois arbitrages possibles, dans l'ordre de préférence :
+
+| Situation | Décision |
+|-----------|----------|
+| Le tri est déclenché par une **action explicite** (clic sur un en-tête) et le filesort tient la cible | **Garder la garde**, accepter le filesort. Mesuré : ~250–310 ms sur 152 555 lignes |
+| Le tri est le tri **par défaut** d'une page (subi à chaque chargement) | Supprimer la garde et trier sur la colonne nue pour retrouver l'index — ou précalculer un booléen `is_sortable` **stocké et indexé**, placé en tête |
+| Le volume rend le filesort inacceptable | Colonne dérivée précalculée au rebuild + index composite `(flag, colonne)` |
+
+⚠️ Toujours `EXPLAIN` **avant** d'ajouter un index destiné à un `ORDER BY` : viser `Using index` /
+`Using index condition`. Un `Using filesort` avec `key=NULL` signifie que l'index proposé est mort-né.
+
 ### Exceptions
 
 Les `COUNT(*)` simples sans `WHERE` sur des petites tables (< 10 000 lignes) sont acceptables en dehors du cache — MySQL les résout en O(1) via les statistiques InnoDB. La règle s'applique dès qu'il y a un `WHERE`, un `JOIN`, ou plus de 3 comptages sur la même table.
 
-> Dernière mise à jour : 2026-05-29 — Technique 5 ajoutée : index couvrant `(col, siren)` obligatoire pour `COUNT(DISTINCT siren) WHERE col …` (sinon lookup PK par ligne). Cas `AdminStatusService::fetchBodaccScanAggregates()` : 701 s → 8,3 s (migration `2026_05_29_000001`). Méthode complète : `OPTIMISATION.md`.
+> Dernière mise à jour : 2026-08-13 — **Technique 6 ajoutée** : une expression de TÊTE dans `ORDER BY`
+> (garde « valeurs manquantes en fin » : `(col IS NULL OR col = '' OR col LIKE '[%') ASC, col`) rend
+> **tout index sur `col` inutilisable** (`EXPLAIN` : `key=NULL`, `Using filesort`). Vérifié à l'exécution
+> sur `vendeur_potentiels.raison_sociale` — index `(raison_sociale, siren)` créé puis **supprimé**, gain nul.
+> Ne pas re-tenter. Arbitrages documentés (tri explicite → garder la garde ; tri par défaut → colonne nue
+> ou flag précalculé indexé). Contexte : tri des colonnes du tableau de la carte d'accueil.
+>
+> 2026-05-29 — Technique 5 ajoutée : index couvrant `(col, siren)` obligatoire pour `COUNT(DISTINCT siren) WHERE col …` (sinon lookup PK par ligne). Cas `AdminStatusService::fetchBodaccScanAggregates()` : 701 s → 8,3 s (migration `2026_05_29_000001`). Méthode complète : `OPTIMISATION.md`.
 >
 > 2026-04-10 — Pattern 6 ajouté suite à l'optimisation de `AdminStatusService` (31 requêtes → 8, temps de chargement 15s → ~3s).

@@ -88,7 +88,9 @@ class AnalyticsController extends Controller
             ]);
         }
 
-        $cacheKey = 'analytics.companies_map.'
+        // v2 (août 2026) : le payload porte désormais `postal_code` (repli de localisation carte)
+        // → bump obligatoire, sinon les entrées v1 sans ce champ survivent jusqu'au TTL (1 h).
+        $cacheKey = 'analytics.companies_map.v2.'
             . ($includeUnscored ? 'all.' : '')
             . md5(implode(',', $departments));
 

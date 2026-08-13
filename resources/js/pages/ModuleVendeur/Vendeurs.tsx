@@ -12,7 +12,7 @@ import {
     PaginationPrevious,
 } from '@/components/ui/pagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { getLevelBadgeClass } from '@/lib/utils';
+import { getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { route } from 'ziggy-js';
 
@@ -111,13 +111,6 @@ const VENDEUR_LEVEL_BADGE: Record<string, string> = {
     probable:      'bg-blue-100 text-blue-700 border-blue-200',
     possible:      'bg-yellow-100 text-yellow-700 border-yellow-200',
     faible:        'bg-gray-100 text-gray-600 border-gray-200',
-};
-
-const VENDEUR_LEVEL_LABEL: Record<string, string> = {
-    tres_probable: 'Très probable',
-    probable:      'Probable',
-    possible:      'Possible',
-    faible:        'Faible',
 };
 
 function calcAge(dateStr: string | null): number | null {
@@ -589,7 +582,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                     variant="outline"
                                                                     className={`text-xs px-1.5 py-0 ${VENDEUR_LEVEL_BADGE[row.vendeur_level] ?? VENDEUR_LEVEL_BADGE.faible}`}
                                                                 >
-                                                                    {VENDEUR_LEVEL_LABEL[row.vendeur_level] ?? row.vendeur_level}
+                                                                    {getLevelLabel(row.vendeur_level)}
                                                                 </Badge>
                                                                 <span className="text-[10px] tabular-nums text-muted-foreground">{row.vendeur_score}/100</span>
                                                             </div>

@@ -1,3 +1,4 @@
+import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import type { ScoreLevel } from '@/types';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -15,6 +16,78 @@ export const LEVEL_COLORS: Record<ScoreLevel, string> = {
 
 export function getLevelBadgeClass(level: string): string {
     return LEVEL_COLORS[level as ScoreLevel] ?? LEVEL_COLORS.medium;
+}
+
+/**
+ * Libellés lisibles des niveaux, pour les DEUX échelles de la plateforme :
+ *   – score M&A / opportunité (`excellent`…`low`, cf. OpportunityScorer) ;
+ *   – probabilité de cession du Module Vendeur (`tres_probable`…`faible`, cf. VendeurScorer).
+ * Source unique — ne pas redéfinir de table de libellés en local dans une page/composant.
+ */
+export const LEVEL_LABELS: Record<string, string> = {
+    excellent: 'Excellent',
+    good: 'Bon',
+    medium: 'Moyen',
+    low: 'Faible',
+    tres_probable: 'Très probable',
+    probable: 'Probable',
+    possible: 'Possible',
+    faible: 'Faible',
+};
+
+/** Libellé lisible d'un niveau ; renvoie null si le niveau est absent (l'appelant affiche « — »). */
+export function getLevelLabel(level?: string | null): string | null {
+    if (!level) return null;
+    return LEVEL_LABELS[level] ?? level;
+}
+
+/**
+ * Neutralise les valeurs non diffusibles de l'INSEE (`[ND]`, `[NON-DIFFUSIBLE]`…) et les chaînes
+ * vides : elles ne doivent jamais être affichées telles quelles à l'utilisateur.
+ */
+export function cleanText(v?: string | null): string | null {
+    if (!v) return null;
+    const t = v.trim();
+    return t === '' || /^\[.*\]$/.test(t) ? null : t;
+}
+
+/**
+ * Code département depuis un code postal — miroir de `CarteController::extractDept()` et de la
+ * garde DOM-TOM SQL : DOM/COM (97x, 98x) sur 3 caractères, métropole sur 2. Renvoie null si le
+ * code postal est absent ou non numérique (`[NON-DIFFUSIBLE]`), pour ne pas fabriquer un
+ * pseudo-département absent de `departmentCoordinates`.
+ */
+export function deptFromPostalCode(cp?: string | null): string | null {
+    if (!cp || !/^\d{2}/.test(cp)) return null;
+    const prefix = cp.slice(0, 2);
+    return prefix === '97' || prefix === '98' ? cp.slice(0, 3) : prefix;
+}
+
+/** Ligne minimale de la carte d'accueil, du point de vue de la localisation. */
+type LocatableRow = { location?: string | null; dept?: string | null };
+
+/**
+ * Ville exploitable d'une ligne (affichage ET géocodage BAN), ou null.
+ * ⚠️ Sur la couche Vendeurs, `location` vaut aujourd'hui le code département (le code postal est
+ * tronqué à 2 caractères dans `vendeur_potentiels`) — ce n'est pas une ville : ni à afficher comme
+ * telle, ni à envoyer à la BAN (qui renverrait n'importe quoi pour « 34 »).
+ */
+export function rowCity(row: LocatableRow): string | null {
+    const city = cleanText(row.location);
+    return city && city !== row.dept ? city : null;
+}
+
+/**
+ * Localisation lisible d'une ligne de la carte d'accueil : « Ville (dept) », à défaut le nom du
+ * département. Retourne null si rien d'exploitable (l'appelant affiche « — »).
+ */
+export function rowLocation(row: LocatableRow): string | null {
+    const dept = row.dept && departmentCoordinates[row.dept] ? row.dept : null;
+    const city = rowCity(row);
+
+    if (city) return dept ? `${city} (${dept})` : city;
+
+    return dept ? `${departmentCoordinates[dept].name} (${dept})` : null;
 }
 
 /** Date courte fr (YYYY-MM-DD → JJ/MM/AAAA), tolérante aux valeurs invalides/nulles. */

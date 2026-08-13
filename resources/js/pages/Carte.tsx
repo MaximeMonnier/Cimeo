@@ -11,17 +11,28 @@ import {
 import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
-import { cn, formatDateShort, formatEuro } from '@/lib/utils';
+import {
+    cleanText,
+    cn,
+    formatDateShort,
+    formatEuro,
+    getLevelLabel,
+    rowLocation,
+} from '@/lib/utils';
 import type {
     CarteFreshnessCounts,
     CarteLayer,
     CarteListingItem,
     CartePageProps,
     CartePeriod,
+    CarteSortColumn,
     CarteTableRow,
 } from '@/types';
 import { router } from '@inertiajs/react';
 import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     Building2,
     Check,
     Clock,
@@ -103,6 +114,90 @@ const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
     '365': 'count_365d',
 };
 
+/** En-tête de la colonne de score — l'échelle diffère selon la couche (M&A ≠ probabilité de cession). */
+const SCORE_HEADER: Record<CarteLayer, string> = {
+    opportunites: 'Score M&A',
+    vendeurs: 'Prob. cession',
+    annonces: 'Score vendeur',
+};
+
+/**
+ * Colonnes triables par couche — miroir exact de `CarteController::SORTABLE`.
+ * Une colonne absente ici est rendue en en-tête inerte (pas de bouton, pas d'indicateur).
+ */
+const SORTABLE_COLS: Record<CarteLayer, CarteSortColumn[]> = {
+    opportunites: ['name', 'location', 'value', 'score'],
+    vendeurs: ['name', 'location', 'score'],
+    annonces: ['name', 'location', 'value', 'score'],
+};
+
+/** Sens naturel au premier clic : alphabétique croissant pour du texte, décroissant pour un montant. */
+const DEFAULT_DIR: Record<CarteSortColumn, 'asc' | 'desc'> = {
+    name: 'asc',
+    location: 'asc',
+    value: 'desc',
+    score: 'desc',
+};
+
+/**
+ * En-tête de colonne du tableau : bouton de tri si la colonne est triable pour la couche active,
+ * simple libellé sinon (les colonnes non triables le sont pour une raison mesurée, cf. SORTABLE_COLS).
+ */
+function SortableTh({
+    col,
+    label,
+    tab,
+    sort,
+    onSort,
+}: {
+    col: CarteSortColumn;
+    label: string;
+    tab: CarteLayer;
+    sort: { col: CarteSortColumn; dir: 'asc' | 'desc' } | null;
+    onSort: (col: CarteSortColumn) => void;
+}) {
+    if (!SORTABLE_COLS[tab].includes(col)) {
+        return <th className="px-3 py-2 font-medium">{label}</th>;
+    }
+
+    const active = sort?.col === col;
+
+    return (
+        <th
+            // aria-sort appartient à l'en-tête de colonne (role=columnheader), pas au bouton :
+            // porté par le <button>, l'attribut est ignoré par les lecteurs d'écran.
+            aria-sort={
+                active
+                    ? sort.dir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                    : 'none'
+            }
+            className="px-3 py-2 font-medium"
+        >
+            <button
+                type="button"
+                onClick={() => onSort(col)}
+                className={cn(
+                    'flex items-center gap-1 transition-colors hover:text-foreground',
+                    active && 'text-foreground',
+                )}
+            >
+                {label}
+                {active ? (
+                    sort.dir === 'asc' ? (
+                        <ArrowUp className="h-3 w-3" />
+                    ) : (
+                        <ArrowDown className="h-3 w-3" />
+                    )
+                ) : (
+                    <ArrowUpDown className="h-3 w-3 opacity-40" />
+                )}
+            </button>
+        </th>
+    );
+}
+
 /** Ligne secondaire contextuelle d'une ligne du tableau, selon la couche active. */
 function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
     const parts: string[] = [];
@@ -112,12 +207,13 @@ function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
                 `${row.signals} ${row.signals === 1 ? 'signal' : 'signaux'}`,
             );
         if (row.age != null) parts.push(`dirigeant ${row.age} ans`);
-        if (row.effectifs != null) parts.push(`${row.effectifs} sal.`);
+        // effectifs = 0 signifie « non renseigné » sur la majorité du stock — on ne l'affiche pas.
+        if (row.effectifs) parts.push(`${row.effectifs} sal.`);
     } else if (tab === 'annonces') {
         const d = formatDateShort(row.date);
         if (d) parts.push(d);
         if (row.motif) parts.push(row.motif);
-    } else if (row.effectifs != null) {
+    } else if (row.effectifs) {
         parts.push(`${row.effectifs} sal.`);
     }
     return parts.join(' · ');
@@ -172,10 +268,26 @@ export default function Carte({
     const [tablePage, setTablePage] = useState(1);
     const [tableSearch, setTableSearch] = useState('');
     const [tableLoading, setTableLoading] = useState(false);
+    // Tri du tableau — null = tri par défaut de la couche (score / nb signaux / date).
+    const [sort, setSort] = useState<{
+        col: CarteSortColumn;
+        dir: 'asc' | 'desc';
+    } | null>(null);
     const debouncedSearch = useDebounce(tableSearch, 300);
 
-    // Le code NAF ne s'applique qu'à la couche Reprises (seule à porter un NAF fiable au niveau ligne).
-    const nafApplies = tableTab === 'opportunites';
+    /** Clic sur un en-tête : nouvelle colonne → sens naturel ; même colonne → inverse le sens. */
+    const toggleSort = (col: CarteSortColumn) =>
+        setSort((prev) =>
+            prev?.col === col
+                ? { col, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+                : { col, dir: DEFAULT_DIR[col] },
+        );
+
+    // Portée réelle des filtres, par vue/couche :
+    //  – code NAF : tableau uniquement, couche Reprises (seule à porter un NAF fiable par ligne) ;
+    //  – secteur  : partout SAUF le tableau des annonces (les listings n'ont pas de code NAF).
+    const nafApplies = viewMode === 'tableau' && tableTab === 'opportunites';
+    const familleApplies = viewMode === 'carte' || tableTab !== 'annonces';
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
     const departementOptions = useMemo(() => {
@@ -278,10 +390,10 @@ export default function Carte({
             prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
         );
 
-    // Réinitialise la page quand la couche / les filtres / la recherche / la période changent.
+    // Réinitialise la page quand la couche / les filtres / la recherche / la période / le tri changent.
     useEffect(() => {
         setTablePage(1);
-    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes, period]);
+    }, [tableTab, selFamilles, selDepts, debouncedSearch, nafCodes, period, sort]);
 
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     useEffect(() => {
@@ -297,6 +409,7 @@ export default function Carte({
                 naf: nafApplies ? nafCodes : [],
                 since_days: PERIOD_DAYS[period] ?? undefined,
                 page: tablePage,
+                ...(sort ? { sort: sort.col, dir: sort.dir } : {}),
             },
             onFinish: () => setTableLoading(false),
         });
@@ -310,6 +423,7 @@ export default function Carte({
         nafApplies,
         period,
         tablePage,
+        sort,
     ]);
 
     // Drill-down (vue carte) : charge les entités du département cliqué via le même `tableData`.
@@ -470,10 +584,16 @@ export default function Carte({
                                     viewMode === 'carte'
                                         ? activeLayers.includes(pill.id)
                                         : tableTab === pill.id;
-                                const onClick = () =>
-                                    viewMode === 'carte'
-                                        ? toggleLayer(pill.id)
-                                        : setTableTab(pill.id);
+                                const onClick = () => {
+                                    if (viewMode === 'carte') {
+                                        toggleLayer(pill.id);
+                                        return;
+                                    }
+                                    // Les colonnes triables diffèrent d'une couche à l'autre :
+                                    // on repart du tri par défaut de la nouvelle couche.
+                                    setTableTab(pill.id);
+                                    setSort(null);
+                                };
                                 return (
                                     <button
                                         key={pill.id}
@@ -528,6 +648,9 @@ export default function Carte({
                                         {pill.label}
                                         {viewMode === 'carte' && (
                                             <span
+                                                title={`${totals[
+                                                    pill.id
+                                                ].toLocaleString('fr-FR')} entités localisables sur la carte (le tableau, lui, liste aussi celles sans adresse)`}
                                                 className={cn(
                                                     'rounded px-1 text-xs',
                                                     !active && 'bg-muted',
@@ -560,6 +683,7 @@ export default function Carte({
                                 </label>
                                 <Select
                                     isMulti
+                                    isDisabled={!familleApplies}
                                     options={familleOptions}
                                     value={familleOptions.filter((o) =>
                                         selFamilles.includes(o.value),
@@ -569,7 +693,11 @@ export default function Carte({
                                             (opts as Opt[]).map((o) => o.value),
                                         )
                                     }
-                                    placeholder="Tous les secteurs"
+                                    placeholder={
+                                        familleApplies
+                                            ? 'Tous les secteurs'
+                                            : 'Sans objet sur les annonces'
+                                    }
                                     noOptionsMessage={() => 'Aucun secteur'}
                                     classNamePrefix="react-select"
                                     styles={RS_STYLES}
@@ -584,6 +712,9 @@ export default function Carte({
                                 </label>
                                 <CreatableSelect
                                     isMulti
+                                    isDisabled={
+                                        viewMode === 'tableau' && !nafApplies
+                                    }
                                     value={nafCodes.map((c) => ({
                                         value: c,
                                         label: c,
@@ -595,7 +726,11 @@ export default function Carte({
                                             ),
                                         )
                                     }
-                                    placeholder="Ex. 62.01Z, 41…"
+                                    placeholder={
+                                        viewMode === 'tableau' && !nafApplies
+                                            ? 'Reprises uniquement'
+                                            : 'Ex. 62.01Z, 41…'
+                                    }
                                     formatCreateLabel={(v) =>
                                         `Ajouter « ${v} »`
                                     }
@@ -633,14 +768,20 @@ export default function Carte({
                         </div>
 
                         {/* Indices contextuels sur la portée des filtres */}
-                        {nafCodes.length > 0 &&
-                            viewMode === 'tableau' &&
-                            !nafApplies && (
-                                <p className="text-xs text-muted-foreground">
-                                    Les codes NAF ne s'appliquent qu'à la couche
-                                    Reprises.
-                                </p>
-                            )}
+                        {viewMode === 'carte' && nafCodes.length > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                                Les codes NAF ne filtrent pas les cercles de la
+                                carte — ils s'appliquent au tableau et au détail
+                                par département (couche Reprises).
+                            </p>
+                        )}
+                        {viewMode === 'tableau' && !familleApplies && (
+                            <p className="text-xs text-muted-foreground">
+                                Les annonces officielles n'ont pas de code NAF :
+                                les filtres Secteurs et Codes NAF ne s'appliquent
+                                pas à cette couche.
+                            </p>
+                        )}
                     </CardContent>
                 </Card>
 
@@ -682,20 +823,41 @@ export default function Carte({
                                 <table className="w-full text-sm">
                                     <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
                                         <tr>
+                                            <SortableTh
+                                                col="name"
+                                                label="Nom"
+                                                tab={tableTab}
+                                                sort={sort}
+                                                onSort={toggleSort}
+                                            />
                                             <th className="px-3 py-2 font-medium">
-                                                Nom
+                                                SIREN
                                             </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                Localisation
-                                            </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                {tableTab === 'annonces'
-                                                    ? 'Prix demandé'
-                                                    : 'Valorisation'}
-                                            </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                Score
-                                            </th>
+                                            <SortableTh
+                                                col="location"
+                                                label="Localisation"
+                                                tab={tableTab}
+                                                sort={sort}
+                                                onSort={toggleSort}
+                                            />
+                                            <SortableTh
+                                                col="value"
+                                                label={
+                                                    tableTab === 'annonces'
+                                                        ? 'Prix demandé'
+                                                        : 'Valorisation'
+                                                }
+                                                tab={tableTab}
+                                                sort={sort}
+                                                onSort={toggleSort}
+                                            />
+                                            <SortableTh
+                                                col="score"
+                                                label={SCORE_HEADER[tableTab]}
+                                                tab={tableTab}
+                                                sort={sort}
+                                                onSort={toggleSort}
+                                            />
                                             <th className="px-3 py-2 font-medium"></th>
                                         </tr>
                                     </thead>
@@ -703,7 +865,7 @@ export default function Carte({
                                         {tableLoading && (
                                             <tr>
                                                 <td
-                                                    colSpan={5}
+                                                    colSpan={6}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Chargement…
@@ -713,7 +875,7 @@ export default function Carte({
                                         {!tableLoading && rows.length === 0 && (
                                             <tr>
                                                 <td
-                                                    colSpan={5}
+                                                    colSpan={6}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     Aucun résultat pour ces
@@ -738,8 +900,9 @@ export default function Carte({
                                                         <td className="px-3 py-2 font-medium">
                                                             <div className="flex items-center gap-2">
                                                                 <span>
-                                                                    {row.name ||
-                                                                        '—'}
+                                                                    {cleanText(
+                                                                        row.name,
+                                                                    ) ?? '—'}
                                                                 </span>
                                                                 {row.badge && (
                                                                     <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -784,8 +947,11 @@ export default function Carte({
                                                                 </div>
                                                             )}
                                                         </td>
+                                                        <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                                                            {row.siren ?? '—'}
+                                                        </td>
                                                         <td className="px-3 py-2 text-muted-foreground">
-                                                            {row.location ||
+                                                            {rowLocation(row) ??
                                                                 '—'}
                                                         </td>
                                                         <td className="px-3 py-2 whitespace-nowrap">
@@ -806,9 +972,13 @@ export default function Carte({
                                                                     —
                                                                 </span>
                                                             )}
-                                                            {row.level && (
+                                                            {getLevelLabel(
+                                                                row.level,
+                                                            ) && (
                                                                 <span className="ml-1 text-xs text-muted-foreground">
-                                                                    {row.level}
+                                                                    {getLevelLabel(
+                                                                        row.level,
+                                                                    )}
                                                                 </span>
                                                             )}
                                                         </td>
@@ -851,18 +1021,24 @@ export default function Carte({
                                 </table>
                             </div>
 
-                            {/* Pagination */}
-                            {tableData && tableData.last_page > 1 && (
+                            {/* Compteur + pagination — le total est TOUJOURS affiché, même sur une seule page */}
+                            {tableData && tableData.tab === tableTab && (
                                 <div className="flex items-center justify-between text-sm">
                                     <span className="text-muted-foreground">
                                         {tableData.total.toLocaleString(
                                             'fr-FR',
                                         )}{' '}
-                                        {LAYER_LABEL[tableTab].toLowerCase()} ·
-                                        page {tableData.current_page}/
-                                        {tableData.last_page}
+                                        {LAYER_LABEL[tableTab].toLowerCase()}
+                                        {tableData.last_page > 1 &&
+                                            ` · page ${tableData.current_page}/${tableData.last_page}`}
                                     </span>
-                                    <div className="flex gap-2">
+                                    <div
+                                        className={cn(
+                                            'flex gap-2',
+                                            tableData.last_page <= 1 &&
+                                                'hidden',
+                                        )}
+                                    >
                                         <button
                                             onClick={() =>
                                                 setTablePage((p) =>

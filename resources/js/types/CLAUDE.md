@@ -59,9 +59,10 @@ interface CarteFreshnessCounts  // { count, count_7d, count_30d, count_90d, coun
 interface CarteDeptFamillePoint // extends CarteFreshnessCounts + { department, famille } — couche opportunités/vendeurs
 interface CarteAnnoncePoint     // extends CarteFreshnessCounts + { department, jal, greffe, transentreprise } — couche annonces
 interface CarteListingItem      // ligne d'une annonce officielle (source JAL/Greffe/Transentreprise, lien externe)
-interface CompanyMapItem        // point géocodé d'une entreprise (markers zoom ≥ 8 Reprises/Vendeurs) — réponse des endpoints /api/analytics/companies-map + /api/module-vendeur/companies-map
+interface CompanyMapItem        // point géocodé d'une entreprise (markers zoom ≥ 8 Reprises/Vendeurs) — réponse des endpoints /api/analytics/companies-map + /api/module-vendeur/companies-map. +`postal_code` (août 2026) : repli de localisation quand `city` est absente
+type CarteSortColumn          = 'name' | 'location' | 'value' | 'score'         // colonnes triables du tableau — miroir de CarteController::SORTABLE
 interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels (valuation/effectifs/health_status/signals/age/price/date/motif)
-interface CarteTableData        // payload `tableData` (Inertia::optional) — lignes filtrées de la couche active
+interface CarteTableData        // payload `tableData` (Inertia::optional) — lignes filtrées de la couche active + `sort`/`dir` (tri effectivement appliqué ; `sort: null` = tri par défaut de la couche → aucun indicateur ▲▼)
 interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?)
 ```
 
@@ -124,7 +125,14 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-06-08 — **Carte : markers individuels Reprises/Vendeurs (zoom ≥ 8)**. Nouveau type partagé `CompanyMapItem` (`siren, name, city, health_status, effectifs, score, level, latitude, longitude`) — réponse des endpoints `/api/analytics/companies-map` (`getCompaniesMap`) + `/api/module-vendeur/companies-map` (`getVendeurCompaniesMap`), consommé par `HomeMap` (markers groupés au zoom ≥ 8) via `companyToRow()` → `CarteTableRow`/`LocatedCard`. ⚠️ `GeographicMap.tsx` garde encore son type local `CompanyMapData` (entorse préexistante — pourra adopter `CompanyMapItem` en cleanup futur).
+> Dernière mise à jour : 2026-08-13 — **Tri du tableau de la carte d'accueil**. Nouveau type
+> `CarteSortColumn = 'name' | 'location' | 'value' | 'score'` (miroir de `CarteController::SORTABLE` —
+> garder les deux alignés). `CarteTableData` : +`sort: CarteSortColumn | null` et +`dir: 'asc' | 'desc'`
+> (tri effectivement appliqué ; `null` = tri par défaut de la couche). `CompanyMapItem` : +`postal_code`
+> (repli de localisation des markers quand `city` est absente — le champ était déjà renvoyé par
+> `/api/analytics/companies-map` mais absent du type, et pas renvoyé du tout côté Module Vendeur).
+>
+> 2026-06-08 — **Carte : markers individuels Reprises/Vendeurs (zoom ≥ 8)**. Nouveau type partagé `CompanyMapItem` (`siren, name, city, health_status, effectifs, score, level, latitude, longitude`) — réponse des endpoints `/api/analytics/companies-map` (`getCompaniesMap`) + `/api/module-vendeur/companies-map` (`getVendeurCompaniesMap`), consommé par `HomeMap` (markers groupés au zoom ≥ 8) via `companyToRow()` → `CarteTableRow`/`LocatedCard`. ⚠️ `GeographicMap.tsx` garde encore son type local `CompanyMapData` (entorse préexistante — pourra adopter `CompanyMapItem` en cleanup futur).
 >
 > 2026-06-07 — **Carte : markers d'annonces + plan de cession**. `CarteListingItem` **réactivé et étendu** (+`prix_demande`/`motif_cession`/`date_publication`/`lat`/`lng`) et **re-câblé** via la prop `annoncesItems?` de `CartePageProps` (markers individuels au zoom ≥ 8 — annule la note du 2026-06-02 « plus câblé »). `CartePageProps` : +`planCessionByDept?` (`Record<string, number>`). `CarteTableRow` : +`has_plan_cession?`. `Company` : +`has_plan_cession?` (plan de cession judiciaire ouvert — badge fiche/liste/carte). Backend : `CarteController`/`CompanyController`/`OpportunitiesController` + `VendeurRepository::getPlanCessionSirens/ByDept`.
 >

@@ -1,5 +1,12 @@
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
-import { formatDateShort, formatEuro } from '@/lib/utils';
+import {
+    cleanText,
+    deptFromPostalCode,
+    formatDateShort,
+    formatEuro,
+    rowCity,
+    rowLocation,
+} from '@/lib/utils';
 import type {
     CarteLayer,
     CarteListingItem,
@@ -116,9 +123,9 @@ function LocatedCard({
                             textShadow: '0 1px 2px rgba(0,0,0,.8)',
                         }}
                     >
-                        {row.name || '—'}
+                        {cleanText(row.name) ?? '—'}
                     </p>
-                    {row.location && (
+                    {rowLocation(row) && (
                         <p
                             style={{
                                 color: 'rgba(255,255,255,.8)',
@@ -126,7 +133,7 @@ function LocatedCard({
                                 margin: '2px 0 0',
                             }}
                         >
-                            📍 {row.location}
+                            📍 {rowLocation(row)}
                             {row.badge ? ` · ${row.badge}` : ''}
                         </p>
                     )}
@@ -249,7 +256,8 @@ function DrillRow({
                 : null
             : layer === 'annonces'
               ? formatDateShort(row.date)
-              : row.effectifs != null
+              : // effectifs = 0 signifie « non renseigné » sur la majorité du stock.
+                row.effectifs
                 ? `${row.effectifs} sal.`
                 : null;
     const detail = [value, metric].filter(Boolean).join(' · ');
@@ -258,11 +266,11 @@ function DrillRow({
         <>
             <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">
-                    {row.name || '—'}
+                    {cleanText(row.name) ?? '—'}
                 </span>
-                {row.location && (
+                {rowLocation(row) && (
                     <span className="block truncate text-[11px] text-muted-foreground">
-                        {row.location}
+                        {rowLocation(row)}
                     </span>
                 )}
                 {detail && (
@@ -488,6 +496,9 @@ function companyToRow(item: CompanyMapItem, layer: CarteLayer): CarteTableRow {
         external: false,
         lat: item.latitude,
         lng: item.longitude,
+        // Repli de localisation quand `city` est absente — `rowLocation()` affiche alors le nom
+        // du département (aligné sur `listingToRow`, qui renseigne déjà `dept`).
+        dept: deptFromPostalCode(item.postal_code),
         effectifs: item.effectifs,
     };
 }
@@ -730,13 +741,17 @@ export default function HomeMap({
             if (c) flyToLocated(row, c.lat, c.lng, 11);
         };
 
-        if (!row.location) {
+        // `rowCity` écarte les valeurs non géocodables (non diffusibles, code département de la
+        // couche Vendeurs) — les envoyer à la BAN renverrait un point arbitraire.
+        const city = rowCity(row);
+
+        if (!city) {
             deptFallback();
             return;
         }
 
         fetch(
-            `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(row.location)}&limit=1`,
+            `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(city)}&limit=1`,
         )
             .then((r) => (r.ok ? r.json() : null))
             .then((j) => {

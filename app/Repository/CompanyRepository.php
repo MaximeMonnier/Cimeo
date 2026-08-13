@@ -400,6 +400,12 @@ class CompanyRepository
             $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
                   ->orderBy('company_valuations.valuation_median', $sortOrder)
                   ->select('companies.*');
+        } elseif (in_array($sortBy, ['name', 'city'], true)) {
+            // Colonnes texte : valeurs inexploitables TOUJOURS en fin, quel que soit le sens —
+            // vides ET non diffusibles ([ND], [NON-DIFFUSIBLE]…). Sinon un tri ascendant ouvre sur
+            // une page de « — » ([ précède A en ASCII). Même convention que `getPaginatedCompanies()`.
+            $query->orderByRaw("(companies.{$sortBy} IS NULL OR companies.{$sortBy} = '' OR companies.{$sortBy} LIKE '[%') asc")
+                  ->orderBy($sortBy, $sortOrder);
         } else {
             $query->orderBy($sortBy, $sortOrder);
         }

@@ -12,6 +12,7 @@
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
 | Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535), `categorie_vente VARCHAR(150) nullable` sur `bodacc_scan` (+ index `bodacc_scan_categorie_vente_idx`) |
+| Août 2026 | `2026_08_13_000001_add_ville_to_vendeur_potentiels` — colonne `ville VARCHAR(255) NULL` sur `vendeur_potentiels` (après `code_postal`). ⚠️ **Sans index, volontairement** : le tri par ville place la garde « valeurs manquantes en fin » en tête du `ORDER BY`, ce qui rend tout index inutilisable (`EXPLAIN` : `key=NULL`, `Using filesort` — vérifié sur `raison_sociale`, cf. `PATTERNS.md` §6 Technique 6). Alimentée par `vendeur:rebuild-potentiels` (`MAX(NULLIF(c.city, ''))`), préservée au swap atomique via `CREATE TABLE … LIKE` |
 | Mai 2026 | `public_contracts` (marchés publics DECP — `uid VARCHAR(100) UNIQUE`, `siren VARCHAR(9)`, `montant DECIMAL(15,2)`, `date_fin_estimee DATE`, index composé `pc_siren_fin_modif_idx`) · `vendeur_scores` (probabilité de cession — `siren VARCHAR(9) UNIQUE`, `score TINYINT UNSIGNED`, `level ENUM(tres_probable,probable,possible,faible)`, `confidence ENUM(high,medium,low)`, `details JSON`, `recommendation TEXT`, index sur `score` et `level`) · `ma_news` (presse M&A — `source VARCHAR(50)`, `external_id VARCHAR(255)`, `url TEXT`, `titre VARCHAR(500)`, `resume TEXT`, `date_publication DATE`, `type_operation VARCHAR(50)`, `montant_euros BIGINT UNSIGNED`, `acheteur/cible/ville`, `is_relevant BOOL`, `siren CHAR(9)`, `siren_confidence TINYINT UNSIGNED`, `claude_processed BOOL`, UNIQUE `uq_ma_news_source_ext(source,external_id)`) · `add_enrichment_fields_to_ma_news` (+3 colonnes Phase B — `secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL`) |
 
 ---
@@ -89,4 +90,10 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 ---
 
+> Dernière mise à jour : 2026-08-13 — ligne **Août 2026** ajoutée à la chronologie : migration
+> `add_ville_to_vendeur_potentiels` (colonne `ville`, **sans index — volontairement**, cf. `PATTERNS.md` §6
+> Technique 6). Motif : `vendeur_potentiels.code_postal` est un `char(2)` (code **département**), le tableau
+> de la carte d'accueil affichait donc « 34 » en guise de localisation ; la ville existait déjà dans
+> `companies` pour 99,4 % des lignes (151 665 / 152 555).
+>
 > Historique des modifications : voir `git log`.

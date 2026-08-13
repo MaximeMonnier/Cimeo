@@ -167,7 +167,7 @@ class VendeurRepository
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
         $page    = max(1, (int) ($filters['page'] ?? 1));
-        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score'])
+        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville'])
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -179,8 +179,27 @@ class VendeurRepository
             $query->whereIn('famille', array_values((array) $filters['famille']));
         }
         if (!empty($filters['departement'])) {
-            $depts = array_map(fn ($d) => substr((string) $d, 0, 2), (array) $filters['departement']);
-            $query->whereIn('code_postal', $depts);
+            $depts = array_values(array_filter(
+                array_map(fn ($d) => trim((string) $d), (array) $filters['departement']),
+                fn ($d) => $d !== '',
+            ));
+            // Deux formats de code département coexistent chez les appelants :
+            //  – la carte d'accueil envoie le code CANONIQUE (DOM sur 3 car. : « 971 ») car ses
+            //    cercles sont agrégés sur `departement_carte` ;
+            //  – le dropdown du Module Vendeur envoie 2 car. (« 97 »), issu de getDistinctDepartements().
+            // Tronquer systématiquement à 2 car. (ancien comportement) faisait renvoyer TOUS les DOM
+            // (6 126 lignes) au clic sur le cercle Guadeloupe (1 236) → tableau ≠ carte.
+            $canonical = array_values(array_filter($depts, fn ($d) => strlen($d) === 3));
+            $short     = array_values(array_filter($depts, fn ($d) => strlen($d) <= 2));
+
+            $query->where(function ($q) use ($canonical, $short) {
+                if ($canonical) {
+                    $q->orWhereIn('departement_carte', $canonical);
+                }
+                if ($short) {
+                    $q->orWhereIn('code_postal', $short);
+                }
+            });
         }
         if (!empty($filters['search'])) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
@@ -227,6 +246,10 @@ class VendeurRepository
             'nom_dirigeant'            => $r->nom_dirigeant,
             'fonction_dirigeant'       => $r->fonction_dirigeant,
             'code_postal'              => $r->code_postal,
+            // Ville (companies.city, figée au rebuild) — `code_postal` est un code DÉPARTEMENT.
+            'ville'                    => $r->ville,
+            // Code département CANONIQUE (DOM sur 3 car.) — identique à l'agrégation des cercles carte.
+            'departement_carte'        => $r->departement_carte,
             'nb_signaux'               => (int) $r->nb_signaux,
             'dernier_signal'           => $r->dernier_signal,
             'types_signaux'            => $r->types_signaux,
@@ -257,8 +280,22 @@ class VendeurRepository
 
         switch ($sortBy) {
             case 'raison_sociale':
-                $query->orderByRaw('(raison_sociale IS NULL OR raison_sociale = \'\') asc')
+                // Noms inexploitables TOUJOURS en fin, dans les deux sens : vides ET non
+                // diffusibles ([ND], [NON-DIFFUSIBLE]…, 901 lignes) — sans le motif `[%`, un tri
+                // ascendant ouvrait sur des centaines de lignes affichées « — » ([ < A en ASCII).
+                // Même convention que CompanyRepository::getPaginatedCompanies().
+                // ⚠️ Cette expression de tête empêche l'usage d'un index sur `raison_sociale`
+                //    (EXPLAIN : key=NULL, Using filesort) — un index dédié serait inopérant, ne pas
+                //    en ajouter. Coût mesuré ~300 ms sur 152k lignes, sur action explicite seulement.
+                $query->orderByRaw("(raison_sociale IS NULL OR raison_sociale = '' OR raison_sociale LIKE '[%') asc")
                       ->orderBy('raison_sociale', $dir)
+                      ->orderBy('siren');
+                break;
+
+            case 'ville':
+                // Vendeurs sans ville rattachée (~0,6 %) toujours en fin, dans les deux sens.
+                $query->orderByRaw("(ville IS NULL OR ville = '') asc")
+                      ->orderBy('ville', $dir)
                       ->orderBy('siren');
                 break;
 
@@ -1737,7 +1774,7 @@ class VendeurRepository
                     }
                 })
                 ->select([
-                    'c.siren', 'c.name', 'c.city', 'c.health_status', 'c.effectifs',
+                    'c.siren', 'c.name', 'c.city', 'c.postal_code', 'c.health_status', 'c.effectifs',
                     'c.latitude', 'c.longitude',
                     'vs.score AS vendeur_score', 'vs.level AS vendeur_level',
                 ])
@@ -1755,6 +1792,8 @@ class VendeurRepository
                 'siren'         => $c->siren,
                 'name'          => $c->name,
                 'city'          => $c->city,
+                // Repli de localisation côté carte quand `city` est absente (nom du département).
+                'postal_code'   => $c->postal_code,
                 'health_status' => $c->health_status,
                 'effectifs'     => $c->effectifs,
                 'score'         => $c->vendeur_score !== null ? (int) $c->vendeur_score : null,
@@ -1769,7 +1808,9 @@ class VendeurRepository
             return $build();
         }
 
-        $cacheKey = 'vendeur.companies_map.v1.' . md5(implode(',', array_map('strval', $departments)));
+        // v2 (août 2026) : le payload porte désormais `postal_code` (repli de localisation carte)
+        // → bump obligatoire, sinon les entrées v1 sans ce champ survivent jusqu'au TTL (1 h).
+        $cacheKey = 'vendeur.companies_map.v2.' . md5(implode(',', array_map('strval', $departments)));
 
         return Cache::remember($cacheKey, 3600, $build);
     }
@@ -1945,6 +1986,11 @@ class VendeurRepository
             fn ($d) => $d !== '',
         ));
         $subSource = trim($filters['sub_source'] ?? '');
+        // Tri (carte d'accueil — en-têtes cliquables). Whitelist stricte : la valeur finit dans un
+        // orderByRaw. Défaut inchangé (`date_publication` desc = feed d'annonces).
+        $sortBy    = in_array($filters['sort_by'] ?? '', ['titre', 'commune', 'prix_demande', 'vendeur_score', 'date_publication'], true)
+            ? $filters['sort_by'] : 'date_publication';
+        $sortDir   = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
         $valuationSub = DB::table('company_valuations')
             ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
@@ -1975,8 +2021,7 @@ class VendeurRepository
             })
             ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'listings.siren')
             ->leftJoinSub($valuationSub, 'cv', fn ($j) => $j->on('cv.company_id', '=', 'c.id'))
-            ->where('listings.is_active', true)
-            ->orderBy('listings.date_publication', 'desc');
+            ->where('listings.is_active', true);
 
         // Filtre sous-source (jal | greffe | transentreprise) — sans filtre = toutes sources combinées
         if ($subSource !== '' && $subSource !== 'all') {
@@ -1993,10 +2038,19 @@ class VendeurRepository
         }
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('listings.titre', 'LIKE', "%{$search}%")
-                  ->orWhere('listings.secteur_raw', 'LIKE', "%{$search}%")
-                  ->orWhere('listings.commune', 'LIKE', "%{$search}%");
+            // Échappement des wildcards SQL (convention projet) — sans ça un `%` saisi par
+            // l'utilisateur ferait matcher toute la table.
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+
+            $query->where(function ($q) use ($escaped) {
+                $q->where('listings.titre', 'LIKE', "%{$escaped}%")
+                  ->orWhere('listings.secteur_raw', 'LIKE', "%{$escaped}%")
+                  ->orWhere('listings.commune', 'LIKE', "%{$escaped}%")
+                  // SIREN + raison sociale : la jointure `companies AS c` existe déjà ci-dessus,
+                  // aucune requête supplémentaire. Sans ça, chercher un SIREN sur la couche
+                  // Annonces ne renvoyait jamais rien (le placeholder l'annonce pourtant).
+                  ->orWhere('listings.siren', 'LIKE', "{$escaped}%")
+                  ->orWhere('c.name', 'LIKE', "%{$escaped}%");
             });
         }
 
@@ -2015,6 +2069,9 @@ class VendeurRepository
 
         $deptSqlSelect = $this->listingDeptSql('listings.departement');
         $total = $query->count();
+
+        $this->applyListingSort($query, $sortBy, $sortDir);
+
         $rows  = $query->forPage($page, $perPage)
             ->get([
                 'listings.id', 'listings.source', 'listings.titre', 'listings.secteur_raw',
@@ -2035,6 +2092,48 @@ class VendeurRepository
             'current_page' => $page,
             'last_page'    => max(1, (int) ceil($total / $perPage)),
         ];
+    }
+
+    /**
+     * Tri de la liste d'annonces (`getListings`) — même contrat que `applyVendeurSort` :
+     * valeurs manquantes toujours poussées en fin, tie-break déterministe sur `listings.id`.
+     * `$sortBy`/`$sortDir` sont whitelistés par l'appelant (interpolés dans un orderByRaw).
+     */
+    private function applyListingSort($query, string $sortBy, string $sortDir): void
+    {
+        $dir = $sortDir === 'asc' ? 'asc' : 'desc';
+
+        switch ($sortBy) {
+            case 'titre':
+                $query->orderByRaw("(listings.titre IS NULL OR listings.titre = '') asc")
+                      ->orderBy('listings.titre', $dir)
+                      ->orderBy('listings.id');
+                break;
+
+            case 'commune':
+                $query->orderByRaw("(listings.commune IS NULL OR listings.commune = '') asc")
+                      ->orderBy('listings.commune', $dir)
+                      ->orderBy('listings.id');
+                break;
+
+            case 'prix_demande':
+                $query->orderByRaw('listings.prix_demande IS NULL asc')
+                      ->orderBy('listings.prix_demande', $dir)
+                      ->orderBy('listings.id');
+                break;
+
+            case 'vendeur_score':
+                // null → -1 (poussé en fin en DESC) ; tie-break sur la fraîcheur de l'annonce
+                $query->orderByRaw('COALESCE(vs.score, -1) ' . $dir)
+                      ->orderBy('listings.date_publication', 'desc')
+                      ->orderBy('listings.id');
+                break;
+
+            default: // date_publication — tri par défaut du feed (comportement historique)
+                $query->orderBy('listings.date_publication', $dir)
+                      ->orderBy('listings.id', $dir);
+                break;
+        }
     }
 
     public function getListingsDepartements(): array

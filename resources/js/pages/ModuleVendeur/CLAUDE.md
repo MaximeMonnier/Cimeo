@@ -164,7 +164,9 @@ interface VendeurRow {
     date_naissance_dirigeant: string | null;   // format INPI "YYYY-MM"
     nom_dirigeant: string | null;
     fonction_dirigeant: string | null;
-    code_postal: string | null;                 // 2 premiers chiffres (département)
+    code_postal: string | null;                 // 2 premiers chiffres (département) — ⚠️ PAS un code postal
+    ville: string | null;                       // companies.city, figée au rebuild (août 2026) — couverture 99,4 %
+    departement_carte: string | null;           // code département CANONIQUE (DOM sur 3 car.) — aligné sur les cercles carte
     nb_signaux: number;
     dernier_signal: string | null;
     types_signaux: string | null;               // CSV "direction,capital,autre"
@@ -486,4 +488,18 @@ interface Props {
 
 ---
 
+> Dernière mise à jour : 2026-08-13 — **Retombées des lots carte d'accueil sur ce module** (3 changements
+> partagés, aucun n'est propre à ces pages) :
+> 1. `VendeurRow` gagne **`ville`** et **`departement_carte`** (exposés par `getVendeursPotentiels`).
+>    ⚠️ **`Vendeurs.tsx` affiche toujours `code_postal`** (« 34 ») — la ville est désormais disponible,
+>    passer la colonne « Localisation » sur `ville` est une amélioration ouverte, volontairement laissée
+>    hors du périmètre carte d'accueil.
+> 2. La table de libellés locale `VENDEUR_LEVEL_LABEL` a été **supprimée** de `Vendeurs.tsx` (et le
+>    `getLevelLabel` local de `VendeurScoreCard.tsx` réduit à un repli) au profit de
+>    **`getLevelLabel` / `LEVEL_LABELS` de `@/lib/utils`** — source unique, ne plus redéfinir en local.
+> 3. Le tri par nom de `Vendeurs.tsx` pousse maintenant les raisons sociales **`[ND]`** en fin de liste
+>    (901 lignes remontaient en tête en ordre ascendant, `[` précédant `A` en ASCII) — la garde vit dans
+>    `VendeurRepository::applyVendeurSort`, partagée. ⚠️ Cette expression de tête rend tout index sur
+>    `raison_sociale` inutilisable : ne pas en ajouter (cf. `PATTERNS.md` §6 Technique 6).
+>
 > Historique des modifications : voir `git log`.

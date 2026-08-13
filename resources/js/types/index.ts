@@ -253,6 +253,7 @@ export interface CompanyMapItem {
     siren: string;
     name: string;
     city: string | null;
+    postal_code: string | null; // → code département (repli de localisation quand `city` est absente)
     health_status: HealthStatus;
     effectifs: number | null;
     score: number | null;
@@ -292,7 +293,14 @@ export interface CarteTableData {
     total: number;
     current_page: number;
     last_page: number;
+    // Tri effectivement appliqué (colonne générique, cf. CarteController::SORTABLE).
+    // null = tri par défaut de la couche — le front n'affiche alors aucun indicateur ▲▼.
+    sort: CarteSortColumn | null;
+    dir: 'asc' | 'desc';
 }
+
+/** Colonnes triables du tableau de la carte d'accueil (miroir de `CarteController::SORTABLE`). */
+export type CarteSortColumn = 'name' | 'location' | 'value' | 'score';
 export interface CartePageProps {
     layers: {
         opportunites: CarteDeptFamillePoint[];

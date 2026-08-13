@@ -373,6 +373,8 @@ class AnalyticsRepository
                 'siren'         => $c->siren,
                 'name'          => $c->name,
                 'city'          => $c->city,
+                // Repli de localisation côté carte quand `city` est absente (nom du département).
+                'postal_code'   => $c->postal_code,
                 'health_status' => $c->health_status,
                 'effectifs'     => $c->effectifs,
                 'score'         => $c->opportunityScore?->score,
