@@ -18,9 +18,7 @@ import {
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 
-// =============================================================================
 // Types
-// =============================================================================
 
 interface VueEnsembleData {
     module_reprise: {
@@ -84,9 +82,7 @@ interface SyntheseData {
     evolution_procedures: number | null;
 }
 
-// =============================================================================
 // Constantes & helpers
-// =============================================================================
 
 const AVAILABLE_YEARS = [0, 2025, 2024, 2023, 2022];
 
@@ -111,9 +107,7 @@ function formatValeur(val: number): string {
     return `${val.toFixed(0)} €`;
 }
 
-// =============================================================================
 // Sous-composants
-// =============================================================================
 
 function YearSelector({ selected, onChange }: { selected: number; onChange: (y: number) => void }) {
     return (
@@ -148,9 +142,7 @@ function EvolutionBadge({ value, prevYear }: { value: number | null; prevYear: n
     );
 }
 
-// =============================================================================
 // Page principale
-// =============================================================================
 
 interface DashboardPageProps {
     vue_ensemble: VueEnsembleData;

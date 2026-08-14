@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 export interface DeptPoint {
     dept: string;
@@ -29,7 +29,7 @@ interface Props {
     searchActive?: boolean;
 }
 
-// ─── Coordonnées préfectures ──────────────────────────────────────────────────
+// Coordonnées préfectures
 
 const DEPT_COORDS: Record<string, { lat: number; lng: number; name: string }> = {
     '01': { lat: 46.205, lng: 5.225,  name: 'Ain' },
@@ -133,7 +133,7 @@ const DEPT_COORDS: Record<string, { lat: number; lng: number; name: string }> = 
     '976': { lat: -12.827, lng:  45.166, name: 'Mayotte' },
 };
 
-// ─── Couleurs sources ─────────────────────────────────────────────────────────
+// Couleurs sources
 
 const SOURCE_COLORS = {
     jal:             '#2563eb',
@@ -157,7 +157,7 @@ function circleRadius(total: number): number {
     return Math.max(8, Math.min(30, 6 + total * 0.8));
 }
 
-// ─── FlyToController — enfant qui accède à l'instance Leaflet ─────────────────
+// FlyToController — enfant qui accède à l'instance Leaflet
 
 interface FlyTarget { lat: number; lng: number; zoom: number }
 
@@ -171,7 +171,7 @@ function FlyToController({ target }: { target: FlyTarget | null }) {
     return null;
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function ListingsMap({ data, items, subSource, searchActive = false }: Props) {
     const [mounted, setMounted]     = useState(false);

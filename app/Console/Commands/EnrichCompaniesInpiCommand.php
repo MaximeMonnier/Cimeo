@@ -10,22 +10,14 @@ use Illuminate\Support\Facades\Log;
 /**
  * Enrichit la table companies avec les données INPI (RNE).
  *
- * Cible les entreprises is_target=true (opportunités M&A).
- * Met à jour : capital, forme_juridique_inpi, nb_etablissements,
- *              nb_representants, inpi_has_bilans_pdf, inpi_raw.
- * Crée/met à jour un CompanyOfficer source='inpi' pour le dirigeant principal.
+ * Cible les `is_target=true`. Met à jour capital, forme_juridique_inpi, nb_etablissements,
+ * nb_representants, inpi_has_bilans_pdf, inpi_raw + un `CompanyOfficer` source='inpi'.
  *
- * Quota INPI : 10 000 appels/jour (2 appels/SIREN = ~4 000 SIREN/jour max)
+ * ⚠️ Quota INPI 10 000 appels/jour, à 2 appels par SIREN → ~4 000 SIREN/jour au maximum.
  *
- * La commande trie par inpi_enriched_at ASC (NULLs en premier) : elle traite
- * toujours les jamais-enrichies d'abord, puis tourne sur les plus anciennes.
- * Pour repartir de zéro : UPDATE companies SET inpi_enriched_at = NULL WHERE is_target = 1
- *
- * Usage :
- *   php artisan companies:enrich-inpi
- *   php artisan companies:enrich-inpi --limit=4000
- *   php artisan companies:enrich-inpi --force
- *   php artisan companies:enrich-inpi --dry-run
+ * Tri par `inpi_enriched_at ASC` (NULLs d'abord) : les jamais-enrichies passent en premier, puis
+ * les plus anciennes. Pour repartir de zéro :
+ * `UPDATE companies SET inpi_enriched_at = NULL WHERE is_target = 1`.
  */
 class EnrichCompaniesInpiCommand extends Command
 {
@@ -81,13 +73,13 @@ class EnrichCompaniesInpiCommand extends Command
             return self::SUCCESS;
         }
 
-        // --- Barre de progression ---
+        // Barre de progression
         $bar = $this->output->createProgressBar($toProcess);
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% | %message%');
         $bar->setMessage('0 cap | 0 dir | 0 pdf | 0 err | 0 skip');
         $bar->start();
 
-        // --- Compteurs ---
+        // Compteurs
         $stats = [
             'processed' => 0,
             'capital'   => 0,
@@ -136,7 +128,7 @@ class EnrichCompaniesInpiCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
-        // --- Récapitulatif ---
+        // Récapitulatif
         $this->table(
             ['Métrique', 'Valeur'],
             [

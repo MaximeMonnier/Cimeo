@@ -200,23 +200,18 @@ class AnalyticsRepository
     /**
      * Carte d'accueil — reprises agrégées par (département × famille NAF).
      *
-     * Alimente la couche "Reprises" de la carte d'accueil (`/`). "Reprises" = TOUTES les entreprises
-     * en procédure judiciaire (`is_target = true`), scorées OU NON — la carte donne la vision
-     * GÉNÉRALE (géographie + volume) des reprises, pas un classement (le scoring/la valorisation =
-     * page de détail du Module Reprise). Avant juin 2026 : seules les scorées (JOIN opportunity_scores)
-     * apparaissaient → ~1/3 des reprises (les plus récentes, pas encore scorées) étaient invisibles.
-     * Cohérent avec le tableau (CompanyRepository::getPaginatedOpportunities + `include_unscored`).
+     * ⚠️ « Reprises » = TOUTES les `is_target`, scorées OU NON : la carte donne la vision générale
+     * (géographie + volume), pas un classement. Avec un JOIN sur `opportunity_scores`, ~1/3 des
+     * reprises — les plus récentes, pas encore scorées — étaient invisibles. Cohérent avec le
+     * tableau (`getPaginatedOpportunities` + `include_unscored`).
      *
-     * Groupé par famille pour permettre le filtrage secteur 100 % côté client (la vue par défaut
-     * somme les familles par département). La famille est dérivée du code NAF via
-     * NafService::buildFamilleSQL — MÊME expression que celle figeant `vendeur_potentiels.famille`
-     * au rebuild → les libellés sont identiques entre couches (filtre secteur cohérent).
+     * ⚠️ La famille est dérivée via `NafService::buildFamilleSQL`, la MÊME expression que celle
+     * figeant `vendeur_potentiels.famille` au rebuild — sans quoi les libellés divergeraient entre
+     * couches et le filtre secteur deviendrait incohérent.
      *
-     * Garde DOM-TOM : départements 97x/98x sur 3 caractères, cohérent avec `departement_carte`
-     * du Module Vendeur (cf. piège documenté dans app/Models/CLAUDE.md).
+     * ⚠️ Garde DOM-TOM : départements 97x/98x sur 3 caractères, aligné sur `departement_carte`.
      *
-     * ⚡ Caché (CacheKeys::CARTE_OPPORTUNITES, TTL CARTE_TTL = 90 min), réchauffé par `carte:warm`.
-     * Filtre `is_target` indexé + agrégation directe sur `companies` (plus de JOIN) → cold ~léger.
+     * Caché (`CacheKeys::CARTE_OPPORTUNITES`, TTL `CARTE_TTL`), réchauffé par `carte:warm`.
      *
      * @return Collection<int, array{department: string, famille: string, count: int}>
      */

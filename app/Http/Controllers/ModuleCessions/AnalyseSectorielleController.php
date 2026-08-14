@@ -24,8 +24,6 @@ class AnalyseSectorielleController extends Controller
 
     public function __construct(private CessionsRepository $repository) {}
 
-    // ─────────────────────────────────────────────────────────────────────────
-
     /**
      * Page Inertia de l'analyse sectorielle — charge les 6 panels en une passe.
      *
@@ -106,9 +104,7 @@ class AnalyseSectorielleController extends Controller
         return $this->apiSuccess(['data' => $result]);
     }
 
-    // =========================================================================
     // Private
-    // =========================================================================
 
     /**
      * Extrait les filtres communs depuis le FormRequest vers un tableau typé.

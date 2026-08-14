@@ -35,7 +35,7 @@ class CompanyRepository
             ->get();
     }
 
-    // ─── Dashboard (/) — OPT-R1 ───────────────────────────────────────────────
+    // Dashboard (/) — OPT-R1
     // Le calcul (~1 s : agrégation companies + scores) est sorti de la requête HTTP.
     // Réchauffé hors requête par la commande `dashboard:warm` (cron 30 min, TTL 90 min)
     // → l'utilisateur ne tombe jamais sur un cache vide. Voir OPTIMISATION.md §16.
@@ -146,7 +146,7 @@ class CompanyRepository
             ->values();
     }
 
-    // ─── Liste générale d'entreprises ────────────────────────────────────────
+    // Liste générale d'entreprises
 
     /**
      * Liste paginée de toutes les entreprises (vue "Toutes les entreprises").
@@ -219,7 +219,7 @@ class CompanyRepository
         return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);
     }
 
-    // ─── Opportunités ─────────────────────────────────────────────────────────
+    // Opportunités
 
     /**
      * Vérifie si un filtre numérique est présent et non vide.
@@ -565,7 +565,7 @@ class CompanyRepository
         ];
     }
 
-    // ─── Pipeline BODACC ──────────────────────────────────────────────────────
+    // Pipeline BODACC
 
     public function upsertFromDto(CompanyDto $dto): Company
     {
@@ -651,27 +651,11 @@ class CompanyRepository
     }
 
     /**
-     * Dernier exercice comptable connu (CA + année) des entreprises identifiées par leur SIREN.
-     * Résultat indexé par SIREN, seules les lignes avec un `revenue` renseigné sont retournées.
-     *
-     * Utilisé par `CarteController::attachFinancials()` pour la colonne « CA » du tableau de la
-     * carte d'accueil. Une seule requête par page (≤ 15 SIREN) : le `whereIn` sur `companies.siren`
-     * (unique) puis la jointure sur l'index `financial_data.company_id` restent en probes ponctuels.
-     *
-     * `financial_data` porte un exercice par ligne (jusqu'à ~8 par société) sans garantie d'ordre :
-     * on charge les lignes des SIREN demandés puis on garde le `fiscal_year` max côté PHP —
-     * un `MAX()` SQL ne permettrait pas de rapporter l'année ET le CA du même exercice.
-     *
-     * @param  string[]  $sirens
-     * @return \Illuminate\Support\Collection<string, object>
-     */
-    /**
      * Nombre d'opportunités correspondant aux filtres, sans pagination ni tri.
      *
-     * Compter via `getPaginatedOpportunities(perPage: 1)` reviendrait à payer le tri complet
-     * (LEFT JOIN `opportunity_scores` + filesort sur 35 000 lignes) pour un simple total : mesuré
-     * **327 ms contre 26 ms** ici. Utilisé par les compteurs des catégories de la carte d'accueil,
-     * qui totalisent aussi les catégories décochées.
+     * ⚠️ Ne PAS compter via `getPaginatedOpportunities(perPage: 1)` : cela paierait le tri complet
+     * (LEFT JOIN `opportunity_scores` + filesort sur 35 000 lignes) pour un simple total —
+     * mesuré 327 ms contre 26 ms ici.
      */
     public function countOpportunities(array $filters): int
     {
@@ -680,18 +664,12 @@ class CompanyRepository
 
     /**
      * Dirigeants actifs (nom, fonction, date de naissance) indexés par SIREN — une requête pour
-     * toute une page, quelle que soit la couche. Source : `company_officers` (import INPI RNE,
-     * 42 851 des 43 391 dates de naissance en base).
+     * toute une page. Source : `company_officers` (import INPI RNE), couverture 89 % des reprises.
      *
-     * Couverture mesurée : 89 % des reprises (31 404/35 253), 3 annonces sur 501 (le SIREN résolu
-     * d'une annonce mène rarement à une `companies` pourvue de dirigeants).
-     *
-     * Renvoie TOUS les dirigeants datés d'un SIREN, pas seulement un : l'appelant choisit lequel
-     * afficher (`CarteController::attachDirigeants`), et ce choix dépend de la tranche d'âge
-     * filtrée — 1,4 % des reprises ont plusieurs dirigeants datés.
-     *
-     * ⚠️ Attaché APRÈS la pagination → la colonne « Dirigeant » n'est pas triable (un tri ne
-     *    porterait que sur les lignes de la page). Elle est absente de `CarteController::SORTABLE`.
+     * ⚠️ Renvoie TOUS les dirigeants datés d'un SIREN, pas un seul : le choix de celui à afficher
+     *    dépend de la tranche d'âge filtrée, il appartient donc à l'appelant
+     *    (`CarteController::attachDirigeants`).
+     * ⚠️ Attaché APRÈS la pagination → colonne non triable, absente de `CarteController::SORTABLE`.
      *
      * @return \Illuminate\Support\Collection<string, \Illuminate\Support\Collection>
      */
@@ -716,6 +694,17 @@ class CompanyRepository
             ->groupBy('siren');
     }
 
+    /**
+     * Dernier exercice comptable connu (CA + année) par SIREN, indexé par SIREN. Seules les
+     * lignes avec un `revenue` renseigné sont retournées.
+     *
+     * ⚠️ `financial_data` porte un exercice par ligne, sans garantie d'ordre : le `fiscal_year`
+     * max est retenu côté PHP — un `MAX()` SQL ne permettrait pas de rapporter l'année ET le CA
+     * du MÊME exercice.
+     *
+     * @param  string[]  $sirens
+     * @return \Illuminate\Support\Collection<string, object>
+     */
     public function getLatestFinancialsBySirens(array $sirens): \Illuminate\Support\Collection
     {
         if (empty($sirens)) {

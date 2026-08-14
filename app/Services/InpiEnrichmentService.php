@@ -13,18 +13,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service d'enrichissement via l'API INPI — Registre National des Entreprises (RNE).
+ * Enrichissement via l'API INPI — Registre National des Entreprises (RNE).
+ * Auth JWT Bearer gérée par `InpiConnector`. Données ROLE_NIVEAU_1 : forme juridique, capital,
+ * dirigeants (`composition.pouvoirs[]`), établissements ouverts, bilans PDF.
  *
- * Source : https://registre-national-entreprises.inpi.fr
- * Auth   : JWT Bearer géré par InpiConnector (token TTL 24h, cache 23h)
- * Quota  : 10 000 appels/jour (API + IHM confondus)
- * Délai  : 300ms recommandé entre chaque requête en batch
- *
- * Données disponibles avec ROLE_NIVEAU_1 :
- *   - Forme juridique, capital social, devise
- *   - Dirigeants (composition.pouvoirs[])
- *   - Nombre d'établissements ouverts et représentants actifs
- *   - Pièces jointes : bilans PDF (attachments)
+ * ⚠️ Quota 10 000 appels/jour, API et IHM confondus — d'où le délai de 300 ms entre requêtes
+ * en batch et le plafond de 5 000 SIRENs du cron `bodacc:enrich-inpi`.
  */
 class InpiEnrichmentService
 {
@@ -40,18 +34,14 @@ class InpiEnrichmentService
         $this->connector = new InpiConnector();
     }
 
-    // =========================================================================
     // Délégation auth → InpiConnector
-    // =========================================================================
 
     public function getToken(): string
     {
         return $this->connector->getToken();
     }
 
-    // =========================================================================
     // Récupération des données
-    // =========================================================================
 
     /**
      * Appelle GET /api/companies/{siren} via InpiConnector.
@@ -143,9 +133,7 @@ class InpiEnrichmentService
         }
     }
 
-    // =========================================================================
     // Parsing
-    // =========================================================================
 
     /**
      * Résout le nœud "content" quelle que soit la version de l'API INPI.
@@ -268,9 +256,7 @@ class InpiEnrichmentService
         return \App\Support\RoleDirigeant::fromCode($code);
     }
 
-    // =========================================================================
     // Orchestration — table bodacc_scan
-    // =========================================================================
 
     /**
      * Enrichit un SIREN depuis l'API INPI et met à jour bodacc_scan.
@@ -342,9 +328,7 @@ class InpiEnrichmentService
         return $result;
     }
 
-    // =========================================================================
     // Orchestration — table companies
-    // =========================================================================
 
     /**
      * Enrichit une Company depuis l'API INPI et met à jour la table companies.

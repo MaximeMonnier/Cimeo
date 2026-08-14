@@ -59,8 +59,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-/** Option react-select (value = clé envoyée au backend, label = affichage). */
-/** Option d'un filtre — alias du type partagé, conservé pour la lisibilité des constantes. */
+/** Alias du type partagé, pour la lisibilité des constantes ci-dessous. */
 type Opt = FilterOption;
 
 const LAYER_PILLS: {
@@ -117,25 +116,20 @@ const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
 };
 
 /**
- * Tailles de page proposées — miroir de `CarteController::TABLE_PER_PAGE_OPTIONS` (le serveur
- * whiteliste, toute autre valeur y retombe sur la première). La première est le défaut.
+ * Tailles de page — miroir de `CarteController::TABLE_PER_PAGE_OPTIONS`. La première est le défaut.
  *
- * ⚠️ Monter la taille de page RÉDUIT le nombre de pages atteignables en vue fusionnée : la borne du
- * backend est un budget de lignes (~3 000 par catégorie), soit 200 pages à 15 mais 30 à 100. C'est
- * voulu — le coût d'une page de fusion croît avec sa profondeur ET avec sa taille.
+ * ⚠️ Monter la taille de page RÉDUIT le nombre de pages atteignables en vue fusionnée : la borne
+ * backend est un budget de LIGNES (~3 000 par catégorie), soit 200 pages à 15 mais 30 à 100.
  */
 const PER_PAGE_OPTIONS = [15, 50, 100];
 
 /**
- * Tranches du filtre « Effectifs ». Bornes envoyées en `eff_min`/`eff_max` (le backend n'impose
- * aucune tranche : il prend deux bornes libres).
+ * Tranches du filtre « Effectifs », envoyées en `eff_min`/`eff_max` (le backend prend deux bornes
+ * libres et n'impose aucune tranche).
  *
  * ⚠️ Toutes commencent à 1, jamais à 0 : sur `companies.effectifs` comme sur `vendeur_potentiels`,
- * `0` signifie « non renseigné » et non « aucun salarié » (19 351 reprises et 71 % des vendeurs).
- * Une tranche partant de 0 ramènerait donc surtout des lignes dont on ne sait rien.
- *
- * Mesuré en base : le filtre ne porte que sur les 45,1 % de reprises et 29,0 % de vendeurs dont
- * l'effectif est connu — d'où l'avertissement affiché sous les filtres quand il est actif.
+ * `0` signifie « non renseigné » et non « aucun salarié » (71 % des vendeurs). Une tranche partant
+ * de 0 ramènerait surtout des lignes dont on ne sait rien.
  */
 type EffOpt = { value: string; label: string; min: number; max: number | null };
 const EFFECTIFS_OPTIONS: EffOpt[] = [
@@ -147,21 +141,6 @@ const EFFECTIFS_OPTIONS: EffOpt[] = [
     { value: '250+', label: '250 salariés et plus', min: 250, max: null },
 ];
 
-/**
- * Tranches du filtre « Âge du dirigeant ». Bornes envoyées en `age_min`/`age_max` (le backend prend
- * deux bornes libres et les borne lui-même à la plausibilité 18-110).
- *
- * Les seuils suivent `App\Support\AgeDirigeant`, partagés avec `AgeDirigeantCriterion` — le critère
- * le plus lourd du score vendeur (30 pts sur 100). La tranche 60-70 est celle où la transmission se
- * décide ; c'est la seule qui mérite d'être proposée comme un tout.
- *
- * ⚠️ Ne PAS caler ces tranches sur le panneau « Profil d'âge des repreneurs » du Module Cessions :
- * il mesure l'âge des ACHETEURS d'un fonds (41 ans de moyenne en restauration), pas des cédants.
- *
- * Mesuré en base : l'âge est connu sur 89 % des reprises et 72 % des vendeurs — deux fois mieux que
- * l'effectif. Le filtre écarte tout de même les lignes sans âge, d'où la mention affichée quand il
- * est actif.
- */
 /** « a », « a et b », « a, b et c » — première lettre capitalisée (le fragment ouvre la phrase). */
 function joinFr(parts: string[]): string {
     const phrase =
@@ -172,6 +151,17 @@ function joinFr(parts: string[]): string {
     return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
+/**
+ * Tranches du filtre « Âge du dirigeant », envoyées en `age_min`/`age_max` (le backend prend deux
+ * bornes libres et les ramène lui-même dans la plausibilité 18-110).
+ *
+ * Les seuils suivent `App\Support\AgeDirigeant`, partagés avec `AgeDirigeantCriterion` — le critère
+ * le plus lourd du score vendeur (30 pts / 100). La tranche 60-70 est celle où la transmission se
+ * décide, d'où sa présence comme tranche à part entière.
+ *
+ * ⚠️ Ne PAS caler ces tranches sur le panneau « Profil d'âge des repreneurs » du Module Cessions :
+ * il mesure l'âge des ACHETEURS d'un fonds (41 ans de moyenne), pas des cédants.
+ */
 type AgeOpt = { value: string; label: string; min: number; max: number | null };
 const AGE_OPTIONS: AgeOpt[] = [
     { value: '-49', label: 'Moins de 50 ans', min: 18, max: 49 },
@@ -187,17 +177,12 @@ const AGE_OPTIONS: AgeOpt[] = [
 ];
 
 /**
- * Options du filtre « Codes NAF » : les 88 divisions INSEE (`nafUtils.NAF_DIVISIONS`, déjà côté
- * front — aucune donnée ni requête ajoutée). Le champ restait un `CreatableSelect` SANS options :
- * il n'y avait donc rien à chercher, il fallait connaître le code par cœur. Avec la liste, taper
- * « restau » suffit pour trouver `56`.
- *
- * ⚠️ Tri explicite : les clés d'objet numériques (« 10 », « 11 »…) sont énumérées AVANT les clés à
- * zéro initial (« 01 », « 02 »…) par JavaScript — sans ce tri, la liste s'ouvrirait sur la division
- * 10 et reléguerait l'agriculture en fin.
- *
- * La saisie libre reste possible (`CreatableSelect`) pour un code précis type `62.01Z` : le filtre
+ * Options du filtre « Codes NAF » : les 88 divisions INSEE de `nafUtils.NAF_DIVISIONS`.
+ * La saisie libre reste possible (`CreatableSelect`) pour un code précis type `62.01Z` — le filtre
  * backend est un LIKE par préfixe, il accepte les deux granularités.
+ *
+ * ⚠️ Tri explicite obligatoire : JavaScript énumère les clés numériques (« 10 », « 11 »…) AVANT
+ * celles à zéro initial (« 01 », « 02 »…), la liste s'ouvrirait donc sur la division 10.
  */
 const NAF_OPTIONS: Opt[] = Object.entries(NAF_DIVISIONS)
     .map(([code, label]) => ({ value: code, label: `${code} — ${label}` }))
@@ -510,14 +495,11 @@ const REVENUE_COL: CarteColumn = {
  * Colonne « Dirigeant » — nom, fonction, âge. Servie par `attachDirigeants()` côté back (une requête
  * par page), donc **non triable** : un tri ne porterait que sur les lignes affichées.
  *
- * `showZone` décide, LIGNE PAR LIGNE, si l'âge est coloré selon la zone de cession (`getAgeZone`) —
- * la vue fusionnée mélange les trois catégories dans une même colonne :
- *  - **vendeurs → oui.** L'âge est le critère le plus lourd de leur score (30 pts sur 100) ; la
- *    couleur dit sur quelle échelle ce score a été produit.
- *  - **reprises → non.** L'entreprise est déjà en procédure judiciaire : la vente est déclenchée,
- *    l'âge ne prédit plus rien. Il renseigne sur l'interlocuteur — un gérant de 68 ans sans
- *    successeur n'accueille pas un plan de cession comme un gérant de 40 ans — mais annoncer une
- *    « zone de cession » ici vendrait un signal que la plateforme ne calcule pas.
+ * `showZone` décide LIGNE PAR LIGNE si l'âge est coloré selon la zone de cession (`getAgeZone`),
+ * la vue fusionnée mêlant les trois catégories dans une même colonne :
+ *  – vendeurs → oui : l'âge est le critère le plus lourd de leur score (30 pts / 100) ;
+ *  – reprises → non : l'entreprise est déjà en procédure, l'âge n'y prédit plus rien. Afficher une
+ *    « zone de cession » y annoncerait un signal que la plateforme ne calcule pas.
  */
 function dirigeantCol(showZone: (row: CarteTableRow) => boolean): CarteColumn {
     return {
@@ -1005,15 +987,13 @@ export default function Carte({
     const layersKey = tableLayers.join(',');
 
     /**
-     * Ce que compte le total affiché sous le tableau : « reprises + vendeurs » quand plusieurs
-     * catégories sont listées, le nom de la catégorie seule sinon. Les nommer est indispensable en
-     * fusion — un total de 217 283 ne dit ni ce qu'il mélange, ni pourquoi une catégorie peu
-     * volumineuse semble absente des premières pages (488 annonces face à 181 542 vendeurs).
+     * Ce que compte le total affiché sous le tableau : « reprises + vendeurs » en vue fusionnée,
+     * le nom de la catégorie seule sinon. Les nommer est indispensable — un total de 217 283 ne dit
+     * ni ce qu'il mélange, ni pourquoi une petite catégorie semble absente des premières pages.
      *
-     * ⚠️ Le cas « aucune catégorie » est atteignable et attendu — l'utilisateur décoche tout, ou
-     * seules les annonces sont cochées et un filtre secteur les exclut. Sans ce repli, l'accès
-     * `tableLayers[0]` valait `undefined` et le rendu plantait. TypeScript ne l'attrape pas :
-     * l'indexation d'un tableau n'est pas typée comme faillible sans `noUncheckedIndexedAccess`.
+     * ⚠️ Le cas « aucune catégorie » est atteignable (tout décoché, ou seules les annonces cochées
+     * et exclues par un filtre secteur). Sans ce repli, `tableLayers[0]` vaut `undefined` et le
+     * rendu plante — `tsc` ne l'attrape pas sans `noUncheckedIndexedAccess`.
      */
     const summaryNoun = useMemo(
         () =>
@@ -1152,10 +1132,9 @@ export default function Carte({
      * n'accepte que les critères communs aux 3 catégories) : un tri devenu impossible retombe sur le
      * défaut de la couche.
      *
-     * **Dérivé, et non remis à zéro dans un effet** : un `setSort(null)` post-rendu produirait un
-     * second rendu, donc un second chargement — et le premier serait parti avec un tri que le
-     * serveur aurait de toute façon refusé. Le tri choisi reste par ailleurs mémorisé : re-cocher la
-     * catégorie qui le rendait valide le réactive, au lieu de l'avoir silencieusement perdu.
+     * ⚠️ Dérivé, et NON remis à zéro dans un effet : un `setSort(null)` post-rendu produirait un
+     * second rendu donc un second chargement, le premier parti avec un tri que le serveur aurait
+     * refusé. Le tri reste ainsi mémorisé — re-cocher la catégorie qui le validait le réactive.
      */
     const effectiveSort = useMemo(
         () => (sort && sortableCols.includes(sort.col) ? sort : null),
@@ -1182,18 +1161,16 @@ export default function Carte({
     ].join('|');
 
     /**
-     * Remise à la page 1 **pendant le rendu**, pas dans un `useEffect`.
+     * Remise à la page 1 PENDANT le rendu, jamais dans un `useEffect`.
      *
-     * ⚠️ Ce n'est pas un détail de style : posé dans un effet, `setTablePage(1)` s'exécute APRÈS le
-     * rendu, donc après que l'effet de chargement a déjà tiré une requête avec l'ancienne page. On
-     * partait alors **deux fois** à chaque changement de filtre depuis une page > 1 — la première
-     * requête étant ensuite annulée côté client par Inertia (`syncRequestStream` est `interruptible`,
-     * `maxConcurrent: 1`), ce qui la rendait invisible à l'écran mais laissait le serveur exécuter
-     * une pagination fusionnée pour rien (0,5 à 1,4 s).
+     * ⚠️ Dans un effet, `setTablePage(1)` s'exécute après le rendu — donc après que l'effet de
+     * chargement a déjà tiré une requête avec l'ANCIENNE page. Tout changement de filtre depuis une
+     * page > 1 partait deux fois ; Inertia annulant la première en vol (`interruptible`,
+     * `maxConcurrent: 1`), c'était invisible à l'écran mais coûtait au serveur une pagination
+     * fusionnée pour rien (0,5 à 1,4 s).
      *
-     * Un `setState` appelé pendant le rendu fait re-rendre le composant immédiatement, sans commit
-     * ni exécution des effets : le chargement ne voit donc que les valeurs finales et ne part
-     * qu'une fois. Pattern React documenté (« adjusting state when props change »).
+     * Un `setState` appelé pendant le rendu re-rend immédiatement, sans commit ni effets : le
+     * chargement ne voit que les valeurs finales. Pattern React « adjusting state when props change ».
      */
     const [pagedFor, setPagedFor] = useState(filtersKey);
     if (pagedFor !== filtersKey) {

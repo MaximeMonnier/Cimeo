@@ -6,20 +6,16 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Colonne `ville` sur `vendeur_potentiels` (carte d'accueil — colonne « Localisation »).
  *
- * `code_postal` est stockée en `char(2)` (c'est un code département, pas un code postal) : le
- * tableau de la carte d'accueil affichait donc « 34 » en guise de localisation pour les 152k
- * vendeurs. La ville existe pourtant déjà dans `companies` pour 99,4 % d'entre eux (151 665 /
- * 152 555) — elle était simplement jamais remontée.
+ * ⚠️ `code_postal` est un `char(2)` — c'est un code DÉPARTEMENT, pas un code postal : le tableau
+ * de la carte d'accueil affichait « 34 » en guise de localisation. La ville existait pourtant déjà
+ * dans `companies` pour 99,4 % des vendeurs, elle n'était simplement jamais remontée.
  *
- * Alimentée par `vendeur:rebuild-potentiels` (`MAX(NULLIF(c.city, ''))` — `companies` est déjà
- * jointe dans l'agrégation, aucune requête supplémentaire).
+ * Alimentée par `vendeur:rebuild-potentiels` (`companies` est déjà jointe dans l'agrégation, donc
+ * aucune requête supplémentaire). Le rebuild passant par `CREATE TABLE … LIKE` + swap atomique,
+ * la colonne est préservée à chaque reconstruction.
  *
- * ⚠️ Pas d'index : le tri par ville pousse les valeurs manquantes en fin via une expression de
- * tête (`ville IS NULL OR ville = ''`), qui rend tout index inutilisable (EXPLAIN : key=NULL,
- * Using filesort — vérifié sur `raison_sociale`). Coût mesuré ~300 ms sur action explicite.
- *
- * `vendeur:rebuild-potentiels` reconstruit la table via `CREATE TABLE … LIKE` (qui copie la
- * structure) puis swap atomique : cette colonne est donc préservée à chaque rebuild.
+ * ⚠️ Pas d'index volontairement : le tri par ville pousse les valeurs manquantes en fin via une
+ * expression de tête, qui rend tout index inutilisable (PATTERNS.md §6 Technique 6).
  */
 return new class extends Migration
 {

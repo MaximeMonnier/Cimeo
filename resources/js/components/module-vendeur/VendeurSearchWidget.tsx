@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface VendeurResult {
     siren: string;
@@ -24,7 +24,7 @@ interface VendeurResult {
     nb_signaux: number;
 }
 
-// ─── Validation ───────────────────────────────────────────────────────────────
+// Validation
 
 const SIREN_RE = /^\d{9}$/;
 const NAME_RE  = /^[a-zA-ZÀ-ÿ0-9\s\-'.&]{2,60}$/;
@@ -46,7 +46,7 @@ function validateInput(q: string): string | null {
     return null;
 }
 
-// ─── Composant ────────────────────────────────────────────────────────────────
+// Composant
 
 export default function VendeurSearchWidget() {
     const [input, setInput]           = useState('');
@@ -70,7 +70,7 @@ export default function VendeurSearchWidget() {
 
     const mode = detectMode(input.trim());
 
-    // ── Fermer dropdown au clic extérieur ──────────────────────────────────────
+    // Fermer dropdown au clic extérieur
     useEffect(() => {
         function onClickOutside(e: MouseEvent) {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -81,7 +81,7 @@ export default function VendeurSearchWidget() {
         return () => document.removeEventListener('mousedown', onClickOutside);
     }, []);
 
-    // ── Suggestions live (debounced) ───────────────────────────────────────────
+    // Suggestions live (debounced)
     useEffect(() => {
         const q = debouncedInput.trim();
         if (q.length < 2 || validateInput(q) !== null) {
@@ -109,7 +109,7 @@ export default function VendeurSearchWidget() {
         return () => abortSuggest.current?.abort();
     }, [debouncedInput]);
 
-    // ── Gestion input ──────────────────────────────────────────────────────────
+    // Gestion input
     const handleInput = (value: string) => {
         if (value && !ALLOWED.test(value)) return;
         if (value.length > 60) return;
@@ -123,7 +123,7 @@ export default function VendeurSearchWidget() {
         }
     };
 
-    // ── Clic sur une suggestion ────────────────────────────────────────────────
+    // Clic sur une suggestion
     const handleSuggestionClick = (siren: string) => {
         setShowSuggestions(false);
         setInput('');
@@ -131,7 +131,7 @@ export default function VendeurSearchWidget() {
         router.visit(route('module-vendeur.vendeur-detail', { siren }));
     };
 
-    // ── Submit explicite ───────────────────────────────────────────────────────
+    // Submit explicite
     const handleSearch = async (e?: React.FormEvent) => {
         e?.preventDefault();
         const q = input.trim();
@@ -328,7 +328,7 @@ export default function VendeurSearchWidget() {
     );
 }
 
-// ─── Carte résultat (après submit) ───────────────────────────────────────────
+// Carte résultat (après submit)
 
 function VendeurResultCard({ vendeur }: { vendeur: VendeurResult }) {
     return (

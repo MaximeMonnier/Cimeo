@@ -10,21 +10,12 @@ use Illuminate\Support\Facades\DB;
 /**
  * Enrichit les enregistrements bodacc_scan non enrichis via l'API INSEE (SIRENE).
  *
- * Idempotent : ignore les SIREN déjà enrichis (enriched_at non null).
- * Indépendant du scan : peut être lancé à tout moment après un scan.
+ * Idempotent (ignore les SIREN dont `enriched_at` est renseigné) et indépendant du scan.
  *
- * Usage :
- *   php artisan bodacc:enrich-sirene              (2025 par défaut)
- *   php artisan bodacc:enrich-sirene --year=2024
- *   php artisan bodacc:enrich-sirene --year=2024 --limit=1000 --delay=500
- *   php artisan bodacc:enrich-sirene --siren=123456789
- *   php artisan bodacc:enrich-sirene --year=2022 --reset-errors --dry-run
- *
- * ⚠️ `--reset-errors` : dépoisonne les lignes dont `sirene_raw` contient une réponse d'erreur
- * (ex. `{"message":"Rate limit exceeded!","http_status_code":429}`) qui avaient été marquées
- * `enriched_at` à tort. Voir CLAUDE.md §8.1 — 480 076 lignes concernées sur 2022-2023.
- * Action autonome : remet `enriched_at`/`sirene_raw` à NULL puis s'arrête (les runs normaux
- * reprendront ces SIREN). À lancer UNE fois par année concernée.
+ * ⚠️ `--reset-errors` dépoisonne les lignes dont `sirene_raw` contient une réponse d'erreur
+ * (ex. HTTP 429) mais qui avaient été marquées `enriched_at` à tort — 480 076 lignes sur
+ * 2022-2023, cf. CLAUDE.md §8.1. Action autonome : remet `enriched_at`/`sirene_raw` à NULL puis
+ * s'arrête, les runs normaux reprennent ensuite ces SIREN. À lancer UNE fois par année.
  */
 class EnrichBodaccSireneCommand extends Command
 {

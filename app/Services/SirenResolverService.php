@@ -167,7 +167,7 @@ class SirenResolverService
     ): int {
         $score = 0;
 
-        // --- Similarité nom (60 pts) ---
+        // Similarité nom (60 pts)
         $normQuery  = $this->normalize($queriedNom);
         $normResult = $this->normalize($resultNom);
 
@@ -176,7 +176,7 @@ class SirenResolverService
             $score += (int) round($pct * 0.60);
         }
 
-        // --- Correspondance commune (30 pts) ---
+        // Correspondance commune (30 pts)
         if ($queriedCommune !== null && $resultVille !== '') {
             $normCommune = $this->normalize($queriedCommune);
             $normVille   = $this->normalize($resultVille);
@@ -188,7 +188,7 @@ class SirenResolverService
             }
         }
 
-        // --- Entreprise active (10 pts) ---
+        // Entreprise active (10 pts)
         if ($etat === 'A') {
             $score += 10;
         }

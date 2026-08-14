@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface VendeurStats {
     total_vendeurs: number;
@@ -51,7 +51,7 @@ interface PageProps {
     top_vendeurs: VendeurRow[];
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function calcAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
@@ -72,7 +72,7 @@ function fmt(n: number): string {
     return n.toLocaleString('fr-FR');
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Dashboard({ stats, top_vendeurs }: PageProps) {
     return (

@@ -191,7 +191,7 @@ class StatsController extends Controller
             $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
             $allYears     = $year === 0;
 
-            // --- 1. Companies : agrégation conditionnelle (inchangée, scope global) ---
+            // 1. Companies : agrégation conditionnelle (inchangée, scope global)
             $c = DB::selectOne("
                 SELECT
                     SUM(deleted_at IS NULL)                                              AS total,
@@ -201,7 +201,7 @@ class StatsController extends Controller
                 FROM companies
             ", [$sevenDaysAgo]);
 
-            // --- 2. Opportunity scores (inchangé, scope global) ---
+            // 2. Opportunity scores (inchangé, scope global)
             $s = DB::selectOne("
                 SELECT
                     COUNT(*)                     AS total,
@@ -215,7 +215,7 @@ class StatsController extends Controller
 
             $valorisees = DB::table('company_valuations')->count();
 
-            // --- 3a. BodaccScan counts ---
+            // 3a. BodaccScan counts
             if (!$allYears) {
                 // Index-optimisé : WHERE scan_year=? AND type_annonce=? → index ref (~10ms/type)
                 $bRows = DB::select("
@@ -258,7 +258,7 @@ class StatsController extends Controller
 
             $cessionsTotal = $bCounts['cession_fonds'] ?? 0;
 
-            // --- 4. Intersection ---
+            // 4. Intersection
             $intersectionQuery = DB::table('bodacc_scan as bs')
                 ->join('companies as c', 'c.siren', '=', 'bs.siren')
                 ->where('bs.type_annonce', 'cession_fonds')
@@ -271,7 +271,7 @@ class StatsController extends Controller
                 ? $intersectionQuery->distinct()->count('c.id')
                 : $intersectionQuery->count();
 
-            // --- 5. Scan history & status ---
+            // 5. Scan history & status
             $lastScanDate = ScanHistory::latest()->value('created_at');
             $statusQuery  = BodaccScanJob::orderByDesc('scan_year')->orderBy('type_annonce');
             if (!$allYears) {

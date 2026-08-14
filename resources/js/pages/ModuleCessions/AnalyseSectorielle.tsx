@@ -49,7 +49,7 @@ function VariationBadge({ value }: { value: number | null }) {
     );
 }
 
-// ─── Types locaux ─────────────────────────────────────────────────────────────
+// Types locaux
 
 type AgeDirigeants = {
     global: {
@@ -64,7 +64,7 @@ type AgeDirigeants = {
     couverture_pct: number;
 };
 
-// ─── Types page ──────────────────────────────────────────────────────────────
+// Types page
 
 interface AnalyseSectoriellePage {
     secteurs:        { data: SecteurData[] };
@@ -122,7 +122,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         });
     };
 
-    // ── Handlers ──────────────────────────────────────────────────────────
+    // Handlers
     const handleSelectFamille = (famille: string | null) => {
         const newDept = famille !== selectedFamille ? null : selectedDept;
         setSelectedFamille(famille);

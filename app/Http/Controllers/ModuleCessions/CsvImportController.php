@@ -44,10 +44,8 @@ class CsvImportController extends Controller
         'greffe'            => ['greffe', 'tribunal'],
     ];
 
-    // =========================================================================
     // POST /api/module-cessions/csv/analyze
     // Analyse le CSV en mémoire — aucune écriture en base.
-    // =========================================================================
 
     public function analyze(Request $request): JsonResponse
     {
@@ -151,10 +149,8 @@ class CsvImportController extends Controller
         ]);
     }
 
-    // =========================================================================
     // POST /api/module-cessions/csv/import
     // Crée le job d'import en arrière-plan.
-    // =========================================================================
 
     public function import(Request $request): JsonResponse
     {
@@ -191,9 +187,7 @@ class CsvImportController extends Controller
         ]);
     }
 
-    // =========================================================================
     // GET /api/module-cessions/csv/import/{id}/status
-    // =========================================================================
 
     public function status(int $id): JsonResponse
     {
@@ -216,10 +210,8 @@ class CsvImportController extends Controller
         ]);
     }
 
-    // =========================================================================
     // DELETE /api/module-cessions/csv/import/{id}
     // Rollback : supprime les lignes importées + marque l'import rolled_back.
-    // =========================================================================
 
     public function rollback(int $id): JsonResponse
     {
@@ -237,9 +229,7 @@ class CsvImportController extends Controller
         return $this->apiSuccess([], 'Import annulé. Les données ont été supprimées.');
     }
 
-    // =========================================================================
     // GET /api/module-cessions/csv/history
-    // =========================================================================
 
     public function history(): JsonResponse
     {
@@ -253,9 +243,7 @@ class CsvImportController extends Controller
         return $this->apiSuccess(['data' => $imports]);
     }
 
-    // =========================================================================
     // Helpers privés
-    // =========================================================================
 
     private function detectSeparator(string $line): string
     {

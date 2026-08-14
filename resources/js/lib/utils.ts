@@ -44,16 +44,14 @@ export function getLevelLabel(level?: string | null): string | null {
 /**
  * Zone de cession d'un dirigeant, d'après son âge.
  *
- * Miroir de `App\Support\AgeDirigeant` (seuils 55 / 60 / 70), qui les partage avec
- * `AgeDirigeantCriterion` — le critère le plus lourd du score vendeur (30 points sur 100). Une
- * ligne du tableau affiche donc l'âge sur la même échelle que celle qui a produit son score.
+ * Miroir de `App\Support\AgeDirigeant` (seuils 55/60/70), partagés avec `AgeDirigeantCriterion` —
+ * le critère le plus lourd du score vendeur (30 pts / 100). Une ligne affiche donc l'âge sur la
+ * même échelle que celle qui a produit son score.
  *
  * ⚠️ NE PAS caler ces seuils sur le panneau « Profil d'âge des repreneurs » du Module Cessions :
- *    celui-ci mesure l'âge des ACHETEURS (41 ans de moyenne en restauration), pas des cédants.
- *
- * ⚠️ Ne s'applique QU'AUX vendeurs potentiels. Sur une reprise, la vente est déjà déclenchée par la
- *    procédure judiciaire : l'âge du dirigeant n'y prédit plus rien, il renseigne seulement sur
- *    l'interlocuteur. L'appelant affiche alors l'âge sans coloration.
+ *    il mesure l'âge des ACHETEURS (41 ans de moyenne), pas des cédants.
+ * ⚠️ Ne s'applique QU'AUX vendeurs potentiels : sur une reprise la vente est déjà déclenchée par
+ *    la procédure, l'âge n'y prédit plus rien. L'appelant affiche alors l'âge sans coloration.
  */
 export type AgeZone = { label: string; className: string };
 
@@ -133,14 +131,13 @@ export function rowLocation(row: LocatableRow): string | null {
 /**
  * La localisation de cette ligne vaut-elle pour tout un département plutôt que pour une commune ?
  *
- * Cas concret : les annonces JAL n'indiquent pas de commune, leur champ « commune » porte le nom du
- * DÉPARTEMENT (« Rhône », « Hauts-de-Seine »). C'est volontaire — c'est ce qui permet de les placer
- * quand même sur la carte — mais le point géocodé qui en découle est alors le même pour toutes les
- * annonces du département (mesuré : 163 annonces JAL pour 40 positions distinctes). L'appelant doit
- * le signaler, sans quoi un repère unique se lit comme une adresse précise.
+ * ⚠️ Les annonces JAL n'indiquent pas de commune : leur champ « commune » porte le nom du
+ * DÉPARTEMENT (« Rhône », « Hauts-de-Seine »). C'est ce qui permet de les placer sur la carte, mais
+ * le point géocodé est alors le même pour toutes les annonces du département (163 annonces pour
+ * 40 positions distinctes). L'appelant doit le signaler, sinon un repère unique se lit comme une
+ * adresse précise.
  *
- * Comparaison insensible à la casse : les portails écrivent « Hauts-de-seine » là où la table de
- * référence porte « Hauts-de-Seine ».
+ * ⚠️ Comparaison insensible à la casse : les portails écrivent « Hauts-de-seine ».
  */
 export function isDeptLevelLocation(row: LocatableRow): boolean {
     const dept = row.dept ? departmentCoordinates[row.dept] : null;

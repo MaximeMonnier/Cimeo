@@ -10,17 +10,15 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Scrape les annonces de cession depuis annonces-legales.fr (~70 JAL agrégés).
+ * Données publiques — annonces légales publiées dans des journaux habilités par l'État.
  *
- * Structure découverte (2026-05-24) :
- *   – Liste  : https://www.annonces-legales.fr/consultation/cession-de-fonds-de-commerce
- *   – Tableau : <table> avec colonnes Date | Entreprise | Département | Journal | Type
- *   – Lien   : /consultation/{region}/{dept-{code}}/{slug}-{numericId}
- *   – SIREN  : présent directement dans le texte de la page détail
- *              ex: "sous le numéro 843674185"
- *   – ~100 annonces/page, pas de pagination utile (toujours les 100 dernières)
+ * Structure de la source :
+ *   – Liste  : /consultation/cession-de-fonds-de-commerce
+ *   – Détail : /consultation/{region}/{dept-{code}}/{slug}-{numericId}
+ *   – SIREN  : dans le texte de la page détail, ex. « sous le numéro 843674185 »
  *
- * Sources de données publiques (données de droit public — JAL légaux publiés
- * dans des journaux d'annonces légales habilités par l'État).
+ * ⚠️ ~100 annonces par page et pagination inutile : la source ne rend jamais que les
+ * 100 dernières annonces.
  */
 class JalScraperService
 {
@@ -64,7 +62,7 @@ class JalScraperService
         return $stats;
     }
 
-    // ─── Private ──────────────────────────────────────────────────────────────
+    // Private
 
     private function scrapeType(string $type, bool $dryRun, array &$stats): void
     {
@@ -210,19 +208,7 @@ class JalScraperService
 
     /**
      * Parse la page de liste et retourne les lignes de la table.
-     *
-     * Structure HTML attendue :
-     *   <table>
-     *     <tbody>
-     *       <tr>
-     *         <td>22/05/2026</td>       ← date
-     *         <td><a href="/consultation/...">PETIT TOKYO</a></td>  ← nom + lien
-     *         <td>Paris (75)</td>        ← commune (dept)
-     *         <td>Le Parisien.fr</td>    ← journal (ignoré)
-     *         <td>Cession de fonds...</td>  ← type (ignoré)
-     *       </tr>
-     *     </tbody>
-     *   </table>
+     * Colonnes attendues : date | nom + lien | commune (dept) | journal (ignoré) | type (ignoré).
      */
     private function parseListPage(string $html, string $type): array
     {

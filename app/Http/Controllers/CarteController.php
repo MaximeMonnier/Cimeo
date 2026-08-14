@@ -13,16 +13,14 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Carte d'accueil — vue géographique unifiée des 3 couches de la plateforme :
- * reprises / Module Reprise (entreprises en procédure), vendeurs potentiels (Module Vendeur) et
- * annonces officielles (listings). Page d'accueil de Cimeo (route `/`).
+ * Carte d'accueil (`/`) — vue géographique unifiée des 3 couches : reprises (Module Reprise),
+ * vendeurs potentiels (Module Vendeur) et annonces officielles (listings).
  *
- * Les 3 couches arrivent agrégées par (département × famille) depuis des caches déjà chauds
- * (PATTERNS.md §1/§6) — payloads légers, filtrage secteur/département 100 % côté client.
+ * Les 3 couches arrivent agrégées par (département × famille) depuis des caches déjà chauds ;
+ * le filtrage secteur/département se fait côté client.
  *
- * `tableData` (toggle « Tableau ») est en `Inertia::optional()` : calculé UNIQUEMENT lors d'un
- * partial reload explicite (`only: ['tableData']`) déclenché quand l'utilisateur ouvre le tableau,
- * change de couche, filtre ou pagine — jamais au chargement initial (la carte reste prioritaire).
+ * `tableData` est en `Inertia::optional()` : calculé uniquement sur partial reload explicite
+ * (`only: ['tableData']`), jamais au chargement initial — la carte reste prioritaire.
  */
 class CarteController extends Controller
 {
@@ -38,29 +36,20 @@ class CarteController extends Controller
     private const LAYERS = ['opportunites', 'vendeurs', 'annonces'];
 
     /**
-     * Plafond de plausibilité d'un effectif. L'effectif n'est jamais un décompte réel : il est
-     * dérivé de la TRANCHE INSEE (`AnnuaireEntreprisesService::mapEffectifTranche()`), dont la
-     * valeur la plus haute est 10 000 (tranche « 53 » = 10 000 salariés et plus). Toute valeur
-     * au-dessus est donc corrompue, pas un grand groupe.
-     *
-     * Mesuré en base (août 2026) : 24 reprises portaient `250 001` — une boulangerie, un éco-lodge,
-     * un cabinet de conseil (l'une d'elles déclare 2 salariés dans ses comptes). Elles occupaient la
-     * première page dès qu'on triait par effectif décroissant. Les lignes ont été remises à `0`
-     * (`companies.effectifs` est `NOT NULL DEFAULT 0` — sur cette colonne, `0` EST la valeur
-     * « non renseigné », d'où la garde `IS NULL OR = 0` des tris) ; cette borne empêche une nouvelle
-     * valeur aberrante de ressortir dans le tableau. ⚠️ À rejouer en prod :
+     * Plafond de plausibilité d'un effectif. L'effectif n'est jamais un décompte réel : il dérive
+     * de la TRANCHE INSEE, dont la valeur la plus haute est 10 000. Au-dessus, la valeur est
+     * corrompue — 24 reprises portaient `250 001` (dont une boulangerie) et occupaient la première
+     * page du tri décroissant. ⚠️ À rejouer en prod :
      * `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000`.
      */
     private const MAX_PLAUSIBLE_EFFECTIFS = 10000;
 
     /**
-     * Profondeur maximale de la vue fusionnée, exprimée en LIGNES remontées par couche (cf.
-     * `mergedRows`) : à la page P, chaque couche remonte `P × perPage` lignes, le coût croît donc
-     * linéairement avec la profondeur ET avec la taille de page.
-     *
-     * ⚠️ Exprimé en lignes, pas en pages : un plafond en pages voudrait dire trois budgets de
-     * travail différents selon le sélecteur (à 100/page, 200 pages = 20 000 lignes par couche, soit
-     * plusieurs secondes). En lignes, le budget est constant — 200 pages à 15, 60 à 50, 30 à 100.
+     * Profondeur maximale de la vue fusionnée, en LIGNES remontées par couche (cf. `mergedRows`).
+     * ⚠️ En lignes et non en pages : à la page P chaque couche remonte `P × perPage` lignes, donc
+     * un plafond en pages donnerait trois budgets différents selon le sélecteur (à 100/page,
+     * 200 pages = 20 000 lignes/couche). En lignes le budget est constant : 200 pages à 15,
+     * 60 à 50, 30 à 100.
      */
     private const MERGE_MAX_ROWS = 3000;
 
@@ -68,12 +57,10 @@ class CarteController extends Controller
     private const MERGED_DEFAULT_SORT = 'date';
 
     /**
-     * Critères de tri utilisables quand PLUSIEURS couches sont affichées : uniquement ceux qui
-     * existent dans les trois, sinon une partie de la liste serait ordonnée au hasard.
-     * Chaque entrée traduit le critère commun en clé de tri propre à chaque couche.
-     *
-     * Absents ici (présents dans `SORTABLE` en vue mono-couche) : `staff` et `signals`, qui n'ont
-     * pas d'équivalent sur les annonces.
+     * Critères de tri utilisables quand PLUSIEURS couches sont affichées : uniquement ceux
+     * présents dans les trois, sinon une partie de la liste serait ordonnée au hasard.
+     * Absents (mais dans `SORTABLE` en mono-couche) : `staff` et `signals`, sans équivalent
+     * sur les annonces.
      */
     private const MERGED_SORTABLE = [
         'name'     => ['opportunites' => 'name', 'vendeurs' => 'raison_sociale', 'annonces' => 'titre'],
@@ -85,30 +72,20 @@ class CarteController extends Controller
     ];
 
     /**
-     * Colonnes triables du tableau, par couche : clé générique envoyée par le front
-     * → clé de tri comprise par le repository de la couche.
+     * Colonnes triables par couche : clé générique du front → clé de tri du repository.
+     * Whitelist stricte (ces valeurs finissent dans un `orderBy`) ; une clé absente = colonne
+     * non triable pour cette couche, le front grise l'en-tête.
      *
-     * Whitelist stricte : ces valeurs finissent dans un `orderBy`/`orderByRaw`. Une clé absente
-     * de la table d'une couche = colonne non triable pour cette couche (le front grise l'en-tête).
-     *
-     * Volontairement absents (mesurés en base le 14/08/2026, pas des oublis — les volumes bougent à
-     * chaque scan, ce sont les ORDRES DE GRANDEUR qui justifient l'absence, pas le chiffre exact) :
-     *  – vendeurs / `value`   : `valuation_median` renseignée sur 0,7 % des lignes (1 341/181 542)
-     *                           → la colonne n'est même plus affichée sur cette couche.
-     *  – annonces / `score`   : `vendeur_score` renseigné sur 3 % (15/501) → idem.
-     *  – annonces / `staff`   : effectifs connus sur 22/501 annonces.
-     *  – annonces / `sector`  : `secteur_raw` est NULL sur 100 % des annonces JAL (200) et Greffe
-     *                           (194) ; seul Transentreprise le renseigne (107), et sur 90 d'entre
-     *                           elles la valeur RECOPIE le titre. La colonne a été retirée de cette
-     *                           couche côté front — trier dessus n'ordonnerait que du vide et des
-     *                           doublons du nom. ⚠️ La clé reste dans `MERGED_SORTABLE` : en vue
-     *                           fusionnée, les annonces doivent bien s'ordonner sur *quelque chose*
-     *                           quand l'utilisateur trie par secteur, et le payload continue de
-     *                           porter la valeur brute — c'est ce qui garde le k-way merge aligné
-     *                           sur l'ORDER BY SQL (cf. l'invariant documenté sur `sortValue()`).
-     *  – `revenue` (CA) sur les 3 couches : la valeur est attachée APRÈS la pagination
-     *    (`attachFinancials`, une requête par page) — un tri dessus ne porterait que sur les
-     *    15 lignes affichées et mentirait sur le classement global.
+     * Absences volontaires, justifiées par la couverture réelle de la donnée :
+     *  – vendeurs / `value`  : `valuation_median` renseignée sur 0,7 % des lignes ;
+     *  – annonces / `score`  : `vendeur_score` sur 3 % ;
+     *  – annonces / `staff`  : effectifs connus sur 22 lignes sur 501 ;
+     *  – annonces / `sector` : `secteur_raw` NULL sur tous les JAL et Greffe, et recopie le titre
+     *    sur 90 des 107 Transentreprise. ⚠️ La clé reste dans `MERGED_SORTABLE` : en vue fusionnée
+     *    les annonces doivent s'ordonner sur *quelque chose*, c'est ce qui garde le k-way merge
+     *    aligné sur l'ORDER BY SQL (cf. `sortValue()`) ;
+     *  – `revenue` sur les 3 couches : attaché APRÈS la pagination (`attachFinancials`), un tri
+     *    ne porterait que sur les lignes affichées.
      */
     private const SORTABLE = [
         'opportunites' => [
@@ -196,15 +173,12 @@ class CarteController extends Controller
      */
     private function buildTableData(Request $request): array
     {
-        // Les couches cochées (« Reprises / Vendeurs / Annonces ») filtrent le tableau comme elles
-        // filtrent la carte.
         $requested = $this->cleanArray($request->get('tabs', $request->get('tab', [])));
         $tabs      = array_values(array_intersect(self::LAYERS, $requested));
         if (empty($tabs)) {
-            // Paramètre absent → les trois, comme au chargement de la page. Paramètre présent mais
-            // sans couche valide → aucune (le front envoie une sentinelle quand tout est décoché) :
-            // la liste est vide, mais les compteurs des chips restent calculés pour que l'utilisateur
-            // voie ce que chaque case lui rendrait.
+            // ⚠️ Paramètre ABSENT → les trois couches. Paramètre PRÉSENT mais sans couche valide
+            // → aucune (le front envoie une sentinelle quand tout est décoché). Les compteurs des
+            // chips restent calculés dans les deux cas.
             $tabs = empty($requested) ? self::LAYERS : [];
         }
 
@@ -303,11 +277,10 @@ class CarteController extends Controller
         }
         $known += $data['counts'] ?? [];             // vue fusionnée : totaux déjà calculés
 
-        // Annonces hors périmètre : leur compteur vaut 0, pas leur total non filtré — afficher
-        // « 488 » sur une case qui ne rendrait aucune ligne conforme au filtre serait exactement le
-        // genre d'écart qui décrédibilise le tableau. ⚠️ La règle vient de `excludesAnnonces()` et
-        // NON d'une condition recopiée ici : les deux ont divergé (le filtre effectifs manquait de ce
-        // côté, la case annonçait donc 488 lignes sur une catégorie déjà retirée de `tabs`).
+        // Annonces hors périmètre : compteur à 0, pas leur total non filtré.
+        // ⚠️ La règle vient de `excludesAnnonces()`, JAMAIS d'une condition recopiée ici : les deux
+        // copies ont déjà divergé (le filtre effectifs manquait de ce côté) et la case annonçait
+        // 488 lignes sur une catégorie déjà retirée de `tabs`.
         $excluded = $this->excludesAnnonces($filters);
 
         $counts = [];
@@ -371,14 +344,11 @@ class CarteController extends Controller
      * Liste fusionnée des couches cochées — une seule liste triée et paginée, toutes catégories
      * mélangées (chaque ligne porte son `layer`).
      *
-     * Pagination par fusion PHP, même stratégie que `ModuleCessions\EntreprisesController` : plutôt
-     * qu'un `UNION` SQL sur des sources hétérogènes (3 tables, 3 jeux de colonnes, 3 index), on
-     * demande à chaque couche ses `offset + perPage` premières lignes **déjà triées par son index**,
-     * puis on fusionne, retrie et découpe en mémoire. Le total est la somme des totaux par couche.
+     * Pagination par fusion PHP (même stratégie que `ModuleCessions\EntreprisesController`) plutôt
+     * qu'un `UNION` SQL sur 3 sources hétérogènes : chaque couche remonte ses `offset + perPage`
+     * premières lignes déjà triées par son index, la fusion se fait en mémoire.
      *
-     * ⚠️ Coût croissant avec la profondeur : à la page P, chaque couche remonte `P × perPage` lignes.
-     *    D'où `MERGE_MAX_ROWS` — au-delà, la pagination s'arrête et l'utilisateur doit affiner ses
-     *    filtres (le tableau existe pour constituer une liste, pas pour feuilleter 188 000 lignes).
+     * ⚠️ Coût croissant avec la profondeur (`P × perPage` lignes par couche), d'où `MERGE_MAX_ROWS`.
      */
     private function mergedRows(array $tabs, array $o): array
     {
@@ -393,12 +363,11 @@ class CarteController extends Controller
         $total  = 0;
 
         foreach ($tabs as $tab) {
-            // Chaque couche trie sur SA colonne correspondant au critère commun (ex. `date` →
-            // procedure_date / dernier_signal / date_publication) : les `$need` lignes remontées
-            // sont donc bien les meilleures candidates de cette couche pour le tri demandé.
-            // array_merge (et non `+`) : l'union de tableaux garde la valeur de gauche en cas de
-            // collision, donc `$o + [...]` conserverait le critère COMMUN comme clé de tri de la
-            // couche — et le repository recevrait une colonne qui n'existe pas dans sa table.
+            // Chaque couche trie sur SA colonne correspondant au critère commun (`date` →
+            // procedure_date / dernier_signal / date_publication).
+            // ⚠️ `array_merge` et non `+` : l'union de tableaux garde la valeur de GAUCHE, donc
+            // `$o + [...]` laisserait le critère commun comme clé de tri et le repository
+            // recevrait une colonne absente de sa table.
             $data = $this->layerRows($tab, array_merge($o, [
                 'page'    => 1,
                 'perPage' => $need,
@@ -437,16 +406,13 @@ class CarteController extends Controller
      * liste, puis on avance dans cette liste. Chaque couche est donc consommée exactement dans
      * l'ordre rendu par son repository.
      *
-     * ⚠️ C'est ce qui rend la pagination stable, et un `usort` global ne le permettrait pas : un
-     *    retri par valeur en PHP ne reproduit PAS l'ORDER BY de MySQL (collation `utf8mb4` sur les
-     *    accents et la ponctuation, gardes de valeurs manquantes propres à chaque repository). Les
-     *    ex-aequo se retrouvaient alors classés différemment selon le nombre de lignes chargées,
-     *    donc différemment d'une page à l'autre — mesuré : 49 lignes en double sur 8 pages, tri par
-     *    nom croissant. Ici, ajouter des lignes en fin de liste ne peut pas changer les décisions
-     *    déjà prises : la ligne en position P reste en position P à toutes les profondeurs.
+     * ⚠️ Un `usort` global ne marcherait PAS : un retri PHP ne reproduit pas l'ORDER BY de MySQL
+     *    (collation `utf8mb4`, gardes de valeurs manquantes propres à chaque repository) et les
+     *    ex-aequo se classaient différemment selon le nombre de lignes chargées — 49 lignes en
+     *    double sur 8 pages. Ici, ajouter des lignes en fin ne change aucune décision antérieure.
      *
-     * La comparaison ENTRE couches, elle, n'a pas besoin d'être exacte au caractère près — il suffit
-     * qu'elle soit déterministe : elle décide de l'entrelacement, jamais de l'ordre interne.
+     * La comparaison ENTRE couches n'a pas besoin d'être exacte, seulement déterministe : elle
+     * décide de l'entrelacement, jamais de l'ordre interne.
      *
      * @param  array<string, array<int, array>>  $lists  lignes par couche, dans l'ordre du repository
      */
@@ -512,16 +478,12 @@ class CarteController extends Controller
      * valeur que les repositories poussent en fin de liste.
      *
      * ⚠️ INVARIANT dont dépend toute la fusion : les TROIS repositories poussent les valeurs
-     * manquantes EN FIN, dans les deux sens de tri (garde `(col IS NULL …) asc` en tête d'ORDER BY)
-     * — `CompanyRepository::getPaginatedOpportunities`, `VendeurRepository::applyVendeurSort` et
-     * `applyListingSort`. Valeur absente, chaîne vide, non diffusible (`[ND]`) et effectif `0` y
-     * sont traités de la même façon, ce que cette fonction reproduit en PHP.
+     * manquantes EN FIN dans les deux sens (garde `(col IS NULL …) asc` en tête d'ORDER BY).
+     * Valeur absente, chaîne vide, non diffusible (`[ND]`) et effectif `0` sont traités pareil —
+     * ce que cette fonction reproduit en PHP.
      *
-     * Si une branche de tri repassait un jour à un `COALESCE(col, -1)` (= manquant en TÊTE du tri
-     * croissant), l'ordre d'une couche dans la liste fusionnée cesserait de correspondre à celui
-     * dans lequel elle a été chargée : les lignes remontées à la page N ne seraient plus les bonnes
-     * candidates, d'où des doublons entre pages (mesuré : 49 sur `name` asc avant correction).
-     * Toute nouvelle branche de tri doit donc suivre la convention.
+     * Une branche de tri qui repasserait à `COALESCE(col, -1)` (manquant en TÊTE du tri croissant)
+     * désynchroniserait la fusion et ferait réapparaître des doublons entre pages.
      */
     private function sortValue(array $r, string $sortKey): array
     {
@@ -727,18 +689,14 @@ class CarteController extends Controller
     /**
      * La couche Annonces est-elle hors périmètre des filtres courants ?
      *
-     * Un filtre secteur, code NAF, effectifs ou âge du dirigeant l'EXCLUT au lieu de la laisser
-     * passer non filtrée : `listings` ne porte pas de code d'activité (seules 57 annonces sur 501
-     * en ont un atteignable, via la `companies` du SIREN résolu), son effectif n'est connu que sur
-     * 21 lignes (4,2 %) et l'âge de son dirigeant sur 3 lignes (0,6 %).
-     * Les conserver mélangerait dans un même tableau des lignes conformes au filtre et des lignes
-     * qui ne le sont pas — l'utilisateur ne pourrait plus se fier à ce qu'il lit. On les retire, et
-     * le front le DIT, comme la vue carte le fait déjà en grisant la couche.
+     * Un filtre secteur, code NAF, effectifs ou âge du dirigeant l'EXCLUT plutôt que de la laisser
+     * passer non filtrée : `listings` n'a pas de code d'activité (57 annonces sur 501 en ont un
+     * atteignable), son effectif n'est connu que sur 4,2 % des lignes et l'âge du dirigeant sur
+     * 0,6 %. Les garder mélangerait lignes conformes et non conformes dans le même tableau.
      *
-     * ⚠️ SOURCE UNIQUE de la règle, volontairement : elle sert à la fois à retirer la couche de
-     *    `tabs` (`buildTableData`) et à mettre son compteur à 0 (`layerCounts`). Recopiée aux deux
-     *    endroits, elle a divergé — le filtre effectifs manquait côté compteurs, si bien que la case
-     *    « Annonces » annonçait 488 résultats sur une catégorie déjà retirée de la liste.
+     * ⚠️ SOURCE UNIQUE de la règle : elle sert à retirer la couche de `tabs` (`buildTableData`) ET
+     *    à mettre son compteur à 0 (`layerCounts`). Recopiée aux deux endroits, elle a divergé et
+     *    la case « Annonces » annonçait 488 résultats sur une catégorie retirée de la liste.
      */
     private function excludesAnnonces(array $filters): bool
     {
@@ -822,20 +780,16 @@ class CarteController extends Controller
      * Attache le dirigeant et son âge (`dirigeant`, `dirigeant_role`, `age`) à chaque ligne via son
      * SIREN — une seule requête pour la page.
      *
-     * Comble un trou d'affichage : la date de naissance des dirigeants est en base depuis l'import
-     * INPI RNE et couvre **89 % des reprises** (31 404/35 253), mais la couche Reprises ne la lisait
-     * pas — seuls les vendeurs affichaient un âge, servi par `vendeur_potentiels`.
+     * Source : `company_officers` (import INPI RNE), couverture 89 % des reprises.
      *
-     * ⚠️ **N'écrase jamais une valeur déjà posée par la couche.** Les vendeurs portent l'âge figé au
-     *    rebuild nocturne ; le recalculer ici depuis `company_officers` ferait diverger la valeur
-     *    affichée de celle sur laquelle le filtre et le score ont porté.
+     * ⚠️ N'écrase JAMAIS une valeur déjà posée par la couche. Les vendeurs portent l'âge figé au
+     *    rebuild nocturne ; le recalculer ferait diverger la valeur affichée de celle sur laquelle
+     *    le filtre et le score ont porté.
      *
-     * ⚠️ **Choix du dirigeant quand il y en a plusieurs** (1,4 % des reprises, jusqu'à 7) : celui
-     *    qui tombe dans la tranche d'âge filtrée s'il en existe un, sinon le plus âgé. Sans cette
-     *    règle, une ligne retenue par le filtre (`EXISTS` : au moins un dirigeant dans la tranche)
-     *    pouvait afficher l'âge d'un AUTRE dirigeant, hors tranche — une ligne qui contredit son
-     *    propre filtre. L'alternative testée (filtrer sur `MIN(birth_date)`, donc sur le seul
-     *    dirigeant affiché) coûtait 937 ms contre 116 ms pour 6 lignes d'écart sur 5 195.
+     * ⚠️ Quand une entreprise a plusieurs dirigeants (1,4 % des reprises) : celui qui tombe dans
+     *    la tranche filtrée s'il existe, sinon le plus âgé. Sans cette règle, une ligne retenue par
+     *    le filtre (`EXISTS` : au moins un dirigeant dans la tranche) pouvait afficher l'âge d'un
+     *    AUTRE dirigeant, hors tranche — une ligne qui contredit son propre filtre.
      */
     private function attachDirigeants(array $rows, array $filters = []): array
     {
@@ -894,16 +848,13 @@ class CarteController extends Controller
     /**
      * La couche a-t-elle DÉJÀ répondu sur l'âge du dirigeant de cette ligne ?
      *
-     * ⚠️ Contrat : **une couche qui connaît l'âge pose la clé `age`, même à `null`.** C'est le cas
-     *    des vendeurs (`vendeursTable` la pose depuis `vendeur_potentiels.age_dirigeant`) ; les
-     *    reprises et les annonces ne la posent pas, c'est `attachDirigeants()` qui la remplit.
+     * ⚠️ Contrat : une couche qui connaît l'âge pose la clé `age`, MÊME À `null`. Seuls les
+     *    vendeurs la posent ; reprises et annonces sont remplies par `attachDirigeants()`.
      *
-     * ⚠️ Le test porte sur la PRÉSENCE de la clé, pas sur sa valeur. Une garde `($r['age'] ?? null)
-     *    === null` ne distingue pas les deux cas et écrasait l'âge des **814 vendeurs** dont
-     *    `age_dirigeant` est NULL — leur ligne affichait alors un âge tiré de `company_officers`,
-     *    donc d'une source AUTRE que celle qui a produit leur score et que celle qu'interroge le
-     *    filtre : badge « zone de cession » sur une entreprise dont le critère d'âge vaut 0/30, et
-     *    disparition de la ligne dès qu'on filtre sur cette même tranche.
+     * ⚠️ Le test porte sur la PRÉSENCE de la clé, jamais sur sa valeur : `($r['age'] ?? null) === null`
+     *    ne distingue pas « clé absente » de « clé à null » et écrasait l'âge des 814 vendeurs dont
+     *    `age_dirigeant` est NULL avec une valeur d'une AUTRE source que celle du score et du filtre
+     *    (badge « zone de cession » sur une ligne dont le critère d'âge vaut 0/30).
      */
     private static function layerKnowsAge(array $row): bool
     {
@@ -914,12 +865,12 @@ class CarteController extends Controller
      * Attache le CA du dernier exercice connu (`revenue` + `fiscal_year`) à chaque ligne via son
      * SIREN — une seule requête pour la page, quelle que soit la couche.
      *
-     * Source : `financial_data` (INPI + DataInfogreffe). Couverture mesurée : 30,6 % des reprises,
-     * marginale sur les vendeurs et les annonces — d'où l'affichage « — » côté front plutôt qu'une
-     * colonne masquée (l'absence de comptes déposés est en soi une information).
+     * Source : `financial_data` (INPI + DataInfogreffe), couverture 30,6 % des reprises et
+     * marginale ailleurs — affiché « — » plutôt que masqué, l'absence de comptes déposés étant
+     * elle-même une information.
      *
-     * ⚠️ Attaché APRÈS la pagination : la colonne « CA » n'est donc PAS triable (un tri ne porterait
-     *    que sur les 15 lignes de la page). Elle est volontairement absente de `SORTABLE`.
+     * ⚠️ Attaché APRÈS la pagination : la colonne « CA » n'est donc pas triable (volontairement
+     *    absente de `SORTABLE`).
      */
     private function attachFinancials(array $rows): array
     {

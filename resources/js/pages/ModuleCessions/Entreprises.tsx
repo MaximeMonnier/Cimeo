@@ -45,7 +45,7 @@ import {
 import { router } from '@inertiajs/react';
 import { useCallback, useRef, useState } from 'react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface EntrepriseRow {
     siren: string;
@@ -83,7 +83,6 @@ interface EntrepriseRow {
     latest_fiscal_year: number | null;
 }
 
-
 interface Filters {
     scan_year: number;
     search: string;
@@ -104,7 +103,7 @@ interface Filters {
     per_page: number;
 }
 
-// ─── Constantes ───────────────────────────────────────────────────────────────
+// Constantes
 
 const TYPE_OPTIONS = [
     { value: 'cession_fonds', label: 'Cession de fonds' },
@@ -166,7 +165,7 @@ const DEFAULT_FILTERS: Filters = {
     per_page: 25,
 };
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function parseInitialFilters(): Filters {
     const params = new URLSearchParams(window.location.search);
@@ -324,7 +323,7 @@ function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortD
         : <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-primary" />;
 }
 
-// ─── Types page ──────────────────────────────────────────────────────────────
+// Types page
 
 interface EntreprisesPageProps {
     entreprises: {
@@ -336,7 +335,7 @@ interface EntreprisesPageProps {
     };
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function EntreprisesDetectees({ entreprises }: EntreprisesPageProps) {
     const [filters,     setFilters]     = useState<Filters>(parseInitialFilters);
@@ -463,7 +462,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
         );
     };
 
-    // ─── Render ───────────────────────────────────────────────────────────────
+    // Render
     return (
         <AppSidebarLayout>
             <div className="flex flex-col gap-4 p-6">

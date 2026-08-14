@@ -11,15 +11,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * Commande de scan BODACC par année (BODACC A + B).
  *
- * Usage :
- *   php artisan bodacc:scan-year 2025
- *   php artisan bodacc:scan-year 2025 --month=3
- *   php artisan bodacc:scan-year --from-year=2022 --to-year=2024
- *   php artisan bodacc:scan-year 2025 --type=bodacc_a --dry-run
- *   php artisan bodacc:scan-year 2025 --resume --batch-size=50
- *
- * Note : nommée bodacc:scan-year pour ne pas entrer en conflit avec
- *        la commande bodacc:scan existante (procédures collectives).
+ * ⚠️ Ne PAS confondre avec `bodacc:scan` : celle-ci alimente `bodacc_scan` (Modules Vendeur et
+ * Cessions), l'autre alimente `companies` + `bodacc_announcements` (Module Reprise). Les deux
+ * tables sont distinctes — faute de cron sur celle-ci, `bodacc_scan` est déjà restée figée une
+ * année entière.
  */
 class BodaccScanYearCommand extends Command
 {
@@ -120,9 +115,7 @@ class BodaccScanYearCommand extends Command
         return self::SUCCESS;
     }
 
-    // =========================================================================
     // Logique principale par année
-    // =========================================================================
 
     private function runYear(
         BodaccScanService $service,
@@ -278,9 +271,7 @@ class BodaccScanYearCommand extends Command
         return $result;
     }
 
-    // =========================================================================
     // Méthodes privées d'affichage
-    // =========================================================================
 
     private function printHeader(int $year, string $type, bool $dryRun, int $batchSize, ?int $onlyMonth): void
     {

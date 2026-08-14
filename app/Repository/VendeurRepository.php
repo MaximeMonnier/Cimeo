@@ -12,10 +12,8 @@ use Illuminate\Support\Facades\DB;
 class VendeurRepository
 {
     /**
-     * TTL du cache du jeu de base des acquéreurs (page Acquereurs — OPT-V4).
-     * 90 min ≥ 3× l'intervalle du cron `vendeur:warm-acquereurs` (30 min) → le cold
-     * path (~12 s/an de scan JSON `bodacc_raw`) ne réapparaît jamais entre deux
-     * réchauffages, même si un cycle est manqué. Cf. OPTIMISATION.md §19.
+     * TTL du jeu de base des acquéreurs — 90 min ≥ 3× le cron `vendeur:warm-acquereurs`
+     * (30 min), donc le cold path ne réapparaît pas même si un cycle est manqué. Cf. OPT-V4.
      */
     private const ACQUEREURS_TTL = 5400;
 
@@ -29,28 +27,18 @@ class VendeurRepository
         $this->familleSql = $nafService->buildFamilleSQL('code_naf', withDot: true);
     }
 
-    // =========================================================================
     // Dashboard
-    // =========================================================================
 
     /**
-     * Stats rapides du Module Vendeur (page Dashboard).
-     *
-     * ⚡ OPT-V3 (OPTIMISATION.md §18) : les 4 agrégats lourds (total_vendeurs + signaux
-     * direction/capital/siège) sont lus sur la table précalculée `vendeur_potentiels`
-     * (1 ligne/SIREN, mêmes flags `signal_*` figés au rebuild avec la classification
-     * identique à l'ancienne requête) — une simple passe COUNT/SUM (~320 ms) remplace
-     * l'agrégation `bodacc_scan` 24 mois + JSON_EXTRACT + LEFT JOIN cédants (~16,7 s).
-     * Le cache (TTL 26 h) est réchauffé hors requête HTTP par `vendeur:rebuild-potentiels`
-     * (cron 00:45) → l'utilisateur ne subit jamais le cold path. Cf. OPT-V1/V2 (§10/§11).
+     * Stats rapides du Dashboard Vendeur.
+     * OPT-V3 : lit la table précalculée `vendeur_potentiels` (~320 ms) au lieu d'agréger
+     * `bodacc_scan` sur 24 mois (~16,7 s). Cache réchauffé par `vendeur:rebuild-potentiels`.
      */
     public function getStats(): array
     {
         return Cache::remember('vendeur.stats.v5', 93600, function () {
-            // Total + signaux par type — lecture directe de la table précalculée.
-            // Identité garantie : COUNT(*) = population `modification` 24 mois hors cédants
-            // (= total_vendeurs) ; SUM(signal_*) = nb de SIRENs ayant au moins une modification
-            // du type correspondant (mêmes patterns LIKE que le rebuild — cf. OPT-V2 §11).
+            // COUNT(*) = population `modification` 24 mois hors cédants ; SUM(signal_*) = nb de
+            // SIRENs ayant au moins une modification du type (mêmes patterns LIKE que le rebuild).
             $row = DB::selectOne("
                 SELECT
                     COUNT(*)               AS total_vendeurs,
@@ -60,8 +48,8 @@ class VendeurRepository
                 FROM vendeur_potentiels
             ");
 
-            // Compte les SIRENs distincts en cession_fonds — JSON_EXTRACT listepersonnes retiré
-            // (résultat identique à froid : 79015, mais 18× plus rapide : 1646ms → 90ms).
+            // SIRENs distincts en cession_fonds — sans JSON_EXTRACT listepersonnes
+            // (résultat identique, 18× plus rapide).
             $nbAcq = DB::table('bodacc_scan')
                 ->whereIn('scan_year', [2024, 2025])
                 ->where('type_annonce', 'cession_fonds')
@@ -110,17 +98,10 @@ class VendeurRepository
     }
 
     /**
-     * Top N vendeurs potentiels par nb de signaux (pour le Dashboard).
-     *
-     * ⚡ OPT-V3 (OPTIMISATION.md §18) : lecture directe de la table précalculée
-     * `vendeur_potentiels` — `ORDER BY nb_signaux DESC LIMIT N` via l'index couvrant
-     * `(nb_signaux, siren)` (backward index scan, `Using index`, ~19 ms) remplace
-     * l'agrégation `bodacc_scan` 24 mois + GROUP BY + `attachOpportunityData` +
-     * `attachVendeurScoreData` (~18,3 s). Tous les champs (raison_sociale, scores M&A
-     * et vendeur, niveaux…) sont déjà figés dans la table au rebuild. Le tie-break
-     * implicite `siren DESC` (backward scan) rend l'ordre déterministe à `nb_signaux`
-     * égal (l'ancien tri était non déterministe sur les égalités). Cache TTL 26 h
-     * réchauffé par `vendeur:rebuild-potentiels` (cron 00:45).
+     * Top N vendeurs potentiels par nb de signaux (Dashboard).
+     * OPT-V3 : `ORDER BY nb_signaux DESC LIMIT N` sur `vendeur_potentiels` via l'index
+     * couvrant `(nb_signaux, siren)` (~19 ms) au lieu d'agréger `bodacc_scan` (~18,3 s).
+     * Cache réchauffé par `vendeur:rebuild-potentiels`.
      */
     public function getTopVendeurs(int $limit = 10): Collection
     {
@@ -148,18 +129,12 @@ class VendeurRepository
         });
     }
 
-    // =========================================================================
     // Vendeurs potentiels paginés
-    // =========================================================================
 
     /**
      * Liste filtrée et paginée des vendeurs potentiels.
-     *
-     * ⚡ OPT-V1 (OPTIMISATION.md §10) : lecture directe de la table précalculée `vendeur_potentiels`
-     * (1 ligne/SIREN, reconstruite par `vendeur:rebuild-potentiels` après `vendeur:calculate-scores`).
-     * Filtres + tri + pagination 100% SQL-level → temps de lecture indépendant du volume (~5–80 ms),
-     * cold compris. Remplace l'ancien pattern « cache file 177k lignes + tri/filtre PHP » (~33 s cold,
-     * 1,5 s warm) — plus de `memory_limit 1024M`, plus de post-query valuation/types_signaux.
+     * OPT-V1 : filtres + tri + pagination 100 % SQL sur la table précalculée
+     * `vendeur_potentiels` → temps de lecture indépendant du volume (~5–80 ms).
      *
      * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
      *                             has_score, has_listing, search, page, sort_by, sort_dir, per_page
@@ -173,7 +148,7 @@ class VendeurRepository
 
         $query = DB::table('vendeur_potentiels');
 
-        // ── FILTRES (tous SQL-level, indexés) ────────────────────────────────────
+        // FILTRES (tous SQL-level, indexés)
         // famille / departement : acceptent une valeur unique (string) OU plusieurs (array) → IN().
         if (!empty($filters['famille'])) {
             $query->whereIn('famille', array_values((array) $filters['famille']));
@@ -183,12 +158,10 @@ class VendeurRepository
                 array_map(fn ($d) => trim((string) $d), (array) $filters['departement']),
                 fn ($d) => $d !== '',
             ));
-            // Deux formats de code département coexistent chez les appelants :
-            //  – la carte d'accueil envoie le code CANONIQUE (DOM sur 3 car. : « 971 ») car ses
-            //    cercles sont agrégés sur `departement_carte` ;
-            //  – le dropdown du Module Vendeur envoie 2 car. (« 97 »), issu de getDistinctDepartements().
-            // Tronquer systématiquement à 2 car. (ancien comportement) faisait renvoyer TOUS les DOM
-            // (6 126 lignes) au clic sur le cercle Guadeloupe (1 236) → tableau ≠ carte.
+            // Deux formats coexistent : la carte d'accueil envoie le code CANONIQUE (DOM sur
+            // 3 car., ses cercles étant agrégés sur `departement_carte`), le dropdown du Module
+            // Vendeur envoie 2 car. Tronquer systématiquement à 2 car. renvoyait TOUS les DOM
+            // au clic sur le seul cercle Guadeloupe → tableau ≠ carte.
             $canonical = array_values(array_filter($depts, fn ($d) => strlen($d) === 3));
             $short     = array_values(array_filter($depts, fn ($d) => strlen($d) <= 2));
 
@@ -201,11 +174,9 @@ class VendeurRepository
                 }
             });
         }
-        // Filtre par code NAF (carte d'accueil) — même sémantique que
-        // `CompanyRepository::buildOpportunityQuery` : préfixe de code, accepté avec ou sans point
-        // (« 62.01 » et « 6201 » matchent tous deux), un code unique ou plusieurs (OR de LIKE).
-        // Sans lui, cocher « 62.01 » filtrait les reprises mais laissait passer les 181 542 vendeurs :
-        // la liste fusionnée mélangeait des lignes filtrées et non filtrées.
+        // Préfixe de code NAF, avec ou sans point (« 62.01 » et « 6201 » matchent), mono ou multi.
+        // Même sémantique que `CompanyRepository::buildOpportunityQuery` — sans lui, le filtre NAF
+        // de la carte d'accueil ne s'appliquait qu'aux reprises et laissait passer les vendeurs.
         if (!empty($filters['naf_search'])) {
             $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
             if (!empty($nafs)) {
@@ -238,20 +209,17 @@ class VendeurRepository
         if ($cutoff = \App\Support\Freshness::cutoffFor($filters['since_days'] ?? null)) {
             $query->where('dernier_signal', '>=', $cutoff);
         }
-        // age_min/age_max : la colonne age_dirigeant (NULL si date manquante) exclut
-        // automatiquement les SIRENs sans date de naissance dès qu'un filtre d'âge est posé
-        // (comparaison SQL avec NULL = non match) — sémantique identique à l'ancien filtre PHP.
+        // `age_dirigeant` étant NULL si la date manque, poser une borne d'âge exclut
+        // automatiquement les SIRENs sans date de naissance (NULL ne matche jamais).
         if (!empty($filters['age_min'])) {
             $query->where('age_dirigeant', '>=', (int) $filters['age_min']);
         }
         if (!empty($filters['age_max'])) {
             $query->where('age_dirigeant', '<=', (int) $filters['age_max']);
         }
-        // effectifs_min/max (carte d'accueil) — même sémantique que `CompanyRepository`.
-        // ⚠️ `effectifs = 0` signifie « non renseigné », pas « aucun salarié » (71 % des lignes de
-        // `vendeur_potentiels`) : un filtre de tranche doit les exclure, sinon la tranche la plus
-        // basse ramènerait 129 000 lignes dont on ne sait rien. Le `>= min` avec min ≥ 1 s'en charge ;
-        // un filtre posant uniquement un maximum a besoin de la garde explicite.
+        // ⚠️ `effectifs = 0` signifie « non renseigné », pas « aucun salarié » (71 % des lignes) :
+        // une tranche doit les exclure. Le `>= min` (min ≥ 1) s'en charge ; un filtre posant
+        // uniquement un maximum a besoin de la garde `> 0` explicite.
         if (!empty($filters['effectifs_min'])) {
             $query->where('effectifs', '>=', (int) $filters['effectifs_min']);
         }
@@ -260,7 +228,6 @@ class VendeurRepository
                 ->where('effectifs', '>', 0);
         }
 
-        // ── TRI — réplique la sémantique de l'ancien tri PHP (nulls poussés en fin) ─
         $this->applyVendeurSort($query, $sortBy, $sortDir);
 
         $paginator = $query->paginate($perPage, ['*'], 'page', $page);
@@ -270,18 +237,14 @@ class VendeurRepository
             'siren'                    => $r->siren,
             'raison_sociale'           => $r->raison_sociale,
             'code_naf'                 => $r->code_naf,
-            // Famille NAF précalculée au rebuild (100 % des lignes) — colonne « Secteur » du
-            // tableau de la carte d'accueil, et clé du filtre secteur de la page.
             'famille'                  => $r->famille,
             'date_naissance_dirigeant' => $r->date_naissance_dirigeant,
             'age_dirigeant'            => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
             'nom_dirigeant'            => $r->nom_dirigeant,
             'fonction_dirigeant'       => $r->fonction_dirigeant,
-            'code_postal'              => $r->code_postal,
-            // Ville (companies.city, figée au rebuild) — `code_postal` est un code DÉPARTEMENT.
+            'code_postal'              => $r->code_postal, // ⚠️ char(2) : c'est un code DÉPARTEMENT
             'ville'                    => $r->ville,
-            // Code département CANONIQUE (DOM sur 3 car.) — identique à l'agrégation des cercles carte.
-            'departement_carte'        => $r->departement_carte,
+            'departement_carte'        => $r->departement_carte, // canonique, DOM sur 3 car.
             'nb_signaux'               => (int) $r->nb_signaux,
             'dernier_signal'           => $r->dernier_signal,
             'types_signaux'            => $r->types_signaux,
@@ -295,19 +258,18 @@ class VendeurRepository
             'vendeur_level'            => $r->vendeur_level,
             'vendeur_confidence'       => $r->vendeur_confidence,
             'has_active_listing'       => (bool) $r->has_active_listing,
-            // Dissolution en cours (16,6 % des lignes) — signal fort de cession imminente, affiché
-            // en badge dans le tableau de la carte d'accueil.
-            'en_dissolution'           => (bool) $r->en_dissolution,
+            'en_dissolution'           => (bool) $r->en_dissolution, // signal fort de cession imminente
         ]);
 
         return $paginator;
     }
 
     /**
-     * Tri SQL-level de la liste vendeurs potentiels — reproduit la sémantique de l'ancien tri PHP :
-     * les valeurs nulles sont poussées en fin de liste pour la plupart des colonnes (IS NULL asc).
-     * Exception : pour les tris `score` / `vendeur_score`, COALESCE(..., -1) est utilisé — les NULL
-     * passent donc en tête sur `asc` et en fin sur `desc`.
+     * Tri SQL-level de la liste vendeurs potentiels.
+     * ⚠️ INVARIANT partagé par les 3 repositories : les valeurs manquantes sont poussées en FIN
+     * dans les DEUX sens. La fusion multi-couches de la carte d'accueil
+     * (`CarteController::sortValue`) reproduit cette règle en PHP — y déroger fait réapparaître
+     * des lignes en double d'une page à l'autre.
      */
     private function applyVendeurSort($query, string $sortBy, string $sortDir): void
     {
@@ -315,13 +277,11 @@ class VendeurRepository
 
         switch ($sortBy) {
             case 'raison_sociale':
-                // Noms inexploitables TOUJOURS en fin, dans les deux sens : vides ET non
-                // diffusibles ([ND], [NON-DIFFUSIBLE]…, 901 lignes) — sans le motif `[%`, un tri
-                // ascendant ouvrait sur des centaines de lignes affichées « — » ([ < A en ASCII).
-                // Même convention que CompanyRepository::getPaginatedCompanies().
-                // ⚠️ Cette expression de tête empêche l'usage d'un index sur `raison_sociale`
-                //    (EXPLAIN : key=NULL, Using filesort) — un index dédié serait inopérant, ne pas
-                //    en ajouter. Coût mesuré ~300 ms sur 152k lignes, sur action explicite seulement.
+                // Le motif `[%` couvre les noms non diffusibles ([ND]…) : `[` précède `A` en ASCII,
+                // sans lui un tri ascendant ouvrait sur des centaines de lignes « — ».
+                // ⚠️ Cette expression de tête rend tout index sur `raison_sociale` inutilisable
+                //    (PATTERNS.md §6 Technique 6) — ne pas en ajouter un. Filesort ~300 ms, accepté
+                //    car déclenché par un clic explicite.
                 $query->orderByRaw("(raison_sociale IS NULL OR raison_sociale = '' OR raison_sociale LIKE '[%') asc")
                       ->orderBy('raison_sociale', $dir)
                       ->orderBy('siren');
@@ -348,38 +308,30 @@ class VendeurRepository
                 break;
 
             case 'famille':
-                // Famille toujours renseignée (100 % des lignes, « Autres / Non classé » par défaut) :
-                // pas de garde nulls à poser, donc l'index `famille` reste utilisable.
+                // Renseignée à 100 % (« Autres / Non classé » par défaut) : pas de garde nulls
+                // à poser, donc l'index `famille` reste utilisable.
                 $query->orderBy('famille', $dir)
                       ->orderBy('siren');
                 break;
 
             case 'valuation':
-                // Renseignée sur 0,7 % des lignes seulement : inutile en vue « Vendeurs » seule (le
-                // tableau n'y affiche même plus la colonne), mais nécessaire en vue FUSIONNÉE, où la
-                // colonne Montant mélange valorisations et prix demandés — sans ce tri, les vendeurs
-                // remonteraient leurs lignes les plus « signalées » au lieu des mieux valorisées.
+                // Renseignée sur 0,7 % des lignes : inutile en vue « Vendeurs » seule, mais requise
+                // en vue FUSIONNÉE où la colonne Montant mélange valorisations et prix demandés.
                 $query->orderByRaw('valuation_median IS NULL asc')
                       ->orderBy('valuation_median', $dir)
                       ->orderBy('siren');
                 break;
 
             case 'effectifs':
-                // 0 = « non renseigné » sur ce stock (65,7 % des lignes) au même titre que NULL :
-                // les deux sont poussés en fin dans les DEUX sens, sinon un tri croissant ouvre sur
-                // 100k lignes vides. Même intention que la garde des noms non diffusables.
+                // 0 vaut « non renseigné » (65,7 % des lignes) au même titre que NULL : les deux
+                // en fin, sinon un tri croissant ouvre sur 100k lignes vides.
                 $query->orderByRaw('(effectifs IS NULL OR effectifs = 0) asc')
                       ->orderBy('effectifs', $dir)
                       ->orderBy('siren');
                 break;
 
-            // Scores absents TOUJOURS en fin, dans les deux sens — comme les noms et les effectifs.
-            // Avant : COALESCE(…, -1) plaçait les non scorés en TÊTE du tri ascendant, si bien qu'un
-            // clic « score croissant » ouvrait sur une page entière de « — » (15 102 vendeurs sans
-            // score sur 181 542, et 8 % des lignes sans score M&A).
-            // ⚠️ Convention = INVARIANT de la fusion multi-couches de la carte d'accueil
-            //    (`CarteController::sortValue`) : y déroger casse la reproduction de l'ordre SQL
-            //    côté PHP et fait réapparaître des lignes en double d'une page à l'autre.
+            // Scores absents en fin dans les deux sens. Un COALESCE(…, -1) les placerait en TÊTE
+            // du tri ascendant : un clic « score croissant » ouvrirait sur une page de « — ».
             case 'score':
                 $query->orderByRaw('opportunity_score IS NULL asc')
                       ->orderBy('opportunity_score', $dir)
@@ -401,10 +353,7 @@ class VendeurRepository
         }
     }
 
-
-    // =========================================================================
     // Acheteurs actifs — données paginées
-    // =========================================================================
 
     /**
      * Acquéreurs actifs identifiés dans les annonces BODACC cession_fonds, avec pagination.
@@ -425,12 +374,10 @@ class VendeurRepository
         $perPage      = in_array((int) ($filters['per_page'] ?? 25), [25, 50, 100]) ? (int) ($filters['per_page'] ?? 25) : 25;
         $page         = max(1, (int) ($filters['page'] ?? 1));
 
-        // Cache l'agrégation complète sans limite (clé sans pagination/filtres runtime).
-        // ⚡ OPT-V4 (OPTIMISATION.md §19) : driver par défaut `database` (était `file`) — le blob
-        // sérialisé ~9,57 Mo tient dans `cache.value` (MEDIUMTEXT 16 Mo) et reste sous
-        // `max_allowed_packet` 64 Mo. Le store partagé scheduler↔web élimine le piège de
-        // permissions `root`/`www-data` du driver `file` (dette §9 Infra) → le réchauffage par
-        // `vendeur:warm-acquereurs` est immédiatement visible par le web. TTL 90 min (warm garanti).
+        // Cache de l'agrégation complète sans limite (clé sans pagination/filtres runtime).
+        // ⚠️ Driver `database` et non `file` : le store partagé scheduler↔web évite le piège de
+        // permissions `root`/`www-data` (dette §9 Infra) — le réchauffage par
+        // `vendeur:warm-acquereurs` est ainsi immédiatement visible par le web. Cf. OPT-V4.
         $cacheKey = $this->acquereursCacheKey($year, (string) $famille, $cessionType);
 
         $allAggregated = Cache::remember($cacheKey, self::ACQUEREURS_TTL, function () use ($year, $famille, $cessionType) {
@@ -574,7 +521,6 @@ class VendeurRepository
     /**
      * Clé de cache du jeu de base agrégé des acquéreurs — source de vérité unique,
      * partagée par `getAcquereurs()` (lecture) et `warmAcquereurs()` (réchauffage).
-     * Suffixe `v3` (était `v2`) : migration du driver `file` → `database` (OPT-V4).
      */
     private function acquereursCacheKey(int $year, string $famille = '', ?string $cessionType = null): string
     {
@@ -582,12 +528,10 @@ class VendeurRepository
     }
 
     /**
-     * ⚡ OPT-V4 (OPTIMISATION.md §19) — réchauffage hors requête HTTP du jeu de base des
-     * acquéreurs (vues par défaut `famille=''`, années 2024 + 2025). Appelée par la commande
-     * `vendeur:warm-acquereurs` (cron 30 min). `Cache::forget` + recalcul → le cold path
-     * (~12 s/an : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds` + `json_decode` PHP,
-     * non-indexable) ne s'exécute jamais dans une requête utilisateur. Les vues filtrées par
-     * famille (interactives) gardent leur cold — limite assumée (cf. OPT-C1/V2).
+     * Réchauffage hors requête HTTP du jeu de base des acquéreurs (vues par défaut `famille=''`,
+     * 2024 + 2025), appelé par `vendeur:warm-acquereurs`. Le cold path (~12 s/an, scan JSON
+     * `bodacc_raw` non indexable) ne s'exécute donc jamais dans une requête utilisateur.
+     * Les vues filtrées par famille gardent leur cold — limite assumée. Cf. OPT-V4.
      *
      * @return array<int, array{ms: float, total: int}>
      */
@@ -604,9 +548,7 @@ class VendeurRepository
         return $results;
     }
 
-    // =========================================================================
     // Fiches détail
-    // =========================================================================
 
     /**
      * Détail complet d'un vendeur potentiel : toutes ses annonces de modification
@@ -765,7 +707,7 @@ class VendeurRepository
      */
     private function buildFallbackDetail(string $siren): array
     {
-        // ── Étape 1 : chercher la ligne bodacc_scan la plus récente (tout type) ─────
+        // Étape 1 : chercher la ligne bodacc_scan la plus récente (tout type)
         $bodacc = DB::table('bodacc_scan')
             ->where('siren', $siren)
             ->orderByDesc('date_publication')
@@ -776,7 +718,7 @@ class VendeurRepository
             ])
             ->first();
 
-        // ── Étape 2 : chercher les données enrichies dans `companies` ──────────────
+        // Étape 2 : chercher les données enrichies dans `companies`
         $company = DB::table('companies AS c')
             ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
             ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
@@ -1166,9 +1108,7 @@ class VendeurRepository
         ];
     }
 
-    // =========================================================================
     // Recherche rapide (widget dashboard)
-    // =========================================================================
 
     /**
      * Recherche textuelle dans les vendeurs potentiels — par SIREN (préfixe) ou raison_sociale.
@@ -1205,9 +1145,7 @@ class VendeurRepository
         ])->all();
     }
 
-    // =========================================================================
     // Données filtres
-    // =========================================================================
 
     /**
      * ⚡ OPT-V1 : valeurs distinctes lues sur `vendeur_potentiels` (colonne `famille` précalculée)
@@ -1245,30 +1183,16 @@ class VendeurRepository
         });
     }
 
-    // =========================================================================
-    // =========================================================================
     // Méthodes Analyse
-    // =========================================================================
 
     /**
      * Agrégats de la page Analyse — filtrables par famille NAF.
+     * OPT-V2 : GROUP BY triviaux sur `vendeur_potentiels` (< 50 ms) au lieu de re-scanner
+     * `bodacc_scan` × `vendeur_scores` avec JSON_EXTRACT/REGEXP non indexables (~96 s).
      *
-     * ⚡ OPT-V2 (OPTIMISATION.md §11) : lus sur la table précalculée `vendeur_potentiels`
-     * (1 ligne/SIREN, population scorée des 24 mois). Les 7 sous-requêtes deviennent des GROUP BY
-     * triviaux (< 50 ms chacune) au lieu de re-scanner `bodacc_scan` × `vendeur_scores` avec
-     * JSON_EXTRACT/REGEXP non indexables (~96 s cold). Cache 24 h, réchauffé par `vendeur:rebuild-potentiels`.
-     *
-     * Population : `vendeur_potentiels` = SIRENs `modification` des 24 mois (hors cédants), tous scorés.
-     * - distribution / confidence / total_scores / avg_score : lus sur `vendeur_scores` (GLOBAL, non filtré
-     *   famille — identique à l'ancien comportement). `total_scores` reste le nb de lignes `vendeur_scores`.
-     * - score_by_famille / age_dirigeant / top_departements / total_vendeurs / signal_types /
-     *   en_dissolution / avec_annonce_officielle : lus sur `vendeur_potentiels`.
-     *
-     * Écarts assumés vs l'ancienne implémentation (consistance accrue, documentés OPTIMISATION.md §11) :
-     * - 1 famille/SIREN (MAX(code_naf)) au lieu d'un comptage par-ligne → score_by_famille ne double plus
-     *   les SIRENs multi-NAF.
-     * - Fenêtre 24 mois glissante stricte (table) au lieu de `scan_year IN (…)` (ancien Q2/Q3/Q6 incluaient
-     *   ~5 mois de 2024 hors fenêtre + les SIRENs scorés dont la modification a vieilli hors des 24 mois).
+     * ⚠️ distribution / confidence / total_scores / avg_score restent lus sur `vendeur_scores`
+     * et sont donc GLOBAUX — le filtre famille ne s'y applique pas.
+     * ⚠️ 1 famille par SIREN (MAX(code_naf)) : les SIRENs multi-NAF ne sont plus comptés deux fois.
      */
     public function getAnalyseAggregates(string $famille = ''): array
     {
@@ -1384,16 +1308,13 @@ class VendeurRepository
         });
     }
 
-
     /**
      * Évolution mensuelle des signaux BODACC sur N mois — filtrables par famille.
      *
-     * ⚡ OPT-V2 (OPTIMISATION.md §11) : seule méthode Analyse qui reste sur `bodacc_scan` — la
-     * granularité par mois (un SIREN ↔ plusieurs annonces réparties sur N mois) ne tient pas dans
-     * la table `vendeur_potentiels` (1 ligne/SIREN). Traitée en **Stratégie A** (cache warming) :
-     * TTL 26 h + réchauffage des vues par défaut (months 6/12/24, famille='') par
-     * `vendeur:rebuild-potentiels` → le cold path (~17 s) n'est jamais subi sur la vue par défaut.
-     * Les vues filtrées par famille gardent leur cold path (limite assumée, idem OPT-C1).
+     * ⚠️ Seule méthode Analyse restée sur `bodacc_scan` : la granularité mensuelle (un SIREN ↔
+     * plusieurs annonces sur N mois) ne tient pas dans `vendeur_potentiels` (1 ligne/SIREN).
+     * Compensé par le réchauffage des vues par défaut ; les vues filtrées par famille gardent
+     * leur cold path (~17 s, limite assumée). Cf. OPT-V2.
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
@@ -1609,23 +1530,11 @@ class VendeurRepository
     }
 
     /**
-     * Données cartographiques des annonces légales — agrégats par département.
+     * Expression SQL canonique du code département depuis `listings.departement` :
+     * Corse "2a"/"2b" → "20", DOM "97x"/"98x" → 3 car., métropole → 2 car.
      *
-     * Utilisé par la vue carte de la page Annonces (onglet Annonces légales).
-     * Pas de filtre famille — les listings n'ont pas de code NAF structuré.
-     */
-    /**
-     * Expression SQL canonique du code département depuis `listings.departement`.
-     *
-     * Aligne la couche annonces sur les clés de `departmentCoordinates` (front) et sur les couches
-     * reprises/vendeurs (issues du code postal) :
-     *   – Corse "2a"/"2b" (insensible à la casse) → "20" ;
-     *   – DOM "97x"/"98x" → 3 caractères ;
-     *   – métropole → 2 caractères.
-     *
-     * À réutiliser partout où l'on extrait un code département de `listings.departement`
-     * (agrégation carte, filtre dept, liste des départements) — sinon les annonces corses
-     * disparaissent de la carte et ne matchent pas le filtre "20".
+     * ⚠️ À réutiliser partout où l'on extrait un code département de cette colonne — sinon les
+     * annonces corses disparaissent de la carte et ne matchent pas le filtre "20".
      */
     private function listingDeptSql(string $column = 'departement'): string
     {
@@ -1698,12 +1607,10 @@ class VendeurRepository
     }
 
     /**
-     * Carte d'accueil — annonces officielles actives agrégées par département.
-     *
-     * Couche "Annonces" de la carte d'accueil (`/`). Réutilise getListingsMapData() (déjà cachée,
-     * DOM-TOM aware) et normalise la shape sur les couches Opportunités/Vendeurs : {department, count}
-     * + détail par source pour les popups. Pas de dimension famille (les listings n'ont pas de code
-     * NAF structuré) → couche non filtrable par secteur (assumé, cf. getListingsMapData).
+     * Carte d'accueil — annonces actives par département. Normalise `getListingsMapData()`
+     * sur la shape des couches Opportunités/Vendeurs.
+     * ⚠️ Pas de dimension famille : les listings n'ont pas de code NAF structuré, donc cette
+     * couche n'est pas filtrable par secteur (assumé).
      *
      * @return array<int, array{department: string, count: int, jal: int, greffe: int, transentreprise: int}>
      */
@@ -1723,17 +1630,12 @@ class VendeurRepository
     }
 
     /**
-     * Date de la donnée la plus récente des deux couches de ce repository, pour la carte d'accueil :
-     * dernier signal vendeur et dernière annonce publiée.
+     * Dernier signal vendeur et dernière annonce publiée, affichés sous le filtre « Fraîcheur »
+     * de la carte d'accueil.
      *
-     * Affichées sous le filtre « Fraîcheur » — les couches n'avancent pas au même rythme, et la
-     * couche Vendeurs a en plus un décalage structurel : elle est servie par `vendeur_potentiels`,
-     * reconstruite chaque nuit (`vendeur:rebuild-potentiels`, 00h45). Les signaux BODACC arrivés
-     * depuis le dernier rebuild n'y sont donc pas encore. Sans cette date affichée, « 7 derniers
-     * jours » peut sembler cassé alors qu'il est simplement en attente du prochain rebuild.
-     *
-     * Les deux `MAX()` coûtent < 1 ms (index `dernier_signal`, table `listings` minuscule) mais sont
-     * cachés comme le reste de la page : le chargement warm ne doit toucher aucune table.
+     * ⚠️ La couche Vendeurs a un décalage structurel : elle est servie par `vendeur_potentiels`,
+     * reconstruite chaque nuit à 00h45. Sans cette date affichée, « 7 derniers jours » semble
+     * cassé alors qu'il attend simplement le prochain rebuild.
      *
      * @return array{vendeurs: ?string, annonces: ?string}
      */
@@ -1745,26 +1647,10 @@ class VendeurRepository
         ]);
     }
 
-    // =========================================================================
-    // Helpers privés
-
-    // =========================================================================
-
-    // =========================================================================
-    // Carte géographique
-    // =========================================================================
-
     /**
-     * Agrégation des vendeurs potentiels par département (pour les cercles CartographicMap).
-     *
-     * Retourne un GeographicDataPoint[] avec :
-     *   – excellent = nb de vendeurs "tres_probable"
-     *   – good      = nb de vendeurs "probable"
-     *   – avg_score = score vendeur moyen du département (default 50 si aucun)
-     *
-     * ⚡ OPT-V2 (OPTIMISATION.md §11) : un simple GROUP BY sur la table précalculée
-     * `vendeur_potentiels` (colonne `departement_carte` DOM-TOM précalculée) → < 30 ms au lieu de
-     * ~28 s (re-scan `bodacc_scan` × `vendeur_scores`). Cache 26 h (93 600 s), réchauffé par le rebuild.
+     * Agrégation des vendeurs par département (cercles CartographicMap) — GeographicDataPoint[] :
+     * `excellent` = « tres_probable », `good` = « probable », `avg_score` = moyenne (50 si aucun).
+     * OPT-V2 : GROUP BY sur `vendeur_potentiels` (< 30 ms) au lieu d'un re-scan `bodacc_scan` (~28 s).
      */
     public function getVendeurGeographicData(string $famille = ''): Collection
     {
@@ -1946,7 +1832,7 @@ class VendeurRepository
         // paie qu'une fois par TTL ; filtres (search/dept/famille) et pagination en PHP.
         $base = $this->buildAnnoncesBaseSet();
 
-        // ── FILTRES PHP — sémantique identique à l'ancienne requête SQL ──────────
+        // FILTRES PHP — sémantique identique à l'ancienne requête SQL
         if ($search !== '') {
             $needle = mb_strtolower($search);
             $base = array_filter($base, function ($r) use ($needle, $search) {

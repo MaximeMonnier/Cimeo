@@ -12,25 +12,17 @@ use Illuminate\Support\Facades\DB;
  * Utilise les données SIRENE déjà présentes dans bodacc_scan (enriched_at non null)
  * — aucun appel API. Rapide : INSERT ... SELECT en SQL natif.
  *
- * Deux populations, via `--type` :
- *   - `modification`  (défaut) — vendeurs potentiels du Module Vendeur, fenêtre 24 mois.
- *   - `cession_fonds` — **acquéreurs** (repreneurs) : 155 446 SIREN dont seulement 7,5 % existent
- *     dans `companies`.
- *     ⚠️ Le SIREN porté par une annonce de cession est celui de l'**ACHETEUR**, pas du vendeur :
- *     mesuré en base, `siren = siren_acheteur` sur **171 360 / 171 360 annonces (100 %)**. Le BODACC
- *     publie l'annonce au nom de l'acquéreur ; le cédant n'apparaît que dans le texte libre
- *     (`origineFonds`) et n'est donc pas exploitable de façon structurée.
- *     Comme `financial_data` est rattachée à `companies` via `company_id`, ces repreneurs n'ont pas
- *     de CA exploitable (0,3 %) alors que la donnée existe. Créer leur ligne `companies` PUIS
- *     relancer `datainfogreffe:import-chiffres-cles` rattache le CA. Voir CLAUDE.md §8.3.
+ * Deux populations via `--type` : `modification` (défaut, vendeurs potentiels sur 24 mois) et
+ * `cession_fonds` (acquéreurs / repreneurs).
  *
- * Après cette commande, lancer `enrich:annuaire` pour combler les noms manquants.
+ * ⚠️ Le SIREN d'une annonce de cession est celui de l'ACHETEUR, jamais du vendeur — vérifié sur
+ * 100 % des annonces. Le cédant n'apparaît qu'en texte libre (`origineFonds`), non exploitable.
  *
- * Usage :
- *   php artisan bodacc:sync-vendeurs --dry-run
- *   php artisan bodacc:sync-vendeurs
- *   php artisan bodacc:sync-vendeurs --months=12
- *   php artisan bodacc:sync-vendeurs --type=cession_fonds --months=0 --dry-run
+ * ⚠️ ORDRE OBLIGATOIRE : `datainfogreffe:import-chiffres-cles` doit tourner APRÈS cette commande.
+ * Il construit sa correspondance SIREN → `company_id` depuis `companies` et ignore silencieusement
+ * les SIREN absents — lancé avant, il ne rattache aucun CA. Cf. CLAUDE.md §8.3.
+ *
+ * Enchaîner ensuite `enrich:annuaire` pour combler les noms manquants.
  */
 class SyncVendeursToCompaniesCommand extends Command
 {
@@ -211,7 +203,7 @@ class SyncVendeursToCompaniesCommand extends Command
             ]
         );
 
-        // ── Auto-recalcul des scores vendeur pour les nouveaux SIRENs créés ──
+        // Auto-recalcul des scores vendeur pour les nouveaux SIRENs créés
         // Uniquement pour la population `modification` : les SIREN de cession sont explicitement
         // exclus du périmètre vendeur (VendeurRepository les retire via LEFT JOIN IS NULL) — les
         // scorer produirait des lignes `vendeur_scores` orphelines.

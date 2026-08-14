@@ -10,11 +10,9 @@ namespace App\Support;
  *    (« 30 », « 73 »…). Mesuré en base : sur les 43 391 dirigeants datés, les valeurs les plus
  *    fréquentes sont des CODES (30 → 14 048, 73 → 12 999, 40 → 8 897).
  *
- * La table de correspondance vivait en `protected`-adjacent dans `InpiEnrichmentService`, donc
- * inaccessible sans instancier un service qui construit un connecteur Saloon vers l'API INPI.
- * `CarteController` en avait besoin pour une simple traduction à l'affichage : coupler le
- * contrôleur de la page d'accueil à un service d'enrichissement pour cela n'avait pas de sens.
- * Même intention que `TrancheEffectif`, qui a sorti `mapEffectifTranche()` d'`AnnuaireEntreprisesService`.
+ * ⚠️ Cette table est ici, et non dans `InpiEnrichmentService`, pour qu'une simple traduction à
+ * l'affichage n'oblige pas à instancier un service qui construit un connecteur Saloon vers l'API
+ * INPI. Même intention que `TrancheEffectif`, sorti d'`AnnuaireEntreprisesService`.
  */
 final class RoleDirigeant
 {

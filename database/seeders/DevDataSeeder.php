@@ -84,21 +84,21 @@ class DevDataSeeder extends Seeder
     {
         $this->command->info('  → companies (liquidations, redressements, saines)...');
 
-        // --- Liquidations : top des cibles M&A ---
+        // Liquidations : top des cibles M&A
         $liquidations = Company::factory()->count(80)->liquidation()->withInpi()->create();
         $this->attachScores($liquidations->take(65), 'random');
         $this->attachValuations($liquidations->take(40));
         $this->attachOfficers($liquidations, liquidateur: true);
         $this->attachFinancials($liquidations->take(50));
 
-        // --- Redressements judiciaires ---
+        // Redressements judiciaires
         $redressements = Company::factory()->count(60)->redressement()->withInpi()->create();
         $this->attachScores($redressements->take(50), 'good');
         $this->attachValuations($redressements->take(35));
         $this->attachOfficers($redressements);
         $this->attachFinancials($redressements->take(40));
 
-        // --- Procédures collectives diverses ---
+        // Procédures collectives diverses
         $procedures = Company::factory()->count(40)->create([
             'health_status' => 'collective_procedure',
             'is_target'     => true,
@@ -107,7 +107,7 @@ class DevDataSeeder extends Seeder
         $this->attachOfficers($procedures);
         $this->attachFinancials($procedures->take(20));
 
-        // --- En difficulté ---
+        // En difficulté
         $difficulty = Company::factory()->count(30)->create([
             'health_status' => 'in_difficulty',
             'is_target'     => true,
@@ -115,7 +115,7 @@ class DevDataSeeder extends Seeder
         $this->attachScores($difficulty->take(20), 'random');
         $this->attachOfficers($difficulty);
 
-        // --- Saines (contexte de comparaison) ---
+        // Saines (contexte de comparaison)
         $healthy = Company::factory()->count(40)->healthy()->create();
         $this->attachOfficers($healthy->take(20));
         $this->attachFinancials($healthy->take(25));

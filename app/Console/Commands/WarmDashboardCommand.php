@@ -8,19 +8,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache du Dashboard (/) — OPT-R1, OPTIMISATION.md §16.
+ * Réchauffage du cache du Dashboard — Stratégie A (OPTIMISATION.md §3), OPT-R1.
+ * Recalcule hors requête HTTP `dashboard.stats` + `dashboard.top_opportunities_v2` (~1 s :
+ * agrégation `companies` 230k lignes + 2 LEFT JOIN DISTINCT + stats de score).
  *
- * Le calcul du Dashboard (~1 s : agrégation `companies` 230k lignes + 2 LEFT JOIN
- * DISTINCT + stats de score) est déjà caché (CompanyRepository::getDashboardStats /
- * getDashboardTopOpportunities) mais s'exécutait dans la requête HTTP au premier
- * chargement / à l'expiration du cache (OPTIMISATION.md §1). Cette commande le
- * recalcule hors requête (CLI/cron) et réécrit les caches `dashboard.stats` +
- * `dashboard.top_opportunities_v2`, de sorte que l'utilisateur ne tombe jamais sur
- * un cache vide.
- *
- * Stratégie A (réchauffage de cache) — OPTIMISATION.md §3. TTL des caches porté à
- * CacheKeys::DASHBOARD_TTL (90 min ≥ 3× l'intervalle du cron de 30 min) pour que le
- * cold path ne réapparaisse jamais entre deux warms, même si un cycle est manqué.
+ * ⚠️ TTL `CacheKeys::DASHBOARD_TTL` = 90 min, soit ≥ 3× l'intervalle du cron — sinon le cache
+ * expire entre deux passages et un utilisateur paie le calcul à froid.
  */
 class WarmDashboardCommand extends Command
 {

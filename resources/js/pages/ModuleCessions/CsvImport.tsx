@@ -17,9 +17,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// =============================================================================
 // Types
-// =============================================================================
 
 interface ColumnMapping {
     siren: string | null;
@@ -66,9 +64,7 @@ interface HistoryItem {
     created_at: string;
 }
 
-// =============================================================================
 // Helpers
-// =============================================================================
 
 const STATUS_LABELS: Record<ImportStatus['status'], string> = {
     pending:     'En attente',
@@ -113,9 +109,7 @@ function downloadErrorsCsv(errorDetails: ImportStatus['error_details']): void {
     URL.revokeObjectURL(url);
 }
 
-// =============================================================================
 // Sub-components
-// =============================================================================
 
 function StepIndicator({ step }: { step: 1 | 2 | 3 }) {
     const steps = [
@@ -175,9 +169,7 @@ function StatCard({
     );
 }
 
-// =============================================================================
 // Step 1 — Upload & Analyse
-// =============================================================================
 
 const SESSION_EXPIRED = '__session_expired__';
 
@@ -343,9 +335,7 @@ function UploadStep({
     );
 }
 
-// =============================================================================
 // Step 2 — Prévisualisation & Confirmation
-// =============================================================================
 
 function PreviewStep({
     analysis,
@@ -487,9 +477,7 @@ function PreviewStep({
     );
 }
 
-// =============================================================================
 // Step 3 — Progression & Rapport
-// =============================================================================
 
 function ProgressStep({
     importId,
@@ -708,9 +696,7 @@ function ProgressStep({
     );
 }
 
-// =============================================================================
 // History Table
-// =============================================================================
 
 function HistoryTable({
     history,
@@ -810,9 +796,7 @@ function HistoryTable({
     );
 }
 
-// =============================================================================
 // Page principale
-// =============================================================================
 
 export default function CsvImport() {
     const [step, setStep]         = useState<1 | 2 | 3>(1);

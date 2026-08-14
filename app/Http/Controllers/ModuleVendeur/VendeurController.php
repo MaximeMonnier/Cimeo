@@ -171,7 +171,6 @@ class VendeurController extends Controller
         $source    = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
             ? $request->get('source') : 'bodacc';
 
-
         $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'greffe', 'all'])
             ? $request->get('sub_source') : 'all';
 
@@ -245,9 +244,7 @@ class VendeurController extends Controller
         ]);
     }
 
-    // =========================================================================
     // Private
-    // =========================================================================
 
     private function extractVendeurFilters(Request $request): array
     {

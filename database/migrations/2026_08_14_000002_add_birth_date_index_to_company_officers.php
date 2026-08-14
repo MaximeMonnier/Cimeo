@@ -11,13 +11,10 @@ use Illuminate\Support\Facades\Schema;
  * Sans cet index, MySQL passait par `(company_id, role_type)` puis faisait un lookup PK par ligne
  * pour lire `birth_date` et `is_active` — cf. PATTERNS.md §6 Technique 5.
  *
- * Mesuré sur les 35 253 reprises (tranche 60-70 ans, 5 195 résultats) :
- *   - sans index : 313 ms, EXPLAIN `Using where`
- *   - avec index : 116 ms, EXPLAIN `Using where; Using index` (index-only)
+ * Mesuré sur la tranche 60-70 ans : 313 ms sans index → 116 ms avec, `EXPLAIN` en index-only.
  *
- * L'ordre des colonnes suit la sélectivité de la requête : `company_id` (corrélation de l'EXISTS)
- * puis `birth_date` (l'intervalle) puis `is_active` (test d'égalité résiduel, dans l'index donc
- * sans retour à la ligne).
+ * L'ordre des colonnes suit la requête : `company_id` (corrélation de l'EXISTS), `birth_date`
+ * (l'intervalle), `is_active` (égalité résiduelle, dans l'index donc sans retour à la ligne).
  */
 return new class extends Migration
 {

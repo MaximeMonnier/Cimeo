@@ -33,7 +33,7 @@ class ScrapeListingsCommand extends Command
 
         $totals = ['inserted' => 0, 'updated' => 0, 'resolved' => 0, 'errors' => 0];
 
-        // ── Transentreprise RSS ──────────────────────────────────────────────
+        // Transentreprise RSS
         if (in_array($source, ['transentreprise', 'all'], true)) {
             $this->line('→ Transentreprise RSS…');
             $stats = $rssService->watch('transentreprise', $dryRun);
@@ -41,7 +41,7 @@ class ScrapeListingsCommand extends Command
             $this->mergeStats($totals, $stats);
         }
 
-        // ── JAL annonces-legales.fr ──────────────────────────────────────────
+        // JAL annonces-legales.fr
         if (in_array($source, ['jal', 'all'], true)) {
             $this->line('→ JAL annonces-legales.fr…');
             $stats = $jalService->watch($dryRun);
@@ -49,7 +49,7 @@ class ScrapeListingsCommand extends Command
             $this->mergeStats($totals, $stats);
         }
 
-        // ── Greffes lelegaliste.fr ───────────────────────────────────────────
+        // Greffes lelegaliste.fr
         if (in_array($source, ['greffe', 'all'], true)) {
             $this->line('→ Greffes lelegaliste.fr…');
             $stats = $greffeService->watch($dryRun);
@@ -57,7 +57,7 @@ class ScrapeListingsCommand extends Command
             $this->mergeStats($totals, $stats);
         }
 
-        // ── Résumé global ─────────────────────────────────────────────────────
+        // Résumé global
         if ($source === 'all') {
             $this->newLine();
             $this->line('<comment>── Totaux ──────────────────────</comment>');

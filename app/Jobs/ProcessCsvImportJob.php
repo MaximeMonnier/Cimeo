@@ -51,11 +51,11 @@ class ProcessCsvImportJob implements ShouldQueue
         try {
             [$sep, $header, $mapping] = $this->openAndReadHeader($fullPath);
 
-            // ── Passe 1 : compter les lignes signal ───────────────────────
+            // Passe 1 : compter les lignes signal
             $totalSignalRows = $this->countSignalRows($fullPath, $sep, $header, $mapping);
             $import->update(['total_rows' => $totalSignalRows]);
 
-            // ── Passe 2 : import ──────────────────────────────────────────
+            // Passe 2 : import
             $this->processRows($fullPath, $sep, $header, $mapping, $import);
 
         } catch (\Throwable $e) {
@@ -77,9 +77,7 @@ class ProcessCsvImportJob implements ShouldQueue
         ]);
     }
 
-    // =========================================================================
     // Passes de traitement
-    // =========================================================================
 
     /** Retourne [separateur, header, mapping] depuis le fichier. */
     private function openAndReadHeader(string $path): array
@@ -238,9 +236,7 @@ class ProcessCsvImportJob implements ShouldQueue
         return [$processed, $errors];
     }
 
-    // =========================================================================
     // Helpers
-    // =========================================================================
 
     private function detectSeparator(string $line): string
     {
