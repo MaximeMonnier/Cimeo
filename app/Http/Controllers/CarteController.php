@@ -6,6 +6,8 @@ use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\VendeurRepository;
 use App\Services\NafService;
+use App\Support\AgeDirigeant;
+use App\Support\RoleDirigeant;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -188,6 +190,9 @@ class CarteController extends Controller
      *   – reprises : valuation, effectifs, health_status ;
      *   – vendeurs : valuation, effectifs, signals (nb_signaux), age (dirigeant) ;
      *   – annonces : price (prix_demande), date (date_publication), motif (motif_cession).
+     *
+     * `dirigeant` / `dirigeant_role` / `age` sont complétés pour les lignes qui n'en portent pas
+     * (reprises) par `attachDirigeants()` — une requête par page.
      */
     private function buildTableData(Request $request): array
     {
@@ -219,11 +224,15 @@ class CarteController extends Controller
         // signifie « non renseigné » (19 351 reprises, 71 % des vendeurs), pas « aucun salarié ».
         $effMin       = $this->positiveIntOrNull($request->get('eff_min'));
         $effMax       = $this->positiveIntOrNull($request->get('eff_max'));
+        // Tranche d'âge du dirigeant — bornes libres (le front propose des tranches). Bornées à la
+        // plausibilité : une borne hors [18, 110] ne décrit personne et n'a donc pas à être posée.
+        $ageMin       = $this->ageBoundOrNull($request->get('age_min'));
+        $ageMax       = $this->ageBoundOrNull($request->get('age_max'));
 
         $sortCol = (string) $request->get('sort', '');
         $asc     = $request->get('dir') === 'asc';
 
-        $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax');
+        $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax', 'ageMin', 'ageMax');
 
         if ($this->excludesAnnonces($filters)) {
             $tabs = array_values(array_diff($tabs, ['annonces']));
@@ -246,7 +255,7 @@ class CarteController extends Controller
 
             $data         = $this->layerRows($tab, $filters
                 + ['page' => $page, 'perPage' => $perPage, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
-            $data['rows'] = $this->enrichRows($data['rows']);
+            $data['rows'] = $this->enrichRows($data['rows'], $filters);
             $data['sort'] = $sortKey !== null ? $sortCol : null;
             $data['dir']  = $sortDir;
         } else {
@@ -327,6 +336,8 @@ class CarteController extends Controller
                 'since_days'       => $filters['sinceDays'],
                 'effectifs_min'    => $filters['effMin'],
                 'effectifs_max'    => $filters['effMax'],
+                'age_min'          => $filters['ageMin'],
+                'age_max'          => $filters['ageMax'],
             ]);
         }
 
@@ -341,13 +352,18 @@ class CarteController extends Controller
     /**
      * Lignes d'UNE couche, paginées par son propre repository (tri SQL, pas de fusion).
      * Sert la vue mono-couche ET chaque source de la fusion (avec une pagination élargie).
+     *
+     * `$o` = les filtres de `buildTableData` + `page`/`perPage`/`sortKey`/`sortDir`. Passé tel quel
+     * aux trois constructeurs de table : leurs signatures positionnelles atteignaient 11 paramètres
+     * et chaque nouveau filtre en ajoutait deux (`eff_min`/`eff_max`, puis `age_min`/`age_max`), sur
+     * trois méthodes et autant d'appels — illisible et propice aux arguments décalés.
      */
     private function layerRows(string $tab, array $o): array
     {
         return match ($tab) {
-            'vendeurs' => $this->vendeursTable($o['familles'], $o['departements'], $o['search'], $o['nafs'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage'], $o['effMin'], $o['effMax']),
-            'annonces' => $this->annoncesTable($o['departements'], $o['search'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
-            default    => $this->opportunitesTable($o['familles'], $o['departements'], $o['search'], $o['nafs'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage'], $o['effMin'], $o['effMax']),
+            'vendeurs' => $this->vendeursTable($o),
+            'annonces' => $this->annoncesTable($o),
+            default    => $this->opportunitesTable($o),
         };
     }
 
@@ -404,6 +420,7 @@ class CarteController extends Controller
             // Enrichissement APRÈS le découpage : seules les lignes affichées coûtent des lookups.
             'rows'         => $this->enrichRows(
                 array_slice($rows, ($page - 1) * $perPage, $perPage),
+                $o,
             ),
             'total'        => $total,
             'counts'       => $counts,
@@ -538,8 +555,10 @@ class CarteController extends Controller
         ));
     }
 
-    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE, ?int $effMin = null, ?int $effMax = null): array
+    private function opportunitesTable(array $o): array
     {
+        ['page' => $page, 'perPage' => $perPage, 'sortKey' => $sortKey, 'sortDir' => $sortDir] = $o;
+
         // `paginate()` résout la page courante depuis la requête HTTP, pas depuis nos paramètres.
         // ⚠️ Indispensable à la fusion multi-couches : elle demande à chaque couche ses `page × 15`
         //    PREMIÈRES lignes (donc toujours la page 1 d'une pagination élargie) alors que l'URL
@@ -551,14 +570,16 @@ class CarteController extends Controller
         // include_unscored : la couche « Reprises » de la carte est EXHAUSTIVE (toutes les is_target,
         // scorées ou non) → cohérent avec les cercles (AnalyticsRepository::getCarteOpportunites).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
-            'famille'             => $familles ?: null,
-            'departments'         => $departements ?: null,
-            'search'              => $search !== '' ? $search : null,
-            'effectifs_min'       => $effMin,
-            'effectifs_max'       => $effMax,
-            'naf_search'          => $nafs ?: null,
+            'famille'             => $o['familles'] ?: null,
+            'departments'         => $o['departements'] ?: null,
+            'search'              => $o['search'] !== '' ? $o['search'] : null,
+            'effectifs_min'       => $o['effMin'],
+            'effectifs_max'       => $o['effMax'],
+            'age_min'             => $o['ageMin'],
+            'age_max'             => $o['ageMax'],
+            'naf_search'          => $o['nafs'] ?: null,
             'include_unscored'    => true,
-            'since_days'          => $sinceDays,
+            'since_days'          => $o['sinceDays'],
             'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
         ], $sortKey ?? 'score', $sortDir, $perPage);
 
@@ -593,20 +614,27 @@ class CarteController extends Controller
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage(), $perPage);
     }
 
-    private function vendeursTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE, ?int $effMin = null, ?int $effMax = null): array
+    private function vendeursTable(array $o): array
     {
+        $perPage = $o['perPage'];
+
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
-            'famille'       => $familles ?: null,
-            'departement'   => $departements ?: null,
-            'search'        => $search !== '' ? $search : null,
-            'naf_search'    => $nafs ?: null,
-            'page'          => $page,
-            'since_days'    => $sinceDays,
-            'effectifs_min' => $effMin,
-            'effectifs_max' => $effMax,
+            'famille'       => $o['familles'] ?: null,
+            'departement'   => $o['departements'] ?: null,
+            'search'        => $o['search'] !== '' ? $o['search'] : null,
+            'naf_search'    => $o['nafs'] ?: null,
+            'page'          => $o['page'],
+            'since_days'    => $o['sinceDays'],
+            'effectifs_min' => $o['effMin'],
+            'effectifs_max' => $o['effMax'],
+            // `vendeur_potentiels.age_dirigeant` est un entier figé au rebuild nocturne : le filtre
+            // s'applique donc directement, sans conversion en fenêtre de dates (contrairement aux
+            // reprises, qui lisent la date de naissance brute sur `company_officers`).
+            'age_min'       => $o['ageMin'],
+            'age_max'       => $o['ageMax'],
             // null → le repo retombe sur son défaut (nb_signaux desc, index composite).
-            'sort_by'       => $sortKey,
-            'sort_dir'      => $sortDir,
+            'sort_by'       => $o['sortKey'],
+            'sort_dir'      => $o['sortDir'],
         ], $perPage);
 
         // Tous les champs proviennent de la table précalculée vendeur_potentiels (getVendeursPotentiels)
@@ -645,16 +673,20 @@ class CarteController extends Controller
         return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage(), $perPage);
     }
 
-    private function annoncesTable(array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
+    private function annoncesTable(array $o): array
     {
+        $perPage = $o['perPage'];
+
+        // Pas de filtre secteur / NAF / effectifs / âge ici : dès que l'un d'eux est posé, la couche
+        // est retirée de la liste en amont (`excludesAnnonces`) plutôt que servie non filtrée.
         $result = $this->vendeurRepository->getListings([
-            'departement' => $departements ?: null,
-            'search'      => $search !== '' ? $search : null,
-            'page'        => $page,
-            'since_days'  => $sinceDays,
+            'departement' => $o['departements'] ?: null,
+            'search'      => $o['search'] !== '' ? $o['search'] : null,
+            'page'        => $o['page'],
+            'since_days'  => $o['sinceDays'],
             // null → le repo retombe sur son défaut (date_publication desc).
-            'sort_by'     => $sortKey,
-            'sort_dir'    => $sortDir,
+            'sort_by'     => $o['sortKey'],
+            'sort_dir'    => $o['sortDir'],
         ], $perPage);
 
         // prix_demande / date_publication / motif_cession sont déjà sélectionnés par getListings()
@@ -695,9 +727,10 @@ class CarteController extends Controller
     /**
      * La couche Annonces est-elle hors périmètre des filtres courants ?
      *
-     * Un filtre secteur, code NAF ou effectifs l'EXCLUT au lieu de la laisser passer non filtrée :
-     * `listings` ne porte pas de code d'activité (seules 57 annonces sur 501 en ont un atteignable,
-     * via la `companies` du SIREN résolu) et son effectif n'est connu que sur 21 lignes (4,2 %).
+     * Un filtre secteur, code NAF, effectifs ou âge du dirigeant l'EXCLUT au lieu de la laisser
+     * passer non filtrée : `listings` ne porte pas de code d'activité (seules 57 annonces sur 501
+     * en ont un atteignable, via la `companies` du SIREN résolu), son effectif n'est connu que sur
+     * 21 lignes (4,2 %) et l'âge de son dirigeant sur 3 lignes (0,6 %).
      * Les conserver mélangerait dans un même tableau des lignes conformes au filtre et des lignes
      * qui ne le sont pas — l'utilisateur ne pourrait plus se fier à ce qu'il lit. On les retire, et
      * le front le DIT, comme la vue carte le fait déjà en grisant la couche.
@@ -712,7 +745,9 @@ class CarteController extends Controller
         return ! empty($filters['familles'])
             || ! empty($filters['nafs'])
             || ($filters['effMin'] ?? null) !== null
-            || ($filters['effMax'] ?? null) !== null;
+            || ($filters['effMax'] ?? null) !== null
+            || ($filters['ageMin'] ?? null) !== null
+            || ($filters['ageMax'] ?? null) !== null;
     }
 
     /**
@@ -732,6 +767,26 @@ class CarteController extends Controller
         return $n > 0 ? min($n, self::MAX_PLAUSIBLE_EFFECTIFS) : null;
     }
 
+    /**
+     * Borne d'âge de dirigeant exploitable, ou null (= pas de borne).
+     *
+     * Même parti pris que `positiveIntOrNull()` : une valeur non numérique vaut « pas de borne »,
+     * jamais « borne à 0 » — qui ne renverrait plus rien. Les valeurs hors plausibilité sont
+     * ramenées dans l'intervalle plutôt que rejetées : un `age_max=200` bricolé dans l'URL doit
+     * donner la même liste qu'une absence de borne haute, pas une liste vide.
+     */
+    private function ageBoundOrNull($value): ?int
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return null;
+        }
+
+        return max(
+            \App\Support\AgeDirigeant::MIN_PLAUSIBLE,
+            min((int) $value, \App\Support\AgeDirigeant::MAX_PLAUSIBLE),
+        );
+    }
+
     private function wrapTable(string $tab, array $rows, int $total, int $currentPage, int $lastPage, int $perPage): array
     {
         return [
@@ -747,14 +802,112 @@ class CarteController extends Controller
     }
 
     /**
-     * Coordonnées + CA — attachés UNIQUEMENT aux lignes réellement affichées, jamais aux lignes
-     * candidates d'une fusion. En vue fusionnée, chaque couche remonte `page × 15` lignes dont une
-     * poignée survit au tri global : enrichir avant le découpage ferait, à la page 200, 9 000
+     * Coordonnées + CA + dirigeant — attachés UNIQUEMENT aux lignes réellement affichées, jamais aux
+     * lignes candidates d'une fusion. En vue fusionnée, chaque couche remonte `page × 15` lignes dont
+     * une poignée survit au tri global : enrichir avant le découpage ferait, à la page 200, 9 000
      * lookups pour 15 lignes à l'écran.
+     *
+     * Trois requêtes par page au total, quelle que soit la couche et quel que soit le nombre de
+     * lignes affichées.
      */
-    private function enrichRows(array $rows): array
+    private function enrichRows(array $rows, array $filters = []): array
     {
-        return $this->attachFinancials($this->attachCoords($rows));
+        return $this->attachDirigeants(
+            $this->attachFinancials($this->attachCoords($rows)),
+            $filters,
+        );
+    }
+
+    /**
+     * Attache le dirigeant et son âge (`dirigeant`, `dirigeant_role`, `age`) à chaque ligne via son
+     * SIREN — une seule requête pour la page.
+     *
+     * Comble un trou d'affichage : la date de naissance des dirigeants est en base depuis l'import
+     * INPI RNE et couvre **89 % des reprises** (31 404/35 253), mais la couche Reprises ne la lisait
+     * pas — seuls les vendeurs affichaient un âge, servi par `vendeur_potentiels`.
+     *
+     * ⚠️ **N'écrase jamais une valeur déjà posée par la couche.** Les vendeurs portent l'âge figé au
+     *    rebuild nocturne ; le recalculer ici depuis `company_officers` ferait diverger la valeur
+     *    affichée de celle sur laquelle le filtre et le score ont porté.
+     *
+     * ⚠️ **Choix du dirigeant quand il y en a plusieurs** (1,4 % des reprises, jusqu'à 7) : celui
+     *    qui tombe dans la tranche d'âge filtrée s'il en existe un, sinon le plus âgé. Sans cette
+     *    règle, une ligne retenue par le filtre (`EXISTS` : au moins un dirigeant dans la tranche)
+     *    pouvait afficher l'âge d'un AUTRE dirigeant, hors tranche — une ligne qui contredit son
+     *    propre filtre. L'alternative testée (filtrer sur `MIN(birth_date)`, donc sur le seul
+     *    dirigeant affiché) coûtait 937 ms contre 116 ms pour 6 lignes d'écart sur 5 195.
+     */
+    private function attachDirigeants(array $rows, array $filters = []): array
+    {
+        $sirens = array_values(array_filter(array_map(
+            fn ($r) => self::layerKnowsAge($r) ? null : ($r['siren'] ?? null),
+            $rows,
+        )));
+
+        $officers = empty($sirens)
+            ? collect()
+            : $this->companyRepository->getActiveOfficersBySirens($sirens);
+
+        $ageMin = $filters['ageMin'] ?? null;
+        $ageMax = $filters['ageMax'] ?? null;
+
+        return array_map(function ($r) use ($officers, $ageMin, $ageMax) {
+            $known = self::layerKnowsAge($r);
+
+            // Poser les clés même quand il n'y a rien à attacher : une ligne dont la clé `age`
+            // manque et une ligne dont l'âge est inconnu doivent se lire pareil côté front (les
+            // annonces sans SIREN tombaient dans le premier cas).
+            $r += ['dirigeant' => null, 'dirigeant_role' => null, 'age' => null];
+
+            if ($known || empty($r['siren'])) {
+                return $r;
+            }
+
+            $candidats = ($officers->get($r['siren']) ?? collect())
+                ->map(fn ($o) => [
+                    'name' => $o->name,
+                    'role' => $o->role,
+                    'age'  => AgeDirigeant::fromBirthDate($o->birth_date),
+                ])
+                // Le plus âgé d'abord : à défaut de correspondance avec le filtre, c'est lui qui
+                // porte l'enjeu de transmission. Les dates implausibles (`age` null) passent en
+                // fin plutôt qu'à la trappe : leur porteur a un NOM, et le perdre avec son âge
+                // ferait afficher « — » sur des lignes dont on connaît le dirigeant (10 reprises).
+                ->sortByDesc(fn ($o) => $o['age'] ?? -1)
+                ->values();
+
+            // `age` null explicitement écarté : sans ce test, la comparaison s'appuierait sur la
+            // conversion `null` → 0 de PHP pour ne pas matcher — un comportement juste par accident.
+            $retenu = $candidats->first(fn ($o) => $o['age'] !== null
+                    && ($ageMin === null || $o['age'] >= $ageMin)
+                    && ($ageMax === null || $o['age'] <= $ageMax))
+                ?? $candidats->first();
+
+            $r['dirigeant']      = $retenu['name'] ?? null;
+            $r['dirigeant_role'] = RoleDirigeant::label($retenu['role'] ?? null);
+            $r['age']            = $retenu['age'] ?? null;
+
+            return $r;
+        }, $rows);
+    }
+
+    /**
+     * La couche a-t-elle DÉJÀ répondu sur l'âge du dirigeant de cette ligne ?
+     *
+     * ⚠️ Contrat : **une couche qui connaît l'âge pose la clé `age`, même à `null`.** C'est le cas
+     *    des vendeurs (`vendeursTable` la pose depuis `vendeur_potentiels.age_dirigeant`) ; les
+     *    reprises et les annonces ne la posent pas, c'est `attachDirigeants()` qui la remplit.
+     *
+     * ⚠️ Le test porte sur la PRÉSENCE de la clé, pas sur sa valeur. Une garde `($r['age'] ?? null)
+     *    === null` ne distingue pas les deux cas et écrasait l'âge des **814 vendeurs** dont
+     *    `age_dirigeant` est NULL — leur ligne affichait alors un âge tiré de `company_officers`,
+     *    donc d'une source AUTRE que celle qui a produit leur score et que celle qu'interroge le
+     *    filtre : badge « zone de cession » sur une entreprise dont le critère d'âge vaut 0/30, et
+     *    disparition de la ligne dès qu'on filtre sur cette même tranche.
+     */
+    private static function layerKnowsAge(array $row): bool
+    {
+        return array_key_exists('age', $row);
     }
 
     /**

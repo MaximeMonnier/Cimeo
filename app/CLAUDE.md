@@ -357,6 +357,15 @@ getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int
 //    Expression non indexable (filesort ~35k lignes, mesuré ~180 ms) — acceptable car déclenchée par
 //    un clic explicite sur l'en-tête. Cf. PATTERNS.md §6 Technique 6.
 getOpportunitiesForExport(array $filters): Builder   // prêt pour ->chunk(500)
+getActiveOfficersBySirens(array $sirens): Collection
+// Dirigeants actifs datés (name, role, birth_date) GROUPÉS PAR SIREN — une requête pour toute une
+// page. Source : `company_officers` (import INPI RNE : 42 851 des 43 391 dates de naissance).
+// Couverture : **89 % des reprises** (31 404/35 253), 3 annonces sur 501. Mesuré 4 ms / 15 SIREN,
+// 12 ms / 100. Alimente la colonne « Dirigeant » du tableau de la carte d'accueil
+// (`CarteController::attachDirigeants`).
+// ⚠️ Renvoie TOUS les dirigeants datés d'un SIREN, pas un seul : le choix de celui à afficher dépend
+//    de la tranche d'âge filtrée (1,4 % des reprises en ont plusieurs) — il appartient à l'appelant.
+// ⚠️ Attaché APRÈS la pagination → colonne non triable (absente de `CarteController::SORTABLE`).
 getLatestFinancialsBySirens(array $sirens): Collection
 // Dernier exercice déposé (revenue + fiscal_year) indexé par SIREN — une requête pour toute une page
 // (≤ 15 SIREN), mesurée < 3 ms. Alimente la colonne « CA » du tableau de la carte d'accueil
@@ -372,6 +381,14 @@ Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `naf_sear
 `has_valuation`, `has_financial_data`, `procedure_freshness`, `favorites_only`, `search`, `_visitor_id`, `famille`, `include_unscored`, `since_days`, `plan_cession_only`, `plan_cession_sirens`.
 
 **Filtre `since_days` (juin 2026, carte d'accueil — fraîcheur)** : entier `7/30/90/365` (validé via `App\Support\Freshness`). `buildOpportunityQuery()` applique `where('procedure_date', '>=', Freshness::cutoffFor($period))`. ⚠️ Distinct de `procedure_freshness` (qui est 3/6/12 mois) — ne pas confondre. Opt-in (null = pas de filtre), activé par `CarteController` (segmented control « Fraîcheur »). Même logique dans `VendeurRepository::getVendeursPotentiels` (sur `dernier_signal`) et `getListings` (sur `date_publication`) — cohérent avec les compteurs par tranche des cercles carte.
+
+**Filtre `age_min` / `age_max` (août 2026, carte d'accueil — âge du dirigeant)** : opt-in, source `company_officers.birth_date`. `buildOpportunityQuery()` pose un `whereExists` sur les dirigeants **actifs** dont la date de naissance tombe dans la fenêtre calculée par `App\Support\AgeDirigeant::birthDateWindow()`.
+
+⚠️ **Le filtre porte sur la COLONNE convertie en fenêtre de dates, jamais sur `YEAR(CURDATE()) - YEAR(birth_date)`** — une fonction appliquée à la colonne rendrait l'index `co_company_birth_active_idx` inutilisable (`PATTERNS.md` §6 Technique 5). Mesuré sur la tranche 60-70 : **313 ms sans index → 116 ms avec**, `EXPLAIN` en `Using index`.
+
+⚠️ **Sémantique d'absence identique aux effectifs** : un dirigeant sans date de naissance est **exclu** dès qu'une borne est posée — on ne mélange pas lignes conformes au filtre et lignes inconnues. Couverture : **89 % des reprises, 72 % des vendeurs** (deux fois mieux que l'effectif). Même filtre côté `VendeurRepository::getVendeursPotentiels` (colonne `age_dirigeant` déjà indexée, il n'a rien fallu ajouter).
+
+⚠️ Sémantique **« au moins un dirigeant dans la tranche »** : la somme des 5 tranches vaut 31 450 pour 31 394 reprises datées — **56 entreprises ont deux dirigeants dans des tranches différentes** et comptent dans les deux. Sans effet sur l'UI (tranche unique), mais à savoir avant d'additionner des compteurs. L'alternative (filtrer sur `MIN(birth_date)`, donc sur le seul dirigeant affiché) a été mesurée : **937 ms contre 116 ms pour 6 lignes d'écart sur 5 195** → écartée, la cohérence d'affichage est réglée côté `attachDirigeants()`.
 
 **Flag `include_unscored` (juin 2026, carte d'accueil — couche « Reprises » exhaustive)** : opt-in (bool). Si présent, `buildOpportunityQuery()` remplace `whereHas('opportunityScore')` par `where('is_target', true)` → renvoie **TOUTES les reprises**, scorées OU non (score `null`). `getPaginatedOpportunities()` bascule alors le tri `score` sur un **LEFT JOIN** `opportunity_scores` + `orderByRaw('opportunity_scores.score IS NULL')` (non scorées en fin). **Non-breaking** : activé uniquement par `CarteController::opportunitesTable()` ; la page Opportunités, l'export CSV et `getOpportunitiesStats()` gardent le comportement par défaut (scorées seules, INNER JOIN). Cohérence cercles ↔ tableau vérifiée (dept 75 × « Conseil & Services B2B » = 363 des deux côtés).
 
@@ -577,6 +594,29 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
+> 2026-08-14 (v9) — **Revue du diff : 3 correctifs.** (1) `CarteController::attachDirigeants()`
+> **écrasait l'âge des 814 vendeurs** dont `age_dirigeant` est NULL alors qu'un dirigeant daté existe
+> dans `company_officers` : la garde `($r['age'] ?? null) === null` ne distingue pas « clé absente »
+> de « clé à null ». Extraite dans **`layerKnowsAge()`** = `array_key_exists('age', $row)`, avec le
+> contrat explicite « une couche qui connaît l'âge pose la clé, même à `null` ». La ligne affichait un
+> âge + un badge de zone de cession pour une entreprise dont le critère d'âge vaut **0/30**, et
+> disparaissait dès qu'on filtrait sur cette tranche. (2) Une date de naissance implausible ne fait
+> plus perdre le **nom** du dirigeant (10 reprises). (3) Nouveau **`App\Support\RoleDirigeant`** —
+> la table code INPI → libellé sort d'`InpiEnrichmentService` (qui construit un connecteur Saloon) ;
+> `mapRoleCode()` délègue, contrat inchangé. ⚠️ Motif : **couplage, pas performance** (0,004 ms).
+>
+> 2026-08-14 (v8) — **Âge du dirigeant (carte d'accueil)**. Nouveau
+> **`App\Support\AgeDirigeant`** — source unique des seuils de la « zone de cession » (55 / 60 / 70),
+> des bornes de plausibilité (18-110) et de la conversion tranche d'âge → fenêtre de dates de
+> naissance (`birthDateWindow()`). `AgeDirigeantCriterion` consomme ces constantes (barème inchangé),
+> le filtre et l'affichage de la carte aussi.
+> ⚠️ **Ne PAS caler ces seuils sur le panneau « Profil d'âge des repreneurs » du Module Cessions** :
+> celui-ci mesure l'âge des **ACHETEURS** (`siren = siren_acheteur` sur 100 % des lignes, cf. §8.3 du
+> CLAUDE.md racine) — 41 ans de moyenne en restauration, 43 en commerce de détail. S'en servir comme
+> référence « âge de vente » inverserait le signal. Le seul modèle du projet qui décrit un **cédant**
+> est `AgeDirigeantCriterion`, critère le plus lourd du score vendeur (30 pts sur 100).
+> `CompanyRepository` : filtre `age_min`/`age_max` + **`getActiveOfficersBySirens()`**.
+>
 > 2026-08-14 (v7) — **Filtre effectifs (carte d'accueil)**. `VendeurRepository::getVendeursPotentiels`
 > accepte **`effectifs_min` / `effectifs_max`** (la colonne `effectifs` existait déjà dans
 > `vendeur_potentiels`, elle n'était que triable). ⚠️ Garde `> 0` sur le filtre par maximum :

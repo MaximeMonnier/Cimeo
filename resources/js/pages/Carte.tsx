@@ -1,5 +1,10 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
 import CitySearchBox from '@/components/common/CitySearchBox';
+import {
+    FilterMultiSelect,
+    FilterSelect,
+    type FilterOption,
+} from '@/components/common/FilterSelect';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import {
@@ -17,6 +22,7 @@ import {
     cn,
     formatDateShort,
     formatEuro,
+    getAgeZone,
     getLevelLabel,
     isDeptLevelLocation,
     rowLocation,
@@ -48,27 +54,14 @@ import {
     Table2,
     Tag,
     Target,
+    UserRound,
     Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Select from 'react-select';
-import CreatableSelect from 'react-select/creatable';
 
 /** Option react-select (value = clé envoyée au backend, label = affichage). */
-type Opt = { value: string; label: string };
-
-/** Style react-select aligné sur le thème (cf. FiltersPanel). Portail pour passer au-dessus de la carte. */
-const RS_STYLES = {
-    control: (base: object) => ({
-        ...base,
-        minHeight: '38px',
-        backgroundColor: 'hsl(var(--background))',
-        borderColor: 'hsl(var(--input))',
-        '&:hover': { borderColor: 'hsl(var(--input))' },
-    }),
-    menuPortal: (base: object) => ({ ...base, zIndex: 9999 }),
-};
-const RS_PORTAL = typeof document !== 'undefined' ? document.body : undefined;
+/** Option d'un filtre — alias du type partagé, conservé pour la lisibilité des constantes. */
+type Opt = FilterOption;
 
 const LAYER_PILLS: {
     id: CarteLayer;
@@ -152,6 +145,45 @@ const EFFECTIFS_OPTIONS: EffOpt[] = [
     { value: '50-99', label: '50 à 99 salariés', min: 50, max: 99 },
     { value: '100-249', label: '100 à 249 salariés', min: 100, max: 249 },
     { value: '250+', label: '250 salariés et plus', min: 250, max: null },
+];
+
+/**
+ * Tranches du filtre « Âge du dirigeant ». Bornes envoyées en `age_min`/`age_max` (le backend prend
+ * deux bornes libres et les borne lui-même à la plausibilité 18-110).
+ *
+ * Les seuils suivent `App\Support\AgeDirigeant`, partagés avec `AgeDirigeantCriterion` — le critère
+ * le plus lourd du score vendeur (30 pts sur 100). La tranche 60-70 est celle où la transmission se
+ * décide ; c'est la seule qui mérite d'être proposée comme un tout.
+ *
+ * ⚠️ Ne PAS caler ces tranches sur le panneau « Profil d'âge des repreneurs » du Module Cessions :
+ * il mesure l'âge des ACHETEURS d'un fonds (41 ans de moyenne en restauration), pas des cédants.
+ *
+ * Mesuré en base : l'âge est connu sur 89 % des reprises et 72 % des vendeurs — deux fois mieux que
+ * l'effectif. Le filtre écarte tout de même les lignes sans âge, d'où la mention affichée quand il
+ * est actif.
+ */
+/** « a », « a et b », « a, b et c » — première lettre capitalisée (le fragment ouvre la phrase). */
+function joinFr(parts: string[]): string {
+    const phrase =
+        parts.length <= 1
+            ? (parts[0] ?? '')
+            : `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}`;
+
+    return phrase.charAt(0).toUpperCase() + phrase.slice(1);
+}
+
+type AgeOpt = { value: string; label: string; min: number; max: number | null };
+const AGE_OPTIONS: AgeOpt[] = [
+    { value: '-49', label: 'Moins de 50 ans', min: 18, max: 49 },
+    { value: '50-54', label: '50 à 54 ans', min: 50, max: 54 },
+    { value: '55-59', label: '55 à 59 ans — approche', min: 55, max: 59 },
+    {
+        value: '60-70',
+        label: '60 à 70 ans — zone de cession',
+        min: 60,
+        max: 70,
+    },
+    { value: '71+', label: 'Plus de 70 ans', min: 71, max: null },
 ];
 
 /**
@@ -475,6 +507,64 @@ const REVENUE_COL: CarteColumn = {
 };
 
 /**
+ * Colonne « Dirigeant » — nom, fonction, âge. Servie par `attachDirigeants()` côté back (une requête
+ * par page), donc **non triable** : un tri ne porterait que sur les lignes affichées.
+ *
+ * `showZone` décide, LIGNE PAR LIGNE, si l'âge est coloré selon la zone de cession (`getAgeZone`) —
+ * la vue fusionnée mélange les trois catégories dans une même colonne :
+ *  - **vendeurs → oui.** L'âge est le critère le plus lourd de leur score (30 pts sur 100) ; la
+ *    couleur dit sur quelle échelle ce score a été produit.
+ *  - **reprises → non.** L'entreprise est déjà en procédure judiciaire : la vente est déclenchée,
+ *    l'âge ne prédit plus rien. Il renseigne sur l'interlocuteur — un gérant de 68 ans sans
+ *    successeur n'accueille pas un plan de cession comme un gérant de 40 ans — mais annoncer une
+ *    « zone de cession » ici vendrait un signal que la plateforme ne calcule pas.
+ */
+function dirigeantCol(showZone: (row: CarteTableRow) => boolean): CarteColumn {
+    return {
+        id: 'dirigeant',
+        label: 'Dirigeant',
+        className: 'px-3 py-2',
+        render: (row) => {
+            const name = cleanText(row.dirigeant);
+            if (!name && row.age == null) return DASH;
+
+            const role = cleanText(row.dirigeant_role);
+            const zone = showZone(row) ? getAgeZone(row.age) : null;
+
+            return (
+                <div>
+                    <span>{name ?? DASH}</span>
+                    {/* Fonction + âge sous le nom : la fonction seule ne dit rien sans le nom,
+                        l'âge seul ne dit pas de qui il s'agit. */}
+                    {(role || row.age != null) && (
+                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                            {role && <span>{role}</span>}
+                            {role && row.age != null && <span>·</span>}
+                            {row.age != null &&
+                                (zone ? (
+                                    <span
+                                        title={zone.label || undefined}
+                                        className={cn(
+                                            'rounded border px-1 tabular-nums',
+                                            zone.className,
+                                        )}
+                                    >
+                                        {row.age} ans
+                                    </span>
+                                ) : (
+                                    <span className="tabular-nums">
+                                        {row.age} ans
+                                    </span>
+                                ))}
+                        </div>
+                    )}
+                </div>
+            );
+        },
+    };
+}
+
+/**
  * Colonnes de la vue FUSIONNÉE (plusieurs catégories cochées) : uniquement ce que les trois ont en
  * commun, plus une colonne « Type ». Le spécifique de chaque catégorie (signaux, dirigeant, plan de
  * cession, motif…) reste visible sous le nom, via les badges et la ligne secondaire.
@@ -523,6 +613,9 @@ function buildMergedColumns(
             render: (row) => <LocationCell row={row} />,
         },
         SECTOR_COL,
+        // Zone de cession colorée sur les seules lignes « vendeurs » : dans une liste fusionnée, la
+        // même colonne porte des lignes dont l'âge prédit une vente et d'autres où il ne prédit rien.
+        dirigeantCol((row) => row.layer === 'vendeurs'),
         {
             // Une annonce affiche un prix demandé là où une entreprise affiche une valorisation :
             // même colonne, même critère de tri (cf. CarteController::sortMerged).
@@ -674,34 +767,7 @@ function buildColumns(
                     );
                 },
             },
-            {
-                id: 'dirigeant',
-                label: 'Dirigeant',
-                className: 'px-3 py-2',
-                render: (row) => {
-                    const name = cleanText(row.dirigeant);
-                    if (!name && row.age == null) return DASH;
-                    // Fonction + âge sur la ligne secondaire : « Gérant · 63 ans ». La fonction seule
-                    // ne dit rien sans le nom, l'âge seul ne dit pas de qui il s'agit.
-                    const detail = [
-                        cleanText(row.dirigeant_role),
-                        row.age != null ? `${row.age} ans` : null,
-                    ]
-                        .filter(Boolean)
-                        .join(' · ');
-
-                    return (
-                        <div>
-                            <span>{name ?? DASH}</span>
-                            {detail && (
-                                <div className="text-[11px] text-muted-foreground">
-                                    {detail}
-                                </div>
-                            )}
-                        </div>
-                    );
-                },
-            },
+            dirigeantCol(() => true),
             STAFF_COL,
             REVENUE_COL,
             {
@@ -771,8 +837,12 @@ function buildColumns(
         ];
     }
 
+    // Reprises. Le dirigeant y était absent alors que sa date de naissance couvre 89 % des lignes
+    // (import INPI RNE) — sans badge de zone : sur une procédure judiciaire, l'âge décrit
+    // l'interlocuteur, il ne prédit pas la vente (cf. `dirigeantCol`).
     return [
         ...common,
+        dirigeantCol(() => false),
         STAFF_COL,
         REVENUE_COL,
         {
@@ -816,6 +886,7 @@ export default function Carte({
     const [selDepts, setSelDepts] = useState<string[]>([]);
     const [nafCodes, setNafCodes] = useState<string[]>([]);
     const [effRange, setEffRange] = useState<EffOpt | null>(null);
+    const [ageRange, setAgeRange] = useState<AgeOpt | null>(null);
     // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
     const [period, setPeriod] = useState<CartePeriod>('all');
 
@@ -885,6 +956,21 @@ export default function Carte({
         return parts.length > 0 ? parts.join(' · ') : null;
     }, [freshness, checkedLayers]);
 
+    /**
+     * Filtres actifs qui ne s'appliquent PAS aux cercles de la carte — leurs agrégats sont figés par
+     * (département × famille) et n'ont ni dimension NAF, ni effectif, ni âge. Ils portent en
+     * revanche sur le tableau et le drill-down, d'où la mention affichée.
+     */
+    const offMapFilters = useMemo(
+        () =>
+            [
+                nafCodes.length > 0 ? 'les codes NAF' : null,
+                effRange !== null ? 'les effectifs' : null,
+                ageRange !== null ? "l'âge du dirigeant" : null,
+            ].filter((v): v is string => v !== null),
+        [nafCodes, effRange, ageRange],
+    );
+
     // Portée réelle des filtres, par vue/catégorie. Reprises et vendeurs portent tous deux un code
     // NAF par ligne ; les annonces n'en ont pas (le portail ne publie pas d'activité codifiée).
     const nafApplies =
@@ -902,7 +988,8 @@ export default function Carte({
         checkedLayers.includes('annonces') &&
         (selFamilles.length > 0 ||
             (nafApplies && nafCodes.length > 0) ||
-            effRange !== null);
+            effRange !== null ||
+            ageRange !== null);
 
     /** Catégories réellement listées par le tableau. Plusieurs → liste fusionnée. */
     const tableLayers = useMemo(
@@ -1089,6 +1176,7 @@ export default function Carte({
         nafCodes.join(','),
         period,
         effRange?.value ?? '',
+        ageRange?.value ?? '',
         perPage,
         effectiveSort ? `${effectiveSort.col}:${effectiveSort.dir}` : '',
     ].join('|');
@@ -1134,6 +1222,8 @@ export default function Carte({
                 naf: nafApplies ? nafCodes : [],
                 eff_min: effRange?.min,
                 eff_max: effRange?.max ?? undefined,
+                age_min: ageRange?.min,
+                age_max: ageRange?.max ?? undefined,
                 since_days: PERIOD_DAYS[period] ?? undefined,
                 page: tablePage,
                 per_page: perPage,
@@ -1153,6 +1243,7 @@ export default function Carte({
         nafApplies,
         period,
         effRange,
+        ageRange,
         tablePage,
         perPage,
         effectiveSort,
@@ -1190,13 +1281,20 @@ export default function Carte({
                     drill.layer === 'annonces'
                         ? undefined
                         : (effRange?.max ?? undefined),
+                // Âge du dirigeant : même règle que les effectifs et les codes NAF — le détail suit
+                // le tableau, jamais le cercle (les agrégats n'ont pas cette dimension).
+                age_min: drill.layer === 'annonces' ? undefined : ageRange?.min,
+                age_max:
+                    drill.layer === 'annonces'
+                        ? undefined
+                        : (ageRange?.max ?? undefined),
                 since_days: PERIOD_DAYS[period] ?? undefined,
                 q: '',
                 page: 1,
             },
             onFinish: () => setDrillLoading(false),
         });
-    }, [viewMode, drill, selFamilles, nafCodes, effRange, period]);
+    }, [viewMode, drill, selFamilles, nafCodes, effRange, ageRange, period]);
 
     // Lazy-load des items d'annonces : seulement au 1er zoom ≥ 8 avec la couche annonces active
     // (chargés une fois via Inertia::optional — pattern identique à tableData, pas de fetch brut).
@@ -1532,140 +1630,105 @@ export default function Carte({
                         {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             {/* Secteurs (familles) — multi */}
-                            <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                    <Tag className="h-3.5 w-3.5" /> Secteurs
-                                </label>
-                                <Select
-                                    isMulti
-                                    isDisabled={!familleApplies}
-                                    options={familleOptions}
-                                    value={familleOptions.filter((o) =>
-                                        selFamilles.includes(o.value),
-                                    )}
-                                    onChange={(opts) =>
-                                        setSelFamilles(
-                                            (opts as Opt[]).map((o) => o.value),
-                                        )
-                                    }
-                                    placeholder={
-                                        familleApplies
-                                            ? 'Rechercher un secteur…'
-                                            : 'Sans objet sur les annonces'
-                                    }
-                                    noOptionsMessage={() => 'Aucun secteur'}
-                                    classNamePrefix="react-select"
-                                    styles={RS_STYLES}
-                                    menuPortalTarget={RS_PORTAL}
-                                />
-                            </div>
+                            <FilterMultiSelect
+                                label="Secteurs"
+                                icon={Tag}
+                                disabled={!familleApplies}
+                                options={familleOptions}
+                                values={selFamilles}
+                                onChange={setSelFamilles}
+                                placeholder={
+                                    familleApplies
+                                        ? 'Rechercher un secteur…'
+                                        : 'Sans objet sur les annonces'
+                                }
+                                emptyMessage="Aucun secteur"
+                            />
 
                             {/* Codes NAF — multi : liste cherchable des 88 divisions INSEE,
                                 + saisie libre pour un code précis (« 62.01Z » + Entrée). */}
-                            <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                    <Hash className="h-3.5 w-3.5" /> Codes NAF
-                                </label>
-                                <CreatableSelect
-                                    isMulti
-                                    isDisabled={
-                                        viewMode === 'tableau' && !nafApplies
-                                    }
-                                    options={NAF_OPTIONS}
-                                    value={nafCodes.map((c) => ({
-                                        value: c,
-                                        label: nafChipLabel(c),
-                                    }))}
-                                    onChange={(opts) =>
-                                        setNafCodes(
-                                            (opts as Opt[]).map((o) =>
-                                                o.value.trim(),
-                                            ),
-                                        )
-                                    }
-                                    placeholder={
-                                        viewMode === 'tableau' && !nafApplies
-                                            ? 'Reprises uniquement'
-                                            : 'Rechercher une activité ou un code…'
-                                    }
-                                    formatCreateLabel={(v) =>
-                                        `Filtrer sur le code « ${v} »`
-                                    }
-                                    noOptionsMessage={() =>
-                                        'Aucune activité — tapez un code précis (62.01Z) puis Entrée'
-                                    }
-                                    classNamePrefix="react-select"
-                                    styles={RS_STYLES}
-                                    menuPortalTarget={RS_PORTAL}
-                                />
-                            </div>
+                            <FilterMultiSelect
+                                label="Codes NAF"
+                                icon={Hash}
+                                creatable
+                                disabled={viewMode === 'tableau' && !nafApplies}
+                                options={NAF_OPTIONS}
+                                values={nafCodes}
+                                onChange={setNafCodes}
+                                labelFor={nafChipLabel}
+                                placeholder={
+                                    viewMode === 'tableau' && !nafApplies
+                                        ? 'Reprises uniquement'
+                                        : 'Rechercher une activité ou un code…'
+                                }
+                                createLabel={(v) =>
+                                    `Filtrer sur le code « ${v} »`
+                                }
+                                emptyMessage="Aucune activité — tapez un code précis (62.01Z) puis Entrée"
+                            />
 
                             {/* Départements — multi */}
-                            <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                    <MapPin className="h-3.5 w-3.5" />{' '}
-                                    Départements
-                                </label>
-                                <Select
-                                    isMulti
-                                    options={deptOptions}
-                                    value={deptOptions.filter((o) =>
-                                        selDepts.includes(o.value),
-                                    )}
-                                    onChange={(opts) =>
-                                        setSelDepts(
-                                            (opts as Opt[]).map((o) => o.value),
-                                        )
-                                    }
-                                    placeholder="Rechercher un département…"
-                                    noOptionsMessage={() => 'Aucun département'}
-                                    classNamePrefix="react-select"
-                                    styles={RS_STYLES}
-                                    menuPortalTarget={RS_PORTAL}
-                                />
-                            </div>
+                            <FilterMultiSelect
+                                label="Départements"
+                                icon={MapPin}
+                                options={deptOptions}
+                                values={selDepts}
+                                onChange={setSelDepts}
+                                placeholder="Rechercher un département…"
+                                emptyMessage="Aucun département"
+                            />
 
                             {/* Effectifs — tranche unique (des tranches multiples voudraient dire
                                 un OR d'intervalles côté SQL, pour un gain d'usage nul). */}
-                            <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                    <Users className="h-3.5 w-3.5" /> Effectifs
-                                </label>
-                                <Select
-                                    isClearable
-                                    options={EFFECTIFS_OPTIONS}
-                                    value={effRange}
-                                    onChange={(opt) =>
-                                        setEffRange((opt as EffOpt) ?? null)
-                                    }
-                                    placeholder="Tous les effectifs"
-                                    noOptionsMessage={() => 'Aucune tranche'}
-                                    classNamePrefix="react-select"
-                                    styles={RS_STYLES}
-                                    menuPortalTarget={RS_PORTAL}
-                                />
-                            </div>
+                            <FilterSelect
+                                label="Effectifs"
+                                icon={Users}
+                                options={EFFECTIFS_OPTIONS}
+                                value={effRange}
+                                onChange={setEffRange}
+                                placeholder="Tous les effectifs"
+                                emptyMessage="Aucune tranche"
+                            />
+
+                            {/* Âge du dirigeant — le meilleur prédicteur de transmission dont
+                                dispose la plateforme (30 des 100 points du score vendeur). Tranche
+                                unique, comme les effectifs. */}
+                            <FilterSelect
+                                label="Âge du dirigeant"
+                                icon={UserRound}
+                                options={AGE_OPTIONS}
+                                value={ageRange}
+                                onChange={setAgeRange}
+                                placeholder="Tous les âges"
+                                emptyMessage="Aucune tranche"
+                            />
                         </div>
 
                         {/* Indices contextuels sur la portée des filtres */}
-                        {viewMode === 'carte' &&
-                            (nafCodes.length > 0 || effRange !== null) && (
-                                <p className="text-xs text-muted-foreground">
-                                    {nafCodes.length > 0 && effRange !== null
-                                        ? 'Les codes NAF et les effectifs ne filtrent pas'
-                                        : nafCodes.length > 0
-                                          ? 'Les codes NAF ne filtrent pas'
-                                          : 'Les effectifs ne filtrent pas'}{' '}
-                                    les cercles de la carte — ils s'appliquent
-                                    au tableau et au détail par département.
-                                </p>
-                            )}
-                        {/* L'effectif n'est connu que sur une partie des lignes : filtrer dessus
-                            écarte silencieusement le reste. Mesuré en base — à dire, pas à subir. */}
+                        {viewMode === 'carte' && offMapFilters.length > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                                {joinFr(offMapFilters)}{' '}
+                                {offMapFilters.length > 1
+                                    ? 'ne filtrent pas'
+                                    : 'ne filtre pas'}{' '}
+                                les cercles de la carte — ils s'appliquent au
+                                tableau et au détail par département.
+                            </p>
+                        )}
+                        {/* Ces deux données ne sont connues que sur une partie des lignes : filtrer
+                            dessus écarte silencieusement le reste. Mesuré en base — à dire, pas à
+                            subir. L'âge est deux fois mieux couvert que l'effectif. */}
                         {effRange !== null && (
                             <p className="text-xs text-muted-foreground">
                                 L'effectif n'est renseigné que sur 45 % des
                                 reprises et 29 % des vendeurs : filtrer dessus
+                                écarte les entreprises dont il est inconnu.
+                            </p>
+                        )}
+                        {ageRange !== null && (
+                            <p className="text-xs text-muted-foreground">
+                                L'âge du dirigeant est connu sur 89 % des
+                                reprises et 72 % des vendeurs : filtrer dessus
                                 écarte les entreprises dont il est inconnu.
                             </p>
                         )}

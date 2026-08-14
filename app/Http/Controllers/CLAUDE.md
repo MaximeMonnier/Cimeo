@@ -266,7 +266,7 @@ Assemble **3 couches** agrégées par `(département × famille)` lues sur des *
 
 ⚠️ **Ces compteurs diffèrent de ceux des chips en vue carte, et c'est voulu** : la carte ne compte que les entités **localisables** (celles qui ont un département) et n'applique ni la recherche texte ni les codes NAF — d'où 33 299 reprises sur la carte contre 35 253 dans le tableau.
 
-**Exclusion de la couche Annonces — `excludesAnnonces()` est la SOURCE UNIQUE de la règle.** Un filtre secteur, code NAF **ou effectifs** retire les annonces (`listings` n'a pas de code d'activité — 57 sur 501 en ont un atteignable — et son effectif n'est connu que sur 21 lignes) : elles sortent de `tabs` (`buildTableData`) **et** leur compteur tombe à 0 (`layerCounts`).
+**Exclusion de la couche Annonces — `excludesAnnonces()` est la SOURCE UNIQUE de la règle.** Un filtre secteur, code NAF, effectifs **ou âge du dirigeant** retire les annonces (`listings` n'a pas de code d'activité — 57 sur 501 en ont un atteignable — son effectif n'est connu que sur 21 lignes et l'âge de son dirigeant sur 3) : elles sortent de `tabs` (`buildTableData`) **et** leur compteur tombe à 0 (`layerCounts`).
 
 ⚠️ Ces deux endroits ont d'abord porté chacun leur copie de la condition, et elles ont divergé : le filtre effectifs manquait côté compteurs, si bien que la case « Annonces » annonçait **488 résultats sur une catégorie déjà retirée de la liste**. Ne pas réintroduire de test local — appeler `excludesAnnonces($filters)`.
 
@@ -287,6 +287,28 @@ Mesuré (fusion des 3 couches, 217 283 lignes) : page 1 ~620–780 ms, **derniè
 ⚠️ **Ne filtre pas les cercles de la carte** : les agrégats cachés sont par (département × famille), sans dimension effectifs. Comme les codes NAF, il porte sur le tableau **et sur le drill-down** (le détail suit le tableau, pas le cercle).
 
 Vérifié à l'exécution : la somme des 6 tranches vaut **exactement 15 902** = les reprises à effectif connu (ni trou ni recouvrement) ; combiné à secteur / NAF / département / fraîcheur, 242–484 ms ; total fusionné = somme des couches (1 730 + 7 393 = 9 123) ; pagination filtrée sans doublon.
+
+**Filtre âge du dirigeant (`age_min` / `age_max`, août 2026)** — deux bornes libres validées par `ageBoundOrNull()` : non numérique ou vide → **pas de borne** ; une valeur hors [18, 110] est **ramenée dans l'intervalle** plutôt que rejetée (un `age_max=200` bricolé dans l'URL doit rendre la même liste qu'une absence de borne, pas une liste vide). Propagées à `opportunitesTable` (→ `CompanyRepository`, filtre **ajouté**), `vendeursTable` (→ `VendeurRepository`, `age_min`/`age_max` déjà supportés sur la colonne indexée `age_dirigeant`) et au comptage `countOpportunities()`.
+
+⚠️ Rejoint `excludesAnnonces()` : l'âge du dirigeant d'une annonce n'est atteignable que sur **3 lignes sur 501** (0,6 %). Comme les codes NAF et les effectifs, il **ne filtre pas les cercles** de la carte (agrégats par département × famille) mais porte sur le tableau **et sur le drill-down**.
+
+⚠️ Couverture : **89 % des reprises, 72 % des vendeurs** — deux fois mieux que l'effectif (45 % / 29 %). Le front l'affiche quand le filtre est actif.
+
+**Colonne « Dirigeant » — `attachDirigeants()` (août 2026)** : helper privé appelé par `enrichRows()`, en parallèle d'`attachCoords()` et `attachFinancials()`. Attache `dirigeant`, `dirigeant_role` et `age` via **une seule requête** `CompanyRepository::getActiveOfficersBySirens()` — mesurée **4 ms** pour une page de 15, 12 ms à 100. Comble un trou d'affichage : la date de naissance des dirigeants est en base depuis l'import INPI RNE et couvre **89 % des reprises**, mais la couche Reprises ne la lisait pas (seuls les vendeurs affichaient un âge, servi par `vendeur_potentiels`).
+
+⚠️ **N'écrase jamais une valeur déjà posée par la couche** (même règle qu'`attachCoords()` depuis août 2026). Les vendeurs portent l'âge figé au rebuild nocturne ; le recalculer depuis `company_officers` ferait diverger la valeur affichée de celle sur laquelle le filtre **et le score** ont porté.
+
+⚠️ **Le test est `layerKnowsAge()` = `array_key_exists('age', $row)`, PAS une garde sur la valeur.** Contrat : *une couche qui connaît l'âge pose la clé, même à `null`* — `vendeursTable` la pose toujours, `opportunitesTable` et `annoncesTable` jamais. Une garde `($r['age'] ?? null) === null` ne distingue pas « clé absente » de « clé à null » et écrasait l'âge des **814 vendeurs** dont `age_dirigeant` est NULL alors qu'un dirigeant daté existe dans `company_officers`. Conséquence mesurée sur le SIREN 844082917 : la ligne affichait **« 55 ans » + badge « Approche de la zone de cession »** pour une entreprise dont `AgeDirigeantCriterion` a renvoyé **0/30 « Âge dirigeant inconnu »** — le badge contredisait le score de la même ligne — et filtrer sur 55-59 la faisait disparaître, `VendeurRepository` filtrant sur `age_dirigeant`.
+
+⚠️ **Une date implausible ne fait pas perdre le NOM.** Les candidats dont `AgeDirigeant::fromBirthDate()` renvoie `null` ne sont pas écartés mais poussés en fin de tri (`sortByDesc($o['age'] ?? -1)`) : 10 reprises n'ont que des dirigeants à date aberrante (1900, 2023) et affichaient « — » alors que leur nom est connu.
+
+⚠️ **Choix du dirigeant quand il y en a plusieurs** (1,4 % des reprises, jusqu'à 7) : **celui qui tombe dans la tranche filtrée s'il en existe un, sinon le plus âgé**. Sans cette règle, une ligne retenue par le filtre (`EXISTS` : *au moins un* dirigeant dans la tranche) pouvait afficher l'âge d'un **autre** dirigeant, hors tranche — une ligne qui contredit son propre filtre. Vérifié à l'exécution sur un SIREN à 3 dirigeants (60/40/40 ans) : sans filtre → 60 ans, filtre 18-49 → 40 ans, filtre 60-70 → 60 ans, et **0 ligne hors tranche sur les 15 d'une page filtrée**.
+
+⚠️ **Le libellé de fonction passe par `App\Support\RoleDirigeant::label()`**, pas par `InpiEnrichmentService::mapRoleCode()`. La table de correspondance y était enfermée dans un service qui **construit un connecteur Saloon vers l'API INPI** : coupler le contrôleur de la page d'accueil à un service d'enrichissement pour traduire 6 codes n'avait pas de sens. ⚠️ **Ce n'était pas un problème de perf** — mesuré à 0,004 ms par instanciation — mais de couplage. `mapRoleCode()` subsiste et délègue (contrat « jamais `null` » préservé, `parseCompanyData()` l'appelle toujours). Même mouvement que `TrancheEffectif`, sorti d'`AnnuaireEntreprisesService`.
+
+⚠️ **Les clés `dirigeant`/`dirigeant_role`/`age` sont posées même quand il n'y a rien à attacher** : une ligne dont la clé manque et une ligne dont l'âge est inconnu doivent se lire pareil côté front (les annonces sans SIREN tombaient dans le premier cas). ⚠️ Attaché après pagination → colonne **non triable** (absente de `SORTABLE`), comme le CA.
+
+**Signatures des 3 constructeurs de table (août 2026)** — `opportunitesTable()` / `vendeursTable()` / `annoncesTable()` prennent désormais **le tableau `$o`** que `layerRows()` reçoit déjà (filtres + `page`/`perPage`/`sortKey`/`sortDir`), au lieu de paramètres positionnels. Elles en atteignaient **11**, et chaque nouveau filtre en ajoutait deux (`eff_min`/`eff_max`, puis `age_min`/`age_max`) sur trois méthodes et autant d'appels — illisible et propice aux arguments décalés. Aucun autre appelant que `layerRows()`.
 
 **Sentinelle « aucune case cochée »** : un tableau vide disparaît de la requête HTTP, et le backend le lirait comme « paramètre absent » → les trois catégories. Le front envoie donc `tabs: ['aucune']` ; côté serveur, un paramètre **présent mais sans couche valide** donne une liste vide (`$tabs = []`) tandis qu'un paramètre **absent** garde le repli sur les trois. Les compteurs restent calculés dans les deux cas.
 
@@ -450,7 +472,21 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-08-14 (v9) — **Revue du diff.** `excludesAnnonces()` extrait : la règle
+> Dernière mise à jour : 2026-08-14 (v10) — **Âge du dirigeant (carte d'accueil).**
+> `CarteController` : 5ᵉ filtre **`age_min`/`age_max`** (helper `ageBoundOrNull()`, ajouté à
+> `excludesAnnonces()`) + **`attachDirigeants()`** (colonne « Dirigeant » sur les reprises, une requête
+> par page, 4 ms/15 lignes). Les 3 constructeurs de table passent des **paramètres positionnels au
+> tableau `$o`** (ils en atteignaient 11).
+> ⚠️ **Le badge « zone de cession » n'est PAS appliqué aux reprises**, seulement aux vendeurs.
+> L'entreprise est déjà en procédure judiciaire : la vente est déclenchée, l'âge n'y prédit plus rien —
+> il renseigne sur l'interlocuteur. L'afficher coloré vendrait un signal que la plateforme ne calcule
+> pas (`OpportunityScorer` n'a aucun critère d'âge ; `VendeurScorer` lui en donne 30 sur 100).
+> ⚠️ Le repère sectoriel du Module Cessions **ne peut pas servir de référence** : il mesure les
+> **repreneurs** (41 ans en restauration), pas les cédants. Voir `App\Support\AgeDirigeant`.
+> Vérifié : 12 combinaisons tri × filtre sur 6 pages, **0 doublon** ; totaux fusionnés = somme des
+> couches ; 0 ligne hors tranche affichée ; `php -l` + `tsc` + build + Prettier OK.
+>
+> 2026-08-14 (v9) — **Revue du diff.** `excludesAnnonces()` extrait : la règle
 > « un filtre secteur / NAF / effectifs retire la couche Annonces » était **recopiée** dans
 > `buildTableData()` et `layerCounts()`, et les copies avaient divergé (effectifs absent côté compteurs
 > → case « Annonces : 488 » sur une catégorie non listée). Un seul appelant possible désormais.

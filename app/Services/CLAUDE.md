@@ -71,7 +71,7 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 
 | Critère | Fichier | Points max | Catégorie | Logique |
 |---------|---------|------------|-----------|---------|
-| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) |
+| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) — **seuils dans `App\Support\AgeDirigeant`** |
 | Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | Base | ≥5 signaux = 25pts |
 | Types signaux | `TypeSignauxCriterion.php` | 20 | Base | direction=12, capital=8, siège=4, activité=3 |
 | Ancienneté | `AncienneteCriterion.php` | 15 | Base | ≥20 ans = 15pts |
@@ -100,7 +100,15 @@ Les 5 autres critères travaillent purement sur le tableau `$data` passé en arg
 
 ⚠️ **`DissolutionAmiableCriterion`** analyse le champ `bodacc_raw` (JSON) : cherche `modificationsgenerales.descriptif` contenant "dissolution" ou "dissout". Double-décodage JSON requis (voir `VendeurRepository::getDissolutionDetail()`).
 
-**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
+⚠️ **`AgeDirigeantCriterion` — seuils partagés (août 2026)** : les bornes structurantes (approche **55**, zone de cession **60**, tardif **70**, plausibilité **18-110**) vivent dans **`App\Support\AgeDirigeant`**, qui les partage avec le filtre et l'affichage de la carte d'accueil. Le barème est **inchangé** — seules les valeurs littérales ont été remplacées par les constantes. Les paliers intermédiaires (78, 50, 40 ans) restent locaux : ils relèvent de la granularité du barème, pas de la lecture.
+
+⚠️ **Ne pas caler ces seuils sur `CessionsRepository::getAgeDirigeants()`** (panneau « Profil d'âge des repreneurs », Module Cessions) : il mesure l'âge des **ACHETEURS** — le SIREN d'une annonce `cession_fonds` est celui de l'acquéreur (100 % des lignes, cf. CLAUDE.md racine §8.3). Mesuré : **41 ans de moyenne en restauration, 43 en commerce de détail** — c'est l'âge auquel on ACHÈTE un fonds. `AgeDirigeantCriterion` est le seul modèle du projet qui décrit un **cédant**.
+
+⚠️ **`InpiEnrichmentService::mapRoleCode()` délègue désormais à `App\Support\RoleDirigeant::fromCode()`** (août 2026). La table code → libellé était enfermée dans ce service, qui **construit un connecteur Saloon vers l'API INPI dans son constructeur** : la carte d'accueil, qui n'en a besoin que pour un affichage, devait donc injecter un service d'enrichissement complet. ⚠️ Le motif est le **couplage**, pas la performance (mesuré : 0,004 ms par instanciation). La méthode publique et son contrat (**jamais `null`**, valeur persistée dans `bodacc_scan.fonction_dirigeant` par `parseCompanyData()`) sont inchangés. Même mouvement que `TrancheEffectif`, sorti d'`AnnuaireEntreprisesService`. `RoleDirigeant::label()` ajoute la règle d'**affichage** (code inconnu → `null` plutôt que le fourre-tout « Dirigeant »), volontairement absente de `fromCode()`.
+
+ℹ️ Format de `date_naissance_dirigeant` : **`YYYY-MM` sur 100 % des 1 009 782 lignes** de `bodacc_scan` (vérifié août 2026) — le `preg_match('/^\d{4}-\d{2}$/')` strict du critère ne perd donc rien.
+
+**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents. En particulier, **`OpportunityScorer` n'a aucun critère d'âge** : sur une entreprise en procédure judiciaire la vente est déjà déclenchée, l'âge du dirigeant ne prédit plus rien.
 
 ### 2. Stratégie de valorisation — `ValuationStrategy`
 ```php

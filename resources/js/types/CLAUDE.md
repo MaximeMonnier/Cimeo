@@ -125,7 +125,28 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-08-14 (v3) — **Fraîcheur par couche**. `CartePageProps` gagne
+
+
+```typescript
+```
+
+« 20 à 49 salariés ». Ne jamais l'afficher tel quel ni le caster — utiliser `effectif_label`,
+calculé côté serveur par `App\Support\TrancheEffectif`. `effectif_approx` existe pour le tri
+et le filtrage, pas pour l'affichage.
+
+signal…). Ce module décrit le marché tel que l'INSEE le publie ; il ne qualifie rien. Un
+besoin de qualification relève d'un autre module.
+
+---
+
+> Dernière mise à jour : 2026-08-14 (v4) — **Âge du dirigeant**.
+> `CarteTableRow.age` n'est plus propre aux vendeurs : il est désormais renseigné sur les **reprises**
+> aussi (dérivé de `company_officers.birth_date` par `CarteController::attachDirigeants()`, couverture
+> **89 %**), là où il vient de `vendeur_potentiels.age_dirigeant` pour les vendeurs (figé au rebuild
+> nocturne). Quasi toujours `null` sur les annonces (3 lignes sur 501). `dirigeant`/`dirigeant_role`
+> suivent la même règle. Commentaire du champ mis à jour — aucun changement de type.
+>
+> 2026-08-14 (v3) — **Fraîcheur par couche**. `CartePageProps` gagne
 > **`freshness?: Record<CarteLayer, string | null>`** — date (`YYYY-MM-DD`) de la donnée la plus récente
 > de chaque couche, ou `null` si la couche est vide. Affichée sous le filtre « Fraîcheur » : les trois
 > couches n'avancent pas au même rythme (annonces scrapées quotidiennement, reprises tributaires du scan

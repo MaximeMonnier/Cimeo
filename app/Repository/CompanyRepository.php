@@ -312,6 +312,38 @@ class CompanyRepository
             $query->where('effectifs', '<=', $filters['effectifs_max']);
         }
 
+        // Tranche d'âge du dirigeant (carte d'accueil) — opt-in, source `company_officers.birth_date`
+        // (import INPI RNE, couverture 89 % des reprises).
+        //
+        // ⚠️ Le filtre porte sur la colonne `birth_date` convertie en fenêtre de dates, jamais sur
+        //    une expression `YEAR(CURDATE()) - YEAR(birth_date)` : l'index couvrant
+        //    `co_company_birth_active_idx` ne serait plus utilisable (PATTERNS.md §6 Technique 5).
+        //    Mesuré sur la tranche 60-70 : 313 ms sans index → 116 ms avec, EXPLAIN `Using index`.
+        //
+        // ⚠️ Sémantique d'absence, identique à `VendeurRepository` : un dirigeant sans date de
+        //    naissance est EXCLU dès qu'une borne d'âge est posée. C'est la même règle que le filtre
+        //    effectifs — on ne mélange pas des lignes conformes au filtre et des lignes inconnues.
+        [$bornBefore, $bornAfter] = \App\Support\AgeDirigeant::birthDateWindow(
+            $this->hasValidNumericFilter($filters, 'age_min') ? (int) $filters['age_min'] : null,
+            $this->hasValidNumericFilter($filters, 'age_max') ? (int) $filters['age_max'] : null,
+        );
+
+        if ($bornBefore !== null || $bornAfter !== null) {
+            $query->whereExists(function ($q) use ($bornBefore, $bornAfter) {
+                $q->from('company_officers')
+                    ->whereColumn('company_officers.company_id', 'companies.id')
+                    ->where('company_officers.is_active', true)
+                    ->whereNotNull('company_officers.birth_date');
+
+                if ($bornBefore !== null) {
+                    $q->where('company_officers.birth_date', '<=', $bornBefore);
+                }
+                if ($bornAfter !== null) {
+                    $q->where('company_officers.birth_date', '>', $bornAfter);
+                }
+            });
+        }
+
         if (!empty($filters['health_status'])) {
             $query->whereIn('health_status', (array) $filters['health_status']);
         }
@@ -644,6 +676,44 @@ class CompanyRepository
     public function countOpportunities(array $filters): int
     {
         return $this->buildOpportunityQuery($filters)->count();
+    }
+
+    /**
+     * Dirigeants actifs (nom, fonction, date de naissance) indexés par SIREN — une requête pour
+     * toute une page, quelle que soit la couche. Source : `company_officers` (import INPI RNE,
+     * 42 851 des 43 391 dates de naissance en base).
+     *
+     * Couverture mesurée : 89 % des reprises (31 404/35 253), 3 annonces sur 501 (le SIREN résolu
+     * d'une annonce mène rarement à une `companies` pourvue de dirigeants).
+     *
+     * Renvoie TOUS les dirigeants datés d'un SIREN, pas seulement un : l'appelant choisit lequel
+     * afficher (`CarteController::attachDirigeants`), et ce choix dépend de la tranche d'âge
+     * filtrée — 1,4 % des reprises ont plusieurs dirigeants datés.
+     *
+     * ⚠️ Attaché APRÈS la pagination → la colonne « Dirigeant » n'est pas triable (un tri ne
+     *    porterait que sur les lignes de la page). Elle est absente de `CarteController::SORTABLE`.
+     *
+     * @return \Illuminate\Support\Collection<string, \Illuminate\Support\Collection>
+     */
+    public function getActiveOfficersBySirens(array $sirens): \Illuminate\Support\Collection
+    {
+        if (empty($sirens)) {
+            return collect();
+        }
+
+        return DB::table('companies')
+            ->join('company_officers', 'company_officers.company_id', '=', 'companies.id')
+            ->whereIn('companies.siren', $sirens)
+            ->whereNull('companies.deleted_at')
+            ->where('company_officers.is_active', true)
+            ->whereNotNull('company_officers.birth_date')
+            ->get([
+                'companies.siren',
+                'company_officers.name',
+                'company_officers.role',
+                'company_officers.birth_date',
+            ])
+            ->groupBy('siren');
     }
 
     public function getLatestFinancialsBySirens(array $sirens): \Illuminate\Support\Collection

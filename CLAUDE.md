@@ -733,7 +733,80 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 ```
 > ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-08-14 (v8) — **Revue du diff : 3 correctifs de cohérence.**
+> Dernière mise à jour : 2026-08-14 (v9) — **Carte d'accueil : âge du dirigeant — filtre + colonne.**
+> Demande initiale : afficher l'âge du dirigeant dans le tableau « quand c'est pertinent », en le
+> rapprochant des statistiques d'âge du Module Cessions.
+> ⚠️ **La prémisse était fausse et il fallait le dire avant de coder.** Le panneau d'âge du Module
+> Cessions mesure les **REPRENEURS**, pas les cédants : le SIREN d'une annonce `cession_fonds` est
+> celui de l'acquéreur (§8.3, 100 % des lignes). Mesuré : **41 ans de moyenne en restauration**, 43 en
+> commerce de détail — l'âge auquel on **achète** un fonds. Un badge « en âge de vendre » calé
+> là-dessus aurait inversé le signal. Le bon repère existait déjà dans le code : `AgeDirigeantCriterion`
+> — **zone de cession 60-70 ans**, et **critère le plus lourd du score vendeur (30 points sur 100**,
+> devant l'intensité des signaux à 25). L'intuition de départ était donc juste, sa justification non.
+> **Ce qui manquait vraiment n'était pas l'affichage mais le filtre.** Afficher l'âge sur les vendeurs
+> n'apporte rien (il est déjà là, et déjà compté dans « Prob. cession ») ; pouvoir demander « la
+> restauration en Gironde, dirigeant de 60 à 70 ans » produit une **liste de prospection**. Le filtre
+> existait dans le Module Vendeur, il n'avait jamais été remonté sur l'accueil.
+> **Livré** : 5ᵉ filtre « Âge du dirigeant » (5 tranches) appliqué au tableau, aux compteurs de
+> catégorie **et au drill-down** ; colonne « Dirigeant » ajoutée aux **reprises** ; badge de zone sur
+> les **vendeurs seulement**.
+> ⚠️ **Pas de badge sur les reprises, volontairement** : l'entreprise est en procédure judiciaire, la
+> vente est déjà déclenchée — l'âge y renseigne sur l'interlocuteur, il ne prédit plus rien
+> (`OpportunityScorer` n'a d'ailleurs aucun critère d'âge). Le colorer vendrait un signal que la
+> plateforme ne calcule pas.
+> ⚠️ **Aucun enrichissement, aucun appel API, coût nul** : les dates de naissance sont en base depuis
+> l'import INPI RNE (avr 2026) et couvrent **89 % des reprises** (31 404/35 253) — le tableau ne les
+> lisait simplement pas. Couverture vendeurs 72 %, annonces 0,6 % (couche **exclue** dès que le filtre
+> est actif, même règle que secteur/NAF/effectifs). ⚠️ **Deux fois mieux couvert que l'effectif**
+> (45 % / 29 %), dont le filtre est en ligne depuis la veille — c'est ce qui a tranché la question
+> « la couverture est-elle suffisante ? ».
+> **Nouveau `App\Support\AgeDirigeant`** : source unique des seuils (55/60/70), de la plausibilité
+> (18-110) et de la conversion tranche → fenêtre de dates de naissance. `AgeDirigeantCriterion`
+> consomme les constantes (barème inchangé) ; miroir front `getAgeZone()` dans `lib/utils`, qui
+> **supprime 2 copies** de la règle « ≥ 55 = orange » dans le Module Vendeur.
+> **Perf** : migration d'index couvrant `(company_id, birth_date, is_active)` → **313 ms → 116 ms**,
+> `EXPLAIN` en `Using index` (`PATTERNS.md` §6 Technique 5 — le filtre porte sur une **fenêtre de
+> dates**, jamais sur `YEAR(CURDATE()) - YEAR(birth_date)`, qui annulerait l'index). La colonne coûte
+> **une requête par page** (`attachDirigeants`) : 4 ms à 15 lignes, 12 ms à 100.
+> ⚠️ **Piège réglé** : le filtre retient « au moins un dirigeant dans la tranche » (`EXISTS`), or 1,4 %
+> des reprises ont plusieurs dirigeants datés — la colonne pouvait donc afficher un âge **hors de la
+> tranche filtrée**. L'affichage retient désormais celui qui tombe dans la tranche, à défaut le plus
+> âgé. L'alternative (filtrer sur `MIN(birth_date)`) a été mesurée : **937 ms contre 116 ms pour
+> 6 lignes d'écart sur 5 195** → écartée. Effet de bord connu : la somme des 5 tranches vaut 31 450
+> pour 31 394 reprises datées (56 comptées deux fois) — sans impact UI, la tranche étant unique.
+> Vérifié : 12 combinaisons tri × filtre sur 6 pages **sans doublon**, totaux fusionnés = somme des
+> couches, 0 ligne hors tranche affichée, `php -l` + `tsc` + build Vite + Prettier OK (ESLint : 8
+> erreurs, **toutes préexistantes**, vérifiées contre HEAD). Une migration, aucune nouvelle table,
+> aucune clé de cache touchée.
+> **Revue du diff — 3 correctifs, dont un défaut réel introduit par ce chantier.**
+> ⚠️ **`attachDirigeants()` écrasait l'âge de 814 vendeurs.** La garde `($r['age'] ?? null) === null`
+> ne distingue pas « clé absente » de « clé présente à null » — or la couche Vendeurs pose toujours
+> la clé. Ces 814 lignes (âge inconnu dans `vendeur_potentiels`, mais dirigeant daté atteignable via
+> `company_officers`) recevaient donc un âge issu d'une **source autre** que celle du score et du
+> filtre. Vérifié sur le SIREN 844082917 : la ligne affichait **« 55 ans » + badge « Approche de la
+> zone de cession »** pour une entreprise dont `AgeDirigeantCriterion` renvoie **0/30, « Âge dirigeant
+> inconnu »** — le badge contredisait le score de la même ligne — et filtrer sur 55-59 la faisait
+> disparaître. Même famille que le défaut corrigé côté reprises. Extrait dans **`layerKnowsAge()`**
+> (`array_key_exists`), avec le contrat écrit : *une couche qui connaît l'âge pose la clé, même à null*.
+> (2) Une date de naissance aberrante (1900, 2023) ne fait plus perdre le **nom** du dirigeant —
+> 10 reprises affichaient « — » alors que le nom est connu. (3) Nouveau **`App\Support\RoleDirigeant`** :
+> la table code INPI → libellé sort d'`InpiEnrichmentService`, dont le constructeur monte un connecteur
+> Saloon vers l'API INPI. ⚠️ Motif **couplage, pas perf** — mesuré à **0,004 ms** par instanciation,
+> l'argument performance ne tenait pas. `mapRoleCode()` subsiste et délègue (contrat « jamais null »
+> préservé pour `parseCompanyData()`).
+> Re-vérifié : 6 combinaisons tri × filtre sur 5 pages **sans doublon**, `php -l` + `tsc` OK.
+> ⚠️ **Chiffres de perf à relire avec précaution** : les mesures de ce chantier (313 → 116 ms sur le
+> filtre) ont été prises machine au repos. Sous charge (load average 5, mes propres builds), la même
+> requête monte à 4,14 s sans index / 1,11 s avec — **le rapport ~3× tient, les valeurs absolues non**.
+>
+> ✅ **Dette traitée dans la foulée** (même jour) : nouveau **`components/common/FilterSelect.tsx`**
+> (`FilterSelect` + `FilterMultiSelect`) — `react-select` n'est plus importé **que là** (contre 3
+> fichiers), les 3 objets de style sont supprimés (dont un recréé à chaque rendu), et le bundle n'en
+> (3) et `FiltersPanel` (1). ⚠️ Reste ouvert : **11 fichiers** utilisent encore un `<select>` natif et
+> **1 seul** le `ui/select` de Shadcn — hors périmètre, ces champs n'ont besoin ni de recherche ni de
+> multi-sélection.
+>
+> 2026-08-14 (v8) — **Revue du diff : 3 correctifs de cohérence.**
 > Aucune régression fonctionnelle trouvée (totaux, tris et pagination justes, vérifiés à l'exécution) —
 > les trois points sont des **incohérences internes** entre morceaux du même chantier.
 > **(1) La règle d'exclusion des annonces était écrite deux fois** — dans `buildTableData()` (retrait de

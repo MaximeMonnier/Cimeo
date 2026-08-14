@@ -90,7 +90,19 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 ---
 
-> Dernière mise à jour : 2026-08-13 — ligne **Août 2026** ajoutée à la chronologie : migration
+> Dernière mise à jour : 2026-08-14 — migration
+> **`2026_08_14_000002_add_birth_date_index_to_company_officers`** : index couvrant
+> **`(company_id, birth_date, is_active)`** sur `company_officers`, pour le filtre « Âge du dirigeant »
+> de la carte d'accueil (`EXISTS (… company_id = ? AND is_active = 1 AND birth_date BETWEEN …)`).
+> Sans lui, MySQL passait par `(company_id, role_type)` puis faisait un **lookup PK par ligne** pour
+> lire `birth_date` et `is_active` — cf. `PATTERNS.md` §6 Technique 5. Mesuré sur la tranche 60-70
+> (5 195 reprises) : **313 ms → 116 ms**, `EXPLAIN` passant de `Using where` à
+> `Using where; Using index`. ⚠️ Ordre des colonnes calqué sur la requête : `company_id`
+> (corrélation de l'EXISTS) → `birth_date` (l'intervalle) → `is_active` (égalité résiduelle, lue dans
+> l'index donc sans retour à la ligne). Une variante `(company_id, is_active, birth_date)` a été
+> testée pour un filtre sur `MIN(birth_date)` : **937 ms**, abandonnée avec l'approche.
+>
+> 2026-08-13 — ligne **Août 2026** ajoutée à la chronologie : migration
 > `add_ville_to_vendeur_potentiels` (colonne `ville`, **sans index — volontairement**, cf. `PATTERNS.md` §6
 > Technique 6). Motif : `vendeur_potentiels.code_postal` est un `char(2)` (code **département**), le tableau
 > de la carte d'accueil affichait donc « 34 » en guise de localisation ; la ville existait déjà dans

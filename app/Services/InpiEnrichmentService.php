@@ -256,19 +256,16 @@ class InpiEnrichmentService
     }
 
     /**
-     * Convertit le code de rôle INPI en libellé lisible
+     * Convertit le code de rôle INPI en libellé lisible.
+     *
+     * ⚠️ La table vit désormais dans `App\Support\RoleDirigeant` : elle était inaccessible sans
+     * instancier ce service (qui construit un connecteur Saloon vers l'API INPI), alors que la
+     * carte d'accueil n'en a besoin que pour un affichage. Méthode conservée — elle est appelée par
+     * `parseCompanyData()` et son contrat (jamais `null`) est préservé.
      */
     public function mapRoleCode(string $code): string
     {
-        return match ($code) {
-            '30'    => 'Président',
-            '40'    => 'Directeur Général',
-            '50'    => 'Gérant',
-            '60'    => 'Administrateur',
-            '66'    => 'Président du CA',
-            '67'    => 'Gérant',
-            default => 'Dirigeant',
-        };
+        return \App\Support\RoleDirigeant::fromCode($code);
     }
 
     // =========================================================================

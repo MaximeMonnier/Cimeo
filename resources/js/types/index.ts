@@ -283,7 +283,10 @@ export interface CarteTableRow {
     health_status?: HealthStatus | null; // reprises : statut de procédure
     has_plan_cession?: boolean; // reprises : plan de cession judiciaire ouvert (vente active)
     signals?: number | null; // vendeurs : nombre de signaux pré-cession
-    age?: number | null; // vendeurs : âge du dirigeant
+    // Âge du dirigeant. Vendeurs : figé au rebuild nocturne (`vendeur_potentiels.age_dirigeant`).
+    // Reprises : dérivé de `company_officers.birth_date` par `CarteController::attachDirigeants()`
+    // (une requête par page, couverture 89 %). Annonces : quasi toujours null (3 lignes sur 501).
+    age?: number | null;
     price?: number | null; // annonces : prix demandé (€)
     motif?: string | null; // annonces : motif de cession
     // Date de référence de la ligne — la nature dépend de la couche, comme le filtre « Fraîcheur » :

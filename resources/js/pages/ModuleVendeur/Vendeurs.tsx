@@ -12,7 +12,7 @@ import {
     PaginationPrevious,
 } from '@/components/ui/pagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
+import { getAgeZone, getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { route } from 'ziggy-js';
 
@@ -516,7 +516,10 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                     <div className="text-xs text-muted-foreground">{row.fonction_dirigeant}</div>
                                                                 )}
                                                                 {age !== null && (
-                                                                    <span className={`inline-block text-xs tabular-nums px-1.5 py-0.5 rounded border mt-0.5 ${age >= 55 ? 'text-orange-600 bg-orange-50 border-orange-200' : 'text-muted-foreground border-transparent'}`}>
+                                                                    <span
+                                                                        title={getAgeZone(age)?.label || undefined}
+                                                                        className={`inline-block text-xs tabular-nums px-1.5 py-0.5 rounded border mt-0.5 ${getAgeZone(age)?.className}`}
+                                                                    >
                                                                         {age} ans
                                                                     </span>
                                                                 )}
