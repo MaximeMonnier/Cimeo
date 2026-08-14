@@ -1,6 +1,7 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
 import CitySearchBox from '@/components/common/CitySearchBox';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import {
     Card,
     CardAction,
@@ -17,6 +18,7 @@ import {
     formatDateShort,
     formatEuro,
     getLevelLabel,
+    isDeptLevelLocation,
     rowLocation,
 } from '@/lib/utils';
 import type {
@@ -28,6 +30,7 @@ import type {
     CarteSortColumn,
     CarteTableRow,
 } from '@/types';
+import { NAF_DIVISIONS } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import {
     ArrowDown,
@@ -45,6 +48,7 @@ import {
     Table2,
     Tag,
     Target,
+    Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Select from 'react-select';
@@ -119,6 +123,59 @@ const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
     '365': 'count_365d',
 };
 
+/**
+ * Tailles de page proposées — miroir de `CarteController::TABLE_PER_PAGE_OPTIONS` (le serveur
+ * whiteliste, toute autre valeur y retombe sur la première). La première est le défaut.
+ *
+ * ⚠️ Monter la taille de page RÉDUIT le nombre de pages atteignables en vue fusionnée : la borne du
+ * backend est un budget de lignes (~3 000 par catégorie), soit 200 pages à 15 mais 30 à 100. C'est
+ * voulu — le coût d'une page de fusion croît avec sa profondeur ET avec sa taille.
+ */
+const PER_PAGE_OPTIONS = [15, 50, 100];
+
+/**
+ * Tranches du filtre « Effectifs ». Bornes envoyées en `eff_min`/`eff_max` (le backend n'impose
+ * aucune tranche : il prend deux bornes libres).
+ *
+ * ⚠️ Toutes commencent à 1, jamais à 0 : sur `companies.effectifs` comme sur `vendeur_potentiels`,
+ * `0` signifie « non renseigné » et non « aucun salarié » (19 351 reprises et 71 % des vendeurs).
+ * Une tranche partant de 0 ramènerait donc surtout des lignes dont on ne sait rien.
+ *
+ * Mesuré en base : le filtre ne porte que sur les 45,1 % de reprises et 29,0 % de vendeurs dont
+ * l'effectif est connu — d'où l'avertissement affiché sous les filtres quand il est actif.
+ */
+type EffOpt = { value: string; label: string; min: number; max: number | null };
+const EFFECTIFS_OPTIONS: EffOpt[] = [
+    { value: '1-9', label: '1 à 9 salariés', min: 1, max: 9 },
+    { value: '10-19', label: '10 à 19 salariés', min: 10, max: 19 },
+    { value: '20-49', label: '20 à 49 salariés', min: 20, max: 49 },
+    { value: '50-99', label: '50 à 99 salariés', min: 50, max: 99 },
+    { value: '100-249', label: '100 à 249 salariés', min: 100, max: 249 },
+    { value: '250+', label: '250 salariés et plus', min: 250, max: null },
+];
+
+/**
+ * Options du filtre « Codes NAF » : les 88 divisions INSEE (`nafUtils.NAF_DIVISIONS`, déjà côté
+ * front — aucune donnée ni requête ajoutée). Le champ restait un `CreatableSelect` SANS options :
+ * il n'y avait donc rien à chercher, il fallait connaître le code par cœur. Avec la liste, taper
+ * « restau » suffit pour trouver `56`.
+ *
+ * ⚠️ Tri explicite : les clés d'objet numériques (« 10 », « 11 »…) sont énumérées AVANT les clés à
+ * zéro initial (« 01 », « 02 »…) par JavaScript — sans ce tri, la liste s'ouvrirait sur la division
+ * 10 et reléguerait l'agriculture en fin.
+ *
+ * La saisie libre reste possible (`CreatableSelect`) pour un code précis type `62.01Z` : le filtre
+ * backend est un LIKE par préfixe, il accepte les deux granularités.
+ */
+const NAF_OPTIONS: Opt[] = Object.entries(NAF_DIVISIONS)
+    .map(([code, label]) => ({ value: code, label: `${code} — ${label}` }))
+    .sort((a, b) => a.value.localeCompare(b.value));
+
+/** Libellé d'un code retenu : division connue → « 56 — Restauration… », sinon le code saisi tel quel. */
+function nafChipLabel(code: string): string {
+    return NAF_DIVISIONS[code] ? `${code} — ${NAF_DIVISIONS[code]}` : code;
+}
+
 /** En-tête de la colonne de score — l'échelle diffère selon la couche (M&A ≠ probabilité de cession). */
 const SCORE_HEADER: Record<CarteLayer, string> = {
     opportunites: 'Score M&A',
@@ -153,7 +210,7 @@ const SORTABLE_COLS: Record<CarteLayer, CarteSortColumn[]> = {
         'date',
         'score',
     ],
-    annonces: ['name', 'location', 'sector', 'value', 'date'],
+    annonces: ['name', 'location', 'value', 'date'],
 };
 
 /**
@@ -283,15 +340,33 @@ function formatSignalTypes(raw?: string | null): string | null {
 }
 
 /**
+ * Secteur d'une annonce, ou null s'il n'apprend rien. Le champ vient du portail d'origine et n'est
+ * pas un code d'activité : absent sur JAL et Greffe, il recopie le titre sur la quasi-totalité des
+ * annonces Transentreprise. On ne garde que les cas où il dit vraiment autre chose.
+ */
+function annonceSector(row: CarteTableRow): string | null {
+    const sector = cleanText(row.sector);
+    if (!sector) return null;
+    const name = cleanText(row.name);
+
+    return name && sector.toLowerCase() === name.toLowerCase() ? null : sector;
+}
+
+/**
  * Ligne secondaire sous le nom — ne porte que ce qui n'a PAS sa propre colonne, pour éviter
  * d'afficher deux fois la même donnée.
  */
 function rowSubtitle(row: CarteTableRow, tab: CarteLayer): string {
     const parts: string[] = [];
     if (tab === 'annonces') {
+        // Secteur du portail : affiché seulement s'il apporte autre chose que le titre. Sur les
+        // annonces qui en portent un (Transentreprise), il RECOPIE le titre 9 fois sur 10 — d'où le
+        // retrait de la colonne dédiée, vide sur JAL et Greffe et redondante ailleurs.
+        const sector = annonceSector(row);
+        if (sector) parts.push(sector);
         if (row.motif) parts.push(row.motif);
-        // Effectifs (13/326) et valorisation (2/326) : trop rares pour justifier une colonne, mais
-        // l'information existe — elle apparaît sur les lignes qui la portent plutôt que d'être jetée.
+        // Effectifs (22/501) et valorisation (rarissime) : trop rares pour justifier une colonne,
+        // mais l'information existe — affichée sur les lignes qui la portent plutôt que jetée.
         if (row.effectifs) parts.push(`${row.effectifs} sal.`);
         const valuation = formatEuro(row.valuation);
         if (valuation) parts.push(`valorisée ${valuation}`);
@@ -310,14 +385,47 @@ type CarteColumn = {
     render: (row: CarteTableRow) => React.ReactNode;
 };
 
-/** Colonne « Secteur » — famille NAF (reprises/vendeurs) ou libellé du portail (annonces). */
+/**
+ * Cellule « Localisation ». Le `~` signale une position valable pour tout le département et non pour
+ * une commune : les annonces JAL, par exemple, ne publient pas de commune — leur point sur la carte
+ * est celui du chef-lieu, partagé par toutes les annonces du même département.
+ */
+function LocationCell({ row }: { row: CarteTableRow }) {
+    const label = rowLocation(row);
+    if (!label) return DASH;
+
+    return (
+        <span
+            title={
+                isDeptLevelLocation(row)
+                    ? 'Localisation au niveau du département — la commune exacte n’est pas publiée.'
+                    : undefined
+            }
+        >
+            {label}
+            {isDeptLevelLocation(row) && (
+                <span className="ml-1 text-muted-foreground">~</span>
+            )}
+        </span>
+    );
+}
+
+/**
+ * Colonne « Secteur » — famille NAF pour les reprises et les vendeurs (renseignée à 100 %). Utilisée
+ * telle quelle en vue fusionnée, où elle croise aussi des annonces : celles-ci n'ont pas de code
+ * d'activité, et le libellé de leur portail recopie le plus souvent leur titre — d'où `annonceSector`,
+ * qui n'affiche que ce qui n'est pas déjà lu dans la colonne d'à côté.
+ */
 const SECTOR_COL: CarteColumn = {
     id: 'sector',
     label: 'Secteur',
     sort: 'sector',
     className: 'px-3 py-2',
     render: (row) => {
-        const sector = cleanText(row.sector);
+        const sector =
+            row.layer === 'annonces'
+                ? annonceSector(row)
+                : cleanText(row.sector);
         if (!sector) return DASH;
         return (
             <div>
@@ -412,7 +520,7 @@ function buildMergedColumns(
             label: 'Localisation',
             sort: 'location',
             className: 'px-3 py-2 text-muted-foreground',
-            render: (row) => rowLocation(row) ?? DASH,
+            render: (row) => <LocationCell row={row} />,
         },
         SECTOR_COL,
         {
@@ -511,10 +619,16 @@ function buildColumns(
             label: 'Localisation',
             sort: 'location',
             className: 'px-3 py-2 text-muted-foreground',
-            render: (row) => rowLocation(row) ?? DASH,
+            render: (row) => <LocationCell row={row} />,
         },
-        SECTOR_COL,
     ];
+
+    // Secteur : colonne à part entière là où c'est une famille NAF fiable (100 % des reprises et des
+    // vendeurs). Sur les annonces, le champ vient du portail — vide sur JAL et Greffe, recopie du
+    // titre ailleurs : il passe sous le nom via `rowSubtitle` quand il apporte quelque chose.
+    if (tab !== 'annonces') {
+        common.push(SECTOR_COL);
+    }
 
     const scoreCol: CarteColumn = {
         id: 'score',
@@ -689,6 +803,7 @@ function buildColumns(
 export default function Carte({
     layers,
     familles,
+    freshness,
     tableData,
     annoncesItems,
     planCessionByDept,
@@ -700,6 +815,7 @@ export default function Carte({
     const [selFamilles, setSelFamilles] = useState<string[]>([]);
     const [selDepts, setSelDepts] = useState<string[]>([]);
     const [nafCodes, setNafCodes] = useState<string[]>([]);
+    const [effRange, setEffRange] = useState<EffOpt | null>(null);
     // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
     const [period, setPeriod] = useState<CartePeriod>('all');
 
@@ -722,9 +838,11 @@ export default function Carte({
     } | null>(null);
     const [drillLoading, setDrillLoading] = useState(false);
 
-    // Vue carte / tableau
-    const [viewMode, setViewMode] = useState<'carte' | 'tableau'>('carte');
+    // Vue tableau / carte — le tableau est la vue par défaut (la plus utilisée)
+    const [viewMode, setViewMode] = useState<'carte' | 'tableau'>('tableau');
     const [tablePage, setTablePage] = useState(1);
+    // Taille de page — miroir de `CarteController::TABLE_PER_PAGE_OPTIONS` (whitelist côté serveur).
+    const [perPage, setPerPage] = useState<number>(PER_PAGE_OPTIONS[0]);
     const [tableSearch, setTableSearch] = useState('');
     const [tableLoading, setTableLoading] = useState(false);
     // Tri du tableau — null = tri par défaut de la couche (score / nb signaux / date).
@@ -742,25 +860,83 @@ export default function Carte({
                 : { col, dir: DEFAULT_DIR[col] },
         );
 
-    // Catégories affichées par le tableau — les MÊMES cases à cocher que la carte : cocher une
-    // catégorie l'affiche dans les deux vues. Plusieurs cochées → liste fusionnée.
-    const tableLayers = useMemo(
+    // Catégories cochées par l'utilisateur — les MÊMES cases que la carte : cocher une catégorie
+    // l'affiche dans les deux vues.
+    const checkedLayers = useMemo(
         () => LAYER_ORDER.filter((l) => activeLayers.includes(l)),
         [activeLayers],
+    );
+
+    /**
+     * « Reprises 07/06/2026 · Vendeurs 30/04/2026 · Annonces 13/08/2026 » — limité aux catégories
+     * cochées. Rend lisible le fait que le filtre Fraîcheur porte sur trois stocks de dates
+     * différentes, dont deux dépendent d'un traitement nocturne.
+     */
+    const freshnessLabel = useMemo(() => {
+        if (!freshness) return null;
+
+        const parts = checkedLayers
+            .map((l) => {
+                const date = formatDateShort(freshness[l]);
+                return date ? `${LAYER_LABEL[l]} ${date}` : null;
+            })
+            .filter(Boolean);
+
+        return parts.length > 0 ? parts.join(' · ') : null;
+    }, [freshness, checkedLayers]);
+
+    // Portée réelle des filtres, par vue/catégorie. Reprises et vendeurs portent tous deux un code
+    // NAF par ligne ; les annonces n'en ont pas (le portail ne publie pas d'activité codifiée).
+    const nafApplies =
+        viewMode === 'tableau' &&
+        checkedLayers.some((l) => l === 'opportunites' || l === 'vendeurs');
+    const familleApplies =
+        viewMode === 'carte' || checkedLayers.some((l) => l !== 'annonces');
+
+    // Un filtre secteur ou NAF EXCLUT les annonces du tableau, faute de pouvoir les classer — le
+    // backend fait de même (`sector_excluded`). On reproduit la règle ici pour que `layersKey`
+    // corresponde aux `tabs` renvoyés : sans ça, la réponse serait jugée obsolète et le tableau
+    // resterait vide. Même intention qu'en vue carte, où la couche est grisée.
+    const annoncesExcluded =
+        viewMode === 'tableau' &&
+        checkedLayers.includes('annonces') &&
+        (selFamilles.length > 0 ||
+            (nafApplies && nafCodes.length > 0) ||
+            effRange !== null);
+
+    /** Catégories réellement listées par le tableau. Plusieurs → liste fusionnée. */
+    const tableLayers = useMemo(
+        () =>
+            annoncesExcluded
+                ? checkedLayers.filter((l) => l !== 'annonces')
+                : checkedLayers,
+        [checkedLayers, annoncesExcluded],
     );
     const merged = tableLayers.length > 1;
     // Clé stable des catégories courantes — sert à savoir si `tableData` correspond bien à la
     // sélection affichée (une réponse en vol peut porter une sélection déjà obsolète).
     const layersKey = tableLayers.join(',');
 
-    // Portée réelle des filtres, par vue/catégorie :
-    //  – code NAF : tableau uniquement, et seulement si les Reprises sont affichées (seule couche
-    //    à porter un code NAF fiable par ligne) ;
-    //  – secteur  : partout SAUF si le tableau n'affiche QUE des annonces (listings sans NAF).
-    const nafApplies =
-        viewMode === 'tableau' && tableLayers.includes('opportunites');
-    const familleApplies =
-        viewMode === 'carte' || tableLayers.some((l) => l !== 'annonces');
+    /**
+     * Ce que compte le total affiché sous le tableau : « reprises + vendeurs » quand plusieurs
+     * catégories sont listées, le nom de la catégorie seule sinon. Les nommer est indispensable en
+     * fusion — un total de 217 283 ne dit ni ce qu'il mélange, ni pourquoi une catégorie peu
+     * volumineuse semble absente des premières pages (488 annonces face à 181 542 vendeurs).
+     *
+     * ⚠️ Le cas « aucune catégorie » est atteignable et attendu — l'utilisateur décoche tout, ou
+     * seules les annonces sont cochées et un filtre secteur les exclut. Sans ce repli, l'accès
+     * `tableLayers[0]` valait `undefined` et le rendu plantait. TypeScript ne l'attrape pas :
+     * l'indexation d'un tableau n'est pas typée comme faillible sans `noUncheckedIndexedAccess`.
+     */
+    const summaryNoun = useMemo(
+        () =>
+            tableLayers.length === 0
+                ? 'résultat — aucune catégorie'
+                : tableLayers
+                      .map((l) => LAYER_LABEL[l].toLowerCase())
+                      .join(' + '),
+        [tableLayers],
+    );
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
     const departementOptions = useMemo(() => {
@@ -875,26 +1051,67 @@ export default function Carte({
             prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
         );
 
-    // Réinitialise la page quand les catégories / filtres / recherche / période / tri changent.
-    useEffect(() => {
-        setTablePage(1);
-    }, [
-        tableLayers,
-        selFamilles,
-        selDepts,
-        debouncedSearch,
-        nafCodes,
-        period,
-        sort,
-    ]);
+    // Changement de page depuis la pagination : le tableau est en bas de page, une nouvelle page
+    // s'ouvrirait sinon sur sa dernière ligne. Même comportement que la page Entreprises.
+    const goToTablePage = (page: number) => {
+        setTablePage(page);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
 
-    // Les colonnes triables changent avec la sélection (la vue fusionnée n'accepte que les critères
-    // communs aux 3 catégories) : un tri devenu impossible est abandonné au profit du défaut.
-    useEffect(() => {
-        setSort((prev) =>
-            prev && !sortableFor(tableLayers).includes(prev.col) ? null : prev,
-        );
-    }, [tableLayers]);
+    const sortableCols = useMemo(() => sortableFor(tableLayers), [tableLayers]);
+
+    /**
+     * Tri réellement applicable. Les colonnes triables changent avec la sélection (la vue fusionnée
+     * n'accepte que les critères communs aux 3 catégories) : un tri devenu impossible retombe sur le
+     * défaut de la couche.
+     *
+     * **Dérivé, et non remis à zéro dans un effet** : un `setSort(null)` post-rendu produirait un
+     * second rendu, donc un second chargement — et le premier serait parti avec un tri que le
+     * serveur aurait de toute façon refusé. Le tri choisi reste par ailleurs mémorisé : re-cocher la
+     * catégorie qui le rendait valide le réactive, au lieu de l'avoir silencieusement perdu.
+     */
+    const effectiveSort = useMemo(
+        () => (sort && sortableCols.includes(sort.col) ? sort : null),
+        [sort, sortableCols],
+    );
+
+    /**
+     * Signature des critères qui doivent ramener à la première page. Changer de filtre en étant en
+     * page 5 doit repartir de la page 1 : la page courante n'a aucun sens sur un autre jeu de
+     * résultats, et à 100 lignes/page elle peut même sortir des pages restantes (la borne de la
+     * fusion se resserre quand la taille de page monte).
+     */
+    const filtersKey = [
+        tableLayers.join(','),
+        selFamilles.join(','),
+        selDepts.join(','),
+        debouncedSearch,
+        nafCodes.join(','),
+        period,
+        effRange?.value ?? '',
+        perPage,
+        effectiveSort ? `${effectiveSort.col}:${effectiveSort.dir}` : '',
+    ].join('|');
+
+    /**
+     * Remise à la page 1 **pendant le rendu**, pas dans un `useEffect`.
+     *
+     * ⚠️ Ce n'est pas un détail de style : posé dans un effet, `setTablePage(1)` s'exécute APRÈS le
+     * rendu, donc après que l'effet de chargement a déjà tiré une requête avec l'ancienne page. On
+     * partait alors **deux fois** à chaque changement de filtre depuis une page > 1 — la première
+     * requête étant ensuite annulée côté client par Inertia (`syncRequestStream` est `interruptible`,
+     * `maxConcurrent: 1`), ce qui la rendait invisible à l'écran mais laissait le serveur exécuter
+     * une pagination fusionnée pour rien (0,5 à 1,4 s).
+     *
+     * Un `setState` appelé pendant le rendu fait re-rendre le composant immédiatement, sans commit
+     * ni exécution des effets : le chargement ne voit donc que les valeurs finales et ne part
+     * qu'une fois. Pattern React documenté (« adjusting state when props change »).
+     */
+    const [pagedFor, setPagedFor] = useState(filtersKey);
+    if (pagedFor !== filtersKey) {
+        setPagedFor(filtersKey);
+        setTablePage(1);
+    }
 
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     // Chargée MÊME si aucune catégorie n'est cochée : la réponse ne contient alors aucune ligne,
@@ -915,9 +1132,14 @@ export default function Carte({
                 departements: selDepts,
                 q: debouncedSearch,
                 naf: nafApplies ? nafCodes : [],
+                eff_min: effRange?.min,
+                eff_max: effRange?.max ?? undefined,
                 since_days: PERIOD_DAYS[period] ?? undefined,
                 page: tablePage,
-                ...(sort ? { sort: sort.col, dir: sort.dir } : {}),
+                per_page: perPage,
+                ...(effectiveSort
+                    ? { sort: effectiveSort.col, dir: effectiveSort.dir }
+                    : {}),
             },
             onFinish: () => setTableLoading(false),
         });
@@ -930,8 +1152,10 @@ export default function Carte({
         nafCodes,
         nafApplies,
         period,
+        effRange,
         tablePage,
-        sort,
+        perPage,
+        effectiveSort,
     ]);
 
     // Drill-down (vue carte) : charge les entités du département cliqué via le même `tableData`.
@@ -945,15 +1169,29 @@ export default function Carte({
                 // fusionnée, même si plusieurs catégories sont cochées sur la carte.
                 tabs: [drill.layer],
                 departements: [drill.dept],
-                familles: selFamilles,
+                // Filtres de secteur : envoyés seulement aux couches qui savent les appliquer.
+                // Les cercles Annonces de la carte ne sont PAS filtrés par secteur (leur agrégat n'a
+                // pas de dimension famille) — la liste du popup doit donc correspondre au cercle
+                // cliqué. Les envoyer ferait en plus retirer la couche côté serveur (cf. exclusion
+                // sur filtre secteur) et ouvrirait un popup vide sur un cercle pourtant cliquable.
+                familles: drill.layer === 'annonces' ? [] : selFamilles,
                 naf: drill.layer === 'opportunites' ? nafCodes : [],
+                // Effectifs : même choix que les codes NAF — les cercles ne sont pas filtrés dessus
+                // (leur agrégat n'a pas cette dimension), mais le détail suit le tableau, pas le
+                // cercle. Jamais envoyé aux annonces, dont l'effectif est connu sur 4,2 % des lignes
+                // (le serveur retirerait la couche et le popup s'ouvrirait vide).
+                eff_min: drill.layer === 'annonces' ? undefined : effRange?.min,
+                eff_max:
+                    drill.layer === 'annonces'
+                        ? undefined
+                        : (effRange?.max ?? undefined),
                 since_days: PERIOD_DAYS[period] ?? undefined,
                 q: '',
                 page: 1,
             },
             onFinish: () => setDrillLoading(false),
         });
-    }, [viewMode, drill, selFamilles, nafCodes, period]);
+    }, [viewMode, drill, selFamilles, nafCodes, effRange, period]);
 
     // Lazy-load des items d'annonces : seulement au 1er zoom ≥ 8 avec la couche annonces active
     // (chargés une fois via Inertia::optional — pattern identique à tableData, pas de fetch brut).
@@ -971,8 +1209,6 @@ export default function Carte({
         tableData && (tableData.tabs ?? []).join(',') === layersKey
             ? tableData.rows
             : [];
-
-    const sortableCols = useMemo(() => sortableFor(tableLayers), [tableLayers]);
 
     // Colonnes du tableau : propres à la catégorie quand elle est seule (vue la plus riche),
     // communes aux trois dès que plusieurs sont cochées (vue fusionnée).
@@ -1102,20 +1338,9 @@ export default function Carte({
                             département ou recherchez une ville.
                         </p>
 
-                        {/* Toggle Carte / Tableau — action en haut à droite */}
+                        {/* Toggle Tableau / Carte — action en haut à droite */}
                         <CardAction>
                             <div className="flex items-center rounded-lg border bg-background p-0.5">
-                                <button
-                                    onClick={() => setViewMode('carte')}
-                                    className={cn(
-                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                                        viewMode === 'carte'
-                                            ? 'bg-primary text-primary-foreground'
-                                            : 'text-muted-foreground hover:bg-accent',
-                                    )}
-                                >
-                                    <MapIcon className="h-4 w-4" /> Carte
-                                </button>
                                 <button
                                     onClick={() => {
                                         setDrill(null);
@@ -1129,6 +1354,17 @@ export default function Carte({
                                     )}
                                 >
                                     <Table2 className="h-4 w-4" /> Tableau
+                                </button>
+                                <button
+                                    onClick={() => setViewMode('carte')}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'carte'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <MapIcon className="h-4 w-4" /> Carte
                                 </button>
                             </div>
                         </CardAction>
@@ -1188,6 +1424,18 @@ export default function Carte({
                                     </button>
                                 ))}
                             </div>
+
+                            {/* Jusqu'où va chaque catégorie. Les trois n'avancent pas au même
+                                rythme : sans cette ligne, « 7 j » qui ne renvoie que des annonces
+                                se lit comme un bug, alors que c'est l'état réel des données. */}
+                            {freshnessLabel && (
+                                <span
+                                    className="text-xs text-muted-foreground"
+                                    title="Date de la donnée la plus récente de chaque catégorie."
+                                >
+                                    Données jusqu’au {freshnessLabel}
+                                </span>
+                            )}
                         </div>
 
                         {/* Couches — chips à cocher, pleine largeur (3 colonnes égales) */}
@@ -1277,10 +1525,10 @@ export default function Carte({
                         </div>
 
                         {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             {/* Secteurs (familles) — multi */}
                             <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                                     <Tag className="h-3.5 w-3.5" /> Secteurs
                                 </label>
                                 <Select
@@ -1297,7 +1545,7 @@ export default function Carte({
                                     }
                                     placeholder={
                                         familleApplies
-                                            ? 'Tous les secteurs'
+                                            ? 'Rechercher un secteur…'
                                             : 'Sans objet sur les annonces'
                                     }
                                     noOptionsMessage={() => 'Aucun secteur'}
@@ -1307,9 +1555,10 @@ export default function Carte({
                                 />
                             </div>
 
-                            {/* Codes NAF — multi (saisie libre : taper un code + Entrée) — tableau Reprises */}
+                            {/* Codes NAF — multi : liste cherchable des 88 divisions INSEE,
+                                + saisie libre pour un code précis (« 62.01Z » + Entrée). */}
                             <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                                     <Hash className="h-3.5 w-3.5" /> Codes NAF
                                 </label>
                                 <CreatableSelect
@@ -1317,9 +1566,10 @@ export default function Carte({
                                     isDisabled={
                                         viewMode === 'tableau' && !nafApplies
                                     }
+                                    options={NAF_OPTIONS}
                                     value={nafCodes.map((c) => ({
                                         value: c,
-                                        label: c,
+                                        label: nafChipLabel(c),
                                     }))}
                                     onChange={(opts) =>
                                         setNafCodes(
@@ -1331,12 +1581,14 @@ export default function Carte({
                                     placeholder={
                                         viewMode === 'tableau' && !nafApplies
                                             ? 'Reprises uniquement'
-                                            : 'Ex. 62.01Z, 41…'
+                                            : 'Rechercher une activité ou un code…'
                                     }
                                     formatCreateLabel={(v) =>
-                                        `Ajouter « ${v} »`
+                                        `Filtrer sur le code « ${v} »`
                                     }
-                                    noOptionsMessage={() => 'Tapez un code NAF'}
+                                    noOptionsMessage={() =>
+                                        'Aucune activité — tapez un code précis (62.01Z) puis Entrée'
+                                    }
                                     classNamePrefix="react-select"
                                     styles={RS_STYLES}
                                     menuPortalTarget={RS_PORTAL}
@@ -1345,7 +1597,7 @@ export default function Carte({
 
                             {/* Départements — multi */}
                             <div>
-                                <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
                                     <MapPin className="h-3.5 w-3.5" />{' '}
                                     Départements
                                 </label>
@@ -1360,8 +1612,29 @@ export default function Carte({
                                             (opts as Opt[]).map((o) => o.value),
                                         )
                                     }
-                                    placeholder="Tous les départements"
+                                    placeholder="Rechercher un département…"
                                     noOptionsMessage={() => 'Aucun département'}
+                                    classNamePrefix="react-select"
+                                    styles={RS_STYLES}
+                                    menuPortalTarget={RS_PORTAL}
+                                />
+                            </div>
+
+                            {/* Effectifs — tranche unique (des tranches multiples voudraient dire
+                                un OR d'intervalles côté SQL, pour un gain d'usage nul). */}
+                            <div>
+                                <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                    <Users className="h-3.5 w-3.5" /> Effectifs
+                                </label>
+                                <Select
+                                    isClearable
+                                    options={EFFECTIFS_OPTIONS}
+                                    value={effRange}
+                                    onChange={(opt) =>
+                                        setEffRange((opt as EffOpt) ?? null)
+                                    }
+                                    placeholder="Tous les effectifs"
+                                    noOptionsMessage={() => 'Aucune tranche'}
                                     classNamePrefix="react-select"
                                     styles={RS_STYLES}
                                     menuPortalTarget={RS_PORTAL}
@@ -1370,11 +1643,25 @@ export default function Carte({
                         </div>
 
                         {/* Indices contextuels sur la portée des filtres */}
-                        {viewMode === 'carte' && nafCodes.length > 0 && (
+                        {viewMode === 'carte' &&
+                            (nafCodes.length > 0 || effRange !== null) && (
+                                <p className="text-xs text-muted-foreground">
+                                    {nafCodes.length > 0 && effRange !== null
+                                        ? 'Les codes NAF et les effectifs ne filtrent pas'
+                                        : nafCodes.length > 0
+                                          ? 'Les codes NAF ne filtrent pas'
+                                          : 'Les effectifs ne filtrent pas'}{' '}
+                                    les cercles de la carte — ils s'appliquent
+                                    au tableau et au détail par département.
+                                </p>
+                            )}
+                        {/* L'effectif n'est connu que sur une partie des lignes : filtrer dessus
+                            écarte silencieusement le reste. Mesuré en base — à dire, pas à subir. */}
+                        {effRange !== null && (
                             <p className="text-xs text-muted-foreground">
-                                Les codes NAF ne filtrent pas les cercles de la
-                                carte — ils s'appliquent au tableau et au détail
-                                par département (couche Reprises).
+                                L'effectif n'est renseigné que sur 45 % des
+                                reprises et 29 % des vendeurs : filtrer dessus
+                                écarte les entreprises dont il est inconnu.
                             </p>
                         )}
                         {viewMode === 'tableau' && !familleApplies && (
@@ -1431,7 +1718,7 @@ export default function Carte({
                                                     col={c.sort}
                                                     label={c.label}
                                                     sortable={sortableCols}
-                                                    sort={sort}
+                                                    sort={effectiveSort}
                                                     onSort={toggleSort}
                                                 />
                                             ))}
@@ -1456,7 +1743,9 @@ export default function Carte({
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
                                                     {tableLayers.length === 0
-                                                        ? 'Coche au moins une catégorie ci-dessus pour afficher des résultats.'
+                                                        ? annoncesExcluded
+                                                            ? 'Les annonces ne portent pas de secteur d’activité : elles sont exclues tant qu’un filtre Secteur ou Code NAF est actif.'
+                                                            : 'Coche au moins une catégorie ci-dessus pour afficher des résultats.'
                                                         : 'Aucun résultat pour ces filtres.'}
                                                 </td>
                                             </tr>
@@ -1514,76 +1803,94 @@ export default function Carte({
                                 </table>
                             </div>
 
-                            {/* Compteur + pagination — le total est TOUJOURS affiché, même sur une seule page */}
+                            {/* Compteur + pagination — composant partagé CompanyPagination (style
+                                identique à /entreprise). Le compteur maison est passé en `summary` :
+                                il nomme les catégories incluses, ce que la phrase par défaut du
+                                composant ne porte pas. Il reste affiché même sur une seule page
+                                (la navigation, elle, disparaît). */}
                             {tableData &&
                                 (tableData.tabs ?? []).join(',') ===
                                     layersKey && (
-                                    <div className="flex items-center justify-between text-sm">
-                                        <span className="text-muted-foreground">
-                                            {tableData.total.toLocaleString(
-                                                'fr-FR',
-                                            )}{' '}
-                                            {merged
-                                                ? // En fusion, nommer les catégories incluses : sans ça, un
-                                                  // total de 217 283 ne dit pas ce qu'il mélange, ni pourquoi
-                                                  // une catégorie peu volumineuse semble absente des premières
-                                                  // pages (les 488 annonces face à 181 542 vendeurs).
-                                                  `résultats · ${tableLayers.map((l) => LAYER_LABEL[l].toLowerCase()).join(' + ')}`
-                                                : LAYER_LABEL[
-                                                      tableLayers[0]
-                                                  ].toLowerCase()}
-                                            {tableData.last_page > 1 &&
-                                                ` · page ${tableData.current_page}/${tableData.last_page}`}
-                                            {tableData.depth_capped &&
-                                                ' · affine les filtres pour aller plus loin'}
-                                        </span>
-                                        <div
-                                            className={cn(
-                                                'flex gap-2',
-                                                tableData.last_page <= 1 &&
-                                                    'hidden',
-                                            )}
-                                        >
-                                            <button
-                                                onClick={() =>
-                                                    setTablePage((p) =>
-                                                        Math.max(1, p - 1),
-                                                    )
-                                                }
-                                                disabled={
-                                                    tablePage <= 1 ||
-                                                    tableLoading
-                                                }
-                                                className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
-                                            >
-                                                Précédent
-                                            </button>
-                                            <button
-                                                onClick={() =>
-                                                    setTablePage((p) =>
-                                                        Math.min(
-                                                            tableData.last_page,
-                                                            p + 1,
-                                                        ),
-                                                    )
-                                                }
-                                                disabled={
-                                                    tablePage >=
-                                                        tableData.last_page ||
-                                                    tableLoading
-                                                }
-                                                className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
-                                            >
-                                                Suivant
-                                            </button>
-                                        </div>
-                                    </div>
+                                    <CompanyPagination
+                                        pagination={{
+                                            currentPage: tableData.current_page,
+                                            lastPage: tableData.last_page,
+                                            total: tableData.total,
+                                            perPage: tableData.per_page,
+                                        }}
+                                        onPageChange={goToTablePage}
+                                        disabled={tableLoading}
+                                        // Alignée à droite (le résumé occupe la gauche) plutôt que
+                                        // centrée sur la largeur restante.
+                                        className="sm:mx-0 sm:w-auto sm:justify-end"
+                                        summary={
+                                            <div className="flex items-center gap-3">
+                                                <span
+                                                    className="text-sm text-muted-foreground"
+                                                    // La borne de profondeur ne prend plus une
+                                                    // phrase entière : la dernière page de la
+                                                    // pagination la montre déjà. Elle dépend de
+                                                    // la taille de page (budget de lignes côté
+                                                    // serveur), d'où le nombre lu sur la réponse.
+                                                    title={
+                                                        tableData.depth_capped
+                                                            ? `Pagination limitée à ${tableData.last_page} pages — affinez les filtres pour atteindre les résultats suivants.`
+                                                            : undefined
+                                                    }
+                                                >
+                                                    {tableData.total.toLocaleString(
+                                                        'fr-FR',
+                                                    )}{' '}
+                                                    {summaryNoun}
+                                                </span>
+
+                                                {/* Taille de page — même contrôle que la liste
+                                                    Vendeurs (Module Vendeur). Repasse en page 1,
+                                                    sinon la page courante peut sortir des pages
+                                                    restantes (la borne de la fusion se resserre
+                                                    quand la taille de page monte). */}
+                                                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                                                    Par page
+                                                    <select
+                                                        value={perPage}
+                                                        onChange={(e) =>
+                                                            setPerPage(
+                                                                Number(
+                                                                    e.target
+                                                                        .value,
+                                                                ),
+                                                            )
+                                                        }
+                                                        disabled={tableLoading}
+                                                        className="rounded border bg-background px-2 py-1 text-xs disabled:opacity-50"
+                                                    >
+                                                        {PER_PAGE_OPTIONS.map(
+                                                            (n) => (
+                                                                <option
+                                                                    key={n}
+                                                                    value={n}
+                                                                >
+                                                                    {n}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </select>
+                                                </label>
+                                            </div>
+                                        }
+                                    />
                                 )}
 
-                            <p className="text-xs text-muted-foreground">
-                                Cliquez sur une ligne pour ouvrir la fiche
-                                détaillée.
-                            </p>
+                            {/* L'absence des annonces est dite, jamais laissée à deviner : elles
+                                n'ont pas de code d'activité, les garder dans la liste y mélangerait
+                                des lignes filtrées et non filtrées. */}
+                            {annoncesExcluded && tableLayers.length > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    Annonces exclues : elles ne portent pas de
+                                    secteur d’activité et ne peuvent pas être
+                                    filtrées ainsi.
+                                </p>
+                            )}
                         </CardContent>
                     </Card>
                 )}

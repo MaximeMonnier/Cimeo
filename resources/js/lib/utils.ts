@@ -90,6 +90,28 @@ export function rowLocation(row: LocatableRow): string | null {
     return dept ? `${departmentCoordinates[dept].name} (${dept})` : null;
 }
 
+/**
+ * La localisation de cette ligne vaut-elle pour tout un département plutôt que pour une commune ?
+ *
+ * Cas concret : les annonces JAL n'indiquent pas de commune, leur champ « commune » porte le nom du
+ * DÉPARTEMENT (« Rhône », « Hauts-de-Seine »). C'est volontaire — c'est ce qui permet de les placer
+ * quand même sur la carte — mais le point géocodé qui en découle est alors le même pour toutes les
+ * annonces du département (mesuré : 163 annonces JAL pour 40 positions distinctes). L'appelant doit
+ * le signaler, sans quoi un repère unique se lit comme une adresse précise.
+ *
+ * Comparaison insensible à la casse : les portails écrivent « Hauts-de-seine » là où la table de
+ * référence porte « Hauts-de-Seine ».
+ */
+export function isDeptLevelLocation(row: LocatableRow): boolean {
+    const dept = row.dept ? departmentCoordinates[row.dept] : null;
+    if (!dept) return false;
+
+    const city = rowCity(row);
+
+    // Pas de ville du tout : la ligne retombe déjà sur le nom du département (cf. rowLocation).
+    return !city || city.toLowerCase() === dept.name.toLowerCase();
+}
+
 /** Date courte fr (YYYY-MM-DD → JJ/MM/AAAA), tolérante aux valeurs invalides/nulles. */
 export function formatDateShort(d?: string | null): string | null {
     if (!d) return null;

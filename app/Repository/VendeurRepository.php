@@ -201,6 +201,23 @@ class VendeurRepository
                 }
             });
         }
+        // Filtre par code NAF (carte d'accueil) — même sémantique que
+        // `CompanyRepository::buildOpportunityQuery` : préfixe de code, accepté avec ou sans point
+        // (« 62.01 » et « 6201 » matchent tous deux), un code unique ou plusieurs (OR de LIKE).
+        // Sans lui, cocher « 62.01 » filtrait les reprises mais laissait passer les 181 542 vendeurs :
+        // la liste fusionnée mélangeait des lignes filtrées et non filtrées.
+        if (!empty($filters['naf_search'])) {
+            $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
+            if (!empty($nafs)) {
+                $query->where(function ($q) use ($nafs) {
+                    foreach ($nafs as $raw) {
+                        $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $raw);
+                        $q->orWhere('code_naf', 'LIKE', $naf . '%')
+                          ->orWhereRaw("REPLACE(code_naf, '.', '') LIKE ?", [$naf . '%']);
+                    }
+                });
+            }
+        }
         if (!empty($filters['search'])) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
             $query->where(function ($q) use ($search) {
@@ -229,6 +246,18 @@ class VendeurRepository
         }
         if (!empty($filters['age_max'])) {
             $query->where('age_dirigeant', '<=', (int) $filters['age_max']);
+        }
+        // effectifs_min/max (carte d'accueil) — même sémantique que `CompanyRepository`.
+        // ⚠️ `effectifs = 0` signifie « non renseigné », pas « aucun salarié » (71 % des lignes de
+        // `vendeur_potentiels`) : un filtre de tranche doit les exclure, sinon la tranche la plus
+        // basse ramènerait 129 000 lignes dont on ne sait rien. Le `>= min` avec min ≥ 1 s'en charge ;
+        // un filtre posant uniquement un maximum a besoin de la garde explicite.
+        if (!empty($filters['effectifs_min'])) {
+            $query->where('effectifs', '>=', (int) $filters['effectifs_min']);
+        }
+        if (!empty($filters['effectifs_max'])) {
+            $query->where('effectifs', '<=', (int) $filters['effectifs_max'])
+                ->where('effectifs', '>', 0);
         }
 
         // ── TRI — réplique la sémantique de l'ancien tri PHP (nulls poussés en fin) ─
@@ -344,15 +373,23 @@ class VendeurRepository
                       ->orderBy('siren');
                 break;
 
+            // Scores absents TOUJOURS en fin, dans les deux sens — comme les noms et les effectifs.
+            // Avant : COALESCE(…, -1) plaçait les non scorés en TÊTE du tri ascendant, si bien qu'un
+            // clic « score croissant » ouvrait sur une page entière de « — » (15 102 vendeurs sans
+            // score sur 181 542, et 8 % des lignes sans score M&A).
+            // ⚠️ Convention = INVARIANT de la fusion multi-couches de la carte d'accueil
+            //    (`CarteController::sortValue`) : y déroger casse la reproduction de l'ordre SQL
+            //    côté PHP et fait réapparaître des lignes en double d'une page à l'autre.
             case 'score':
-                // null → -1 (poussé en fin en DESC, en tête en ASC) ; tie-break nb_signaux DESC
-                $query->orderByRaw('COALESCE(opportunity_score, -1) ' . $dir)
+                $query->orderByRaw('opportunity_score IS NULL asc')
+                      ->orderBy('opportunity_score', $dir)
                       ->orderBy('nb_signaux', 'desc')
                       ->orderBy('siren');
                 break;
 
             case 'vendeur_score':
-                $query->orderByRaw('COALESCE(vendeur_score, -1) ' . $dir)
+                $query->orderByRaw('vendeur_score IS NULL asc')
+                      ->orderBy('vendeur_score', $dir)
                       ->orderBy('nb_signaux', 'desc')
                       ->orderBy('siren');
                 break;
@@ -1685,6 +1722,29 @@ class VendeurRepository
         ], $this->getListingsMapData());
     }
 
+    /**
+     * Date de la donnée la plus récente des deux couches de ce repository, pour la carte d'accueil :
+     * dernier signal vendeur et dernière annonce publiée.
+     *
+     * Affichées sous le filtre « Fraîcheur » — les couches n'avancent pas au même rythme, et la
+     * couche Vendeurs a en plus un décalage structurel : elle est servie par `vendeur_potentiels`,
+     * reconstruite chaque nuit (`vendeur:rebuild-potentiels`, 00h45). Les signaux BODACC arrivés
+     * depuis le dernier rebuild n'y sont donc pas encore. Sans cette date affichée, « 7 derniers
+     * jours » peut sembler cassé alors qu'il est simplement en attente du prochain rebuild.
+     *
+     * Les deux `MAX()` coûtent < 1 ms (index `dernier_signal`, table `listings` minuscule) mais sont
+     * cachés comme le reste de la page : le chargement warm ne doit toucher aucune table.
+     *
+     * @return array{vendeurs: ?string, annonces: ?string}
+     */
+    public function getCarteMaxDates(): array
+    {
+        return Cache::remember(CacheKeys::CARTE_FRESHNESS_VENDEUR, CacheKeys::CARTE_TTL, fn () => [
+            'vendeurs' => DB::table('vendeur_potentiels')->max('dernier_signal') ?: null,
+            'annonces' => DB::table('listings')->where('is_active', true)->max('date_publication') ?: null,
+        ]);
+    }
+
     // =========================================================================
     // Helpers privés
 
@@ -2167,8 +2227,11 @@ class VendeurRepository
                 break;
 
             case 'vendeur_score':
-                // null → -1 (poussé en fin en DESC) ; tie-break sur la fraîcheur de l'annonce
-                $query->orderByRaw('COALESCE(vs.score, -1) ' . $dir)
+                // Score connu sur 3 % des annonces seulement : les autres en fin dans les DEUX sens
+                // (un COALESCE(…, -1) les remontait en tête du tri croissant, soit 30 pages de « — »).
+                // Tie-break sur la fraîcheur de l'annonce.
+                $query->orderByRaw('vs.score IS NULL asc')
+                      ->orderBy('vs.score', $dir)
                       ->orderBy('listings.date_publication', 'desc')
                       ->orderBy('listings.id');
                 break;

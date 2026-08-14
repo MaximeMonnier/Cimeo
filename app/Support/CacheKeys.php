@@ -18,6 +18,10 @@ final class CacheKeys
     // Réchauffage optionnel via une tâche planifiée dédiée. TTL CARTE_TTL ≥ 3× l'intervalle.
     const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v3'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
     const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v2';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    // Date de la donnée la plus récente de chaque couche — affichée sous le filtre « Fraîcheur »,
+    // qui sinon ne dit pas sur quel stock il porte (les 3 couches n'avancent pas au même rythme).
+    const CARTE_FRESHNESS_REPRISES    = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
+    const CARTE_FRESHNESS_VENDEUR     = 'carte.freshness_vendeur.v1';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
 
     // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
 

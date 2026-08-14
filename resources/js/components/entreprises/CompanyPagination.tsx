@@ -7,8 +7,9 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from '@/components/ui/pagination';
-import React from 'react';
 import type { PaginationState } from '@/hooks/use-paginated-fetch';
+import { cn } from '@/lib/utils';
+import React from 'react';
 
 interface CompanyPaginationProps {
     pagination: PaginationState;
@@ -16,12 +17,22 @@ interface CompanyPaginationProps {
     searchQuery?: string;
     /** Nom (singulier) de l'élément paginé. Défaut : 'résultat' si recherche active, sinon 'entreprise'. */
     itemNoun?: string;
+    /**
+     * Remplace la phrase « Affichage de la page X sur Y (N …) » par un compteur maison, quand la page
+     * a des précisions à donner que cette phrase ne porte pas (catégories incluses, avertissements…).
+     * Fourni → le compteur reste affiché même sur une seule page (seule la navigation disparaît).
+     */
+    summary?: React.ReactNode;
+    /** Neutralise la navigation pendant un chargement — évite d'empiler les requêtes en cliquant vite. */
+    disabled?: boolean;
+    /** Classes sur la navigation elle-même (alignement…). Défaut : centrée sur la largeur restante. */
+    className?: string;
 }
 
 // Fonction pour générer les numéros de page à afficher
 const generatePageNumbers = (
     currentPage: number,
-    lastPage: number
+    lastPage: number,
 ): Array<number | string> => {
     const pages: Array<number | string> = [];
     const delta = 2;
@@ -63,30 +74,47 @@ export function CompanyPagination({
     onPageChange,
     searchQuery,
     itemNoun,
+    summary,
+    disabled = false,
+    className,
 }: CompanyPaginationProps) {
-    if (pagination.lastPage <= 1) {
+    // Sans compteur maison, une page unique n'a rien à afficher (comportement historique).
+    // Avec, le compteur reste utile même seul : seule la navigation est masquée.
+    if (pagination.lastPage <= 1 && !summary) {
         return null;
     }
 
     const noun = itemNoun ?? (searchQuery ? 'résultat' : 'entreprise');
 
+    const goTo = (page: number) => {
+        if (disabled) return;
+        onPageChange(page);
+    };
+
     return (
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
-            <p className="text-sm text-muted-foreground">
-                Affichage de la page {pagination.currentPage} sur{' '}
-                {pagination.lastPage} ({pagination.total}{' '}
-                {noun}
-                {pagination.total > 1 ? 's' : ''} au total)
-            </p>
+            {summary ?? (
+                <p className="text-sm text-muted-foreground">
+                    Affichage de la page {pagination.currentPage} sur{' '}
+                    {pagination.lastPage} ({pagination.total} {noun}
+                    {pagination.total > 1 ? 's' : ''} au total)
+                </p>
+            )}
 
-            <Pagination>
+            <Pagination
+                className={cn(
+                    pagination.lastPage <= 1 && 'hidden',
+                    disabled && 'pointer-events-none opacity-50',
+                    className,
+                )}
+            >
                 <PaginationContent>
                     <PaginationItem>
                         <PaginationPrevious
                             onClick={(e) => {
                                 e.preventDefault();
                                 if (pagination.currentPage > 1) {
-                                    onPageChange(pagination.currentPage - 1);
+                                    goTo(pagination.currentPage - 1);
                                 }
                             }}
                             className={
@@ -99,7 +127,7 @@ export function CompanyPagination({
 
                     {generatePageNumbers(
                         pagination.currentPage,
-                        pagination.lastPage
+                        pagination.lastPage,
                     ).map((page, index) => {
                         if (
                             page === 'ellipsis-start' ||
@@ -117,11 +145,9 @@ export function CompanyPagination({
                                 <PaginationLink
                                     onClick={(e) => {
                                         e.preventDefault();
-                                        onPageChange(page as number);
+                                        goTo(page as number);
                                     }}
-                                    isActive={
-                                        pagination.currentPage === page
-                                    }
+                                    isActive={pagination.currentPage === page}
                                     className="cursor-pointer"
                                 >
                                     {page}
@@ -135,15 +161,13 @@ export function CompanyPagination({
                             onClick={(e) => {
                                 e.preventDefault();
                                 if (
-                                    pagination.currentPage <
-                                    pagination.lastPage
+                                    pagination.currentPage < pagination.lastPage
                                 ) {
-                                    onPageChange(pagination.currentPage + 1);
+                                    goTo(pagination.currentPage + 1);
                                 }
                             }}
                             className={
-                                pagination.currentPage ===
-                                pagination.lastPage
+                                pagination.currentPage === pagination.lastPage
                                     ? 'pointer-events-none opacity-50'
                                     : 'cursor-pointer'
                             }

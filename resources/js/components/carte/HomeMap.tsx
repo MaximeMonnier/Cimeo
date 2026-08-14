@@ -4,6 +4,7 @@ import {
     deptFromPostalCode,
     formatDateShort,
     formatEuro,
+    isDeptLevelLocation,
     rowCity,
     rowLocation,
 } from '@/lib/utils';
@@ -134,6 +135,15 @@ function LocatedCard({
                             }}
                         >
                             📍 {rowLocation(row)}
+                            {/* Position valable pour tout le département : la commune n'est pas
+                                publiée (annonces JAL). Sans ce repère, le marqueur se lirait comme
+                                une adresse exacte. */}
+                            {isDeptLevelLocation(row) && (
+                                <span title="Localisation au niveau du département — la commune exacte n’est pas publiée.">
+                                    {' '}
+                                    ~
+                                </span>
+                            )}
                             {row.badge ? ` · ${row.badge}` : ''}
                         </p>
                     )}
@@ -271,6 +281,13 @@ function DrillRow({
                 {rowLocation(row) && (
                     <span className="block truncate text-[11px] text-muted-foreground">
                         {rowLocation(row)}
+                        {/* Département, pas commune — cf. LocatedCard. */}
+                        {isDeptLevelLocation(row) && (
+                            <span title="Localisation au niveau du département — la commune exacte n’est pas publiée.">
+                                {' '}
+                                ~
+                            </span>
+                        )}
                     </span>
                 )}
                 {detail && (

@@ -404,10 +404,23 @@ class CompanyRepository
                       ->select('companies.*');
             }
         } elseif ($sortBy === 'valuation') {
+            // Valorisation absente sur ~44 % des reprises (15 671 / 35 253) : poussée en fin dans
+            // les DEUX sens, sinon un tri croissant ouvre sur une page entière de « — ».
+            // ⚠️ Cette convention est un INVARIANT de la fusion multi-couches de la carte d'accueil
+            //    (`CarteController::sortValue`) : y déroger — un `COALESCE(…, -1)` par exemple —
+            //    désynchronise le k-way merge et fait réapparaître des doublons entre les pages.
             $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                  ->orderByRaw('company_valuations.valuation_median IS NULL asc')
                   ->orderBy('company_valuations.valuation_median', $sortOrder)
                   ->orderBy('companies.siren')
                   ->select('companies.*');
+        } elseif ($sortBy === 'effectifs') {
+            // `0` vaut « non renseigné » sur ce stock (19 327 / 35 253) au même titre que NULL — le
+            // front affiche « — » dans les deux cas. Les deux sont donc poussés en fin dans les DEUX
+            // sens. Même convention que `VendeurRepository::applyVendeurSort` (branche `effectifs`).
+            $query->orderByRaw('(companies.effectifs IS NULL OR companies.effectifs = 0) asc')
+                  ->orderBy('companies.effectifs', $sortOrder)
+                  ->orderBy('companies.siren');
         } elseif ($sortBy === 'famille') {
             // Tri sur la FAMILLE NAF (libellé affiché), pas sur le code : trier sur `naf_code`
             // classerait « 01.11Z » avant « 62.01Z » sans rapport avec l'ordre alphabétique des

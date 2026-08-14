@@ -374,7 +374,7 @@ docker-compose exec app php artisan admin:warm-status        # Réchauffe le cac
 docker-compose exec app php artisan dashboard:warm           # Réchauffe le cache du Dashboard /tableau-de-bord (getDashboardStats + top opps) hors requête HTTP — cold ~1,4s → ~26ms warm (OPT-R1, cron toutes les 30 min)
 docker-compose exec app php artisan analytics:warm          # Réchauffe le cache de la page Analytics (bloc agrégé + top opps + timeline 6/12/24) hors requête HTTP — cold ~2,3s → ~3-17ms warm (OPT-R2, cron toutes les 30 min)
 docker-compose exec app php artisan vendeur:warm-acquereurs # Réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur, vues par défaut 2024+2025) hors requête HTTP — cold ~12s/an → ~150-220ms warm (OPT-V4, cache file→database, cron toutes les 30 min)
-docker-compose exec app php artisan carte:warm              # Réchauffe le cache de la page d'accueil Carte / (CARTE_OPPORTUNITES + CARTE_VENDEURS, agrégats dept×famille) hors requête HTTP — warm ~16ms (Stratégie A, cron toutes les 30 min)
+docker-compose exec app php artisan carte:warm              # Réchauffe le cache de la page d'accueil Carte / (CARTE_OPPORTUNITES + CARTE_VENDEURS agrégats dept×famille, + CARTE_FRESHNESS_REPRISES/VENDEUR dates de fraîcheur) hors requête HTTP — warm ~16ms (Stratégie A, cron toutes les 30 min)
 
 # INPI Open Data — Comptes annuels (source locale, aucun quota API)
 docker-compose exec app php artisan inpi:import-comptes --dry-run  # Vérifier avant import
@@ -473,7 +473,7 @@ docker-compose logs -f                                   # Logs Docker
 - **Réchauffage cache Dashboard** (`dashboard:warm`) : **toutes les 30 min** — recalcule hors requête HTTP les agrégats du Dashboard `/tableau-de-bord` (`CompanyRepository::getDashboardStats` + `getDashboardTopOpportunities`) et réécrit les caches `dashboard.stats` + `dashboard.top_opportunities_v2` (TTL 90 min ≥ 3× l'intervalle). Cold ~1,4 s → ~26 ms warm. OPT-R1 (OPTIMISATION.md §16)
 - **Réchauffage cache Analytics** (`analytics:warm`) : **toutes les 30 min** — recalcule hors requête HTTP le bloc agrégé de la page `/analytics` (`AnalyticsRepository::getAnalyticsIndexData` + `getTopOpportunitiesData` + les 3 vues `getTimelineData` 6/12/24) et réécrit les caches `analytics.index` + `analytics.top_opportunities_v2` + `analytics.timeline.v1.{months}` (TTL 90 min ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Cold ~2,3 s → ~3–17 ms warm. OPT-R2 (OPTIMISATION.md §17)
 - **Réchauffage cache Acquereurs Module Vendeur** (`vendeur:warm-acquereurs`) : **toutes les 30 min** — recalcule hors requête HTTP le jeu de base agrégé de la page Acquereurs (`VendeurRepository::warmAcquereurs()` — vues par défaut `famille=''` pour 2024 + 2025) et réécrit le cache `vendeur.acquereurs_all_v3_*` (TTL 90 min ≥ 3× l'intervalle, `VendeurRepository::ACQUEREURS_TTL`). Cache migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) → store partagé scheduler↔web, élimine le piège permissions `root`/`www-data` (§9 Infra). Cold ~12 s/an (scan JSON `bodacc_raw` ~44k `cession_fonds` + `json_decode` PHP, non-indexable) → ~150–220 ms warm. OPT-V4 (OPTIMISATION.md §19)
-- **Réchauffage cache Carte d'accueil** (`carte:warm`) : **toutes les 30 min** — recalcule hors requête HTTP les agrégats dept×famille de la page d'accueil `/` (`AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`) et réécrit les caches `carte.opportunites_dept_famille.v3` + `carte.vendeurs_dept_famille.v2` (TTL `CacheKeys::CARTE_TTL` 90 min ≥ 3× l'intervalle). Chargement warm de la page ~16 ms. Stratégie A (réchauffage de cache)
+- **Réchauffage cache Carte d'accueil** (`carte:warm`) : **toutes les 30 min** — recalcule hors requête HTTP les agrégats dept×famille de la page d'accueil `/` (`AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`) **et les dates de fraîcheur par couche** (`getCarteOpportunitesMaxDate()` + `getCarteMaxDates()`, août 2026), puis réécrit les caches `carte.opportunites_dept_famille.v3` + `carte.vendeurs_dept_famille.v2` + `carte.freshness_reprises.v1` + `carte.freshness_vendeur.v1` (TTL `CacheKeys::CARTE_TTL` 90 min ≥ 3× l'intervalle). Chargement warm de la page ~16 ms. Stratégie A (réchauffage de cache)
 - **Enrichissement Annuaire** (`enrich:annuaire`) : quotidien à 12h
 - **Récupération reprises non localisées** (`enrich:annuaire --missing-address --targets-only`) : hebdomadaire dimanche 23h — retente l'Annuaire pour les `is_target` sans adresse (donc sans code postal → absentes de la carte d'accueil). Sous le garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS`. Hebdo (pas quotidien) pour ne pas re-taper chaque jour les SIREN définitivement sans adresse publique. `enrich:geocode` (04h) + `carte:warm` (30 min) propagent ensuite lat/lng + cache
 - **Timeline procédures** (`enrich:boamp`) : quotidien à 13h
@@ -732,7 +732,111 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 ```
 > ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs par catégorie sur les cases à cocher du tableau.**
+> Dernière mise à jour : 2026-08-14 (v7) — **Carte d'accueil : filtre Effectifs + libellés en gras.**
+> 4ᵉ filtre dans la barre héro — 6 tranches (1-9 / 10-19 / 20-49 / 50-99 / 100-249 / 250+), envoyées
+> en `eff_min`/`eff_max`. Appliqué au tableau, aux compteurs de catégorie **et au drill-down**.
+> ⚠️ **`effectifs = 0` ne veut pas dire « aucun salarié » mais « non renseigné »** — 19 351 reprises
+> (55 %) et 71 % des vendeurs. Toutes les tranches partent donc de 1, et `VendeurRepository` reçoit
+> une garde `> 0` sur le filtre par maximum. Couverture mesurée avant de coder : **reprises 45,1 %,
+> vendeurs 29,0 %, annonces 4,2 %** → les annonces sont **exclues** dès que le filtre est actif (même
+> règle que secteur/NAF : jamais de mélange entre lignes filtrées et non filtrées), et une mention
+> prévient que filtrer sur l'effectif écarte les entreprises dont il est inconnu. Comme les codes NAF,
+> il **ne filtre pas les cercles** de la carte (agrégats par département × famille, sans dimension
+> effectifs). Backend : `CompanyRepository` supportait déjà `effectifs_min`/`max` ; ajoutés à
+> `VendeurRepository` ; helper `positiveIntOrNull()` (non numérique / `0` / négatif → pas de borne,
+> et non « borne à 0 » qui ne renverrait plus rien).
+> Vérifié : la somme des 6 tranches vaut **exactement 15 902** = les reprises à effectif connu (ni
+> trou ni recouvrement), combiné aux 4 autres filtres 242–484 ms, total fusionné = somme des couches,
+> pagination filtrée sans doublon. Aucune migration, aucune nouvelle table.
+>
+> 2026-08-14 (v6) — **Filtres de la carte d'accueil : le seul qui n'était pas
+> cherchable.** Demande initiale : rendre les 3 filtres (Secteurs / Codes NAF / Départements)
+> multi-sélection et cherchables. Audit du code avant d'écrire quoi que ce soit — **2 sur 3 l'étaient
+> déjà** (`react-select` `isMulti`, filtrage à la frappe, départements libellés « 33 — Gironde » donc
+> trouvables par nom autant que par code) : rien à refaire de ce côté. Le manque réel était le filtre
+> **Codes NAF**, un `CreatableSelect` **sans liste d'options** — il n'y avait littéralement rien à
+> chercher, il fallait connaître le code par cœur. Il reçoit les **88 divisions INSEE** déjà présentes
+> côté front (`utils/nafUtils.ts`), libellées « 56 — Restauration… », la saisie libre restant possible
+> pour un code précis (`62.01Z`) — le filtre backend est un LIKE par préfixe, il accepte les deux.
+> Les placeholders des trois filtres annonçaient une valeur par défaut (« Tous les secteurs »), ce qui
+> ne laissait pas deviner qu'on pouvait taper dedans → « Rechercher un secteur… ».
+> Vérifié à l'exécution : `56` → 4 706 reprises, `62` → 580, `56+62` → **5 286, la somme exacte**
+> (le multi combine bien en OR), `62.01Z` → 332 (sous-ensemble de `62`). Aucune donnée, aucune requête,
+> aucune prop Inertia ajoutée — que du câblage d'existant.
+>
+> 2026-08-14 (v5) — **Tableau d'accueil : sélecteur de taille de page
+> (15 / 50 / 100).** Contrôle « Par page » à côté du compteur, aligné sur celui de la liste Vendeurs
+> (Module Vendeur), whitelisté côté serveur (`TABLE_PER_PAGE_OPTIONS` — la valeur finit dans un `LIMIT`).
+> ⚠️ **Ce qu'il a fallu corriger en même temps** : la borne de profondeur de la vue fusionnée était
+> exprimée **en pages** (`MERGE_MAX_DEPTH = 200`), ce qui suppose 15 lignes. À 100/page, la page 200
+> aurait demandé **20 000 lignes par catégorie** au lieu de 3 000 — plusieurs secondes. Elle devient un
+> **budget de lignes** (`MERGE_MAX_ROWS = 3000`) : le travail au pire cas est constant, seul le nombre de
+> pages atteignables varie (200 à 15/page, 60 à 50, 30 à 100). Mesuré : dernière page **~1,5 s dans les
+> trois tailles**, page 1 ~620–780 ms, mono-couche 480→578 ms de 15 à 100. Valeur hors whitelist → repli
+> sur 15. 15 combinaisons taille × tri vérifiées **sans doublon**.
+> ⚠️ **Piège de vérification noté** : dédupliquer sur `(couche, siren, nom)` produit de **faux doublons**
+> — les annonces Transentreprise n'ont pas de SIREN et leurs titres se répètent (« SALON DE COIFFURE
+> MIXTE » ×3, communes et dates différentes). Comparer sur `url`.
+> **Écarté après discussion** : un mode « tout afficher » à chargement progressif (30 + « charger plus »).
+> En vue fusionnée il n'existe pas de « suite » — produire la tranche N impose de redemander à chaque
+> couche ses `N × 30` premières lignes et de refaire la fusion : dix clics lisent 1 650 lignes, pas 300,
+> et le dernier est le plus lent. Il faudrait aussi maintenir un second chemin de données (empiler au
+> lieu de remplacer) à réinitialiser à chaque tri/filtre. Le vrai besoin « je veux tout » est l'**export
+> CSV du tableau**, toujours à faire. Aucune migration, aucune requête SQL ajoutée.
+>
+> 2026-08-14 (v4) — **Tableau d'accueil : ce qui est affiché, trié et filtré
+> doit être vrai.** Vérification ligne à ligne du tableau contre la base (pas contre la doc), puis
+> 7 correctifs. Les totaux, les valeurs et les jointures étaient justes ; ce qui ne l'était pas :
+> **(1) Tris** — la garde « valeurs manquantes en fin » manquait sur 4 branches (reprises `valuation`
+> 44 % de NULL et `effectifs` `0` sur 19 327 lignes, vendeurs `score`/`vendeur_score` 15 102 sans score,
+> annonces `vendeur_score` 97 % vides) : un tri croissant y ouvrait sur **15 lignes de « — »**. La
+> convention devient **uniforme sur les 3 repositories**, ce qui a permis de **supprimer la constante
+> `MERGED_MISSING`** (qui décrivait les divergences) au profit d'un invariant unique. ⚠️ Corrige aussi
+> les tris de la page **Opportunités** et du **Module Vendeur**.
+> **(2) Filtres** — le code NAF ne filtrait **que les reprises** : « 62.01 » renvoyait 332 reprises
+> filtrées **mélangées à 181 542 vendeurs et 488 annonces non filtrés**. Filtre ajouté aux vendeurs
+> (84 % de couverture, 56–114 ms) ; les annonces, non classables (**58 codes NAF atteignables sur 501**),
+> sont **exclues et le disent** — le tableau ne contient plus que des lignes conformes au filtre.
+> **(3) Colonne Secteur des annonces retirée** : `secteur_raw` est NULL sur 100 % des JAL et Greffe, et
+> **recopie le titre sur 90/107** Transentreprise — elle affichait un tiret 4 fois sur 5, le nom sinon.
+> **(4) Effectifs** : 24 reprises portaient **250 001 salariés** (boulangerie, éco-lodge, cabinet de
+> conseil) et occupaient la 1ʳᵉ page du tri décroissant — l'effectif est dérivé d'une **tranche INSEE**
+> plafonnée à 10 000. Garde `MAX_PLAUSIBLE_EFFECTIFS` + nettoyage (⚠️ **à rejouer en prod** :
+> `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000`).
+> **(5) Localisation** : marqueur `~` quand la position vaut pour un département et non une commune —
+> les annonces JAL ne publient pas de commune (leur champ porte « Rhône », « Hauts-de-Seine »), d'où
+> **163 annonces pour 40 positions distinctes**. Comportement voulu (c'est ce qui permet de les placer
+> sur la carte), désormais explicite au lieu de se lire comme une adresse exacte.
+> **(6) Fraîcheur** : les 3 couches n'avancent pas au même rythme (annonces 13/08, reprises 07/06,
+> vendeurs 30/04) — leur date la plus récente est affichée sous le filtre. 2 clés de cache réchauffées
+> par `carte:warm`, **0 requête ajoutée au chargement warm**.
+> **Bug attrapé par la revue du diff** : l'exclusion des annonces cassait le drill-down d'un cercle
+> Annonces (grisé mais cliquable) → popup vide ; le drill ne leur envoie plus le filtre secteur.
+> Vérifié : 12/12 combinaisons de tri **sans doublon** sur 8 pages, 36 tris sans page vide (pire temps
+> 377 ms), totaux = somme des couches sur les 7 combinaisons, drill-down cohérent avec les cercles sur
+> les 3 couches, `php -l` + `tsc` + build Vite + Prettier OK. Aucune migration.
+>
+> 2026-08-14 (v3) — **Page d'accueil : le Tableau devient la vue par défaut, avec
+> une vraie pagination.** (1) Le toggle ouvre désormais sur **Tableau** (premier bouton, `viewMode`
+> initialisé à `'tableau'`) — la vue Carte est inchangée, elle n'a rien de paginé. ⚠️ `tableData` étant en
+> `Inertia::optional()`, il n'est jamais envoyé au chargement initial : la première ouverture de `/` fait
+> donc un aller-retour de partial reload avant d'afficher les lignes.
+> (2) Les deux boutons « Précédent / Suivant » écrits à la main sont remplacés par le composant partagé
+> **`CompanyPagination`** (numéros de page, ellipses, saut direct à la première/dernière) — déjà utilisé par
+> 6 pages, dont `ModuleVendeur/Annonces.tsx` en pagination pilotée par Inertia. Deux props optionnelles
+> ajoutées, **non-breaking** : `summary` (le compteur maison de la carte nomme les catégories incluses et
+> signale la borne de profondeur — la phrase par défaut du composant ne porte pas ça ; avec `summary`, le
+> compteur reste affiché même sur une seule page) et `disabled` (neutralise la nav pendant le partial
+> reload — sinon trois clics rapides empilent trois visites Inertia). `CarteController` expose `per_page`.
+> Changement de page → `scrollTo(top)`, comme la page Entreprises.
+> ⚠️ **Effet de bord assumé** : la pagination numérotée rend la page 200 atteignable **en un clic**, là où
+> Préc./Suiv. l'interdisait en pratique. En vue fusionnée le coût croît avec la profondeur — mesuré
+> **~1,5 s à la page 200** contre ~690 ms page 1. `last_page` reste plafonné par le budget de lignes
+> `MERGE_MAX_ROWS` et une page demandée au-delà retombe dessus. Sauts non consécutifs (1, 3, 7, 12, 20) vérifiés **sans doublon**
+> sur 3 tris. `tsc` + build Vite + Prettier OK ; 1 erreur ESLint préexistante (`Date.now`), hors diff.
+> Aucune migration, aucune requête SQL ajoutée.
+>
+> 2026-08-14 (v2) — **Compteurs par catégorie sur les cases à cocher du tableau.**
 > Chaque case annonce son nombre de résultats **pour les filtres courants**, catégories décochées comprises,
 > comme le faisaient déjà les chips de la carte. Calculés côté serveur car ceux de la carte ne comptent que
 > les entités **localisables** et ignorent la recherche texte et les codes NAF (33 299 contre 35 253 sur les

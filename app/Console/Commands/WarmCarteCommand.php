@@ -34,10 +34,17 @@ class WarmCarteCommand extends Command
 
         Cache::forget(CacheKeys::CARTE_OPPORTUNITES);
         Cache::forget(CacheKeys::CARTE_VENDEURS);
+        Cache::forget(CacheKeys::CARTE_FRESHNESS_REPRISES);
+        Cache::forget(CacheKeys::CARTE_FRESHNESS_VENDEUR);
 
         $t = microtime(true);
-        $analytics->getCarteOpportunites();      // repeuple carte.opportunites_dept_famille.v1
-        $vendeur->getVendeursByDeptFamille();    // repeuple carte.vendeurs_dept_famille.v1
+        $analytics->getCarteOpportunites();      // repeuple carte.opportunites_dept_famille.v3
+        $vendeur->getVendeursByDeptFamille();    // repeuple carte.vendeurs_dept_famille.v2
+        // Dates de fraîcheur affichées sous le filtre « Fraîcheur » (~31 ms au total, dominés par
+        // le MAX(procedure_date) des reprises) — recalculées ici pour que le chargement warm de la
+        // page ne touche aucune table.
+        $analytics->getCarteOpportunitesMaxDate();
+        $vendeur->getCarteMaxDates();
         $this->info(sprintf('carte:warm OK en %.1f s', microtime(true) - $t));
 
         return self::SUCCESS;

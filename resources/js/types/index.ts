@@ -318,10 +318,13 @@ export interface CarteTableData {
     total: number;
     current_page: number;
     last_page: number;
+    /** Taille de page servie par le backend (`CarteController::TABLE_PER_PAGE`). */
+    per_page: number;
     /**
-     * Vue fusionnée uniquement : la pagination est bornée (`CarteController::MERGE_MAX_DEPTH`) car
-     * le coût de la fusion croît avec la profondeur. `true` = des résultats existent au-delà de la
-     * dernière page atteignable, l'utilisateur doit affiner ses filtres.
+     * Vue fusionnée uniquement : la pagination est bornée par un budget de lignes remontées par
+     * couche (`CarteController::MERGE_MAX_ROWS`), le coût de la fusion croissant avec la profondeur
+     * ET avec la taille de page. `true` = des résultats existent au-delà de la dernière page
+     * atteignable, l'utilisateur doit affiner ses filtres.
      */
     depth_capped?: boolean;
     /**
@@ -354,6 +357,13 @@ export interface CartePageProps {
         annonces: CarteAnnoncePoint[];
     };
     familles: string[];
+    /**
+     * Date (YYYY-MM-DD) de la donnée la plus récente de chaque couche, ou null si la couche est
+     * vide. Affichée sous le filtre « Fraîcheur » : les trois couches n'avancent pas au même rythme
+     * (annonces scrapées quotidiennement, reprises tributaires du scan BODACC, vendeurs reconstruits
+     * chaque nuit), donc « 7 derniers jours » peut légitimement ne rien renvoyer sur l'une d'elles.
+     */
+    freshness?: Record<CarteLayer, string | null>;
     tableData?: CarteTableData | null; // Inertia::optional — présent seulement en mode tableau
     annoncesItems?: CarteListingItem[] | null; // Inertia::optional — items annonces (markers zoom ≥ 8)
     planCessionByDept?: Record<string, number>; // reprises : nb plans de cession ouverts par dept

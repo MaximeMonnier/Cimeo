@@ -125,7 +125,14 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs par catégorie**. `CarteTableData` gagne
+> Dernière mise à jour : 2026-08-14 (v3) — **Fraîcheur par couche**. `CartePageProps` gagne
+> **`freshness?: Record<CarteLayer, string | null>`** — date (`YYYY-MM-DD`) de la donnée la plus récente
+> de chaque couche, ou `null` si la couche est vide. Affichée sous le filtre « Fraîcheur » : les trois
+> couches n'avancent pas au même rythme (annonces scrapées quotidiennement, reprises tributaires du scan
+> BODACC, vendeurs reconstruits chaque nuit), donc « 7 derniers jours » peut légitimement ne rien
+> renvoyer sur l'une d'elles — sans cette date, l'écran se lit comme un bug.
+>
+> 2026-08-14 (v2) — **Compteurs par catégorie**. `CarteTableData` gagne
 > **`counts?: Record<CarteLayer, number>`** — nombre de résultats de CHAQUE catégorie pour les filtres
 > courants, y compris les décochées (affiché sur les cases à cocher). Présent uniquement quand la requête
 > porte `counts=1` (vue Tableau ; le drill-down de la carte s'en passe). ⚠️ À ne pas confondre avec les
@@ -134,8 +141,8 @@ export interface MonNouveauType {
 >
 > 2026-08-14 — **Tableau fusionné (carte d'accueil)**. `CarteTableData.tab:
 > CarteLayer` devient **`tabs: CarteLayer[]`** (catégories incluses ; une seule → vue détaillée, plusieurs
-> → liste fusionnée) et gagne **`depth_capped?: boolean`** (pagination bornée par
-> `CarteController::MERGE_MAX_DEPTH`). `CarteTableRow` gagne **`layer?: CarteLayer`** — la catégorie de la
+> → liste fusionnée) et gagne **`depth_capped?: boolean`** (pagination bornée par le budget de lignes
+> `CarteController::MERGE_MAX_ROWS`). `CarteTableRow` gagne **`layer?: CarteLayer`** — la catégorie de la
 > ligne, renseignée uniquement en fusion (colonne « Type », et clé du rendu contextuel des badges).
 > ⚠️ Changement **breaking** côté front : tout code comparant `tableData.tab` à une couche doit passer par
 > `tabs`.

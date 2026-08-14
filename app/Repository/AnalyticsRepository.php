@@ -259,6 +259,30 @@ class AnalyticsRepository
     }
 
     /**
+     * Date d'entrée en procédure la plus récente parmi les reprises — « jusqu'où va » la couche
+     * Reprises de la carte d'accueil.
+     *
+     * Affichée sous le filtre « Fraîcheur » : les trois couches n'avancent pas au même rythme (les
+     * annonces sont scrapées chaque jour, les reprises dépendent du scan BODACC), si bien qu'un
+     * « 30 derniers jours » peut ne renvoyer aucune reprise sans que rien ne soit cassé. Sans cette
+     * date, l'utilisateur ne peut pas distinguer « aucune reprise récente » de « données en retard ».
+     *
+     * ~30 ms (pas d'index sur `procedure_date`, filtre `is_target` sur 374k lignes) — sorti de la
+     * requête HTTP par le cache, réchauffé par `carte:warm` comme les deux couches d'agrégats.
+     */
+    public function getCarteOpportunitesMaxDate(): ?string
+    {
+        return Cache::remember(CacheKeys::CARTE_FRESHNESS_REPRISES, CacheKeys::CARTE_TTL, function () {
+            $max = DB::table('companies')
+                ->where('is_target', true)
+                ->whereNull('deleted_at')
+                ->max('procedure_date');
+
+            return $max ? Carbon::parse($max)->format('Y-m-d') : null;
+        });
+    }
+
+    /**
      * Évolution mensuelle des annonces BODACC sur N mois (6/12/24 — paramètre dynamique).
      *
      * ⚡ OPT-R2 (OPTIMISATION.md §17) : cachée par valeur de `months` (les 3 vues 6/12/24 sont

@@ -266,9 +266,31 @@ Assemble **3 couches** agrégées par `(département × famille)` lues sur des *
 
 ⚠️ **Ces compteurs diffèrent de ceux des chips en vue carte, et c'est voulu** : la carte ne compte que les entités **localisables** (celles qui ont un département) et n'applique ni la recherche texte ni les codes NAF — d'où 33 299 reprises sur la carte contre 35 253 dans le tableau.
 
+**Pagination du tableau** : le payload porte `current_page`, `last_page`, **`per_page`** (exposé août 2026 pour que le front alimente `PaginationState` sans recopier la constante) et `depth_capped`. Sauts de page non consécutifs (1, 3, 7, 12, 20) vérifiés **sans aucun doublon** — le k-way merge est déterministe par page, il ne dépend pas d'une navigation séquentielle.
+
+**Taille de page (`per_page`, août 2026)** — sélecteur **15 / 50 / 100**, whitelisté par `TABLE_PER_PAGE_OPTIONS` (la valeur finit dans un `LIMIT` et dimensionne le travail de la fusion ; toute autre valeur retombe sur 15).
+
+⚠️ **La borne de profondeur de la fusion s'exprime en LIGNES, pas en pages** (`MERGE_MAX_ROWS = 3000` — remplace `MERGE_MAX_DEPTH = 200`). À la page P chaque couche remonte `P × perPage` lignes : un plafond en pages donnerait trois budgets de travail différents selon le sélecteur — à 100/page, 200 pages vaudraient **20 000 lignes par couche**. En lignes le budget est constant, `last_page` vaut 200 à 15/page, **60 à 50, 30 à 100**. Une page demandée au-delà retombe sur la dernière atteignable (jamais une liste vide).
+
+Mesuré (fusion des 3 couches, 217 283 lignes) : page 1 ~620–780 ms, **dernière page atteignable ~1,5 s dans les trois tailles** — c'est exactement ce que garantit le budget en lignes. Mono-couche : 480 ms (15/page) à 578 ms (100/page), sans borne (`last_page` suit `total / per_page`). 15 combinaisons taille × tri vérifiées sans doublon.
+
+⚠️ **Piège de vérification** : ne pas dédupliquer sur `(layer, siren, name)` pour tester la pagination. Les annonces Transentreprise n'ont pas de SIREN et leurs titres se répètent (« SALON DE COIFFURE MIXTE » ×3, communes et dates différentes) → **faux doublons**, qui font croire à une régression du merge. Utiliser `url`, qui identifie réellement la ligne.
+
+**Filtre effectifs (`eff_min` / `eff_max`, août 2026)** — deux bornes libres (le front propose des tranches, le contrôleur n'en dépend pas), validées par `positiveIntOrNull()` : non numérique, vide, `0` ou négatif → **pas de borne** (et non « borne à 0 », qui ne renverrait plus rien) ; plafonnées à `MAX_PLAUSIBLE_EFFECTIFS`. Propagées à `opportunitesTable` (→ `CompanyRepository`, filtres `effectifs_min`/`max` déjà supportés) et `vendeursTable` (→ `VendeurRepository`, filtres **ajoutés**), ainsi qu'au comptage dédié `countOpportunities()`.
+
+⚠️ **`effectifs = 0` signifie « non renseigné », pas « aucun salarié »** — 19 351 reprises (55 %) et 71 % des vendeurs. Les tranches du front partent donc toutes de 1 ; `VendeurRepository` ajoute en plus une garde `> 0` sur un filtre qui ne poserait qu'un maximum. Couverture réelle : **reprises 45,1 %, vendeurs 29,0 %, annonces 4,2 %** — d'où l'exclusion des annonces (le filtre rejoint `$sectorFiltered`, même règle que secteur/NAF : pas de mélange entre lignes filtrées et non filtrées) et l'avertissement affiché côté front.
+
+⚠️ **Ne filtre pas les cercles de la carte** : les agrégats cachés sont par (département × famille), sans dimension effectifs. Comme les codes NAF, il porte sur le tableau **et sur le drill-down** (le détail suit le tableau, pas le cercle).
+
+Vérifié à l'exécution : la somme des 6 tranches vaut **exactement 15 902** = les reprises à effectif connu (ni trou ni recouvrement) ; combiné à secteur / NAF / département / fraîcheur, 242–484 ms ; total fusionné = somme des couches (1 730 + 7 393 = 9 123) ; pagination filtrée sans doublon.
+
 **Sentinelle « aucune case cochée »** : un tableau vide disparaît de la requête HTTP, et le backend le lirait comme « paramètre absent » → les trois catégories. Le front envoie donc `tabs: ['aucune']` ; côté serveur, un paramètre **présent mais sans couche valide** donne une liste vide (`$tabs = []`) tandis qu'un paramètre **absent** garde le repli sur les trois. Les compteurs restent calculés dans les deux cas.
 
-`MERGED_SORTABLE` ne retient que les critères présents dans les **trois** couches (`staff` et `signals` en sont exclus — pas d'équivalent sur les annonces) ; `MERGED_MISSING` documente où chaque repository place les valeurs manquantes (`'end'` = garde `IS NULL asc` en tête ; `'lowest'` = `COALESCE(col, -1)`), que `sortValue()` reproduit. Tri par défaut : **`date`** — seul critère renseigné à 100 % partout. `MERGE_MAX_DEPTH = 200` borne la profondeur (le coût croît linéairement avec la page) ; au-delà, `depth_capped` invite à affiner les filtres.
+`MERGED_SORTABLE` ne retient que les critères présents dans les **trois** couches (`staff` et `signals` en sont exclus — pas d'équivalent sur les annonces). Tri par défaut : **`date`** — seul critère renseigné à 100 % partout. `MERGE_MAX_ROWS = 3000` borne la profondeur en **lignes remontées par couche** (le coût croît avec la page ET avec la taille de page) ; au-delà, `depth_capped` invite à affiner les filtres.
+
+⚠️ **Invariant « valeurs manquantes en fin », documenté sur `sortValue()`** (août 2026). Les **trois** repositories poussent désormais les valeurs manquantes en fin de liste **dans les deux sens de tri**, via une garde `(col IS NULL …) asc` en tête d'`ORDER BY` : valeur absente, chaîne vide, non diffusible (`[ND]`) et effectif `0` sont traités de la même façon. `sortValue()` reproduit cette règle en PHP, et c'est ce qui garde le k-way merge aligné sur l'ordre SQL.
+
+> La constante `MERGED_MISSING` (qui décrivait les divergences par couche, `'end'` vs `'lowest'`) a été **supprimée** : elle n'avait plus lieu d'être une fois la convention unifiée, et une table à maintenir en parallèle des repositories était précisément le risque qu'elle documentait. ⚠️ Toute nouvelle branche de tri doit suivre l'invariant — un `COALESCE(col, -1)` (manquant en TÊTE du tri croissant) désynchroniserait la fusion et ferait réapparaître des doublons entre pages (mesuré : 49 sur `name` asc avant correction).
 
 Mesuré : **13/13 combinaisons de tri sans aucun doublon** sur 8 pages, ordre intra-couche identique au repository, page 1 en **~450 ms** (3 requêtes de couche), ~2,1 s à la page 200 (cas extrême).
 
@@ -282,14 +304,23 @@ Non triables **par mesure, pas par oubli** — chaque absence correspond à une 
 
 | Couche / colonne | Raison |
 |---|---|
-| vendeurs / `value` | `valuation_median` renseignée sur **0,7 %** (1 021/152 555) — la colonne n'est même plus affichée |
-| annonces / `score` | `vendeur_score` renseigné sur **3 %** (10/326) — idem |
-| annonces / `staff` | effectifs connus sur **13/326** |
+| vendeurs / `value` | `valuation_median` renseignée sur **0,7 %** (1 341/181 542) — la colonne n'est même plus affichée |
+| annonces / `score` | `vendeur_score` renseigné sur **3 %** (15/501) — idem |
+| annonces / `staff` | effectifs connus sur **22/501** |
+| **annonces / `sector`** | `secteur_raw` est **NULL sur 100 % des annonces JAL (200) et Greffe (194)** ; seul Transentreprise le renseigne (107), et sur **90 d'entre elles la valeur recopie le titre**. Colonne retirée de cette couche (août 2026) — elle affichait « — » 4 fois sur 5 et le nom de l'annonce le reste du temps. ⚠️ La clé reste dans `MERGED_SORTABLE` et le payload continue de porter la valeur brute : en vue fusionnée les annonces doivent bien s'ordonner sur *quelque chose*, et c'est ce qui garde le k-way merge aligné sur l'`ORDER BY` SQL |
 | **les 3 couches / `revenue`** | le CA est attaché **après** la pagination (`attachFinancials`) : un tri ne porterait que sur les 15 lignes affichées |
 
 Mesuré : 24 combinaisons de tri (3 couches × colonnes × 2 sens) toutes **< ~310 ms**. Le tri `sector` des reprises passe par un `orderByRaw` sur l'expression famille (`CompanyRepository`, branche `famille`) et non sur `naf_code` : trier sur le code classerait « 01.11Z » avant « 62.01Z », sans rapport avec l'ordre alphabétique des libellés affichés.
 
 **Localisation des lignes (août 2026)** : couche vendeurs — `location` = **`ville`** (et non plus `code_postal`, qui est un code *département* en `char(2)` : le tableau affichait « 34 ») et `dept` = **`departement_carte`** (code canonique précalculé ; `extractDept(code_postal)` aurait renvoyé « 97 » pour tous les DOM, donc aucun centroïde côté front). `extractDept()` renvoie désormais **`?string`** : `null` si le code postal n'est pas numérique (`[ND]`, `[NON-DIFFUSIBLE]` — 285 reprises), au lieu de fabriquer un pseudo-département `[N` absent de `departmentCoordinates`.
+
+**Un filtre secteur/NAF EXCLUT la couche annonces (août 2026)** — au lieu de la laisser passer non filtrée. `listings` ne porte pas de code d'activité : seules **58 annonces sur 501** ont un NAF atteignable (via la `companies` du SIREN résolu). Les garder mélangerait, dans un même tableau, des lignes conformes au filtre et des lignes qui ne le sont pas. `buildTableData()` retire donc `annonces` de `$tabs` dès que `familles` ou `naf` est renseigné, et `layerCounts()` force son compteur à **0** (afficher « 488 » sur une case qui ne rendrait rien de conforme décrédibilise le tableau). Le front applique la **même règle avant d'émettre la requête** — il doit connaître les catégories attendues pour valider la réponse (`layersKey`) — et affiche la mention « Annonces exclues ». Pas de drapeau dédié dans le payload : `tabs` porte déjà les catégories réellement listées.
+
+⚠️ **Le drill-down d'un cercle Annonces n'envoie jamais `familles`** ([Carte.tsx](../../resources/js/pages/Carte.tsx)) : les cercles Annonces de la carte ne sont pas filtrés par secteur (leur agrégat n'a pas de dimension famille), donc la liste du popup doit correspondre au cercle cliqué — et les envoyer ferait retirer la couche côté serveur, ouvrant un popup vide sur un cercle pourtant cliquable (le cercle est grisé quand un secteur est filtré, mais reste actif). Même conditionnement que `naf`, déjà restreint aux reprises.
+
+**Plafond d'effectifs `MAX_PLAUSIBLE_EFFECTIFS = 10000` (août 2026)** : l'effectif n'est jamais un décompte réel, il est dérivé de la **tranche INSEE** (`AnnuaireEntreprisesService::mapEffectifTranche()`), dont la valeur maximale est 10 000. Toute valeur au-dessus est corrompue — mesuré : **24 reprises portaient `250 001`** (une boulangerie, un éco-lodge, un cabinet de conseil ; l'une déclare 2 salariés dans ses comptes) et occupaient la première page du tri par effectif décroissant. Helper `plausibleEffectifs()` appliqué au mapping des 3 couches + nettoyage en base (`UPDATE companies SET effectifs = 0 WHERE effectifs > 10000` — ⚠️ **à rejouer en prod**). `0` et non `NULL` : la colonne est `NOT NULL DEFAULT 0`, et sur elle `0` **est** la valeur « non renseigné » (d'où la garde `IS NULL OR = 0` des tris).
+
+**Prop `freshness` (août 2026)** : date de la donnée la plus récente de chaque couche (`AnalyticsRepository::getCarteOpportunitesMaxDate()` + `VendeurRepository::getCarteMaxDates()`), affichée sous le filtre « Fraîcheur ». Les trois couches n'avancent pas au même rythme — annonces scrapées quotidiennement, reprises tributaires du scan BODACC, vendeurs reconstruits chaque nuit par `vendeur:rebuild-potentiels` — si bien qu'un « 30 derniers jours » peut légitimement ne renvoyer aucune reprise. Sans cette date, impossible de distinguer « rien de récent » de « données en retard ». Caché (`CacheKeys::CARTE_FRESHNESS_REPRISES` + `CARTE_FRESHNESS_VENDEUR`, TTL `CARTE_TTL`) et réchauffé par `carte:warm` → **0 requête au chargement warm** (~31 ms à froid, dominés par le `MAX(procedure_date)` non indexé).
 
 **Filtre de fraîcheur `since_days` (juin 2026)** : `buildTableData()` lit le param `since_days` (segmented control « Fraîcheur » : 7/30/90/365 jours), validé via `App\Support\Freshness::daysFor()` (null = « Tout »), et le passe aux 3 table-builders (`opportunitesTable`/`vendeursTable`/`annoncesTable` → param `$sinceDays`) → filtre serveur sur `procedure_date` / `dernier_signal` / `date_publication`. Cohérent avec les compteurs par tranche des cercles de la carte (mêmes cutoffs `Freshness`).
 
@@ -415,7 +446,29 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs par catégorie dans la vue Tableau.** Les cases à
+> Dernière mise à jour : 2026-08-14 (v3) — **Fiabilisation du tableau : ce qui est affiché, trié et
+> filtré doit être vrai.** Revue du tableau ligne à ligne contre la base, 7 correctifs.
+> **Tris** — les gardes « valeurs manquantes en fin » manquaient sur 4 branches : reprises `valuation`
+> (44 % de NULL) et `effectifs` (`0` sur 19 327 lignes), vendeurs `vendeur_score`/`score` (15 102 sans
+> score), annonces `vendeur_score` (97 % sans score) — un tri croissant y ouvrait sur **15 lignes de
+> « — »**. La convention devient **uniforme sur les trois repositories**, ce qui a permis de **supprimer
+> `MERGED_MISSING`** (table des divergences par couche) au profit d'un invariant unique documenté sur
+> `sortValue()`. ⚠️ Effet de bord voulu : corrige aussi les tris de la page **Opportunités**
+> (`sort_by=effectifs|valuation`) et du **Module Vendeur**.
+> **Filtres** — le code NAF ne s'appliquait qu'aux reprises : `naf 62.01` filtrait 332 reprises mais
+> laissait passer **181 542 vendeurs** et **488 annonces** non filtrés dans la même liste. Ajouté aux
+> vendeurs (`vendeur_potentiels.code_naf`, 84 % de couverture, 56–114 ms) ; les annonces, non classables
+> (57 NAF atteignables sur 501), sont désormais **exclues et le disent** plutôt que d'être mélangées.
+> **Colonne Secteur des annonces retirée** : vide sur JAL et Greffe, recopie du titre sur 90/107
+> Transentreprise. **Effectifs** : plafond `MAX_PLAUSIBLE_EFFECTIFS` + nettoyage des 24 lignes à
+> `250 001` salariés. **Localisation** : marqueur `~` quand la position vaut pour un département et non
+> une commune (annonces JAL — 163 annonces pour 40 positions distinctes). **Fraîcheur** : prop
+> `freshness` (date de la donnée la plus récente par couche) sous le filtre, 2 clés de cache réchauffées
+> par `carte:warm`. Vérifié : 12/12 combinaisons de tri **sans doublon** sur 8 pages, 36 tris sans page
+> vide (pire temps 377 ms), totaux = somme des couches sur les 7 combinaisons de cases, drill-down
+> cohérent avec les cercles sur les 3 couches, `php -l` + `tsc` + build + Prettier OK.
+>
+> 2026-08-14 (v2) — **Compteurs par catégorie dans la vue Tableau.** Les cases à
 > cocher affichent leur nombre de résultats **pour les filtres courants**, comme sur la carte, mais calculés
 > côté serveur : les compteurs de la carte ne comptent que les entités localisables et ignorent la recherche
 > texte et les codes NAF (33 299 contre 35 253 sur les reprises). `CarteController` : `layerCounts()` /

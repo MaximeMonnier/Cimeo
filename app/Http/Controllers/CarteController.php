@@ -26,36 +26,44 @@ class CarteController extends Controller
 {
     private const TABLE_PER_PAGE = 15;
 
+    /**
+     * Tailles de page proposées par le sélecteur du tableau. Whitelist stricte — la valeur finit
+     * dans un `LIMIT` et dimensionne le travail de la fusion. Toute autre valeur retombe sur 15.
+     */
+    private const TABLE_PER_PAGE_OPTIONS = [15, 50, 100];
+
     /** Les 3 couches, dans l'ordre d'affichage. Source de vérité du paramètre `tabs[]`. */
     private const LAYERS = ['opportunites', 'vendeurs', 'annonces'];
 
     /**
-     * Profondeur maximale de pagination en vue fusionnée (cf. `mergedRows`) : à la page P, chaque
-     * couche remonte P × 15 lignes, le coût croît donc linéairement. 200 pages = 3 000 lignes par
-     * couche, largement au-delà d'un usage réel — au-delà, on demande d'affiner les filtres.
+     * Plafond de plausibilité d'un effectif. L'effectif n'est jamais un décompte réel : il est
+     * dérivé de la TRANCHE INSEE (`AnnuaireEntreprisesService::mapEffectifTranche()`), dont la
+     * valeur la plus haute est 10 000 (tranche « 53 » = 10 000 salariés et plus). Toute valeur
+     * au-dessus est donc corrompue, pas un grand groupe.
+     *
+     * Mesuré en base (août 2026) : 24 reprises portaient `250 001` — une boulangerie, un éco-lodge,
+     * un cabinet de conseil (l'une d'elles déclare 2 salariés dans ses comptes). Elles occupaient la
+     * première page dès qu'on triait par effectif décroissant. Les lignes ont été remises à `0`
+     * (`companies.effectifs` est `NOT NULL DEFAULT 0` — sur cette colonne, `0` EST la valeur
+     * « non renseigné », d'où la garde `IS NULL OR = 0` des tris) ; cette borne empêche une nouvelle
+     * valeur aberrante de ressortir dans le tableau. ⚠️ À rejouer en prod :
+     * `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000`.
      */
-    private const MERGE_MAX_DEPTH = 200;
+    private const MAX_PLAUSIBLE_EFFECTIFS = 10000;
+
+    /**
+     * Profondeur maximale de la vue fusionnée, exprimée en LIGNES remontées par couche (cf.
+     * `mergedRows`) : à la page P, chaque couche remonte `P × perPage` lignes, le coût croît donc
+     * linéairement avec la profondeur ET avec la taille de page.
+     *
+     * ⚠️ Exprimé en lignes, pas en pages : un plafond en pages voudrait dire trois budgets de
+     * travail différents selon le sélecteur (à 100/page, 200 pages = 20 000 lignes par couche, soit
+     * plusieurs secondes). En lignes, le budget est constant — 200 pages à 15, 60 à 50, 30 à 100.
+     */
+    private const MERGE_MAX_ROWS = 3000;
 
     /** Tri par défaut de la vue fusionnée : la date est le seul critère renseigné à 100 % partout. */
     private const MERGED_DEFAULT_SORT = 'date';
-
-    /**
-     * Où chaque repository place les valeurs MANQUANTES, par critère et par couche. Le tri PHP de la
-     * fusion doit reproduire cette règle à l'identique : sinon l'ordre d'une couche dans la liste
-     * fusionnée diffère de celui dans lequel elle a été chargée, et les lignes remontées à la page N
-     * ne sont plus les bonnes candidates — d'où des doublons entre pages (mesuré : 49 sur `name` asc).
-     *
-     *  – 'end'    : garde `(col IS NULL …) asc` en tête d'ORDER BY → manquants en fin DANS LES DEUX SENS
-     *  – 'lowest' : `COALESCE(col, -1)`, ou absence de garde côté MySQL → manquant = plus petite valeur,
-     *               donc en tête sur `asc` et en fin sur `desc`
-     *
-     * Les critères texte (`name`, `location`, `sector`) valent 'end' partout : valeur absente, chaîne
-     * vide et non diffusible (`[ND]`) y sont traitées de la même façon par les trois repositories.
-     */
-    private const MERGED_MISSING = [
-        'score' => ['opportunites' => 'end', 'vendeurs' => 'lowest', 'annonces' => 'lowest'],
-        'value' => ['opportunites' => 'lowest', 'vendeurs' => 'end', 'annonces' => 'end'],
-    ];
 
     /**
      * Critères de tri utilisables quand PLUSIEURS couches sont affichées : uniquement ceux qui
@@ -81,11 +89,21 @@ class CarteController extends Controller
      * Whitelist stricte : ces valeurs finissent dans un `orderBy`/`orderByRaw`. Une clé absente
      * de la table d'une couche = colonne non triable pour cette couche (le front grise l'en-tête).
      *
-     * Volontairement absents (mesurés en base, pas des oublis) :
-     *  – vendeurs / `value`   : `valuation_median` renseignée sur 0,7 % des lignes (1 021/152 555)
+     * Volontairement absents (mesurés en base le 14/08/2026, pas des oublis — les volumes bougent à
+     * chaque scan, ce sont les ORDRES DE GRANDEUR qui justifient l'absence, pas le chiffre exact) :
+     *  – vendeurs / `value`   : `valuation_median` renseignée sur 0,7 % des lignes (1 341/181 542)
      *                           → la colonne n'est même plus affichée sur cette couche.
-     *  – annonces / `score`   : `vendeur_score` renseigné sur 3 % (10/326) → idem.
-     *  – annonces / `staff`   : effectifs connus sur 13/326 annonces.
+     *  – annonces / `score`   : `vendeur_score` renseigné sur 3 % (15/501) → idem.
+     *  – annonces / `staff`   : effectifs connus sur 22/501 annonces.
+     *  – annonces / `sector`  : `secteur_raw` est NULL sur 100 % des annonces JAL (200) et Greffe
+     *                           (194) ; seul Transentreprise le renseigne (107), et sur 90 d'entre
+     *                           elles la valeur RECOPIE le titre. La colonne a été retirée de cette
+     *                           couche côté front — trier dessus n'ordonnerait que du vide et des
+     *                           doublons du nom. ⚠️ La clé reste dans `MERGED_SORTABLE` : en vue
+     *                           fusionnée, les annonces doivent bien s'ordonner sur *quelque chose*
+     *                           quand l'utilisateur trie par secteur, et le payload continue de
+     *                           porter la valeur brute — c'est ce qui garde le k-way merge aligné
+     *                           sur l'ORDER BY SQL (cf. l'invariant documenté sur `sortValue()`).
      *  – `revenue` (CA) sur les 3 couches : la valeur est attachée APRÈS la pagination
      *    (`attachFinancials`, une requête par page) — un tri dessus ne porterait que sur les
      *    15 lignes affichées et mentirait sur le classement global.
@@ -112,7 +130,6 @@ class CarteController extends Controller
         'annonces' => [
             'name'     => 'titre',
             'location' => 'commune',
-            'sector'   => 'secteur_raw',
             'value'    => 'prix_demande',
             'date'     => 'date_publication',
         ],
@@ -146,6 +163,13 @@ class CarteController extends Controller
                 'annonces'     => $this->vendeurRepository->getCarteAnnonces(),
             ],
             'familles'      => $familles,
+            // Date de la donnée la plus récente de chaque couche, affichée sous le filtre
+            // « Fraîcheur ». Les trois n'avancent pas au même rythme : sans cette indication,
+            // « 30 derniers jours » peut sembler cassé alors que la couche est simplement en
+            // attente de son prochain scan (reprises) ou de son prochain rebuild (vendeurs).
+            'freshness'     => [
+                'opportunites' => $this->analyticsRepository->getCarteOpportunitesMaxDate(),
+            ] + $this->vendeurRepository->getCarteMaxDates(),
             // Plans de cession ouverts par département (popup dept « dont X plan de cession ») —
             // léger (~100 entrées), dérivé d'un cache déjà chaud (buildAnnoncesBaseSet).
             'planCessionByDept' => $this->vendeurRepository->getPlanCessionByDept(),
@@ -184,17 +208,37 @@ class CarteController extends Controller
         $nafs         = $this->cleanArray($request->get('naf', []));
         $search       = (string) $request->get('q', '');
         $page         = max(1, (int) $request->get('page', 1));
+        $perPage      = (int) $request->get('per_page', self::TABLE_PER_PAGE);
+        if (! in_array($perPage, self::TABLE_PER_PAGE_OPTIONS, true)) {
+            $perPage = self::TABLE_PER_PAGE;
+        }
         // Filtre de fraîcheur (segmented control carte) — 7/30/90/365 jours, null = « Tout ».
         $sinceDays    = \App\Support\Freshness::daysFor($request->get('since_days'));
+        // Tranche d'effectifs — bornes libres (le front propose des tranches, mais rien ici n'en
+        // dépend). null = pas de borne. ⚠️ Le front envoie toujours un minimum ≥ 1 : `effectifs = 0`
+        // signifie « non renseigné » (19 351 reprises, 71 % des vendeurs), pas « aucun salarié ».
+        $effMin       = $this->positiveIntOrNull($request->get('eff_min'));
+        $effMax       = $this->positiveIntOrNull($request->get('eff_max'));
 
         $sortCol = (string) $request->get('sort', '');
         $asc     = $request->get('dir') === 'asc';
 
-        $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays');
+        $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax');
+
+        // Un filtre secteur, code NAF ou effectifs EXCLUT la couche annonces, au lieu de la laisser
+        // passer non filtrée. `listings` ne porte pas de code d'activité : seules 57 annonces sur 501
+        // en ont un atteignable (via la `companies` du SIREN résolu), et seules 21 ont un effectif
+        // connu (4,2 %). Les conserver mélangerait dans un même tableau des lignes conformes au filtre
+        // et des lignes qui ne le sont pas — l'utilisateur ne pourrait plus se fier à ce qu'il lit. On
+        // les retire et le front le DIT, comme la vue carte le fait déjà en grisant la couche.
+        $sectorFiltered = ! empty($familles) || ! empty($nafs) || $effMin !== null || $effMax !== null;
+        if ($sectorFiltered) {
+            $tabs = array_values(array_diff($tabs, ['annonces']));
+        }
 
         // Aucune case cochée : rien à lister, mais les compteurs restent calculés (voir plus bas).
         if (empty($tabs)) {
-            $data = ['tab' => null, 'rows' => [], 'total' => 0, 'current_page' => 1, 'last_page' => 1, 'sort' => null, 'dir' => 'desc'];
+            $data = ['tab' => null, 'rows' => [], 'total' => 0, 'current_page' => 1, 'last_page' => 1, 'per_page' => $perPage, 'sort' => null, 'dir' => 'desc'];
         }
         // Une seule couche cochée → vue détaillée : colonnes propres à la couche, tri et pagination
         // servis directement par son repository (chemin historique, le plus riche).
@@ -208,7 +252,7 @@ class CarteController extends Controller
             $sortDir = $sortKey !== null && $asc ? 'asc' : 'desc';
 
             $data         = $this->layerRows($tab, $filters
-                + ['page' => $page, 'perPage' => self::TABLE_PER_PAGE, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
+                + ['page' => $page, 'perPage' => $perPage, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
             $data['rows'] = $this->enrichRows($data['rows']);
             $data['sort'] = $sortKey !== null ? $sortCol : null;
             $data['dir']  = $sortDir;
@@ -217,11 +261,14 @@ class CarteController extends Controller
             $sortDir = isset(self::MERGED_SORTABLE[$sortCol]) && $asc ? 'asc' : 'desc';
 
             $data         = $this->mergedRows($tabs, $filters
-                + ['page' => $page, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
+                + ['page' => $page, 'perPage' => $perPage, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
             $data['sort'] = $sortKey;
             $data['dir']  = $sortDir;
         }
 
+        // `tabs` porte les catégories RÉELLEMENT listées : le front y lit l'exclusion des annonces
+        // (il applique la même règle avant d'émettre la requête, pour pouvoir l'expliquer sans
+        // attendre la réponse) — pas besoin d'un drapeau dédié en plus.
         $data['tabs'] = $tabs;
 
         // Compteurs des cases à cocher — demandés explicitement par la vue Tableau. Le drill-down
@@ -254,9 +301,16 @@ class CarteController extends Controller
         }
         $known += $data['counts'] ?? [];             // vue fusionnée : totaux déjà calculés
 
+        // Annonces hors périmètre d'un filtre secteur/NAF : leur compteur vaut 0, pas leur total
+        // non filtré — afficher « 488 » sur une case qui ne rendrait aucune ligne conforme au filtre
+        // serait exactement le genre d'écart qui décrédibilise le tableau.
+        $sectorFiltered = ! empty($filters['familles']) || ! empty($filters['nafs']);
+
         $counts = [];
         foreach (self::LAYERS as $layer) {
-            $counts[$layer] = $known[$layer] ?? $this->layerCount($layer, $filters);
+            $counts[$layer] = $layer === 'annonces' && $sectorFiltered
+                ? 0
+                : $known[$layer] ?? $this->layerCount($layer, $filters);
         }
 
         return $counts;
@@ -276,6 +330,8 @@ class CarteController extends Controller
                 'naf_search'       => $filters['nafs'] ?: null,
                 'include_unscored' => true,
                 'since_days'       => $filters['sinceDays'],
+                'effectifs_min'    => $filters['effMin'],
+                'effectifs_max'    => $filters['effMax'],
             ]);
         }
 
@@ -294,9 +350,9 @@ class CarteController extends Controller
     private function layerRows(string $tab, array $o): array
     {
         return match ($tab) {
-            'vendeurs' => $this->vendeursTable($o['familles'], $o['departements'], $o['search'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
+            'vendeurs' => $this->vendeursTable($o['familles'], $o['departements'], $o['search'], $o['nafs'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage'], $o['effMin'], $o['effMax']),
             'annonces' => $this->annoncesTable($o['departements'], $o['search'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
-            default    => $this->opportunitesTable($o['familles'], $o['departements'], $o['search'], $o['nafs'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
+            default    => $this->opportunitesTable($o['familles'], $o['departements'], $o['search'], $o['nafs'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage'], $o['effMin'], $o['effMax']),
         };
     }
 
@@ -309,14 +365,17 @@ class CarteController extends Controller
      * demande à chaque couche ses `offset + perPage` premières lignes **déjà triées par son index**,
      * puis on fusionne, retrie et découpe en mémoire. Le total est la somme des totaux par couche.
      *
-     * ⚠️ Coût croissant avec la profondeur : à la page P, chaque couche remonte P × 15 lignes. D'où
-     *    `MERGE_MAX_DEPTH` — au-delà, la pagination s'arrête et l'utilisateur doit affiner ses
+     * ⚠️ Coût croissant avec la profondeur : à la page P, chaque couche remonte `P × perPage` lignes.
+     *    D'où `MERGE_MAX_ROWS` — au-delà, la pagination s'arrête et l'utilisateur doit affiner ses
      *    filtres (le tableau existe pour constituer une liste, pas pour feuilleter 188 000 lignes).
      */
     private function mergedRows(array $tabs, array $o): array
     {
-        $page = min($o['page'], self::MERGE_MAX_DEPTH);
-        $need = $page * self::TABLE_PER_PAGE;
+        $perPage = $o['perPage'];
+        // Budget de travail constant quelle que soit la taille de page (cf. MERGE_MAX_ROWS).
+        $maxPage = max(1, intdiv(self::MERGE_MAX_ROWS, $perPage));
+        $page    = min($o['page'], $maxPage);
+        $need    = $page * $perPage;
 
         $lists  = [];
         $counts = [];
@@ -344,19 +403,20 @@ class CarteController extends Controller
         }
 
         $rows     = $this->mergeSorted($lists, $o['sortKey'], $o['sortDir']);
-        $lastPage = min((int) ceil(max($total, 1) / self::TABLE_PER_PAGE), self::MERGE_MAX_DEPTH);
+        $lastPage = min((int) ceil(max($total, 1) / $perPage), $maxPage);
 
         return [
-            // Enrichissement APRÈS le découpage : seules les 15 lignes affichées coûtent des lookups.
+            // Enrichissement APRÈS le découpage : seules les lignes affichées coûtent des lookups.
             'rows'         => $this->enrichRows(
-                array_slice($rows, ($page - 1) * self::TABLE_PER_PAGE, self::TABLE_PER_PAGE),
+                array_slice($rows, ($page - 1) * $perPage, $perPage),
             ),
             'total'        => $total,
             'counts'       => $counts,
             'current_page' => $page,
             'last_page'    => max(1, $lastPage),
+            'per_page'     => $perPage,
             // Signale au front que la pagination est bornée (et pourquoi) sans le laisser deviner.
-            'depth_capped' => $total > self::MERGE_MAX_DEPTH * self::TABLE_PER_PAGE,
+            'depth_capped' => $total > self::MERGE_MAX_ROWS,
         ];
     }
 
@@ -436,9 +496,20 @@ class CarteController extends Controller
     }
 
     /**
-     * Valeur de tri d'une ligne, ramenée à `[manquante, valeur]` selon la convention de SA couche
-     * (cf. `MERGED_MISSING`) — une valeur absente ne se place pas au même endroit d'un repository
-     * à l'autre.
+     * Valeur de tri d'une ligne, ramenée à `[manquante, valeur]` — `manquante` vaut 1 pour toute
+     * valeur que les repositories poussent en fin de liste.
+     *
+     * ⚠️ INVARIANT dont dépend toute la fusion : les TROIS repositories poussent les valeurs
+     * manquantes EN FIN, dans les deux sens de tri (garde `(col IS NULL …) asc` en tête d'ORDER BY)
+     * — `CompanyRepository::getPaginatedOpportunities`, `VendeurRepository::applyVendeurSort` et
+     * `applyListingSort`. Valeur absente, chaîne vide, non diffusible (`[ND]`) et effectif `0` y
+     * sont traités de la même façon, ce que cette fonction reproduit en PHP.
+     *
+     * Si une branche de tri repassait un jour à un `COALESCE(col, -1)` (= manquant en TÊTE du tri
+     * croissant), l'ordre d'une couche dans la liste fusionnée cesserait de correspondre à celui
+     * dans lequel elle a été chargée : les lignes remontées à la page N ne seraient plus les bonnes
+     * candidates, d'où des doublons entre pages (mesuré : 49 sur `name` asc avant correction).
+     * Toute nouvelle branche de tri doit donc suivre la convention.
      */
     private function sortValue(array $r, string $sortKey): array
     {
@@ -454,13 +525,7 @@ class CarteController extends Controller
             $v = null;
         }
 
-        if ($v !== null) {
-            return [0, $v];
-        }
-
-        return (self::MERGED_MISSING[$sortKey][$r['layer'] ?? ''] ?? 'end') === 'lowest'
-            ? [0, -1]    // manquante = plus petite valeur : suit le sens du tri
-            : [1, null]; // manquante = toujours en fin, quel que soit le sens
+        return $v !== null ? [0, $v] : [1, null];
     }
 
     /** Normalise un paramètre de filtre multi-valeurs en tableau de chaînes non vides, dédupliqué et borné. */
@@ -478,7 +543,7 @@ class CarteController extends Controller
         ));
     }
 
-    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
+    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE, ?int $effMin = null, ?int $effMax = null): array
     {
         // `paginate()` résout la page courante depuis la requête HTTP, pas depuis nos paramètres.
         // ⚠️ Indispensable à la fusion multi-couches : elle demande à chaque couche ses `page × 15`
@@ -494,6 +559,8 @@ class CarteController extends Controller
             'famille'             => $familles ?: null,
             'departments'         => $departements ?: null,
             'search'              => $search !== '' ? $search : null,
+            'effectifs_min'       => $effMin,
+            'effectifs_max'       => $effMax,
             'naf_search'          => $nafs ?: null,
             'include_unscored'    => true,
             'since_days'          => $sinceDays,
@@ -512,7 +579,7 @@ class CarteController extends Controller
             'level'         => $c->opportunityScore?->level,
             'url'           => "/entreprise/{$c->siren}",
             'valuation'     => $c->valuation?->valuation_median !== null ? (float) $c->valuation->valuation_median : null,
-            'effectifs'     => $c->effectifs !== null ? (int) $c->effectifs : null,
+            'effectifs'     => $this->plausibleEffectifs($c->effectifs),
             'health_status' => $c->health_status,
             'has_plan_cession' => (bool) ($c->has_plan_cession ?? false),
             'naf_code'      => $c->naf_code,
@@ -528,17 +595,20 @@ class CarteController extends Controller
                 : null,
         ])->all();
 
-        return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
+        return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage(), $perPage);
     }
 
-    private function vendeursTable(array $familles, array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
+    private function vendeursTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE, ?int $effMin = null, ?int $effMax = null): array
     {
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
             'famille'     => $familles ?: null,
             'departement' => $departements ?: null,
-            'search'      => $search !== '' ? $search : null,
-            'page'        => $page,
-            'since_days'  => $sinceDays,
+            'search'        => $search !== '' ? $search : null,
+            'naf_search'    => $nafs ?: null,
+            'page'          => $page,
+            'since_days'    => $sinceDays,
+            'effectifs_min' => $effMin,
+            'effectifs_max' => $effMax,
             // null → le repo retombe sur son défaut (nb_signaux desc, index composite).
             'sort_by'     => $sortKey,
             'sort_dir'    => $sortDir,
@@ -559,7 +629,7 @@ class CarteController extends Controller
             'level'     => $r->vendeur_level,
             'url'       => "/module-vendeur/vendeurs/{$r->siren}",
             'valuation' => $r->valuation_median !== null ? (float) $r->valuation_median : null,
-            'effectifs' => $r->effectifs !== null ? (int) $r->effectifs : null,
+            'effectifs' => $this->plausibleEffectifs($r->effectifs),
             'signals'   => $r->nb_signaux !== null ? (int) $r->nb_signaux : null,
             'age'       => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
             'naf_code'  => $r->code_naf,
@@ -577,7 +647,7 @@ class CarteController extends Controller
             'health_status'  => $r->health_status,
         ])->all();
 
-        return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
+        return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage(), $perPage);
     }
 
     private function annoncesTable(array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
@@ -610,7 +680,7 @@ class CarteController extends Controller
             // Champs déjà SELECTionnés par getListings() (JOINs companies/valuations existants) et
             // jusqu'ici jetés au mapping : aucune requête supplémentaire.
             'sector'    => $r->secteur_raw !== null ? html_entity_decode((string) $r->secteur_raw, ENT_QUOTES | ENT_HTML5) : null,
-            'effectifs' => $r->effectifs !== null ? (int) $r->effectifs : null,
+            'effectifs' => $this->plausibleEffectifs($r->effectifs),
             'valuation' => $r->valuation_median !== null ? (float) $r->valuation_median : null,
             // Fourchette de CA annoncée par le cédant (8 annonces) — distincte du CA comptable
             // attaché par attachFinancials(), qui vient des comptes déposés.
@@ -624,10 +694,27 @@ class CarteController extends Controller
             'lng'      => $r->longitude !== null ? (float) $r->longitude : null,
         ])->all();
 
-        return $this->wrapTable('annonces', $rows, $result['total'], $result['current_page'], $result['last_page']);
+        return $this->wrapTable('annonces', $rows, $result['total'], $result['current_page'], $result['last_page'], $perPage);
     }
 
-    private function wrapTable(string $tab, array $rows, int $total, int $currentPage, int $lastPage): array
+    /**
+     * Entier strictement positif, ou null. Utilisé pour les bornes d'effectifs : une borne à 0 n'a
+     * pas de sens ici (`effectifs = 0` signifie « non renseigné », cf. MAX_PLAUSIBLE_EFFECTIFS) et
+     * une valeur non numérique doit valoir « pas de borne », pas « borne à 0 » — qui ne renverrait
+     * plus rien.
+     */
+    private function positiveIntOrNull($value): ?int
+    {
+        if ($value === null || $value === '' || ! is_numeric($value)) {
+            return null;
+        }
+
+        $n = (int) $value;
+
+        return $n > 0 ? min($n, self::MAX_PLAUSIBLE_EFFECTIFS) : null;
+    }
+
+    private function wrapTable(string $tab, array $rows, int $total, int $currentPage, int $lastPage, int $perPage): array
     {
         return [
             'tab'          => $tab,
@@ -635,6 +722,9 @@ class CarteController extends Controller
             'total'        => $total,
             'current_page' => $currentPage,
             'last_page'    => $lastPage,
+            // Taille de page RÉELLEMENT servie, pas la constante : le sélecteur du tableau la fait
+            // varier (15/50/100), et la fusion demande à chaque couche `page × perPage` lignes.
+            'per_page'     => $perPage,
         ];
     }
 
@@ -702,6 +792,25 @@ class CarteController extends Controller
 
             return $r;
         }, $rows);
+    }
+
+    /**
+     * Effectif affichable, ou null si la valeur est absente ou aberrante (cf.
+     * `MAX_PLAUSIBLE_EFFECTIFS`). Le front rend « — » dans les deux cas : une donnée manifestement
+     * fausse n'apprend rien, contrairement à l'aveu qu'on ne la connaît pas.
+     *
+     * ⚠️ `0` est conservé tel quel : le front le traite déjà comme « non renseigné » et le tri SQL
+     *    le pousse en fin au même titre que NULL — le transformer ici masquerait cette convention.
+     */
+    private function plausibleEffectifs(mixed $value): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $effectifs = (int) $value;
+
+        return $effectifs > self::MAX_PLAUSIBLE_EFFECTIFS ? null : $effectifs;
     }
 
     /**

@@ -24,6 +24,7 @@ resources/
     │   │                                # + cleanText() — neutralise les valeurs non diffusibles INSEE (`[ND]`, `[NON-DIFFUSIBLE]`) et les chaînes vides
     │   │                                # + rowCity() / rowLocation() — localisation d'une ligne de la carte d'accueil (« Ville (dept) », à défaut le nom du département). rowCity écarte les valeurs non géocodables : ⚠️ la couche Vendeurs a longtemps eu un code département dans `location`, l'envoyer à la BAN renvoyait un point arbitraire
     │   │                                # + deptFromPostalCode() — code postal → code département (miroir de CarteController::extractDept : DOM 97x/98x sur 3 car., null si non numérique)
+    │   │                                # + isDeptLevelLocation() — la position de la ligne vaut-elle pour un DÉPARTEMENT plutôt qu'une commune ? (la « commune » d'une annonce JAL porte le nom du département : « Rhône », « Hauts-de-Seine ») → l'appelant affiche « ~ » + info-bulle. Comparaison insensible à la casse (les portails écrivent « Hauts-de-seine »)
     │   └── departmentCoordinates.ts     # Coordonnées des préfectures des départements 01-95 + Corse "20" + DOM 971-976 — factorisé depuis GeographicMap (qui l'importe désormais)
     ├── hooks/
     │   ├── use-debounce.ts              # Debounce générique
@@ -220,6 +221,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `LoadingSpinner` | — | État de chargement |
 | `CimeoLogo` | — | Logo SVG de la plateforme |
 | `ThemeSelector` | — | Sélecteur de thème clair/sombre |
+| `CompanyPagination` (`components/entreprises/`) | `pagination: PaginationState`, `onPageChange`, `itemNoun?`, `searchQuery?`, **`summary?: ReactNode`**, **`disabled?: boolean`** | Pagination numérotée (ellipses, Préc./Suiv.) — **le composant de pagination du projet**, à réutiliser plutôt que de recâbler les primitives `ui/pagination`. Fonctionne aussi bien avec `usePaginatedFetch` qu'avec une pagination pilotée par Inertia (`ModuleVendeur/Annonces.tsx`, `Carte.tsx`). **`summary`** (août 2026) remplace la phrase « Affichage de la page X sur Y » par un compteur maison quand la page a des précisions que cette phrase ne porte pas — et le compteur reste alors affiché **même sur une seule page** (seule la nav disparaît ; sans `summary`, le composant rend `null` comme avant). **`disabled`** neutralise la nav pendant un chargement. ⚠️ `generatePageNumbers` est encore réimplémentée dans `ModuleVendeur/Vendeurs.tsx` et `ModuleCessions/Entreprises.tsx` (3 copies) — à factoriser sur ce composant |
 | `CitySearchBox` | `onSelect(lat, lng, label)`, `size?: 'default' \| 'lg'` | Recherche de ville avec autocomplete via l'API Adresse (`api-adresse.data.gouv.fr`, gratuit, sans clé), debounce 300ms. Prop `size='lg'` = variante « héro » (input/bouton/icône agrandis) — non-breaking, défaut compact. Factorisé depuis `GeographicMap`, qui l'**utilise désormais** (retrofit fait en review PR — plus de duplication). Réutilisé par `Carte.tsx` (barre de filtres, taille `lg`) |
 
 ### Company (`components/company/`)
@@ -646,7 +648,90 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs sur les cases à cocher, dans les deux vues**.
+> Dernière mise à jour : 2026-08-14 (v7) — **Filtre Effectifs + design des libellés (carte d'accueil)**.
+> §3 `Carte.tsx` : 4ᵉ filtre **Effectifs** (`EFFECTIFS_OPTIONS` — 6 tranches 1-9 / 10-19 / 20-49 /
+> 50-99 / 100-249 / 250+, `react-select` `isClearable`, icône `Users`), envoyé en `eff_min`/`eff_max`,
+> intégré à `filtersKey` (retour page 1) **et au drill-down** (le détail suit le tableau, pas le
+> cercle — même choix que les codes NAF). Grille des filtres `sm:grid-cols-3` → `sm:grid-cols-2
+> lg:grid-cols-4`. Libellés des 4 filtres passés en **`font-semibold text-foreground`** (ils étaient
+> `font-medium text-muted-foreground`).
+> ⚠️ **Toutes les tranches partent de 1, jamais de 0** : `effectifs = 0` signifie « non renseigné »
+> (19 351 reprises, 71 % des vendeurs), pas « aucun salarié ». Le filtre rejoint la règle d'exclusion
+> des annonces (`annoncesExcluded`, effectif connu sur **4,2 %** de cette couche) et affiche une
+> mention explicite quand il est actif — il n'est renseigné que sur **45 % des reprises et 29 % des
+> vendeurs**, filtrer dessus écarte silencieusement le reste. Comme les codes NAF, il **ne filtre pas
+> les cercles** (agrégats sans dimension effectifs) : la mention de portée le dit, en une phrase qui
+> couvre désormais les deux filtres.
+>
+> Dernière mise à jour : 2026-08-14 (v7) — **Une seule requête par changement de filtre.**
+> `Carte.tsx` : les deux **synchronisations d'état par effet** sont remplacées par des valeurs dérivées
+> et un ajustement pendant le rendu.
+> ⚠️ **Le piège** : `setTablePage(1)` posé dans un `useEffect` s'exécute **après** le rendu, donc après
+> que l'effet de chargement a déjà tiré une requête avec l'**ancienne** page. Tout changement de filtre
+> depuis une page > 1 partait donc **deux fois**. Invisible à l'écran — Inertia annule la requête en vol
+> (`syncRequestStream` : `interruptible`, `maxConcurrent: 1`, `interruptInFlight()` à chaque visite) —
+> mais le serveur exécutait pour rien une pagination fusionnée (0,5 à 1,4 s). Comportement
+> **préexistant** (identique dans HEAD), qui touchait les 8 critères, pas seulement la taille de page.
+> **Correctifs** : (1) `filtersKey` + `setTablePage(1)` appelé **pendant le rendu** — un `setState` en
+> phase de rendu re-rend immédiatement, sans commit ni exécution des effets, si bien que le chargement
+> ne voit que les valeurs finales (pattern React « adjusting state when props change ») ;
+> (2) **`effectiveSort`** dérivé (`sort` filtré par `sortableCols`) remplace l'effet qui appelait
+> `setSort(null)` quand une colonne devenait non triable — même cascade rendu → effet → rendu, et le
+> tri choisi est désormais **mémorisé** : re-cocher la catégorie qui le rendait valide le réactive, au
+> lieu de l'avoir silencieusement perdu. `sortableCols` remonte avant ses deux consommateurs (il était
+> déclaré deux fois). ESLint : toujours **1 erreur préexistante** (`Date.now`, `react-hooks/purity`),
+> vérifiée à l'identique sur HEAD — aucune règle `rules-of-hooks` / `exhaustive-deps` déclenchée.
+>
+> 2026-08-14 (v6) — **Filtre Codes NAF : une liste cherchable au lieu d'un
+> champ aveugle.** Les 3 filtres de la carte d'accueil étaient déjà `isMulti` et cherchables — sauf
+> celui-ci, qui était un `CreatableSelect` **sans `options`** : rien à parcourir, il fallait connaître
+> le code par cœur. Il reçoit désormais **`NAF_OPTIONS`** = les 88 divisions INSEE de
+> `utils/nafUtils.ts` (`NAF_DIVISIONS`, déjà côté front — 0 donnée, 0 requête, 0 prop ajoutée),
+> libellées « 56 — Restauration… » ; la saisie libre reste possible pour un code précis (`62.01Z`),
+> le filtre backend étant un LIKE par préfixe qui accepte les deux granularités. Helper
+> **`nafChipLabel()`** pour que la puce retenue affiche le libellé et non le code nu.
+> ⚠️ **`Object.entries` doit être trié** : JavaScript énumère les clés numériques (« 10 », « 11 »…)
+> AVANT celles à zéro initial (« 01 », « 02 »…) — sans tri, la liste s'ouvrait sur la division 10 et
+> reléguait l'agriculture en fin. Placeholders des 3 filtres reformulés en « Rechercher un secteur /
+> une activité / un département… » : ils annonçaient une valeur par défaut (« Tous les secteurs »),
+> ce qui ne laissait pas deviner qu'on pouvait taper dedans.
+> Vérifié à l'exécution : `56` → 4 706 reprises, `62` → 580, `56+62` → **5 286 = la somme exacte**
+> (le multi combine bien en OR), `62.01Z` → 332 (sous-ensemble de `62`), 3 divisions → 9 269 en 349 ms.
+>
+> 2026-08-14 (v5) — **Correctif : le tableau plantait quand aucune catégorie
+> n'était cochée.** `LAYER_LABEL[tableLayers[0]].toLowerCase()` (compteur sous le tableau) levait une
+> `TypeError` sur une sélection vide — `tableLayers[0]` valant `undefined`. État pourtant **atteignable
+> et prévu** : décocher les trois cases (que la sentinelle `tabs: ['aucune']` gère explicitement côté
+> serveur), ou n'avoir que les Annonces cochées avec un filtre secteur qui les exclut. Remplacé par
+> **`summaryNoun`** (mémo unique couvrant les 3 cas : 0 catégorie → « résultat — aucune catégorie »,
+> 1 → son nom, plusieurs → « reprises + vendeurs »). ⚠️ **`tsc` ne détecte pas ce genre d'accès** :
+> sans `noUncheckedIndexedAccess`, `tableLayers[0]` est typé `CarteLayer` et non `CarteLayer | undefined`
+> — les autres accès à `tableLayers[0]` du fichier sont, eux, gardés par `?? 'opportunites'`.
+>
+> 2026-08-14 (v4) — **Sélecteur de taille de page (carte d'accueil)**.
+> §3 `Carte.tsx` : constante **`PER_PAGE_OPTIONS = [15, 50, 100]`** (miroir de
+> `CarteController::TABLE_PER_PAGE_OPTIONS`) + state `perPage`, envoyé en `per_page` et **remettant la
+> page à 1** — la borne de la fusion se resserre quand la taille de page monte (200 pages à 15, 30 à 100),
+> la page courante pourrait sortir des pages restantes. Le contrôle « Par page » est rendu dans le slot
+> `summary` de `CompanyPagination`, à côté du compteur (même markup que la liste Vendeurs). L'info-bulle
+> de profondeur lit `tableData.last_page` au lieu de coder « 200 » en dur.
+>
+> 2026-08-14 (v3) — **Fiabilisation du tableau (carte d'accueil)**.
+> §1 `lib/utils.ts` : **`isDeptLevelLocation()`** ajouté. §3 `Carte.tsx` : la colonne **Secteur est retirée
+> de la couche Annonces** (`secteur_raw` vide sur JAL et Greffe, recopie du titre sur 90/107
+> Transentreprise) — helper local `annonceSector()`, qui ne le montre que s'il diffère du titre, réutilisé
+> par `SECTOR_COL` en vue fusionnée ; nouveau composant local **`LocationCell`** (marqueur `~` +
+> info-bulle quand la position vaut pour un département, pas une commune) ; `tableLayers` dérive
+> désormais de `checkedLayers` **moins les annonces** quand un filtre Secteur/NAF est actif — la règle est
+> appliquée **avant** la requête, sinon `layersKey` ne correspondrait plus aux `tabs` renvoyés et le
+> tableau resterait vide ; mention « Annonces exclues » + état vide dédié ; `nafApplies` couvre maintenant
+> **reprises ET vendeurs** (le filtre NAF ne s'appliquait qu'aux reprises) ; **`freshnessLabel`** sous le
+> filtre Fraîcheur (« Reprises 07/06/2026 · Vendeurs 30/04/2026 · Annonces 13/08/2026 »).
+> ⚠️ Le drill-down d'un cercle **Annonces** n'envoie plus `familles` : les cercles de cette couche ne sont
+> pas filtrés par secteur, et les envoyer ouvrait un popup **vide** sur un cercle grisé mais cliquable.
+> §5 `HomeMap` : `DrillRow` et `LocatedCard` portent le même marqueur `~`.
+>
+> 2026-08-14 (v2) — **Compteurs sur les cases à cocher, dans les deux vues**.
 > §3 `Carte.tsx` : helper `pillCount(layer)` — en vue carte, les entités localisables déjà en props
 > (instantané) ; en vue tableau, `tableData.counts` renvoyé par le serveur (résultats réels pour les filtres
 > courants, recherche texte et codes NAF compris). `null` tant que la première réponse n'est pas arrivée :
