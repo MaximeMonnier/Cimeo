@@ -42,14 +42,14 @@ import {
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '@/hooks/use-mobile';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+// Constants
 
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 400;
 const SIDEBAR_DEFAULT_WIDTH = 240;
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AppSidebarLayoutProps {
     children: ReactNode;
@@ -75,7 +75,7 @@ interface ModuleConfig {
     items: MenuItem[];
 }
 
-// ─── Données de navigation ────────────────────────────────────────────────────
+// Données de navigation
 
 // Module « Entreprises actives » — le marché tel que publié par l'INSEE.
 // Une seule page pour l'instant ; la fiche de détail par SIREN viendra ensuite.
@@ -179,7 +179,7 @@ const MODULES: ModuleConfig[] = [
     },
 ];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function getUrlPath(url: string): string {
     try {
@@ -197,7 +197,7 @@ function isItemActive(item: MenuItem, currentUrl: string): boolean {
     return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
 }
 
-// ─── Header Actions ───────────────────────────────────────────────────────────
+// Header Actions
 
 const COLOR_THEMES: {
     id: ColorTheme;
@@ -419,7 +419,7 @@ function SettingsButton() {
     );
 }
 
-// ─── User Card ────────────────────────────────────────────────────────────────
+// User Card
 
 function getInitials(name: string): string {
     return name
@@ -474,7 +474,7 @@ function UserCard() {
     );
 }
 
-// ─── Avatar compact (sidebar fermée) ─────────────────────────────────────────
+// Avatar compact (sidebar fermée)
 
 function CompactUserAvatar({ open }: { open: boolean }) {
     const { auth } = usePage().props;
@@ -499,7 +499,7 @@ function CompactUserAvatar({ open }: { open: boolean }) {
     );
 }
 
-// ─── Panneau latéral complet (rail + nav collapsible) ────────────────────────
+// Panneau latéral complet (rail + nav collapsible)
 
 function AppSidebarPanel({
     activeModule,
@@ -720,7 +720,7 @@ function AppSidebarPanel({
     );
 }
 
-// ─── Layout principal ─────────────────────────────────────────────────────────
+// Layout principal
 
 export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     const { url } = usePage();

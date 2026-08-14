@@ -17,7 +17,7 @@ import { getAgeZone, getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface VendeurRow {
     siren: string;
@@ -71,7 +71,7 @@ interface PageProps {
     listing_count: number;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 const SIGNAL_BADGE: Record<string, string> = {
     direction: 'bg-blue-100 text-blue-700 border-blue-200',
@@ -141,9 +141,9 @@ function formatValuation(v: number | null): string | null {
     return `${v} €`;
 }
 
-// ─── Composant SortIcon ───────────────────────────────────────────────────────
+// Composant SortIcon
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements, listing_count }: PageProps) {
     const [famille,     setFamille]     = useState(initialFilters.famille ?? '');

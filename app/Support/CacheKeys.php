@@ -4,7 +4,7 @@ namespace App\Support;
 
 final class CacheKeys
 {
-    // ── Clés nommées ──────────────────────────────────────────────────────────
+    // Clés nommées
 
     const DASHBOARD_STATS             = 'dashboard.stats'; // TTL DASHBOARD_TTL — réchauffé par dashboard:warm toutes les 30 min (OPT-R1)
     const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2'; // idem (OPT-R1)
@@ -31,7 +31,7 @@ final class CacheKeys
     const ENTREPRISES_ACTIVES_FAMILLES    = 'entreprises_actives.familles.v1';
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
 
-    // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
+    // Ensemble à invalider après un recalcul de scores ou valorisations
 
     const ALL_SCORE_DEPENDENT = [
         self::DASHBOARD_STATS,
@@ -41,7 +41,7 @@ final class CacheKeys
         self::OPPORTUNITIES_STATS,
     ];
 
-    // ── TTL ───────────────────────────────────────────────────────────────────
+    // TTL
 
     const TTL_SHORT  = 1800;       // 30 min
     const TTL_MEDIUM = 3600;       // 1h
@@ -63,7 +63,7 @@ final class CacheKeys
     // agrégation opportunités ~850 ms + vendeurs GROUP BY.
     const CARTE_TTL = 5400;        // 90 min
 
-    // ── Cookie ────────────────────────────────────────────────────────────────
+    // Cookie
 
     const VISITOR_COOKIE_TTL_MINUTES = 129600; // 60 * 24 * 90 = 90 jours en minutes
 }

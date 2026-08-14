@@ -1,6 +1,6 @@
 // Types partagés pour l'application
 
-// ─── Augmentation des types Inertia ───────────────────────────────────────────
+// Augmentation des types Inertia
 // Déclare auth comme prop globale partagée par HandleInertiaRequests middleware
 declare module '@inertiajs/core' {
     interface PageProps {
@@ -10,7 +10,7 @@ declare module '@inertiajs/core' {
     }
 }
 
-// ─── Réponses API standardisées (trait ApiResponds côté PHP) ─────────────────
+// Réponses API standardisées (trait ApiResponds côté PHP)
 export type ApiResponse<
     T extends Record<string, unknown> = Record<string, never>,
 > = {
@@ -102,7 +102,7 @@ export interface Company {
     financial_data_count?: number;
 }
 
-// ─── Analytics ───────────────────────────────────────────────────────────────
+// Analytics
 
 export interface AnalyticsStats {
     total_companies: number; // is_target=true (cibles)
@@ -128,7 +128,7 @@ export interface TimelineDataPoint {
     count: number;
 }
 
-// ─── Dashboard ────────────────────────────────────────────────────────────────
+// Dashboard
 
 export interface DashboardStats {
     total_companies: number;
@@ -196,7 +196,7 @@ export interface Stats {
     };
 }
 
-// ─── Carte d'accueil (/) — props de CarteController ──────────────────────────
+// Carte d'accueil (/) — props de CarteController
 // Les 3 couches superposées de la carte d'accueil. Agrégées par (département × famille)
 // côté backend (caches chauds) → filtrage secteur/département 100 % côté client.
 
@@ -372,8 +372,7 @@ export interface CartePageProps {
     planCessionByDept?: Record<string, number>; // reprises : nb plans de cession ouverts par dept
 }
 
-
-// ─── Module « Entreprises actives » ───────────────────────────────────────────
+// Module « Entreprises actives »
 // Marché actif publié par l'INSEE (stock SIRENE) : sociétés commerciales en
 // activité. Ce module ne qualifie rien — ni score, ni signal, ni statut de santé.
 // Ne pas y ajouter de champ dérivé du scoring : ce serait un autre module.

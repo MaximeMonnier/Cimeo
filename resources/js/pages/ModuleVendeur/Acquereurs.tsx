@@ -14,7 +14,7 @@ import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AcquereurRow {
     nom: string;
@@ -53,14 +53,14 @@ interface PageProps {
     year: number;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(d: string | null): string {
     if (!d) return '—';
     return new Date(d).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Acquereurs({ acquereurs, filters: initialFilters, familles, year: initialYear }: PageProps) {
     const [isLoading, setIsLoading] = useState(false);
