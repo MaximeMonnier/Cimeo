@@ -353,6 +353,21 @@ export type CarteSortColumn =
     | 'signals'
     | 'date'
     | 'score';
+/**
+ * Recherche sauvegardée de la carte d'accueil — un jeu de filtres nommé (backend :
+ * `SavedSearchController`).
+ *
+ * ⚠️ `query` est une QUERY STRING (`tabs[]=…&familles[]=…`), jamais une URL : elle est
+ * rejouée comme `route('home') + '?' + query`. Le composant qui l'affiche n'a donc à
+ * connaître aucun des filtres — en ajouter un plus tard ne le touche pas.
+ */
+export interface SavedSearch {
+    id: number;
+    name: string;
+    query: string;
+    updated_at: string;
+}
+
 export interface CartePageProps {
     layers: {
         opportunites: CarteDeptFamillePoint[];
@@ -367,6 +382,11 @@ export interface CartePageProps {
      * chaque nuit), donc « 7 derniers jours » peut légitimement ne rien renvoyer sur l'une d'elles.
      */
     freshness?: Record<CarteLayer, string | null>;
+    /**
+     * Recherches enregistrées du visiteur (barre de filtres). Donnée per-visiteur, servie hors
+     * cache ; absente tant qu'aucun cookie visiteur n'existe — d'où l'optionalité.
+     */
+    savedSearches?: SavedSearch[];
     tableData?: CarteTableData | null; // Inertia::optional — présent seulement en mode tableau
     annoncesItems?: CarteListingItem[] | null; // Inertia::optional — items annonces (markers zoom ≥ 8)
     planCessionByDept?: Record<string, number>; // reprises : nb plans de cession ouverts par dept
@@ -418,3 +438,43 @@ export type EntrepriseActiveSortColumn =
     | 'ville'
     | 'famille'
     | 'forme_juridique';
+
+/**
+ * Fiche de détail — les colonnes que la liste n'affiche pas s'ajoutent ici.
+ * Toutes viennent de `sirene_entreprises` : la fiche ne coûte qu'une lecture sur clé unique.
+ */
+export interface EntrepriseActiveDetail extends EntrepriseActive {
+    categorie_juridique: string | null; // code INSEE brut (4 chiffres) — `forme_juridique` en est le libellé
+    code_naf_25: string | null; // nomenclature NAF 2025
+    annee_effectif: number | null; // ⚠️ millésime de la tranche — à afficher AVEC l'effectif
+    est_employeur: boolean;
+    siret: string | null; // SIRET du siège
+    nic_siege: string | null;
+    code_commune: string | null;
+    date_derniere_maj: string | null; // dernière mise à jour côté INSEE
+    imported_at: string | null; // date de notre import du stock
+}
+
+/**
+ * Ce SIREN est-il déjà connu des modules qui qualifient ?
+ *
+ * ⚠️ Des booléens et un nom, jamais un score, un niveau ni un `health_status` : la fiche du
+ * marché actif signale qu'une qualification existe ailleurs et y renvoie — elle ne la reproduit
+ * pas. La nature de la procédure se lit sur la fiche Reprise, au bout du lien.
+ * ⚠️ `is_known` conditionne l'affichage du lien : `/entreprise/{siren}` synchronise via l'API
+ * SIRENE tout SIREN absent de `companies`, un lien affiché « au cas où » créerait des lignes.
+ */
+export interface EntrepriseActivePresence {
+    is_known: boolean;
+    /**
+     * ⚠️ Distinct d'`is_known` : un SIREN peut n'être connu que par une annonce de cession ou
+     * par `vendeur_potentiels`, sans ligne `companies`. Seul ce booléen autorise un lien vers
+     * `/entreprise/{siren}` — cette route synchronise via l'API SIRENE tout SIREN qu'elle ne
+     * trouve pas, un lien posé sur `is_known` créerait des lignes.
+     */
+    in_companies: boolean;
+    name: string | null;
+    is_target: boolean;
+    is_vendeur: boolean;
+    has_active_listing: boolean;
+}

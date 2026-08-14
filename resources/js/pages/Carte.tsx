@@ -58,6 +58,9 @@ import {
     Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { route } from 'ziggy-js';
+
+import SavedSearches from '@/components/carte/SavedSearches';
 
 /** Alias du type partagé, pour la lisibilité des constantes ci-dessous. */
 type Opt = FilterOption;
@@ -852,25 +855,172 @@ function buildColumns(
  * Tableau : liste des résultats de la couche active (toggle), chargée à la demande via Inertia::optional
  * (`tableData`), filtrée par les mêmes critères. Lignes cliquables → fiche / annonce.
  */
+/**
+ * Sérialise les critères en query string (`familles[]=x&q=y`).
+ *
+ * ⚠️ Crochets nus, comme ce qu'émet Inertia et ce que relit `URLSearchParams` : c'est la
+ * MÊME chaîne qui part au serveur, s'écrit dans l'URL et se mémorise dans une recherche
+ * enregistrée. Une seule forme, donc rien à resynchroniser entre les trois.
+ */
+function toQueryString(params: Record<string, unknown>): string {
+    const parts: string[] = [];
+    const push = (key: string, value: unknown) => {
+        if (value === undefined || value === null || value === '') return;
+        parts.push(
+            `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`,
+        );
+    };
+
+    for (const [key, value] of Object.entries(params)) {
+        if (Array.isArray(value)) {
+            value.forEach((v) => push(`${key}[]`, v));
+        } else {
+            push(key, value);
+        }
+    }
+
+    return parts.join('&');
+}
+
+/** État des filtres reconstruit depuis l'URL au montage. */
+type InitialFilters = {
+    layers: CarteLayer[];
+    familles: string[];
+    depts: string[];
+    naf: string[];
+    eff: EffOpt | null;
+    age: AgeOpt | null;
+    period: CartePeriod;
+    perPage: number;
+    search: string;
+    sort: { col: CarteSortColumn; dir: 'asc' | 'desc' } | null;
+    view: 'carte' | 'tableau';
+};
+
+/**
+ * Relit les filtres depuis la query string — F5, bouton retour, lien partagé, recherche
+ * enregistrée rejouée.
+ *
+ * ⚠️ L'URL portait DÉJÀ ces paramètres (Inertia fusionne le `data` d'une visite GET dans la
+ * query string) : ce qui manquait, c'était de les relire. Sans ça, un rechargement repartait
+ * sur les valeurs par défaut alors que l'adresse décrivait autre chose.
+ *
+ * ⚠️ Toute valeur est validée contre la liste qui la produit (`LAYER_ORDER`,
+ * `EFFECTIFS_OPTIONS`, `AGE_OPTIONS`, `PERIOD_DAYS`, `PER_PAGE_OPTIONS`, `DEFAULT_DIR`) :
+ * une URL bricolée à la main retombe sur le défaut, jamais sur un état impossible.
+ *
+ * ⚠️ `page` n'est PAS relu : rouvrir en page 7 n'a pas de sens sur des données reconstruites
+ * chaque nuit — et la profondeur atteignable dépend de la taille de page.
+ */
+function readFiltersFromUrl(): InitialFilters {
+    const p = new URLSearchParams(
+        typeof window === 'undefined' ? '' : window.location.search,
+    );
+
+    /**
+     * Valeurs d'un filtre multi-valeurs, quelle que soit la forme des crochets.
+     *
+     * ⚠️ DEUX formes circulent, et il faut lire les deux :
+     *  – `familles[]=x` — ce qu'ÉMET le front (et Inertia, en `arrayFormat: 'brackets'`) ;
+     *  – `familles[0]=x` — ce que RENVOIE Laravel dans `page.url` (`fullUrl()` passe par
+     *    `http_build_query`, qui indexe), et c'est cette URL-là qu'Inertia écrit dans la barre
+     *    d'adresse.
+     *
+     * Ne lire que `[]` marchait sur l'URL qu'on venait de construire et échouait sur celle que
+     * le navigateur affichait réellement : les filtres scalaires (âge, effectifs) revenaient,
+     * les multi-valeurs (couches, secteurs, départements) étaient silencieusement perdus.
+     */
+    const list = (key: string) => {
+        const indexed = new RegExp(`^${key}\\[\\d+\\]$`);
+
+        return [...p.entries()]
+            .filter(([name]) => name === `${key}[]` || indexed.test(name))
+            .map(([, value]) => value)
+            .filter((value) => value !== '');
+    };
+
+    const num = (key: string) => {
+        const raw = p.get(key);
+        return raw !== null && raw !== '' && Number.isFinite(Number(raw))
+            ? Number(raw)
+            : null;
+    };
+
+    const rawTabs = list('tabs');
+    const sortCol = p.get('sort');
+    const dir = p.get('dir');
+    const days = num('since_days');
+    const perPage = num('per_page');
+
+    return {
+        // ⚠️ Même règle que le backend : paramètre ABSENT → les trois couches (état d'ouverture) ;
+        // PRÉSENT mais sans couche valide → aucune (c'est la sentinelle `aucune`).
+        layers:
+            rawTabs.length === 0
+                ? [...LAYER_ORDER]
+                : LAYER_ORDER.filter((l) => rawTabs.includes(l)),
+        familles: list('familles'),
+        depts: list('departements'),
+        naf: list('naf'),
+        eff:
+            EFFECTIFS_OPTIONS.find(
+                (o) => o.min === num('eff_min') && o.max === num('eff_max'),
+            ) ?? null,
+        age:
+            AGE_OPTIONS.find(
+                (o) => o.min === num('age_min') && o.max === num('age_max'),
+            ) ?? null,
+        period:
+            (Object.keys(PERIOD_DAYS) as CartePeriod[]).find(
+                (k) => PERIOD_DAYS[k] === days,
+            ) ?? 'all',
+        perPage:
+            perPage !== null && PER_PAGE_OPTIONS.includes(perPage)
+                ? perPage
+                : PER_PAGE_OPTIONS[0],
+        search: p.get('q') ?? '',
+        sort:
+            sortCol !== null &&
+            sortCol in DEFAULT_DIR &&
+            (dir === 'asc' || dir === 'desc')
+                ? { col: sortCol as CarteSortColumn, dir }
+                : null,
+        // Vue enregistrée avec la recherche. Toute autre valeur → le défaut de la page.
+        view: p.get('view') === 'carte' ? 'carte' : 'tableau',
+    };
+}
+
 export default function Carte({
     layers,
     familles,
     freshness,
+    savedSearches,
     tableData,
     annoncesItems,
     planCessionByDept,
 }: CartePageProps) {
-    const [activeLayers, setActiveLayers] = useState<CarteLayer[]>([
-        ...LAYER_ORDER,
-    ]);
+    /**
+     * Filtres de l'URL, lus UNE fois au montage (initialiseur paresseux, pas un effet).
+     *
+     * ⚠️ Une visite Inertia sans `preserveState` remonte la page : les initialiseurs se
+     * rejouent et relisent la nouvelle adresse. C'est ce qui fait qu'appliquer une recherche
+     * enregistrée n'a besoin d'aucun setter — il suffit de naviguer.
+     */
+    const [initialFilters] = useState(readFiltersFromUrl);
+
+    const [activeLayers, setActiveLayers] = useState<CarteLayer[]>(
+        initialFilters.layers,
+    );
     // Filtres multi-sélection (carte d'accueil) : plusieurs secteurs / départements / codes NAF.
-    const [selFamilles, setSelFamilles] = useState<string[]>([]);
-    const [selDepts, setSelDepts] = useState<string[]>([]);
-    const [nafCodes, setNafCodes] = useState<string[]>([]);
-    const [effRange, setEffRange] = useState<EffOpt | null>(null);
-    const [ageRange, setAgeRange] = useState<AgeOpt | null>(null);
+    const [selFamilles, setSelFamilles] = useState<string[]>(
+        initialFilters.familles,
+    );
+    const [selDepts, setSelDepts] = useState<string[]>(initialFilters.depts);
+    const [nafCodes, setNafCodes] = useState<string[]>(initialFilters.naf);
+    const [effRange, setEffRange] = useState<EffOpt | null>(initialFilters.eff);
+    const [ageRange, setAgeRange] = useState<AgeOpt | null>(initialFilters.age);
     // Fraîcheur : tranche de période active (carte + tableau). 'all' = tout, sinon 7/30/90/365 jours.
-    const [period, setPeriod] = useState<CartePeriod>('all');
+    const [period, setPeriod] = useState<CartePeriod>(initialFilters.period);
 
     // Zoom courant de la carte (remonté par HomeMap) → déclenche le lazy-load des markers d'annonces.
     const [mapZoom, setMapZoom] = useState(6);
@@ -892,17 +1042,19 @@ export default function Carte({
     const [drillLoading, setDrillLoading] = useState(false);
 
     // Vue tableau / carte — le tableau est la vue par défaut (la plus utilisée)
-    const [viewMode, setViewMode] = useState<'carte' | 'tableau'>('tableau');
+    const [viewMode, setViewMode] = useState<'carte' | 'tableau'>(
+        initialFilters.view,
+    );
     const [tablePage, setTablePage] = useState(1);
     // Taille de page — miroir de `CarteController::TABLE_PER_PAGE_OPTIONS` (whitelist côté serveur).
-    const [perPage, setPerPage] = useState<number>(PER_PAGE_OPTIONS[0]);
-    const [tableSearch, setTableSearch] = useState('');
+    const [perPage, setPerPage] = useState<number>(initialFilters.perPage);
+    const [tableSearch, setTableSearch] = useState(initialFilters.search);
     const [tableLoading, setTableLoading] = useState(false);
     // Tri du tableau — null = tri par défaut de la couche (score / nb signaux / date).
     const [sort, setSort] = useState<{
         col: CarteSortColumn;
         dir: 'asc' | 'desc';
-    } | null>(null);
+    } | null>(initialFilters.sort);
     const debouncedSearch = useDebounce(tableSearch, 300);
 
     /** Clic sur un en-tête : nouvelle colonne → sens naturel ; même colonne → inverse le sens. */
@@ -952,6 +1104,68 @@ export default function Carte({
             ].filter((v): v is string => v !== null),
         [nafCodes, effRange, ageRange],
     );
+
+    /**
+     * Y a-t-il quelque chose à enregistrer ? Sans filtre, une « recherche » ne serait qu'un
+     * raccourci vers la page telle qu'elle s'ouvre déjà.
+     *
+     * ⚠️ Ni le tri ni la taille de page n'entrent dans ce test : ce sont des réglages
+     * d'affichage. Ils sont mémorisés avec la recherche, mais ne suffisent pas à en faire une.
+     */
+    const hasActiveFilters =
+        selFamilles.length > 0 ||
+        selDepts.length > 0 ||
+        nafCodes.length > 0 ||
+        effRange !== null ||
+        ageRange !== null ||
+        period !== 'all' ||
+        debouncedSearch !== '' ||
+        activeLayers.length !== LAYER_ORDER.length;
+
+    /**
+     * Nom pré-rempli de la recherche à enregistrer — « Restauration · Dépt 33 · 60-70 ans ».
+     *
+     * Construit ICI et pas dans le composant d'enregistrement : la page est la seule à connaître
+     * les LIBELLÉS (le composant ne voit qu'une query string, où « 33 » ou « 56 » ne parlent à
+     * personne).
+     */
+    const suggestedName = useMemo(() => {
+        const bits = [
+            selFamilles.length === 1
+                ? selFamilles[0]
+                : selFamilles.length > 1
+                  ? `${selFamilles[0]} +${selFamilles.length - 1}`
+                  : null,
+            selDepts.length === 1
+                ? `Dépt ${selDepts[0]}`
+                : selDepts.length > 1
+                  ? `${selDepts.length} départements`
+                  : null,
+            nafCodes.length === 1
+                ? nafChipLabel(nafCodes[0])
+                : nafCodes.length > 1
+                  ? `${nafCodes.length} codes NAF`
+                  : null,
+            effRange?.label ?? null,
+            ageRange?.label ?? null,
+            period === 'all'
+                ? null
+                : (PERIOD_OPTIONS.find((o) => o.id === period)?.label ?? null),
+            debouncedSearch ? `« ${debouncedSearch} »` : null,
+        ].filter((v): v is string => v !== null && v !== '');
+
+        // 60 = `SavedSearchRequest::rules()['name']` (max:60) — proposer plus long ferait
+        // échouer l'enregistrement sur une valeur que l'utilisateur n'a pas saisie.
+        return bits.join(' · ').slice(0, 60) || 'Ma recherche';
+    }, [
+        selFamilles,
+        selDepts,
+        nafCodes,
+        effRange,
+        ageRange,
+        period,
+        debouncedSearch,
+    ]);
 
     // Portée réelle des filtres, par vue/catégorie. Reprises et vendeurs portent tous deux un code
     // NAF par ligne ; les annonces n'en ont pas (le portail ne publie pas d'activité codifiée).
@@ -1178,53 +1392,128 @@ export default function Carte({
         setTablePage(1);
     }
 
+    /**
+     * Critères de la vue, hors pagination — source UNIQUE de ce qui part au serveur, de ce qui
+     * s'écrit dans l'URL et de ce que mémorise une recherche enregistrée.
+     *
+     * ⚠️ Ne pas reconstruire cette liste ailleurs : trois copies d'une même règle finissent
+     * toujours par diverger (c'est ce qui a fait annoncer « 488 résultats » sur une catégorie
+     * déjà retirée de la liste, côté backend).
+     */
+    const filterParams = useMemo(
+        () => ({
+            // ⚠️ Les cases RÉELLEMENT COCHÉES (`checkedLayers`), pas les catégories effectivement
+            // listées (`tableLayers`). L'exclusion des annonces sous filtre secteur/NAF/effectif/âge
+            // est une conséquence d'affichage, pas un choix de l'utilisateur : l'écrire ici la
+            // ferait entrer dans l'URL — donc dans une recherche enregistrée — et la case Annonces
+            // reviendrait décochée au rejeu, alors qu'il ne l'avait jamais décochée.
+            // Le serveur applique la règle de son côté (`CarteController::excludesAnnonces()`,
+            // appliquée par `buildTableData` ET `layerCounts`) : la lui envoyer n'est pas nécessaire.
+            //
+            // Sentinelle quand tout est décoché : un tableau vide disparaîtrait de la requête,
+            // et le backend le lirait comme « paramètre absent » → les trois catégories.
+            tabs: checkedLayers.length > 0 ? checkedLayers : ['aucune'],
+            familles: selFamilles,
+            departements: selDepts,
+            q: debouncedSearch,
+            naf: nafApplies ? nafCodes : [],
+            eff_min: effRange?.min,
+            eff_max: effRange?.max ?? undefined,
+            age_min: ageRange?.min,
+            age_max: ageRange?.max ?? undefined,
+            since_days: PERIOD_DAYS[period] ?? undefined,
+            per_page: perPage,
+            ...(effectiveSort
+                ? { sort: effectiveSort.col, dir: effectiveSort.dir }
+                : {}),
+        }),
+        [
+            checkedLayers,
+            selFamilles,
+            selDepts,
+            debouncedSearch,
+            nafCodes,
+            nafApplies,
+            period,
+            effRange,
+            ageRange,
+            perPage,
+            effectiveSort,
+        ],
+    );
+
+    /**
+     * Query string des filtres courants — écrite dans l'URL et mémorisée telle quelle par une
+     * recherche enregistrée.
+     *
+     * ⚠️ `view` s'y ajoute : sans lui, une recherche enregistrée depuis la carte se rouvrait dans
+     * le tableau (la vue par défaut). L'utilisateur enregistre ce qu'il a sous les yeux.
+     * Le backend l'ignore — c'est un paramètre d'affichage, pas un filtre.
+     */
+    const currentQuery = useMemo(
+        () => toQueryString({ ...filterParams, view: viewMode }),
+        [filterParams, viewMode],
+    );
+
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
     // Chargée MÊME si aucune catégorie n'est cochée : la réponse ne contient alors aucune ligne,
     // mais porte les compteurs qui indiquent ce que chaque case à cocher rendrait.
     useEffect(() => {
         if (viewMode !== 'tableau') return;
         setTableLoading(true);
-        router.reload({
+        /**
+         * ⚠️ `router.visit(route('home'))` et NON `router.reload()`.
+         *
+         * `reload()` part de `window.location.href` et FUSIONNE le `data` par-dessus la query
+         * string existante : un filtre qui redevient vide (`familles: []`) ne s'écrit pas, donc
+         * l'ancienne valeur RESTE dans l'URL. L'adresse décrivait alors un état que la page
+         * n'affichait plus — et une recherche enregistrée depuis là aurait mémorisé le mauvais
+         * filtre. Visiter l'URL de base avec le `data` complet rend la query string canonique.
+         *
+         * `replace: true` : ces visites partent à chaque frappe débouncée et à chaque page ;
+         * empiler une entrée d'historique par requête rendrait le bouton retour inutilisable.
+         */
+        router.visit(route('home'), {
             only: ['tableData'],
             data: {
-                // Sentinelle quand tout est décoché : un tableau vide disparaîtrait de la requête,
-                // et le backend le lirait comme « paramètre absent » → les trois catégories.
-                tabs: tableLayers.length > 0 ? tableLayers : ['aucune'],
+                ...filterParams,
+                // Écrit dans l'URL avec le reste (Inertia y reporte le `data`) pour qu'un
+                // rechargement rouvre bien le tableau. Constante ici — l'effet sort plus haut
+                // si la vue n'est pas le tableau.
+                view: 'tableau',
                 // Compteurs des cases à cocher : demandés seulement ici. Le drill-down de la carte
                 // utilise le même endpoint mais affiche les compteurs déjà présents en props.
                 counts: 1,
-                familles: selFamilles,
-                departements: selDepts,
-                q: debouncedSearch,
-                naf: nafApplies ? nafCodes : [],
-                eff_min: effRange?.min,
-                eff_max: effRange?.max ?? undefined,
-                age_min: ageRange?.min,
-                age_max: ageRange?.max ?? undefined,
-                since_days: PERIOD_DAYS[period] ?? undefined,
                 page: tablePage,
-                per_page: perPage,
-                ...(effectiveSort
-                    ? { sort: effectiveSort.col, dir: effectiveSort.dir }
-                    : {}),
             },
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
             onFinish: () => setTableLoading(false),
         });
-    }, [
-        viewMode,
-        tableLayers,
-        selFamilles,
-        selDepts,
-        debouncedSearch,
-        nafCodes,
-        nafApplies,
-        period,
-        effRange,
-        ageRange,
-        tablePage,
-        perPage,
-        effectiveSort,
-    ]);
+    }, [viewMode, filterParams, tablePage]);
+
+    /**
+     * Miroir de l'URL en vue CARTE.
+     *
+     * ⚠️ Sans ça, « F5 conserve les filtres » ne serait vrai que dans le tableau : la carte
+     * filtre ses cercles côté client, aucune requête ne part quand on change de secteur, donc
+     * rien n'écrit l'adresse. Un rechargement depuis la carte repartait sur les valeurs par
+     * défaut — et un lien copié depuis là ne décrivait pas ce qu'on avait sous les yeux.
+     *
+     * ⚠️ `window.history.state` est repassé TEL QUEL : Inertia y stocke l'état de la page, et
+     * l'écraser (en passant `null`, réflexe habituel) casserait la restauration au retour
+     * arrière. Seule l'adresse change.
+     */
+    useEffect(() => {
+        if (viewMode !== 'carte' || typeof window === 'undefined') return;
+        const { pathname } = window.location;
+        window.history.replaceState(
+            window.history.state,
+            '',
+            currentQuery ? `${pathname}?${currentQuery}` : pathname,
+        );
+    }, [viewMode, currentQuery]);
 
     // Drill-down (vue carte) : charge les entités du département cliqué via le même `tableData`.
     useEffect(() => {
@@ -1269,6 +1558,11 @@ export default function Carte({
                 q: '',
                 page: 1,
             },
+            // ⚠️ L'URL ne doit PAS bouger ici. Ces paramètres décrivent un cercle cliqué
+            // (une seule couche, un seul département), pas l'état des filtres : sans ce garde,
+            // ouvrir un popup réécrirait l'adresse, et enregistrer une recherche juste après
+            // aurait mémorisé le drill-down au lieu de la vue de l'utilisateur.
+            preserveUrl: true,
             onFinish: () => setDrillLoading(false),
         });
     }, [viewMode, drill, selFamilles, nafCodes, effRange, ageRange, period]);
@@ -1410,7 +1704,7 @@ export default function Carte({
                             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
                                 <MapIcon className="h-4 w-4 text-primary" />
                             </div>
-                            Explorer le marché M&amp;A
+                            Explorer le marché
                         </CardTitle>
                         <p className="text-xs text-muted-foreground">
                             Reprises, vendeurs potentiels et annonces
@@ -1680,6 +1974,16 @@ export default function Carte({
                                 emptyMessage="Aucune tranche"
                             />
                         </div>
+
+                        {/* Enregistrer / rejouer un jeu de filtres. Le composant ne reçoit que la
+                            query string : ajouter un 6ᵉ filtre ne le touchera pas. */}
+                        <SavedSearches
+                            searches={savedSearches ?? []}
+                            currentQuery={currentQuery}
+                            hasActiveFilters={hasActiveFilters}
+                            suggestedName={suggestedName}
+                            className="flex-wrap"
+                        />
 
                         {/* Indices contextuels sur la portée des filtres */}
                         {viewMode === 'carte' && offMapFilters.length > 0 && (

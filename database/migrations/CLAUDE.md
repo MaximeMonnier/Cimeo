@@ -95,9 +95,49 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 ---
 
+## `saved_searches` — recherches enregistrées de la carte d'accueil (août 2026)
+
+Migration `2026_08_14_000101`. Une ligne = un jeu de filtres nommé, rejouable en un clic
+depuis la barre de filtres de `/`.
+
+| Colonne | Type | Rôle |
+|---------|------|------|
+| `session_id` | `string(64)` | Cookie visiteur `ma_visitor_id` — même mécanique que `favorites` |
+| `name` | `string(60)` | Nom saisi (aligné sur `SavedSearchRequest` : `max:60`) |
+| `query` | `text` | **Query string**, jamais une URL |
+
+⚠️ **On stocke la query string, pas une URL.** Une URL fournie par le client puis re-naviguée
+est un open-redirect (`https://ailleurs`, `javascript:`) ; la page est toujours reconstruite
+côté front en `route('home') + '?' + query`. La colonne ne peut décrire qu'un état de la page
+d'accueil, jamais une destination.
+
+⚠️ **Aucune contrainte de forme sur `query`, délibérément.** Les valeurs sont revalidées au
+REJEU par `CarteController` (whitelists `LAYERS` / `TABLE_PER_PAGE_OPTIONS` / `SORTABLE`,
+bornes `positiveIntOrNull()` / `ageBoundOrNull()`). Recopier ces règles dans la migration ou
+le FormRequest créerait une deuxième source de vérité qui divergerait au prochain filtre.
+
+⚠️ **UN seul index : l'unique `(session_id, name)`.** Il assure l'unicité (ré-enregistrer sous
+le même nom écrase au lieu d'empiler des homonymes) **et** sert la requête de la page
+(`WHERE session_id = ? ORDER BY name`) — vérifié à l'`EXPLAIN` sur 8 000 lignes :
+`key=saved_searches_session_id_name_unique`, `rows=20`, `Extra` vide (l'index fournit aussi
+l'ordre, donc pas de filesort). Un index `(session_id)` seul a existé puis a été **retiré** :
+préfixe gauche du composite, donc redondant, il n'alourdissait que les écritures
+(`PATTERNS.md` §6 Technique 5). Ne pas le réintroduire.
+
+⚠️ **Mesurer un index sur une table quasi vide ne prouve rien** : à 50 lignes, `EXPLAIN`
+renvoyait `key=NULL` + `Using filesort` — l'optimiseur ignore tout index à ce volume. Le test
+n'est probant qu'à quelques milliers de lignes.
+
+⚠️ `session_id` est à remplacer par `user_id` quand l'auth multi-utilisateurs arrivera
+(ADR-002) — la colonne se remplace, la table reste.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Modifier une migration déjà exécutée — toujours créer une nouvelle migration
+- Ajouter un index `(session_id)` sur `saved_searches` — redondant avec l'unique
+  `(session_id, name)`, mesuré et retiré
 - Créer une colonne `opportunity_score` sur `companies` — c'est une relation (table séparée)
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesVisitorCookie;
+use App\Models\SavedSearch;
 use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
 use App\Repository\VendeurRepository;
@@ -24,6 +26,8 @@ use Inertia\Response;
  */
 class CarteController extends Controller
 {
+    use HandlesVisitorCookie;
+
     private const TABLE_PER_PAGE = 15;
 
     /**
@@ -152,11 +156,43 @@ class CarteController extends Controller
             // Plans de cession ouverts par département (popup dept « dont X plan de cession ») —
             // léger (~100 entrées), dérivé d'un cache déjà chaud (buildAnnoncesBaseSet).
             'planCessionByDept' => $this->vendeurRepository->getPlanCessionByDept(),
+            // Recherches enregistrées du visiteur (barre de filtres). Donnée PER-VISITEUR :
+            // hors cache, comme l'injection `is_favorite` d'`AnalyticsController` — la mettre
+            // dans les agrégats réchauffés par `carte:warm` la partagerait entre tous.
+            // ⚠️ `peekVisitorId()` et non `getVisitorId()` : une simple lecture de page ne doit
+            // pas poser de cookie à qui n'a jamais rien enregistré (il l'est au premier écrit).
+            'savedSearches' => $this->savedSearches(),
             'tableData'     => Inertia::optional(fn () => $this->buildTableData($request)),
             // Items individuels d'annonces (markers carte au zoom ≥ 8) — lazy : calculés
             // uniquement sur partial reload `only:['annoncesItems']` (déclenché au zoom côté front).
             'annoncesItems' => Inertia::optional(fn () => $this->vendeurRepository->getListingsMapItems()),
         ]);
+    }
+
+    /**
+     * Recherches enregistrées du visiteur — jeux de filtres nommés, rejouables en un clic.
+     *
+     * Requête simple (pas de join, pas de tri par relation) : elle reste ici plutôt que dans un
+     * repository, exception explicitement prévue par `PATTERNS.md §1`.
+     *
+     * Coût mesuré : ~1 ms (`WHERE session_id` indexé, quelques lignes par visiteur, plafonnées à
+     * 50 par `SavedSearchController::MAX_PER_VISITOR`). Tri par nom et non par date : le menu est
+     * une liste qu'on parcourt des yeux, pas un fil d'actualité.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function savedSearches(): array
+    {
+        $visitorId = $this->peekVisitorId();
+
+        if ($visitorId === null) {
+            return [];
+        }
+
+        return SavedSearch::where('session_id', $visitorId)
+            ->orderBy('name')
+            ->get(['id', 'name', 'query', 'updated_at'])
+            ->toArray();
     }
 
     /**

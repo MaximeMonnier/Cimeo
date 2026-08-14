@@ -179,7 +179,8 @@ app/
 │   ├── Company/
 │   │   ├── CompanyController.php      # CRUD entreprises + routes /entreprise
 │   │   └── CompanyLookupController.php # Recherche SIREN/SIRET/nom (/api/lookup)
-│   ├── CarteController.php            # Carte d'accueil `/` (name `home`) — 3 couches dept×famille (opportunités/vendeurs/annonces), tableData en Inertia::optional()
+│   ├── CarteController.php            # Carte d'accueil `/` (name `home`) — 3 couches dept×famille (opportunités/vendeurs/annonces), tableData en Inertia::optional(), prop savedSearches
+│   ├── SavedSearchController.php      # Recherches enregistrées de la carte d'accueil — store/update/destroy, réponses `back()` (pas de JSON, pas d'ApiResponds)
 │   ├── DashboardController.php        # Stats dashboard (déplacé sur `/tableau-de-bord`, name `dashboard`, cache 1h)
 │   ├── AnalyticsController.php        # Données carte/charts (cache 1h)
 │   ├── OpportunitiesController.php    # Liste + favoris + export CSV
@@ -188,7 +189,7 @@ app/
 │   ├── ModuleVendeur/
 │   │   └── VendeurController.php      # Module Vendeur — Dashboard + Vendeurs + Acquereurs + Analyse + Annonces + PresseMA
 │   └── ModuleEntreprisesActives/
-│       └── EntreprisesActivesController.php  # Module Entreprises actives — page unique `/entreprises-actives` (marché INSEE, sans scoring)
+│       └── EntreprisesActivesController.php  # Module Entreprises actives — liste `/entreprises-actives` + fiche `/entreprises-actives/{siren}` (marché INSEE, sans scoring)
 ├── Http/Integrations/
 │   └── Claude/ClaudeConnector.php     # Connecteur Saloon Anthropic API (clé statique x-api-key, timeout 60s)
 ├── Models/
@@ -202,6 +203,7 @@ app/
 │   ├── DifficultyReason.php           # Raisons difficulté (Legifrance) — SoftDeletes
 │   ├── ProcedureTimeline.php          # Timeline événements procédure (source: BODACC local) — SoftDeletes
 │   ├── PublicContract.php             # Marchés publics DECP (jointure siren→siren)
+│   ├── SavedSearch.php                # Recherches enregistrées de la carte d'accueil (table `saved_searches`) — `query` est une QUERY STRING, jamais une URL
 │   └── BodaccSyncQueue.php            # File de staging scan BODACC → sync SIRENE (ADR-003)
 ├── Repository/
 │   └── SireneRepository.php           # Module Entreprises actives — lecture de `sirene_entreprises` (4,3 M lignes, pas de modèle Eloquent)
@@ -229,8 +231,9 @@ resources/js/pages/
     ├── Synthese.tsx                   # Synthèse Marché — props Inertia : stats, carte, year (sélecteur d'année + router.visit)
     ├── CsvImport.tsx                  # Import CSV RCS
     └── Guide.tsx                      # Documentation module Cessions
-├── ModuleEntreprisesActives/         # Module Entreprises actives (1 page)
-│   └── Index.tsx                     # Marché actif INSEE — filtres secteur/département/taille/catégorie, tri, pagination. Aucun score, aucune couleur de santé
+├── ModuleEntreprisesActives/         # Module Entreprises actives (2 pages)
+│   ├── Index.tsx                     # Marché actif INSEE — filtres secteur/département/taille/catégorie, tri, pagination. Aucun score, aucune couleur de santé. Lignes cliquables → Detail.tsx
+│   └── Detail.tsx                    # Fiche d'une entreprise active — identité, statut légal, activité, effectif, création, siège, fraîcheur. 100 % SIRENE + passerelle vers les modules qui qualifient
 └── ModuleVendeur/                     # Module Vendeur (177 849 SIRENs scorés, 9 pages)
     ├── Dashboard.tsx                  # KPIs signaux + VendeurSearchWidget + top vendeurs potentiels
     ├── Vendeurs.tsx                   # Liste paginée filtrée (famille, département, âge, nb signaux, score)
@@ -259,7 +262,7 @@ routes/
 ├── inpi.php                           # Route /inpi/{siren}
 ├── module_cessions.php                # Routes Module Cessions
 ├── module_vendeur.php                 # Routes Module Vendeur (dashboard, vendeurs, acquereurs, analyse, annonces, presse-ma, guide)
-└── module_entreprises_actives.php     # Route Module Entreprises actives (`/entreprises-actives`)
+└── module_entreprises_actives.php     # Routes Module Entreprises actives (`/entreprises-actives` + fiche `/{siren}`)
 ```
 
 ### Relations du modèle `Company`
@@ -716,6 +719,31 @@ pour toute liste fusionnant plusieurs sources.
   dernière page dépend de la taille de page choisie par l'utilisateur
 - Pour dédupliquer des annonces en vérification, comparer sur **`url`** : `(couche, siren, nom)` produit
   de faux doublons (les annonces Transentreprise n'ont pas de SIREN et leurs titres se répètent)
+
+### État d'une page dans l'URL (invariants)
+
+Issus du chantier « recherches enregistrées » de la carte d'accueil.
+
+- **La query string est l'état canonique des filtres de `/`** — elle est relue au montage
+  (initialiseur paresseux, jamais un `useEffect`), ce qui donne F5, bouton retour et lien partageable.
+  Une recherche enregistrée n'est alors qu'**un nom + une query string** : le composant qui l'affiche
+  ne connaît aucun filtre, en ajouter un ne le touche pas
+- ⚠️ **Deux formes de crochets circulent, il faut lire les deux.** Le front émet `familles[]=x` ;
+  Laravel renvoie **`familles[0]=x`** dans `page.url` (`fullUrl()` → `http_build_query`, qui indexe),
+  et c'est cette URL qu'Inertia écrit dans la barre d'adresse. Un parseur qui ne lit que `[]` marche
+  sur l'URL qu'on vient de construire et échoue sur celle que le navigateur affiche : les filtres
+  scalaires reviennent, les **multi-valeurs sont silencieusement perdus**
+- ⚠️ **`router.reload()` FUSIONNE le `data` par-dessus la query string existante** — un filtre qui
+  redevient vide ne s'écrit pas, donc l'ancienne valeur reste dans l'URL. Pour une URL canonique :
+  `router.visit(route('home'), { data, replace: true })`, qui repart d'une base sans query
+- **Une visite qui ne décrit pas l'état de la page ne doit pas toucher l'URL** — `preserveUrl: true`
+  (drill-down d'un cercle : ses paramètres décrivent un clic, pas les filtres)
+- **Une vue sans requête doit écrire l'URL elle-même** — la vue Carte filtre côté client, donc rien
+  n'écrit l'adresse ; un `history.replaceState(window.history.state, '', url)` s'en charge.
+  ⚠️ Repasser `history.state` **tel quel** : Inertia y stocke l'état de la page, l'écraser casse la
+  restauration au retour arrière
+- **Ne jamais stocker une URL fournie par le client pour la re-naviguer** — stocker la query string
+  seule et reconstruire `route('home') + '?' + query` (sinon open-redirect)
 
 ### Base de Données
 - Toujours utiliser `withTrashed()->updateOrCreate(...)` dans `CompanyRepository::upsertFromDto()` — suivi de `if ($company->trashed()) { $company->restore(); }` pour gérer les soft-deletes

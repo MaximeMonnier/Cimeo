@@ -63,8 +63,25 @@ interface CompanyMapItem        // point géocodé d'une entreprise (markers zoo
 type CarteSortColumn          = 'name' | 'location' | 'sector' | 'staff' | 'value' | 'signals' | 'date' | 'score'  // miroir de CarteController::SORTABLE (table PAR COUCHE : une clé n'est pas triable partout)
 interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels : valuation/effectifs/health_status/signals/age/price/motif, sector/naf_code, revenue/fiscal_year (CA, non triable), legal_form, signal_types, dirigeant(_role), en_dissolution, has_listing, ca_min/ca_max, listing_url, et `date` = date de référence DE LA COUCHE (procédure / dernier signal / publication)
 interface CarteTableData        // payload `tableData` (Inertia::optional) — `tabs` (catégories incluses : une seule → colonnes propres à la couche, plusieurs → liste FUSIONNÉE, chaque ligne portant son `layer`) + lignes + `sort`/`dir` (tri appliqué ; `null` = défaut de la couche) + `depth_capped` (pagination bornée en fusion)
-interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?)
+interface SavedSearch           // recherche enregistrée — { id, name, query, updated_at }. `query` est une QUERY STRING (`tabs[]=…&familles[]=…`), jamais une URL : rejouée en `route('home') + '?' + query`
+interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?, savedSearches?)
 ```
+
+⚠️ **`SavedSearch.query` ne porte aucun filtre typé, et c'est voulu.** Le composant qui l'affiche
+n'a à connaître aucun critère : ajouter un 6ᵉ filtre à `Carte.tsx` ne le touche pas. Ne pas
+« améliorer » ce type en dépliant les filtres en champs — ce serait une troisième copie de la
+liste des critères (après `Carte.tsx` et `CarteController`), à resynchroniser à chaque ajout.
+
+⚠️ **`savedSearches` est optionnel parce qu'il est per-visiteur** : la prop n'existe que si le
+cookie `ma_visitor_id` est présent. Une simple lecture de `/` n'en pose pas — le cookie n'est
+créé qu'au premier enregistrement (`peekVisitorId()` côté back).
+
+⚠️ **Deux formes de crochets circulent dans l'URL, il faut lire les deux.** Le front émet
+`familles[]=x` ; Laravel renvoie `familles[0]=x` dans `page.url` (`fullUrl()` passe par
+`http_build_query`, qui indexe), et c'est **cette** URL qu'Inertia écrit dans la barre d'adresse.
+Un parseur qui ne lit que `[]` marche sur l'URL qu'on vient de construire et échoue sur celle que
+le navigateur affiche : les filtres scalaires reviennent, les **multi-valeurs sont silencieusement
+perdus**. Bug réel, corrigé dans `readFiltersFromUrl` (`Carte.tsx`).
 
 ---
 
@@ -114,6 +131,7 @@ export interface MonNouveauType {
 | `DashboardOpportunity` | `CompanyRepository::getTopOpportunities()` — prop `topOpportunities` de `Dashboard.tsx` |
 | `CarteLayer` / `CartePageProps` | `CarteController@index` — props `layers`/`familles`/`tableData?` de `Carte.tsx` (route `/`) |
 | `CarteTableData` | `CarteController` — prop `tableData` (`Inertia::optional`, rechargée via `router.reload`) |
+| `SavedSearch` | table `saved_searches` / `SavedSearchController` — prop `savedSearches` de `Carte.tsx` |
 
 ---
 
@@ -132,7 +150,27 @@ export interface MonNouveauType {
 EntrepriseActive           // une ligne du tableau — marché INSEE
 EntreprisesActivesFilters  // filtres de la page
 EntrepriseActiveSortColumn // colonnes triables (miroir de SireneRepository::SORTABLE)
+EntrepriseActiveDetail     // extends EntrepriseActive — colonnes que la liste n'affiche pas
+EntrepriseActivePresence   // ce SIREN est-il déjà connu des modules qui qualifient ?
 ```
+
+⚠️ **`EntrepriseActiveDetail` étend `EntrepriseActive`** et n'ajoute que des colonnes de
+`sirene_entreprises` : `categorie_juridique`, `code_naf_25`, `annee_effectif`, `est_employeur`,
+`siret`, `nic_siege`, `code_commune`, `date_derniere_maj`, `imported_at`. Elles sont déjà sur la
+ligne lue — la fiche ne coûte qu'une lecture sur clé unique.
+
+⚠️ **`annee_effectif` s'affiche AVEC l'effectif, jamais sans.** La tranche est millésimée par
+l'INSEE : un effectif déclaré au titre de 2023 lu sur une fiche de 2026 doit dire de quelle année
+il parle.
+
+⚠️ **`EntrepriseActivePresence` ne porte que des booléens et un nom** — jamais un score, un niveau
+ni un `health_status`. La fiche du marché actif signale qu'une qualification existe **ailleurs** et
+y renvoie ; elle ne la reproduit pas.
+
+⚠️ **`in_companies` ≠ `is_known`.** Seul `in_companies` autorise un lien vers `/entreprise/{siren}` :
+cette route synchronise via l'API SIRENE tout SIREN absent de `companies`, or un SIREN peut n'être
+connu que par une annonce de cession ou par `vendeur_potentiels`. Un lien posé sur `is_known`
+créerait des lignes `companies`.
 
 ⚠️ **`tranche_effectif` est un CODE INSEE, pas un nombre de salariés** : « 12 » signifie
 « 20 à 49 salariés ». Ne jamais l'afficher tel quel ni le caster — utiliser `effectif_label`,
