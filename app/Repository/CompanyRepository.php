@@ -381,6 +381,11 @@ class CompanyRepository
     {
         $query = $this->buildOpportunityQuery($filters);
 
+        // ⚠️ Chaque branche se termine par un tie-break `companies.siren` : sans lui, MySQL rend les
+        //    ex-aequo dans un ordre non garanti, qui peut changer d'une taille de page à l'autre —
+        //    la même entreprise apparaît alors sur deux pages consécutives et une autre disparaît.
+        //    Visible dès qu'un critère a beaucoup d'ex-aequo (tri par valorisation : ~15 700 reprises
+        //    sans valorisation) et indispensable à la fusion multi-couches de la carte d'accueil.
         // Avec `include_unscored` (carte d'accueil), les reprises non scorées doivent rester dans
         // la liste : tri `score` via LEFT JOIN (vs INNER JOIN par défaut) + NULLs poussés en fin.
         $includeUnscored = ! empty($filters['include_unscored']);
@@ -390,15 +395,18 @@ class CompanyRepository
                 $query->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                       ->orderByRaw('opportunity_scores.score IS NULL') // non scorées toujours en fin
                       ->orderBy('opportunity_scores.score', $sortOrder)
+                      ->orderBy('companies.siren')
                       ->select('companies.*');
             } else {
                 $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                       ->orderBy('opportunity_scores.score', $sortOrder)
+                      ->orderBy('companies.siren')
                       ->select('companies.*');
             }
         } elseif ($sortBy === 'valuation') {
             $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
                   ->orderBy('company_valuations.valuation_median', $sortOrder)
+                  ->orderBy('companies.siren')
                   ->select('companies.*');
         } elseif ($sortBy === 'famille') {
             // Tri sur la FAMILLE NAF (libellé affiché), pas sur le code : trier sur `naf_code`
@@ -419,9 +427,11 @@ class CompanyRepository
             // vides ET non diffusibles ([ND], [NON-DIFFUSIBLE]…). Sinon un tri ascendant ouvre sur
             // une page de « — » ([ précède A en ASCII). Même convention que `getPaginatedCompanies()`.
             $query->orderByRaw("(companies.{$sortBy} IS NULL OR companies.{$sortBy} = '' OR companies.{$sortBy} LIKE '[%') asc")
-                  ->orderBy($sortBy, $sortOrder);
+                  ->orderBy($sortBy, $sortOrder)
+                  ->orderBy('companies.siren');
         } else {
-            $query->orderBy($sortBy, $sortOrder);
+            $query->orderBy($sortBy, $sortOrder)
+                  ->orderBy('companies.siren');
         }
 
         $companies = $query->paginate($perPage);
@@ -610,6 +620,19 @@ class CompanyRepository
      * @param  string[]  $sirens
      * @return \Illuminate\Support\Collection<string, object>
      */
+    /**
+     * Nombre d'opportunités correspondant aux filtres, sans pagination ni tri.
+     *
+     * Compter via `getPaginatedOpportunities(perPage: 1)` reviendrait à payer le tri complet
+     * (LEFT JOIN `opportunity_scores` + filesort sur 35 000 lignes) pour un simple total : mesuré
+     * **327 ms contre 26 ms** ici. Utilisé par les compteurs des catégories de la carte d'accueil,
+     * qui totalisent aussi les catégories décochées.
+     */
+    public function countOpportunities(array $filters): int
+    {
+        return $this->buildOpportunityQuery($filters)->count();
+    }
+
     public function getLatestFinancialsBySirens(array $sirens): \Illuminate\Support\Collection
     {
         if (empty($sirens)) {

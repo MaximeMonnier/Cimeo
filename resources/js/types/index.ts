@@ -264,6 +264,8 @@ export interface CompanyMapItem {
 
 // Ligne normalisée du tableau (toggle Carte/Tableau) — shape uniforme entre les 3 couches.
 export interface CarteTableRow {
+    /** Catégorie de la ligne — renseignée en vue fusionnée (colonne « Type »), absente en mono. */
+    layer?: CarteLayer;
     siren: string | null;
     name: string;
     location: string | null;
@@ -307,11 +309,28 @@ export interface CarteTableRow {
 }
 
 export interface CarteTableData {
-    tab: CarteLayer;
+    /**
+     * Catégories effectivement incluses. Une seule → vue détaillée (colonnes propres à la couche) ;
+     * plusieurs → liste fusionnée (colonnes communes, chaque ligne portant son `layer`).
+     */
+    tabs: CarteLayer[];
     rows: CarteTableRow[];
     total: number;
     current_page: number;
     last_page: number;
+    /**
+     * Vue fusionnée uniquement : la pagination est bornée (`CarteController::MERGE_MAX_DEPTH`) car
+     * le coût de la fusion croît avec la profondeur. `true` = des résultats existent au-delà de la
+     * dernière page atteignable, l'utilisateur doit affiner ses filtres.
+     */
+    depth_capped?: boolean;
+    /**
+     * Nombre de résultats de CHAQUE catégorie pour les filtres courants — y compris les catégories
+     * décochées, pour que les cases à cocher annoncent ce qu'elles apporteraient.
+     * ⚠️ Différent des compteurs des chips en vue carte : celle-ci ne compte que les entités
+     * localisables et n'applique ni la recherche texte ni les codes NAF.
+     */
+    counts?: Record<CarteLayer, number>;
     // Tri effectivement appliqué (colonne générique, cf. CarteController::SORTABLE).
     // null = tri par défaut de la couche — le front n'affiche alors aucun indicateur ▲▼.
     sort: CarteSortColumn | null;

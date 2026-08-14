@@ -83,6 +83,11 @@ const LAYER_PILLS: {
 ];
 
 const LAYER_ORDER: CarteLayer[] = ['opportunites', 'vendeurs', 'annonces'];
+
+/** Couleur d'identification de chaque catégorie (cercles carte, badge « Type » du tableau). */
+const LAYER_COLOR = Object.fromEntries(
+    LAYER_PILLS.map((p) => [p.id, p.color]),
+) as Record<CarteLayer, string>;
 const LAYER_LABEL: Record<CarteLayer, string> = {
     opportunites: 'Reprises',
     vendeurs: 'Vendeurs',
@@ -151,6 +156,38 @@ const SORTABLE_COLS: Record<CarteLayer, CarteSortColumn[]> = {
     annonces: ['name', 'location', 'sector', 'value', 'date'],
 };
 
+/**
+ * Critères triables en vue fusionnée — miroir de `CarteController::MERGED_SORTABLE`. Seulement ceux
+ * qui existent dans les trois catégories : `staff` et `signals` en sont exclus (pas d'équivalent sur
+ * les annonces), sinon une partie de la liste serait ordonnée au hasard.
+ */
+const MERGED_SORTABLE_COLS: CarteSortColumn[] = [
+    'name',
+    'location',
+    'sector',
+    'value',
+    'date',
+    'score',
+];
+
+/** Colonnes triables pour la sélection courante : propres à la couche en solo, communes en fusion. */
+function sortableFor(layers: CarteLayer[]): CarteSortColumn[] {
+    return layers.length === 1
+        ? SORTABLE_COLS[layers[0]]
+        : MERGED_SORTABLE_COLS;
+}
+
+/**
+ * Nature de la date affichée, par catégorie. En vue fusionnée la colonne « Date » mélange trois
+ * événements distincts : sans cette précision, une date de procédure se lirait comme une date de
+ * publication. C'est exactement ce que compare déjà le filtre « Fraîcheur » de la page.
+ */
+const DATE_LABEL: Record<CarteLayer, string> = {
+    opportunites: 'procédure',
+    vendeurs: 'dernier signal',
+    annonces: 'publiée',
+};
+
 /** Sens naturel au premier clic : alphabétique croissant pour du texte, décroissant pour un chiffre. */
 const DEFAULT_DIR: Record<CarteSortColumn, 'asc' | 'desc'> = {
     name: 'asc',
@@ -170,17 +207,17 @@ const DEFAULT_DIR: Record<CarteSortColumn, 'asc' | 'desc'> = {
 function SortableTh({
     col,
     label,
-    tab,
+    sortable,
     sort,
     onSort,
 }: {
     col?: CarteSortColumn;
     label: string;
-    tab: CarteLayer;
+    sortable: CarteSortColumn[];
     sort: { col: CarteSortColumn; dir: 'asc' | 'desc' } | null;
     onSort: (col: CarteSortColumn) => void;
 }) {
-    if (!col || !SORTABLE_COLS[tab].includes(col)) {
+    if (!col || !sortable.includes(col)) {
         return <th className="px-3 py-2 font-medium">{label}</th>;
     }
 
@@ -328,6 +365,127 @@ const REVENUE_COL: CarteColumn = {
         );
     },
 };
+
+/**
+ * Colonnes de la vue FUSIONNÉE (plusieurs catégories cochées) : uniquement ce que les trois ont en
+ * commun, plus une colonne « Type ». Le spécifique de chaque catégorie (signaux, dirigeant, plan de
+ * cession, motif…) reste visible sous le nom, via les badges et la ligne secondaire.
+ */
+function buildMergedColumns(
+    nameCell: (row: CarteTableRow) => React.ReactNode,
+): CarteColumn[] {
+    return [
+        {
+            id: 'layer',
+            label: 'Type',
+            className: 'px-3 py-2 whitespace-nowrap',
+            render: (row) =>
+                row.layer ? (
+                    <span
+                        className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                        style={{
+                            color: LAYER_COLOR[row.layer],
+                            backgroundColor: `${LAYER_COLOR[row.layer]}14`,
+                        }}
+                    >
+                        {LAYER_LABEL[row.layer]}
+                    </span>
+                ) : (
+                    DASH
+                ),
+        },
+        {
+            id: 'name',
+            label: 'Nom',
+            sort: 'name',
+            className: 'px-3 py-2 font-medium',
+            render: nameCell,
+        },
+        {
+            id: 'siren',
+            label: 'SIREN',
+            className: 'px-3 py-2 font-mono text-xs text-muted-foreground',
+            render: (row) => row.siren ?? DASH,
+        },
+        {
+            id: 'location',
+            label: 'Localisation',
+            sort: 'location',
+            className: 'px-3 py-2 text-muted-foreground',
+            render: (row) => rowLocation(row) ?? DASH,
+        },
+        SECTOR_COL,
+        {
+            // Une annonce affiche un prix demandé là où une entreprise affiche une valorisation :
+            // même colonne, même critère de tri (cf. CarteController::sortMerged).
+            id: 'value',
+            label: 'Montant',
+            sort: 'value',
+            className: 'px-3 py-2 whitespace-nowrap tabular-nums',
+            render: (row) => {
+                const amount = formatEuro(row.price ?? row.valuation);
+                if (!amount) return DASH;
+                return (
+                    <div>
+                        <span>{amount}</span>
+                        <div className="text-[11px] text-muted-foreground">
+                            {row.layer === 'annonces' ? 'demandé' : 'estimée'}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        REVENUE_COL,
+        {
+            id: 'date',
+            label: 'Date',
+            sort: 'date',
+            className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+            render: (row) => {
+                const d = formatDateShort(row.date);
+                if (!d) return DASH;
+                return (
+                    <div>
+                        <span>{d}</span>
+                        {row.layer && (
+                            <div className="text-[11px] opacity-70">
+                                {DATE_LABEL[row.layer]}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
+        },
+        {
+            // ⚠️ Trois échelles différentes réunies sous un même en-tête (score M&A, probabilité de
+            // cession, score vendeur) : la nature du score est rappelée sous la valeur.
+            id: 'score',
+            label: 'Score',
+            sort: 'score',
+            className: 'px-3 py-2 whitespace-nowrap',
+            render: (row) => {
+                if (row.score == null) return DASH;
+                return (
+                    <div>
+                        <span className="font-semibold">{row.score}</span>
+                        {getLevelLabel(row.level) && (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                                {getLevelLabel(row.level)}
+                            </span>
+                        )}
+                        {row.layer && (
+                            <div className="text-[11px] text-muted-foreground">
+                                {row.layer === 'opportunites'
+                                    ? 'M&A'
+                                    : 'cession'}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
+        },
+    ];
+}
 
 /** Colonnes du tableau pour la couche active — chaque couche expose ce qu'elle a réellement. */
 function buildColumns(
@@ -566,7 +724,6 @@ export default function Carte({
 
     // Vue carte / tableau
     const [viewMode, setViewMode] = useState<'carte' | 'tableau'>('carte');
-    const [tableTab, setTableTab] = useState<CarteLayer>('opportunites');
     const [tablePage, setTablePage] = useState(1);
     const [tableSearch, setTableSearch] = useState('');
     const [tableLoading, setTableLoading] = useState(false);
@@ -585,11 +742,25 @@ export default function Carte({
                 : { col, dir: DEFAULT_DIR[col] },
         );
 
-    // Portée réelle des filtres, par vue/couche :
-    //  – code NAF : tableau uniquement, couche Reprises (seule à porter un NAF fiable par ligne) ;
-    //  – secteur  : partout SAUF le tableau des annonces (les listings n'ont pas de code NAF).
-    const nafApplies = viewMode === 'tableau' && tableTab === 'opportunites';
-    const familleApplies = viewMode === 'carte' || tableTab !== 'annonces';
+    // Catégories affichées par le tableau — les MÊMES cases à cocher que la carte : cocher une
+    // catégorie l'affiche dans les deux vues. Plusieurs cochées → liste fusionnée.
+    const tableLayers = useMemo(
+        () => LAYER_ORDER.filter((l) => activeLayers.includes(l)),
+        [activeLayers],
+    );
+    const merged = tableLayers.length > 1;
+    // Clé stable des catégories courantes — sert à savoir si `tableData` correspond bien à la
+    // sélection affichée (une réponse en vol peut porter une sélection déjà obsolète).
+    const layersKey = tableLayers.join(',');
+
+    // Portée réelle des filtres, par vue/catégorie :
+    //  – code NAF : tableau uniquement, et seulement si les Reprises sont affichées (seule couche
+    //    à porter un code NAF fiable par ligne) ;
+    //  – secteur  : partout SAUF si le tableau n'affiche QUE des annonces (listings sans NAF).
+    const nafApplies =
+        viewMode === 'tableau' && tableLayers.includes('opportunites');
+    const familleApplies =
+        viewMode === 'carte' || tableLayers.some((l) => l !== 'annonces');
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
     const departementOptions = useMemo(() => {
@@ -664,6 +835,18 @@ export default function Carte({
         [mapLayers],
     );
 
+    /**
+     * Compteur affiché sur une case à cocher.
+     *  – vue carte   : entités localisables (agrégats déjà en props, instantané) ;
+     *  – vue tableau : résultats réels pour les filtres courants, renvoyés par le serveur — la carte
+     *    ne compte que ce qui a un département et ignore la recherche texte et les codes NAF.
+     * `null` tant que la première réponse n'est pas arrivée : mieux vaut pas de nombre qu'un faux.
+     */
+    const pillCount = (layer: CarteLayer): number | null =>
+        viewMode === 'carte'
+            ? totals[layer]
+            : (tableData?.counts?.[layer] ?? null);
+
     // Items d'annonces filtrés (département + fraîcheur) → markers individuels au zoom ≥ 8.
     // Pas de filtre secteur : les annonces n'ont pas de code NAF (cohérent avec les cercles).
     const annonceMarkers = useMemo<CarteListingItem[]>(() => {
@@ -692,11 +875,11 @@ export default function Carte({
             prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l],
         );
 
-    // Réinitialise la page quand la couche / les filtres / la recherche / la période / le tri changent.
+    // Réinitialise la page quand les catégories / filtres / recherche / période / tri changent.
     useEffect(() => {
         setTablePage(1);
     }, [
-        tableTab,
+        tableLayers,
         selFamilles,
         selDepts,
         debouncedSearch,
@@ -705,14 +888,29 @@ export default function Carte({
         sort,
     ]);
 
+    // Les colonnes triables changent avec la sélection (la vue fusionnée n'accepte que les critères
+    // communs aux 3 catégories) : un tri devenu impossible est abandonné au profit du défaut.
+    useEffect(() => {
+        setSort((prev) =>
+            prev && !sortableFor(tableLayers).includes(prev.col) ? null : prev,
+        );
+    }, [tableLayers]);
+
     // Charge la liste à la demande (mode tableau uniquement) via partial reload Inertia.
+    // Chargée MÊME si aucune catégorie n'est cochée : la réponse ne contient alors aucune ligne,
+    // mais porte les compteurs qui indiquent ce que chaque case à cocher rendrait.
     useEffect(() => {
         if (viewMode !== 'tableau') return;
         setTableLoading(true);
         router.reload({
             only: ['tableData'],
             data: {
-                tab: tableTab,
+                // Sentinelle quand tout est décoché : un tableau vide disparaîtrait de la requête,
+                // et le backend le lirait comme « paramètre absent » → les trois catégories.
+                tabs: tableLayers.length > 0 ? tableLayers : ['aucune'],
+                // Compteurs des cases à cocher : demandés seulement ici. Le drill-down de la carte
+                // utilise le même endpoint mais affiche les compteurs déjà présents en props.
+                counts: 1,
                 familles: selFamilles,
                 departements: selDepts,
                 q: debouncedSearch,
@@ -725,7 +923,7 @@ export default function Carte({
         });
     }, [
         viewMode,
-        tableTab,
+        tableLayers,
         selFamilles,
         selDepts,
         debouncedSearch,
@@ -743,7 +941,9 @@ export default function Carte({
         router.reload({
             only: ['tableData'],
             data: {
-                tab: drill.layer,
+                // Le drill part d'un cercle, donc d'UNE couche : la liste du popup n'est jamais
+                // fusionnée, même si plusieurs catégories sont cochées sur la carte.
+                tabs: [drill.layer],
                 departements: [drill.dept],
                 familles: selFamilles,
                 naf: drill.layer === 'opportunites' ? nafCodes : [],
@@ -765,108 +965,121 @@ export default function Carte({
         router.reload({ only: ['annoncesItems'] });
     }, [viewMode, mapZoom, activeLayers, annoncesItems]);
 
-    const rows = tableData?.tab === tableTab ? tableData.rows : [];
+    // Les lignes ne s'affichent que si elles correspondent à la sélection courante : une réponse
+    // encore en vol peut porter une sélection déjà abandonnée par l'utilisateur.
+    const rows =
+        tableData && (tableData.tabs ?? []).join(',') === layersKey
+            ? tableData.rows
+            : [];
 
-    // Colonnes du tableau — propres à la couche active (cf. buildColumns). Recalculées seulement
-    // au changement de couche : le rendu des lignes est une simple projection de ce tableau.
-    const columns = useMemo(
-        () =>
-            buildColumns(tableTab, (row) => {
-                const subtitle = rowSubtitle(row, tableTab);
-                // Badges d'état — signalent en un coup d'œil ce qui change la lecture de la ligne :
-                // procédure en cours, vente judiciaire ouverte, dissolution, annonce publiée.
-                const badges = [
-                    tableTab === 'opportunites' && row.health_status && (
+    const sortableCols = useMemo(() => sortableFor(tableLayers), [tableLayers]);
+
+    // Colonnes du tableau : propres à la catégorie quand elle est seule (vue la plus riche),
+    // communes aux trois dès que plusieurs sont cochées (vue fusionnée).
+    const columns = useMemo(() => {
+        // La catégorie d'une ligne : la sienne en fusion, sinon l'unique catégorie affichée.
+        const layerOf = (row: CarteTableRow): CarteLayer =>
+            row.layer ?? tableLayers[0] ?? 'opportunites';
+
+        const nameCell = (row: CarteTableRow) => {
+            const tableTab = layerOf(row);
+            const subtitle = rowSubtitle(row, tableTab);
+            // Badges d'état — signalent en un coup d'œil ce qui change la lecture de la ligne :
+            // procédure en cours, vente judiciaire ouverte, dissolution, annonce publiée.
+            const badges = [
+                tableTab === 'opportunites' && row.health_status && (
+                    <StatusBadge
+                        key="health"
+                        healthStatus={row.health_status}
+                    />
+                ),
+                // Sur la couche Vendeurs, 98,7 % des lignes sont « healthy » : n'afficher le
+                // statut que lorsqu'il apporte une information (entreprise en procédure).
+                tableTab === 'vendeurs' &&
+                    row.health_status &&
+                    row.health_status !== 'healthy' &&
+                    row.health_status !== 'unknown' && (
                         <StatusBadge
                             key="health"
                             healthStatus={row.health_status}
                         />
                     ),
-                    // Sur la couche Vendeurs, 98,7 % des lignes sont « healthy » : n'afficher le
-                    // statut que lorsqu'il apporte une information (entreprise en procédure).
-                    tableTab === 'vendeurs' &&
-                        row.health_status &&
-                        row.health_status !== 'healthy' &&
-                        row.health_status !== 'unknown' && (
-                            <StatusBadge
-                                key="health"
-                                healthStatus={row.health_status}
-                            />
-                        ),
-                    tableTab === 'opportunites' && row.has_plan_cession && (
-                        <span
-                            key="plan"
-                            className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700"
-                        >
-                            <Gavel className="h-3 w-3" /> Plan de cession
-                        </span>
-                    ),
-                    tableTab === 'vendeurs' && row.en_dissolution && (
-                        <span
-                            key="dissolution"
-                            className="rounded bg-orange-100 px-1.5 py-0.5 font-medium text-orange-700"
-                        >
-                            Dissolution
-                        </span>
-                    ),
-                    tableTab === 'vendeurs' && row.has_listing && (
-                        <span
-                            key="listing"
-                            className="rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700"
-                        >
-                            Annonce active
-                        </span>
-                    ),
-                    // Annonce dont le SIREN est résolu : la ligne mène à la fiche entreprise, donc
-                    // l'annonce d'origine deviendrait inatteignable sans ce lien explicite.
-                    tableTab === 'annonces' &&
-                        !row.external &&
-                        row.listing_url && (
-                            <a
-                                key="source"
-                                href={row.listing_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-foreground"
-                            >
-                                <ExternalLink className="h-3 w-3" /> annonce
-                                d'origine
-                            </a>
-                        ),
-                ].filter(Boolean);
+                tableTab === 'opportunites' && row.has_plan_cession && (
+                    <span
+                        key="plan"
+                        className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700"
+                    >
+                        <Gavel className="h-3 w-3" /> Plan de cession
+                    </span>
+                ),
+                tableTab === 'vendeurs' && row.en_dissolution && (
+                    <span
+                        key="dissolution"
+                        className="rounded bg-orange-100 px-1.5 py-0.5 font-medium text-orange-700"
+                    >
+                        Dissolution
+                    </span>
+                ),
+                tableTab === 'vendeurs' && row.has_listing && (
+                    <span
+                        key="listing"
+                        className="rounded bg-emerald-100 px-1.5 py-0.5 font-medium text-emerald-700"
+                    >
+                        Annonce active
+                    </span>
+                ),
+                // Annonce dont le SIREN est résolu : la ligne mène à la fiche entreprise, donc
+                // l'annonce d'origine deviendrait inatteignable sans ce lien explicite.
+                tableTab === 'annonces' && !row.external && row.listing_url && (
+                    <a
+                        key="source"
+                        href={row.listing_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-foreground"
+                    >
+                        <ExternalLink className="h-3 w-3" /> annonce d'origine
+                    </a>
+                ),
+            ].filter(Boolean);
 
-                return (
-                    <>
-                        <div className="flex items-center gap-2">
-                            <span>{cleanText(row.name) ?? '—'}</span>
-                            {row.badge && (
-                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                    {row.badge}
-                                </span>
-                            )}
-                        </div>
-                        {(subtitle || badges.length > 0) && (
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                                {badges}
-                                {subtitle && <span>{subtitle}</span>}
-                            </div>
+            return (
+                <>
+                    <div className="flex items-center gap-2">
+                        <span>{cleanText(row.name) ?? '—'}</span>
+                        {row.badge && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                {row.badge}
+                            </span>
                         )}
-                    </>
-                );
-            }),
-        [tableTab],
-    );
+                    </div>
+                    {(subtitle || badges.length > 0) && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                            {badges}
+                            {subtitle && <span>{subtitle}</span>}
+                        </div>
+                    )}
+                </>
+            );
+        };
 
-    // Données du drill (vue carte) — issues du même `tableData`, filtrées sur la couche cliquée.
-    const drillMatches = !!drill && tableData?.tab === drill.layer;
+        return merged
+            ? buildMergedColumns(nameCell)
+            : buildColumns(tableLayers[0] ?? 'opportunites', nameCell);
+    }, [tableLayers, merged]);
+
+    // Données du drill (vue carte) — issues du même `tableData`, sur la seule couche cliquée.
+    const drillMatches =
+        !!drill && (tableData?.tabs ?? []).join(',') === drill.layer;
     const drillRows = drillMatches ? (tableData?.rows ?? []) : [];
     const drillTotal = drillMatches ? (tableData?.total ?? 0) : 0;
 
-    // « Voir tout dans le tableau » depuis le popup → bascule en vue Tableau filtrée par le département.
+    // « Voir tout dans le tableau » depuis le popup → vue Tableau, restreinte à la catégorie du
+    // cercle cliqué et à son département (l'utilisateur peut recocher les autres ensuite).
     const openInTable = (layer: CarteLayer, dept: string) => {
         setDrill(null);
-        setTableTab(layer);
+        setActiveLayers([layer]);
         setSelDepts([dept]);
         setViewMode('tableau');
     };
@@ -981,20 +1194,10 @@ export default function Carte({
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                             {LAYER_PILLS.map((pill) => {
                                 const Icon = pill.icon;
-                                const active =
-                                    viewMode === 'carte'
-                                        ? activeLayers.includes(pill.id)
-                                        : tableTab === pill.id;
-                                const onClick = () => {
-                                    if (viewMode === 'carte') {
-                                        toggleLayer(pill.id);
-                                        return;
-                                    }
-                                    // Les colonnes triables diffèrent d'une couche à l'autre :
-                                    // on repart du tri par défaut de la nouvelle couche.
-                                    setTableTab(pill.id);
-                                    setSort(null);
-                                };
+                                // Même sélection dans les deux vues : ce qui est coché s'affiche
+                                // sur la carte ET dans le tableau, qui fusionne les catégories.
+                                const active = activeLayers.includes(pill.id);
+                                const onClick = () => toggleLayer(pill.id);
                                 return (
                                     <button
                                         key={pill.id}
@@ -1014,11 +1217,7 @@ export default function Carte({
                                                   }
                                                 : undefined
                                         }
-                                        title={
-                                            viewMode === 'carte'
-                                                ? `${active ? 'Masquer' : 'Afficher'} la couche ${pill.label}`
-                                                : `Voir le tableau ${pill.label}`
-                                        }
+                                        title={`${active ? 'Masquer' : 'Afficher'} ${pill.label}`}
                                     >
                                         {/* Case à cocher visible */}
                                         <span
@@ -1047,13 +1246,13 @@ export default function Carte({
                                         </span>
                                         <Icon className="h-3.5 w-3.5" />
                                         {pill.label}
-                                        {viewMode === 'carte' && (
+                                        {pillCount(pill.id) !== null && (
                                             <span
-                                                title={`${totals[
-                                                    pill.id
-                                                ].toLocaleString(
-                                                    'fr-FR',
-                                                )} entités localisables sur la carte (le tableau, lui, liste aussi celles sans adresse)`}
+                                                title={
+                                                    viewMode === 'carte'
+                                                        ? `${totals[pill.id].toLocaleString('fr-FR')} entités localisables sur la carte (le tableau, lui, liste aussi celles sans adresse)`
+                                                        : `${pillCount(pill.id)?.toLocaleString('fr-FR')} résultats pour les filtres courants`
+                                                }
                                                 className={cn(
                                                     'rounded px-1 text-xs',
                                                     !active && 'bg-muted',
@@ -1067,9 +1266,9 @@ export default function Carte({
                                                         : undefined
                                                 }
                                             >
-                                                {totals[pill.id].toLocaleString(
-                                                    'fr-FR',
-                                                )}
+                                                {pillCount(
+                                                    pill.id,
+                                                )?.toLocaleString('fr-FR')}
                                             </span>
                                         )}
                                     </button>
@@ -1231,7 +1430,7 @@ export default function Carte({
                                                     key={c.id}
                                                     col={c.sort}
                                                     label={c.label}
-                                                    tab={tableTab}
+                                                    sortable={sortableCols}
                                                     sort={sort}
                                                     onSort={toggleSort}
                                                 />
@@ -1256,8 +1455,9 @@ export default function Carte({
                                                     colSpan={columns.length + 1}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
-                                                    Aucun résultat pour ces
-                                                    filtres.
+                                                    {tableLayers.length === 0
+                                                        ? 'Coche au moins une catégorie ci-dessus pour afficher des résultats.'
+                                                        : 'Aucun résultat pour ces filtres.'}
                                                 </td>
                                             </tr>
                                         )}
@@ -1315,57 +1515,70 @@ export default function Carte({
                             </div>
 
                             {/* Compteur + pagination — le total est TOUJOURS affiché, même sur une seule page */}
-                            {tableData && tableData.tab === tableTab && (
-                                <div className="flex items-center justify-between text-sm">
-                                    <span className="text-muted-foreground">
-                                        {tableData.total.toLocaleString(
-                                            'fr-FR',
-                                        )}{' '}
-                                        {LAYER_LABEL[tableTab].toLowerCase()}
-                                        {tableData.last_page > 1 &&
-                                            ` · page ${tableData.current_page}/${tableData.last_page}`}
-                                    </span>
-                                    <div
-                                        className={cn(
-                                            'flex gap-2',
-                                            tableData.last_page <= 1 &&
-                                                'hidden',
-                                        )}
-                                    >
-                                        <button
-                                            onClick={() =>
-                                                setTablePage((p) =>
-                                                    Math.max(1, p - 1),
-                                                )
-                                            }
-                                            disabled={
-                                                tablePage <= 1 || tableLoading
-                                            }
-                                            className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
+                            {tableData &&
+                                (tableData.tabs ?? []).join(',') ===
+                                    layersKey && (
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span className="text-muted-foreground">
+                                            {tableData.total.toLocaleString(
+                                                'fr-FR',
+                                            )}{' '}
+                                            {merged
+                                                ? // En fusion, nommer les catégories incluses : sans ça, un
+                                                  // total de 217 283 ne dit pas ce qu'il mélange, ni pourquoi
+                                                  // une catégorie peu volumineuse semble absente des premières
+                                                  // pages (les 488 annonces face à 181 542 vendeurs).
+                                                  `résultats · ${tableLayers.map((l) => LAYER_LABEL[l].toLowerCase()).join(' + ')}`
+                                                : LAYER_LABEL[
+                                                      tableLayers[0]
+                                                  ].toLowerCase()}
+                                            {tableData.last_page > 1 &&
+                                                ` · page ${tableData.current_page}/${tableData.last_page}`}
+                                            {tableData.depth_capped &&
+                                                ' · affine les filtres pour aller plus loin'}
+                                        </span>
+                                        <div
+                                            className={cn(
+                                                'flex gap-2',
+                                                tableData.last_page <= 1 &&
+                                                    'hidden',
+                                            )}
                                         >
-                                            Précédent
-                                        </button>
-                                        <button
-                                            onClick={() =>
-                                                setTablePage((p) =>
-                                                    Math.min(
-                                                        tableData.last_page,
-                                                        p + 1,
-                                                    ),
-                                                )
-                                            }
-                                            disabled={
-                                                tablePage >=
-                                                    tableData.last_page ||
-                                                tableLoading
-                                            }
-                                            className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
-                                        >
-                                            Suivant
-                                        </button>
+                                            <button
+                                                onClick={() =>
+                                                    setTablePage((p) =>
+                                                        Math.max(1, p - 1),
+                                                    )
+                                                }
+                                                disabled={
+                                                    tablePage <= 1 ||
+                                                    tableLoading
+                                                }
+                                                className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
+                                            >
+                                                Précédent
+                                            </button>
+                                            <button
+                                                onClick={() =>
+                                                    setTablePage((p) =>
+                                                        Math.min(
+                                                            tableData.last_page,
+                                                            p + 1,
+                                                        ),
+                                                    )
+                                                }
+                                                disabled={
+                                                    tablePage >=
+                                                        tableData.last_page ||
+                                                    tableLoading
+                                                }
+                                                className="rounded-md border px-3 py-1 transition-colors hover:bg-accent disabled:opacity-40"
+                                            >
+                                                Suivant
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
-                            )}
+                                )}
 
                             <p className="text-xs text-muted-foreground">
                                 Cliquez sur une ligne pour ouvrir la fiche

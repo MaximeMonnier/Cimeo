@@ -26,6 +26,54 @@ class CarteController extends Controller
 {
     private const TABLE_PER_PAGE = 15;
 
+    /** Les 3 couches, dans l'ordre d'affichage. Source de vérité du paramètre `tabs[]`. */
+    private const LAYERS = ['opportunites', 'vendeurs', 'annonces'];
+
+    /**
+     * Profondeur maximale de pagination en vue fusionnée (cf. `mergedRows`) : à la page P, chaque
+     * couche remonte P × 15 lignes, le coût croît donc linéairement. 200 pages = 3 000 lignes par
+     * couche, largement au-delà d'un usage réel — au-delà, on demande d'affiner les filtres.
+     */
+    private const MERGE_MAX_DEPTH = 200;
+
+    /** Tri par défaut de la vue fusionnée : la date est le seul critère renseigné à 100 % partout. */
+    private const MERGED_DEFAULT_SORT = 'date';
+
+    /**
+     * Où chaque repository place les valeurs MANQUANTES, par critère et par couche. Le tri PHP de la
+     * fusion doit reproduire cette règle à l'identique : sinon l'ordre d'une couche dans la liste
+     * fusionnée diffère de celui dans lequel elle a été chargée, et les lignes remontées à la page N
+     * ne sont plus les bonnes candidates — d'où des doublons entre pages (mesuré : 49 sur `name` asc).
+     *
+     *  – 'end'    : garde `(col IS NULL …) asc` en tête d'ORDER BY → manquants en fin DANS LES DEUX SENS
+     *  – 'lowest' : `COALESCE(col, -1)`, ou absence de garde côté MySQL → manquant = plus petite valeur,
+     *               donc en tête sur `asc` et en fin sur `desc`
+     *
+     * Les critères texte (`name`, `location`, `sector`) valent 'end' partout : valeur absente, chaîne
+     * vide et non diffusible (`[ND]`) y sont traitées de la même façon par les trois repositories.
+     */
+    private const MERGED_MISSING = [
+        'score' => ['opportunites' => 'end', 'vendeurs' => 'lowest', 'annonces' => 'lowest'],
+        'value' => ['opportunites' => 'lowest', 'vendeurs' => 'end', 'annonces' => 'end'],
+    ];
+
+    /**
+     * Critères de tri utilisables quand PLUSIEURS couches sont affichées : uniquement ceux qui
+     * existent dans les trois, sinon une partie de la liste serait ordonnée au hasard.
+     * Chaque entrée traduit le critère commun en clé de tri propre à chaque couche.
+     *
+     * Absents ici (présents dans `SORTABLE` en vue mono-couche) : `staff` et `signals`, qui n'ont
+     * pas d'équivalent sur les annonces.
+     */
+    private const MERGED_SORTABLE = [
+        'name'     => ['opportunites' => 'name', 'vendeurs' => 'raison_sociale', 'annonces' => 'titre'],
+        'location' => ['opportunites' => 'city', 'vendeurs' => 'ville', 'annonces' => 'commune'],
+        'sector'   => ['opportunites' => 'famille', 'vendeurs' => 'famille', 'annonces' => 'secteur_raw'],
+        'value'    => ['opportunites' => 'valuation', 'vendeurs' => 'valuation', 'annonces' => 'prix_demande'],
+        'date'     => ['opportunites' => 'procedure_date', 'vendeurs' => 'dernier_signal', 'annonces' => 'date_publication'],
+        'score'    => ['opportunites' => 'score', 'vendeurs' => 'vendeur_score', 'annonces' => 'vendeur_score'],
+    ];
+
     /**
      * Colonnes triables du tableau, par couche : clé générique envoyée par le front
      * → clé de tri comprise par le repository de la couche.
@@ -119,8 +167,18 @@ class CarteController extends Controller
      */
     private function buildTableData(Request $request): array
     {
-        $tab          = in_array($request->get('tab'), ['opportunites', 'vendeurs', 'annonces'], true)
-            ? $request->get('tab') : 'opportunites';
+        // Les couches cochées (« Reprises / Vendeurs / Annonces ») filtrent le tableau comme elles
+        // filtrent la carte.
+        $requested = $this->cleanArray($request->get('tabs', $request->get('tab', [])));
+        $tabs      = array_values(array_intersect(self::LAYERS, $requested));
+        if (empty($tabs)) {
+            // Paramètre absent → les trois, comme au chargement de la page. Paramètre présent mais
+            // sans couche valide → aucune (le front envoie une sentinelle quand tout est décoché) :
+            // la liste est vide, mais les compteurs des chips restent calculés pour que l'utilisateur
+            // voie ce que chaque case lui rendrait.
+            $tabs = empty($requested) ? self::LAYERS : [];
+        }
+
         $familles     = $this->cleanArray($request->get('familles', []));
         $departements = $this->cleanArray($request->get('departements', []));
         $nafs         = $this->cleanArray($request->get('naf', []));
@@ -129,25 +187,280 @@ class CarteController extends Controller
         // Filtre de fraîcheur (segmented control carte) — 7/30/90/365 jours, null = « Tout ».
         $sinceDays    = \App\Support\Freshness::daysFor($request->get('since_days'));
 
-        // Tri (en-têtes cliquables) : la colonne générique est traduite en clé de tri de la couche.
-        // Colonne inconnue/non triable pour cette couche → null = tri par défaut du repository.
-        $sortCol      = (string) $request->get('sort', '');
-        $sortKey      = self::SORTABLE[$tab][$sortCol] ?? null;
-        // Colonne refusée → on retombe ENTIÈREMENT sur le défaut de la couche, direction comprise
-        // (sinon un `dir=asc` isolé inverserait silencieusement le tri par défaut).
-        $sortDir      = $sortKey !== null && $request->get('dir') === 'asc' ? 'asc' : 'desc';
+        $sortCol = (string) $request->get('sort', '');
+        $asc     = $request->get('dir') === 'asc';
 
-        $data = match ($tab) {
-            'vendeurs' => $this->vendeursTable($familles, $departements, $search, $page, $sinceDays, $sortKey, $sortDir),
-            'annonces' => $this->annoncesTable($departements, $search, $page, $sinceDays, $sortKey, $sortDir),
-            default    => $this->opportunitesTable($familles, $departements, $search, $nafs, $page, $sinceDays, $sortKey, $sortDir),
-        };
+        $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays');
 
-        // Renvoyé au front pour afficher l'indicateur ▲▼ sur la bonne colonne (vide si tri par défaut).
-        $data['sort'] = $sortKey !== null ? $sortCol : null;
-        $data['dir']  = $sortDir;
+        // Aucune case cochée : rien à lister, mais les compteurs restent calculés (voir plus bas).
+        if (empty($tabs)) {
+            $data = ['tab' => null, 'rows' => [], 'total' => 0, 'current_page' => 1, 'last_page' => 1, 'sort' => null, 'dir' => 'desc'];
+        }
+        // Une seule couche cochée → vue détaillée : colonnes propres à la couche, tri et pagination
+        // servis directement par son repository (chemin historique, le plus riche).
+        // Plusieurs couches → liste fusionnée : colonnes communes et tri sur un critère partagé.
+        elseif (count($tabs) === 1) {
+            $tab = $tabs[0];
+            // La colonne générique est traduite en clé de tri de la couche. Colonne inconnue ou non
+            // triable pour cette couche → null = tri par défaut du repository, direction comprise
+            // (sinon un `dir=asc` isolé inverserait silencieusement ce tri par défaut).
+            $sortKey = self::SORTABLE[$tab][$sortCol] ?? null;
+            $sortDir = $sortKey !== null && $asc ? 'asc' : 'desc';
+
+            $data         = $this->layerRows($tab, $filters
+                + ['page' => $page, 'perPage' => self::TABLE_PER_PAGE, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
+            $data['rows'] = $this->enrichRows($data['rows']);
+            $data['sort'] = $sortKey !== null ? $sortCol : null;
+            $data['dir']  = $sortDir;
+        } else {
+            $sortKey = isset(self::MERGED_SORTABLE[$sortCol]) ? $sortCol : self::MERGED_DEFAULT_SORT;
+            $sortDir = isset(self::MERGED_SORTABLE[$sortCol]) && $asc ? 'asc' : 'desc';
+
+            $data         = $this->mergedRows($tabs, $filters
+                + ['page' => $page, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
+            $data['sort'] = $sortKey;
+            $data['dir']  = $sortDir;
+        }
+
+        $data['tabs'] = $tabs;
+
+        // Compteurs des cases à cocher — demandés explicitement par la vue Tableau. Le drill-down
+        // de la carte passe par le même endpoint mais affiche, lui, les compteurs déjà en props
+        // (entités localisables) : les calculer à chaque clic sur un cercle serait deux requêtes
+        // pour rien.
+        if ($request->boolean('counts')) {
+            $data['counts'] = $this->layerCounts($filters, $data);
+        }
 
         return $data;
+    }
+
+    /**
+     * Nombre de résultats de CHAQUE catégorie pour les filtres courants — affiché sur les cases à
+     * cocher, pour que l'utilisateur voie ce que chaque catégorie apporterait avant de la cocher.
+     *
+     * Les catégories déjà affichées ne sont pas recomptées (leur total vient du rendu) ; les autres
+     * coûtent une requête de comptage chacune, demandée avec `perPage = 1`.
+     *
+     * ⚠️ Ces compteurs diffèrent de ceux des chips en vue CARTE, et c'est normal : la carte compte
+     *    les entités localisables (celles qui ont un département), le tableau les liste toutes, et
+     *    lui seul applique la recherche texte et les codes NAF.
+     */
+    private function layerCounts(array $filters, array $data): array
+    {
+        $known = [];
+        if (($data['tab'] ?? null) !== null) {
+            $known[$data['tab']] = $data['total'];   // vue mono-couche
+        }
+        $known += $data['counts'] ?? [];             // vue fusionnée : totaux déjà calculés
+
+        $counts = [];
+        foreach (self::LAYERS as $layer) {
+            $counts[$layer] = $known[$layer] ?? $this->layerCount($layer, $filters);
+        }
+
+        return $counts;
+    }
+
+    /** Total d'une catégorie pour les filtres courants, sans pagination ni tri. */
+    private function layerCount(string $layer, array $filters): int
+    {
+        // Les reprises passent par une méthode de comptage dédiée : les faire paginer sur une ligne
+        // paierait leur tri complet (LEFT JOIN scores + filesort sur 35 000 lignes) — 327 ms contre
+        // 26 ms. Les deux autres catégories comptent en moins de 80 ms, une page de 1 suffit.
+        if ($layer === 'opportunites') {
+            return $this->companyRepository->countOpportunities([
+                'famille'          => $filters['familles'] ?: null,
+                'departments'      => $filters['departements'] ?: null,
+                'search'           => $filters['search'] !== '' ? $filters['search'] : null,
+                'naf_search'       => $filters['nafs'] ?: null,
+                'include_unscored' => true,
+                'since_days'       => $filters['sinceDays'],
+            ]);
+        }
+
+        return $this->layerRows($layer, $filters + [
+            'page'    => 1,
+            'perPage' => 1,
+            'sortKey' => null,
+            'sortDir' => 'desc',
+        ])['total'];
+    }
+
+    /**
+     * Lignes d'UNE couche, paginées par son propre repository (tri SQL, pas de fusion).
+     * Sert la vue mono-couche ET chaque source de la fusion (avec une pagination élargie).
+     */
+    private function layerRows(string $tab, array $o): array
+    {
+        return match ($tab) {
+            'vendeurs' => $this->vendeursTable($o['familles'], $o['departements'], $o['search'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
+            'annonces' => $this->annoncesTable($o['departements'], $o['search'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
+            default    => $this->opportunitesTable($o['familles'], $o['departements'], $o['search'], $o['nafs'], $o['page'], $o['sinceDays'], $o['sortKey'], $o['sortDir'], $o['perPage']),
+        };
+    }
+
+    /**
+     * Liste fusionnée des couches cochées — une seule liste triée et paginée, toutes catégories
+     * mélangées (chaque ligne porte son `layer`).
+     *
+     * Pagination par fusion PHP, même stratégie que `ModuleCessions\EntreprisesController` : plutôt
+     * qu'un `UNION` SQL sur des sources hétérogènes (3 tables, 3 jeux de colonnes, 3 index), on
+     * demande à chaque couche ses `offset + perPage` premières lignes **déjà triées par son index**,
+     * puis on fusionne, retrie et découpe en mémoire. Le total est la somme des totaux par couche.
+     *
+     * ⚠️ Coût croissant avec la profondeur : à la page P, chaque couche remonte P × 15 lignes. D'où
+     *    `MERGE_MAX_DEPTH` — au-delà, la pagination s'arrête et l'utilisateur doit affiner ses
+     *    filtres (le tableau existe pour constituer une liste, pas pour feuilleter 188 000 lignes).
+     */
+    private function mergedRows(array $tabs, array $o): array
+    {
+        $page = min($o['page'], self::MERGE_MAX_DEPTH);
+        $need = $page * self::TABLE_PER_PAGE;
+
+        $lists  = [];
+        $counts = [];
+        $total  = 0;
+
+        foreach ($tabs as $tab) {
+            // Chaque couche trie sur SA colonne correspondant au critère commun (ex. `date` →
+            // procedure_date / dernier_signal / date_publication) : les `$need` lignes remontées
+            // sont donc bien les meilleures candidates de cette couche pour le tri demandé.
+            // array_merge (et non `+`) : l'union de tableaux garde la valeur de gauche en cas de
+            // collision, donc `$o + [...]` conserverait le critère COMMUN comme clé de tri de la
+            // couche — et le repository recevrait une colonne qui n'existe pas dans sa table.
+            $data = $this->layerRows($tab, array_merge($o, [
+                'page'    => 1,
+                'perPage' => $need,
+                'sortKey' => self::MERGED_SORTABLE[$o['sortKey']][$tab] ?? null,
+            ]));
+
+            $total          += $data['total'];
+            $counts[$tab]    = $data['total'];   // réutilisé par layerCounts (compteurs des chips)
+            $lists[$tab]     = array_map(
+                fn ($r) => $r + ['layer' => $tab],
+                array_values($data['rows']),
+            );
+        }
+
+        $rows     = $this->mergeSorted($lists, $o['sortKey'], $o['sortDir']);
+        $lastPage = min((int) ceil(max($total, 1) / self::TABLE_PER_PAGE), self::MERGE_MAX_DEPTH);
+
+        return [
+            // Enrichissement APRÈS le découpage : seules les 15 lignes affichées coûtent des lookups.
+            'rows'         => $this->enrichRows(
+                array_slice($rows, ($page - 1) * self::TABLE_PER_PAGE, self::TABLE_PER_PAGE),
+            ),
+            'total'        => $total,
+            'counts'       => $counts,
+            'current_page' => $page,
+            'last_page'    => max(1, $lastPage),
+            // Signale au front que la pagination est bornée (et pourquoi) sans le laisser deviner.
+            'depth_capped' => $total > self::MERGE_MAX_DEPTH * self::TABLE_PER_PAGE,
+        ];
+    }
+
+    /**
+     * Fusion de listes DÉJÀ TRIÉES (k-way merge) : à chaque tour on prend la meilleure tête de
+     * liste, puis on avance dans cette liste. Chaque couche est donc consommée exactement dans
+     * l'ordre rendu par son repository.
+     *
+     * ⚠️ C'est ce qui rend la pagination stable, et un `usort` global ne le permettrait pas : un
+     *    retri par valeur en PHP ne reproduit PAS l'ORDER BY de MySQL (collation `utf8mb4` sur les
+     *    accents et la ponctuation, gardes de valeurs manquantes propres à chaque repository). Les
+     *    ex-aequo se retrouvaient alors classés différemment selon le nombre de lignes chargées,
+     *    donc différemment d'une page à l'autre — mesuré : 49 lignes en double sur 8 pages, tri par
+     *    nom croissant. Ici, ajouter des lignes en fin de liste ne peut pas changer les décisions
+     *    déjà prises : la ligne en position P reste en position P à toutes les profondeurs.
+     *
+     * La comparaison ENTRE couches, elle, n'a pas besoin d'être exacte au caractère près — il suffit
+     * qu'elle soit déterministe : elle décide de l'entrelacement, jamais de l'ordre interne.
+     *
+     * @param  array<string, array<int, array>>  $lists  lignes par couche, dans l'ordre du repository
+     */
+    private function mergeSorted(array $lists, string $sortKey, string $sortDir): array
+    {
+        $cursors = array_fill_keys(array_keys($lists), 0);
+        $out     = [];
+        $count   = array_sum(array_map('count', $lists));
+
+        for ($n = 0; $n < $count; $n++) {
+            $bestLayer = null;
+
+            foreach ($lists as $layer => $rows) {
+                if ($cursors[$layer] >= count($rows)) {
+                    continue;
+                }
+                if ($bestLayer === null
+                    || $this->comesFirst($rows[$cursors[$layer]], $lists[$bestLayer][$cursors[$bestLayer]], $sortKey, $sortDir)) {
+                    $bestLayer = $layer;
+                }
+            }
+
+            if ($bestLayer === null) {
+                break;
+            }
+
+            $out[] = $lists[$bestLayer][$cursors[$bestLayer]++];
+        }
+
+        return $out;
+    }
+
+    /** `$a` doit-il précéder `$b` ? Comparaison entre têtes de listes de couches différentes. */
+    private function comesFirst(array $a, array $b, string $sortKey, string $sortDir): bool
+    {
+        [$missingA, $va] = $this->sortValue($a, $sortKey);
+        [$missingB, $vb] = $this->sortValue($b, $sortKey);
+
+        // Le bucket « valeur manquante » n'est jamais inversé : c'est ce que fait la garde SQL,
+        // placée en tête d'ORDER BY et toujours ascendante.
+        if ($missingA !== $missingB) {
+            return $missingA < $missingB;
+        }
+
+        if ($missingA === 1) {
+            // Deux valeurs manquantes : départage stable par l'ordre d'affichage des couches.
+            return array_search($a['layer'], self::LAYERS, true) < array_search($b['layer'], self::LAYERS, true);
+        }
+
+        $cmp = is_string($va) || is_string($vb)
+            ? strcasecmp((string) $va, (string) $vb)
+            : $va <=> $vb;
+
+        if ($cmp === 0) {
+            return array_search($a['layer'], self::LAYERS, true) < array_search($b['layer'], self::LAYERS, true);
+        }
+
+        return $sortDir === 'asc' ? $cmp < 0 : $cmp > 0;
+    }
+
+    /**
+     * Valeur de tri d'une ligne, ramenée à `[manquante, valeur]` selon la convention de SA couche
+     * (cf. `MERGED_MISSING`) — une valeur absente ne se place pas au même endroit d'un repository
+     * à l'autre.
+     */
+    private function sortValue(array $r, string $sortKey): array
+    {
+        $v = match ($sortKey) {
+            // Une annonce affiche un prix demandé là où une entreprise affiche une valorisation :
+            // c'est la même colonne à l'écran, donc le même critère de tri.
+            'value' => $r['price'] ?? $r['valuation'] ?? null,
+            default => $r[$sortKey] ?? null,
+        };
+
+        // Vide et non diffusible valent absence — comme dans les gardes SQL des repositories.
+        if (is_string($v) && (trim($v) === '' || str_starts_with(trim($v), '['))) {
+            $v = null;
+        }
+
+        if ($v !== null) {
+            return [0, $v];
+        }
+
+        return (self::MERGED_MISSING[$sortKey][$r['layer'] ?? ''] ?? 'end') === 'lowest'
+            ? [0, -1]    // manquante = plus petite valeur : suit le sens du tri
+            : [1, null]; // manquante = toujours en fin, quel que soit le sens
     }
 
     /** Normalise un paramètre de filtre multi-valeurs en tableau de chaînes non vides, dédupliqué et borné. */
@@ -165,9 +478,16 @@ class CarteController extends Controller
         ));
     }
 
-    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc'): array
+    private function opportunitesTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
     {
-        // getPaginatedOpportunities() lit `page` directement sur la requête HTTP (envoyée par router.reload).
+        // `paginate()` résout la page courante depuis la requête HTTP, pas depuis nos paramètres.
+        // ⚠️ Indispensable à la fusion multi-couches : elle demande à chaque couche ses `page × 15`
+        //    PREMIÈRES lignes (donc toujours la page 1 d'une pagination élargie) alors que l'URL
+        //    porte la page réellement consultée. Sans ce resolver, la couche Reprises renvoyait à la
+        //    page 4 les lignes 180 à 240 au lieu des 60 premières — des lignes qui n'avaient rien à
+        //    faire dans la fusion. En vue mono-couche, `$page` vaut la page de l'URL : aucun effet.
+        \Illuminate\Pagination\Paginator::currentPageResolver(fn () => $page);
+
         // include_unscored : la couche « Reprises » de la carte est EXHAUSTIVE (toutes les is_target,
         // scorées ou non) → cohérent avec les cercles (AnalyticsRepository::getCarteOpportunites).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
@@ -178,7 +498,7 @@ class CarteController extends Controller
             'include_unscored'    => true,
             'since_days'          => $sinceDays,
             'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
-        ], $sortKey ?? 'score', $sortDir, self::TABLE_PER_PAGE);
+        ], $sortKey ?? 'score', $sortDir, $perPage);
 
         // valuation / opportunityScore déjà eager-loaded par buildOpportunityQuery (with([...])) —
         // les autres champs sont des colonnes de `companies` (SELECT companies.*) : aucune requête
@@ -211,7 +531,7 @@ class CarteController extends Controller
         return $this->wrapTable('opportunites', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function vendeursTable(array $familles, array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc'): array
+    private function vendeursTable(array $familles, array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
     {
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
             'famille'     => $familles ?: null,
@@ -222,7 +542,7 @@ class CarteController extends Controller
             // null → le repo retombe sur son défaut (nb_signaux desc, index composite).
             'sort_by'     => $sortKey,
             'sort_dir'    => $sortDir,
-        ], self::TABLE_PER_PAGE);
+        ], $perPage);
 
         // Tous les champs proviennent de la table précalculée vendeur_potentiels (getVendeursPotentiels)
         // — déjà chargés dans la ligne, aucune requête supplémentaire.
@@ -260,7 +580,7 @@ class CarteController extends Controller
         return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage());
     }
 
-    private function annoncesTable(array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc'): array
+    private function annoncesTable(array $departements, string $search, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE): array
     {
         $result = $this->vendeurRepository->getListings([
             'departement' => $departements ?: null,
@@ -270,7 +590,7 @@ class CarteController extends Controller
             // null → le repo retombe sur son défaut (date_publication desc).
             'sort_by'     => $sortKey,
             'sort_dir'    => $sortDir,
-        ], self::TABLE_PER_PAGE);
+        ], $perPage);
 
         // prix_demande / date_publication / motif_cession sont déjà sélectionnés par getListings()
         // (auparavant jetés au mapping). dept_canonical = code dept canonique (Corse 2a/2b → 20).
@@ -311,11 +631,22 @@ class CarteController extends Controller
     {
         return [
             'tab'          => $tab,
-            'rows'         => $this->attachFinancials($this->attachCoords($rows)),
+            'rows'         => $rows,
             'total'        => $total,
             'current_page' => $currentPage,
             'last_page'    => $lastPage,
         ];
+    }
+
+    /**
+     * Coordonnées + CA — attachés UNIQUEMENT aux lignes réellement affichées, jamais aux lignes
+     * candidates d'une fusion. En vue fusionnée, chaque couche remonte `page × 15` lignes dont une
+     * poignée survit au tri global : enrichir avant le découpage ferait, à la page 200, 9 000
+     * lookups pour 15 lignes à l'écran.
+     */
+    private function enrichRows(array $rows): array
+    {
+        return $this->attachFinancials($this->attachCoords($rows));
     }
 
     /**

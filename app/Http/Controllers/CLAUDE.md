@@ -247,6 +247,33 @@ Assemble **3 couches** agrégées par `(département × famille)` lues sur des *
 
 **Colonne « CA » — `attachFinancials()` (août 2026)** : helper privé appelé dans `wrapTable()`, en parallèle d'`attachCoords()`. Attache `revenue` + `fiscal_year` (dernier exercice déposé) via **une seule requête** `CompanyRepository::getLatestFinancialsBySirens()` sur les ≤ 15 SIREN de la page. Mesuré **< 3 ms**. Couverture : 30,6 % des reprises (10 781/35 254), marginale sur vendeurs et annonces — affiché « — » plutôt que masqué, l'absence de comptes déposés étant elle-même une information. ⚠️ Attaché après pagination → colonne **non triable** (absente de `SORTABLE`).
 
+**Catégories cochées = filtre du tableau, liste fusionnée (août 2026)** : les chips « Reprises / Vendeurs / Annonces » sont des **cases à cocher dans les deux vues** (elles ne sélectionnaient qu'une couche à la fois côté tableau) et pilotent le même état que la carte. Paramètre **`tabs[]`** (l'ancien `tab` reste accepté) ; aucune valeur → les trois, comme au chargement.
+
+- **Une seule catégorie** → `layerRows()` : colonnes propres à la couche, tri et pagination servis par son repository (chemin historique, le plus riche).
+- **Plusieurs** → `mergedRows()` : une liste unique, colonnes communes, chaque ligne portant son `layer`. Total = somme des totaux par couche (vérifié sur les 7 combinaisons).
+
+**Pagination par fusion** — même stratégie que `ModuleCessions\EntreprisesController` : chaque couche remonte ses `page × 15` premières lignes **déjà triées par son index**, puis fusion en mémoire. Trois pièges rencontrés, tous corrigés et vérifiés à l'exécution :
+
+| Piège | Symptôme | Correctif |
+|---|---|---|
+| `paginate()` résout la page depuis la **requête HTTP**, pas depuis nos paramètres | à la page 4, la couche Reprises remontait ses lignes **180-240** au lieu des 60 premières | `Paginator::currentPageResolver()` dans `opportunitesTable()` |
+| Un `usort` global **ne reproduit pas l'ORDER BY de MySQL** (collation `utf8mb4` sur ponctuation/accents, gardes de valeurs manquantes propres à chaque repo) | **49 lignes en double** sur 8 pages, tri par nom croissant | `mergeSorted()` = **k-way merge** de listes déjà triées : chaque couche est consommée dans son ordre SQL, donc ajouter des lignes en fin ne change aucune décision antérieure |
+| Branches de tri **sans tie-break** dans `getPaginatedOpportunities` | ordre des ex-aequo non garanti, variable selon la taille de page (bug latent **aussi sur la page Opportunités**) | `->orderBy('companies.siren')` sur toutes les branches |
+
+**Compteurs des cases à cocher (`counts`)** : chaque catégorie affiche son nombre de résultats **pour les filtres courants**, y compris celles qui sont décochées — pour que l'utilisateur voie ce que cocher lui apporterait. Calculés par `layerCounts()` uniquement quand le paramètre **`counts=1`** est présent (envoyé par la vue Tableau seule) : le drill-down de la carte passe par le même endpoint mais affiche les compteurs déjà en props, deux requêtes y seraient perdues. Les totaux des catégories déjà rendues sont réutilisés ; les autres passent par `layerCount()`.
+
+⚠️ **Les reprises comptent via `CompanyRepository::countOpportunities()`**, pas via une pagination sur une ligne : `getPaginatedOpportunities(perPage: 1)` paierait le tri complet (LEFT JOIN `opportunity_scores` + filesort sur 35 000 lignes) pour un simple total — **327 ms contre 26 ms**. Mesuré après correctif : une seule catégorie cochée = **120 ms** compteurs compris (contre 463 ms avant).
+
+⚠️ **Ces compteurs diffèrent de ceux des chips en vue carte, et c'est voulu** : la carte ne compte que les entités **localisables** (celles qui ont un département) et n'applique ni la recherche texte ni les codes NAF — d'où 33 299 reprises sur la carte contre 35 253 dans le tableau.
+
+**Sentinelle « aucune case cochée »** : un tableau vide disparaît de la requête HTTP, et le backend le lirait comme « paramètre absent » → les trois catégories. Le front envoie donc `tabs: ['aucune']` ; côté serveur, un paramètre **présent mais sans couche valide** donne une liste vide (`$tabs = []`) tandis qu'un paramètre **absent** garde le repli sur les trois. Les compteurs restent calculés dans les deux cas.
+
+`MERGED_SORTABLE` ne retient que les critères présents dans les **trois** couches (`staff` et `signals` en sont exclus — pas d'équivalent sur les annonces) ; `MERGED_MISSING` documente où chaque repository place les valeurs manquantes (`'end'` = garde `IS NULL asc` en tête ; `'lowest'` = `COALESCE(col, -1)`), que `sortValue()` reproduit. Tri par défaut : **`date`** — seul critère renseigné à 100 % partout. `MERGE_MAX_DEPTH = 200` borne la profondeur (le coût croît linéairement avec la page) ; au-delà, `depth_capped` invite à affiner les filtres.
+
+Mesuré : **13/13 combinaisons de tri sans aucun doublon** sur 8 pages, ordre intra-couche identique au repository, page 1 en **~450 ms** (3 requêtes de couche), ~2,1 s à la page 200 (cas extrême).
+
+⚠️ Les trois couches n'ont pas la même fraîcheur (annonces scrapées quotidiennement, reprises arrêtées au 07/06, vendeurs au 30/04) : **le tri par date remplit les premières pages d'annonces**. Ce n'est pas un défaut de la fusion mais l'état réel des données — le compteur nomme les catégories incluses pour que la composition soit lisible.
+
 **Filtres multi-valeurs (juin 2026)** : `buildTableData()` lit des **tableaux** `familles[]`, `departements[]`, `naf[]` (helper privé `cleanArray()` — normalise en tableau de chaînes non vides), passés tels quels aux méthodes repo (`getPaginatedOpportunities` `famille`/`naf_search`/`departments` en `IN`/`OR` ; `getVendeursPotentiels`/`getListings` `famille`/`departement` en `whereIn`). Rétro-compatible (une valeur unique = tableau d'un élément).
 
 **Tri du tableau (août 2026)** : `buildTableData()` lit `sort` (colonne **générique** : `name`/`location`/`sector`/`staff`/`value`/`signals`/`date`/`score`) + `dir`, et les traduit en clé de tri propre à la couche via la constante **`SORTABLE`** — whitelist stricte, ces valeurs finissant dans un `orderBy`/`orderByRaw`. Colonne refusée → retour **intégral** au tri par défaut de la couche, **direction comprise** (sinon un `dir=asc` isolé inverserait silencieusement le tri par défaut). Le tri effectivement appliqué est renvoyé au front (`tableData.sort`/`dir`) pour l'indicateur ▲▼. Le front rend un en-tête inerte pour toute colonne absente de la table d'une couche (cf. `SORTABLE_COLS` dans `Carte.tsx`, miroir de cette constante).
@@ -388,7 +415,33 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : le tableau expose enfin toutes les données
+> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs par catégorie dans la vue Tableau.** Les cases à
+> cocher affichent leur nombre de résultats **pour les filtres courants**, comme sur la carte, mais calculés
+> côté serveur : les compteurs de la carte ne comptent que les entités localisables et ignorent la recherche
+> texte et les codes NAF (33 299 contre 35 253 sur les reprises). `CarteController` : `layerCounts()` /
+> `layerCount()`, paramètre **`counts=1`** (vue Tableau uniquement — le drill-down de la carte utilise le
+> même endpoint et y perdrait deux requêtes), sentinelle `tabs: ['aucune']` pour distinguer « rien coché »
+> de « paramètre absent ». `CompanyRepository::countOpportunities()` : comptage sans tri ni pagination —
+> **327 ms → 26 ms**, une catégorie seule passe de 463 ms à **120 ms** compteurs compris.
+>
+> 2026-08-14 — **Carte d'accueil : le tableau fusionne les catégories cochées.**
+> Les chips « Reprises / Vendeurs / Annonces » étaient des **cases à cocher sur la carte** mais un
+> **sélecteur exclusif** sur le tableau. Elles pilotent désormais le même état dans les deux vues :
+> toutes cochées par défaut, l'utilisateur décoche ce qu'il ne veut pas, et le tableau **fusionne** les
+> catégories restantes en une liste unique triée et paginée (objectif : constituer une liste exportable,
+> ce qu'une vue par sections n'aurait pas permis). `CarteController` : paramètre **`tabs[]`**,
+> `layerRows()` / `mergedRows()` / `mergeSorted()` / `comesFirst()` / `sortValue()`, constantes `LAYERS`,
+> `MERGE_MAX_DEPTH`, `MERGED_DEFAULT_SORT`, `MERGED_SORTABLE`, `MERGED_MISSING` ; l'enrichissement
+> (coords + CA) passe **après** le découpage (`enrichRows`) — il portait sur toutes les lignes candidates,
+> soit 9 000 lookups pour 15 lignes à la page 200. `CompanyRepository::getPaginatedOpportunities` : tie-break
+> `companies.siren` sur **toutes** les branches de tri (bug latent qui touchait aussi la page Opportunités) ;
+> `VendeurRepository` : tri `valuation` accepté (nécessaire à la colonne Montant fusionnée).
+> Trois bugs trouvés **par le test, pas par la relecture** : pagination lisant la page HTTP, `usort` global
+> incapable de reproduire la collation MySQL (49 doublons), ex-aequo sans tie-break. Vérifié : 13/13
+> combinaisons de tri sans doublon sur 8 pages, ordre intra-couche identique au repository, totaux = somme
+> des couches sur les 7 combinaisons, `tsc` + build Vite + Prettier OK.
+>
+> 2026-08-13 (v2) — **Carte d'accueil : le tableau expose enfin toutes les données
 > disponibles**. Constat mesuré en base avant travaux : 2 des 5 colonnes étaient quasi vides (Valorisation
 > sur les vendeurs **0,7 %**, Score sur les annonces **3 %**), et des champs **déjà chargés en mémoire**
 > étaient jetés au mapping — au premier rang le **secteur d'activité, renseigné à 100 % sur les 3 couches**

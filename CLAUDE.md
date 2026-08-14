@@ -732,7 +732,37 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 ```
 > ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : le tableau expose toutes les données
+> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs par catégorie sur les cases à cocher du tableau.**
+> Chaque case annonce son nombre de résultats **pour les filtres courants**, catégories décochées comprises,
+> comme le faisaient déjà les chips de la carte. Calculés côté serveur car ceux de la carte ne comptent que
+> les entités **localisables** et ignorent la recherche texte et les codes NAF (33 299 contre 35 253 sur les
+> reprises). Le tableau se charge même sans aucune case cochée, pour que les compteurs restent lisibles.
+> Perf : `CompanyRepository::countOpportunities()` compte sans tri ni pagination (**327 ms → 26 ms**), et le
+> paramètre `counts=1` n'est émis que par la vue Tableau — le drill-down de la carte y perdait deux requêtes
+> par clic sur un cercle. Une catégorie seule : **463 ms → 120 ms** compteurs compris.
+>
+> 2026-08-14 — **Carte d'accueil : le tableau fusionne les catégories cochées.**
+> Les chips « Reprises / Vendeurs / Annonces » se comportaient différemment selon la vue : cases à cocher
+> sur la carte, sélecteur exclusif sur le tableau. Elles pilotent désormais **le même état dans les deux
+> vues** — toutes cochées par défaut, l'utilisateur décoche ce qu'il ne veut pas — et le tableau **fusionne**
+> les catégories restantes en **une liste unique** triée et paginée (chaque ligne porte son type). Choix
+> guidé par l'objectif annoncé : permettre à terme de constituer **une** grande liste exportable ou
+> sauvegardable, ce que des sections séparées n'auraient pas permis. Une seule case cochée → on retombe sur
+> la vue détaillée aux colonnes propres à la catégorie (le travail de la veille reste intact).
+> **Trois bugs trouvés par le test, invisibles à la relecture** : (1) `paginate()` résout la page depuis la
+> **requête HTTP** — à la page 4, la couche Reprises remontait ses lignes 180-240 au lieu des 60 premières ;
+> (2) un `usort` global **ne reproduit pas la collation MySQL** (ponctuation, accents, gardes de valeurs
+> manquantes propres à chaque repository) → **49 lignes en double** sur 8 pages en tri par nom, corrigé par
+> un **k-way merge** consommant chaque couche dans son ordre SQL ; (3) branches de tri **sans tie-break**
+> dans `getPaginatedOpportunities`, bug latent qui affectait **aussi la page Opportunités**.
+> Vérifié : **13/13 combinaisons de tri sans doublon** sur 8 pages, ordre intra-couche identique au
+> repository, totaux = somme des couches sur les 7 combinaisons de cases, page 1 ~450 ms. Aucune migration.
+> ⚠️ Les trois couches n'ont pas la même fraîcheur (annonces scrapées chaque jour, reprises arrêtées au
+> 07/06, vendeurs au 30/04) : le tri par date — le défaut, seul critère renseigné à 100 % partout — remplit
+> donc les premières pages d'annonces. État réel des données, pas défaut de la fusion ; le compteur nomme
+> les catégories incluses pour rendre la composition lisible.
+>
+> 2026-08-13 (v2) — **Carte d'accueil : le tableau expose toutes les données
 > disponibles (colonnes propres à chaque couche).** Vérification en base préalable, sans se fier à la doc :
 > 2 des 5 colonnes étaient **quasi vides** (Valorisation sur les vendeurs **1 021/152 555 = 0,7 %**, Score
 > sur les annonces **10/326 = 3 %**), pendant que des champs **déjà chargés en mémoire** étaient jetés au

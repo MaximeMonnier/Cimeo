@@ -646,7 +646,31 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
 
-> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : colonnes propres à chaque couche**.
+> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs sur les cases à cocher, dans les deux vues**.
+> §3 `Carte.tsx` : helper `pillCount(layer)` — en vue carte, les entités localisables déjà en props
+> (instantané) ; en vue tableau, `tableData.counts` renvoyé par le serveur (résultats réels pour les filtres
+> courants, recherche texte et codes NAF compris). `null` tant que la première réponse n'est pas arrivée :
+> pas de nombre plutôt qu'un faux. Le tableau se charge désormais **même sans aucune case cochée** (aucune
+> ligne, mais les compteurs indiquent ce que chaque case rendrait) — sentinelle `tabs: ['aucune']`, et
+> `counts: 1` envoyé par cette vue seule.
+> ⚠️ **Changement de comportement du drill-down** : « Voir tout dans le tableau » (popup d'un cercle)
+> `setActiveLayers([layer])` — il **décoche les autres catégories** pour n'ouvrir que celle du cercle
+> cliqué, sur son département. Auparavant il basculait `tableTab`, sans effet sur les couches de la carte :
+> revenir à la carte affichait donc toujours les trois. Désormais l'état est partagé, il faut recocher.
+>
+> 2026-08-14 — **Carte d'accueil : le tableau fusionne les catégories cochées**.
+> §3 `Carte.tsx` : le state `tableTab` (une catégorie à la fois) est **supprimé** — le tableau lit le même
+> `activeLayers` que la carte, donc les chips sont des cases à cocher dans les deux vues, toutes cochées au
+> départ. Nouveaux helpers : `buildMergedColumns()` (colonnes communes + colonne **Type** colorée),
+> `MERGED_SORTABLE_COLS` / `sortableFor()` (les critères triables changent avec la sélection, un tri devenu
+> impossible retombe sur le défaut), `LAYER_COLOR`, `DATE_LABEL`. `SortableTh` reçoit désormais la liste des
+> colonnes triables (`sortable`) au lieu d'une couche. `buildColumns` reste utilisé dès qu'une seule
+> catégorie est cochée : la vue détaillée d'hier n'est pas perdue, elle devient le cas « une seule case ».
+> En fusion, la nature de chaque valeur ambiguë est rappelée sous la donnée — montant « demandé » vs
+> « estimée », date « procédure / dernier signal / publiée », score « M&A / cession » (trois échelles) — et
+> le compteur nomme les catégories incluses. Cas 0 case cochée : message explicite, aucune requête émise.
+>
+> 2026-08-13 (v2) — **Carte d'accueil : colonnes propres à chaque couche**.
 > §3 `Carte.tsx` : le tableau n'a plus un jeu de colonnes commun aux 3 couches mais un jeu **construit par
 > couche** (`buildColumns(tab, nameCell)` + type local `CarteColumn { id, label, sort?, className, render }`) —
 > `<thead>`/`<tbody>` deviennent une projection de ce tableau (plus de JSX dupliqué, `colSpan` dérivé de

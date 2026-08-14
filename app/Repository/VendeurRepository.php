@@ -167,7 +167,7 @@ class VendeurRepository
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
         $page    = max(1, (int) ($filters['page'] ?? 1));
-        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville', 'famille', 'effectifs'])
+        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville', 'famille', 'effectifs', 'valuation'])
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -322,6 +322,16 @@ class VendeurRepository
                 // Famille toujours renseignée (100 % des lignes, « Autres / Non classé » par défaut) :
                 // pas de garde nulls à poser, donc l'index `famille` reste utilisable.
                 $query->orderBy('famille', $dir)
+                      ->orderBy('siren');
+                break;
+
+            case 'valuation':
+                // Renseignée sur 0,7 % des lignes seulement : inutile en vue « Vendeurs » seule (le
+                // tableau n'y affiche même plus la colonne), mais nécessaire en vue FUSIONNÉE, où la
+                // colonne Montant mélange valorisations et prix demandés — sans ce tri, les vendeurs
+                // remonteraient leurs lignes les plus « signalées » au lieu des mieux valorisées.
+                $query->orderByRaw('valuation_median IS NULL asc')
+                      ->orderBy('valuation_median', $dir)
                       ->orderBy('siren');
                 break;
 

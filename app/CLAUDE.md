@@ -562,7 +562,24 @@ générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NA
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
-> Dernière mise à jour : 2026-08-13 (v2) — **Carte d'accueil : le tableau expose toutes les données
+> Dernière mise à jour : 2026-08-14 (v2) — **Compteurs par catégorie (carte d'accueil)**.
+> `CompanyRepository::countOpportunities(array $filters): int` — comptage des opportunités **sans tri ni
+> pagination** (`buildOpportunityQuery()->count()`). Alimente les compteurs des cases à cocher du tableau,
+> qui totalisent aussi les catégories décochées. ⚠️ Ne PAS compter via `getPaginatedOpportunities(perPage: 1)` :
+> cela paie le tri complet (LEFT JOIN `opportunity_scores` + filesort sur 35 000 lignes) pour un simple
+> total — mesuré **327 ms contre 26 ms**.
+>
+> 2026-08-14 — **Carte d'accueil : tableau fusionné (catégories cochées)**.
+> `CompanyRepository::getPaginatedOpportunities` : **tie-break `companies.siren` ajouté sur TOUTES les
+> branches de tri**. Sans lui, MySQL rendait les ex-aequo dans un ordre non garanti, variable selon la taille
+> de page — la même entreprise pouvait apparaître sur deux pages consécutives (visible dès qu'un critère a
+> beaucoup d'ex-aequo : ~15 700 reprises sans valorisation). ⚠️ Bug latent qui touchait **aussi la page
+> Opportunités**, révélé par la fusion multi-couches de la carte d'accueil.
+> `VendeurRepository::getVendeursPotentiels` : tri **`valuation`** accepté (`applyVendeurSort`, nulls en
+> fin) — inutile en vue « Vendeurs » seule (la colonne n'y est plus affichée, 0,7 % de couverture) mais
+> nécessaire à la colonne **Montant** de la liste fusionnée, qui mélange valorisations et prix demandés.
+>
+> 2026-08-13 (v2) — **Carte d'accueil : le tableau expose toutes les données
 > disponibles**. `CompanyRepository` : **`getLatestFinancialsBySirens()`** (CA du dernier exercice par
 > SIREN, une requête/page, < 3 ms → colonne « CA ») + branche de tri **`famille`** dans
 > `getPaginatedOpportunities()`. `VendeurRepository` : `getVendeursPotentiels()` expose **`famille`** et
