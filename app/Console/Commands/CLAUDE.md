@@ -1,7 +1,8 @@
 # CLAUDE.md — `app/Console/Commands/` : Commandes Artisan
 
-> 22 commandes réparties en 6 catégories. Point d'entrée des pipelines de données.
-> La liste complète avec exemples d'usage est dans le `CLAUDE.md` racine (section 6).
+> 46 commandes réparties en 12 catégories. Point d'entrée des pipelines de données.
+> **Ce fichier est la référence complète** (options, pièges, procédures d'import). Le `CLAUDE.md`
+> racine §7 ne garde que l'usage courant et le tableau des crons.
 
 ## Catalogue par catégorie
 
@@ -9,13 +10,14 @@
 |-----------|-----------|
 | **BODACC** | `bodacc:scan` `bodacc:scan-year` `bodacc:backfill` `bodacc:fix-naf` `bodacc:reenrich-cession-naf` `bodacc:enrich-sirene` `bodacc:enrich-inpi` |
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
-| **Companies** | `companies:enrich-inpi` `companies:purge` |
+| **Companies** | `companies:enrich-inpi` `companies:purge` `companies:backfill-effectifs` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
 | **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` `carte:warm` |
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `listings:geocode` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
+| **SIRENE (Module Entreprises actives)** | `sirene:import-etablissements` `sirene:import-unites-legales` |
 | **Logs** | `logs:purge` |
 | **Monitoring** | `monitor:cron-digest` |
 
@@ -226,6 +228,105 @@ Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise
 
 ---
 
+## Module « Entreprises actives » — import du stock SIRENE
+
+Deux commandes, **à lancer dans cet ordre**, qui construisent la table de référence
+`sirene_entreprises` (le marché actif publié par l'INSEE). Source : les fichiers stock
+SIRENE de data.gouv.fr, republiés **mensuellement**, en Licence Ouverte 2.0.
+
+### Procédure complète (locale ou production)
+
+```bash
+# 1. Récupérer les deux archives depuis data.gouv.fr et les déposer dans storage/app/sirene/
+#    (les URL changent à chaque millésime — passer par l'API du dataset pour les résoudre)
+#    - StockEtablissement  : ~2,7 Go   → adresses des sièges
+#    - StockUniteLegale    : ~0,9 Go   → identité des entreprises
+
+# 2. Passe 1 — sièges (obligatoirement en premier)
+php artisan sirene:import-etablissements --dry-run    # contrôle sans écriture
+php artisan sirene:import-etablissements
+
+# 3. Passe 2 — entreprises
+php artisan sirene:import-unites-legales --dry-run
+php artisan sirene:import-unites-legales
+```
+
+### Prérequis à vérifier avant de lancer en production
+
+| Prérequis | Valeur | Pourquoi |
+|-----------|--------|----------|
+| Espace disque | ~9 Go | 3,6 Go d'archives + ~1,4 Go (`sirene_sieges`) + staging + table finale |
+| `unzip` | présent | Déclaré dans les deux Dockerfiles. Les commandes le vérifient au démarrage et s'arrêtent avec un message clair |
+| `innodb_buffer_pool_size` | ≥ 1 Go | Le défaut MySQL (128 Mo) rend toute requête sur `sirene_sieges` (1,4 Go) disque-bound. Réglable par `DB_BUFFER_POOL` en prod |
+| Fenêtre d'exécution | quelques dizaines de minutes | À lancer hors des crons de nuit (02h-06h) qui sollicitent déjà MySQL |
+
+### Options
+
+| Option | Effet |
+|--------|-------|
+| `--dry-run` | Compte et contrôle les colonnes sans rien écrire |
+| `--limit=N` | S'arrête après N entités retenues (test) |
+| `--resume` | Reprend au dernier lot écrit, sans vider les tables |
+| `--zip=` | Chemin explicite de l'archive (sinon glob sur `storage/app/sirene/`) |
+| `--perimetre=` | `sirene:import-unites-legales` uniquement — `commerciales` (défaut) / `morales` / `tout` |
+
+⚠️ **`--perimetre` est le seul réglage qui change le contenu du module.** Mesuré sur le
+stock du 01/08/2026 : `commerciales` = 4 323 200 sociétés (SARL, SAS, SA, SNC…),
+`morales` = 8 937 306 (ajoute 1,9 M de **SCI** et 1,2 M d'**associations**, qui noient
+toute recherche sectorielle), `tout` = 16 638 954 (ajoute 7,7 M d'entrepreneurs
+individuels — des personnes physiques). Élargir le périmètre ne demande aucune migration.
+
+### Pièges connus — ne pas les réintroduire
+
+⚠️ **Ne PAS rattacher l'adresse depuis PHP, lot par lot.** C'était la première version :
+un `WHERE siren IN (…)` par millier de lignes, soit ~4 300 requêtes. Sur `sirene_sieges`
+(15 M de lignes, 1,4 Go, buffer pool 128 Mo), **une seule de ces requêtes dépassait
+50 secondes** — débit global 2 000 lignes/min, soit plus de 30 heures. La donnée est
+donc chargée telle quelle dans `sirene_unites_stage` (aucun index secondaire), puis
+`sirene_entreprises` est construite par **un unique `INSERT … SELECT … LEFT JOIN`
+côté serveur**. Débit obtenu : **192 000 lignes/min**. Même principe que
+`vendeur:rebuild-potentiels`.
+
+⚠️ **`ANALYZE TABLE` après chaque chargement massif — ne pas supprimer.** InnoDB n'a
+aucune statistique à jour sur une table fraîchement remplie, et le plan de la jointure
+en dépend directement. Mesuré : une même requête passait de **246 s à 6 ms** après
+`ANALYZE`. Les deux commandes le font (`sirene_sieges`, `sirene_unites_stage`, puis
+`sirene_entreprises`).
+
+⚠️ **Le vidage de `sirene_entreprises` a lieu dans `buildFinalTable()`, pas au début.**
+La table dérive intégralement du staging : la reconstruire est idempotente, ce qui rend
+`--resume` sûr même relancé deux fois. Vider au début ferait échouer un second `--resume`
+sur la contrainte d'unicité du SIREN.
+
+⚠️ **Le dessin de fichier SIRENE change d'un millésime à l'autre.** Les deux commandes
+contrôlent la présence des colonnes attendues (`ensureColumns()` du trait
+`Concerns\StreamsZippedCsv`) et s'arrêtent avec un message explicite plutôt que de
+remplir la base de colonnes vides.
+
+⚠️ **Ne PAS filtrer les sièges sur `etatAdministratifEtablissement`.** C'est l'état de
+l'**unité légale** qui détermine qu'une entreprise est active, et il est filtré dans la
+passe 2. Un établissement siège marqué « fermé » porte toujours la dernière adresse connue —
+l'INSEE la publie lui-même. Mesuré en écartant les sièges fermés : **943 876 entreprises
+actives (21,9 %) se retrouvaient sans département**, donc absentes du filtre géographique.
+Vérifié sur la source pour le SIREN `005750187` : unité légale active, siège fermé, adresse
+bien publiée (04 — MISON). Conséquence de la correction : `sirene_sieges` passe d'environ
+15 M à ~30 M de lignes (un siège par SIREN, tous états confondus).
+
+⚠️ **Le département vient du CODE COMMUNE INSEE, pas du code postal.** Plus fiable :
+pas de rustine Corse (`2A`/`2B`) ni DOM (3 caractères) à écrire, contrairement à
+`VendeurRepository` qui doit le faire depuis `postal_code`.
+
+⚠️ **Les deux tables de staging sont conservées après l'import** — volontairement.
+Elles coûtent ~2 Go (`sirene_sieges` 1,4 Go + `sirene_unites_stage` ~0,6 Go), mais permettent
+de reconstruire `sirene_entreprises` sur un autre `--perimetre` en quelques minutes, sans
+relire les 44 M de lignes d'établissements. Ne les purger qu'entre deux millésimes :
+`TRUNCATE TABLE sirene_sieges, sirene_unites_stage`.
+
+⚠️ **Les unités non diffusibles sont exclues** (`statutDiffusionUniteLegale != 'O'`,
+19 985 lignes) — l'INSEE en interdit la rediffusion. Ce filtre n'est pas optionnel.
+
+---
+
 ## Enregistrement des crons (`bootstrap/app.php`)
 
 ```bash
@@ -241,13 +342,8 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 - Oublier `set_time_limit(0)` sur les commandes qui traitent plus de 500 éléments
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
+- Ajouter une colonne à `vendeur:rebuild-potentiels` sans aligner **les deux listes** : l'ordre des colonnes de `INSERT INTO vendeur_potentiels_new (…)` doit correspondre exactement à celui du `SELECT`. Un décalage ne lève aucune erreur — il écrit les bonnes valeurs dans les mauvaises colonnes
 
 ---
 
-> Dernière mise à jour : 2026-08-13 — `vendeur:rebuild-potentiels` : colonne **`ville`** ajoutée aux
-> attributs figés au rebuild (migration `2026_08_13_000001`). ⚠️ L'ordre des colonnes de la liste
-> `INSERT INTO vendeur_potentiels_new (…)` doit rester aligné sur celui du `SELECT` — `ville` est
-> insérée entre `code_postal` et `departement_carte` des deux côtés. Mesuré : 152 555 lignes en 12,9 s,
-> `ville` renseignée sur 151 665 (99,4 %).
->
 > Historique des modifications : voir `git log`.

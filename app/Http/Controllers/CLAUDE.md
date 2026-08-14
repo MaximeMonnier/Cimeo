@@ -469,169 +469,35 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Passer `$search` brut dans un LIKE sans escaper les wildcards SQL — toujours : `str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search)`
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 - Passer `source=transentreprise` à `VendeurController::annonces()` — la valeur acceptée est désormais `annonces-legales` (JAL + Transentreprise combinés). `transentreprise` retourne la source `bodacc` par défaut (fallback).
+- Compter des résultats via `getPaginatedOpportunities(perPage: 1)` — utiliser `CompanyRepository::countOpportunities()`, qui compte sans tri ni pagination (**327 ms → 26 ms**)
+- Réécrire la règle d'exclusion des annonces (`CarteController`) ailleurs que dans **`excludesAnnonces()`** — elle a déjà existé en double dans `buildTableData()` et `layerCounts()`, les deux copies ont divergé et un compteur annonçait 488 résultats sur une catégorie retirée de la liste
+- Envoyer un filtre à une couche du drill-down mais pas à une autre — drill-down et tableau doivent recevoir **les mêmes filtres**, sinon le popup et le tableau donnent deux nombres différents pour le même département
+- Confondre les trois controllers d'enrichissement : `CompanyEnrichmentController` cible `companies`, `CessionsEnrichmentController` cible **`bodacc_scan` uniquement**, `VendeurEnrichmentController` fait les deux. ⚠️ Dans ce dernier, `enrichVendeurInpi()` **n'auto-crée pas** la company, contrairement à `enrichVendeurAnnuaire()` / `enrichAcquereur*()` qui appellent `CompanySynchronizer::sync()` d'abord
 
 ---
 
-> Dernière mise à jour : 2026-08-14 (v10) — **Âge du dirigeant (carte d'accueil).**
-> `CarteController` : 5ᵉ filtre **`age_min`/`age_max`** (helper `ageBoundOrNull()`, ajouté à
-> `excludesAnnonces()`) + **`attachDirigeants()`** (colonne « Dirigeant » sur les reprises, une requête
-> par page, 4 ms/15 lignes). Les 3 constructeurs de table passent des **paramètres positionnels au
-> tableau `$o`** (ils en atteignaient 11).
-> ⚠️ **Le badge « zone de cession » n'est PAS appliqué aux reprises**, seulement aux vendeurs.
-> L'entreprise est déjà en procédure judiciaire : la vente est déclenchée, l'âge n'y prédit plus rien —
-> il renseigne sur l'interlocuteur. L'afficher coloré vendrait un signal que la plateforme ne calcule
-> pas (`OpportunityScorer` n'a aucun critère d'âge ; `VendeurScorer` lui en donne 30 sur 100).
-> ⚠️ Le repère sectoriel du Module Cessions **ne peut pas servir de référence** : il mesure les
-> **repreneurs** (41 ans en restauration), pas les cédants. Voir `App\Support\AgeDirigeant`.
-> Vérifié : 12 combinaisons tri × filtre sur 6 pages, **0 doublon** ; totaux fusionnés = somme des
-> couches ; 0 ligne hors tranche affichée ; `php -l` + `tsc` + build + Prettier OK.
->
-> 2026-08-14 (v9) — **Revue du diff.** `excludesAnnonces()` extrait : la règle
-> « un filtre secteur / NAF / effectifs retire la couche Annonces » était **recopiée** dans
-> `buildTableData()` et `layerCounts()`, et les copies avaient divergé (effectifs absent côté compteurs
-> → case « Annonces : 488 » sur une catégorie non listée). Un seul appelant possible désormais.
-> Alignement des clés rétabli dans `vendeursTable()`.
->
-> 2026-08-14 (v3) — **Fiabilisation du tableau : ce qui est affiché, trié et
-> filtré doit être vrai.** Revue du tableau ligne à ligne contre la base, 7 correctifs.
-> **Tris** — les gardes « valeurs manquantes en fin » manquaient sur 4 branches : reprises `valuation`
-> (44 % de NULL) et `effectifs` (`0` sur 19 327 lignes), vendeurs `vendeur_score`/`score` (15 102 sans
-> score), annonces `vendeur_score` (97 % sans score) — un tri croissant y ouvrait sur **15 lignes de
-> « — »**. La convention devient **uniforme sur les trois repositories**, ce qui a permis de **supprimer
-> `MERGED_MISSING`** (table des divergences par couche) au profit d'un invariant unique documenté sur
-> `sortValue()`. ⚠️ Effet de bord voulu : corrige aussi les tris de la page **Opportunités**
-> (`sort_by=effectifs|valuation`) et du **Module Vendeur**.
-> **Filtres** — le code NAF ne s'appliquait qu'aux reprises : `naf 62.01` filtrait 332 reprises mais
-> laissait passer **181 542 vendeurs** et **488 annonces** non filtrés dans la même liste. Ajouté aux
-> vendeurs (`vendeur_potentiels.code_naf`, 84 % de couverture, 56–114 ms) ; les annonces, non classables
-> (57 NAF atteignables sur 501), sont désormais **exclues et le disent** plutôt que d'être mélangées.
-> **Colonne Secteur des annonces retirée** : vide sur JAL et Greffe, recopie du titre sur 90/107
-> Transentreprise. **Effectifs** : plafond `MAX_PLAUSIBLE_EFFECTIFS` + nettoyage des 24 lignes à
-> `250 001` salariés. **Localisation** : marqueur `~` quand la position vaut pour un département et non
-> une commune (annonces JAL — 163 annonces pour 40 positions distinctes). **Fraîcheur** : prop
-> `freshness` (date de la donnée la plus récente par couche) sous le filtre, 2 clés de cache réchauffées
-> par `carte:warm`. Vérifié : 12/12 combinaisons de tri **sans doublon** sur 8 pages, 36 tris sans page
-> vide (pire temps 377 ms), totaux = somme des couches sur les 7 combinaisons de cases, drill-down
-> cohérent avec les cercles sur les 3 couches, `php -l` + `tsc` + build + Prettier OK.
->
-> 2026-08-14 (v2) — **Compteurs par catégorie dans la vue Tableau.** Les cases à
-> cocher affichent leur nombre de résultats **pour les filtres courants**, comme sur la carte, mais calculés
-> côté serveur : les compteurs de la carte ne comptent que les entités localisables et ignorent la recherche
-> texte et les codes NAF (33 299 contre 35 253 sur les reprises). `CarteController` : `layerCounts()` /
-> `layerCount()`, paramètre **`counts=1`** (vue Tableau uniquement — le drill-down de la carte utilise le
-> même endpoint et y perdrait deux requêtes), sentinelle `tabs: ['aucune']` pour distinguer « rien coché »
-> de « paramètre absent ». `CompanyRepository::countOpportunities()` : comptage sans tri ni pagination —
-> **327 ms → 26 ms**, une catégorie seule passe de 463 ms à **120 ms** compteurs compris.
->
-> 2026-08-14 — **Carte d'accueil : le tableau fusionne les catégories cochées.**
-> Les chips « Reprises / Vendeurs / Annonces » étaient des **cases à cocher sur la carte** mais un
-> **sélecteur exclusif** sur le tableau. Elles pilotent désormais le même état dans les deux vues :
-> toutes cochées par défaut, l'utilisateur décoche ce qu'il ne veut pas, et le tableau **fusionne** les
-> catégories restantes en une liste unique triée et paginée (objectif : constituer une liste exportable,
-> ce qu'une vue par sections n'aurait pas permis). `CarteController` : paramètre **`tabs[]`**,
-> `layerRows()` / `mergedRows()` / `mergeSorted()` / `comesFirst()` / `sortValue()`, constantes `LAYERS`,
-> `MERGE_MAX_DEPTH`, `MERGED_DEFAULT_SORT`, `MERGED_SORTABLE`, `MERGED_MISSING` ; l'enrichissement
-> (coords + CA) passe **après** le découpage (`enrichRows`) — il portait sur toutes les lignes candidates,
-> soit 9 000 lookups pour 15 lignes à la page 200. `CompanyRepository::getPaginatedOpportunities` : tie-break
-> `companies.siren` sur **toutes** les branches de tri (bug latent qui touchait aussi la page Opportunités) ;
-> `VendeurRepository` : tri `valuation` accepté (nécessaire à la colonne Montant fusionnée).
-> Trois bugs trouvés **par le test, pas par la relecture** : pagination lisant la page HTTP, `usort` global
-> incapable de reproduire la collation MySQL (49 doublons), ex-aequo sans tie-break. Vérifié : 13/13
-> combinaisons de tri sans doublon sur 8 pages, ordre intra-couche identique au repository, totaux = somme
-> des couches sur les 7 combinaisons, `tsc` + build Vite + Prettier OK.
->
-> 2026-08-13 (v2) — **Carte d'accueil : le tableau expose enfin toutes les données
-> disponibles**. Constat mesuré en base avant travaux : 2 des 5 colonnes étaient quasi vides (Valorisation
-> sur les vendeurs **0,7 %**, Score sur les annonces **3 %**), et des champs **déjà chargés en mémoire**
-> étaient jetés au mapping — au premier rang le **secteur d'activité, renseigné à 100 % sur les 3 couches**
-> et pourtant invisible alors que c'est un filtre de la page. `CarteController` : injecte `NafService` ;
-> `SORTABLE` passe de 4 à 8 colonnes génériques, **par couche** (les colonnes mortes disparaissent au lieu
-> d'être triables à vide) ; les 3 table-builders exposent ~10 champs de plus (0 requête ajoutée) ; nouveau
-> `attachFinancials()` → colonne **CA** (une requête/page, < 3 ms, non triable par construction).
-> `CompanyRepository` : `getLatestFinancialsBySirens()` + branche de tri **`famille`** dans
-> `getPaginatedOpportunities()` (`orderByRaw` sur l'expression famille — trier sur `naf_code` classerait
-> par code, pas par libellé affiché). `VendeurRepository` : `famille`/`en_dissolution` exposés au `through()`,
-> tris `famille`/`effectifs` (`applyVendeurSort`) et `secteur_raw` (`applyListingSort`). Mesuré : 24
-> combinaisons de tri < ~310 ms, coût du CA < 3 ms, `tsc` + build Vite OK.
-> **Revue du diff (même jour)** — 3 correctifs : (1) `attachCoords()` ne comble plus que les lignes **sans**
-> coordonnées (il écrasait celles de la couche) et `getListings()` remonte `listings.latitude`/`longitude`
-> → annonces localisables précisément **2 → 224 / 326** ; (2) la branche de tri `famille` normalise la
-> direction avant interpolation (seule branche en SQL brut — les autres sont couvertes par `orderBy()`) ;
-> (3) 4 champs étaient envoyés au front sans être rendus — `listing_url` (perte réelle : sur une annonce à
-> SIREN résolu, l'annonce d'origine devenait inatteignable), `dirigeant_role`, `effectifs`/`valuation` des
-> annonces — désormais tous affichés. Vérifié : payload **complet sur les 3 couches** (19/24/22 champs
-> présents, aucun manquant ni superflu) sur 5 pages échantillonnées par couche.
->
-> 2026-08-13 — **Carte d'accueil : tri + localisation du tableau**.
-> `CarteController` : constante **`SORTABLE`** (colonne générique → clé de tri par couche, whitelist avant
-> `orderByRaw` — testée avec `sort=HACK; DROP`), lecture de `sort`/`dir` dans `buildTableData()` + écho au front
-> (`tableData.sort`/`dir`), propagation aux 3 table-builders. Couche vendeurs : `location` = **`ville`**,
-> `dept` = **`departement_carte`** (canonique DOM). **`extractDept()` renvoie `?string`** — `null` sur un code
-> postal non numérique au lieu du pseudo-département `[N`. `AnalyticsController::companiesMap` : clé de cache
-> **`analytics.companies_map` → `v2`** (le payload porte désormais `postal_code`) — sans bump, les entrées v1
-> sans ce champ auraient survécu jusqu'au TTL d'1 h.
->
-> 2026-08-12 (v2) — **Années dynamiques**. `SyntheseController::VALID_YEARS` et `StatsController` (×2) n'ont plus de liste d'années figée → `CessionsRepository::selectableYears()`. `AnalyseSectorielleController::page()` expose une prop **`available_years`** (le front ne code plus la liste en dur). `CessionAnalyseRequest` : règle `year` en `Rule::in(selectableYears())` et **`type_acte` corrigée** (`apport` retiré, **`indetermine` ajouté** — sans ça le nouveau filtre « Non déterminé » était rejeté par la validation et cassait la page).
->
-> 2026-08-12 — **`AnalyseSectorielleController` : fiabilisation Analyse Sectorielle**. `page()` rend désormais **5 panels** (prop `age` retirée). Méthode `ageDistribution()` + route `GET /api/module-cessions/analyse/age-distribution` **supprimées** (le panneau qu'elles alimentaient seules mesurait l'âge de la société acquéreuse — artefact BODACC). Cache `analyse_sectorielle` **v7→v8** (⚠️ structure ET valeurs : dédoublonnage + exclusion apports/attributions + reclassement du type d'acte sur `categorie_vente`). Filtres « Période (de → à) » retirés de l'UI (doublon avec le sélecteur d'année + sortie du cache chaud) — `date_min`/`date_max` restent supportés côté backend. Warm remesuré : 227 s (5 jeux), lecture chaude < 11 ms.
->
-> 2026-06-08 — **Carte d'accueil : markers individuels TOUTES couches (zoom ≥ 8)**. Section `CarteController` : paragraphe ajouté — les couches **Reprises**/**Vendeurs** éclatent en markers individuels groupés au zoom ≥ 8 (`HomeMap`), comme les cartes des modules. ⚠️ Non servis par `CarteController` : chargés en `fetch` par viewport sur `GET /api/analytics/companies-map` (avec **`include_unscored=1`** → `AnalyticsController::companiesMap` lit `$request->boolean('include_unscored')`, clé cache `analytics.companies_map.all.*`) + `GET /api/module-vendeur/companies-map`. Annonces restent page-managées (asymétrie assumée). Exception ADR-001 (fetch viewport) documentée.
->
-> 2026-06-07 — **Carte markers annonces + plan de cession (Point 1)**. `CarteController` : prop `annoncesItems` (`Inertia::optional`, items annonces pour markers zoom ≥ 8, lazy via `only:['annoncesItems']`) + prop `planCessionByDept` (eager, popup dept « dont X plan de cession ») + flag `has_plan_cession` dans `opportunitesTable` (set `getPlanCessionSirens`). `OpportunitiesController` : injecte `VendeurRepository`, ajoute `plan_cession_sirens` aux filtres (flag) + filtre `plan_cession_only` (`list()` + export CSV). `CompanyController::show` : injecte `VendeurRepository`, expose `has_plan_cession` sur la fiche. `OpportunityFilterRequest` : règle `plan_cession_only`.
->
-> 2026-06-06 (v2) — `CarteController` : **filtre de fraîcheur**. `buildTableData()` lit/valide `since_days` (7/30/90/365 via `App\Support\Freshness::daysFor`) et le propage aux 3 table-builders (`opportunitesTable`/`vendeursTable`/`annoncesTable`, param `$sinceDays`) → filtre `procedure_date`/`dernier_signal`/`date_publication`. Cohérent avec les compteurs par tranche pré-calculés des cercles (carte). Non-breaking (opt-in).
->
-> 2026-06-06 — `CarteController` : couche **« Reprises » exhaustive**. `opportunitesTable()` passe `include_unscored => true` à `getPaginatedOpportunities()` → la table de la couche Reprises liste TOUTES les `is_target` (scorées ou non, non scorées en fin de tri). Cohérent avec `AnalyticsRepository::getCarteOpportunites()` (désormais `is_target` au lieu de `JOIN opportunity_scores`, cache `CARTE_OPPORTUNITES` v2). Vérifié 363=363 (dept 75 × « Conseil & Services B2B »). Front inchangé.
->
-> Dernière mise à jour : 2026-06-05 (v2) — `CarteController` : ⚡ enrichissement des lignes du tableau/drill avec des données **déjà chargées** (0 requête en plus) — reprises `valuation`/`effectifs`/`health_status`, vendeurs `valuation`/`effectifs`/`signals`/`age`, annonces `price`/`date`/`motif`. Les annonces utilisent désormais `dept_canonical` (alias `getListings`, Corse `2a`/`2b`→`20`). Filtre secteur sur annonces : limitation assumée conservée (listings sans NAF). Docblock shape ligne mis à jour.
->
-> 2026-06-05 — `CarteController` : ⚡ enrichissement drill-down + multi-filtres. `buildTableData()` lit des tableaux `familles[]`/`departements[]`/`naf[]` (helper `cleanArray()`) → repos en `IN`/`whereIn`. Nouveau helper `attachCoords()` (lat/lng par SIREN, 1 requête, appelé dans `wrapTable()`) + champ `dept` sur chaque ligne + `html_entity_decode` des annonces (commune = nom de département chez JAL/Greffe). Shape ligne : `{siren,name,location,dept,score,level,url,external?,badge?,lat,lng}`. Alimente le drill-down carte (clic cercle → liste détaillée ; clic ligne → localisation précise/préfecture + carte entreprise Street View).
->
-> 2026-06-02 — `CarteController` (nouveau) : carte d'accueil `/` → page Inertia `Carte`. Assemble 3 couches (opportunités scorées / vendeurs / annonces) agrégées par `(dept × famille)` depuis des caches chauds en props. ⚡ Prop `tableData` en `Inertia::optional()` — calculée uniquement au partial reload explicite `only:['tableData']` (toggle Tableau / changement de couche / filtre / pagination), jamais au chargement initial ; réutilise `getPaginatedOpportunities`/`getVendeursPotentiels`/`getListings`, shape uniforme `{siren,name,location,score,level,url,external?,badge?}`. Injecte `AnalyticsRepository` + `VendeurRepository` + `CompanyRepository`. Réchauffé par `carte:warm` (cron 30 min, TTL 90 min). Cold ~500 ms → warm ~16 ms. Voir OPTIMISATION.md §21.
->
-> 2026-06-01 (v3 — OPT-C2) — `SyntheseController` + `ComparaisonController` : ⚡ perf pages **Synthèse Marché** + **Comparaison**. Calcul + `Cache::remember` déplacés vers `CessionsRepository` (`getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAvailableYears`/`getComparaisonAllYearsData`/`getComparaisonPairData`). `SyntheseController::computeStats` supprimé → `StatsController::page` appelle `getSyntheseStats` (clé inchangée). `ComparaisonController` : `NafService`/`$familleSql` retirés, `computeKpis/Mensuel/Secteurs/AllYears*`/`isPartialYear`/`getAvailableYears` déplacées dans le repo ; endpoints réconciliation conservés. `getCarte` non caché (~12 s/req) enveloppé ; Comparaison entièrement non cachée (~13 s/req). Index `getCarte` testé → rejeté. Quirk `withDot:false` préservé. Commande `cessions:warm-marche` (cron 11:50, TTL 26 h). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison → ~2 ms warm. Voir OPTIMISATION.md §20.
->
-> 2026-06-01 (v2) — `AnalyseSectorielleController` (OPT-C1) : ⚡ perf page Analyse Sectorielle. `page()` ne contient plus de `Cache::remember` — cache + calcul des 6 panels déplacés dans `CessionsRepository::getAnalyseData()`. `extractFilters()` délègue à `normalizeAnalyseFilters()` (clé md5 partagée avec le warm). Cache `v6→v7` (liste → tableau associatif), TTL 1800 s → 26 h. Réchauffage : commande `cessions:warm-analyse` (cron 11:45). Cold ~97 s → warm ~2–37 ms. Import `Cache` retiré du controller. Voir OPTIMISATION.md §14.
->
-> 2026-06-01 — `StatsController` + `SyntheseController` (Vue d'ensemble, year=0) : note perf ajoutée — agrégations year=0 désormais couvertes par 3 index `bodacc_scan` menés par `type_annonce` (migration `2026_06_01_000001`) → page cold ~74 s → ~12 s. Voir OPTIMISATION.md §13.
->
-> 2026-05-26 (v4) — `VendeurController::presseMA()` : filtres Phase B ajoutés (`secteur` LIKE + `is_pme` bool, délégués à `MaNewsRepository::getPaginated()`). Sources valides étendues à 5 (+ `google_news_pme` + `maddyness`). Prop `secteurs` (valeurs distinctes depuis `getDistinctSecteurs()`) ajoutée aux props Inertia.
->
-> 2026-05-26 (v3) — `VendeurController::presseMA()` ajouté (7e méthode Inertia → `'ModuleVendeur/PresseMA'`, injecte `MaNewsRepository`, cache stats 30 min). Compteur méthodes Inertia : 6→7.
->
-> 2026-05-25 (v2) — `VendeurEnrichmentController` : 4→6 endpoints. `enrichVendeurInfogreffe()` (POST `vendeurs/{siren}/enrich/infogreffe`, throttle:20,1 — crée company via `CompanySynchronizer::sync()` si absente, enrichit via `InfogreffeService::enrichCompany($company)`). `recalculateVendeurScore()` (POST `vendeurs/{siren}/recalculate-score`, throttle:10,1 — recharge bodacc_scan+LEFT JOIN companies, `VendeurScorer::score((array) $data)`, `DB::table('vendeur_scores')->updateOrInsert()`).
->
-> 2026-05-25 (v1) — `VendeurController::annonces()` : `sub_source` étendu à `jal|greffe|transentreprise|all` (ajout `'greffe'` dans la validation).
->
-> 2026-05-24 — `VendeurController::annonces()` : source `transentreprise` → `annonces-legales`, ajout `sub_source` (`jal|transentreprise|all`). Méthodes Inertia : 5 → 6 (ajout `annonces()`).
->
-> 2026-05-22 — `VendeurController` : `analyse()` ajouté (validation `$famille` via `getDistinctFamilles()`, passage aux 3 méthodes repo, props `familles` + `filters` + `carte_data` + `total_vendeurs` + `signal_types`) ; `companiesMap()` JSON ajouté (GET `/api/module-vendeur/companies-map`, throttle:60,1).
->
-> 2026-05-21 — `VendeurController` : trait `ApiResponds` ajouté ; `search()` JSON ajouté (GET `/api/module-vendeur/search?q=`, throttle:60,1, stratégie cache-first) ; `top_vendeurs` chargé synchroniquement (`Inertia::defer()` retiré — non fonctionnel dans ce projet, données cachées 30 min).
->
-> 2026-04-30 — `CessionsDetailController` : prop `financial_data` étendue avec `total_assets` et `equity` (total bilan + capitaux propres). `EntreprisesController` : `attachFinancialData()` documenté — lookup sans filtre `is_target`, 3 nouvelles colonnes CSV (CA/Résultat/Année exercice).
->
-> 2026-04-27 — `CessionsDetailController` : prop `financial_data` ajoutée (3 derniers exercices depuis `financial_data` par `company_id` — sources datainfogreffe/pappers/inpi). Exception Repository pattern documentée.
->
-> 2026-04-20 (v3) — `VendeurEnrichmentController` : 3 nouveaux endpoints ajoutés — `enrichVendeurAnnuaire()` (POST `/api/module-vendeur/vendeurs/{siren}/enrich/annuaire`, throttle:20,1), `enrichAcquereurAnnuaire()` et `enrichAcquereurInpi()` (throttle:20,1 / throttle:10,1). Pattern auto-create : `CompanySynchronizer::sync($siren)` si company absente avant enrichissement Annuaire. ⚠️ `enrichVendeurInpi()` (vendeurs) n'auto-crée pas — appelle `enrichSiren()` (bodacc_scan) uniquement.
->
-> 2026-04-20 (v2) — `VendeurController` : +`vendeurDetail()` + `acquereurDetail()` (fiches détail Inertia, abort_if 404). `VendeurEnrichmentController` (nouveau) : POST `/api/module-vendeur/vendeurs/{siren}/enrich/inpi` — appelle `enrichSiren()` (bodacc_scan) puis `enrichCompany()` (companies si société connue). ⚠️ Différent de `CessionsEnrichmentController` qui n'enrichit que `bodacc_scan`.
->
-> 2026-04-20 — `VendeurController` : `extractFilters()` scindé en `extractVendeurFilters()` + `extractAcquereurFilters()` (sort_by, sort_dir, per_page, type_personne, min_count, departement). `AnalyseSectorielleController` : cache `v5` (6 éléments, ajout ageDirigeants), panels acquereurs/signaux supprimés (migrés vers Module Vendeur). Section `Inertia::defer()` retirée (plus de panels différés dans AnalyseSectorielle).
 
-> 2026-04-19 — `CessionsDetailController` (nouveau) : fiche individuelle cession + `extractDateNaissance()` privée sur `inpi_raw`. `CessionsEnrichmentController` (nouveau) : enrichissement SIRENE+INPI ciblant `bodacc_scan` (≠ `CompanyEnrichmentController` qui cible `companies`). Routes throttle:10,1 ajoutées dans `module_cessions.php`.
 
-> 2026-04-19 (antérieur) — `CompanyController::show()` : auto-sync via `CompanySynchronizer` si SIREN absent de `companies` (suppression `firstOrFail()`). `AnalyseSectorielleController` : `Inertia::lazy()` → `Inertia::defer()` (auto-fetché par client v2, `useEffect` fallback côté React). Cache signaux bumped v3→v4, acquereurs v1→v2 (ajout champ `in_db`).
+## Module « Entreprises actives » — `ModuleEntreprisesActives/EntreprisesActivesController`
 
-> 2026-04-18 — `AnalyseSectorielleController` : cache bumped `v2`→`v3` (ajout filtre `cession_type`), `set_time_limit(0)` obligatoire. `EntreprisesController` : `cession_type` + score/level dans le CSV export.
+Une seule action, `index()`, qui rend `ModuleEntreprisesActives/Index` avec cinq props :
+`entreprises` (paginateur), `filters`, `familles`, `departements`, `derniere_maj`.
 
-> Dernière mise à jour : 2026-05-26 (v6) — `VendeurController::analyse()` : 2 nouvelles props `listings_stats` + `ma_news_stats` (données globales, non filtrées par famille). `VendeurController::annonces()` : 2 nouvelles props `listings_map` + `listings_map_items` (uniquement si source=annonces-légales). Structure ModuleVendeur : `analyse()` mis à jour.
->
-> 2026-05-26 (v5) — `VendeurController::vendeurs()` : prop `listing_count` ajoutée (`Cache::remember('vendeur.listing_active_siren_count.v1', 1800, ...)` — comptage listings actifs avec SIREN). Import `DB` facade ajouté.
->
-> 2026-05-03 — `ComparaisonController` : mode `global`/`compare` — `computeAllYearsKpis()` + `computeAllYearsMensuel()` ajoutées, `ALTARES_REF` étendu 2022–2025, `resolveYear()` étendu 2022–2025. `StatsController` + `SyntheseController` : year=0 par défaut (toutes années), branche `$allYears` dans `buildVueEnsembleData()` + `computeStats()`. `CessionsRepository::buildFilteredQuery()` : year=0 support (pas de filtre scan_year si year=0).
+Le contrôleur ne fait **que** valider et déléguer (`PATTERNS.md` §2) : les filtres sont
+normalisés par `EntreprisesActivesRequest::filters()`, toute la lecture vit dans
+`SireneRepository`. Aucun query builder ici.
 
-> 2026-05-02 — `AnalyticsController` : paramètre `timeline_months` (6/12/24, défaut 6) — `timelineData` sorti du bloc `Cache::remember` (pattern documenté dans la section Cache). `CompanyEnrichmentController` : `birth_date` ajouté au mapping officers (`$officer->birth_date?->format('Y-m-d')`).
+⚠️ **Ce module ne qualifie rien.** Pas de score, pas de `health_status`, pas de signal de
+détection, pas de code couleur. Il expose le marché actif tel que l'INSEE le publie. Ne pas
+y ajouter de champ dérivé du scoring : ce serait un autre module, avec une autre sémantique.
 
-> 2026-04-08 — Codebase review : `SyntheseController` migré vers `NafService::buildFamilleSQL()` ; `ApiResponds` sur tous les controllers JSON. Codebase review (session 2) : cache invalidation après enrichissement (`forgetCompanyCache`), LIKE escaping dans `CompanyController`, `?->` obligatoire dans `Cache::remember`, dette `search non trimmé` résolue. Codebase review (session 3) : `ComparaisonController::FAMILLE_CASE` migré vers `NafService::buildFamilleSQL()` ; `enrichInpi` `forgetCompanyCache()` conditionné aux données reçues ; `ApiResponds` ajouté sur `ComparaisonController` (tous les endpoints JSON migrés).
-> Historique des modifications : voir `git log`.
+⚠️ **`derniere_maj` n'est pas décoratif.** La donnée est un *stock mensuel*, pas un flux :
+sans cette date affichée en clair, l'utilisateur ne peut pas distinguer « aucune entreprise
+récente » de « fichier pas réimporté depuis trois mois ». Même raisonnement que les dates de
+fraîcheur de la carte d'accueil.
+
+---
+
+> Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
+> un enseignement durable va dans « Ce que Claude NE doit PAS faire ici » ou dans la section
+> du controller concerné, pas dans une entrée datée.

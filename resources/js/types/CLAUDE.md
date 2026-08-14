@@ -126,80 +126,23 @@ export interface MonNouveauType {
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
 
+## Module « Entreprises actives »
 
 ```typescript
+EntrepriseActive           // une ligne du tableau — marché INSEE
+EntreprisesActivesFilters  // filtres de la page
+EntrepriseActiveSortColumn // colonnes triables (miroir de SireneRepository::SORTABLE)
 ```
 
+⚠️ **`tranche_effectif` est un CODE INSEE, pas un nombre de salariés** : « 12 » signifie
 « 20 à 49 salariés ». Ne jamais l'afficher tel quel ni le caster — utiliser `effectif_label`,
 calculé côté serveur par `App\Support\TrancheEffectif`. `effectif_approx` existe pour le tri
 et le filtrage, pas pour l'affichage.
 
+⚠️ **Ne pas ajouter de champ de scoring à `EntrepriseActive`** (score, niveau, `health_status`,
 signal…). Ce module décrit le marché tel que l'INSEE le publie ; il ne qualifie rien. Un
 besoin de qualification relève d'un autre module.
 
----
-
-> Dernière mise à jour : 2026-08-14 (v4) — **Âge du dirigeant**.
-> `CarteTableRow.age` n'est plus propre aux vendeurs : il est désormais renseigné sur les **reprises**
-> aussi (dérivé de `company_officers.birth_date` par `CarteController::attachDirigeants()`, couverture
-> **89 %**), là où il vient de `vendeur_potentiels.age_dirigeant` pour les vendeurs (figé au rebuild
-> nocturne). Quasi toujours `null` sur les annonces (3 lignes sur 501). `dirigeant`/`dirigeant_role`
-> suivent la même règle. Commentaire du champ mis à jour — aucun changement de type.
->
-> 2026-08-14 (v3) — **Fraîcheur par couche**. `CartePageProps` gagne
-> **`freshness?: Record<CarteLayer, string | null>`** — date (`YYYY-MM-DD`) de la donnée la plus récente
-> de chaque couche, ou `null` si la couche est vide. Affichée sous le filtre « Fraîcheur » : les trois
-> couches n'avancent pas au même rythme (annonces scrapées quotidiennement, reprises tributaires du scan
-> BODACC, vendeurs reconstruits chaque nuit), donc « 7 derniers jours » peut légitimement ne rien
-> renvoyer sur l'une d'elles — sans cette date, l'écran se lit comme un bug.
->
-> 2026-08-14 (v2) — **Compteurs par catégorie**. `CarteTableData` gagne
-> **`counts?: Record<CarteLayer, number>`** — nombre de résultats de CHAQUE catégorie pour les filtres
-> courants, y compris les décochées (affiché sur les cases à cocher). Présent uniquement quand la requête
-> porte `counts=1` (vue Tableau ; le drill-down de la carte s'en passe). ⚠️ À ne pas confondre avec les
-> compteurs des chips en vue carte : ceux-là ne comptent que les entités localisables et ignorent la
-> recherche texte et les codes NAF.
->
-> 2026-08-14 — **Tableau fusionné (carte d'accueil)**. `CarteTableData.tab:
-> CarteLayer` devient **`tabs: CarteLayer[]`** (catégories incluses ; une seule → vue détaillée, plusieurs
-> → liste fusionnée) et gagne **`depth_capped?: boolean`** (pagination bornée par le budget de lignes
-> `CarteController::MERGE_MAX_ROWS`). `CarteTableRow` gagne **`layer?: CarteLayer`** — la catégorie de la
-> ligne, renseignée uniquement en fusion (colonne « Type », et clé du rendu contextuel des badges).
-> ⚠️ Changement **breaking** côté front : tout code comparant `tableData.tab` à une couche doit passer par
-> `tabs`.
->
-> 2026-08-13 (v2) — **Colonnes propres à chaque couche (carte d'accueil)**.
-> `CarteSortColumn` passe de 4 à **8 valeurs** (`+ 'sector' | 'staff' | 'signals' | 'date'`) — miroir de
-> `CarteController::SORTABLE`, qui est désormais une table **par couche** (une même clé n'est pas triable
-> partout : `value` ne l'est pas sur les vendeurs, `score` pas sur les annonces). `CarteTableRow` gagne
-> 13 champs optionnels : `sector`/`naf_code`, `revenue`/`fiscal_year` (CA du dernier exercice déposé —
-> **non triable**, attaché par page côté back), `legal_form`, `signal_types`, `dirigeant`/`dirigeant_role`,
-> `en_dissolution`, `has_listing`, `ca_min`/`ca_max`, `listing_url`. ⚠️ `date` n'est plus propre aux
-> annonces : c'est la **date de référence de la couche** (procédure / dernier signal / publication),
-> alignée sur ce que filtre le sélecteur « Fraîcheur ».
->
-> 2026-08-13 — **Tri du tableau de la carte d'accueil**. Nouveau type
-> `CarteSortColumn = 'name' | 'location' | 'value' | 'score'` (miroir de `CarteController::SORTABLE` —
-> garder les deux alignés). `CarteTableData` : +`sort: CarteSortColumn | null` et +`dir: 'asc' | 'desc'`
-> (tri effectivement appliqué ; `null` = tri par défaut de la couche). `CompanyMapItem` : +`postal_code`
-> (repli de localisation des markers quand `city` est absente — le champ était déjà renvoyé par
-> `/api/analytics/companies-map` mais absent du type, et pas renvoyé du tout côté Module Vendeur).
->
-> 2026-06-08 — **Carte : markers individuels Reprises/Vendeurs (zoom ≥ 8)**. Nouveau type partagé `CompanyMapItem` (`siren, name, city, health_status, effectifs, score, level, latitude, longitude`) — réponse des endpoints `/api/analytics/companies-map` (`getCompaniesMap`) + `/api/module-vendeur/companies-map` (`getVendeurCompaniesMap`), consommé par `HomeMap` (markers groupés au zoom ≥ 8) via `companyToRow()` → `CarteTableRow`/`LocatedCard`. ⚠️ `GeographicMap.tsx` garde encore son type local `CompanyMapData` (entorse préexistante — pourra adopter `CompanyMapItem` en cleanup futur).
->
-> 2026-06-07 — **Carte : markers d'annonces + plan de cession**. `CarteListingItem` **réactivé et étendu** (+`prix_demande`/`motif_cession`/`date_publication`/`lat`/`lng`) et **re-câblé** via la prop `annoncesItems?` de `CartePageProps` (markers individuels au zoom ≥ 8 — annule la note du 2026-06-02 « plus câblé »). `CartePageProps` : +`planCessionByDept?` (`Record<string, number>`). `CarteTableRow` : +`has_plan_cession?`. `Company` : +`has_plan_cession?` (plan de cession judiciaire ouvert — badge fiche/liste/carte). Backend : `CarteController`/`CompanyController`/`OpportunitiesController` + `VendeurRepository::getPlanCessionSirens/ByDept`.
->
-> 2026-06-06 — **Filtre de fraîcheur carte d'accueil**. Nouvelle interface `CarteFreshnessCounts` (`count` + `count_7d/30d/90d/365d`, compteurs par tranche pré-calculés backend) ; `CarteDeptFamillePoint` et `CarteAnnoncePoint` l'**étendent** désormais (au lieu de redéclarer `count`). Nouveau type `CartePeriod = 'all'|'7'|'30'|'90'|'365'` (segmented control « Fraîcheur » de `Carte.tsx`). Alimentés par les 3 agrégations carte (`AnalyticsRepository::getCarteOpportunites` / `VendeurRepository::getVendeursByDeptFamille` / `getCarteAnnonces`).
->
-> 2026-06-05 (v2) — `CarteTableRow` étendu de 8 champs d'enrichissement optionnels : `valuation?`/`effectifs?`/`health_status?` (`HealthStatus`) — reprises ; `signals?`/`age?` — vendeurs ; `price?`/`date?`/`motif?` — annonces. Alimentés par `CarteController` (données déjà chargées, 0 requête en plus). Rendus par `Carte.tsx` (colonne Valorisation/Prix + sous-titre) et `HomeMap` (`DrillRow`/`LocatedCard`).
->
-> 2026-06-05 — `CarteTableRow` étendu avec `lat?`/`lng?` (coordonnées géocodées → clic « localiser » sur la carte) et `dept?` (code département → fallback préfecture quand non géocodé). Alimentés par `CarteController::attachCoords()` + le champ `dept` des lignes. Utilisés par `HomeMap` (drill-down : `localizeRow` + `LocatedCard`).
->
-> 2026-06-02 — 7 types Carte d'accueil ajoutés à `index.ts` (`CarteLayer`, `CarteDeptFamillePoint`, `CarteAnnoncePoint`, `CarteListingItem`, `CarteTableRow`, `CarteTableData`, `CartePageProps`), partagés entre `Carte.tsx` (route `/`) et `components/carte/HomeMap.tsx`. Correspondance backend `CarteController` ajoutée au tableau (`layers`/`familles`/`tableData?` ; `tableData` = `Inertia::optional`). ⚠️ La prop `annoncesItems` (+ le type `CarteListingItem` associé) a été retirée en review PR (inutilisée par la page v1) — `CarteListingItem` reste défini mais n'est plus câblé.
->
-> 2026-05-26 — `ziggy.d.ts` ajouté (déclaration globale `route()` Ziggy — corrige `Cannot find name 'route'` sur tsc --noEmit dans PresseMA.tsx, Comparaison.tsx, Analytics.tsx). Section "Fichiers du dossier" ajoutée. Règle `vite-env.d.ts` corrigée (n'est pas auto-générée par Vite).
->
-> 2026-04-17 — Ajout des types partagés Analytics (`AnalyticsStats`, `GeographicDataPoint`, `TimelineDataPoint`) et Dashboard (`DashboardStats`, `DashboardOpportunity`) suite à la revue des pages Module Opportunités.
 ---
 
 > Historique des modifications : voir `git log`.

@@ -235,8 +235,4 @@ Ne pas déplacer ces types dans `types/index.ts` sans raison forte.
 
 ---
 
-> Dernière mise à jour : 2026-08-12 (v2) — **Années dynamiques**. `AnalyseSectorielle.tsx` : constante `YEARS` supprimée → nouvelle prop **`available_years: number[]`** (serveur). Titre « 2022–2025 » figé → bornes dynamiques. `Entreprises.tsx` : validation `scan_year` bornée par `new Date().getFullYear()`.
->
-> 2026-08-12 — **Analyse Sectorielle : fiabilisation**. Props : `age` retirée (panneau « âge de l'entreprise à la cession » supprimé — mesurait la société acquéreuse), type local `AgeBucket` supprimé. `TypeActe` : `'apport'` → `'indetermine'`. Partial reload : `'age'` retiré du `only:`. Tableau détail : colonne « Prix médian » (+ moyenne en secondaire). Panneau âges renommé « repreneurs ». Filtres de période retirés de l'UI.
->
 > Historique des modifications : voir `git log`.
