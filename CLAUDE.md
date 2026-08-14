@@ -308,6 +308,7 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 | Skill | Déclenche sur | Rôle |
 |-------|---------------|------|
 | `nouvelle-feature` | « ajoute / crée une feature, page, endpoint… » | Audit de réutilisation (anti-doublon) → plan d'implémentation + stratégie perf → implémentation conforme `PATTERNS.md` → maj doc auto |
+| `front` | toute modif de `resources/js/**` : page, composant, tableau, filtre, graphique, style | Audit anti-doublon front (composants/hooks/utils/types) → factorisation dès la 3ᵉ répétition → **une seule lib UI : Shadcn/UI (Radix)**, jamais Headless UI → bonnes pratiques (props Inertia, dérivé > effet, tokens sémantiques + dark, a11y, 4 états de page) → `tsc`/ESLint/Prettier |
 | `optimiser-page` | « page X lente », « optimise les requêtes de… » | Méthode `OPTIMISATION.md` : mesurer → indexer → sortir le calcul de la requête HTTP → vérifier |
 | `revue-modifications` | « revois mes modifs », « vérifie ce qui a été fait », « relire le diff avant de commit » | Auto-review **scopée au diff git** (working tree) : cadrage du diff → vérif fonctionnelle (php -l + tsc) + patterns + cohérence → rapport priorisé → corrections pertinentes + doc |
 | `codebase-review` | « revue de code / audit » | Analyse bugs / perf / sécurité / patterns en 4 phases (toute la codebase) |
@@ -634,7 +635,7 @@ pas de volume.
 
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
-- **TypeScript strict mode** non vérifié dans `tsconfig.json` — activer `strict: true`, `noImplicitAny`, `strictNullChecks`
+- **Trois idiomes de filtre coexistent côté front** — `react-select`, `<select>` natif (11 fichiers), `ui/select` Shadcn (1 fichier) : même contrôle, trois rendus et trois comportements clavier. Converger vers un composant commun (cf. skill `front`)
 
 ---
 
