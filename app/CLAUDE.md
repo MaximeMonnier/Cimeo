@@ -551,11 +551,18 @@ lignes à chaque appel : sans filtre, c'est un parcours de 4,3 M de lignes à **
 chargement**. Le total est donc mis en cache quand aucun filtre n'est posé (il ne change
 qu'à l'import) et compté normalement sinon, le filtre rendant le comptage sélectif.
 
-⚠️ **Le tie-break du tri suit le sens du tri principal** (`orderBy($col, $dir)->orderBy('siren', $dir)`).
-Ce n'est pas cosmétique : l'index `(date_creation, siren)` est ascendant sur ses deux colonnes,
-MySQL ne sait le parcourir à l'envers que si les deux sens concordent. Avec un
-`date_creation DESC, siren ASC`, l'`EXPLAIN` retombe en `key=NULL`, `type=ALL`, `Using filesort`
-sur toute la table. Corrigé : `Backward index scan`, 25 lignes lues au lieu de 86 836.
+⚠️ **Le tie-break du tri obéit à DEUX règles cumulées** (`orderBy($col, $dir)->orderBy('id', $dir)`),
+et s'écarter de l'une ou l'autre annule tout index — vérifier à l'`EXPLAIN` avant d'y toucher :
+1. **Sur la clé primaire `id`, pas sur `siren`.** InnoDB glisse la PK dans chaque index secondaire ;
+   `siren` n'y est pas. Mesuré (tri par effectif) : `siren` → `type=ALL`, 4 270 244 lignes, **2 793 ms** ·
+   `id` → `type=index`, 25 lignes, `Backward index scan`, **1 ms**. Cf. `PATTERNS.md` §6 **Technique 8**.
+2. **Dans le même sens que le tri principal.** Un index composite est ascendant sur toutes ses
+   colonnes ; un `col DESC, id ASC` retombe en filesort. Cf. Technique 7.
+
+⚠️ **Filtre NAF : on normalise la SAISIE, jamais la colonne** (`normalizeNaf()` : `6201` → `62.01`).
+`CompanyRepository` et `VendeurRepository` testent `REPLACE(code_naf, '.', '') LIKE ?` en plus du
+LIKE direct : cette branche n'est pas indexable et sa seule présence dans le `OR` fait renoncer
+MySQL à l'index. Mesuré ici : **2 034 ms → 16 ms**.
 
 ⚠️ **Le tri par défaut n'a PAS de garde « valeurs manquantes en fin »** — contrairement aux
 trois autres repositories. C'est possible parce que `date_creation` est renseignée à **100 %**

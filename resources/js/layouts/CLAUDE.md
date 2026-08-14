@@ -39,18 +39,23 @@ export default function MaPage() {
 
 ---
 
-## Les 4 modules (`MODULES` array)
+## Les 5 modules (`MODULES` array)
 
-Ordre dans le rail (mai 2026) — du haut vers le bas :
+Ordre dans le rail (août 2026) — du haut vers le bas :
 
 | Position | Id | Label | État | Items |
 |----------|----|-------|------|-------|
-| 1 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Guide Vendeur |
-| 2 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble (→ `route('dashboard')`, `exact:true`), Reprise, Analytics, Mes Données, Guide |
-| 3 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
-| 4 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
+| 1 | `entreprises-actives` | Entreprises | ✅ Actif | Toutes les entreprises |
+| 2 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Guide Vendeur |
+| 3 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble (→ `route('dashboard')`, `exact:true`), Reprise, Analytics, Mes Données, Guide |
+| 4 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
+| 5 | `acheteur` | Acheteur | 🔜 `soon: true` | Mes Recherches, Favoris, Alertes |
 
-**Logique de l'ordre** : Vendeur en premier (meilleure opportunité — entreprise saine, arrivée avant la concurrence), Reprise en second (procédures collectives — encore actionnable mais tardif), Cessions en dernier (analyse de marché rétrospective — non actionnable directement).
+**Logique de l'ordre** — du plus large au plus tardif :
+1. **Entreprises actives** : le marché dans son ensemble, sans qualification. Le point de départ d'une recherche.
+2. **Vendeur** : la meilleure opportunité — entreprise saine, signaux de cession détectés avant la concurrence.
+3. **Reprise** : procédures collectives — encore actionnable, mais tardif.
+4. **Cessions** : analyse de marché rétrospective — non actionnable directement.
 
 **Module par défaut** : `'vendeur'` — utilisé quand aucune URL ne correspond et qu'aucun `localStorage` n'est présent (nouveaux utilisateurs).
 

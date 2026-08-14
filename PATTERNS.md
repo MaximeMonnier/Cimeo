@@ -579,6 +579,67 @@ Les trois arbitrages possibles, dans l'ordre de préférence :
 ⚠️ Toujours `EXPLAIN` **avant** d'ajouter un index destiné à un `ORDER BY` : viser `Using index` /
 `Using index condition`. Un `Using filesort` avec `key=NULL` signifie que l'index proposé est mort-né.
 
+### Technique 7 — Le tie-break doit suivre le SENS du tri principal
+
+Corollaire de la Technique 6, et bien plus discret : un index composite `(a, b)` est ascendant
+sur ses **deux** colonnes. MySQL sait le parcourir à l'envers (`Backward index scan`), mais
+seulement si **tous** les sens concordent. Un tie-break de sens opposé le rend inutilisable —
+et rien dans le code ne le laisse deviner.
+
+```sql
+-- ❌ tie-break ASC sur un tri DESC → l'index (date_creation, siren) est ignoré
+SELECT … FROM sirene_entreprises ORDER BY date_creation DESC, siren ASC LIMIT 25;
+-- EXPLAIN : type=ALL, key=NULL, rows=86836, Extra=Using filesort
+
+-- ✅ les deux sens concordent → parcours arrière de l'index
+SELECT … FROM sirene_entreprises ORDER BY date_creation DESC, siren DESC LIMIT 25;
+-- EXPLAIN : type=index, key=sirene_ent_creation_siren_idx, rows=25, Extra=Backward index scan
+```
+
+**Règle pratique :** écrire `orderBy($colonne, $dir)->orderBy($cleUnique, $dir)` — le tie-break
+prend la direction du tri principal. Il ne sert qu'à rendre l'ordre déterministe entre ex-aequo,
+sa direction propre n'a aucune signification métier, autant qu'elle serve l'index.
+
+⚠️ Ce piège est d'autant plus coûteux qu'il frappe le tri **par défaut**, celui que personne ne
+teste parce qu'il « marche ». Vérifié sur `sirene_entreprises` (4,3 M de lignes) : **86 836 lignes
+parcourues contre 25** après correction. À 88 000 lignes cela se voyait à peine (104 ms) ; à
+l'échelle de la table complète, c'était plusieurs secondes à chaque affichage de page.
+
+ℹ️ MySQL 8 sait aussi créer des index **descendants** (`INDEX (a DESC, b ASC)`) — utile si les
+deux sens sont réellement imposés par le métier. À réserver au cas où le tie-break ne peut pas
+suivre : un index descendant ne sert qu'un seul sens de tri, là où l'alignement des directions
+en sert deux avec un seul index.
+
+### Technique 8 — Départager sur la CLÉ PRIMAIRE, pas sur une autre colonne unique
+
+Le tie-break sert uniquement à rendre l'ordre déterministe entre ex-aequo : sa colonne n'a aucune
+signification métier. Ce choix, en apparence anodin, décide pourtant si les index de la table
+servent à quelque chose.
+
+InnoDB **glisse la clé primaire dans chaque index secondaire**. Un `ORDER BY col, id` est donc
+satisfait par le simple index `(col)`. Un `ORDER BY col, autre_colonne_unique` ne l'est pas :
+cette colonne n'est pas dans l'index, MySQL abandonne et trie toute la table à la main.
+
+```sql
+-- ❌ tie-break sur `siren` (clé UNIQUE, mais pas la clé primaire)
+SELECT … FROM sirene_entreprises ORDER BY effectif_approx DESC, siren DESC LIMIT 25;
+-- EXPLAIN : type=ALL, key=NULL, rows=4270244, Using filesort  → 2 793 ms
+
+-- ✅ tie-break sur `id` (la clé primaire)
+SELECT … FROM sirene_entreprises ORDER BY effectif_approx DESC, id DESC LIMIT 25;
+-- EXPLAIN : type=index, key=sirene_ent_effectif_idx, rows=25, Backward index scan → 1 ms
+```
+
+**Règle pratique :** `orderBy($colonne, $dir)->orderBy('id', $dir)`. L'index reste utile sans
+avoir à l'élargir — et un index `(col)` suffit là où un `(col, siren)` aurait été nécessaire.
+
+⚠️ Corollaire : sur une table dont la clé primaire est composite ou métier, cette technique ne
+s'applique pas telle quelle — vérifier ce qu'InnoDB ajoute réellement à l'index.
+
+⚠️ Mesuré sur la page « Entreprises actives » (4,3 M de lignes) : quatre tris passaient de
+**4,5–6,2 s à 1–2 ms** en combinant cette technique avec le retrait des gardes inutiles
+(Technique 6) et les index correspondants. Voir `OPTIMISATION.md` §22.
+
 ### Exceptions
 
 Les `COUNT(*)` simples sans `WHERE` sur des petites tables (< 10 000 lignes) sont acceptables en dehors du cache — MySQL les résout en O(1) via les statistiques InnoDB. La règle s'applique dès qu'il y a un `WHERE`, un `JOIN`, ou plus de 3 comptages sur la même table.

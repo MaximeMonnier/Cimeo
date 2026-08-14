@@ -23,6 +23,14 @@ final class CacheKeys
     const CARTE_FRESHNESS_REPRISES    = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
     const CARTE_FRESHNESS_VENDEUR     = 'carte.freshness_vendeur.v1';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
 
+    // Module « Entreprises actives » — table de référence SIRENE (~4,3 M de lignes).
+    // Le contenu ne change qu'à l'import mensuel du stock INSEE : ces valeurs sont
+    // stables entre deux imports, d'où un TTL long. `ENTREPRISES_ACTIVES_TOTAL` évite
+    // un COUNT(*) sur 4,3 M de lignes à chaque chargement de la vue non filtrée.
+    const ENTREPRISES_ACTIVES_TOTAL       = 'entreprises_actives.total.v1';
+    const ENTREPRISES_ACTIVES_FAMILLES    = 'entreprises_actives.familles.v1';
+    const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
+
     // ── Ensemble à invalider après un recalcul de scores ou valorisations ─────
 
     const ALL_SCORE_DEPENDENT = [

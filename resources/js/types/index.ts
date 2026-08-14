@@ -371,3 +371,51 @@ export interface CartePageProps {
     annoncesItems?: CarteListingItem[] | null; // Inertia::optional — items annonces (markers zoom ≥ 8)
     planCessionByDept?: Record<string, number>; // reprises : nb plans de cession ouverts par dept
 }
+
+
+// ─── Module « Entreprises actives » ───────────────────────────────────────────
+// Marché actif publié par l'INSEE (stock SIRENE) : sociétés commerciales en
+// activité. Ce module ne qualifie rien — ni score, ni signal, ni statut de santé.
+// Ne pas y ajouter de champ dérivé du scoring : ce serait un autre module.
+
+export interface EntrepriseActive {
+    siren: string;
+    raison_sociale: string | null;
+    sigle: string | null;
+    forme_juridique: string | null; // abréviation (SARL, SAS…) ou libellé INSEE
+    code_naf: string | null;
+    famille: string | null; // famille NAF, figée à l'import (NafService)
+    date_creation: string | null;
+    tranche_effectif: string | null; // code INSEE brut (« 12 » = 20 à 49 salariés)
+    effectif_label: string | null; // libellé lisible de la tranche
+    effectif_approx: number | null; // valeur numérique — sert au tri, pas à l'affichage
+    categorie_entreprise: string | null; // PME | ETI | GE
+    adresse: string | null;
+    code_postal: string | null;
+    ville: string | null;
+    departement: string | null;
+    enseigne: string | null;
+    economie_sociale: boolean;
+    societe_mission: boolean;
+}
+
+export interface EntreprisesActivesFilters {
+    search?: string | null;
+    famille?: string[];
+    departement?: string[];
+    naf?: string[];
+    categorie_entreprise?: string[];
+    effectif_min?: number | string | null;
+    effectif_max?: number | string | null;
+    creee_apres?: string | null;
+    sort_by?: string;
+    sort_dir?: 'asc' | 'desc';
+}
+
+export type EntrepriseActiveSortColumn =
+    | 'raison_sociale'
+    | 'date_creation'
+    | 'effectif_approx'
+    | 'ville'
+    | 'famille'
+    | 'forme_juridique';

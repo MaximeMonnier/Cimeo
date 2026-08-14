@@ -1,6 +1,6 @@
 # CLAUDE.md — `routes/` : Fichiers de Routes
 
-> 8 fichiers. Tous chargés via `bootstrap/app.php`. Toutes les routes web sont sous `middleware('auth')`.
+> 9 fichiers. Tous chargés via `bootstrap/app.php`. Toutes les routes web sont sous `middleware('auth')`.
 
 ## Fichiers et responsabilités
 
@@ -13,6 +13,7 @@
 | `bodacc.php` | `/bodacc/{siren}` — proxy debug BODACC |
 | `insee.php` | `/insee/{siren}` — proxy debug SIRENE |
 | `inpi.php` | `/inpi/{siren}` — proxy debug INPI |
+| `module_entreprises_actives.php` | Page Inertia du Module « Entreprises actives » — `GET /entreprises-actives` (name `entreprises-actives.index`). Une seule route pour l'instant ; la fiche par SIREN suivra, d'où le suffixe `.index` dès maintenant |
 | `console.php` | Commandes Closure Artisan — ⚠️ les crons réels sont définis dans `bootstrap/app.php` (`->withSchedule(...)`), pas ici |
 
 ---

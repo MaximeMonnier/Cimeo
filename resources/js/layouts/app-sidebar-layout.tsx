@@ -20,6 +20,7 @@ import {
     FileSearch,
     Heart,
     Home,
+    Landmark,
     LogOut,
     Map,
     MessageSquare,
@@ -55,7 +56,7 @@ interface AppSidebarLayoutProps {
     title?: string;
 }
 
-type Module = 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';
+type Module = 'entreprises-actives' | 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';
 
 interface MenuItem {
     title: string;
@@ -75,6 +76,12 @@ interface ModuleConfig {
 }
 
 // ─── Données de navigation ────────────────────────────────────────────────────
+
+// Module « Entreprises actives » — le marché tel que publié par l'INSEE.
+// Une seule page pour l'instant ; la fiche de détail par SIREN viendra ensuite.
+const entreprisesActivesItems: MenuItem[] = [
+    { title: 'Toutes les entreprises', url: route('entreprises-actives.index'), icon: Landmark, exact: true },
+];
 
 const opportunitesItems: MenuItem[] = [
     { title: "Vue d'ensemble", url: route('dashboard'), icon: Home, exact: true },
@@ -135,6 +142,13 @@ const acheteurItems: MenuItem[] = [
 ];
 
 const MODULES: ModuleConfig[] = [
+    {
+        id: 'entreprises-actives',
+        label: 'Entreprises',
+        icon: Landmark,
+        groupLabel: 'Entreprises actives',
+        items: entreprisesActivesItems,
+    },
     {
         id: 'vendeur',
         label: 'Vendeur',

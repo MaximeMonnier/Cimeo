@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -11,6 +11,7 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from '@/components/ui/pagination';
+import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getAgeZone, getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
@@ -141,13 +142,6 @@ function formatValuation(v: number | null): string | null {
 }
 
 // ─── Composant SortIcon ───────────────────────────────────────────────────────
-
-function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
-    if (sortBy !== col) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40 ml-1 inline-block" />;
-    return sortDir === 'asc'
-        ? <ChevronUp className="h-3.5 w-3.5 ml-1 inline-block text-primary" />
-        : <ChevronDown className="h-3.5 w-3.5 ml-1 inline-block text-primary" />;
-}
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 

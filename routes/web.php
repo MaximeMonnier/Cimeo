@@ -70,5 +70,6 @@ Route::middleware('auth')->group(function () {
     require __DIR__ . '/company.php';
     require __DIR__ . '/module_cessions.php';
     require __DIR__ . '/module_vendeur.php';
+    require __DIR__ . '/module_entreprises_actives.php';
 
 });

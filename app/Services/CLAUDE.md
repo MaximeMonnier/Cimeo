@@ -151,6 +151,31 @@ foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : itération lazy 
 
 **Règle** : `->get()` sans `->select()` sur une relation `HasMany` est interdit si la collection peut dépasser ~50 enregistrements. Utiliser `->select()` quand on n'a besoin que de certaines colonnes, `->cursor()` quand on n'itère qu'une fois.
 
+### 4bis. Tranches d'effectif INSEE — `App\Support\TrancheEffectif`
+
+La correspondance « code de tranche INSEE → nombre de salariés » vivait en `protected` dans
+`AnnuaireEntreprisesService::mapEffectifTranche()`, donc inaccessible au reste de
+l'application. Elle est désormais dans `App\Support\TrancheEffectif` ; le service l'appelle,
+**valeurs inchangées** (aucun impact sur `companies.effectifs`).
+
+```php
+TrancheEffectif::approxHeadcount('12');  // 35  — pour TRIER et FILTRER
+TrancheEffectif::label('12');            // '20 à 49 salariés' — pour AFFICHER
+TrancheEffectif::hasDeclaredStaff('NN'); // false
+```
+
+⚠️ **Le code de tranche n'est PAS un nombre de salariés.** « 12 » signifie « 20 à 49 ».
+`App\DTO\Insee\InseeDto` fait encore le cast brut (`(int) $u['trancheEffectifsUniteLegale']`),
+ce qui écrit un code de tranche dans `companies.effectifs` via `CompanyDto::from()` —
+**240 lignes concernées**, mesurées. Correctif volontairement laissé de côté : il relève d'un
+autre passage (il touche le scoring et la valorisation, qui lisent cette colonne).
+
+⚠️ Les valeurs de `approxHeadcount()` ne sont pas toutes le centre exact de leur tranche
+(le code 31 = « 200 à 249 » renvoie 300), mais la suite reste **strictement croissante** :
+l'ordre de tri est correct. Ne pas les « corriger » sans mesurer l'impact sur
+`OpportunityScorer` (critère taille) et `ValuationCalculator` (méthode multiples d'effectifs),
+qui lisent tous deux `companies.effectifs`.
+
 ### 5. Timeout per-request Saloon — `AnnuaireEntreprisesService`
 
 `getFirstResultBySiren()` surcharge le timeout du connecteur pour cet appel unique (8s au lieu du défaut) via l'API de config Saloon :
