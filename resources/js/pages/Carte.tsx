@@ -1175,7 +1175,12 @@ export default function Carte({
                 // cliqué. Les envoyer ferait en plus retirer la couche côté serveur (cf. exclusion
                 // sur filtre secteur) et ouvrirait un popup vide sur un cercle pourtant cliquable.
                 familles: drill.layer === 'annonces' ? [] : selFamilles,
-                naf: drill.layer === 'opportunites' ? nafCodes : [],
+                // Codes NAF : envoyés aux DEUX couches qui en portent un (reprises et vendeurs),
+                // comme le tableau. Ils ne l'étaient qu'aux reprises, reste de l'époque où le
+                // filtre NAF ne s'appliquait qu'à elles : le popup d'un cercle Vendeurs ignorait
+                // donc le filtre et montrait plus de lignes que le tableau pour le même
+                // département. Jamais aux annonces (cf. commentaire ci-dessus).
+                naf: drill.layer === 'annonces' ? [] : nafCodes,
                 // Effectifs : même choix que les codes NAF — les cercles ne sont pas filtrés dessus
                 // (leur agrégat n'a pas cette dimension), mais le détail suit le tableau, pas le
                 // cercle. Jamais envoyé aux annonces, dont l'effectif est connu sur 4,2 % des lignes

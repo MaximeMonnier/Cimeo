@@ -225,14 +225,7 @@ class CarteController extends Controller
 
         $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax');
 
-        // Un filtre secteur, code NAF ou effectifs EXCLUT la couche annonces, au lieu de la laisser
-        // passer non filtrée. `listings` ne porte pas de code d'activité : seules 57 annonces sur 501
-        // en ont un atteignable (via la `companies` du SIREN résolu), et seules 21 ont un effectif
-        // connu (4,2 %). Les conserver mélangerait dans un même tableau des lignes conformes au filtre
-        // et des lignes qui ne le sont pas — l'utilisateur ne pourrait plus se fier à ce qu'il lit. On
-        // les retire et le front le DIT, comme la vue carte le fait déjà en grisant la couche.
-        $sectorFiltered = ! empty($familles) || ! empty($nafs) || $effMin !== null || $effMax !== null;
-        if ($sectorFiltered) {
+        if ($this->excludesAnnonces($filters)) {
             $tabs = array_values(array_diff($tabs, ['annonces']));
         }
 
@@ -301,14 +294,16 @@ class CarteController extends Controller
         }
         $known += $data['counts'] ?? [];             // vue fusionnée : totaux déjà calculés
 
-        // Annonces hors périmètre d'un filtre secteur/NAF : leur compteur vaut 0, pas leur total
-        // non filtré — afficher « 488 » sur une case qui ne rendrait aucune ligne conforme au filtre
-        // serait exactement le genre d'écart qui décrédibilise le tableau.
-        $sectorFiltered = ! empty($filters['familles']) || ! empty($filters['nafs']);
+        // Annonces hors périmètre : leur compteur vaut 0, pas leur total non filtré — afficher
+        // « 488 » sur une case qui ne rendrait aucune ligne conforme au filtre serait exactement le
+        // genre d'écart qui décrédibilise le tableau. ⚠️ La règle vient de `excludesAnnonces()` et
+        // NON d'une condition recopiée ici : les deux ont divergé (le filtre effectifs manquait de ce
+        // côté, la case annonçait donc 488 lignes sur une catégorie déjà retirée de `tabs`).
+        $excluded = $this->excludesAnnonces($filters);
 
         $counts = [];
         foreach (self::LAYERS as $layer) {
-            $counts[$layer] = $layer === 'annonces' && $sectorFiltered
+            $counts[$layer] = $layer === 'annonces' && $excluded
                 ? 0
                 : $known[$layer] ?? $this->layerCount($layer, $filters);
         }
@@ -601,8 +596,8 @@ class CarteController extends Controller
     private function vendeursTable(array $familles, array $departements, string $search, array $nafs, int $page, ?int $sinceDays = null, ?string $sortKey = null, string $sortDir = 'desc', int $perPage = self::TABLE_PER_PAGE, ?int $effMin = null, ?int $effMax = null): array
     {
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
-            'famille'     => $familles ?: null,
-            'departement' => $departements ?: null,
+            'famille'       => $familles ?: null,
+            'departement'   => $departements ?: null,
             'search'        => $search !== '' ? $search : null,
             'naf_search'    => $nafs ?: null,
             'page'          => $page,
@@ -610,8 +605,8 @@ class CarteController extends Controller
             'effectifs_min' => $effMin,
             'effectifs_max' => $effMax,
             // null → le repo retombe sur son défaut (nb_signaux desc, index composite).
-            'sort_by'     => $sortKey,
-            'sort_dir'    => $sortDir,
+            'sort_by'       => $sortKey,
+            'sort_dir'      => $sortDir,
         ], $perPage);
 
         // Tous les champs proviennent de la table précalculée vendeur_potentiels (getVendeursPotentiels)
@@ -695,6 +690,29 @@ class CarteController extends Controller
         ])->all();
 
         return $this->wrapTable('annonces', $rows, $result['total'], $result['current_page'], $result['last_page'], $perPage);
+    }
+
+    /**
+     * La couche Annonces est-elle hors périmètre des filtres courants ?
+     *
+     * Un filtre secteur, code NAF ou effectifs l'EXCLUT au lieu de la laisser passer non filtrée :
+     * `listings` ne porte pas de code d'activité (seules 57 annonces sur 501 en ont un atteignable,
+     * via la `companies` du SIREN résolu) et son effectif n'est connu que sur 21 lignes (4,2 %).
+     * Les conserver mélangerait dans un même tableau des lignes conformes au filtre et des lignes
+     * qui ne le sont pas — l'utilisateur ne pourrait plus se fier à ce qu'il lit. On les retire, et
+     * le front le DIT, comme la vue carte le fait déjà en grisant la couche.
+     *
+     * ⚠️ SOURCE UNIQUE de la règle, volontairement : elle sert à la fois à retirer la couche de
+     *    `tabs` (`buildTableData`) et à mettre son compteur à 0 (`layerCounts`). Recopiée aux deux
+     *    endroits, elle a divergé — le filtre effectifs manquait côté compteurs, si bien que la case
+     *    « Annonces » annonçait 488 résultats sur une catégorie déjà retirée de la liste.
+     */
+    private function excludesAnnonces(array $filters): bool
+    {
+        return ! empty($filters['familles'])
+            || ! empty($filters['nafs'])
+            || ($filters['effMin'] ?? null) !== null
+            || ($filters['effMax'] ?? null) !== null;
     }
 
     /**

@@ -266,6 +266,10 @@ Assemble **3 couches** agrégées par `(département × famille)` lues sur des *
 
 ⚠️ **Ces compteurs diffèrent de ceux des chips en vue carte, et c'est voulu** : la carte ne compte que les entités **localisables** (celles qui ont un département) et n'applique ni la recherche texte ni les codes NAF — d'où 33 299 reprises sur la carte contre 35 253 dans le tableau.
 
+**Exclusion de la couche Annonces — `excludesAnnonces()` est la SOURCE UNIQUE de la règle.** Un filtre secteur, code NAF **ou effectifs** retire les annonces (`listings` n'a pas de code d'activité — 57 sur 501 en ont un atteignable — et son effectif n'est connu que sur 21 lignes) : elles sortent de `tabs` (`buildTableData`) **et** leur compteur tombe à 0 (`layerCounts`).
+
+⚠️ Ces deux endroits ont d'abord porté chacun leur copie de la condition, et elles ont divergé : le filtre effectifs manquait côté compteurs, si bien que la case « Annonces » annonçait **488 résultats sur une catégorie déjà retirée de la liste**. Ne pas réintroduire de test local — appeler `excludesAnnonces($filters)`.
+
 **Pagination du tableau** : le payload porte `current_page`, `last_page`, **`per_page`** (exposé août 2026 pour que le front alimente `PaginationState` sans recopier la constante) et `depth_capped`. Sauts de page non consécutifs (1, 3, 7, 12, 20) vérifiés **sans aucun doublon** — le k-way merge est déterministe par page, il ne dépend pas d'une navigation séquentielle.
 
 **Taille de page (`per_page`, août 2026)** — sélecteur **15 / 50 / 100**, whitelisté par `TABLE_PER_PAGE_OPTIONS` (la valeur finit dans un `LIMIT` et dimensionne le travail de la fusion ; toute autre valeur retombe sur 15).
@@ -446,7 +450,13 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ---
 
-> Dernière mise à jour : 2026-08-14 (v3) — **Fiabilisation du tableau : ce qui est affiché, trié et
+> Dernière mise à jour : 2026-08-14 (v9) — **Revue du diff.** `excludesAnnonces()` extrait : la règle
+> « un filtre secteur / NAF / effectifs retire la couche Annonces » était **recopiée** dans
+> `buildTableData()` et `layerCounts()`, et les copies avaient divergé (effectifs absent côté compteurs
+> → case « Annonces : 488 » sur une catégorie non listée). Un seul appelant possible désormais.
+> Alignement des clés rétabli dans `vendeursTable()`.
+>
+> 2026-08-14 (v3) — **Fiabilisation du tableau : ce qui est affiché, trié et
 > filtré doit être vrai.** Revue du tableau ligne à ligne contre la base, 7 correctifs.
 > **Tris** — les gardes « valeurs manquantes en fin » manquaient sur 4 branches : reprises `valuation`
 > (44 % de NULL) et `effectifs` (`0` sur 19 327 lignes), vendeurs `vendeur_score`/`score` (15 102 sans

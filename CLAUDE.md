@@ -732,7 +732,23 @@ NTFY_TOPIC=              # Topic ntfy destinataire du récap monitor:cron-digest
 ```
 > ⚠️ En prod, `NTFY_URL` + `NTFY_TOPIC` doivent aussi être déclarées dans `docker-compose.prod.yml` (`environment:` des services `app` **et** `scheduler`) — déjà fait.
 
-> Dernière mise à jour : 2026-08-14 (v7) — **Carte d'accueil : filtre Effectifs + libellés en gras.**
+> Dernière mise à jour : 2026-08-14 (v8) — **Revue du diff : 3 correctifs de cohérence.**
+> Aucune régression fonctionnelle trouvée (totaux, tris et pagination justes, vérifiés à l'exécution) —
+> les trois points sont des **incohérences internes** entre morceaux du même chantier.
+> **(1) La règle d'exclusion des annonces était écrite deux fois** — dans `buildTableData()` (retrait de
+> la couche) et dans `layerCounts()` (compteur à 0) — et les deux copies avaient **divergé** : le filtre
+> effectifs manquait côté compteurs, si bien que la case « Annonces » annonçait **488 résultats sur une
+> catégorie déjà retirée de la liste**. Extraite dans **`excludesAnnonces()`**, source unique appelée par
+> les deux. Vérifié : compteur à 0 sur les 4 filtres qui excluent, 488 quand la couche est bien listée.
+> **(2) Le drill-down d'un cercle Vendeurs ignorait le filtre par code NAF** (`naf` n'était envoyé qu'aux
+> reprises, reste de l'époque où le filtre ne s'appliquait qu'à elles) : le popup montrait **20 701**
+> lignes là où le tableau en comptait **805** pour le même département. Aligné sur le tableau.
+> **(3)** Alignement des `=>` rétabli dans `vendeursTable()`.
+> `php -l` + `tsc` + build Vite + Prettier OK ; 1 erreur ESLint sur `Carte.tsx`, **préexistante**
+> (`Date.now` en rendu, hors chantier). Aucune migration, aucune clé de cache touchée (le `tableData`
+> n'est pas caché).
+>
+> 2026-08-14 (v7) — **Carte d'accueil : filtre Effectifs + libellés en gras.**
 > 4ᵉ filtre dans la barre héro — 6 tranches (1-9 / 10-19 / 20-49 / 50-99 / 100-249 / 250+), envoyées
 > en `eff_min`/`eff_max`. Appliqué au tableau, aux compteurs de catégorie **et au drill-down**.
 > ⚠️ **`effectifs = 0` ne veut pas dire « aucun salarié » mais « non renseigné »** — 19 351 reprises
