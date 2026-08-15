@@ -60,6 +60,16 @@ class SireneRepository
      */
     private const NEEDS_MISSING_LAST = ['ville', 'forme_juridique'];
 
+    /**
+     * Sentinelle du filtre « catégorie » désignant les entreprises SANS catégorie INSEE.
+     *
+     * ⚠️ Ce n'est pas une valeur de la colonne : c'est un code d'interface qui se traduit en
+     * `IS NULL`. Il ne peut entrer en collision avec PME / ETI / GE, seules valeurs réelles.
+     * Miroir de la règle `categorie_entreprise.*` d'`EntreprisesActivesRequest` et de la
+     * constante `CATEGORIES` d'`ModuleEntreprisesActives/Index.tsx`.
+     */
+    public const CATEGORIE_NON_RENSEIGNEE = 'NC';
+
     private const CACHE_TTL = 86400; // 24 h — le contenu ne bouge qu'à l'import mensuel
 
     /**
@@ -113,6 +123,63 @@ class SireneRepository
         ]);
     }
 
+    /**
+     * Fiche de détail — une entreprise, toutes ses colonnes.
+     *
+     * Lecture sur l'index unique `siren` : mesurée **0,4 ms**, aucun cache nécessaire (et une
+     * clé par SIREN sur 4,3 M de valeurs coûterait plus qu'elle ne rapporterait).
+     *
+     * Renvoie les colonnes que la liste n'affiche pas — adresse complète, SIRET, `code_naf_25`,
+     * `annee_effectif`, `categorie_juridique`, `nic_siege`, `date_derniere_maj` : elles sont déjà
+     * sur la ligne, les lire ne coûte rien de plus.
+     *
+     * ⚠️ `annee_effectif` accompagne TOUJOURS l'effectif. La tranche est millésimée par l'INSEE :
+     * un effectif déclaré en 2023 lu sur une fiche de 2026 doit dire de quelle année il parle.
+     *
+     * ⚠️ Aucune donnée dérivée du scoring ici, ni jointure avec `companies` — ce repository décrit
+     * le marché, il ne le qualifie pas. La passerelle vers les modules qui qualifient vit dans
+     * `CompanyRepository::getPlatformPresence()`, appelée séparément par le contrôleur.
+     */
+    public function getEntrepriseActive(string $siren): ?array
+    {
+        $r = DB::table('sirene_entreprises')->where('siren', $siren)->first();
+
+        if (! $r) {
+            return null;
+        }
+
+        return [
+            'siren'                => $r->siren,
+            'raison_sociale'       => $r->raison_sociale,
+            'sigle'                => $r->sigle,
+            'enseigne'             => $r->enseigne,
+            'forme_juridique'      => $r->forme_juridique,
+            'categorie_juridique'  => $r->categorie_juridique,
+            'code_naf'             => $r->code_naf,
+            'code_naf_25'          => $r->code_naf_25,
+            'famille'              => $r->famille,
+            'date_creation'        => $r->date_creation,
+            'tranche_effectif'     => $r->tranche_effectif,
+            // Libellé lisible (« 20 à 49 salariés ») — le code INSEE n'est pas un nombre de salariés.
+            'effectif_label'       => TrancheEffectif::label($r->tranche_effectif),
+            'effectif_approx'      => $r->effectif_approx !== null ? (int) $r->effectif_approx : null,
+            'annee_effectif'       => $r->annee_effectif !== null ? (int) $r->annee_effectif : null,
+            'categorie_entreprise' => $r->categorie_entreprise,
+            'est_employeur'        => (bool) $r->est_employeur,
+            'economie_sociale'     => (bool) $r->economie_sociale,
+            'societe_mission'      => (bool) $r->societe_mission,
+            'siret'                => $r->siret,
+            'nic_siege'            => $r->nic_siege,
+            'adresse'              => $r->adresse,
+            'code_postal'          => $r->code_postal,
+            'ville'                => $r->ville,
+            'code_commune'         => $r->code_commune,
+            'departement'          => $r->departement,
+            'date_derniere_maj'    => $r->date_derniere_maj,
+            'imported_at'          => $r->imported_at ? substr((string) $r->imported_at, 0, 10) : null,
+        ];
+    }
+
     /** Construit la requête filtrée (sans tri ni pagination). */
     private function buildQuery(array $filters): Builder
     {
@@ -152,20 +219,50 @@ class SireneRepository
             }
         }
 
+        // Catégorie d'entreprise (PME / ETI / GE).
+        //
+        // ⚠️ La sentinelle `NC` sélectionne les entreprises SANS catégorie INSEE. Ce n'est pas
+        // un cas marginal : `categorie_entreprise` est NULL sur **1 637 063 lignes (37,9 %)**,
+        // et très inégalement selon la forme juridique — 32 % des SAS, 42 % des SARL, **74 % des
+        // SA**. Sans cette option, cocher « PME » amputait le marché de 1,6 M d'entreprises sans
+        // jamais le dire, et faisait disparaître des SAS que l'utilisateur voyait juste avant.
         if (! empty($filters['categorie_entreprise'])) {
-            $query->whereIn('categorie_entreprise', array_values((array) $filters['categorie_entreprise']));
+            $cats      = array_values((array) $filters['categorie_entreprise']);
+            $wantsNull = in_array(self::CATEGORIE_NON_RENSEIGNEE, $cats, true);
+            $known     = array_values(array_diff($cats, [self::CATEGORIE_NON_RENSEIGNEE]));
+
+            $query->where(function ($q) use ($known, $wantsNull) {
+                if ($known) {
+                    $q->orWhereIn('categorie_entreprise', $known);
+                }
+                if ($wantsNull) {
+                    $q->orWhereNull('categorie_entreprise');
+                }
+            });
         }
 
-        // ⚠️ Garde `> 0` : effectif_approx = 0 signifie « non renseigné » sur 73 % des
-        // lignes (unités non employeuses). Sans elle, la tranche basse ramènerait des
-        // millions d'entreprises dont on ne sait rien. Même convention que
-        // VendeurRepository::getVendeursPotentiels.
-        if (isset($filters['effectif_min']) && $filters['effectif_min'] !== '' && $filters['effectif_min'] !== null) {
+        // Effectif salarié.
+        //
+        // ⚠️ `effectif_approx = 0` couvre DEUX tranches INSEE — `NN` (non employeur, 3 113 038
+        // lignes) et `00` (0 salarié, 50 915) — soit **3 163 953 lignes, 73,3 % de la table**.
+        // Elles restent sélectionnables via la tranche « Sans salarié » (`min = max = 0`).
+        //
+        // ⚠️ La garde `> 0` ne s'applique QUE si aucun minimum n'est posé. C'est elle qui empêche
+        // un maximum seul (`effectif_max=7` via l'API) de ramener les millions de lignes à 0 ;
+        // mais dès qu'un minimum existe, il s'en charge déjà — et la conserver rendait la tranche
+        // « Sans salarié » contradictoire (`<= 0 AND > 0`), donc toujours vide.
+        $hasMin = isset($filters['effectif_min']) && $filters['effectif_min'] !== '' && $filters['effectif_min'] !== null;
+        $hasMax = isset($filters['effectif_max']) && $filters['effectif_max'] !== '' && $filters['effectif_max'] !== null;
+
+        if ($hasMin) {
             $query->where('effectif_approx', '>=', (int) $filters['effectif_min']);
         }
-        if (isset($filters['effectif_max']) && $filters['effectif_max'] !== '' && $filters['effectif_max'] !== null) {
-            $query->where('effectif_approx', '<=', (int) $filters['effectif_max'])
-                  ->where('effectif_approx', '>', 0);
+        if ($hasMax) {
+            $query->where('effectif_approx', '<=', (int) $filters['effectif_max']);
+
+            if (! $hasMin) {
+                $query->where('effectif_approx', '>', 0);
+            }
         }
 
         if (! empty($filters['creee_apres'])) {

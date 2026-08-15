@@ -10,7 +10,7 @@ import type {
     EntreprisesActivesFilters,
     PaginatedResponse,
 } from '@/types';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -18,24 +18,56 @@ import { route } from 'ziggy-js';
 /** Option react-select (même convention que Carte.tsx). */
 type Opt = { value: string; label: string };
 
+/**
+ * Catégorie d'entreprise INSEE.
+ *
+ * ⚠️ `NC` n'est pas une valeur de la colonne mais une sentinelle « non renseignée » (→ `IS NULL`),
+ * miroir de `SireneRepository::CATEGORIE_NON_RENSEIGNEE`. Elle est indispensable : la catégorie
+ * est absente sur **37,9 % de la table**, et très inégalement selon la forme juridique (32 % des
+ * SAS, 42 % des SARL, 74 % des SA). Sans elle, cocher « PME » retirait 1,6 M d'entreprises de la
+ * liste sans le dire — c'est ce qui faisait « disparaître les SAS ».
+ */
 const CATEGORIES: Opt[] = [
     { value: 'PME', label: 'PME' },
     { value: 'ETI', label: 'ETI' },
     { value: 'GE', label: 'Grande entreprise' },
+    { value: 'NC', label: 'Non renseignée' },
 ];
+
+/** Part de la table sans catégorie INSEE — mesurée au stock d'août 2026. */
+const CATEGORIE_MANQUANTE_PCT = 37.9;
 
 /**
  * Tranches d'effectif proposées au filtre.
  * Les bornes sont exprimées dans la même échelle approchée que `effectif_approx`
  * (cf. App\Support\TrancheEffectif) — ce sont des valeurs de tri, pas des effectifs réels.
+ *
+ * ⚠️ « Sans salarié » (`min = max = 0`) couvre les DEUX tranches INSEE à effectif nul — `NN`
+ * (non employeur) et `00` (0 salarié) — soit **73,3 % de la table**. Sans elle, ces entreprises
+ * n'étaient atteignables que par « Tous » : choisir « 1 à 9 » les faisait toutes disparaître.
+ * Les cinq tranches forment désormais une **partition exacte** de la table (vérifié : leur somme
+ * vaut 4 318 205, le total).
  */
 const EFFECTIFS: { label: string; min?: number; max?: number }[] = [
     { label: 'Tous' },
+    { label: 'Sans salarié', min: 0, max: 0 },
     { label: '1 à 9 salariés', min: 1, max: 7 },
     { label: '10 à 49 salariés', min: 12, max: 35 },
     { label: '50 à 249 salariés', min: 75, max: 300 },
     { label: '250 salariés et plus', min: 375 },
 ];
+
+/**
+ * Une borne d'effectif est-elle posée ? `0` en EST une (« Sans salarié ») — d'où le test
+ * explicite plutôt qu'un `!!` ou un `||`.
+ *
+ * ⚠️ C'est exactement le piège de `hasValidNumericFilter` côté backend : en JS, `0` est falsy.
+ * Un `initialFilters.effectif_min || undefined` effaçait silencieusement la tranche « Sans
+ * salarié » au premier changement d'un AUTRE filtre.
+ */
+const hasBound = (
+    v: number | string | null | undefined,
+): v is number | string => v !== undefined && v !== null && v !== '';
 
 /**
  * Profondeur de pagination maximale — DOIT rester alignée sur la règle `page`
@@ -152,8 +184,14 @@ export default function EntreprisesActives({
             categorie_entreprise: initialFilters.categorie_entreprise?.length
                 ? initialFilters.categorie_entreprise
                 : undefined,
-            effectif_min: initialFilters.effectif_min || undefined,
-            effectif_max: initialFilters.effectif_max || undefined,
+            // ⚠️ `hasBound` et non `||` : la borne 0 (« Sans salarié ») est falsy en JS et
+            // disparaissait des paramètres dès qu'un autre filtre changeait.
+            effectif_min: hasBound(initialFilters.effectif_min)
+                ? initialFilters.effectif_min
+                : undefined,
+            effectif_max: hasBound(initialFilters.effectif_max)
+                ? initialFilters.effectif_max
+                : undefined,
             per_page: entreprises.per_page,
             sort_by: sortBy,
             sort_dir: sortDir,
@@ -202,8 +240,22 @@ export default function EntreprisesActives({
         !!initialFilters.famille?.length ||
         !!initialFilters.departement?.length ||
         !!initialFilters.categorie_entreprise?.length ||
-        !!initialFilters.effectif_min ||
-        !!initialFilters.effectif_max;
+        // ⚠️ `hasBound` : la tranche « Sans salarié » pose des bornes à 0, falsy en JS —
+        // le bouton « Réinitialiser » ne s'affichait pas alors qu'un filtre était bien actif.
+        hasBound(initialFilters.effectif_min) ||
+        hasBound(initialFilters.effectif_max);
+
+    /**
+     * Le filtre de catégorie ampute-t-il la liste sans le dire ?
+     *
+     * `categorie_entreprise` est NULL sur 37,9 % de la table : dès qu'on filtre sur PME/ETI/GE
+     * sans cocher « Non renseignée », ces entreprises sortent de la liste. On l'annonce plutôt
+     * que de laisser l'utilisateur conclure que la donnée n'existe pas — même principe que la
+     * mention « Annonces exclues » de la carte d'accueil.
+     */
+    const categoriesSelected = initialFilters.categorie_entreprise ?? [];
+    const categorieAmpute =
+        categoriesSelected.length > 0 && !categoriesSelected.includes('NC');
 
     const currentEffectifLabel =
         EFFECTIFS.find(
@@ -215,6 +267,48 @@ export default function EntreprisesActives({
         )?.label ?? 'Tous';
 
     const { current_page: page, last_page: lastPage, total } = entreprises;
+
+    /**
+     * Lien vers la fiche, emportant l'état courant de la liste dans `?back=`.
+     *
+     * Tous les changements de filtre passent par `router.visit({ data })`, donc la query string
+     * de l'URL EST l'état de la liste — la relire évite de le reconstruire à la main et de le
+     * laisser diverger. Le retour marche ainsi sur un lien partagé, un onglet ouvert par
+     * Ctrl+clic ou un rechargement, là où l'historique du navigateur ne suffirait pas.
+     * ⚠️ Côté serveur, `back` n'est jamais rejoué tel quel (cf. `EntreprisesActivesController::backUrl`).
+     */
+    const backQuery =
+        typeof window !== 'undefined'
+            ? window.location.search.replace(/^\?/, '')
+            : '';
+
+    const detailUrl = (siren: string) => {
+        const base = route('entreprises-actives.show', { siren });
+        return backQuery
+            ? `${base}?back=${encodeURIComponent(backQuery)}`
+            : base;
+    };
+
+    /**
+     * Clic n'importe où sur la ligne → la fiche.
+     *
+     * Le nom porte un vrai `<Link>` (focus clavier, Ctrl/⌘+clic et clic milieu natifs) ; ce
+     * handler ne fait que rattraper le clic sur le reste de la ligne — et s'efface quand la
+     * cible est déjà un lien, sinon la navigation partirait deux fois.
+     */
+    const handleRowClick = (
+        event: React.MouseEvent<HTMLTableRowElement>,
+        siren: string,
+    ) => {
+        if ((event.target as HTMLElement).closest('a')) return;
+
+        if (event.ctrlKey || event.metaKey) {
+            window.open(detailUrl(siren), '_blank', 'noopener');
+            return;
+        }
+
+        router.visit(detailUrl(siren));
+    };
 
     // ⚠️ La profondeur de pagination est bornée côté serveur (EntreprisesActivesRequest).
     // Sans ce plafond, le tableau proposait un lien vers la dernière page réelle
@@ -320,6 +414,19 @@ export default function EntreprisesActives({
                         />
                     </div>
 
+                    {/* La catégorie INSEE manque sur près de 4 entreprises sur 10 : filtrer
+                        dessus les exclut. Le dire, plutôt que de laisser croire à une absence
+                        de résultats — c'est ce filtre qui « faisait disparaître les SAS ». */}
+                    {categorieAmpute && (
+                        <p className="mt-3 text-xs text-muted-foreground">
+                            La catégorie INSEE n'est pas renseignée sur{' '}
+                            {CATEGORIE_MANQUANTE_PCT.toLocaleString('fr-FR')} %
+                            des entreprises (dont 32 % des SAS et 74 % des SA) :
+                            elles sont exclues de ce filtre. Ajoutez «&nbsp;Non
+                            renseignée&nbsp;» pour les inclure.
+                        </p>
+                    )}
+
                     <div className="mt-3 flex items-center justify-between">
                         <p className="text-sm text-muted-foreground">
                             {isLoading ? (
@@ -391,12 +498,18 @@ export default function EntreprisesActives({
                             {entreprises.data.map((e) => (
                                 <tr
                                     key={e.siren}
-                                    className="border-b last:border-0 hover:bg-muted/30"
+                                    onClick={(event) =>
+                                        handleRowClick(event, e.siren)
+                                    }
+                                    className="cursor-pointer border-b last:border-0 hover:bg-muted/30"
                                 >
                                     <td className="px-4 py-3">
-                                        <div className="font-medium">
+                                        <Link
+                                            href={detailUrl(e.siren)}
+                                            className="font-medium underline-offset-4 hover:underline"
+                                        >
                                             {cleanText(e.raison_sociale) ?? '—'}
-                                        </div>
+                                        </Link>
                                         {(e.enseigne || e.sigle) && (
                                             <div className="text-xs text-muted-foreground">
                                                 {cleanText(e.enseigne) ??

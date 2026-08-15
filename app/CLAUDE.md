@@ -374,6 +374,20 @@ getLatestFinancialsBySirens(array $sirens): Collection
 // `financial_data` portant un exercice par ligne, le millésime max est retenu côté PHP : un `MAX()`
 // SQL ne permettrait pas de rapporter l'année ET le CA du MÊME exercice.
 // ⚠️ Attaché APRÈS la pagination → la colonne n'est pas triable (absente de `CarteController::SORTABLE`).
+getPlatformPresence(string $siren): array
+// Ce SIREN est-il déjà connu de la plateforme, et à quel titre ? Trois sondes indexées
+// (`companies`, `vendeur_potentiels`, `listings` actives), sans cache — sous la milliseconde.
+// Alimente la SEULE passerelle du Module « Entreprises actives » vers les modules qui qualifient.
+// Retour : {is_known, in_companies, name, is_target, is_vendeur, has_active_listing}.
+// ⚠️ Des booléens et un nom, JAMAIS un score, un niveau ni un `health_status` : la fiche du marché
+//    actif signale qu'une qualification existe ailleurs et y renvoie, elle ne la reproduit pas.
+// ⚠️ `in_companies` ≠ `is_known`, et c'est LUI seul qui autorise un lien vers `/entreprise/{siren}`.
+//    Un SIREN peut n'être connu que par une annonce de cession ou par `vendeur_potentiels`, sans
+//    ligne `companies` — or `CompanyController::show()` SYNCHRONISE via l'API SIRENE tout SIREN
+//    qu'il ne trouve pas. Un lien posé sur `is_known` (a fortiori un lien inconditionnel depuis les
+//    4,3 M de lignes de `sirene_entreprises`) créerait des lignes `companies` et saturerait le quota
+//    INSEE (30 req/min). Mesuré : 228 410 des 4 318 205 SIREN du marché actif (5,3 %) sont dans
+//    `companies`, dont 18 726 `is_target` et 96 418 vendeurs potentiels.
 getOpportunitiesStats(): array                       // KPIs — Pattern 6 : LEFT JOIN DISTINCT (1 requête au lieu de 6)
 countOpportunities(array $filters): int
 // Comptage seul — `buildOpportunityQuery()->count()`, sans tri ni pagination. Alimente les compteurs
@@ -527,6 +541,7 @@ actives, reconstruite à chaque import mensuel du stock SIRENE). Aucune jointure
 
 ```php
 getEntreprisesActives(array $filters, int $perPage = 25, int $page = 1): LengthAwarePaginator
+getEntrepriseActive(string $siren): ?array   // fiche de détail — 1 lecture sur l'index unique `siren`, ~0,4 ms, pas de cache
 getDistinctFamilles(): array         // dropdown secteur — caché 24 h
 getDistinctDepartements(): array     // dropdown département — caché 24 h
 getDerniereMiseAJour(): ?string      // date du dernier import (stock mensuel)
@@ -570,9 +585,47 @@ trois autres repositories. C'est possible parce que `date_creation` est renseign
 (`PATTERNS.md` §6 Technique 6) sur un tri subi à chaque chargement. Les tris déclenchés au
 clic (nom, ville, secteur…) gardent la garde et acceptent le filesort.
 
-⚠️ **Garde `> 0` sur le filtre par effectif maximum** : `effectif_approx = 0` signifie
-« non renseigné » sur ~73 % des lignes (unités non employeuses), pas « aucun salarié ».
-Même convention que `VendeurRepository::getVendeursPotentiels`.
+⚠️ **Garde `> 0` sur le filtre par effectif maximum — appliquée SEULEMENT si aucun minimum n'est
+posé.** Elle protège le cas « maximum seul » (`effectif_max=7` via l'API), qui ramènerait sinon les
+millions de lignes à 0 ; dès qu'un minimum existe, il s'en charge déjà. La conserver inconditionnellement
+rendait la tranche « Sans salarié » contradictoire (`<= 0 AND > 0`), donc **toujours vide**.
+
+⚠️ **`effectif_approx = 0` couvre DEUX tranches INSEE** — `NN` (non employeur, 3 113 038 lignes) et
+`00` (0 salarié, 50 915) — soit **3 163 953 lignes, 73,3 % de la table**. Sélectionnables par la
+tranche « Sans salarié » (`min = max = 0`). Avant août 2026, aucune option ne les atteignait : choisir
+« 1 à 9 » les faisait toutes disparaître sans le dire. Les 5 tranches du front forment désormais une
+**partition exacte** (vérifié : leur somme vaut 4 318 205, le total de la table).
+
+⚠️ **Filtre catégorie : la sentinelle `CATEGORIE_NON_RENSEIGNEE` (`'NC'`) se traduit en `IS NULL`.**
+Ce n'est pas un raffinement : `categorie_entreprise` est NULL sur **1 637 063 lignes (37,9 %)**, et
+très inégalement selon la forme juridique — **32 % des SAS, 42 % des SARL, 74 % des SA**. Cocher
+« PME » amputait donc la liste de 1,6 M d'entreprises (dont 580 737 SAS) sans jamais le dire. Le
+front affiche l'avertissement de couverture quand le filtre est actif sans `NC` (même principe que
+la mention « Annonces exclues » de la carte d'accueil). Miroir : règle `categorie_entreprise.*` d'
+`EntreprisesActivesRequest` (`in:PME,ETI,GE,NC`) et `CATEGORIES` d'`ModuleEntreprisesActives/Index.tsx`.
+
+⚠️ **Coût des vues filtrées : 400 ms – 2 s, dominées par le `COUNT(*)`**, pas par la page de 25 lignes.
+Mesuré à chaud : « Sans salarié » 442 ms · « Sans salarié + dépt 75 » 623 ms · « PME » 408 ms.
+Deux causes distinctes, à ne pas confondre :
+1. le `COUNT(*)` d'un filtre large parcourt des centaines de milliers de lignes (602 ms pour
+   `effectif 0 + dépt 75`) — inhérent à `countFor()`, qui ne cache que le total non filtré ;
+2. sur une tranche **rare**, c'est l'`ORDER BY date_creation DESC LIMIT 25` qui coûte : MySQL
+   parcourt l'index de date à l'envers en filtrant ligne à ligne (`EXPLAIN` : `filtered: 0.27 %`),
+   donc marche d'autant plus longtemps que la tranche est étroite — 1,37 s pour « 250 et plus »
+   (6 399 lignes sur 4,3 M) contre 0,7 ms pour « Sans salarié » (73 % des lignes).
+   ⚠️ L'index `(effectif_approx, date_creation)` qui corrigerait ce point a déjà été **testé puis
+   rejeté** (migration `2026_08_14_000004` : l'optimiseur garde l'index de date) — **ne pas le
+   recréer**. Une mesure à froid peut afficher 6,5 s : c'est le buffer pool InnoDB, pas la requête.
+
+⚠️ **`getEntrepriseActive()` ne joint rien.** Elle renvoie les colonnes que la liste n'affiche pas
+(adresse complète, `siret`, `code_naf_25`, `annee_effectif`, `categorie_juridique`, `nic_siege`,
+`date_derniere_maj`) — elles sont déjà sur la ligne, les lire ne coûte rien. La passerelle vers les
+modules qui qualifient vit dans **`CompanyRepository::getPlatformPresence()`**, appelée séparément
+par le contrôleur : la doctrine « aucune jointure avec `companies` » de ce repository reste vraie.
+
+⚠️ **`annee_effectif` accompagne toujours l'effectif** dans le retour, et l'UI l'affiche : la
+tranche est millésimée par l'INSEE, un effectif déclaré au titre de 2023 lu sur une fiche de 2026
+doit dire de quelle année il parle.
 
 Caches : `CacheKeys::ENTREPRISES_ACTIVES_TOTAL` / `_FAMILLES` / `_DEPARTEMENTS`, TTL 24 h —
 le contenu ne bouge qu'à l'import mensuel. ⚠️ Purgés par la commande d'import **à l'ouverture

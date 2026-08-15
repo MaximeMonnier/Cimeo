@@ -33,8 +33,12 @@ class EntreprisesActivesRequest extends FormRequest
             'departement.*'          => ['string', 'max:3'],
             'naf'                    => ['sometimes', 'array', 'max:20'],
             'naf.*'                  => ['string', 'max:10'],
-            'categorie_entreprise'   => ['sometimes', 'array', 'max:3'],
-            'categorie_entreprise.*' => ['string', 'in:PME,ETI,GE'],
+            // `NC` = « non renseignée » (→ `IS NULL`), sentinelle définie par
+            // `SireneRepository::CATEGORIE_NON_RENSEIGNEE`. 37,9 % de la table n'a pas de
+            // catégorie INSEE : sans cette valeur, ces lignes n'étaient atteignables par
+            // aucune combinaison du filtre.
+            'categorie_entreprise'   => ['sometimes', 'array', 'max:4'],
+            'categorie_entreprise.*' => ['string', 'in:PME,ETI,GE,NC'],
             'effectif_min'           => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000'],
             'effectif_max'           => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000'],
             'creee_apres'            => ['sometimes', 'nullable', 'date_format:Y-m-d'],

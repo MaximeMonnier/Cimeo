@@ -78,9 +78,14 @@ interface ModuleConfig {
 // Données de navigation
 
 // Module « Entreprises actives » — le marché tel que publié par l'INSEE.
-// Une seule page pour l'instant ; la fiche de détail par SIREN viendra ensuite.
+//
+// ⚠️ Pas d'`exact: true` ici, contrairement aux pages d'accueil des autres modules : l'entrée a
+// désormais un enfant (la fiche `/entreprises-actives/{siren}`). Avec `exact`, `isItemActive()`
+// renvoyait false sur la fiche — l'entrée perdait sa surbrillance ET la détection de module ne
+// trouvait plus rien, la sidebar retombant sur le module mémorisé en localStorage. Même
+// convention que « Vendeurs potentiels », qui a lui aussi une fiche par SIREN.
 const entreprisesActivesItems: MenuItem[] = [
-    { title: 'Toutes les entreprises', url: route('entreprises-actives.index'), icon: Landmark, exact: true },
+    { title: 'Toutes les entreprises', url: route('entreprises-actives.index'), icon: Landmark },
 ];
 
 const opportunitesItems: MenuItem[] = [

@@ -45,7 +45,7 @@ Ordre dans le rail (août 2026) — du haut vers le bas :
 
 | Position | Id | Label | État | Items |
 |----------|----|-------|------|-------|
-| 1 | `entreprises-actives` | Entreprises | ✅ Actif | Toutes les entreprises |
+| 1 | `entreprises-actives` | Entreprises | ✅ Actif | Toutes les entreprises (→ `route('entreprises-actives.index')`, **sans** `exact`) |
 | 2 | `vendeur` | Vendeur | ✅ Actif | Vue d'ensemble, Vendeurs potentiels, Acheteurs actifs, Analyse, Guide Vendeur |
 | 3 | `opportunites` | Reprise | ✅ Actif | Vue d'ensemble (→ `route('dashboard')`, `exact:true`), Reprise, Analytics, Mes Données, Guide |
 | 4 | `analyse` | Cessions | ✅ Actif | Vue d'ensemble, Tableau Entreprises, Comparaison, Analyse sectorielle, Import CSV RCS, Guide Cessions |
@@ -58,6 +58,13 @@ Ordre dans le rail (août 2026) — du haut vers le bas :
 4. **Cessions** : analyse de marché rétrospective — non actionnable directement.
 
 **Module par défaut** : `'vendeur'` — utilisé quand aucune URL ne correspond et qu'aucun `localStorage` n'est présent (nouveaux utilisateurs).
+
+⚠️ **`exact: true` est réservé aux items SANS page enfant.** « Toutes les entreprises » l'a perdu
+en août 2026, quand la route a gagné sa fiche `/entreprises-actives/{siren}` : avec `exact`,
+`isItemActive()` renvoyait false sur la fiche — l'entrée perdait sa surbrillance **et** la détection
+de module ne trouvait plus rien, la sidebar retombant sur le module mémorisé en `localStorage`.
+Même convention que « Vendeurs potentiels », qui a lui aussi une fiche par SIREN. Le réflexe à
+avoir en ajoutant une route enfant : vérifier l'`exact` de son parent.
 
 ⚠️ Le module `analyse` a l'`id: 'analyse'` mais s'affiche avec `label: 'Cessions'` et `groupLabel: 'Module Cessions'` depuis avr 2026. Ne pas renommer l'`id` sans mettre à jour le `localStorage` associé.
 

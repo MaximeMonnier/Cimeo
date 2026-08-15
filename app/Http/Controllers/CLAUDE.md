@@ -310,6 +310,36 @@ Vérifié à l'exécution : la somme des 6 tranches vaut **exactement 15 902** =
 
 **Signatures des 3 constructeurs de table (août 2026)** — `opportunitesTable()` / `vendeursTable()` / `annoncesTable()` prennent désormais **le tableau `$o`** que `layerRows()` reçoit déjà (filtres + `page`/`perPage`/`sortKey`/`sortDir`), au lieu de paramètres positionnels. Elles en atteignaient **11**, et chaque nouveau filtre en ajoutait deux (`eff_min`/`eff_max`, puis `age_min`/`age_max`) sur trois méthodes et autant d'appels — illisible et propice aux arguments décalés. Aucun autre appelant que `layerRows()`.
 
+**Recherches enregistrées (`savedSearches`, août 2026)** — jeux de filtres nommés, rejouables en un
+clic. Prop **per-visiteur, hors cache** (comme l'injection `is_favorite` d'`AnalyticsController`) :
+la mettre dans les agrégats réchauffés par `carte:warm` la partagerait entre tous. Écritures par
+`SavedSearchController` (`POST`/`PATCH`/`DELETE` → `back()`, pas d'endpoint JSON — Inertia rafraîchit
+la prop et porte le CSRF). Propriété vérifiée **par ligne** (`session_id`), 404 et non 403.
+
+⚠️ **`peekVisitorId()` et non `getVisitorId()` en lecture** : ce dernier POSE un cookie. L'appeler au
+chargement de `/` en poserait un à tout visiteur, y compris à qui n'enregistrera jamais rien — le
+cookie n'est créé qu'au premier écrit.
+
+⚠️ **C'est la QUERY STRING qui est stockée, jamais une URL** : une URL fournie par le client puis
+re-naviguée est un open-redirect. La page est reconstruite comme `route('home') + '?' + query`.
+Les VALEURS ne sont pas revalidées au stockage mais **au rejeu**, par ce contrôleur (whitelists
+`LAYERS` / `TABLE_PER_PAGE_OPTIONS` / `SORTABLE`, bornes `positiveIntOrNull()` / `ageBoundOrNull()`) —
+une recherche rejouée traverse exactement le chemin d'un filtre posé à la main. Recopier ces règles
+dans `SavedSearchRequest` créerait la deuxième source de vérité qui a déjà fait annoncer
+« 488 résultats » sur une catégorie retirée de la liste (cf. `excludesAnnonces()`).
+
+⚠️ **Le front envoie les cases RÉELLEMENT COCHÉES dans `tabs`, pas les catégories effectivement
+listées.** L'exclusion des annonces sous filtre secteur/NAF/effectif/âge est appliquée **ici**
+(`excludesAnnonces()`, dans `buildTableData` ET `layerCounts`) : le front n'a pas à la pré-appliquer
+à la requête. Il l'a fait jusqu'en août 2026, et comme ce `tabs` finit dans l'URL puis dans une
+recherche enregistrée, la case « Annonces » revenait **décochée** au rejeu — une conséquence
+d'affichage transformée en choix de l'utilisateur.
+
+⚠️ **Le paramètre `view` (`carte` | `tableau`) est ignoré par ce contrôleur** — c'est un réglage
+d'affichage porté par l'URL pour que `Carte.tsx` rouvre la bonne vue. Il est dans `ALLOWED_PARAMS`
+de `SavedSearchRequest` : sans lui, une recherche enregistrée depuis la carte se rouvrait dans le
+tableau.
+
 **Sentinelle « aucune case cochée »** : un tableau vide disparaît de la requête HTTP, et le backend le lirait comme « paramètre absent » → les trois catégories. Le front envoie donc `tabs: ['aucune']` ; côté serveur, un paramètre **présent mais sans couche valide** donne une liste vide (`$tabs = []`) tandis qu'un paramètre **absent** garde le repli sur les trois. Les compteurs restent calculés dans les deux cas.
 
 `MERGED_SORTABLE` ne retient que les critères présents dans les **trois** couches (`staff` et `signals` en sont exclus — pas d'équivalent sur les annonces). Tri par défaut : **`date`** — seul critère renseigné à 100 % partout. `MERGE_MAX_ROWS = 3000` borne la profondeur en **lignes remontées par couche** (le coût croît avec la page ET avec la taille de page) ; au-delà, `depth_capped` invite à affiner les filtres.
@@ -480,12 +510,38 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 
 ## Module « Entreprises actives » — `ModuleEntreprisesActives/EntreprisesActivesController`
 
-Une seule action, `index()`, qui rend `ModuleEntreprisesActives/Index` avec cinq props :
-`entreprises` (paginateur), `filters`, `familles`, `departements`, `derniere_maj`.
+Deux actions :
+
+| Action | Rend | Props |
+|--------|------|-------|
+| `index()` | `ModuleEntreprisesActives/Index` | `entreprises` (paginateur), `filters`, `familles`, `departements`, `derniere_maj` |
+| `show()` | `ModuleEntreprisesActives/Detail` | `entreprise`, `presence`, `back_url` |
 
 Le contrôleur ne fait **que** valider et déléguer (`PATTERNS.md` §2) : les filtres sont
 normalisés par `EntreprisesActivesRequest::filters()`, toute la lecture vit dans
-`SireneRepository`. Aucun query builder ici.
+`SireneRepository` (identité SIRENE) et `CompanyRepository` (passerelle). Aucun query builder ici.
+
+**`show()` — deux lectures, toutes deux sur clé unique/indexée, aucun cache** :
+`SireneRepository::getEntrepriseActive()` (~0,4 ms) et `CompanyRepository::getPlatformPresence()`
+(3 sondes, sous la ms). `abort(404)` si le SIREN est absent de `sirene_entreprises`. Mesuré bout en
+bout, requête Inertia authentifiée comprise : **~25 ms**.
+
+⚠️ **La prop `presence` ne porte que des booléens et un nom.** Ne pas y ajouter de score, de niveau
+ni de `health_status` : la fiche signale qu'une qualification existe **ailleurs** et y renvoie, elle
+ne la reproduit pas. Et le lien vers `/entreprise/{siren}` se conditionne à **`in_companies`**, pas
+à `is_known` — cette route synchronise via l'API SIRENE tout SIREN absent de `companies`
+(cf. `CompanyRepository::getPlatformPresence()` dans `app/CLAUDE.md`).
+
+**`backUrl()` — le retour à la liste emporte filtres, tri et page.** La fiche reçoit l'état de la
+liste dans `?back=<query string>` (posé par `Index.tsx` depuis `window.location.search`, qui EST
+l'état de la liste puisque tout passe par `router.visit({ data })`). Retenu plutôt que l'historique
+du navigateur : marche aussi sur un lien partagé, un onglet ouvert par Ctrl+clic ou un rechargement.
+
+⚠️ **La valeur reçue n'est jamais rejouée telle quelle.** On n'en garde que les clés de `BACK_KEYS`
+(miroir des règles d'`EntreprisesActivesRequest`), on écarte les valeurs non scalaires, et l'URL est
+reconstruite avec `route()` — qui ne peut désigner que notre propre liste. Sans cela, `back` serait
+une **redirection ouverte**. Vérifié : `https://evil.tld/phishing` → retour à la liste nue,
+`page=2&redirect=…` → `?page=2` seul.
 
 ⚠️ **Ce module ne qualifie rien.** Pas de score, pas de `health_status`, pas de signal de
 détection, pas de code couleur. Il expose le marché actif tel que l'INSEE le publie. Ne pas

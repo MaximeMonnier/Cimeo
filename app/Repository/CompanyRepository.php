@@ -724,4 +724,58 @@ class CompanyRepository
             ->groupBy('siren')
             ->map(fn ($rows) => $rows->sortByDesc('fiscal_year')->first());
     }
+
+    /**
+     * Ce SIREN est-il déjà connu de la plateforme, et à quel titre ?
+     *
+     * Alimente la seule passerelle du Module « Entreprises actives » vers les modules qui
+     * qualifient. Renvoie des BOOLÉENS et un nom, jamais un score ni un niveau : la fiche
+     * du marché actif dit qu'une qualification existe ailleurs, elle ne la reproduit pas.
+     *
+     * ⚠️ Le lien qui en découle ne doit JAMAIS être affiché « au cas où ». `CompanyController::show()`
+     * synchronise via l'API SIRENE tout SIREN absent de `companies` : un lien inconditionnel depuis
+     * les 4,3 M de lignes de `sirene_entreprises` ferait de la fiche une machine à créer des lignes
+     * `companies` et à saturer le quota INSEE (30 req/min). D'où `is_known` — l'appelant n'affiche
+     * la passerelle que sur présence avérée.
+     *
+     * Trois sondes, chacune sur une clé unique ou indexée. Pas de cache : une clé par SIREN sur
+     * 4,3 M de valeurs coûterait plus qu'elle ne rapporte.
+     *
+     * ⚠️ `health_status` n'est délibérément PAS remonté : ce serait une couleur de santé sur une
+     * fiche qui n'en porte pas. La nature de la procédure se lit sur la fiche Reprise, au bout
+     * du lien.
+     *
+     * ⚠️ `in_companies` est distinct d'`is_known` : un SIREN peut n'être connu que par une annonce
+     * de cession ou par `vendeur_potentiels`, sans ligne `companies`. C'est ce booléen — et lui
+     * seul — qui autorise un lien vers `/entreprise/{siren}` ; `is_known` ne suffit pas, sinon on
+     * retomberait dans l'auto-synchronisation décrite plus haut.
+     *
+     * @return array{is_known: bool, in_companies: bool, name: ?string, is_target: bool,
+     *               is_vendeur: bool, has_active_listing: bool}
+     */
+    public function getPlatformPresence(string $siren): array
+    {
+        $row = DB::table('companies')
+            ->where('companies.siren', $siren)
+            ->whereNull('companies.deleted_at')
+            ->selectRaw('companies.name, companies.is_target')
+            ->first();
+
+        $isVendeur = DB::table('vendeur_potentiels')->where('siren', $siren)->exists();
+        $hasListing = DB::table('listings')
+            ->where('siren', $siren)
+            ->where('is_active', true)
+            ->exists();
+
+        return [
+            // Un vendeur potentiel n'a pas toujours de ligne `companies` : la présence est vraie
+            // dès qu'UNE des trois sondes répond.
+            'is_known'           => $row !== null || $isVendeur || $hasListing,
+            'in_companies'       => $row !== null,
+            'name'               => $row->name ?? null,
+            'is_target'          => (bool) ($row->is_target ?? false),
+            'is_vendeur'         => $isVendeur,
+            'has_active_listing' => $hasListing,
+        ];
+    }
 }

@@ -577,6 +577,9 @@ d'écrire un filtre, un tri ou un indicateur.
 | Commune des annonces JAL | Non publiée (le champ porte « Rhône », « Hauts-de-Seine ») → position **départementale** | Marqueur `~` à l'affichage : c'est un département, pas une adresse |
 | `[ND]` / `[NON-DIFFUSIBLE]` | Valeurs INSEE littérales dans les noms et adresses ; remontent en tête d'un tri ascendant | `cleanText` à l'affichage + garde « valeurs manquantes en fin » au tri |
 | `code_postal` de `vendeur_potentiels` | `char(2)` — c'est un code **département**, pas un code postal | Ville figée au rebuild dans la colonne `ville` |
+| `sirene_entreprises.date_creation` | **638 dates dans le FUTUR** (580 en 2026, 58 en 2027 ; max mesuré 24/07/2027). Le tri par défaut de la page « Entreprises actives » étant `date_creation DESC`, elles occupent les ~25 premières pages : le module s'ouvre sur des entreprises « créées » l'an prochain | Ne pas conclure à un bug d'affichage. Une immatriculation à date d'effet future existe réellement chez l'INSEE — les exclure serait une décision **produit**, pas un correctif. Non tranché |
+| `sirene_entreprises.effectif_approx` | `0` recouvre **deux** tranches INSEE distinctes — `NN` (non employeur) et `00` (0 salarié) — soit 73,3 % de la table | Les sélectionner par la tranche « Sans salarié » (`min = max = 0`). ⚠️ En JS, `0` est falsy : tester les bornes avec `hasBound()`, jamais `\|\|` |
+| `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
 
 **Couverture par couche** (carte d'accueil) — un filtre dont une couche n'a pas la donnée **exclut
 cette couche**, il ne la laisse pas passer non filtrée :
