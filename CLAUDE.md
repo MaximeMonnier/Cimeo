@@ -324,6 +324,7 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 | `optimiser-page` | « page X lente », « optimise les requêtes de… » | Méthode `OPTIMISATION.md` : mesurer → indexer → sortir le calcul de la requête HTTP → vérifier |
 | `revue-modifications` | « revois mes modifs », « vérifie ce qui a été fait », « relire le diff avant de commit » | Auto-review **scopée au diff git** (working tree) : cadrage du diff → vérif fonctionnelle (php -l + tsc) + patterns + cohérence → rapport priorisé → corrections pertinentes + doc |
 | `codebase-review` | « revue de code / audit » | Analyse bugs / perf / sécurité / patterns en 4 phases (toute la codebase) |
+| `tester-navigateur` | « vérifie que ça marche à l'écran », comportement non prouvable par `tsc` (hydratation URL, F5, retour arrière, clic de menu, état React après navigation Inertia) | Lance l'app dans un **vrai navigateur** (Playwright + Chromium, installés **hors dépôt** dans `/opt/pw`) et la pilote. Porte la recette : URL interne `http://nginx`, connexion Inertia (XHR — `waitForNavigation` se résout trop tôt), contournement CORS/CSP du mode dev Vite **côté navigateur de test uniquement**, nettoyage obligatoire |
 | `update-claude-docs` | « mets à jour les CLAUDE.md » | Synchronise la doc avec le code modifié (3 phases) |
 
 ---
