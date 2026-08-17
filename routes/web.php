@@ -6,6 +6,7 @@ use App\Http\Controllers\CarteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MesDonneesController;
 use App\Http\Controllers\OpportunitiesController;
+use App\Http\Controllers\SavedSearchController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,12 @@ Route::middleware('auth')->group(function () {
 
     // Carte d'accueil — vue géographique unifiée des 3 couches (opportunités / vendeurs / annonces)
     Route::get('/', [CarteController::class, 'index'])->name('home');
+
+    // Recherches sauvegardées de la carte d'accueil — écritures Inertia (redirect `back()`),
+    // pas des endpoints JSON : la prop `savedSearches` de `/` est rafraîchie par la réponse.
+    Route::post('/recherches-sauvegardees', [SavedSearchController::class, 'store'])->name('saved-searches.store');
+    Route::patch('/recherches-sauvegardees/{savedSearch}', [SavedSearchController::class, 'update'])->name('saved-searches.update');
+    Route::delete('/recherches-sauvegardees/{savedSearch}', [SavedSearchController::class, 'destroy'])->name('saved-searches.destroy');
 
     // Dashboard Module Reprise (ex-accueil, déplacé dans son module)
     Route::get('/tableau-de-bord', [DashboardController::class, 'index'])->name('dashboard');
@@ -70,5 +77,6 @@ Route::middleware('auth')->group(function () {
     require __DIR__ . '/company.php';
     require __DIR__ . '/module_cessions.php';
     require __DIR__ . '/module_vendeur.php';
+    require __DIR__ . '/module_entreprises_actives.php';
 
 });

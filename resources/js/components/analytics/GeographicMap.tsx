@@ -29,8 +29,7 @@ interface CompanyMapData {
     longitude: number;
 }
 
-
-// ─── Helpers ───────────────────────────────────────────────────────────────
+// Helpers
 
 function getScoreColor(score: number | null, level: string | null): string {
     if (level === 'excellent' || (score !== null && score >= 75)) return '#16a34a';
@@ -86,7 +85,7 @@ function createClusterIcon(cluster: any): L.DivIcon {
     });
 }
 
-// ─── MapEvents ─────────────────────────────────────────────────────────────
+// MapEvents
 
 interface MapEventsProps {
     onZoomChange: (zoom: number) => void;
@@ -121,13 +120,13 @@ function MapEvents({ onZoomChange, onBoundsChange, mapRef }: MapEventsProps) {
     return null;
 }
 
-// ─── Handle exposé au parent ────────────────────────────────────────────────
+// Handle exposé au parent
 
 export interface GeographicMapHandle {
     flyToDepartment: (dept: string, zoom?: number) => void;
 }
 
-// ─── Composant principal ────────────────────────────────────────────────────
+// Composant principal
 
 const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(function GeographicMap(
     {
@@ -361,7 +360,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(functi
 
 export default GeographicMap;
 
-// ─── Popup entreprise ───────────────────────────────────────────────────────
+// Popup entreprise
 
 const healthLabel: Record<string, string> = {
     liquidation:          'Liquidation',

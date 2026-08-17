@@ -1,11 +1,11 @@
 # REPRISE.md — Module Reprise : Enrichissement des données
 
-> Plan d'enrichissement du Module Reprise (47k entreprises en procédure collective judiciaire).
+> Plan d'enrichissement du Module Reprise (**35 254** entreprises en procédure collective judiciaire — mesuré 12/08/2026 ; l'ancien chiffre de 47k était périmé).
 > Objectif : améliorer le scoring M&A (`OpportunityScorer`) et la précision des valorisations (`ValuationCalculator`).
 > À mettre à jour au fur et à mesure des intégrations.
 >
 > ⚠️ Ce fichier couvre uniquement le **Module Reprise** (entreprises en liquidation / redressement judiciaire).
-> Pour le Module Vendeur (200k entreprises avec signaux pré-cession volontaire) → voir [`VENTE.md`](VENTE.md).
+> Pour le Module Vendeur (177 849 entreprises scorées avec signaux pré-cession volontaire) → voir [`VENTE.md`](VENTE.md).
 
 ---
 
@@ -24,7 +24,7 @@
 | DataInfogreffe — Chiffres Clés | `financial_data`, `companies` | ✅ Importé (avr 2026) | Stock initial |
 | DECP — Marchés publics | `public_contracts` | ✅ Production (mai 2026) | En cours |
 | Infogreffe | `companies` | ⚠️ Connecteur prêt | Non lancé |
-| Pappers | `companies`, `financial_data` | ⚠️ Disponible (payant) | 1% |
+| Pappers | `companies`, `financial_data` | ❌ **Jamais activé** (payant) | **0 %** — 0 ligne `source='pappers'` |
 
 ---
 
@@ -276,7 +276,7 @@
 ### Marques et Brevets INPI (Open Data)
 **Statut : ❌ Abandonné (mai 2026)**
 
-**Raison :** Moins de 5% des PMEs en procédure collective possèdent des marques ou brevets actifs. Sur 47k entreprises en base, le critère scoring PI resterait neutre pour plus de 90% des cas. L'effort de parsing XML INPI + accès FTP + inscription licence n'est pas justifié.
+**Raison :** Moins de 5% des PMEs en procédure collective possèdent des marques ou brevets actifs. Sur les 35 254 entreprises en base, le critère scoring PI resterait neutre pour plus de 90% des cas. L'effort de parsing XML INPI + accès FTP + inscription licence n'est pas justifié.
 
 ---
 
@@ -329,7 +329,7 @@ Pour les actifs physiques précis, les seules sources restantes sont :
 ```
 Aujourd'hui     →  Infogreffe (Priorité 1 — zéro développement)
                    Effort : 1h — test Tinker + activation cron
-                   Impact : données judiciaires complémentaires sur les 47k cibles
+                   Impact : données judiciaires complémentaires sur les 35k cibles
 
 Cette semaine   →  Nantissements INPI (Priorité 1)
                    Effort : faible — même pipeline que formalités déjà importées
@@ -366,3 +366,5 @@ Module Vendeur (200k entreprises, signaux pré-cession volontaire) → voir `VEN
 *Créé le 2026-05-22 — Renommé depuis `ENRICHISSEMENT.md` et restructuré :*
 *Périmètre clarifié : Module Reprise uniquement (47k entreprises judiciaires). JO DILA retiré (appartient au Module Vendeur → `VENTE.md`). Nantissements + RNCS confirmés Priorité 1. ESANE confirmé Priorité 2. ICPE + SIRENE Historique Priorité 3 / reporter.*
 *2026-05-22 (v2) — Infogreffe ajouté en Priorité 1 (zéro développement — connecteur + service déjà prêts). Filtre `has_public_contracts` marqué [x] (déjà implémenté dans FiltersPanel + CompanyRepository). Nantissements : note boucle de feedback scoring ajoutée. RNCS renuméroté 4. Ordre d'intégration mis à jour.*
+
+*2026-08-12 — Volume du module remesuré en SQL : **35 254** entreprises `is_target` (et non 47k). Les priorités et le raisonnement de ce plan restent valables — seul le dénominateur change. Détail des écarts : `CLAUDE.md` §8.4.*

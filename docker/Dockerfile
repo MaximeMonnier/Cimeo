@@ -1,7 +1,12 @@
 FROM php:8.4-fpm-alpine
 
 # Install system dependencies
-RUN apk add --no-cache git curl libpng libpng-dev libjpeg-turbo-dev libwebp-dev zlib-dev libxpm-dev gd-dev zip libzip-dev oniguruma-dev libxslt-dev icu-dev
+# ⚠️ `unzip` est une dépendance RUNTIME, pas un confort de développement :
+# `inpi:import-formalites`, `sirene:import-etablissements` et `sirene:import-unites-legales`
+# streament leurs archives via `unzip -p` (les fichiers font de 1 à 15 Go, on ne les extrait
+# jamais sur disque). Il était jusqu'ici présent par dépendance transitive uniquement —
+# donc susceptible de disparaître à une mise à jour d'image, en cassant ces imports.
+RUN apk add --no-cache git curl unzip libpng libpng-dev libjpeg-turbo-dev libwebp-dev zlib-dev libxpm-dev gd-dev zip libzip-dev oniguruma-dev libxslt-dev icu-dev
 
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl

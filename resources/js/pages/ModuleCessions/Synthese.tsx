@@ -26,9 +26,7 @@ import {
     YAxis,
 } from 'recharts';
 
-// =============================================================================
 // Types
-// =============================================================================
 
 interface TopSecteur {
     famille: string;
@@ -72,9 +70,7 @@ interface SyntheseStats {
     evolution_procedures: number | null;
 }
 
-// =============================================================================
 // Helpers
-// =============================================================================
 
 const AVAILABLE_YEARS = [2025, 2024];
 
@@ -91,9 +87,7 @@ function formatValeur(val: number): string {
     return `${val.toFixed(0)} €`;
 }
 
-// =============================================================================
 // Composant — Sélecteur d'année
-// =============================================================================
 
 function YearSelector({
     selected,
@@ -121,9 +115,7 @@ function YearSelector({
     );
 }
 
-// =============================================================================
 // Composant — Badge évolution
-// =============================================================================
 
 function EvolutionBadge({ value }: { value: number | null }) {
     if (value === null) return null;
@@ -142,9 +134,7 @@ function EvolutionBadge({ value }: { value: number | null }) {
     );
 }
 
-// =============================================================================
 // Composant — Graphique top secteurs
-// =============================================================================
 
 function TopSecteursChart({ data }: { data: TopSecteur[] }) {
     const tooltipStyle = {
@@ -207,9 +197,7 @@ function TopSecteursChart({ data }: { data: TopSecteur[] }) {
     );
 }
 
-// =============================================================================
 // Composant — Section valeur estimée du marché
-// =============================================================================
 
 const VALEUR_SECTEUR_COLORS = [
     '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
@@ -400,9 +388,7 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
     );
 }
 
-// =============================================================================
 // Composant — Carte par département
-// =============================================================================
 
 function CarteSection({ carteData, year }: { carteData: CarteData[]; year: number }) {
     const [selectedDept, setSelectedDept] = useState<string | null>(null);
@@ -430,9 +416,7 @@ function CarteSection({ carteData, year }: { carteData: CarteData[]; year: numbe
     );
 }
 
-// =============================================================================
 // Composant — Méthodologie
-// =============================================================================
 
 function MethodologieBlock({ stats }: { stats: SyntheseStats }) {
     return (
@@ -511,9 +495,7 @@ function MethodologieBlock({ stats }: { stats: SyntheseStats }) {
     );
 }
 
-// =============================================================================
 // Types — Props Inertia
-// =============================================================================
 
 interface AcquereurVolume {
     siren_acheteur: string;
@@ -530,9 +512,7 @@ interface PageProps {
     year: number;
 }
 
-// =============================================================================
 // Page principale
-// =============================================================================
 
 export default function SyntheseMarche({ stats, carte, acquereurs, year: initialYear }: PageProps) {
     const [selectedYear, setSelectedYear] = useState<number>(initialYear);

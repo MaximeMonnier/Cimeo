@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -11,12 +11,13 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from '@/components/ui/pagination';
+import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { getLevelBadgeClass } from '@/lib/utils';
+import { getAgeZone, getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface VendeurRow {
     siren: string;
@@ -70,7 +71,7 @@ interface PageProps {
     listing_count: number;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 const SIGNAL_BADGE: Record<string, string> = {
     direction: 'bg-blue-100 text-blue-700 border-blue-200',
@@ -113,13 +114,6 @@ const VENDEUR_LEVEL_BADGE: Record<string, string> = {
     faible:        'bg-gray-100 text-gray-600 border-gray-200',
 };
 
-const VENDEUR_LEVEL_LABEL: Record<string, string> = {
-    tres_probable: 'Très probable',
-    probable:      'Probable',
-    possible:      'Possible',
-    faible:        'Faible',
-};
-
 function calcAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
     try {
@@ -147,16 +141,9 @@ function formatValuation(v: number | null): string | null {
     return `${v} €`;
 }
 
-// ─── Composant SortIcon ───────────────────────────────────────────────────────
+// Composant SortIcon
 
-function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
-    if (sortBy !== col) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40 ml-1 inline-block" />;
-    return sortDir === 'asc'
-        ? <ChevronUp className="h-3.5 w-3.5 ml-1 inline-block text-primary" />
-        : <ChevronDown className="h-3.5 w-3.5 ml-1 inline-block text-primary" />;
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements, listing_count }: PageProps) {
     const [famille,     setFamille]     = useState(initialFilters.famille ?? '');
@@ -523,7 +510,10 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                     <div className="text-xs text-muted-foreground">{row.fonction_dirigeant}</div>
                                                                 )}
                                                                 {age !== null && (
-                                                                    <span className={`inline-block text-xs tabular-nums px-1.5 py-0.5 rounded border mt-0.5 ${age >= 55 ? 'text-orange-600 bg-orange-50 border-orange-200' : 'text-muted-foreground border-transparent'}`}>
+                                                                    <span
+                                                                        title={getAgeZone(age)?.label || undefined}
+                                                                        className={`inline-block text-xs tabular-nums px-1.5 py-0.5 rounded border mt-0.5 ${getAgeZone(age)?.className}`}
+                                                                    >
                                                                         {age} ans
                                                                     </span>
                                                                 )}
@@ -589,7 +579,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                     variant="outline"
                                                                     className={`text-xs px-1.5 py-0 ${VENDEUR_LEVEL_BADGE[row.vendeur_level] ?? VENDEUR_LEVEL_BADGE.faible}`}
                                                                 >
-                                                                    {VENDEUR_LEVEL_LABEL[row.vendeur_level] ?? row.vendeur_level}
+                                                                    {getLevelLabel(row.vendeur_level)}
                                                                 </Badge>
                                                                 <span className="text-[10px] tabular-nums text-muted-foreground">{row.vendeur_score}/100</span>
                                                             </div>

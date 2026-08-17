@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface LookupCompany {
     id?: number;
@@ -40,7 +40,7 @@ interface LookupResponse {
     message?: string;
 }
 
-// ─── Validation client-side ───────────────────────────────────────────────────
+// Validation client-side
 
 const SIREN_RE  = /^\d{9}$/;
 const SIRET_RE  = /^\d{14}$/;
@@ -67,7 +67,7 @@ function validateInput(q: string): string | null {
     return null;
 }
 
-// ─── Helpers UI ───────────────────────────────────────────────────────────────
+// Helpers UI
 
 const healthLabels: Record<string, { label: string; color: string }> = {
     liquidation:          { label: 'Liquidation',    color: 'text-red-600 bg-red-50 border-red-200' },
@@ -84,7 +84,7 @@ function formatValuation(v: number): string {
     return `${v}€`;
 }
 
-// ─── Composant ────────────────────────────────────────────────────────────────
+// Composant
 
 export default function CompanySearchWidget() {
     const [input, setInput]         = useState('');
@@ -98,7 +98,7 @@ export default function CompanySearchWidget() {
 
     const mode = detectMode(input.trim());
 
-    // ── Gestion input : filtrage live des caractères invalides ──────────────────
+    // Gestion input : filtrage live des caractères invalides
     const handleInput = (value: string) => {
         // Autoriser uniquement les caractères valides
         if (value && !ALLOWED.test(value)) return;
@@ -113,7 +113,7 @@ export default function CompanySearchWidget() {
         }
     };
 
-    // ── Recherche ────────────────────────────────────────────────────────────────
+    // Recherche
     const handleSearch = async (e?: React.FormEvent) => {
         e?.preventDefault();
         const q = input.trim();
@@ -175,7 +175,7 @@ export default function CompanySearchWidget() {
         }
     };
 
-    // ── Ajout au suivi ───────────────────────────────────────────────────────────
+    // Ajout au suivi
     const handleAdd = async (siren: string) => {
         setAddingStates(s => ({ ...s, [siren]: 'loading' }));
         try {
@@ -343,7 +343,7 @@ export default function CompanySearchWidget() {
     );
 }
 
-// ─── Carte résultat ───────────────────────────────────────────────────────────
+// Carte résultat
 
 function CompanyResultCard({
     company,

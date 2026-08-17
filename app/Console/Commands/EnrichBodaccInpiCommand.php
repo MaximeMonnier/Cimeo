@@ -10,17 +10,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * Enrichit les enregistrements bodacc_scan avec les données INPI (RNE).
  *
- * Usage :
- *   php artisan bodacc:enrich-inpi
- *   php artisan bodacc:enrich-inpi --offset=11000 --limit=11000
- *   php artisan bodacc:enrich-inpi --force
- *   php artisan bodacc:enrich-inpi --dry-run
- *
- * Parallélisation sur 4 terminaux (quota 10k/j = ~2 500/terminal) :
- *   php artisan bodacc:enrich-inpi --offset=0     --limit=11000
- *   php artisan bodacc:enrich-inpi --offset=11000 --limit=11000
- *   php artisan bodacc:enrich-inpi --offset=22000 --limit=11000
- *   php artisan bodacc:enrich-inpi --offset=33000 --limit=12000
+ * ⚠️ Quota INPI 10 000 appels/jour. `--offset`/`--limit` permettent de répartir le travail sur
+ * plusieurs terminaux en parallèle (~2 500 SIREN chacun) sans se marcher dessus.
  */
 class EnrichBodaccInpiCommand extends Command
 {
@@ -53,7 +44,7 @@ class EnrichBodaccInpiCommand extends Command
             $this->info('[DRY-RUN] Aucune écriture en base.');
         }
 
-        // --- Requête de départ ---
+        // Requête de départ
         // ORDER BY siren (pas id) pour rester compatible avec SELECT DISTINCT siren sur MySQL
         $baseQuery = function () use ($force, $year) {
             $q = DB::table('bodacc_scan')
@@ -92,13 +83,13 @@ class EnrichBodaccInpiCommand extends Command
             ->pluck('siren')
             ->values();
 
-        // --- Barre de progression ---
+        // Barre de progression
         $bar = $this->output->createProgressBar($sirens->count());
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% | ✓%message%');
         $bar->setMessage('0 cap | 0 dir | 0 pdf | 0 err | 0 skip');
         $bar->start();
 
-        // --- Compteurs ---
+        // Compteurs
         $stats = [
             'processed' => 0,
             'capital'   => 0,
@@ -180,7 +171,7 @@ class EnrichBodaccInpiCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
-        // --- Récapitulatif final ---
+        // Récapitulatif final
         $this->table(
             ['Métrique', 'Valeur'],
             [

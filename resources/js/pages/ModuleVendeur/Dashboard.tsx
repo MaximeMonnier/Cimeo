@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import VendeurSearchWidget from '@/components/module-vendeur/VendeurSearchWidget';
-import { getLevelBadgeClass } from '@/lib/utils';
+import { getAgeZone, getLevelBadgeClass } from '@/lib/utils';
 import { nafLabel } from '@/utils/nafUtils';
 import {
     AlertCircle, ArrowRight, Users, TrendingUp, Briefcase, Activity, Star, Zap,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface VendeurStats {
     total_vendeurs: number;
@@ -51,7 +51,7 @@ interface PageProps {
     top_vendeurs: VendeurRow[];
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function calcAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
@@ -72,7 +72,7 @@ function fmt(n: number): string {
     return n.toLocaleString('fr-FR');
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Dashboard({ stats, top_vendeurs }: PageProps) {
     return (
@@ -330,11 +330,10 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                                             {/* Droite : âge + score ou signaux */}
                                             <div className="flex items-center gap-2 shrink-0">
                                                 {age !== null && (
-                                                    <span className={`text-xs tabular-nums px-2 py-0.5 rounded-full border ${
-                                                        age >= 55
-                                                            ? 'text-orange-600 bg-orange-50 border-orange-200'
-                                                            : 'text-muted-foreground bg-muted border-transparent'
-                                                    }`}>
+                                                    <span
+                                                        title={getAgeZone(age)?.label || undefined}
+                                                        className={`text-xs tabular-nums px-2 py-0.5 rounded-full border ${getAgeZone(age)?.className}`}
+                                                    >
                                                         {age} ans
                                                     </span>
                                                 )}

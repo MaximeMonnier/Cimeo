@@ -68,7 +68,7 @@ class RebuildVendeurPotentielsCommand extends Command
 
         $insert = "
             INSERT INTO vendeur_potentiels_new (
-                siren, raison_sociale, code_naf, famille, code_postal, departement_carte,
+                siren, raison_sociale, code_naf, famille, code_postal, ville, departement_carte,
                 date_naissance_dirigeant, age_dirigeant, nom_dirigeant, fonction_dirigeant,
                 nb_signaux, dernier_signal, types_signaux,
                 signal_direction, signal_capital, signal_siege, en_dissolution,
@@ -83,6 +83,7 @@ class RebuildVendeurPotentielsCommand extends Command
                 agg.code_naf,
                 {$familleSql} AS famille,
                 agg.code_postal2 AS code_postal,
+                agg.ville,
                 CASE WHEN agg.code_postal2 IN ('97', '98')
                      THEN LEFT(agg.code_postal_full, 3) ELSE agg.code_postal2 END AS departement_carte,
                 agg.date_naissance_dirigeant,
@@ -124,6 +125,9 @@ class RebuildVendeurPotentielsCommand extends Command
                     --   company en a un (~27,7k). NULLIF('') évite qu'un CP vide masque un CP réel.
                     LEFT(COALESCE(MAX(NULLIF(m.code_postal, '')), MAX(NULLIF(c.postal_code, ''))), 2) AS code_postal2,
                     COALESCE(MAX(NULLIF(m.code_postal, '')), MAX(NULLIF(c.postal_code, ''))) AS code_postal_full,
+                    -- Ville : seule `companies` la porte (bodacc_scan n'a pas de commune exploitable).
+                    -- `c` est déjà jointe pour le CP/les scores → aucune jointure supplémentaire.
+                    MAX(NULLIF(TRIM(c.city), '')) AS ville,
                     MAX(m.date_naissance_dirigeant) AS date_naissance_dirigeant,
                     MAX(m.nom_dirigeant) AS nom_dirigeant,
                     MAX(m.fonction_dirigeant) AS fonction_dirigeant,

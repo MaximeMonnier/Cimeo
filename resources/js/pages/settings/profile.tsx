@@ -16,7 +16,7 @@ interface Props {
 }
 
 export default function Profile({ auth, status }: Props) {
-    // ── Formulaire infos ──────────────────────────────────────────────────────
+    // Formulaire infos
     const profileForm = useForm({
         name: auth.user.name,
         email: auth.user.email,
@@ -27,7 +27,7 @@ export default function Profile({ auth, status }: Props) {
         profileForm.patch('/profile');
     }
 
-    // ── Formulaire mot de passe ───────────────────────────────────────────────
+    // Formulaire mot de passe
     const passwordForm = useForm({
         current_password: '',
         password: '',
@@ -168,7 +168,7 @@ export default function Profile({ auth, status }: Props) {
     );
 }
 
-// ── Composant champ mot de passe réutilisable ─────────────────────────────────
+// Composant champ mot de passe réutilisable
 
 function PasswordField({
     id,

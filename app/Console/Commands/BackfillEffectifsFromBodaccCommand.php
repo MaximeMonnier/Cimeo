@@ -10,21 +10,12 @@ use Illuminate\Support\Facades\DB;
  * déjà stockée dans `bodacc_scan.tranche_effectif` (code INSEE
  * `trancheEffectifsUniteLegale` : "00", "11", "12"…).
  *
- * Contexte : l'API Annuaire Entreprises (qui fournissait l'effectif exact) est
- * bloquée au niveau réseau depuis le serveur de prod (refus TCP). Or SIRENE a
- * déjà enrichi 100% de bodacc_scan avec la *tranche* d'effectif. On en déduit
- * un effectif représentatif — aucun appel API.
+ * Contexte : l'API Annuaire Entreprises (effectif exact) est bloquée au niveau réseau depuis la
+ * prod, alors que SIRENE a déjà enrichi 100 % de `bodacc_scan` avec la TRANCHE. Aucun appel API.
+ * Conversion code → nombre identique à `AnnuaireEntreprisesService::mapEffectifTranche()`.
  *
- * La conversion code → nombre est identique à
- * AnnuaireEntreprisesService::mapEffectifTranche() (point milieu de chaque tranche).
- *
- * Ne remplit QUE les effectifs vides/0 : n'écrase jamais un effectif exact déjà
- * présent (ex. entreprises is_target enrichies par l'Annuaire avant le blocage).
- * Les codes non reconnus sont ignorés (laissés NULL), pas forcés à 0.
- *
- * Usage :
- *   php artisan companies:backfill-effectifs --dry-run
- *   php artisan companies:backfill-effectifs
+ * ⚠️ Ne remplit QUE les effectifs vides ou à 0 — n'écrase jamais un effectif exact déjà présent.
+ * Les codes non reconnus sont laissés NULL, jamais forcés à 0.
  */
 class BackfillEffectifsFromBodaccCommand extends Command
 {

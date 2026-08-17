@@ -10,21 +10,15 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Scrape les annonces de cession depuis lelegaliste.fr (JAL habilité par l'État).
+ * Données publiques — publication obligatoire au titre de l'art. L141-12 du Code de commerce.
  *
- * Source retenue après investigation (2026-05-25) :
- *   – annonces.greffes-business.fr → domaine inexistant (DNS NXDOMAIN)
- *   – lelegaliste.fr → JAL habilité, HTML statique, SIREN du cédant direct dans le texte
+ * Structure de la source :
+ *   – Liste   : /annonces-publiees/cession-de-fonds-de-commerce (pagination path-based /2, /3…)
+ *   – Détail  : /annonce/autres/cession-de-fonds-de-commerce/{id}
+ *   – SIREN   : dans le texte du cédant, ex. « SIREN 927 946 145 »
+ *   – Champs  : cédant, commune (code postal), prix de cession, activité du fonds
  *
- * Structure découverte (2026-05-25) :
- *   – Liste  : https://www.lelegaliste.fr/annonces-publiees/cession-de-fonds-de-commerce
- *              https://www.lelegaliste.fr/annonces-publiees/cession-de-fonds-de-commerce/2
- *   – Détail : https://www.lelegaliste.fr/annonce/autres/cession-de-fonds-de-commerce/{id}
- *   – SIREN  : présent dans le texte du cédant — ex: "SIREN 927 946 145"
- *   – Champs : cédant, commune (code postal), prix de cession, activité du fonds
- *   – ~30–50 annonces par page, pagination path-based (/2, /3, …)
- *
- * Données publiques — annonces légales publiées dans un JAL habilité par l'État.
- * Ces publications sont une obligation légale (art. L141-12 du Code de commerce).
+ * ⚠️ `annonces.greffes-business.fr` n'existe pas (NXDOMAIN) — ne pas y revenir.
  */
 class GreffeScraperService
 {
@@ -71,7 +65,7 @@ class GreffeScraperService
         return $stats;
     }
 
-    // ─── Private ──────────────────────────────────────────────────────────────
+    // Private
 
     private function scrapeType(string $type, bool $dryRun, array &$stats): void
     {
@@ -251,13 +245,10 @@ class GreffeScraperService
 
     /**
      * Parse la page de liste et retourne les lignes d'annonces.
+     * Structure : Date | Type | Nom(s) | « 74 - Haute-Savoie » | lien /annonce/autres/{type}/{id}
      *
-     * Structure HTML observée sur lelegaliste.fr :
-     *   <table> ou <div> contenant des entrées de la forme :
-     *   Date | Type | Nom(s) entreprise | "74 - Haute-Savoie" | lien vers /annonce/autres/{type}/{id}
-     *
-     * Le titre visible dans la liste est souvent l'acquéreur ("/ RELAX DISTRIBUTION MORZINE").
-     * Le nom réel du cédant est extrait depuis la page détail dans processRow().
+     * ⚠️ Le titre de la liste est souvent l'ACQUÉREUR — le nom réel du cédant n'est disponible
+     * que sur la page détail, extrait par `processRow()`.
      */
     private function parseListPage(string $html, string $type): array
     {
@@ -485,15 +476,11 @@ class GreffeScraperService
     }
 
     /**
-     * Extrait l'activité du fonds de commerce depuis la description de l'acte.
+     * Extrait l'activité du fonds depuis la description de l'acte (« portant sur un fonds de
+     * commerce de … », « ayant pour activité … », « dont l'activité est … »).
      *
-     * Patterns observés :
-     *  – "portant sur un fonds de commerce de [ACTIVITE]"
-     *  – "fonds de commerce exploité sous l'enseigne [...] ayant pour activité [ACTIVITE]"
-     *  – "dont l'activité est [ACTIVITE]"
-     *
-     * Note : lelegaliste.fr injecte du texte de sidebar ("malgré pertes Changement de nom...")
-     * dans le texte brut — on évite de le retourner en filtrant les valeurs parasites connues.
+     * ⚠️ lelegaliste.fr injecte du texte de sidebar dans le texte brut — d'où le filtrage des
+     * valeurs parasites connues.
      */
     private function extractActivite(string $text): ?string
     {

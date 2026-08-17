@@ -54,16 +54,48 @@ interface DashboardOpportunity // Entrée du top 10 (id, siren, name, effectifs,
 
 // Carte d'accueil — partagés entre Carte.tsx (route `/`) et components/carte/HomeMap.tsx (backend : CarteController)
 type CarteLayer              = 'opportunites' | 'vendeurs' | 'annonces'         // les 3 couches superposables
+type CarteTableSource       = CarteLayer | 'actives'                           // + le marché (stock SIRENE) — TABLEAU uniquement
 type CartePeriod            = 'all' | '7' | '30' | '90' | '365'                // tranche de fraîcheur (segmented control)
 interface CarteFreshnessCounts  // { count, count_7d, count_30d, count_90d, count_365d } — compteurs par tranche pré-calculés backend
 interface CarteDeptFamillePoint // extends CarteFreshnessCounts + { department, famille } — couche opportunités/vendeurs
 interface CarteAnnoncePoint     // extends CarteFreshnessCounts + { department, jal, greffe, transentreprise } — couche annonces
 interface CarteListingItem      // ligne d'une annonce officielle (source JAL/Greffe/Transentreprise, lien externe)
-interface CompanyMapItem        // point géocodé d'une entreprise (markers zoom ≥ 8 Reprises/Vendeurs) — réponse des endpoints /api/analytics/companies-map + /api/module-vendeur/companies-map
-interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels (valuation/effectifs/health_status/signals/age/price/date/motif)
-interface CarteTableData        // payload `tableData` (Inertia::optional) — lignes filtrées de la couche active
-interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?)
+interface CompanyMapItem        // point géocodé d'une entreprise (markers zoom ≥ 8 Reprises/Vendeurs) — réponse des endpoints /api/analytics/companies-map + /api/module-vendeur/companies-map. +`postal_code` (août 2026) : repli de localisation quand `city` est absente
+type CarteSortColumn          = 'name' | 'location' | 'sector' | 'staff' | 'value' | 'signals' | 'date' | 'score'  // miroir de CarteController::SORTABLE (table PAR COUCHE : une clé n'est pas triable partout)
+interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels : valuation/effectifs/health_status/signals/age/price/motif, sector/naf_code, revenue/fiscal_year (CA, non triable), legal_form, signal_types, dirigeant(_role), en_dissolution, has_listing, ca_min/ca_max, listing_url, et `date` = date de référence DE LA COUCHE (procédure / dernier signal / publication)
+interface CarteTableData        // payload `tableData` (Inertia::optional) — `tabs` (catégories incluses : une seule → colonnes propres à la couche, plusieurs → liste FUSIONNÉE, chaque ligne portant son `layer`) + lignes + `sort`/`dir` (tri appliqué ; `null` = défaut de la couche) + `depth_capped` (pagination bornée en fusion)
+interface SavedSearch           // recherche enregistrée — { id, name, query, updated_at }. `query` est une QUERY STRING (`tabs[]=…&familles[]=…`), jamais une URL : rejouée en `route('home') + '?' + query`
+interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?, savedSearches?)
 ```
+
+⚠️ **`'actives'` n'est PAS une `CarteLayer`, et ce n'est pas un oubli.** Cette source n'a ni cercles,
+ni agrégat par département, ni date de fraîcheur : elle n'existe que dans le tableau. L'ajouter à
+`CarteLayer` obligerait `layers`, `freshness` et `LAYER_PILLS` — tous typés `Record<CarteLayer, …>` —
+à porter une entrée qui n'a aucun sens côté carte. D'où `CarteTableSource`, utilisé par les seuls
+`CarteTableData.tabs` et `.counts`. Elle est **exclusive** des trois autres côté serveur
+(`CarteController::MARKET_LAYER`).
+
+⚠️ **`CarteTableData.counts` est `Partial`** : une catégorie dont le comptage coûterait trop cher est
+**absente** plutôt que fausse — aujourd'hui le Marché sous recherche texte (`COUNT … LIKE '%…%'` sur
+4,3 M de lignes, ~1,2 s, et un cache inutile puisque chaque préfixe frappé est une clé neuve : 2 426 ms
+par frappe mesurés avant correctif, 559 ms après). Le front n'affiche alors aucun nombre, exactement
+comme avant la première réponse du serveur — d'où le `?? null` de `pillCount`, à conserver.
+
+⚠️ **`SavedSearch.query` ne porte aucun filtre typé, et c'est voulu.** Le composant qui l'affiche
+n'a à connaître aucun critère : ajouter un 6ᵉ filtre à `Carte.tsx` ne le touche pas. Ne pas
+« améliorer » ce type en dépliant les filtres en champs — ce serait une troisième copie de la
+liste des critères (après `Carte.tsx` et `CarteController`), à resynchroniser à chaque ajout.
+
+⚠️ **`savedSearches` est optionnel parce qu'il est per-visiteur** : la prop n'existe que si le
+cookie `ma_visitor_id` est présent. Une simple lecture de `/` n'en pose pas — le cookie n'est
+créé qu'au premier enregistrement (`peekVisitorId()` côté back).
+
+⚠️ **Deux formes de crochets circulent dans l'URL, il faut lire les deux.** Le front émet
+`familles[]=x` ; Laravel renvoie `familles[0]=x` dans `page.url` (`fullUrl()` passe par
+`http_build_query`, qui indexe), et c'est **cette** URL qu'Inertia écrit dans la barre d'adresse.
+Un parseur qui ne lit que `[]` marche sur l'URL qu'on vient de construire et échoue sur celle que
+le navigateur affiche : les filtres scalaires reviennent, les **multi-valeurs sont silencieusement
+perdus**. Bug réel, corrigé dans `readFiltersFromUrl` (`Carte.tsx`).
 
 ---
 
@@ -113,6 +145,7 @@ export interface MonNouveauType {
 | `DashboardOpportunity` | `CompanyRepository::getTopOpportunities()` — prop `topOpportunities` de `Dashboard.tsx` |
 | `CarteLayer` / `CartePageProps` | `CarteController@index` — props `layers`/`familles`/`tableData?` de `Carte.tsx` (route `/`) |
 | `CarteTableData` | `CarteController` — prop `tableData` (`Inertia::optional`, rechargée via `router.reload`) |
+| `SavedSearch` | table `saved_searches` / `SavedSearchController` — prop `savedSearches` de `Carte.tsx` |
 
 ---
 
@@ -124,21 +157,46 @@ export interface MonNouveauType {
 - Définir `HealthStatus` ou `ScoreLevel` ailleurs — importer depuis `@/types`
 - Redéfinir inline `Array<{ department: string; count: number; ... }>` dans `GeographicMap.tsx` ou `TimelineChart.tsx` — utiliser les types partagés
 
-> Dernière mise à jour : 2026-06-08 — **Carte : markers individuels Reprises/Vendeurs (zoom ≥ 8)**. Nouveau type partagé `CompanyMapItem` (`siren, name, city, health_status, effectifs, score, level, latitude, longitude`) — réponse des endpoints `/api/analytics/companies-map` (`getCompaniesMap`) + `/api/module-vendeur/companies-map` (`getVendeurCompaniesMap`), consommé par `HomeMap` (markers groupés au zoom ≥ 8) via `companyToRow()` → `CarteTableRow`/`LocatedCard`. ⚠️ `GeographicMap.tsx` garde encore son type local `CompanyMapData` (entorse préexistante — pourra adopter `CompanyMapItem` en cleanup futur).
->
-> 2026-06-07 — **Carte : markers d'annonces + plan de cession**. `CarteListingItem` **réactivé et étendu** (+`prix_demande`/`motif_cession`/`date_publication`/`lat`/`lng`) et **re-câblé** via la prop `annoncesItems?` de `CartePageProps` (markers individuels au zoom ≥ 8 — annule la note du 2026-06-02 « plus câblé »). `CartePageProps` : +`planCessionByDept?` (`Record<string, number>`). `CarteTableRow` : +`has_plan_cession?`. `Company` : +`has_plan_cession?` (plan de cession judiciaire ouvert — badge fiche/liste/carte). Backend : `CarteController`/`CompanyController`/`OpportunitiesController` + `VendeurRepository::getPlanCessionSirens/ByDept`.
->
-> 2026-06-06 — **Filtre de fraîcheur carte d'accueil**. Nouvelle interface `CarteFreshnessCounts` (`count` + `count_7d/30d/90d/365d`, compteurs par tranche pré-calculés backend) ; `CarteDeptFamillePoint` et `CarteAnnoncePoint` l'**étendent** désormais (au lieu de redéclarer `count`). Nouveau type `CartePeriod = 'all'|'7'|'30'|'90'|'365'` (segmented control « Fraîcheur » de `Carte.tsx`). Alimentés par les 3 agrégations carte (`AnalyticsRepository::getCarteOpportunites` / `VendeurRepository::getVendeursByDeptFamille` / `getCarteAnnonces`).
->
-> 2026-06-05 (v2) — `CarteTableRow` étendu de 8 champs d'enrichissement optionnels : `valuation?`/`effectifs?`/`health_status?` (`HealthStatus`) — reprises ; `signals?`/`age?` — vendeurs ; `price?`/`date?`/`motif?` — annonces. Alimentés par `CarteController` (données déjà chargées, 0 requête en plus). Rendus par `Carte.tsx` (colonne Valorisation/Prix + sous-titre) et `HomeMap` (`DrillRow`/`LocatedCard`).
->
-> 2026-06-05 — `CarteTableRow` étendu avec `lat?`/`lng?` (coordonnées géocodées → clic « localiser » sur la carte) et `dept?` (code département → fallback préfecture quand non géocodé). Alimentés par `CarteController::attachCoords()` + le champ `dept` des lignes. Utilisés par `HomeMap` (drill-down : `localizeRow` + `LocatedCard`).
->
-> 2026-06-02 — 7 types Carte d'accueil ajoutés à `index.ts` (`CarteLayer`, `CarteDeptFamillePoint`, `CarteAnnoncePoint`, `CarteListingItem`, `CarteTableRow`, `CarteTableData`, `CartePageProps`), partagés entre `Carte.tsx` (route `/`) et `components/carte/HomeMap.tsx`. Correspondance backend `CarteController` ajoutée au tableau (`layers`/`familles`/`tableData?` ; `tableData` = `Inertia::optional`). ⚠️ La prop `annoncesItems` (+ le type `CarteListingItem` associé) a été retirée en review PR (inutilisée par la page v1) — `CarteListingItem` reste défini mais n'est plus câblé.
->
-> 2026-05-26 — `ziggy.d.ts` ajouté (déclaration globale `route()` Ziggy — corrige `Cannot find name 'route'` sur tsc --noEmit dans PresseMA.tsx, Comparaison.tsx, Analytics.tsx). Section "Fichiers du dossier" ajoutée. Règle `vite-env.d.ts` corrigée (n'est pas auto-générée par Vite).
->
-> 2026-04-17 — Ajout des types partagés Analytics (`AnalyticsStats`, `GeographicDataPoint`, `TimelineDataPoint`) et Dashboard (`DashboardStats`, `DashboardOpportunity`) suite à la revue des pages Module Opportunités.
+
+## Module « Entreprises actives »
+
+```typescript
+EntrepriseActive           // une ligne du tableau — marché INSEE
+EntreprisesActivesFilters  // filtres de la page
+EntrepriseActiveSortColumn // colonnes triables (miroir de SireneRepository::SORTABLE)
+EntrepriseActiveDetail     // extends EntrepriseActive — colonnes que la liste n'affiche pas
+EntrepriseActivePresence   // ce SIREN est-il déjà connu des modules qui qualifient ?
+```
+
+⚠️ **`EntrepriseActiveDetail` étend `EntrepriseActive`** et n'ajoute que des colonnes de
+`sirene_entreprises` : `categorie_juridique`, `code_naf_25`, `annee_effectif`, `est_employeur`,
+`siret`, `nic_siege`, `code_commune`, `date_derniere_maj`, `imported_at`. Elles sont déjà sur la
+ligne lue — la fiche ne coûte qu'une lecture sur clé unique.
+
+⚠️ **`annee_effectif` s'affiche AVEC l'effectif, jamais sans.** La tranche est millésimée par
+l'INSEE : un effectif déclaré au titre de 2023 lu sur une fiche de 2026 doit dire de quelle année
+il parle.
+
+⚠️ **`EntrepriseActivePresence` ne porte que des booléens et un nom** — jamais un score, un niveau
+ni un `health_status`. La fiche du marché actif signale qu'une qualification existe **ailleurs** et
+y renvoie ; elle ne la reproduit pas.
+
+⚠️ **`in_companies` ≠ `is_known`.** Seul `in_companies` autorise un lien vers `/entreprise/{siren}` :
+cette route synchronise via l'API SIRENE tout SIREN absent de `companies`, or un SIREN peut n'être
+connu que par une annonce de cession ou par `vendeur_potentiels`. Un lien posé sur `is_known`
+créerait des lignes `companies`.
+
+⚠️ **`tranche_effectif` est un CODE INSEE, pas un nombre de salariés** : « 12 » signifie
+« 20 à 49 salariés ». Ne jamais l'afficher tel quel ni le caster — utiliser `effectif_label`,
+calculé côté serveur par `App\Support\TrancheEffectif`. `effectif_approx` existe pour le tri
+et le filtrage, pas pour l'affichage.
+
+⚠️ **Ne pas ajouter de champ de scoring à `EntrepriseActive`** (score, niveau, `health_status`,
+signal…). Ce module décrit le marché tel que l'INSEE le publie ; il ne qualifie rien. Un
+besoin de qualification relève d'un autre module.
+
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

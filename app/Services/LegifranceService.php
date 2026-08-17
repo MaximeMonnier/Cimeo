@@ -14,15 +14,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service d'enrichissement des raisons de difficultés.
+ * Enrichissement des raisons de difficulté — analyse le contenu des annonces BODACC déjà en
+ * base (relation `bodaccAnnouncements`), sans aucun appel API externe.
  *
- * Stratégie principale : analyse le contenu des annonces BODACC déjà stockées
- * en base (relation bodaccAnnouncements) — aucun appel API externe requis.
- *
- * L'API DILA Legifrance (PISTE) est utilisée pour les autres fonctions
- * (getArticle, searchCode, searchJurisprudence…) mais pas pour enrichCompany,
- * car le fond BODACC n'existe pas sur le endpoint /search de Légifrance
- * (BODACC dispose de sa propre API DILA distincte).
+ * ⚠️ `enrichCompany()` n'utilise PAS l'API DILA Legifrance : le fonds BODACC n'existe pas sur
+ * son endpoint `/search` (BODACC a sa propre API DILA). Les autres méthodes (getArticle,
+ * searchCode, searchJurisprudence…) l'utilisent bien.
  */
 class LegifranceService
 {
@@ -287,9 +284,7 @@ class LegifranceService
         return array_values($found);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Méthodes API génériques (PISTE v3 — documentation officielle DILA)
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Récupère le texte complet d'un article Légifrance.
@@ -454,8 +449,6 @@ class LegifranceService
             return null;
         }
     }
-
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Extrait un extrait de contexte autour du mot-clé détecté (max 200 caractères).

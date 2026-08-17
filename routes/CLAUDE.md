@@ -1,18 +1,19 @@
 # CLAUDE.md — `routes/` : Fichiers de Routes
 
-> 8 fichiers. Tous chargés via `bootstrap/app.php`. Toutes les routes web sont sous `middleware('auth')`.
+> 9 fichiers. Tous chargés via `bootstrap/app.php`. Toutes les routes web sont sous `middleware('auth')`.
 
 ## Fichiers et responsabilités
 
 | Fichier | Contenu |
 |---------|---------|
-| `web.php` | Carte d'accueil (`/` → `CarteController@index`, name `home`, rend `Carte`), Dashboard (`/tableau-de-bord` → `DashboardController@index`, name `dashboard`), Analytics, Opportunités, MesDonnées, Admin, Settings |
+| `web.php` | Carte d'accueil (`/` → `CarteController@index`, name `home`, rend `Carte`), **recherches enregistrées** (`POST`/`PATCH`/`DELETE /recherches-sauvegardees[/{savedSearch}]`, names `saved-searches.*`), Dashboard (`/tableau-de-bord` → `DashboardController@index`, name `dashboard`), Analytics, Opportunités, MesDonnées, Admin, Settings |
 | `company.php` | `/entreprise`, `/api/companies`, `/api/lookup` |
 | `module_cessions.php` | Pages Inertia + API JSON du Module Cessions |
 | `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, **analyse**, **annonces**, **presse-ma**, guide) + fiches détail vendeur/acheteur + 2 endpoints JSON lecture (`GET /api/module-vendeur/search` throttle:60,1, `GET /api/module-vendeur/companies-map` throttle:60,1) + 6 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs + Infogreffe vendeurs throttle:20,1 + recalcul score vendeur throttle:10,1) — routes nommées `module-vendeur.*` |
 | `bodacc.php` | `/bodacc/{siren}` — proxy debug BODACC |
 | `insee.php` | `/insee/{siren}` — proxy debug SIRENE |
 | `inpi.php` | `/inpi/{siren}` — proxy debug INPI |
+| `module_entreprises_actives.php` | Pages Inertia du Module « Entreprises actives » — `GET /entreprises-actives` (name `entreprises-actives.index`) et la fiche `GET /entreprises-actives/{siren}` (name `entreprises-actives.show`, contrainte `\d{9}`) |
 | `console.php` | Commandes Closure Artisan — ⚠️ les crons réels sont définis dans `bootstrap/app.php` (`->withSchedule(...)`), pas ici |
 
 ---
@@ -33,7 +34,15 @@ throttle:10,1   // 10 req/min — endpoints d'enrichissement à la demande (Papp
 ```
 pages Inertia  →  nom sans préfixe api  :  'entreprise.show', 'opportunites', 'analytics'
 endpoints JSON →  préfixe 'api.'        :  'api.companies.index', 'api.opportunites.list'
+écritures Inertia → nom sans préfixe api :  'saved-searches.store', 'saved-searches.destroy'
 ```
+
+⚠️ **Une écriture n'est pas forcément un endpoint JSON.** `saved-searches.*` sont des
+`POST`/`PATCH`/`DELETE` qui répondent par un `back()` : la page est re-rendue avec ses props à
+jour, il n'y a pas de JSON. Elles ne prennent donc **pas** le préfixe `api.` et n'utilisent pas
+`ApiResponds`. C'est le pattern à suivre pour toute écriture pilotée depuis une page Inertia
+(`router.post` / `useForm`) — `fetch()` est interdit hors des exceptions de `PATTERNS.md §5`,
+et Inertia porte le CSRF, ce qui supprime la gestion du 419 côté composant.
 
 ---
 

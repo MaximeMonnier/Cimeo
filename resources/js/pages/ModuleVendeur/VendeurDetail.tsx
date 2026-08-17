@@ -30,7 +30,7 @@ import {
     Users,
 } from 'lucide-react';
 
-// ─── Mapping départements ─────────────────────────────────────────────────────
+// Mapping départements
 
 const DEPARTEMENTS: Record<string, string> = {
     '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-Haute-Provence',
@@ -62,7 +62,7 @@ const DEPARTEMENTS: Record<string, string> = {
     '972': 'Martinique', '973': 'Guyane', '974': 'La Réunion', '976': 'Mayotte',
 };
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 type SignalCouleur = 'blue' | 'yellow' | 'orange' | 'purple' | 'gray';
 
@@ -138,7 +138,7 @@ interface PageProps {
     vendeur: VendeurDetailData;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(date: string | null): string {
     if (!date) return '—';
@@ -255,7 +255,7 @@ const COULEUR_CLASSES: Record<SignalCouleur, { badge: string; dot: string }> = {
     gray:   { badge: 'bg-gray-100 text-gray-600 border-gray-200',       dot: 'bg-gray-400' },
 };
 
-// ─── Bouton d'enrichissement ──────────────────────────────────────────────────
+// Bouton d'enrichissement
 
 type EnrichType = 'annuaire' | 'inpi' | 'infogreffe';
 
@@ -334,7 +334,7 @@ function EnrichBtn({
     );
 }
 
-// ─── Section Signaux BODACC ───────────────────────────────────────────────────
+// Section Signaux BODACC
 
 function SignauxSection({ signaux, siren }: { signaux: SignalItem[]; siren: string }) {
     if (signaux.length === 0) {
@@ -448,7 +448,7 @@ function SignauxSection({ signaux, siren }: { signaux: SignalItem[]; siren: stri
     );
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function VendeurDetail({ vendeur }: PageProps) {
     const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);

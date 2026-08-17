@@ -9,19 +9,13 @@ use Illuminate\Support\Facades\Schema;
  * BODACC par mois sur une fenêtre glissante 6/12/24 mois — méthode exécutée HORS cache à chaque
  * requête HTTP (dépend de ?timeline_months).
  *
- * Avant : aucun index sur `bodacc_announcements.date` → MySQL faisait un FULL TABLE SCAN
- * (~285k lignes, dont les colonnes TEXT `content`/`bodacc_raw`) + temporary + filesort à chaque
- * requête :
- *   SELECT DATE_FORMAT(date,'%Y-%m'), COUNT(*) FROM bodacc_announcements
- *   WHERE date >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH) GROUP BY month  → ~780 ms (6 mois) / ~880 ms (24 mois)
+ * ⚠️ Sans index sur `date`, MySQL faisait un FULL TABLE SCAN (~285k lignes, colonnes TEXT
+ * `content`/`bodacc_raw` comprises) + temporary + filesort à CHAQUE requête (~780 ms).
  *
- * Après : index simple sur `(date)` → range scan index-only (« Using index ») sur la seule
- * fenêtre demandée (6 mois = ~54k lignes au lieu de 285k), sans lire les lignes TEXT.
- *   EXPLAIN : type=range, key=bodacc_announcements_date_index, Extra="Using where; Using index"
- *   → getTimelineData(6) 780 ms → ~47 ms · getTimelineData(24) 880 ms → ~96 ms.
+ * L'index simple `(date)` suffit : range scan index-only sur la seule fenêtre demandée (6 mois =
+ * ~54k lignes), sans lire les colonnes TEXT → 780 ms → ~47 ms. Cf. OPTIMISATION.md §17.
  *
- * Cf. OPTIMISATION.md §17 (OPT-R2). Migration idempotente (garde `information_schema.statistics`)
- * + down().
+ * Migration idempotente (garde `information_schema.statistics`) + `down()`.
  */
 return new class extends Migration
 {

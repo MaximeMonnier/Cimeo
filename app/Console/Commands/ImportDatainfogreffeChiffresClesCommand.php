@@ -41,7 +41,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         }
         sort($files);
 
-        // ── HashMap SIREN → company_id ────────────────────────────────────────
+        // HashMap SIREN → company_id
         $this->info('Chargement des SIRENs depuis companies...');
         $sirenMap = DB::table('companies')
             ->whereNull('deleted_at')
@@ -50,7 +50,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             ->all();
         $this->info(number_format(count($sirenMap)) . ' SIRENs chargés.');
 
-        // ── Protection Pappers ────────────────────────────────────────────────
+        // Protection Pappers
         $pappersKeys = DB::table('financial_data')
             ->where('source', 'pappers')
             ->select(['company_id', 'fiscal_year'])
@@ -59,7 +59,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             ->all();
         $this->info(number_format(count($pappersKeys)) . ' exercices Pappers protégés.');
 
-        // ── Traitement des fichiers ───────────────────────────────────────────
+        // Traitement des fichiers
         $totalStats = ['files' => 0, 'rows' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
 
         foreach ($files as $filePath) {
@@ -87,7 +87,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             DB::reconnect();
         }
 
-        // ── Résumé ────────────────────────────────────────────────────────────
+        // Résumé
         $this->newLine();
         $this->table(
             ['Métrique', 'Valeur'],
@@ -107,8 +107,6 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
 
         return self::SUCCESS;
     }
-
-    // =========================================================================
 
     private function processFile(
         string $filePath,
@@ -166,7 +164,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             $companyId = $sirenMap[$siren];
             $stats['matched']++;
 
-            // ── 3 millesimes par ligne ────────────────────────────────────────
+            // 3 millesimes par ligne
             foreach ([1, 2, 3] as $n) {
                 $millesime = trim($data["Millesime {$n}"] ?? '');
                 if (! $millesime || ! ctype_digit($millesime)) {
@@ -207,7 +205,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                 ];
             }
 
-            // ── Mise à jour companies (optionnelle) ───────────────────────────
+            // Mise à jour companies (optionnelle)
             if ($updateCompanies) {
                 $nafCode   = $this->normalizeNafCode($data['Code APE'] ?? '');
                 $effectifs = $this->parseAmount($data['Effectif 1'] ?? '');
@@ -277,7 +275,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         }
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // Helpers
 
     /**
      * Convertit "Confidentiel" ou vide en null, sinon retourne l'entier.

@@ -204,7 +204,7 @@ class MesDonneesController extends Controller
         return $this->apiSuccess();
     }
 
-    // ─── Helpers ──────────────────────────────────────────────────────────────
+    // Helpers
 
     private function formatCompany(Company $company, string $visitorId): array
     {

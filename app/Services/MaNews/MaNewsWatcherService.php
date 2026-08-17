@@ -20,24 +20,19 @@ use Illuminate\Support\Facades\Log;
 class MaNewsWatcherService
 {
     /**
-     * Flux RSS des sources presse économique française.
-     * Clé = identifiant source (persisté dans ma_news.source).
+     * Flux RSS des sources presse économique française. Clé = identifiant persisté dans
+     * `ma_news.source`.
      *
-     * Sources retirées (testées, inutilisables en Docker/WSL) :
-     * - bfmbusiness  : renvoie la page HTML complète du site (~892 ko), pas de flux RSS
-     * - usinenouvelle: bloqué par Cloudflare anti-bot (challenge JS, 779 chars)
-     * - lesechos     : bloque les user-agents non-browser (redirect/block page)
-     * - challenges   : flux RSS général (politique, géopolitique…) → 0% M&A, retiré
-     * - fusions_acquisitions : articles analytiques/théoriques (interviews, numéros de revue) → 0% M&A pertinent
+     * Google News RSS agrège Les Échos, Le Figaro, l'Informé… via un seul flux public :
+     * `<link>` = URL redirect Google (stable, sert d'`external_id`), `<title>` = « Titre - Journal »,
+     * `<source>` = nom du journal. `<description>` est du HTML inexploitable, ignoré.
      *
-     * Google News RSS — agrège Les Échos, Le Figaro, l'Informé, etc. via un seul flux public.
-     * Format : <link> = URL redirect Google (stable, utilisable comme external_id).
-     *           <title> = "Titre article - Nom du journal"
-     *           <source> = Nom du journal (attribut texte SimpleXML)
-     *           <description> = HTML (inutile après strip_tags — ignoré)
-     *
-     * google_news_pme  : même infra Google News, requête PME/ETI/reprise (segment cessions PE)
-     * maddyness        : WordPress RSS standard (RSS 2.0) — levées de fonds, acquisitions scale-ups
+     * ⚠️ Sources testées et ÉCARTÉES — ne pas les réintroduire :
+     *   – bfmbusiness   : renvoie la page HTML complète (~892 ko), pas un flux RSS
+     *   – usinenouvelle : bloqué par Cloudflare (challenge JS)
+     *   – lesechos      : bloque les user-agents non-browser
+     *   – challenges    : flux généraliste (politique, géopolitique) → 0 % de M&A
+     *   – fusions_acquisitions : articles analytiques (interviews, numéros de revue) → 0 % exploitable
      */
     private const SOURCES = [
         'latribune'       => 'https://www.latribune.fr/rss/rubriques/entreprises.html',
@@ -107,9 +102,7 @@ class MaNewsWatcherService
         return array_keys(self::SOURCES);
     }
 
-    // =========================================================================
     // Private
-    // =========================================================================
 
     /**
      * Traite une source RSS : fetch, parse, upsert.

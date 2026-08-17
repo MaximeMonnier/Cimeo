@@ -1,3 +1,4 @@
+import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import type { ScoreLevel } from '@/types';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -15,6 +16,137 @@ export const LEVEL_COLORS: Record<ScoreLevel, string> = {
 
 export function getLevelBadgeClass(level: string): string {
     return LEVEL_COLORS[level as ScoreLevel] ?? LEVEL_COLORS.medium;
+}
+
+/**
+ * Libellés lisibles des niveaux, pour les DEUX échelles de la plateforme :
+ *   – score M&A / opportunité (`excellent`…`low`, cf. OpportunityScorer) ;
+ *   – probabilité de cession du Module Vendeur (`tres_probable`…`faible`, cf. VendeurScorer).
+ * Source unique — ne pas redéfinir de table de libellés en local dans une page/composant.
+ */
+export const LEVEL_LABELS: Record<string, string> = {
+    excellent: 'Excellent',
+    good: 'Bon',
+    medium: 'Moyen',
+    low: 'Faible',
+    tres_probable: 'Très probable',
+    probable: 'Probable',
+    possible: 'Possible',
+    faible: 'Faible',
+};
+
+/** Libellé lisible d'un niveau ; renvoie null si le niveau est absent (l'appelant affiche « — »). */
+export function getLevelLabel(level?: string | null): string | null {
+    if (!level) return null;
+    return LEVEL_LABELS[level] ?? level;
+}
+
+/**
+ * Zone de cession d'un dirigeant, d'après son âge.
+ *
+ * Miroir de `App\Support\AgeDirigeant` (seuils 55/60/70), partagés avec `AgeDirigeantCriterion` —
+ * le critère le plus lourd du score vendeur (30 pts / 100). Une ligne affiche donc l'âge sur la
+ * même échelle que celle qui a produit son score.
+ *
+ * ⚠️ NE PAS caler ces seuils sur le panneau « Profil d'âge des repreneurs » du Module Cessions :
+ *    il mesure l'âge des ACHETEURS (41 ans de moyenne), pas des cédants.
+ * ⚠️ Ne s'applique QU'AUX vendeurs potentiels : sur une reprise la vente est déjà déclenchée par
+ *    la procédure, l'âge n'y prédit plus rien. L'appelant affiche alors l'âge sans coloration.
+ */
+export type AgeZone = { label: string; className: string };
+
+const AGE_ZONE_NEUTRAL = 'text-muted-foreground border-transparent';
+
+export function getAgeZone(age?: number | null): AgeZone | null {
+    if (age == null) return null;
+
+    if (age > 70)
+        return {
+            label: 'Transmission tardive',
+            className: 'text-red-600 bg-red-50 border-red-200',
+        };
+    if (age >= 60)
+        return {
+            label: 'Zone de cession',
+            className: 'text-orange-600 bg-orange-50 border-orange-200',
+        };
+    if (age >= 55)
+        return {
+            label: 'Approche de la zone de cession',
+            className: 'text-amber-600 bg-amber-50 border-amber-200',
+        };
+
+    return { label: '', className: AGE_ZONE_NEUTRAL };
+}
+
+/**
+ * Neutralise les valeurs non diffusibles de l'INSEE (`[ND]`, `[NON-DIFFUSIBLE]`…) et les chaînes
+ * vides : elles ne doivent jamais être affichées telles quelles à l'utilisateur.
+ */
+export function cleanText(v?: string | null): string | null {
+    if (!v) return null;
+    const t = v.trim();
+    return t === '' || /^\[.*\]$/.test(t) ? null : t;
+}
+
+/**
+ * Code département depuis un code postal — miroir de `CarteController::extractDept()` et de la
+ * garde DOM-TOM SQL : DOM/COM (97x, 98x) sur 3 caractères, métropole sur 2. Renvoie null si le
+ * code postal est absent ou non numérique (`[NON-DIFFUSIBLE]`), pour ne pas fabriquer un
+ * pseudo-département absent de `departmentCoordinates`.
+ */
+export function deptFromPostalCode(cp?: string | null): string | null {
+    if (!cp || !/^\d{2}/.test(cp)) return null;
+    const prefix = cp.slice(0, 2);
+    return prefix === '97' || prefix === '98' ? cp.slice(0, 3) : prefix;
+}
+
+/** Ligne minimale de la carte d'accueil, du point de vue de la localisation. */
+type LocatableRow = { location?: string | null; dept?: string | null };
+
+/**
+ * Ville exploitable d'une ligne (affichage ET géocodage BAN), ou null.
+ * ⚠️ Sur la couche Vendeurs, `location` vaut aujourd'hui le code département (le code postal est
+ * tronqué à 2 caractères dans `vendeur_potentiels`) — ce n'est pas une ville : ni à afficher comme
+ * telle, ni à envoyer à la BAN (qui renverrait n'importe quoi pour « 34 »).
+ */
+export function rowCity(row: LocatableRow): string | null {
+    const city = cleanText(row.location);
+    return city && city !== row.dept ? city : null;
+}
+
+/**
+ * Localisation lisible d'une ligne de la carte d'accueil : « Ville (dept) », à défaut le nom du
+ * département. Retourne null si rien d'exploitable (l'appelant affiche « — »).
+ */
+export function rowLocation(row: LocatableRow): string | null {
+    const dept = row.dept && departmentCoordinates[row.dept] ? row.dept : null;
+    const city = rowCity(row);
+
+    if (city) return dept ? `${city} (${dept})` : city;
+
+    return dept ? `${departmentCoordinates[dept].name} (${dept})` : null;
+}
+
+/**
+ * La localisation de cette ligne vaut-elle pour tout un département plutôt que pour une commune ?
+ *
+ * ⚠️ Les annonces JAL n'indiquent pas de commune : leur champ « commune » porte le nom du
+ * DÉPARTEMENT (« Rhône », « Hauts-de-Seine »). C'est ce qui permet de les placer sur la carte, mais
+ * le point géocodé est alors le même pour toutes les annonces du département (163 annonces pour
+ * 40 positions distinctes). L'appelant doit le signaler, sinon un repère unique se lit comme une
+ * adresse précise.
+ *
+ * ⚠️ Comparaison insensible à la casse : les portails écrivent « Hauts-de-seine ».
+ */
+export function isDeptLevelLocation(row: LocatableRow): boolean {
+    const dept = row.dept ? departmentCoordinates[row.dept] : null;
+    if (!dept) return false;
+
+    const city = rowCity(row);
+
+    // Pas de ville du tout : la ligne retombe déjà sur le nom du département (cf. rowLocation).
+    return !city || city.toLowerCase() === dept.name.toLowerCase();
 }
 
 /** Date courte fr (YYYY-MM-DD → JJ/MM/AAAA), tolérante aux valeurs invalides/nulles. */

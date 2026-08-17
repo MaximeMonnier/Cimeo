@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
+// Types
 
 interface MaNewsRow {
     id: number;
@@ -60,7 +60,7 @@ interface PageProps {
     secteurs: string[];  // valeurs distinctes depuis DB (is_relevant=true, non null)
 }
 
-// ─── Constantes ──────────────────────────────────────────────────────────────
+// Constantes
 
 const SOURCE_LABELS: Record<string, string> = {
     latribune:            'La Tribune',
@@ -106,7 +106,7 @@ const TYPE_COLORS: Record<string, string> = {
     levee_fonds:         'bg-pink-100 text-pink-700 border-pink-200',
 };
 
-// ─── Utilitaires ─────────────────────────────────────────────────────────────
+// Utilitaires
 
 function formatMontant(montant: number | null): string | null {
     if (!montant) return null;
@@ -122,7 +122,7 @@ function formatDate(dateStr: string): string {
     });
 }
 
-// ─── Composant carte article ─────────────────────────────────────────────────
+// Composant carte article
 
 function MaNewsCard({ row }: { row: MaNewsRow }) {
     const sourceBadge = SOURCE_COLORS[row.source] ?? 'bg-gray-100 text-gray-600 border-gray-200';
@@ -226,7 +226,7 @@ function MaNewsCard({ row }: { row: MaNewsRow }) {
     );
 }
 
-// ─── Page principale ──────────────────────────────────────────────────────────
+// Page principale
 
 export default function PresseMA({ ma_news, filters, stats, secteurs }: PageProps) {
     const [search, setSearch]                   = useState(filters.search);
@@ -235,7 +235,7 @@ export default function PresseMA({ ma_news, filters, stats, secteurs }: PageProp
     const [selectedSecteur, setSelectedSecteur] = useState(filters.secteur ?? '');
     const [selectedIsPme, setSelectedIsPme]     = useState(!!filters.is_pme);
 
-    // ── Navigation ──────────────────────────────────────────────────────────
+    // Navigation
 
     const applyFilters = (overrides: Record<string, unknown> = {}) => {
         router.visit(route('module-vendeur.presse-ma'), {
@@ -304,7 +304,7 @@ export default function PresseMA({ ma_news, filters, stats, secteurs }: PageProp
         });
     };
 
-    // ── Render ───────────────────────────────────────────────────────────────
+    // Render
 
     const { data: articles, total, current_page, last_page, per_page } = ma_news;
 

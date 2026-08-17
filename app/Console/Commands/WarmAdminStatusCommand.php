@@ -8,17 +8,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache des stats /admin (OPT-A1, OPTIMISATION.md §4).
+ * Réchauffage du cache des stats /admin — Stratégie A (OPTIMISATION.md §3), OPT-A1.
+ * Recalcule hors requête HTTP les 3 agrégations lourdes d'`AdminStatusService::getStatus()`
+ * (companies + bodacc_scan + UNION ALL des comptages de tables), ~9,5 s à froid.
  *
- * Les 3 agrégations lourdes de `AdminStatusService::getStatus()` (companies +
- * bodacc_scan + UNION ALL table counts) coûtent ~9,5 s à froid. Elles ne doivent
- * jamais s'exécuter pendant une requête HTTP (OPTIMISATION.md §1) : cette commande
- * les recalcule hors requête (CLI/cron) et réécrit le cache `admin.status.aggregates`,
- * de sorte que l'utilisateur ne tombe jamais sur un cache vide.
- *
- * Stratégie A (réchauffage de cache) — OPTIMISATION.md §3. TTL des agrégats porté à
- * 600 s (≥ 2× l'intervalle du cron de 4 min) pour que le cold path ne réapparaisse
- * jamais entre deux warms.
+ * ⚠️ TTL des agrégats = 600 s, soit ≥ 2× l'intervalle du cron (4 min) — sinon le cache expire
+ * entre deux passages et un utilisateur paie le calcul à froid.
  */
 class WarmAdminStatusCommand extends Command
 {

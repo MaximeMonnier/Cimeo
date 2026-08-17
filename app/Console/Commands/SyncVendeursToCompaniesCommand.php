@@ -7,41 +7,67 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Crée des entrées dans `companies` pour tous les SIRENs du Module Vendeur
- * (bodacc_scan type=modification, 24 derniers mois) qui n'y sont pas encore.
+ * Crée des entrées dans `companies` pour les SIRENs de `bodacc_scan` qui n'y sont pas encore.
  *
  * Utilise les données SIRENE déjà présentes dans bodacc_scan (enriched_at non null)
  * — aucun appel API. Rapide : INSERT ... SELECT en SQL natif.
  *
- * Après cette commande, lancer `enrich:annuaire` pour combler les noms manquants.
+ * Deux populations via `--type` : `modification` (défaut, vendeurs potentiels sur 24 mois) et
+ * `cession_fonds` (acquéreurs / repreneurs).
  *
- * Usage :
- *   php artisan bodacc:sync-vendeurs --dry-run
- *   php artisan bodacc:sync-vendeurs
- *   php artisan bodacc:sync-vendeurs --months=12
- *   php artisan bodacc:sync-vendeurs --batch=5000
+ * ⚠️ Le SIREN d'une annonce de cession est celui de l'ACHETEUR, jamais du vendeur — vérifié sur
+ * 100 % des annonces. Le cédant n'apparaît qu'en texte libre (`origineFonds`), non exploitable.
+ *
+ * ⚠️ ORDRE OBLIGATOIRE : `datainfogreffe:import-chiffres-cles` doit tourner APRÈS cette commande.
+ * Il construit sa correspondance SIREN → `company_id` depuis `companies` et ignore silencieusement
+ * les SIREN absents — lancé avant, il ne rattache aucun CA. Cf. CLAUDE.md §8.3.
+ *
+ * Enchaîner ensuite `enrich:annuaire` pour combler les noms manquants.
  */
 class SyncVendeursToCompaniesCommand extends Command
 {
     protected $signature = 'bodacc:sync-vendeurs
-                            {--months=24   : Fenêtre temporelle des signaux (défaut 24 mois)}
+                            {--type=modification : Population à synchroniser : modification | cession_fonds}
+                            {--months=24   : Fenêtre temporelle des signaux (0 = pas de limite de date)}
                             {--batch=10000 : Taille des lots d\'insertion}
                             {--dry-run     : Affiche le bilan sans modifier la BDD}';
 
-    protected $description = 'Crée les companies manquantes pour les vendeurs potentiels (bodacc_scan → companies, sans API)';
+    protected $description = 'Crée les companies manquantes depuis bodacc_scan (vendeurs potentiels ou acquéreurs, sans API)';
+
+    /**
+     * Réglages par population. `health_status` : 'healthy' est une affirmation qu'on ne peut pas
+     * faire sur un acquéreur (on ignore son état) → 'unknown'. `source` distincte pour pouvoir
+     * identifier / purger les lignes créées par cette passe.
+     */
+    private const TYPES = [
+        'modification'  => ['health_status' => 'healthy', 'source' => 'bodacc_sync',         'score' => true],
+        'cession_fonds' => ['health_status' => 'unknown', 'source' => 'bodacc_sync_cession', 'score' => false],
+    ];
 
     public function handle(VendeurScorer $vendeurScorer): int
     {
         set_time_limit(0);
         ini_set('memory_limit', '512M');
 
-        $months  = max(1, (int) $this->option('months'));
+        $type = (string) $this->option('type');
+        if (! isset(self::TYPES[$type])) {
+            $this->error("Type invalide : {$type}. Valeurs acceptées : " . implode(', ', array_keys(self::TYPES)));
+            return self::FAILURE;
+        }
+        $config = self::TYPES[$type];
+
+        $months  = max(0, (int) $this->option('months'));
         $batch   = max(100, (int) $this->option('batch'));
         $dryRun  = (bool) $this->option('dry-run');
-        $cutoff  = now()->subMonths($months)->toDateString();
 
-        $this->info("📦 Synchronisation Module Vendeur → companies");
-        $this->info("   Fenêtre : {$months} mois (depuis {$cutoff})");
+        // --months=0 → aucune borne de date (cas des acquéreurs : tout l'historique 2022-2025).
+        $cutoff     = $months > 0 ? now()->subMonths($months)->toDateString() : null;
+        $dateClause = $cutoff !== null ? 'AND b.date_publication >= ?' : '';
+        $dateParams = $cutoff !== null ? [$cutoff] : [];
+
+        $this->info("📦 Synchronisation bodacc_scan ({$type}) → companies");
+        $this->info('   Fenêtre : ' . ($cutoff !== null ? "{$months} mois (depuis {$cutoff})" : 'toutes dates'));
+        $this->info("   health_status appliqué : {$config['health_status']} · source : {$config['source']}");
         $this->newLine();
 
         // Compter les SIRENs à créer
@@ -49,30 +75,30 @@ class SyncVendeursToCompaniesCommand extends Command
             SELECT COUNT(DISTINCT b.siren) AS cnt
             FROM bodacc_scan b
             LEFT JOIN companies c ON c.siren = b.siren
-            WHERE b.type_annonce = 'modification'
-              AND b.date_publication >= ?
+            WHERE b.type_annonce = ?
+              {$dateClause}
               AND c.siren IS NULL
-        ", [$cutoff])->cnt;
+        ", array_merge([$type], $dateParams))->cnt;
 
         $alreadyIn = DB::selectOne("
             SELECT COUNT(DISTINCT b.siren) AS cnt
             FROM bodacc_scan b
             INNER JOIN companies c ON c.siren = b.siren
-            WHERE b.type_annonce = 'modification'
-              AND b.date_publication >= ?
-        ", [$cutoff])->cnt;
+            WHERE b.type_annonce = ?
+              {$dateClause}
+        ", array_merge([$type], $dateParams))->cnt;
 
         $this->table(
             ['Métrique', 'Valeur'],
             [
-                ['Vendeurs potentiels (bodacc_scan)', number_format($total + $alreadyIn)],
-                ['Déjà dans companies',               number_format($alreadyIn)],
-                ['À créer',                           number_format($total)],
+                ["SIREN {$type} (bodacc_scan)", number_format($total + $alreadyIn)],
+                ['Déjà dans companies',         number_format($alreadyIn)],
+                ['À créer',                     number_format($total)],
             ]
         );
 
         if ($total === 0) {
-            $this->info('✅ Tous les vendeurs potentiels sont déjà dans companies.');
+            $this->info("✅ Tous les SIREN {$type} sont déjà dans companies.");
             return self::SUCCESS;
         }
 
@@ -102,12 +128,12 @@ class SyncVendeursToCompaniesCommand extends Command
                     SELECT DISTINCT b.siren
                     FROM bodacc_scan b
                     LEFT JOIN companies c ON c.siren = b.siren
-                    WHERE b.type_annonce = 'modification'
-                      AND b.date_publication >= ?
+                    WHERE b.type_annonce = ?
+                      {$dateClause}
                       AND c.siren IS NULL
                     ORDER BY b.siren
                     LIMIT ?
-                ", [$cutoff, $batch]);
+                ", array_merge([$type], $dateParams, [$batch]));
 
                 if (empty($sirens)) {
                     break;
@@ -129,9 +155,9 @@ class SyncVendeursToCompaniesCommand extends Command
                         MAX(b.adresse_siege)                                         AS address,
                         MAX(b.code_postal)                                           AS postal_code,
                         MAX(b.capital_social)                                        AS capital,
-                        'healthy'                                                    AS health_status,
+                        '{$config['health_status']}'                                 AS health_status,
                         0                                                            AS is_target,
-                        'bodacc_sync'                                                AS source,
+                        '{$config['source']}'                                        AS source,
                         NOW()                                                        AS last_synced_at,
                         NOW()                                                        AS created_at,
                         NOW()                                                        AS updated_at
@@ -177,8 +203,13 @@ class SyncVendeursToCompaniesCommand extends Command
             ]
         );
 
-        // ── Auto-recalcul des scores vendeur pour les nouveaux SIRENs créés ──
-        if (! empty($newSirens)) {
+        // Auto-recalcul des scores vendeur pour les nouveaux SIRENs créés
+        // Uniquement pour la population `modification` : les SIREN de cession sont explicitement
+        // exclus du périmètre vendeur (VendeurRepository les retire via LEFT JOIN IS NULL) — les
+        // scorer produirait des lignes `vendeur_scores` orphelines.
+        // ⚠️ À noter : cette exclusion retire en réalité des ACQUÉREURS (le SIREN d'une cession est
+        // celui de l'acheteur, cf. docblock) — comportement préexistant, non modifié ici.
+        if ($config['score'] && ! empty($newSirens)) {
             $toScore = array_slice($newSirens, 0, 500);
             $this->info("⏳ Calcul des scores vendeur pour " . count($toScore) . " nouveaux SIRENs...");
             $this->recalculateVendeurScores($toScore, $vendeurScorer);

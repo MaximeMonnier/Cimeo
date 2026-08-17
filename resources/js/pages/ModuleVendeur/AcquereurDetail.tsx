@@ -7,7 +7,7 @@ import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { ArrowLeft, Building2, CheckCircle2, Fingerprint, Globe2, Loader2, MapPin, ShoppingCart, TrendingUp, User } from 'lucide-react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AcquisitionItem {
     date_publication: string | null;
@@ -48,7 +48,7 @@ interface PageProps {
     acquereur: AcquereurDetailData;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(date: string | null): string {
     if (!date) return '—';
@@ -73,7 +73,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
     );
 }
 
-// ─── Enrichment button ────────────────────────────────────────────────────────
+// Enrichment button
 
 type EnrichType = 'annuaire' | 'inpi';
 
@@ -137,7 +137,7 @@ function EnrichButton({
     );
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function AcquereurDetail({ acquereur }: PageProps) {
     const { identity, stats, acquisitions } = acquereur;

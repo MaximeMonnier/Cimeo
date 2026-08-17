@@ -64,7 +64,7 @@ class ImportDecpContractsCommand extends Command
         $dryRun   = (bool) $this->option('dry-run');
         $force    = (bool) $this->option('force');
 
-        // ── Téléchargement si pas de fichier local ───────────────────────────
+        // Téléchargement si pas de fichier local
         $tmpFile = false;
         if (! $filePath) {
             $filePath = $this->downloadCsv();
@@ -79,7 +79,7 @@ class ImportDecpContractsCommand extends Command
             return self::FAILURE;
         }
 
-        // ── Chargement des SIRENs connus (HashMap O(1)) ──────────────────────
+        // Chargement des SIRENs connus (HashMap O(1))
         $this->info('Chargement des SIRENs depuis companies...');
         $knownSirens = Company::whereNotNull('siren')
             ->where('siren', '!=', '')
@@ -88,7 +88,7 @@ class ImportDecpContractsCommand extends Command
             ->all();
         $this->info(number_format(count($knownSirens)) . ' SIRENs chargés.');
 
-        // ── Parsing CSV en streaming ─────────────────────────────────────────
+        // Parsing CSV en streaming
         $this->info("Import CSV" . ($dryRun ? ' [DRY-RUN]' : '') . " ...");
 
         $fh = fopen($filePath, 'r');
@@ -220,8 +220,6 @@ class ImportDecpContractsCommand extends Command
 
         return self::SUCCESS;
     }
-
-    // =========================================================================
 
     private function downloadCsv(): ?string
     {

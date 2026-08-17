@@ -65,9 +65,7 @@ class AdminStatusService
         ];
     }
 
-    // =========================================================================
     // Agrégations SQL — une requête par domaine (remplace ~31 requêtes séparées)
-    // =========================================================================
 
     /**
      * Une seule requête JOIN remplace 9 COUNT séparés sur la table companies
@@ -170,9 +168,7 @@ class AdminStatusService
         return collect($rows)->pluck('cnt', 'tbl')->map(fn ($v) => (int) $v)->all();
     }
 
-    // =========================================================================
     // Builders — utilisent les agrégats pré-calculés
-    // =========================================================================
 
     private function buildServiceCoverageFromAgg(\stdClass $c): array
     {
@@ -260,9 +256,7 @@ class AdminStatusService
         ];
     }
 
-    // =========================================================================
     // Méthodes inchangées
-    // =========================================================================
 
     private function buildServices(\Illuminate\Support\Collection $lastEnrichments, array $coverage = []): array
     {

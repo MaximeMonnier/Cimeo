@@ -71,7 +71,7 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 
 | Critère | Fichier | Points max | Catégorie | Logique |
 |---------|---------|------------|-----------|---------|
-| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) |
+| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) — **seuils dans `App\Support\AgeDirigeant`** |
 | Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | Base | ≥5 signaux = 25pts |
 | Types signaux | `TypeSignauxCriterion.php` | 20 | Base | direction=12, capital=8, siège=4, activité=3 |
 | Ancienneté | `AncienneteCriterion.php` | 15 | Base | ≥20 ans = 15pts |
@@ -100,7 +100,15 @@ Les 5 autres critères travaillent purement sur le tableau `$data` passé en arg
 
 ⚠️ **`DissolutionAmiableCriterion`** analyse le champ `bodacc_raw` (JSON) : cherche `modificationsgenerales.descriptif` contenant "dissolution" ou "dissout". Double-décodage JSON requis (voir `VendeurRepository::getDissolutionDetail()`).
 
-**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
+⚠️ **`AgeDirigeantCriterion` — seuils partagés (août 2026)** : les bornes structurantes (approche **55**, zone de cession **60**, tardif **70**, plausibilité **18-110**) vivent dans **`App\Support\AgeDirigeant`**, qui les partage avec le filtre et l'affichage de la carte d'accueil. Le barème est **inchangé** — seules les valeurs littérales ont été remplacées par les constantes. Les paliers intermédiaires (78, 50, 40 ans) restent locaux : ils relèvent de la granularité du barème, pas de la lecture.
+
+⚠️ **Ne pas caler ces seuils sur `CessionsRepository::getAgeDirigeants()`** (panneau « Profil d'âge des repreneurs », Module Cessions) : il mesure l'âge des **ACHETEURS** — le SIREN d'une annonce `cession_fonds` est celui de l'acquéreur (100 % des lignes, cf. CLAUDE.md racine §8.3). Mesuré : **41 ans de moyenne en restauration, 43 en commerce de détail** — c'est l'âge auquel on ACHÈTE un fonds. `AgeDirigeantCriterion` est le seul modèle du projet qui décrit un **cédant**.
+
+⚠️ **`InpiEnrichmentService::mapRoleCode()` délègue désormais à `App\Support\RoleDirigeant::fromCode()`** (août 2026). La table code → libellé était enfermée dans ce service, qui **construit un connecteur Saloon vers l'API INPI dans son constructeur** : la carte d'accueil, qui n'en a besoin que pour un affichage, devait donc injecter un service d'enrichissement complet. ⚠️ Le motif est le **couplage**, pas la performance (mesuré : 0,004 ms par instanciation). La méthode publique et son contrat (**jamais `null`**, valeur persistée dans `bodacc_scan.fonction_dirigeant` par `parseCompanyData()`) sont inchangés. Même mouvement que `TrancheEffectif`, sorti d'`AnnuaireEntreprisesService`. `RoleDirigeant::label()` ajoute la règle d'**affichage** (code inconnu → `null` plutôt que le fourre-tout « Dirigeant »), volontairement absente de `fromCode()`.
+
+ℹ️ Format de `date_naissance_dirigeant` : **`YYYY-MM` sur 100 % des 1 009 782 lignes** de `bodacc_scan` (vérifié août 2026) — le `preg_match('/^\d{4}-\d{2}$/')` strict du critère ne perd donc rien.
+
+**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents. En particulier, **`OpportunityScorer` n'a aucun critère d'âge** : sur une entreprise en procédure judiciaire la vente est déjà déclenchée, l'âge du dirigeant ne prédit plus rien.
 
 ### 2. Stratégie de valorisation — `ValuationStrategy`
 ```php
@@ -142,6 +150,31 @@ foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : itération lazy 
 ```
 
 **Règle** : `->get()` sans `->select()` sur une relation `HasMany` est interdit si la collection peut dépasser ~50 enregistrements. Utiliser `->select()` quand on n'a besoin que de certaines colonnes, `->cursor()` quand on n'itère qu'une fois.
+
+### 4bis. Tranches d'effectif INSEE — `App\Support\TrancheEffectif`
+
+La correspondance « code de tranche INSEE → nombre de salariés » vivait en `protected` dans
+`AnnuaireEntreprisesService::mapEffectifTranche()`, donc inaccessible au reste de
+l'application. Elle est désormais dans `App\Support\TrancheEffectif` ; le service l'appelle,
+**valeurs inchangées** (aucun impact sur `companies.effectifs`).
+
+```php
+TrancheEffectif::approxHeadcount('12');  // 35  — pour TRIER et FILTRER
+TrancheEffectif::label('12');            // '20 à 49 salariés' — pour AFFICHER
+TrancheEffectif::hasDeclaredStaff('NN'); // false
+```
+
+⚠️ **Le code de tranche n'est PAS un nombre de salariés.** « 12 » signifie « 20 à 49 ».
+`App\DTO\Insee\InseeDto` fait encore le cast brut (`(int) $u['trancheEffectifsUniteLegale']`),
+ce qui écrit un code de tranche dans `companies.effectifs` via `CompanyDto::from()` —
+**240 lignes concernées**, mesurées. Correctif volontairement laissé de côté : il relève d'un
+autre passage (il touche le scoring et la valorisation, qui lisent cette colonne).
+
+⚠️ Les valeurs de `approxHeadcount()` ne sont pas toutes le centre exact de leur tranche
+(le code 31 = « 200 à 249 » renvoie 300), mais la suite reste **strictement croissante** :
+l'ordre de tri est correct. Ne pas les « corriger » sans mesurer l'impact sur
+`OpportunityScorer` (critère taille) et `ValuationCalculator` (méthode multiples d'effectifs),
+qui lisent tous deux `companies.effectifs`.
 
 ### 5. Timeout per-request Saloon — `AnnuaireEntreprisesService`
 
@@ -382,6 +415,64 @@ Types operation valides : `acquisition|fusion|cession|rachat|prise_participation
 - Rate limit : `usleep(300_000)` entre appels — timeout 8s par requête
 - Utilise `SearchByNameRequest` (nouveau dans `AnnuaireEntreprises` integration)
 - ⚠️ **Limitation Transentreprise** : le titre RSS contient le secteur + région, pas le nom de l'entreprise → résolution SIREN 0%. Fonctionne correctement sur les sources JAL (nom réel + commune disponibles)
+
+### 17. ⚠️ Ne jamais persister une réponse API en échec — `BodaccScanService::enrichWithSirene()`
+
+Un enrichissement doit distinguer **« appelé »** de **« réussi »**. Écrire le corps d'une réponse
+sans vérifier son statut, puis poser le marqueur `enriched_at`, rend l'échec **définitif** : la ligne
+est considérée comme traitée et ne sera plus jamais reprise.
+
+```php
+// ❌ Ce qui a cassé 2022-2023 — le payload d'erreur était écrit et enriched_at posé
+$rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
+$raw         = $rawResponse->json();          // {"message":"Rate limit exceeded!","http_status_code":429}
+$updateQuery->update([... 'sirene_raw' => json_encode($raw), 'enriched_at' => now()]);
+
+// ✅ Garde-fou — sortir AVANT tout write, la ligne reste retentable
+if ($rawResponse->failed()) {
+    Log::warning("… réponse INSEE en échec pour {$siren}", ['status' => $rawResponse->status()]);
+    return;
+}
+$raw = $rawResponse->json();
+if (! is_array($raw) || ! isset($raw['uniteLegale'])) {   // 200 avec corps d'erreur
+    return;
+}
+```
+
+**Impact mesuré** : 480 076 lignes (85 % de 2022 et 2023) marquées enrichies sans données →
+NAF à 16,6 % sur ces années contre 100 % en 2024-2025, invalidant toute analyse pluriannuelle.
+Correction du stock via `bodacc:enrich-sirene --reset-errors`.
+
+**Règle générale** : dans tout service d'enrichissement, le marqueur de traitement
+(`enriched_at`, `claude_processed`, `siren_resolved_at`…) ne doit être posé **que** sur un succès
+vérifié. Un `try/catch` ne suffit pas — une réponse HTTP 4xx/5xx ne lève pas d'exception avec Saloon.
+
+⚠️ Piège associé : `enrichWithSirene()` appelle `$this->inseeConnector->send()` **directement**
+pour récupérer `sirene_raw`, ce qui court-circuite la gestion du 429 d'`InseeService` (pause 60 s).
+Les deux appels coexistent (`InseeService::fetch()` pour le DTO + le connecteur pour le brut).
+
+### 18. Un scan ciblé sur un mois ne laisse RIEN dans le job — `BodaccScanService::scanYear()`
+
+`scanYear($year, $type, $dryRun, $onProgress, $onlyMonth)` sert **deux usages qui n'ont pas la même
+autorité sur `bodacc_scan_jobs`** :
+
+| Appel | Rôle du job | Écrit dans le job ? |
+|-------|-------------|---------------------|
+| `$onlyMonth === null` | décrit l'avancement du scan **intégral** de l'année | oui : `running` → `done`, checkpoints, compteurs |
+| `$onlyMonth !== null` | passe **ciblée** (`--month` / `--refresh`) | **non** — état photographié puis restauré en `finally` |
+
+Sans cette séparation, rafraîchir août rembobinait le checkpoint de l'ANNÉE à septembre
+(`saveCheckpoint()` écrit `mois+1` en fin de mois) et laissait le job en `running`. Mesuré :
+`done`/13000 → `running`/9000. C'est ce qui permet au cron quotidien de repasser sur les derniers
+mois d'une année déjà `done` sans détruire son état de reprise — voir
+[`app/Console/Commands/CLAUDE.md`](../Console/Commands/CLAUDE.md), option `--refresh`.
+
+Corollaires appliqués dans la même méthode :
+
+- **Un mois ciblé qui échoue ne fait pas passer l'ANNÉE en `failed`** — l'erreur est loggée avec son
+  mois. Le job décrit le scan intégral, pas une passe de rafraîchissement.
+- **La restauration passe par le QUERY BUILDER**, jamais par `$job->update()` — voir le piège
+  générique dans [`app/Models/CLAUDE.md`](../Models/CLAUDE.md) (« Pièges critiques », n°6).
 
 ---
 

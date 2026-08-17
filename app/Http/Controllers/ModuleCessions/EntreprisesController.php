@@ -73,11 +73,11 @@ class EntreprisesController extends Controller
             }
         }
 
-        // ── COUNT séparés — évite de matérialiser la derived table (279k lignes → ~4s) ──
+        // COUNT séparés — évite de matérialiser la derived table (279k lignes → ~4s)
         $total = ($bodaccQuery ? (clone $bodaccQuery)->count() : 0)
                + ($rcsQuery   ? (clone $rcsQuery)->count()    : 0);
 
-        // ── Fetch : ORDER BY + LIMIT sur chaque source, fusion PHP ──────────────
+        // Fetch : ORDER BY + LIMIT sur chaque source, fusion PHP
         // Chaque source est triée directement — MySQL utilise les index de partition
         // (ex: bodacc_scan_year_date_idx → backward scan, 1ms) plutôt de trier 280k lignes.
         // PHP fusionne au plus 2 × (offset + perPage) lignes — négligeable.

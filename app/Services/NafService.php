@@ -3,23 +3,17 @@
 namespace App\Services;
 
 /**
- * NafService — Source de vérité unique pour la logique NAF.
+ * Source de vérité unique de la logique NAF (familles, scores, libellés) — lit `config/naf.php`.
+ * ⚠️ Ne jamais hardcoder de famille ou de score sectoriel ailleurs.
  *
- * Remplace les mappings hardcodés dispersés dans :
- *   - SectorCriterion::SECTOR_SCORES / getSectorName()
- *   - AnalyseSectorielleController::FAMILLE_SQL / COMPANY_FAMILLE_SQL / FAMILLE_TO_NAF_FILTER
+ * Toutes les méthodes acceptent les deux formats de code : avec point (« 47.11Z »,
+ * `companies.naf_code`) et sans point (« 4711Z », `bodacc_scan.code_naf`).
  *
- * Toutes les méthodes acceptent les deux formats de code NAF :
- *   - Avec point  : "47.11Z" (table companies.naf_code, source SIRENE)
- *   - Sans point  : "4711Z" ou "4711" (table bodacc_scan.code_naf)
- *
- * Enregistré comme singleton dans AppServiceProvider.
+ * Enregistré comme singleton dans `AppServiceProvider`.
  */
 class NafService
 {
-    // ─────────────────────────────────────────────────────────────────────────
     // Normalisation
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Supprime le séparateur point : "47.11Z" → "4711Z".
@@ -37,9 +31,7 @@ class NafService
         return substr($this->normalize($code), 0, 2);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Labels
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Libellé de la division (2 chiffres).
@@ -70,9 +62,7 @@ class NafService
         return mb_strlen($label) > 25 ? mb_substr($label, 0, 24) . '…' : $label;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Familles (Module Cessions)
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Retourne la famille M&A d'un code NAF.
@@ -144,9 +134,7 @@ class NafService
             ->all();
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Scoring (Module Reprise)
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
      * Score M&A d'attractivité sectorielle (0-30).
@@ -158,48 +146,34 @@ class NafService
         return (int) config("naf.scores.{$div}", 15); // 15 = score par défaut
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Libellés sous-classes (5 caractères)
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Libellé complet d'un code NAF au niveau sous-classe (5 caractères).
+     * Libellé complet d'un code NAF (sous-classe, 5 caractères), par ordre de priorité :
+     * `config/naf_libelles.php` → division à 2 chiffres → « NAF {div} ».
      *
-     * Priorité :
-     *   1. config/naf_libelles.php   (mapping exact "4711Z" → "Hypermarchés")
-     *   2. config/naf.divisions      (fallback sur la division à 2 chiffres)
-     *   3. "NAF {div}"               (fallback générique)
-     *
-     * @param string $code  Code NAF avec ou sans point ("4711Z" ou "47.11Z")
+     * @param string $code Code NAF avec ou sans point
      */
     public function getLibelle(string $code): string
     {
-        $normalized = $this->normalize($code); // supprime le point
+        $normalized = $this->normalize($code);
 
-        // 1. Correspondance exacte sur le code complet (5 chars)
         $libelle = config("naf_libelles.{$normalized}");
         if (!empty($libelle)) {
             return $libelle;
         }
 
-        // 2. Fallback sur la division (2 chiffres)
         return $this->divisionLabel($code);
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Génération SQL
-    // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Génère une expression SQL CASE WHEN pour classer un code NAF en famille.
+     * Génère l'expression SQL CASE WHEN qui classe un code NAF en famille.
+     * Usage : `->selectRaw($naf->buildFamilleSQL('naf_code', withDot: true) . ' AS famille')`
      *
-     * @param string $column  Nom de la colonne SQL (ex: "code_naf", "companies.naf_code")
-     * @param bool   $withDot true si la colonne contient le format "47.11Z" (avec point),
-     *                        false si le format est "4711" (sans point, BODACC)
-     *
-     * Usage :
-     *   ->selectRaw($nafService->buildFamilleSQL('code_naf') . ' AS famille')
-     *   ->selectRaw($nafService->buildFamilleSQL('naf_code', withDot: true) . ' AS famille')
+     * @param string $column  Colonne SQL (ex. « code_naf », « companies.naf_code »)
+     * @param bool   $withDot true si la colonne est au format « 47.11Z », false pour « 4711 »
      */
     public function buildFamilleSQL(string $column, bool $withDot = false): string
     {

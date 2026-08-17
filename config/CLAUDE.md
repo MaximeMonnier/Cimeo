@@ -6,6 +6,28 @@
 
 ## Fichiers custom — lire avant de toucher au NAF ou aux APIs
 
+### `formes_juridiques.php` — Catégories juridiques INSEE (nomenclature niveau III)
+
+**254 codes**, dont 84 pour les sociétés commerciales (5xxx). Deux clés :
+
+| Clé | Usage |
+|-----|-------|
+| `libelles` | Libellé officiel INSEE par code (`'5499' => 'Autre société à responsabilité limitée'`) |
+| `courts` | Abréviation d'affichage pour les 15 formes courantes (`'5499' => 'SARL'`, `'5710' => 'SAS'`) |
+
+⚠️ **Ce fichier a été GÉNÉRÉ depuis la source INSEE** (`https://xml.insee.fr/schema/cj-enum.html`),
+pas saisi à la main. Pour le régénérer sur un nouveau millésime, ré-extraire depuis cette
+source plutôt que de compléter à la main : les libellés officiels sont longs et facilement
+approximés de mémoire.
+
+⚠️ Deux codes présents dans le stock SIRENE d'août 2026 sont **absents du XSD INSEE**
+(nomenclature plus ancienne) : `5470` et `5770`, soit 20 009 lignes (0,46 % du périmètre).
+Ils retombent volontairement sur le fallback plutôt que sur un libellé inventé.
+
+Remplace le mapping partiel `ComparaisonController::FORME_MAP` (4 codes codés en dur dans
+un Controller — écart à `PATTERNS.md` §2). Consommé par `sirene:import-unites-legales`,
+qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
+
 ### `naf.php` — Source de vérité NAF (backend)
 
 4 clés dans ce fichier :
