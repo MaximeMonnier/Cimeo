@@ -158,6 +158,93 @@ class NafServiceTest extends TestCase
     }
 
     // =========================================================================
+    // Invariants du classement (phase 2 — préfixe le plus long gagne)
+    // =========================================================================
+
+    /**
+     * L'invariant qui remplace « ne jamais réordonner config/naf.php ».
+     *
+     * @test
+     */
+    public function test_aucun_prefixe_n_est_revendique_par_deux_familles(): void
+    {
+        $vus         = [];
+        $collisions  = [];
+
+        foreach (config('naf.familles', []) as $famille => $prefixes) {
+            foreach ($prefixes as $prefix) {
+                if (isset($vus[$prefix])) {
+                    $collisions[] = "'{$prefix}' revendiqué par '{$vus[$prefix]}' ET '{$famille}'";
+                }
+                $vus[$prefix] = $famille;
+            }
+        }
+
+        $this->assertSame([], $collisions, implode("\n", $collisions));
+    }
+
+    /**
+     * La preuve que l'ordre du tableau n'a plus d'effet : on l'inverse, le classement ne bouge pas.
+     *
+     * ⚠️ Avant la phase 2, remonter 'Commerce non alimentaire' (préfixe '47') en tête suffisait à
+     * reclasser silencieusement pharmacies et commerces alimentaires.
+     *
+     * @test
+     */
+    public function test_l_ordre_des_familles_dans_le_config_n_a_plus_d_effet(): void
+    {
+        $codes = ['47.11Z', '47.73Z', '47.51Z', '56.10A', '86.10Z', '62.01Z', '41.10A'];
+
+        $reference = [];
+        foreach ($codes as $code) {
+            $reference[$code] = $this->service->famille($code);
+        }
+
+        // Le pire cas : le préfixe le plus général ('47') placé en tout premier.
+        $familles = config('naf.familles', []);
+        $inverse  = ['Commerce non alimentaire' => $familles['Commerce non alimentaire']]
+            + array_reverse($familles, preserve_keys: true);
+
+        config(['naf.familles' => $inverse]);
+        $autre = new NafService();   // instance neuve : l'index est mémoïsé par instance
+
+        foreach ($codes as $code) {
+            $this->assertSame(
+                $reference[$code],
+                $autre->famille($code),
+                "Le classement de {$code} dépend encore de l'ordre du config."
+            );
+        }
+    }
+
+    /** @test */
+    public function test_le_prefixe_le_plus_long_gagne(): void
+    {
+        // 4773 (4 car.) doit l'emporter sur 47 (2 car.)
+        $this->assertSame('Santé & Pharmacie', $this->service->famille('47.73Z'));
+        // 471 (3 car.) doit l'emporter sur 47
+        $this->assertSame('Commerce alimentaire', $this->service->famille('47.11Z'));
+        // aucun préfixe long ne matche → 47 s'applique
+        $this->assertSame('Commerce non alimentaire', $this->service->famille('47.51Z'));
+    }
+
+    /** Le SQL doit tester les préfixes longs AVANT les courts, sinon il diverge de famille(). */
+    public function test_build_famille_sql_ordonne_les_when_par_longueur_decroissante(): void
+    {
+        $sql = $this->service->buildFamilleSQL('code_naf', withDot: true);
+
+        $positions = [];
+        foreach ([4, 3, 2] as $len) {
+            $pos = strpos($sql, ", {$len})");
+            $this->assertNotFalse($pos, "Aucun WHEN de longueur {$len} dans le SQL généré.");
+            $positions[$len] = $pos;
+        }
+
+        $this->assertLessThan($positions[3], $positions[4], 'Les préfixes à 4 doivent précéder ceux à 3.');
+        $this->assertLessThan($positions[2], $positions[3], 'Les préfixes à 3 doivent précéder ceux à 2.');
+    }
+
+    // =========================================================================
     // familleColor
     // =========================================================================
 

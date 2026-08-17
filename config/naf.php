@@ -150,23 +150,21 @@ return [
         '99' => 'Activités des organisations extraterritoriales',
     ],
 
-    // Familles M&A — regroupements sectoriels pour le Module Cessions
+    // Familles M&A — regroupements sectoriels pour le Module Cessions.
+    // Clé = libellé, valeur = préfixes NAF sans point (2 à 4 chiffres). [] = catch-all.
     //
-    // Priorité d'évaluation : ordre du tableau, premier match gagne.
-    // Chaque clé = libellé famille, valeur = liste de préfixes NAF (sans point).
-    //   - 2 chars → match sur LEFT(code, 2)
-    //   - 3 chars → match sur LEFT(code_sans_point, 3)
-    //   - 4 chars → match sur LEFT(code_sans_point, 4)
-    // IMPORTANT : les préfixes spécifiques (4773, 471…) doivent précéder les
-    // préfixes généraux (47) pour que le premier match gagne correctement.
-    // 'Autres / Non classé' avec [] = catch-all (toujours en dernier).
+    // Le PRÉFIXE LE PLUS LONG gagne : 4773 (pharmacies) l'emporte sur 47, quel que soit
+    // l'ordre des lignes ci-dessous — l'ordre du tableau n'a aucun effet.
+    //
+    // ⚠️ Un préfixe ne peut appartenir qu'à UNE famille. C'est le seul invariant à respecter
+    //    en ajoutant un secteur (tenu par NafServiceTest).
     'familles' => [
         'Restauration & CHR'       => ['55', '56'],
 
-        // Commerce — du plus spécifique au plus général (ordre obligatoire)
-        'Santé & Pharmacie'        => ['4773', '86', '87', '88'],   // 4773 avant 47 !
-        'Commerce alimentaire'     => ['471', '472'],               // 471x avant 47
-        'Commerce non alimentaire' => ['47'],                       // catch-all 47
+        // Commerce — 47 est éclaté en 3 familles, l'INSEE ne le fait pas
+        'Santé & Pharmacie'        => ['4773', '86', '87', '88'],   // 4773 = pharmacies
+        'Commerce alimentaire'     => ['471', '472'],
+        'Commerce non alimentaire' => ['47'],                       // le reste du détail
         'Commerce & Distribution'  => ['45', '46'],                 // auto + gros
 
         'Artisanat & Services'     => ['81', '95', '96'],
@@ -174,7 +172,6 @@ return [
         'Transport & Logistique'   => ['49', '50', '51', '52', '53'],
         'Immobilier'               => ['68'],
 
-        // Secteurs ajoutés pour réduire "Autres / Non classé"
         'Tech & Numérique'         => ['58', '59', '60', '61', '62', '63'],
         'Conseil & Services B2B'   => ['69', '70', '71', '72', '73', '74', '75'],
         'Industrie & Fabrication'  => [
@@ -184,8 +181,7 @@ return [
         ],
         'Finance & Assurance'      => ['64', '65', '66'],
 
-        // Secteurs ajoutés (juin 2026) pour réduire "Autres / Non classé"
-        'Services aux entreprises' => ['77', '78', '79', '80', '82'],  // location, emploi, voyage, sécurité, soutien admin (81 reste dans Artisanat)
+        'Services aux entreprises' => ['77', '78', '79', '80', '82'],  // 81 reste dans Artisanat
         'Enseignement & Formation' => ['85'],
         'Arts, Sport & Loisirs'    => ['90', '91', '92', '93'],
         'Agriculture & Sylviculture' => ['01', '02', '03'],

@@ -13,6 +13,17 @@ namespace App\Services;
  */
 class NafService
 {
+    /**
+     * Index inversé préfixe → famille, construit une fois par instance.
+     * @var array<string, string>|null
+     */
+    private ?array $prefixIndex = null;
+
+    /** Longueurs de préfixe déclarées, décroissantes — l'ordre de test. @var int[]|null */
+    private ?array $prefixLengths = null;
+
+    private ?string $catchAll = null;
+
     // Normalisation
 
     /**
@@ -65,30 +76,90 @@ class NafService
     // Familles (Module Cessions)
 
     /**
-     * Retourne la famille M&A d'un code NAF.
-     * Exemple : "47.11Z" → "Commerce alimentaire"
+     * Famille M&A d'un code NAF — le PRÉFIXE LE PLUS LONG gagne : "47.11Z" → "Commerce
+     * alimentaire" (471 l'emporte sur 47), quel que soit l'ordre de `config/naf.php`.
+     *
+     * ⚠️ L'invariant n'est plus l'ordre du tableau mais l'UNICITÉ des préfixes.
      */
     public function famille(string $code): string
     {
         $normalized = $this->normalize($code);
-        $familles   = config('naf.familles', []);
-        $catchAll   = null;
+        $index      = $this->prefixIndex();
+        $longueur   = strlen($normalized);
 
-        foreach ($familles as $famille => $prefixes) {
-            if (empty($prefixes)) {
-                $catchAll = $famille; // mémoriser le catch-all (liste vide)
+        foreach ($this->prefixLengths() as $len) {
+            if ($len > $longueur) {
                 continue;
             }
 
-            foreach ($prefixes as $prefix) {
-                if (str_starts_with($normalized, $prefix)) {
-                    return $famille;
-                }
+            $candidat = substr($normalized, 0, $len);
+
+            if (isset($index[$candidat])) {
+                return $index[$candidat];
             }
         }
 
-        // Retourner le catch-all défini dans config, sinon chaîne par défaut
-        return $catchAll ?? 'Autres / Non classé';
+        return $this->catchAll();
+    }
+
+    /**
+     * Index inversé préfixe → famille. Le catch-all (liste vide) n'y figure pas.
+     *
+     * En cas de collision, la première déclaration gagne — mais une collision est un bug de
+     * config, pas un cas d'usage : c'est le test d'unicité qui doit la faire échouer.
+     *
+     * @return array<string, string>
+     */
+    private function prefixIndex(): array
+    {
+        if ($this->prefixIndex !== null) {
+            return $this->prefixIndex;
+        }
+
+        $index = [];
+
+        foreach (config('naf.familles', []) as $famille => $prefixes) {
+            foreach ($prefixes as $prefix) {
+                $index[$prefix] ??= $famille;
+            }
+        }
+
+        return $this->prefixIndex = $index;
+    }
+
+    /**
+     * Longueurs de préfixe réellement déclarées, décroissantes (ex. [4, 3, 2]).
+     * Dérivées du config : ajouter un préfixe à 5 chiffres ne demande aucune modification ici.
+     *
+     * @return int[]
+     */
+    private function prefixLengths(): array
+    {
+        if ($this->prefixLengths !== null) {
+            return $this->prefixLengths;
+        }
+
+        $lengths = array_map('strlen', array_keys($this->prefixIndex()));
+        $lengths = array_values(array_unique($lengths));
+        rsort($lengths);
+
+        return $this->prefixLengths = $lengths;
+    }
+
+    /** Famille de repli — celle dont la liste de préfixes est vide. */
+    private function catchAll(): string
+    {
+        if ($this->catchAll !== null) {
+            return $this->catchAll;
+        }
+
+        foreach (config('naf.familles', []) as $famille => $prefixes) {
+            if (empty($prefixes)) {
+                return $this->catchAll = $famille;
+            }
+        }
+
+        return $this->catchAll = 'Autres / Non classé';
     }
 
     /**
@@ -177,45 +248,35 @@ class NafService
      */
     public function buildFamilleSQL(string $column, bool $withDot = false): string
     {
-        $familles = config('naf.familles', []);
+        $catchAll = addslashes($this->catchAll());
         $lines    = [];
 
         // NULL / vide en premier
-        $lines[] = "WHEN {$column} IS NULL OR {$column} = '' THEN 'Autres / Non classé'";
+        $lines[] = "WHEN {$column} IS NULL OR {$column} = '' THEN '{$catchAll}'";
 
-        foreach ($familles as $famille => $prefixes) {
-            if (empty($prefixes)) {
-                continue; // catch-all géré par ELSE
+        // Regrouper par (longueur de préfixe, famille) — les préfixes LONGS d'abord, pour que le
+        // SQL applique la même règle que famille() : le plus spécifique gagne. L'ordre des WHEN
+        // est donc produit par la machine, jamais hérité de l'ordre du config.
+        $byLength = [];
+        foreach ($this->prefixIndex() as $prefix => $famille) {
+            $byLength[strlen($prefix)][$famille][] = $prefix;
+        }
+        krsort($byLength);
+
+        foreach ($byLength as $len => $parFamille) {
+            foreach ($parFamille as $famille => $prefixes) {
+                $quoted = implode(',', array_map(fn ($v) => "'{$v}'", $prefixes));
+                $inList = count($prefixes) === 1 ? "= {$quoted}" : "IN ({$quoted})";
+
+                $cible = ($len <= 2 || ! $withDot)
+                    ? $column                              // préfixe court, ou colonne sans point
+                    : "REPLACE({$column}, '.', '')";       // colonne pointée : retirer le point
+
+                $lines[] = "WHEN LEFT({$cible}, {$len}) {$inList} THEN '" . addslashes($famille) . "'";
             }
-
-            // Grouper les préfixes par longueur pour générer des IN() compacts
-            $byLength = [];
-            foreach ($prefixes as $p) {
-                $byLength[strlen($p)][] = $p;
-            }
-
-            $conditions = [];
-            foreach ($byLength as $len => $group) {
-                $quoted = implode(',', array_map(fn($v) => "'{$v}'", $group));
-                $inList = count($group) === 1
-                    ? "= {$quoted}"
-                    : "IN ({$quoted})";
-
-                if ($len <= 2 || !$withDot) {
-                    // Pas de point dans la colonne ou préfixe court (≤2) : LEFT direct
-                    $conditions[] = "LEFT({$column}, {$len}) {$inList}";
-                } else {
-                    // Colonne avec point : supprimer le point avant LEFT
-                    $conditions[] = "LEFT(REPLACE({$column}, '.', ''), {$len}) {$inList}";
-                }
-            }
-
-            $condStr  = implode(' OR ', $conditions);
-            $escaped  = addslashes($famille);
-            $lines[]  = "WHEN {$condStr} THEN '{$escaped}'";
         }
 
-        $lines[] = "ELSE 'Autres / Non classé'";
+        $lines[] = "ELSE '{$catchAll}'";
 
         return "CASE\n        " . implode("\n        ", $lines) . "\n    END";
     }

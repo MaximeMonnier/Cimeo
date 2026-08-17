@@ -40,7 +40,7 @@ qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
 | `scores` | Attractivité M&A par division (0-30) | `SectorCriterion::evaluate()` (30 pts du scoring) |
 | `famille_naf_filter` | Famille → préfixe pour lien `/opportunites` | Frontend |
 
-⚠️ **Ordre des familles = ordre de matching** — `'Santé & Pharmacie'` doit rester avant `'Commerce non alimentaire'` car le préfixe `4773` doit matcher avant le catch-all `47`. Ne jamais réordonner sans vérifier les préfixes.
+⚠️ **Un préfixe n'appartient qu'à UNE famille** — c'est le seul invariant du classement depuis que le *préfixe le plus long* l'emporte (`4773` bat `47` sans dépendre de sa position). L'ordre du tableau n'a plus d'effet, et `NafServiceTest` le prouve en l'inversant. Déclarer un préfixe déjà pris fait échouer les tests.
 
 ⚠️ **Synchronisation manuelle requise** avec `resources/js/utils/nafUtils.ts` (miroir frontend). Toute modification de `familles` ou `couleurs` doit être répercutée dans `nafUtils.ts`.
 
@@ -130,7 +130,7 @@ Aucune modification nécessaire sauf changement d'infrastructure HTTP.
 
 ## Ce que Claude NE doit PAS faire ici
 
-- Réordonner les familles dans `naf.php` sans vérifier les préfixes (ordre = priorité de matching)
+- Déclarer dans `naf.php` un préfixe déjà revendiqué par une autre famille (l'ordre, lui, est libre)
 - Modifier `naf.php` sans mettre à jour `nafUtils.ts` (et vice-versa)
 - Modifier `naf_libelles.php` — données officielles INSEE, lecture seule
 - Hardcoder des clés API dans les connecteurs — toujours via `config('services.xxx')`
