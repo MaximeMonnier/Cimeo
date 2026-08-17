@@ -8,11 +8,24 @@
  *   - 'familles'  : regroupements M&A, indexés par SLUG — label, color, naf_filter, prefixes
  *   - 'scores'    : attractivité M&A par division (Module Reprise / scoring)
  *
- * ⚠️ `couleurs` et `famille_naf_filter` ont fusionné dans `familles` : c'étaient trois tables
- *    parallèles indexées par libellé, que rien n'obligeait à rester alignées.
+ * ⚠️ Les familles viennent de `resources/naf/familles.json`, lu AUSSI par le front
+ *    (`resources/js/utils/nafData.ts`). C'est la fin de la synchronisation manuelle : une seule
+ *    source, la dérive PHP/TS devient structurellement impossible.
+ *
+ * ⚠️ `config:cache` sérialise le RÉSULTAT — aucun accès disque en production, mais toute édition
+ *    du JSON exige `php artisan config:clear` (déjà dans `deploy.sh`).
  *
  * Tout passe par `NafService` — ne jamais lire ces clés directement.
  */
+
+// `dirname(__DIR__)`, pas `base_path()` : les fichiers de config sont chargés avant que le
+// conteneur ne soit disponible.
+$familles = json_decode(
+    file_get_contents(dirname(__DIR__) . '/resources/naf/familles.json'),
+    true,
+    512,
+    JSON_THROW_ON_ERROR   // ⚠️ Sans ça, un JSON cassé donnerait `familles => []` en silence,
+);                        //    donc TOUTE la base classée « Autres / Non classé », sans erreur.
 
 return [
 
@@ -150,108 +163,23 @@ return [
         '99' => 'Activités des organisations extraterritoriales',
     ],
 
-    // Familles M&A — regroupements sectoriels du Module Cessions.
+    // Familles M&A — définies dans `resources/naf/familles.json` (partagé avec le front).
     //
-    // La CLÉ est un slug stable : c'est lui qui circule en base, en SQL et dans les URLs.
-    // Le libellé n'est qu'un affichage — le renommer ne casse plus ni les recherches
-    // enregistrées, ni les liens partagés, ni les colonnes `famille` figées.
+    // Le PRÉFIXE LE PLUS LONG gagne : 4773 (pharmacies) l'emporte sur 47, quel que soit l'ordre
+    // du fichier. L'ordre ne sert qu'à l'affichage des listes déroulantes.
     //
-    // Le PRÉFIXE LE PLUS LONG gagne : 4773 (pharmacies) l'emporte sur 47, quel que soit
-    // l'ordre des lignes ci-dessous.
-    //
-    // ⚠️ Un préfixe ne peut appartenir qu'à UNE famille — seul invariant à respecter en
-    //    ajoutant un secteur (tenu par NafServiceTest).
-    // ⚠️ Un slug ne se renomme JAMAIS. Pour changer un libellé, éditer `label` et pousser
-    //    l'ancien dans `legacy_labels` : `resolveFamille()` continuera d'accepter les URLs
-    //    déjà en circulation.
-    'familles' => [
-        'restauration_chr' => [
-            'label' => 'Restauration & CHR',   'color' => '#f59e0b', 'naf_filter' => '55',
-            'prefixes' => ['55', '56'],
-        ],
-
-        // Commerce — 47 est éclaté en 3 familles, l'INSEE ne le fait pas
-        'sante_pharmacie' => [
-            'label' => 'Santé & Pharmacie',    'color' => '#ec4899', 'naf_filter' => '86',
-            'prefixes' => ['4773', '86', '87', '88'],   // 4773 = pharmacies
-        ],
-        'commerce_alimentaire' => [
-            'label' => 'Commerce alimentaire', 'color' => '#0ea5e9', 'naf_filter' => '47',
-            'prefixes' => ['471', '472'],
-        ],
-        'commerce_non_alimentaire' => [
-            'label' => 'Commerce non alimentaire', 'color' => '#6366f1', 'naf_filter' => '47',
-            'prefixes' => ['47'],                       // le reste du détail
-        ],
-        'commerce_distribution' => [
-            'label' => 'Commerce & Distribution', 'color' => '#a855f7', 'naf_filter' => '45',
-            'prefixes' => ['45', '46'],                 // auto + gros
-        ],
-
-        'artisanat_services' => [
-            'label' => 'Artisanat & Services', 'color' => '#8b5cf6', 'naf_filter' => '81',
-            'prefixes' => ['81', '95', '96'],
-        ],
-        'btp_construction' => [
-            'label' => 'BTP & Construction',   'color' => '#f97316', 'naf_filter' => '41',
-            'prefixes' => ['41', '42', '43'],
-        ],
-        'transport_logistique' => [
-            'label' => 'Transport & Logistique', 'color' => '#06b6d4', 'naf_filter' => '49',
-            'prefixes' => ['49', '50', '51', '52', '53'],
-        ],
-        'immobilier' => [
-            'label' => 'Immobilier',           'color' => '#eab308', 'naf_filter' => '68',
-            'prefixes' => ['68'],
-        ],
-
-        'tech_numerique' => [
-            'label' => 'Tech & Numérique',     'color' => '#3b82f6', 'naf_filter' => '62',
-            'prefixes' => ['58', '59', '60', '61', '62', '63'],
-        ],
-        'conseil_services_b2b' => [
-            'label' => 'Conseil & Services B2B', 'color' => '#14b8a6', 'naf_filter' => '70',
-            'prefixes' => ['69', '70', '71', '72', '73', '74', '75'],
-        ],
-        'industrie_fabrication' => [
-            'label' => 'Industrie & Fabrication', 'color' => '#78716c', 'naf_filter' => '25',
-            'prefixes' => [
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
-                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
-                '30', '31', '32', '33',
-            ],
-        ],
-        'finance_assurance' => [
-            'label' => 'Finance & Assurance',  'color' => '#22c55e', 'naf_filter' => '64',
-            'prefixes' => ['64', '65', '66'],
-        ],
-
-        'services_entreprises' => [
-            'label' => 'Services aux entreprises', 'color' => '#d946ef', 'naf_filter' => '82',
-            'prefixes' => ['77', '78', '79', '80', '82'],  // 81 reste dans Artisanat
-        ],
-        'enseignement_formation' => [
-            'label' => 'Enseignement & Formation', 'color' => '#84cc16', 'naf_filter' => '85',
-            'prefixes' => ['85'],
-        ],
-        'arts_sport_loisirs' => [
-            'label' => 'Arts, Sport & Loisirs', 'color' => '#f43f5e', 'naf_filter' => '93',
-            'prefixes' => ['90', '91', '92', '93'],
-        ],
-        'agriculture_sylviculture' => [
-            'label' => 'Agriculture & Sylviculture', 'color' => '#4d7c0f', 'naf_filter' => '01',
-            'prefixes' => ['01', '02', '03'],
-        ],
-        'energie_environnement' => [
-            'label' => 'Énergie & Environnement', 'color' => '#0d9488', 'naf_filter' => '35',
-            'prefixes' => ['35', '36', '37', '38', '39'],  // électricité/gaz, eau, déchets
-        ],
-
-        'autres_non_classe' => [
-            'label' => 'Autres / Non classé',  'color' => '#94a3b8', 'naf_filter' => '',
-            'prefixes' => [],                              // catch-all + NULL
-        ],
-    ],
+    // ⚠️ Un préfixe ne peut appartenir qu'à UNE famille — seul invariant du classement.
+    // ⚠️ Un slug ne se renomme JAMAIS : éditer `label` et pousser l'ancien dans `legacy_labels`.
+    'familles' => array_combine(
+        array_column($familles['familles'], 'slug'),
+        array_map(fn ($f) => [
+            'label'         => $f['label'],
+            'color'         => $f['color'],
+            'naf_filter'    => $f['naf_filter'],
+            'prefixes'      => $f['prefixes'],
+            'legacy_labels' => $f['legacy_labels'] ?? [],
+        ], $familles['familles'])
+    ),
 
     // Scores M&A par division (utilisé par SectorCriterion — 30 pts max)
     'scores' => [

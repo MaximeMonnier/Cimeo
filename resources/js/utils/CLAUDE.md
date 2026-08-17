@@ -1,8 +1,8 @@
 # CLAUDE.md — `js/utils/` : Utilitaires Frontend
 
-> Un seul fichier : `nafUtils.ts` — miroir frontend de `config/naf.php` + `NafService.php`.
+> `nafUtils.ts` (fonctions) + `nafData.ts` (données partagées avec le backend).
 
-## `nafUtils.ts` — Fonctions exportées
+## Fonctions exportées (`nafUtils.ts`)
 
 ```typescript
 nafNormalize(code)            // "47.11Z" → "4711Z" (supprime le point)
@@ -14,21 +14,28 @@ familleColor(slug)            // "commerce_distribution" → "#a855f7" (hex CSS)
 
 // Constantes exportées
 NAF_DIVISIONS   // Record<string, string> — 88 divisions NAF rev.2 INSEE
-FAMILLE_LABELS  // Record<slug, libellé> — 19 familles
-FAMILLE_COLORS  // Record<slug, hex>      — 19 familles
+FAMILLE_LABELS  // Record<slug, libellé> — 19 familles ┐ réexportés depuis nafData.ts,
+FAMILLE_COLORS  // Record<slug, hex>      — 19 familles ┤ qui lit resources/naf/familles.json
+FAMILLES        // FamilleNaf[] — ordre d'affichage     ┘ (fichier PARTAGÉ avec config/naf.php)
 ```
 
 ---
 
-## ⚠️ Synchronisation manuelle requise avec le backend
+## ✅ La synchronisation manuelle est éteinte
 
-Ce fichier doit rester identique à `config/naf.php` + `NafService.php` pour les familles et couleurs.
+Les 19 familles vivent dans **`resources/naf/familles.json`**, lu par `config/naf.php` **et** par
+`nafData.ts`. Il n'y a plus deux listes à tenir alignées : la dérive est structurellement impossible.
 
-**Quand modifier `config/naf.php` ou `NafService.php` :**
-1. Ouvrir `nafUtils.ts` en parallèle
-3. Mettre à jour `FAMILLE_LABELS` **et** `FAMILLE_COLORS` (mêmes clés slug)
+Pour ajouter ou modifier une famille : éditer **le JSON seul**, puis `php artisan config:clear`
+(`config:cache` sérialise le résultat, pas le fichier).
 
-Les deux sources de vérité ne sont pas synchronisées automatiquement.
+⚠️ **Un slug ne se renomme jamais** — il est stocké en base et voyage dans les URLs. Pour changer un
+nom affiché : éditer `label` et pousser l'ancien dans `legacy_labels`, que `resolveFamille()`
+continuera d'accepter.
+
+⚠️ Les **88 divisions** restent déclarées dans `nafUtils.ts` : elles ne servent qu'à l'affichage
+front et aucune valeur métier n'en dépend. Les mettre dans le fichier partagé alourdirait le bundle
+sans rien garantir de plus.
 
 ---
 
@@ -37,9 +44,10 @@ Les deux sources de vérité ne sont pas synchronisées automatiquement.
 | Source | Format | Exemple |
 |--------|--------|---------|
 | `companies.naf_code` (SIRENE) | Avec point | `"47.11Z"` |
-| `bodacc_scan.code_naf` | Sans point | `"4711Z"` |
+| `bodacc_scan.code_naf` | Avec point (depuis août 2026) | `"47.11Z"` |
 
-`nafNormalize()` gère les deux — toujours passer par cette fonction avant comparaison.
+⚠️ Le format est désormais **canonique pointé partout en base**. `nafNormalize()` reste utile pour
+comparer une saisie utilisateur, mais les deux formats ne coexistent plus dans les données.
 
 ---
 
@@ -50,5 +58,5 @@ Les deux sources de vérité ne sont pas synchronisées automatiquement.
   résout au dernier moment avec `familleLabel()`
 - Réintroduire un classement NAF côté front : `nafFamille()`/`FAMILLE_RULES` ont été **supprimés**
   (jamais importés). La famille vient toujours du backend
-- Modifier les familles NAF ici sans mettre à jour `config/naf.php` (et inversement)
+- Recopier les familles dans un fichier TS — elles viennent du JSON partagé
 - Créer d'autres fichiers utils ici — si besoin d'une nouvelle utilitaire, évaluer si `lib/utils.ts` convient

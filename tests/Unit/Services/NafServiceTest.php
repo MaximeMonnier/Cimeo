@@ -164,6 +164,32 @@ class NafServiceTest extends TestCase
     // =========================================================================
 
     /**
+     * Le fichier partagé PHP/TS est lu par `config/naf.php` ET par `nafData.ts`.
+     *
+     * ⚠️ Ce test est le garde-fou du `json_decode` : un fichier illisible donnerait `familles => []`,
+     * donc TOUTE la base classée « Autres / Non classé », sans la moindre erreur.
+     *
+     * @test
+     */
+    public function test_le_fichier_partage_est_lisible_et_complet(): void
+    {
+        $familles = config('naf.familles', []);
+
+        $this->assertCount(19, $familles, 'Le fichier partagé doit déclarer 19 familles.');
+
+        foreach ($familles as $slug => $definition) {
+            $this->assertMatchesRegularExpression('/^[a-z0-9_]+$/', $slug, "Slug invalide : {$slug}");
+            $this->assertNotEmpty($definition['label'], "Libellé manquant pour {$slug}");
+            $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/i', $definition['color'], "Couleur invalide pour {$slug}");
+            $this->assertArrayHasKey('naf_filter', $definition, "naf_filter manquant pour {$slug}");
+            $this->assertIsArray($definition['prefixes'], "prefixes doit être un tableau pour {$slug}");
+        }
+
+        // L'ordre du fichier est celui des listes déroulantes — le catch-all reste en dernier.
+        $this->assertSame('autres_non_classe', array_key_last($familles));
+    }
+
+    /**
      * L'invariant qui remplace « ne jamais réordonner config/naf.php ».
      *
      * @test

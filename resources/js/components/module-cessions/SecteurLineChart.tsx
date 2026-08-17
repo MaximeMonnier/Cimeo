@@ -10,6 +10,7 @@ import {
     YAxis,
 } from 'recharts';
 import { getFamilleColor } from './SecteurBarChart';
+import { familleLabel } from '@/utils/nafUtils';
 
 export interface MensuelData {
     famille: string;
@@ -42,13 +43,15 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
         ? [selectedFamille]
         : visibles;
 
+    const truncate = (t: string) => (t.length > 20 ? t.slice(0, 19) + '…' : t);
+
     const toggleFamille = (f: string) => {
         setVisibles(prev =>
             prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f]
         );
     };
 
-    // Pivot : [{mois: 1, 'Restauration & CHR': 12, 'BTP & Construction': 5, ...}]
+    // Pivot : [{mois: 1, restauration_chr: 12, btp_construction: 5, ...}] — clés = SLUGS
     const pivoted = Array.from({ length: 12 }, (_, i) => {
         const mois = i + 1;
         const entry: Record<string, number | string> = { mois, label: MOIS_LABELS[mois] };
@@ -77,7 +80,7 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
                                 className="inline-block w-2.5 h-2.5 rounded-full"
                                 style={{ background: getFamilleColor(famille) }}
                             />
-                            {famille.length > 20 ? famille.slice(0, 19) + '…' : famille}
+                            {truncate(familleLabel(famille))}
                         </button>
                     ))}
                 </div>
@@ -101,6 +104,8 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
                                 key={famille}
                                 type="monotone"
                                 dataKey={famille}
+                                // Sans `name`, le tooltip retombe sur `dataKey` — donc le slug.
+                                name={familleLabel(famille)}
                                 stroke={getFamilleColor(famille)}
                                 strokeWidth={2}
                                 dot={false}

@@ -1,9 +1,12 @@
 /**
- * Miroir frontend de `config/naf.php` + `NafService` — source de vérité TypeScript des libellés
- * par division, des familles M&A et de leurs couleurs, et de la normalisation des codes.
+ * Utilitaires NAF côté front : libellés de division, familles M&A, normalisation des codes.
  *
- * ⚠️ Synchronisation MANUELLE : toute modification des familles ou des couleurs doit être
- * reportée dans les deux fichiers.
+ * Les FAMILLES viennent de `resources/naf/familles.json`, lu aussi par `config/naf.php` — plus
+ * de synchronisation manuelle, la dérive est structurellement impossible.
+ *
+ * ⚠️ Les 88 DIVISIONS restent déclarées ici : elles ne servent qu'à l'affichage front (libellé
+ *    d'un code, options du filtre « Codes NAF ») et les mettre dans le fichier partagé
+ *    alourdirait le bundle sans rien garantir de plus — aucune valeur métier n'en dépend.
  */
 
 // Divisions (88 entrées, NAF rev.2 INSEE)
@@ -114,55 +117,15 @@ export const NAF_DIVISIONS: Record<string, string> = {
     '99': 'Activités des organisations extraterritoriales',
 };
 
-// Familles M&A — indexées par SLUG (synchronisé avec config/naf.php)
+// Familles M&A — réexportées depuis `nafData.ts`, qui lit le fichier partagé avec le backend.
 //
-// ⚠️ Le backend n'envoie plus que des slugs : `famille`, `sector`, les options de filtre et les
-//    valeurs d'URL. Le libellé est résolu ICI, au dernier moment. Ne jamais comparer ni stocker
-//    un libellé — il peut changer, le slug non.
+// ⚠️ Le backend n'envoie que des slugs : `famille`, `sector`, les options de filtre et les valeurs
+//    d'URL. Le libellé est résolu ICI, au dernier moment. Ne jamais comparer ni stocker un
+//    libellé — il peut changer, le slug non.
 
-export const FAMILLE_LABELS: Record<string, string> = {
-    restauration_chr:         'Restauration & CHR',
-    sante_pharmacie:          'Santé & Pharmacie',
-    commerce_alimentaire:     'Commerce alimentaire',
-    commerce_non_alimentaire: 'Commerce non alimentaire',
-    commerce_distribution:    'Commerce & Distribution',
-    artisanat_services:       'Artisanat & Services',
-    btp_construction:         'BTP & Construction',
-    transport_logistique:     'Transport & Logistique',
-    immobilier:               'Immobilier',
-    tech_numerique:           'Tech & Numérique',
-    conseil_services_b2b:     'Conseil & Services B2B',
-    industrie_fabrication:    'Industrie & Fabrication',
-    finance_assurance:        'Finance & Assurance',
-    services_entreprises:     'Services aux entreprises',
-    enseignement_formation:   'Enseignement & Formation',
-    arts_sport_loisirs:       'Arts, Sport & Loisirs',
-    agriculture_sylviculture: 'Agriculture & Sylviculture',
-    energie_environnement:    'Énergie & Environnement',
-    autres_non_classe:        'Autres / Non classé',
-};
+export { FAMILLE_COLORS, FAMILLE_LABELS, FAMILLES, type FamilleNaf } from './nafData';
 
-export const FAMILLE_COLORS: Record<string, string> = {
-    restauration_chr:         '#f59e0b',  // amber
-    sante_pharmacie:          '#ec4899',  // pink
-    commerce_alimentaire:     '#0ea5e9',  // sky
-    commerce_non_alimentaire: '#6366f1',  // indigo
-    commerce_distribution:    '#a855f7',  // purple
-    artisanat_services:       '#8b5cf6',  // violet
-    btp_construction:         '#f97316',  // orange
-    transport_logistique:     '#06b6d4',  // cyan
-    immobilier:               '#eab308',  // yellow
-    tech_numerique:           '#3b82f6',  // blue
-    conseil_services_b2b:     '#14b8a6',  // teal
-    industrie_fabrication:    '#78716c',  // stone
-    finance_assurance:        '#22c55e',  // green
-    services_entreprises:     '#d946ef',  // fuchsia
-    enseignement_formation:   '#84cc16',  // lime
-    arts_sport_loisirs:       '#f43f5e',  // rose
-    agriculture_sylviculture: '#4d7c0f',  // lime-800
-    energie_environnement:    '#0d9488',  // teal-600
-    autres_non_classe:        '#94a3b8',  // slate
-};
+import { FAMILLE_COLORS, FAMILLE_LABELS } from './nafData';
 
 // Fonctions utilitaires
 

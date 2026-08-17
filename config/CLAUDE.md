@@ -44,7 +44,7 @@ qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
 
 ⚠️ **Un préfixe n'appartient qu'à UNE famille** — c'est le seul invariant du classement depuis que le *préfixe le plus long* l'emporte (`4773` bat `47` sans dépendre de sa position). L'ordre du tableau n'a plus d'effet, et `NafServiceTest` le prouve en l'inversant. Déclarer un préfixe déjà pris fait échouer les tests.
 
-⚠️ **Synchronisation manuelle requise** avec `resources/js/utils/nafUtils.ts` (miroir frontend) : toute modification de `familles` doit être reportée dans `FAMILLE_LABELS` **et** `FAMILLE_COLORS`, aux mêmes clés slug. (Dette destinée à disparaître en phase 5 — fichier partagé.)
+✅ **Plus de synchronisation manuelle** : les familles viennent de `resources/naf/familles.json`, lu aussi par `resources/js/utils/nafData.ts`. Éditer **le JSON seul**, puis `php artisan config:clear`.
 
 ### `naf_libelles.php` — Libellés sous-classes NAF (~700 entrées)
 
