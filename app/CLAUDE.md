@@ -471,6 +471,7 @@ getListingsDepartements(): array               // Départements distincts CANONI
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
 getDistinctFamilles(): array                   // ⚡ OPT-V1 : SELECT DISTINCT famille sur `vendeur_potentiels` (colonne précalculée) → <10ms (était ~13s scan bodacc_scan). Cache `CacheKeys::VENDEUR_FAMILLES` (3600s)
 getDistinctDepartements(): array               // ⚡ OPT-V1 : SELECT DISTINCT code_postal (2 ch.) sur `vendeur_potentiels` → <40ms. Cache `CacheKeys::VENDEUR_DEPARTEMENTS` (3600s)
+                                               // ⚠️ Garde `REGEXP '^(0[1-9]|[1-8][0-9]|9[0-5]|97|98)$'` — `code_postal` est un `LEFT(cp, 2)` : sans elle le dropdown proposait « Dép. [N » (825 lignes d'adresses `[NON-DIFFUSIBLE]`), « Dép. 99 » (étranger, 17) et des codes postaux de Londres ou Dublin (EC, WC, W1, N1, D0). 108 entrées → 96. Filtre d'AFFICHAGE : ces entreprises restent dans la liste.
 searchVendeurs(string $q, int $limit = 8): array
                                                // ⚡ OPT-V1 : lecture directe table indexée `vendeur_potentiels` (SIREN prefix ou raison_sociale LIKE, tri nb_signaux) → <50ms. Plus de stratégie cache-first.
 getAnalyseAggregates(string $famille = ''): array

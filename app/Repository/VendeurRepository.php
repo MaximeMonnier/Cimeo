@@ -1191,6 +1191,12 @@ class VendeurRepository
                 ->where('is_patrimonial', 0)
                 ->whereNotNull('code_postal')
                 ->where('code_postal', '!=', '')
+                // ⚠️ Garde sur les VRAIS départements (01-95, 97, 98). `code_postal` est un
+                //    `LEFT(cp, 2)` : il ramène « [N » des adresses `[NON-DIFFUSIBLE]` (825 lignes),
+                //    « 99 » de l'étranger (17), et des codes postaux londoniens ou dublinois
+                //    (EC, WC, W1, N1, D0). Le dropdown proposait « Dép. [N » et « Dép. WC ».
+                //    Filtre d'AFFICHAGE seulement : ces entreprises restent dans la liste.
+                ->whereRaw("code_postal REGEXP '^(0[1-9]|[1-8][0-9]|9[0-5]|97|98)$'")
                 ->distinct()
                 ->orderBy('code_postal')
                 ->pluck('code_postal')

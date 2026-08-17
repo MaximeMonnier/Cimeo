@@ -75,7 +75,7 @@ final class CacheKeys
 
     const VENDEUR_STATS        = 'vendeur.stats.v7';
     const VENDEUR_FAMILLES     = 'vendeur.familles.v5';
-    const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v4';
+    const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v5';
 
     public static function vendeurTop(int $limit): string
     {
