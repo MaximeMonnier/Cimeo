@@ -22,6 +22,7 @@ class BodaccScanYearCommand extends Command
         {year?                 : Année à scanner (ex: 2025). Omis si --from-year/--to-year utilisés}
         {--type=all            : Type de scan : all | bodacc_a | bodacc_b_modif | bodacc_b_rad}
         {--month=              : Ne scanner qu\'un mois précis (1-12)}
+        {--refresh=            : Après la passe normale, repasse sur les N derniers mois même si l\'année est marquée "done" (défaut 2)}
         {--from-year=          : Début de plage d\'années (utilisé avec ou sans --to-year)}
         {--to-year=            : Fin de plage d\'années (défaut : même année que --from-year)}
         {--resume              : Reprend depuis le dernier checkpoint (comportement par défaut)}
@@ -31,6 +32,9 @@ class BodaccScanYearCommand extends Command
         {--batch-size=100      : Nombre d\'enregistrements par page API (max 100)}';
 
     protected $description = 'Scan BODACC A (cessions) et BODACC B (modifications, radiations) pour une année donnée';
+
+    /** Nombre de mois repassés par `--refresh` quand aucune valeur n'est fournie. */
+    private const REFRESH_DEFAULT_MONTHS = 2;
 
     public function handle(BodaccScanService $service): int
     {
@@ -43,6 +47,20 @@ class BodaccScanYearCommand extends Command
         $debug     = (bool) $this->option('debug');
         $batchSize = min(100, max(1, (int) $this->option('batch-size')));
         $onlyMonth = $this->option('month') !== null ? (int) $this->option('month') : null;
+
+        // --refresh : nombre de mois récents à repasser après la passe normale.
+        //
+        // ⚠️ `--refresh` SANS valeur et `--refresh` ABSENT renvoient tous deux `null` via
+        // `option()` — Laravel mappe `{--refresh=}` sur `VALUE_OPTIONAL`, dont le défaut est null.
+        // Seul `hasParameterOption()` les distingue (il gère aussi bien `--refresh` que
+        // `--refresh=2`). Sans cette garde, `--refresh` seul était un no-op SILENCIEUX alors que
+        // l'aide de la commande et la doc annoncent un défaut à 2 mois.
+        $refresh = null;
+        if ($this->input->hasParameterOption('--refresh')) {
+            $raw     = $this->option('refresh');
+            $refresh = ($raw === null || $raw === '') ? self::REFRESH_DEFAULT_MONTHS : (int) $raw;
+            $refresh = min(12, max(1, $refresh));
+        }
 
         // Résolution de la plage d'années
         $yearArg  = $this->argument('year');
@@ -77,6 +95,11 @@ class BodaccScanYearCommand extends Command
             return self::FAILURE;
         }
 
+        if ($refresh !== null && $onlyMonth !== null) {
+            $this->error('--refresh et --month sont exclusifs : --month cible déjà un mois précis.');
+            return self::FAILURE;
+        }
+
         // Injecter la taille de page dans le service
         $service = app(BodaccScanService::class, ['rowsPerPage' => $batchSize]);
 
@@ -91,6 +114,16 @@ class BodaccScanYearCommand extends Command
             $globalCreated += $result['total_created'];
             $globalUpdated += $result['total_updated'];
             $globalErrors  += $result['total_errors'];
+
+            // Passe de rafraîchissement — la raison d'être de l'option, voir refreshMonths().
+            // `--force` est neutralisé pour ces passes par runYear lui-même (garde `$onlyMonth`).
+            foreach ($refresh !== null ? $this->refreshMonths($year, $refresh) : [] as $month) {
+                $result = $this->runYear($service, $year, $type, $dryRun, $force, $debug, $batchSize, $month);
+
+                $globalCreated += $result['total_created'];
+                $globalUpdated += $result['total_updated'];
+                $globalErrors  += $result['total_errors'];
+            }
         }
 
         // Résumé multi-années
@@ -115,6 +148,31 @@ class BodaccScanYearCommand extends Command
         return self::SUCCESS;
     }
 
+    /**
+     * Les N derniers mois à repasser, bornés au mois courant.
+     *
+     * L'option prend un NOMBRE de mois, pas un mois : c'est ce qui lui permet de couvrir la
+     * bascule de mois (le 1er août, `--refresh=2` rattrape les publications tardives de juillet).
+     * Un `--month=` calculé dans la chaîne du cron ne saurait pas le faire.
+     *
+     * ⚠️ Vide sur une année CLOSE : `--refresh` sert à rattraper les publications récentes, or
+     * une année passée n'en reçoit plus. Y renvoyer novembre-décembre (ce que donnait la borne
+     * à 12) rescannait deux mois au hasard. Retour vide plutôt qu'erreur : `--from-year=2022
+     * --to-year=2026 --refresh=2` reste valide et ne rafraîchit que l'année en cours.
+     *
+     * @return int[]
+     */
+    private function refreshMonths(int $year, int $count): array
+    {
+        if ($year !== (int) date('Y')) {
+            return [];
+        }
+
+        $end = (int) date('n');
+
+        return range(max(1, $end - $count + 1), $end);
+    }
+
     // Logique principale par année
 
     private function runYear(
@@ -127,8 +185,15 @@ class BodaccScanYearCommand extends Command
         int    $batchSize,
         ?int   $onlyMonth
     ): array {
-        // --force : réinitialise les jobs "done" pour permettre un nouveau scan
-        if ($force) {
+        // --force : réinitialise les jobs "done" pour permettre un nouveau scan.
+        //
+        // ⚠️ Sans objet — et destructeur — sur une passe MENSUELLE (`--month` / `--refresh`) :
+        // la garde `done` y est déjà contournée (`$onlyMonth !== null` dans scanYear), donc le
+        // reset n'ouvre rien. Il s'applique en revanche AVANT la photo du job, qui fige alors
+        // l'état réinitialisé : `--force --refresh=2` laissait le job en `pending`/0, faisant
+        // oublier le scan complet de l'année (~44 h) qui venait de se terminer.
+        // Vérifié à l'exécution : `done`/13000 → `pending`/0 avant ce garde-fou.
+        if ($force && $onlyMonth === null) {
             $scanTypes = $type === 'all' ? array_keys(BodaccScanService::SCAN_TYPES) : [$type];
             $reset = BodaccScanJob::where('scan_year', $year)
                 ->whereIn('type_annonce', $scanTypes)
@@ -178,7 +243,8 @@ class BodaccScanYearCommand extends Command
             $dryRun,
             $debug,
             $service,
-            $year
+            $year,
+            $onlyMonth
         ): void {
             $monthLabel = $month > 0 && $month <= 12 ? $monthNames[$month] : '';
 
@@ -237,8 +303,17 @@ class BodaccScanYearCommand extends Command
                 'dry_run'      => $dryRun,
             ]);
 
-            // Enrichissement SIRENE par lot
-            if (!$dryRun) {
+            // Enrichissement SIRENE par lot — passe INTÉGRALE uniquement.
+            //
+            // ⚠️ Une passe ciblée sur un mois (`--month` / `--refresh`) ne l'exécute pas. Elle
+            // existe pour capter les NOUVELLES annonces, pas pour enrichir : l'enrichissement 2026
+            // a son propre cron à 23h30, correctement cadencé (`--delay=500`, 10 000 SIREN/jour).
+            // Mesuré : juillet+août = 45 801 lignes ≈ 459 pages × ~76 s (50 SIREN/page) ⇒ **~10 h
+            // par nuit**, contre un verrou `withoutOverlapping(10800)` de 3 h — le cron de 21h
+            // aurait débordé sur la chaîne vendeur de 00h30/00h45 qu'il alimente. Et sans rien
+            // produire : avec 165 524 SIREN 2026 en attente, l'INSEE répond 429 en rafale (le
+            // garde-fou d'`enrichWithSirene` laisse alors `enriched_at` à NULL, donc à retenter).
+            if (!$dryRun && $onlyMonth === null) {
                 $this->enrichLastBatch($service, $year, $scanType);
             }
         };

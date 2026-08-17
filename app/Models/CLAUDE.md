@@ -83,6 +83,33 @@ BodaccScan2025::query()  // WHERE scan_year = 2025 automatique — pour stats co
 ```
 ⚠️ **Ne pas utiliser `BodaccScan` pour les stats 2025** : le global scope de `BodaccScan2025` est là pour éviter des oublis de filtre.
 
+### 6. `$model->update()` ne persiste que les attributs *dirty* — restaurer une valeur écrite hors modèle est un no-op SILENCIEUX
+
+Dès qu'une colonne est modifiée **par le query builder** (`Model::where(…)->update([…])`,
+`DB::table(…)->update([…])`), l'instance en mémoire garde l'ancienne valeur. Lui réassigner cette
+même ancienne valeur ne produit alors **aucun changement à ses yeux** : Eloquent n'émet rien pour
+cette colonne, sans le moindre signal.
+
+```php
+// La colonne a été écrite en base sans passer par $job (ici saveCheckpoint()) :
+BodaccScanJob::where(…)->update(['last_page_processed' => 9000]);   // base : 9000, $job : 13000
+
+// ❌ Restauration silencieusement ignorée — $job->last_page_processed vaut DÉJÀ 13000
+$job->update(['status' => 'done', 'last_page_processed' => 13000]); // n'écrit que `status`
+
+// ✅ Le query builder émet l'UPDATE inconditionnellement
+BodaccScanJob::whereKey($job->getKey())->update(['status' => 'done', 'last_page_processed' => 13000]);
+```
+
+⚠️ **Ce qui rend le piège coûteux, c'est qu'il est PARTIEL.** Dans `BodaccScanService::scanYear()`,
+le statut transitait par le modèle et était bien restauré, le checkpoint non : le job ressortait
+`done` — donc d'apparence saine — avec un checkpoint rembobiné. Vu seulement en relisant la table
+après le test, pas à l'écran.
+
+Autres portes d'entrée du même piège : `increment()` / `decrement()` (qui, eux, synchronisent
+l'attribut), et toute écriture par une autre requête concurrente. En cas de doute, `$model->refresh()`
+avant de comparer, ou passer par le query builder pour écrire.
+
 ---
 
 ## Champs clés de `Company`

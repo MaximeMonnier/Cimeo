@@ -191,8 +191,20 @@ return Application::configure(basePath: dirname(__DIR__))
         // `--resume` reprend sur les checkpoints `bodacc_scan_jobs` → un run interrompu repart
         // où il s'était arrêté ; une année déjà complète se termine en quelques secondes.
         // Placé à 21:00 pour alimenter la chaîne vendeur de 00:30 (scores) / 00:45 (rebuild).
+        //
+        // ⚠️ `--refresh=2` n'est PAS un réglage de confort : sans lui ce cron devient un no-op
+        // silencieux dès que l'année en cours est marquée `done` une première fois. `--resume`
+        // saute tout job `done` (BodaccScanService, garde `status === 'done'`), et seul `--force`
+        // les rouvre — mais il remet le checkpoint à zéro, donc rescanne l'année entière (~44 h).
+        // Constaté le 17/08/2026 : les jobs 2026 sont passés `done` le 14/08 à 10h31, et les runs
+        // des nuits suivantes sont remontés « success » en ayant scanné ZÉRO page — `bodacc_scan`
+        // figée au 13/08, couche Vendeurs de la carte et Module Cessions gelés avec elle. Même
+        // panne que le gel au 31/12/2025 décrit plus haut, un cran plus bas.
+        // `--refresh=2` repasse sur le mois courant et le précédent (le précédent pour rattraper
+        // les publications tardives après un changement de mois), sans toucher au checkpoint de
+        // l'année. Mesuré : 23 pages / 21 s pour bodacc_a sur un mois.
         // ========================
-        $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume')
+        $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume --refresh=2')
             ->dailyAt('21:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(10800)

@@ -326,6 +326,7 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 | `codebase-review` | « revue de code / audit » | Analyse bugs / perf / sécurité / patterns en 4 phases (toute la codebase) |
 | `tester-navigateur` | « vérifie que ça marche à l'écran », comportement non prouvable par `tsc` (hydratation URL, F5, retour arrière, clic de menu, état React après navigation Inertia) | Lance l'app dans un **vrai navigateur** (Playwright + Chromium, installés **hors dépôt** dans `/opt/pw`) et la pilote. Porte la recette : URL interne `http://nginx`, connexion Inertia (XHR — `waitForNavigation` se résout trop tôt), contournement CORS/CSP du mode dev Vite **côté navigateur de test uniquement**, nettoyage obligatoire |
 | `update-claude-docs` | « mets à jour les CLAUDE.md » | Synchronise la doc avec le code modifié (3 phases) |
+| `redaction` | « simplifie / raccourcis ces commentaires », « allège ce CLAUDE.md », ou tout commentaire de plus de 2 lignes sur du nouveau code | **Un fait, un seul endroit** : le commentaire dit ce que le code ne dit pas et *renvoie* à la doc au lieu de la recopier. Budgets de lignes (classe ≤ 8, méthode ≤ 4, inline ≤ 2), liste de ce qui se supprime (raisonnement dupliqué, historique, paraphrase de signature) et de ce qui se garde toujours (chiffre mesuré, piège de donnée, invariant, contrainte externe). Traite la **forme** ; `update-claude-docs` traite le **contenu** |
 
 ---
 
@@ -367,10 +368,21 @@ docker-compose exec app php artisan schedule:list
 | Commande | Table | Modules servis |
 |----------|-------|----------------|
 | `bodacc:scan` | `companies` + `bodacc_announcements` | **Reprise** |
-| `bodacc:scan-year <année> --resume` | `bodacc_scan` | **Vendeur + Cessions** |
+| `bodacc:scan-year <année> --resume --refresh=2` | `bodacc_scan` | **Vendeur + Cessions** |
 
 Faute de cron sur la seconde, `bodacc_scan` est restée figée au 31/12/2025 — l'année 2026 n'avait
 jamais été scannée, gelant la couche Vendeurs de la carte et tout le Module Cessions. Cron ajouté (21h).
+
+⚠️ **Ce même gel s'est reproduit le 14/08/2026, cron en place et « success » chaque nuit.** `--resume`
+saute tout job `bodacc_scan_jobs` en `status = 'done'` : une fois l'année courante terminée une
+première fois, le cron scannait **zéro page**. `bodacc_scan` figée au 13/08 → couche Vendeurs de la
+carte et Module Cessions gelés, pendant que le Module Reprise (servi par `bodacc:scan`) restait à
+jour. D'où **`--refresh=2`**, qui repasse sur les deux derniers mois après la passe normale. Détail
+et pièges d'implémentation : [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md).
+
+> Un cron vert ne prouve pas qu'il produit quelque chose. Les deux gels ont duré parce que rien ne
+> comparait la **fraîcheur des données** à la date du jour — c'est la ligne « Données jusqu'au… » de
+> la carte d'accueil qui a fini par les rendre visibles.
 
 **2. L'import SIRENE se fait dans un ordre imposé** — les sièges d'abord, les entreprises ensuite :
 
@@ -417,7 +429,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 16h00 | `bodacc:reenrich-cession-naf --limit=3000 --delay=4500` | Cessions sans `code_naf`. `delay=4500` = 2 appels INSEE/SIREN sous la limite 30 req/min |
 | 17h00 | `bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500` | Rattrapage du stock dépoisonné (§8.1) |
 | 20h00 | `monitor:cron-digest` | Récap ntfy (lit `cron_runs`). No-op si `NTFY_TOPIC` vide |
-| 21h00 | `bodacc:scan-year <année> --resume` | → `bodacc_scan` (**Vendeur + Cessions**). Année résolue par `date('Y')` au boot du scheduler |
+| 21h00 | `bodacc:scan-year <année> --resume --refresh=2` | → `bodacc_scan` (**Vendeur + Cessions**). Année résolue par `date('Y')`, ré-évalué à chaque minute (`schedule:work` relance `schedule:run` en sous-processus) → bascule d'année automatique. ⚠️ `--refresh=2` obligatoire : sans lui le cron devient un no-op silencieux dès que l'année est marquée `done` |
 | 23h00 | `enrich:annuaire --missing-address --targets-only` | Reprises sans adresse — **hebdo**, dimanche. Garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS` |
 | 23h30 | `bodacc:enrich-sirene --year=<courante>` | En amont du scoring vendeur (00h30) et du rebuild (00h45) |
 | **/4 min** | `admin:warm-status` | Réchauffage `/admin` — OPT-A1 |

@@ -102,16 +102,87 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`enrich:annuaire`** — enrichit adresse/effectifs/NAF via l'API Annuaire Entreprises. Modes mutuellement exclusifs : `--siren=`, `--missing-officers`, `--missing-naf`, `--missing-address` (sinon défaut = non encore enrichies, sauf `--force`). Option **`--targets-only`** (juin 2026) : filtre **composable** avec tous les modes → ajoute `->where('is_target', true)`. Cas d'usage : `enrich:annuaire --missing-address --targets-only` récupère le code postal des **reprises** non localisées sur la carte d'accueil (~3 400 sur prod, taux succès Annuaire ~65 %) sans traiter les ~184k vendeurs sans adresse. Enchaîner `enrich:geocode` (lat/lng) + `carte:warm` (rafraîchir le cache carte). ⚠️ `--missing-address` sans `--targets-only` cible TOUTES les companies sans adresse (très long en prod). **Automatisé** : cron **hebdomadaire dimanche 23h** (`enrich:annuaire --missing-address --targets-only`, sous le garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS`) retente les reprises sans adresse — hebdo (pas quotidien) pour ne pas re-taper chaque jour les SIREN définitivement sans adresse publique (radiés/ND). `enrich:geocode` (quotidien) + `carte:warm` (30 min) propagent ensuite lat/lng + cache automatiquement.
 
-**`bodacc:scan-year`** — scan BODACC A (cessions) + B (modifications, radiations) d'une **année entière** → table `bodacc_scan`. Checkpoints dans `bodacc_scan_jobs` : `--resume` (défaut) reprend où le run précédent s'est arrêté ; une année déjà complète se termine en quelques secondes. Options : `{year?}`, `--type=`, `--month=`, `--from-year=`/`--to-year=`, `--force`, `--dry-run`, `--batch-size=100`.
+**`bodacc:scan-year`** — scan BODACC A (cessions) + B (modifications, radiations) d'une **année entière** → table `bodacc_scan`. Checkpoints dans `bodacc_scan_jobs` : `--resume` (défaut) reprend où le run précédent s'est arrêté ; une année déjà complète se termine en quelques secondes. Options : `{year?}`, `--type=`, `--month=`, **`--refresh=`**, `--from-year=`/`--to-year=`, `--force`, `--dry-run`, `--batch-size=100`.
+
+⚠️ **`--resume` seul ne ramène plus rien dès que l'année est marquée `done` — d'où `--refresh` (août 2026).**
+Le service saute tout job en `status = 'done'` (`BodaccScanService::scanYear()`), et seul `--force` les
+rouvre — mais il remet `last_page_processed` à 0, donc rescanne l'année entière (~44 h). Un cron
+`--resume` sur l'année courante devient donc un **no-op silencieux** le jour où elle se termine :
+il remonte « success » en ayant scanné zéro page. Constaté le 17/08/2026 — jobs 2026 passés `done`
+le 14/08 à 10h31, `bodacc_scan` figée au 13/08, couche Vendeurs de la carte et Module Cessions gelés
+avec elle. **Même panne que le gel au 31/12/2025 ci-dessous, un cran plus bas** : le cron existait et
+tournait, il ne servait simplement plus à rien.
+
+`--refresh=N` (N seul = 2) ajoute, **après** la passe normale, un repassage sur les N derniers mois,
+que l'année soit `done` ou non. La passe normale reste donc chargée de finir le backlog d'une année
+incomplète. **Vide sur une année CLOSE** : `--refresh` sert à rattraper les publications récentes, or
+une année passée n'en reçoit plus — y renvoyer novembre-décembre n'aurait rescanné que deux mois au
+hasard. Retour vide plutôt qu'erreur, pour que `--from-year=2022 --to-year=2026 --refresh=2` reste
+valide et ne rafraîchisse que l'année en cours.
+
+ℹ️ **L'option prend un NOMBRE de mois, pas un mois** — c'est ce qui lui permet de couvrir la bascule
+de mois (le 1er août, `--refresh=2` rattrape les publications tardives de juillet). Un `--month=`
+calculé dans la chaîne du cron ne saurait pas le faire.
+
+**Coût nocturne mesuré** (`--resume --refresh=2`, les 3 types, année déjà `done`) : **11 min 32 s**
+— 82 s de passe normale + 325 s (juillet) + 285 s (août), très loin du verrou de 3 h. Le run a
+récupéré **3 560 annonces** que le cron gelé n'aurait jamais vues (443 en juillet, 3 117 en août),
+et `bodacc_scan` est passée du 13/08 au 16/08. Les 3 jobs sont ressortis `done`/13000, inchangés.
+
+ℹ️ **`date('Y')` / `date('n')` dans `bootstrap/app.php` ne sont PAS figés au démarrage du conteneur.**
+`schedule:work` est bien un processus long, mais il relance un **sous-processus `schedule:run` neuf
+chaque minute** (`Process::fromShellCommandline()`) : le fichier est donc ré-évalué à la minute. Le
+passage à l'année suivante est automatique **pour cette raison** — pas « parce que l'année est résolue
+au boot », formulation qui traînait ici et se contredisait elle-même.
+
+⚠️ **L'enrichissement SIRENE par page (`enrichLastBatch`, 50 SIREN) ne tourne QUE sur la passe
+intégrale.** C'est ce qui rend le cron quotidien viable. Une passe mensuelle existe pour capter les
+**nouvelles annonces**, pas pour enrichir : l'enrichissement de l'année courante a son propre cron à
+23h30, correctement cadencé (`--delay=500`, 10 000 SIREN/jour).
+
+Le lot de 50 SIREN coûte **~27 s** (mesuré : 82,31 s pour la passe normale sur les 3 types, qui en
+déclenche un chacune). Or juillet + août représentent 45 801 lignes, soit **~459 pages** : sans le
+garde-fou, le refresh aurait payé ce lot à chaque page ⇒ **~3,5 h par nuit**, au-delà du verrou
+`withoutOverlapping(10800)` de **3 h**, et en débordant sur la chaîne vendeur de 00h30 / 00h45 que ce
+cron alimente. Sans rien produire, qui plus est : avec 165 524 SIREN 2026 en attente, l'INSEE répond
+**429 en rafale** (le garde-fou d'`enrichWithSirene` laisse alors `enriched_at` à NULL, donc à
+retenter — cf. `app/Services/CLAUDE.md` §17). Avec le garde-fou, le même mois passe en **22 s**.
+
+⚠️ **`--force` est neutralisé sur une passe mensuelle** (`if ($force && $onlyMonth === null)`). Il y
+est sans objet — la garde `done` est déjà contournée par `$onlyMonth`, le reset n'ouvre donc rien —
+**et destructeur** : il s'applique AVANT la photo du job, qui fige alors l'état réinitialisé.
+`--force --refresh=2` laissait le job en `pending`/0, faisant oublier le scan complet de l'année
+(~44 h) qui venait de se terminer. Vérifié à l'exécution : `done`/13000 → `pending`/0 avant correctif,
+`done`/13000 après. ⚠️ **Une seule garde, dans `runYear`** — ne pas ajouter de test parallèle au point
+d'appel de la boucle de refresh.
+
+⚠️ **`--refresh` sans valeur ne se détecte PAS avec `option()`.** Laravel mappe `{--refresh=}` sur
+`VALUE_OPTIONAL`, dont le défaut est `null` : option **absente** et option **présente sans valeur**
+renvoient toutes deux `null`. Seul `$this->input->hasParameterOption('--refresh')` les distingue (il
+reconnaît `--refresh` comme `--refresh=2`). Sans cette garde, `--refresh` seul était un **no-op
+silencieux** alors que l'aide de la commande annonçait un défaut à 2 mois. Le défaut vit dans
+`REFRESH_DEFAULT_MONTHS`.
+
+⚠️ **Un scan ciblé sur un mois (`--month` / `--refresh`) ne laisse RIEN dans le job** : statut,
+checkpoint, compteurs cumulés et `completed_at` sont photographiés puis restaurés en `finally`. Sans
+ça, repasser sur août rembobinait le checkpoint de l'année à septembre (`saveCheckpoint()`) et
+laissait le job en `running` — vérifié à l'exécution : `done`/13000 → `running`/9000.
+
+⚠️ **La restauration passe par le QUERY BUILDER, pas par `$job->update()`.** `saveCheckpoint()` écrit
+`last_page_processed` en base **sans passer par le modèle** : l'attribut Eloquent vaut donc toujours
+l'ancienne valeur, et `update()` — qui ne persiste que les attributs *dirty* — n'émet aucun UPDATE sur
+cette colonne. Le statut, lui, transitait bien par le modèle et était restauré : d'où une restauration
+**à moitié silencieuse** (job `done`, checkpoint rembobiné à 9000) qui n'a été vue qu'en relisant la
+table après le test.
 
 ⚠️ **`bodacc:scan` et `bodacc:scan-year` alimentent DEUX tables différentes — ne pas les confondre :**
 
 | Commande | Table alimentée | Modules servis | Cron |
 |----------|-----------------|----------------|------|
 | `bodacc:scan` | `companies` + `bodacc_announcements` | Module **Reprise** | quotidien 11:00 |
-| `bodacc:scan-year` | `bodacc_scan` | Modules **Vendeur** + **Cessions** | quotidien 21:00 *(ajouté août 2026)* |
+| `bodacc:scan-year` | `bodacc_scan` | Modules **Vendeur** + **Cessions** | quotidien 21:00, `--resume --refresh=2` |
 
-> Jusqu'en août 2026, `bodacc:scan-year` n'était **planifié nulle part** — il fallait le lancer à la main pour chaque année. Conséquence : `bodacc_scan` s'était figée au **31/12/2025** (l'année 2026 n'avait jamais été scannée), gelant la couche Vendeurs de la carte d'accueil et l'intégralité du Module Cessions, pendant que le Module Reprise restait à jour. Le cron utilise `date('Y')` — l'année courante est résolue au boot du scheduler, donc le passage à l'année suivante est automatique.
+> Jusqu'en août 2026, `bodacc:scan-year` n'était **planifié nulle part** — il fallait le lancer à la main pour chaque année. Conséquence : `bodacc_scan` s'était figée au **31/12/2025** (l'année 2026 n'avait jamais été scannée), gelant la couche Vendeurs de la carte d'accueil et l'intégralité du Module Cessions, pendant que le Module Reprise restait à jour. Le cron utilise `date('Y')`, ré-évalué à chaque minute (cf. ci-dessus) : le passage à l'année suivante est automatique, sans redémarrage de conteneur.
 
 **`bodacc:enrich-sirene`** — enrichit `bodacc_scan` via l'API SIRENE. Options : `--year=`, `--all-years`, `--offset=`, `--limit=`, `--delay=`, `--siren=`, **`--reset-errors`**, **`--dry-run`**.
 

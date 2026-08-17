@@ -451,6 +451,29 @@ vérifié. Un `try/catch` ne suffit pas — une réponse HTTP 4xx/5xx ne lève p
 pour récupérer `sirene_raw`, ce qui court-circuite la gestion du 429 d'`InseeService` (pause 60 s).
 Les deux appels coexistent (`InseeService::fetch()` pour le DTO + le connecteur pour le brut).
 
+### 18. Un scan ciblé sur un mois ne laisse RIEN dans le job — `BodaccScanService::scanYear()`
+
+`scanYear($year, $type, $dryRun, $onProgress, $onlyMonth)` sert **deux usages qui n'ont pas la même
+autorité sur `bodacc_scan_jobs`** :
+
+| Appel | Rôle du job | Écrit dans le job ? |
+|-------|-------------|---------------------|
+| `$onlyMonth === null` | décrit l'avancement du scan **intégral** de l'année | oui : `running` → `done`, checkpoints, compteurs |
+| `$onlyMonth !== null` | passe **ciblée** (`--month` / `--refresh`) | **non** — état photographié puis restauré en `finally` |
+
+Sans cette séparation, rafraîchir août rembobinait le checkpoint de l'ANNÉE à septembre
+(`saveCheckpoint()` écrit `mois+1` en fin de mois) et laissait le job en `running`. Mesuré :
+`done`/13000 → `running`/9000. C'est ce qui permet au cron quotidien de repasser sur les derniers
+mois d'une année déjà `done` sans détruire son état de reprise — voir
+[`app/Console/Commands/CLAUDE.md`](../Console/Commands/CLAUDE.md), option `--refresh`.
+
+Corollaires appliqués dans la même méthode :
+
+- **Un mois ciblé qui échoue ne fait pas passer l'ANNÉE en `failed`** — l'erreur est loggée avec son
+  mois. Le job décrit le scan intégral, pas une passe de rafraîchissement.
+- **La restauration passe par le QUERY BUILDER**, jamais par `$job->update()` — voir le piège
+  générique dans [`app/Models/CLAUDE.md`](../Models/CLAUDE.md) (« Pièges critiques », n°6).
+
 ---
 
 ## Commandes associées

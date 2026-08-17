@@ -90,6 +90,22 @@ class BodaccScanService
                 continue;
             }
 
+            // ⚠️ Un scan ciblé sur un mois ne doit RIEN laisser derrière lui dans le job : ni
+            // statut, ni checkpoint, ni compteurs cumulés. Sans cette photo restaurée en
+            // `finally`, repasser sur août rembobinerait le checkpoint de l'année à septembre
+            // (`saveCheckpoint`) et laisserait le job en `running`. C'est ce qui permet au cron
+            // quotidien de rafraîchir les derniers mois d'une année déjà `done` sans détruire son
+            // état de reprise — voir `BodaccScanYearCommand`, option `--refresh`.
+            $snapshot = $onlyMonth === null ? null : [
+                'status'              => $job->status,
+                'last_page_processed' => $job->last_page_processed,
+                'total_pages'         => $job->total_pages,
+                'total_records_found' => $job->total_records_found,
+                'started_at'          => $job->started_at,
+                'completed_at'        => $job->completed_at,
+                'error_message'       => $job->error_message,
+            ];
+
             ['month' => $startMonth, 'page' => $startPage] = $this->resumeFrom($scanType);
 
             // Si un mois spécifique est demandé, ignorer le checkpoint de départ
@@ -187,13 +203,28 @@ class BodaccScanService
                 }
 
             } catch (\Throwable $e) {
-                $job->update([
-                    'status'        => 'failed',
-                    'error_message' => $e->getMessage(),
-                ]);
+                // Un mois ciblé qui échoue ne fait pas échouer l'ANNÉE : le job décrit l'avancement
+                // du scan intégral, pas celui d'une passe de rafraîchissement. L'erreur est loggée.
+                if ($onlyMonth === null) {
+                    $job->update([
+                        'status'        => 'failed',
+                        'error_message' => $e->getMessage(),
+                    ]);
+                }
                 Log::error("BodaccScan: scan échoué pour {$scanType}/{$year}", [
                     'error' => $e->getMessage(),
+                    'month' => $onlyMonth,
                 ]);
+            } finally {
+                // ⚠️ Restauration par le QUERY BUILDER, pas par `$job->update()`. `saveCheckpoint()`
+                // écrit `last_page_processed` en base sans passer par le modèle : l'attribut de
+                // `$job` vaut donc toujours l'ancienne valeur, et Eloquent, ne voyant aucun
+                // changement, n'émettrait AUCUN UPDATE sur cette colonne. Le statut, lui, était
+                // bien restauré (il transite par le modèle) — d'où une restauration à moitié
+                // silencieuse : job `done` mais checkpoint rembobiné.
+                if ($snapshot !== null) {
+                    BodaccScanJob::whereKey($job->getKey())->update($snapshot);
+                }
             }
         }
 
