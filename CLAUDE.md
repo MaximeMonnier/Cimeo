@@ -774,6 +774,23 @@ Issus du chantier « recherches enregistrées » de la carte d'accueil.
 - `opportunity_score` est une **relation**, pas une colonne — ne jamais `SELECT companies.opportunity_score`
 - Les requêtes `DB::table('companies')` doivent explicitement ajouter `->whereNull('companies.deleted_at')` (les requêtes Eloquent l'excluent automatiquement)
 
+### Commentaires et documentation
+
+**Un fait, un seul endroit.** Le commentaire dit ce que le code ne dit pas, puis **renvoie** à la doc
+(`PATTERNS.md`, `OPTIMISATION.md`, §8.5, `DECISIONS.md`) au lieu de recopier le raisonnement — un fait
+écrit deux fois est un fait qui divergera.
+
+- Budgets : en-tête de classe **≤ 8 lignes**, docblock de méthode **≤ 4**, inline **≤ 2**.
+  Dépassement = signal que le surplus appartient à la doc, pas au fichier
+- Se gardent toujours, quelle que soit la longueur : un **chiffre mesuré**, un **piège de donnée**,
+  un **invariant non déductible**, un **choix délibéré qui ressemble à un oubli**, une **contrainte
+  externe** (quota, CGU, ordre d'exécution imposé)
+- Se suppriment : le raisonnement déjà écrit dans la doc, deux `⚠️` qui disent le même risque, la
+  paraphrase de la signature, l'historique (« ajouté le 12/08 », « anciennement ») → `git log`,
+  les séparateurs décoratifs (tranché, commit `55a5556`)
+
+Méthode complète, gabarits et passe de nettoyage : skill `/redaction`.
+
 ---
 
 ## 13. Variables d'Environnement Requises
