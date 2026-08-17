@@ -55,6 +55,11 @@ class VendeurController extends Controller
             'listing_count' => Cache::remember(CacheKeys::VENDEUR_LISTING_ACTIVE_SIREN_COUNT, CacheKeys::TTL_SHORT, fn () =>
                 DB::table('listings')->where('is_active', true)->whereNotNull('siren')->distinct()->count('siren')
             ),
+            // Ce que la liste ne montre PAS par défaut. Sans ce nombre, un utilisateur qui cherche
+            // une SCI qu'il connaît conclut que la plateforme ne l'a pas. COUNT sur colonne indexée.
+            'patrimonial_count' => Cache::remember(CacheKeys::VENDEUR_PATRIMONIAL_COUNT, CacheKeys::TTL_SHORT, fn () =>
+                DB::table('vendeur_potentiels')->where('is_patrimonial', 1)->count()
+            ),
         ]);
     }
 
@@ -267,6 +272,8 @@ class VendeurController extends Controller
             'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
             'has_score'      => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
             'has_listing'    => filter_var($request->get('has_listing', false), FILTER_VALIDATE_BOOLEAN),
+            // Sociétés de détention : écartées par défaut, rappelables. Cf. `SocietePatrimoniale`.
+            'include_patrimonial' => filter_var($request->get('include_patrimonial', false), FILTER_VALIDATE_BOOLEAN),
             'search'         => trim((string) $request->get('search', '')),
             'page'           => max(1, (int) $request->get('page', 1)),
             'sort_by'        => $sortBy,

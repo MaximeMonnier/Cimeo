@@ -46,6 +46,7 @@ class VendeurRepository
                     SUM(signal_capital)    AS avec_modification_capital,
                     SUM(signal_siege)      AS avec_changement_siege
                 FROM vendeur_potentiels
+                WHERE is_patrimonial = 0
             ");
 
             // SIRENs distincts en cession_fonds — sans JSON_EXTRACT listepersonnes
@@ -58,12 +59,16 @@ class VendeurRepository
                 ->distinct()
                 ->count('siren');
 
-            // Comptages sur vendeur_scores (table légère — 1 ligne par SIREN)
+            // ⚠️ Jointure obligatoire : `vendeur_scores` ignore le drapeau patrimonial ET déborde
+            //    de la fenêtre 24 mois (177 738 scores pour 152 555 potentiels). Sans elle, le même
+            //    encart annoncerait 117 010 vendeurs et 2 204 « très probables » — deux populations
+            //    différentes, et un chiffre en contradiction avec la page Analyse (428).
             $scoreRow = DB::selectOne("
                 SELECT
-                    COUNT(*) AS nb_scores,
-                    SUM(level = 'tres_probable') AS nb_tres_probable
-                FROM vendeur_scores
+                    COUNT(*)                        AS nb_scores,
+                    SUM(vs.level = 'tres_probable') AS nb_tres_probable
+                FROM vendeur_scores vs
+                JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0
             ");
 
             // Signaux de cession explicites — UNION ALL : 1 aller-retour MySQL
@@ -107,8 +112,9 @@ class VendeurRepository
     {
         return Cache::remember(CacheKeys::vendeurTop($limit), CacheKeys::VENDEUR_REBUILD_TTL, function () use ($limit) {
             return DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->orderByDesc('nb_signaux')
-                ->orderByDesc('siren') // tie-break déterministe — backward scan de l'index (nb_signaux, siren)
+                ->orderByDesc('siren') // tie-break déterministe — backward scan de (is_patrimonial, nb_signaux, siren)
                 ->limit($limit)
                 ->get()
                 ->map(fn ($r) => (object) [
@@ -137,7 +143,8 @@ class VendeurRepository
      * `vendeur_potentiels` → temps de lecture indépendant du volume (~5–80 ms).
      *
      * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
-     *                             has_score, has_listing, search, page, sort_by, sort_dir, per_page
+     *                             has_score, has_listing, include_patrimonial, search, page,
+     *                             sort_by, sort_dir, per_page
      */
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
@@ -147,6 +154,13 @@ class VendeurRepository
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
         $query = DB::table('vendeur_potentiels');
+
+        // Sociétés de détention (SCI, holdings) écartées PAR DÉFAUT — 23,3 % du périmètre et 77 %
+        // des « très probables ». Opt-in `include_patrimonial`, jamais une exclusion en dur :
+        // le critère se trompe parfois et doit rester rappelable. Cf. `App\Support\SocietePatrimoniale`.
+        if (empty($filters['include_patrimonial'])) {
+            $query->where('is_patrimonial', 0);
+        }
 
         // FILTRES (tous SQL-level, indexés)
         // famille / departement : acceptent une valeur unique (string) OU plusieurs (array) → IN().
@@ -1117,6 +1131,9 @@ class VendeurRepository
             return [];
         }
 
+        // ⚠️ Volontairement SANS filtre patrimonial, contrairement à tout le reste : une recherche
+        //    explicite doit trouver ce qu'on lui demande. Masquer un SIREN que l'utilisateur vient
+        //    de taper ferait passer l'outil pour cassé. Ne pas « aligner » cette méthode.
         $isSiren = (bool) preg_match('/^\d+$/', $q);
         $search  = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
 
@@ -1150,6 +1167,7 @@ class VendeurRepository
         //    libellé → slug la table porte les deux formes, le dropdown les afficherait toutes.
         return Cache::remember(CacheKeys::VENDEUR_FAMILLES, CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('famille')
                 ->where('famille', '!=', '')
                 ->distinct()
@@ -1170,6 +1188,7 @@ class VendeurRepository
     {
         return Cache::remember(CacheKeys::VENDEUR_DEPARTEMENTS, CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('code_postal')
                 ->where('code_postal', '!=', '')
                 ->distinct()
@@ -1199,18 +1218,23 @@ class VendeurRepository
         // jamais entre deux réchauffages (cron 00:45). Warm ~2 ms.
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             // 1. Distribution des 4 niveaux + confiance — vendeur_scores (table légère, GLOBALE)
+            // ⚠️ `vendeur_scores` ne porte PAS le drapeau patrimonial — d'où la jointure sur
+            //    `vendeur_potentiels`, qui le porte. Sans elle, la distribution des niveaux
+            //    contredirait tous les autres compteurs de la même page (78 % des « très
+            //    probables » sont des sociétés de détention).
             $dist = DB::selectOne("
                 SELECT
-                    SUM(level = 'tres_probable') AS tres_probable,
-                    SUM(level = 'probable')      AS probable,
-                    SUM(level = 'possible')      AS possible,
-                    SUM(level = 'faible')        AS faible,
-                    COUNT(*)                     AS total,
-                    ROUND(AVG(score), 1)         AS avg_score,
-                    SUM(confidence = 'high')     AS high_conf,
-                    SUM(confidence = 'medium')   AS medium_conf,
-                    SUM(confidence = 'low')      AS low_conf
-                FROM vendeur_scores
+                    SUM(vs.level = 'tres_probable') AS tres_probable,
+                    SUM(vs.level = 'probable')      AS probable,
+                    SUM(vs.level = 'possible')      AS possible,
+                    SUM(vs.level = 'faible')        AS faible,
+                    COUNT(*)                        AS total,
+                    ROUND(AVG(vs.score), 1)         AS avg_score,
+                    SUM(vs.confidence = 'high')     AS high_conf,
+                    SUM(vs.confidence = 'medium')   AS medium_conf,
+                    SUM(vs.confidence = 'low')      AS low_conf
+                FROM vendeur_scores vs
+                JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0
             ");
             $distTotal = (int) ($dist->total ?? 0);
 
@@ -1223,6 +1247,7 @@ class VendeurRepository
 
             // Base filtrable par famille sur la table précalculée
             $base = fn () => DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille));
 
             // 2. Score vendeur moyen par famille NAF (exclut « Autres / Non classé »)
@@ -1236,6 +1261,7 @@ class VendeurRepository
 
             // 3. Répartition âge des dirigeants par décennie (GLOBAL — non filtré famille, comme l'ancien)
             $ageRows = DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('age_dirigeant')
                 ->selectRaw('FLOOR(age_dirigeant / 10) * 10 AS tranche, COUNT(*) AS count')
                 ->groupBy('tranche')
@@ -1331,6 +1357,9 @@ class VendeurRepository
 
             if ($monthExpr === null) {
                 $rawRows = DB::table('bodacc_scan')
+                    ->join('vendeur_potentiels AS vp', function ($j) {
+                        $j->on('vp.siren', '=', 'bodacc_scan.siren')->where('vp.is_patrimonial', 0);
+                    })
                     ->where('type_annonce', 'modification')
                     ->whereIn('scan_year', $scanYears)
                     ->whereDate('date_publication', '>=', $startDate)
@@ -1357,6 +1386,11 @@ class VendeurRepository
 
             $query = DB::table('bodacc_scan')
                 ->selectRaw("{$monthExpr} AS month, COUNT(*) AS count")
+                // La page Analyse compte les vendeurs hors sociétés de détention : la courbe doit
+                // suivre, sinon elle contredit les KPI affichés au-dessus d'elle.
+                ->join('vendeur_potentiels AS vp', function ($j) {
+                    $j->on('vp.siren', '=', 'bodacc_scan.siren')->where('vp.is_patrimonial', 0);
+                })
                 ->where('type_annonce', 'modification')
                 ->whereIn('scan_year', $scanYears)
                 ->whereDate('date_publication', '>=', $startDate)
@@ -1639,7 +1673,7 @@ class VendeurRepository
     public function getCarteMaxDates(): array
     {
         return Cache::remember(CacheKeys::CARTE_FRESHNESS_VENDEUR, CacheKeys::CARTE_TTL, fn () => [
-            'vendeurs' => DB::table('vendeur_potentiels')->max('dernier_signal') ?: null,
+            'vendeurs' => DB::table('vendeur_potentiels')->where('is_patrimonial', 0)->max('dernier_signal') ?: null,
             'annonces' => DB::table('listings')->where('is_active', true)->max('date_publication') ?: null,
         ]);
     }
@@ -1654,6 +1688,7 @@ class VendeurRepository
         $cacheKey = CacheKeys::vendeurCarteGeo($famille);
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             $rows = DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille))
                 ->whereNotNull('departement_carte')
                 ->where('departement_carte', '!=', '')
@@ -1699,6 +1734,7 @@ class VendeurRepository
             [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
 
             $rows = DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('departement_carte')
                 ->where('departement_carte', '!=', '')
                 ->groupBy('departement_carte', 'famille')
@@ -1740,6 +1776,18 @@ class VendeurRepository
         $build = function () use ($departments, $bounds) {
             $query = DB::table('companies AS c')
                 ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
+                // Les cercles agrégés écartent les sociétés de détention : sans cette jointure
+                // elles réapparaîtraient en zoomant, le compteur du cercle ne correspondrait plus
+                // aux points affichés. `vendeur_potentiels` est la seule table qui porte le drapeau.
+                //
+                // ⚠️ Effet de bord ASSUMÉ : la jointure retire aussi les 25 183 SIREN qui ont un
+                //    score mais sont sortis de la fenêtre de 24 mois. Ils n'ont jamais été comptés
+                //    par les cercles (agrégés sur cette même table) — ils apparaissaient donc au
+                //    zoom sans exister dans aucun cercle. C'est une incohérence corrigée, pas une
+                //    perte : la couche s'appelle « vendeurs potentiels », et ils n'en sont plus.
+                ->join('vendeur_potentiels AS vp', function ($j) {
+                    $j->on('vp.siren', '=', 'c.siren')->where('vp.is_patrimonial', 0);
+                })
                 ->whereNull('c.deleted_at')
                 ->whereNotNull('c.latitude')
                 ->whereNotNull('c.longitude')

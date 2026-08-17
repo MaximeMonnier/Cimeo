@@ -1961,20 +1961,6 @@ export default function Carte({
                                     </button>
                                 ))}
                             </div>
-
-                            {/* Jusqu'où va chaque catégorie. Les trois n'avancent pas au même
-                                rythme : sans cette ligne, « 7 j » qui ne renvoie que des annonces
-                                se lit comme un bug, alors que c'est l'état réel des données. */}
-                            {/* Sans objet sur le marché : le stock est un fichier mensuel, il n'a
-                                pas de « donnée la plus récente » par couche. */}
-                            {!marketMode && freshnessLabel && (
-                                <span
-                                    className="text-xs text-muted-foreground"
-                                    title="Date de la donnée la plus récente de chaque catégorie."
-                                >
-                                    Données jusqu’au {freshnessLabel}
-                                </span>
-                            )}
                         </div>
 
                         {/* Ce que le tableau liste : mes opportunités, ou le marché actif.
@@ -2131,6 +2117,22 @@ export default function Carte({
                                 );
                             })}
                         </div>
+
+                        {/* Ce que la couche Vendeurs ne montre pas. Sans cette ligne, chercher une
+                            SCI qu'on sait exister fait conclure que la plateforme ne l'a pas.
+                            ⚠️ Pas de bascule ici, contrairement au Module Vendeur : les cercles sont
+                            un agrégat précalculé (dept × famille × 4 tranches de fraîcheur) — la
+                            rendre optionnelle imposerait de doubler ce cube, et les compteurs de
+                            période deviendraient ambigus. La carte découvre, le Module prospecte. */}
+                        {!marketMode && activeLayers.includes('vendeurs') && (
+                            <p className="text-xs text-muted-foreground">
+                                Vendeurs potentiels : les sociétés de détention
+                                (SCI, foncières, holdings sans salarié) sont
+                                écartées — un patrimoine détenu, pas une
+                                entreprise à céder. Elles restent consultables
+                                depuis le Module Vendeur.
+                            </p>
+                        )}
 
                         {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

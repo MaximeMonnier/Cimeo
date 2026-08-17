@@ -45,12 +45,12 @@ final class CacheKeys
     // ── Carte d'accueil (/) — couches agrégées par (département × famille) ───────────────
 
     const CARTE_OPPORTUNITES = 'carte.opportunites_dept_famille.v4'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
-    const CARTE_VENDEURS     = 'carte.vendeurs_dept_famille.v3';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    const CARTE_VENDEURS     = 'carte.vendeurs_dept_famille.v4';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
 
     // Date de la donnée la plus récente de chaque couche — affichée sous le filtre « Fraîcheur »,
     // qui sinon ne dit pas sur quel stock il porte (les 3 couches n'avancent pas au même rythme).
     const CARTE_FRESHNESS_REPRISES = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
-    const CARTE_FRESHNESS_VENDEUR  = 'carte.freshness_vendeur.v1';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
+    const CARTE_FRESHNESS_VENDEUR  = 'carte.freshness_vendeur.v2';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
 
     /**
      * Compteur de la source « Marché » du tableau de la carte d'accueil.
@@ -73,28 +73,28 @@ final class CacheKeys
     // Les 7 premières sont purgées par `vendeur:rebuild-potentiels` (00h45) et, pour deux
     // d'entre elles, par `vendeur:calculate-scores` (00h30) — d'où le désalignement historique.
 
-    const VENDEUR_STATS        = 'vendeur.stats.v6';
-    const VENDEUR_FAMILLES     = 'vendeur.familles.v4';
-    const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v3';
+    const VENDEUR_STATS        = 'vendeur.stats.v7';
+    const VENDEUR_FAMILLES     = 'vendeur.familles.v5';
+    const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v4';
 
     public static function vendeurTop(int $limit): string
     {
-        return "vendeur.top_{$limit}.v4";
+        return "vendeur.top_{$limit}.v5";
     }
 
     public static function vendeurAnalyse(string $famille): string
     {
-        return 'vendeur.analyse.v6.' . md5($famille);
+        return 'vendeur.analyse.v7.' . md5($famille);
     }
 
     public static function vendeurCarteGeo(string $famille): string
     {
-        return 'vendeur.carte_geo.v5.' . md5($famille);
+        return 'vendeur.carte_geo.v6.' . md5($famille);
     }
 
     public static function vendeurSignauxMensuel(int $months, string $famille): string
     {
-        return 'vendeur.signaux_mensuel.v4.' . $months . '.' . md5($famille);
+        return 'vendeur.signaux_mensuel.v5.' . $months . '.' . md5($famille);
     }
 
     /** Jeu de base des acquéreurs — purgé par `vendeur:warm-acquereurs` via `warmAcquereurs()`. */
@@ -106,13 +106,14 @@ final class CacheKeys
     /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */
     public static function vendeurCompaniesMap(array $departments): string
     {
-        return 'vendeur.companies_map.v2.' . md5(implode(',', array_map('strval', $departments)));
+        return 'vendeur.companies_map.v3.' . md5(implode(',', array_map('strval', $departments)));
     }
 
     const VENDEUR_LISTINGS_STATS             = 'vendeur.listings_stats.v1';
     const VENDEUR_LISTINGS_MAP               = 'vendeur.listings_map.v3';
     const VENDEUR_LISTINGS_MAP_ITEMS         = 'vendeur.listings_map_items.v4';
     const VENDEUR_LISTING_ACTIVE_SIREN_COUNT = 'vendeur.listing_active_siren_count.v1';
+    const VENDEUR_PATRIMONIAL_COUNT          = 'vendeur.patrimonial_count.v1';
     const VENDEUR_PLAN_CESSION_SIRENS        = 'vendeur.plan_cession_sirens.v1';
     const VENDEUR_PLAN_CESSION_BY_DEPT       = 'vendeur.plan_cession_by_dept.v2';
     const VENDEUR_ANNONCES_BASE              = 'vendeur.annonces_base.v2';
