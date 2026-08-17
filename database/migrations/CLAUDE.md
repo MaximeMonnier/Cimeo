@@ -173,6 +173,11 @@ rend le `down()` exact. Ne pas la supprimer tant qu'un retour arrière reste env
 - Créer une migration sans `down()` implémenté
 - Réécrire une colonne indexée sur une grande table sans retirer ses index d'abord — mesuré ×53
   sur `sirene_entreprises.famille` (2 h 23 → 5 min)
+- Indexer seule une colonne-drapeau qui va servir de `WHERE` **devant un tri existant** — c'est
+  l'index COMPOSITE `(drapeau, colonnes_du_tri)` qu'il faut, drapeau **en tête**. Cas
+  `2026_08_17_000003` : `(is_patrimonial, nb_signaux, siren)` conserve le `Backward index scan` du
+  tri par défaut de la page Vendeurs (2 ms) ; un index sur `is_patrimonial` seul l'aurait fait
+  retomber en filesort. Toujours `EXPLAIN` avant (`PATTERNS.md` §6, Techniques 6 à 8)
 
 ---
 

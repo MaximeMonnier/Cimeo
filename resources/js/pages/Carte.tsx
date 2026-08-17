@@ -1097,7 +1097,9 @@ function readFiltersFromUrl(): InitialFilters {
 export default function Carte({
     layers,
     familles,
-    freshness,
+    // ⚠️ `freshness` n'est plus consommé depuis le retrait de la ligne « Données jusqu'au… », mais
+    //    le serveur continue de l'envoyer (2 agrégats cachés, réchauffés par `carte:warm`).
+    //    Le restituer ne demande donc que de le redestructurer — cf. `CartePageProps`.
     savedSearches,
     tableData,
     annoncesItems,
@@ -1190,24 +1192,6 @@ export default function Carte({
         () => LAYER_ORDER.filter((l) => activeLayers.includes(l)),
         [activeLayers],
     );
-
-    /**
-     * « Reprises 07/06/2026 · Vendeurs 30/04/2026 · Annonces 13/08/2026 » — limité aux catégories
-     * cochées. Rend lisible le fait que le filtre Fraîcheur porte sur trois stocks de dates
-     * différentes, dont deux dépendent d'un traitement nocturne.
-     */
-    const freshnessLabel = useMemo(() => {
-        if (!freshness) return null;
-
-        const parts = checkedLayers
-            .map((l) => {
-                const date = formatDateShort(freshness[l]);
-                return date ? `${LAYER_LABEL[l]} ${date}` : null;
-            })
-            .filter(Boolean);
-
-        return parts.length > 0 ? parts.join(' · ') : null;
-    }, [freshness, checkedLayers]);
 
     /**
      * Filtres actifs qui ne s'appliquent PAS aux cercles de la carte — leurs agrégats sont figés par

@@ -280,3 +280,55 @@ le JOIN ajoute une recherche par ligne. La prémisse « un JOIN indexé sera plu
 - Une nomenclature à **plusieurs milliers de familles**, où le `CASE` deviendrait ingérable.
 
 Aucun des deux n'est le cas aujourd'hui : 25 familles, tout le SQL est généré par le service.
+
+---
+
+## ADR-006 · Qualification patrimoniale — écarter les véhicules de détention du scope vendeur
+
+**Date** : 2026-08-17
+**Statut** : ✅ Décidé et implémenté
+
+**Contexte**
+
+35 545 des 152 555 vendeurs potentiels (23,3 %) sont des sociétés de détention : SCI, foncières,
+holdings. Elles publient les mêmes annonces BODACC qu'une entreprise en activité (changement de
+gérant, de siège) et scorent donc haut — **1 403 des 1 831 « très probables », soit 77 %**. Le score
+n'est pas faux : il est appliqué à des sociétés qui ne se vendent pas comme des entreprises.
+
+**Décision**
+
+Un drapeau `is_patrimonial` précalculé au rebuild nocturne, **exclu par défaut du scope vendeur,
+rappelable d'un clic**. Règle en une phrase : *objet de détention* (forme juridique civile de
+détention, ou NAF de holding) **et** *absence de substance* (ni salarié ni CA connu).
+
+Règle et listes centralisées dans `App\Support\SocietePatrimoniale` — même pattern que
+`AgeDirigeant` et `TrancheEffectif`.
+
+**Options écartées**
+
+| Option | Pourquoi elle est écartée |
+|--------|---------------------------|
+| **Exclusion en dur dans `VendeurRepository`** | Invisible et irréversible. `effectifs = 0` vaut « non renseigné » autant que « aucun salarié » (§8.5) : le critère se trompera parfois, et il faut pouvoir le constater |
+| **Catégorie juridique lue dans `sirene_entreprises`** | La table est importée en périmètre `commerciales` : **aucun code `65xx`**, et 11,5 % de couverture sur les 68.20B. La donnée vit dans `bodacc_scan.forme_juridique`, à 100 % |
+| **Exclure le préfixe NAF `68.20`** | `68.10Z` (marchands de biens) et `68.31Z` (agences immobilières, 2,2 salariés de moyenne) sont de vraies cibles et vivent dans la même division |
+| **Exclure le préfixe juridique `65`** | Aurait marqué 4 800 entreprises vivantes : SCP de notaires (13,9 salariés), SCP d'avocats, sociétés civiles de moyens, EARL et SCEA. D'où une **liste explicite de 8 codes** |
+| **Exception dédiée aux syndics (NAF 68.32A)** | Remplacée par la garde de substance générale : un syndic qui emploie quelqu'un est protégé parce qu'il a des salariés, pas parce qu'il porte ce code. Une règle au lieu d'une exception |
+| **Ne pas scorer les patrimoniales** | Rend le retour arrière coûteux (41 k SIREN à rescorer). Le score reste calculé pour tout le monde ; seul l'affichage filtre |
+
+**Conséquences**
+
+- Le KPI « vendeurs potentiels » passe de **152 555 à 117 010**, et les « très probables » de
+  1 831 à **428**. Tous les compteurs suivent — c'est une rupture voulue dans les séries.
+- **Une seule exception au filtre : `searchVendeurs`.** Une recherche explicite doit trouver ce
+  qu'on lui demande ; masquer un SIREN que l'utilisateur vient de taper ferait passer l'outil pour
+  cassé. L'exception est commentée sur place pour ne pas être « alignée » de bonne foi.
+- **Pas de bascule sur la carte d'accueil**, seulement une mention. Ses cercles sont un agrégat
+  précalculé `dept × famille × 4 tranches de fraîcheur` : rendre le drapeau optionnel doublerait ce
+  cube et rendrait les compteurs de période ambigus. La carte découvre, le Module Vendeur prospecte.
+
+**Ce qui ferait rouvrir la question**
+
+- Une **couverture de CA** qui cesserait d'être marginale (0,4 % aujourd'hui) : la garde de
+  substance reposerait alors réellement sur deux jambes, pas sur l'effectif seul.
+- Un import SIRENE en `--perimetre=morales`, qui rendrait la catégorie juridique INSEE disponible
+  pour les sociétés civiles — sans changer la règle, seulement sa source.

@@ -156,6 +156,7 @@ proposer un pattern ou une alternative sur l'un des sujets ci-dessous.**
 | ADR-003 | BodaccScanner chunking mémoire (scans 50k+) | ✅ Décidé et implémenté |
 | ADR-004 | Wayfinder : activer ou désinstaller | ✅ Décidé et implémenté (supprimé) |
 | ADR-005 | Table `naf_ref` vs `CASE WHEN` généré pour le classement NAF | ❌ Écarté (mesuré : le JOIN est plus lent) |
+| ADR-006 | Qualification patrimoniale — drapeau réversible vs exclusion dure du scope vendeur | ✅ Décidé et implémenté |
 
 ---
 
@@ -457,7 +458,7 @@ sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
 | Métrique | Valeur |
 |----------|--------|
 | **Module Reprise** — Entreprises en procédure judiciaire | **35 254** (`is_target=true`, soft-deletes inclus) |
-| **Module Vendeur** — Entreprises avec signaux pré-cession | **177 849** scores (`vendeur_scores`) / **152 555** lignes précalculées (`vendeur_potentiels` — remesuré au rebuild du 13/08/2026 ; la table est reconstruite chaque nuit sur une fenêtre glissante de 24 mois, le total varie donc dans le temps) |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | **177 849** scores (`vendeur_scores`) / **152 555** lignes précalculées (`vendeur_potentiels` — reconstruite chaque nuit sur une fenêtre glissante de 24 mois, le total varie donc dans le temps), dont **35 545 sociétés de détention écartées du scope** → **117 010** vendeurs réellement listés. Voir ADR-006 |
 | Scores M&A calculés | **35 049** (99,4 % des `is_target`) |
 | Valorisations | **23 795** (67,9 % des scorées) |
 | Annonces BODACC (`bodacc_scan`) | **1 120 215** |
@@ -601,6 +602,8 @@ d'écrire un filtre, un tri ou un indicateur.
 | `sirene_entreprises.raison_sociale` | **972 raisons sociales commencent par une ponctuation** (« - = 3D SIS = - », « - 82C », « & … »). Un tri alphabétique croissant ouvre donc sur ~65 pages avant d'atteindre « A » — le même défaut que le tri par date, pour une autre raison | Ne pas choisir `raison_sociale asc` comme tri **par défaut** d'une liste. Sur la source « Marché » de la carte d'accueil, le défaut est **`effectif_approx DESC`** : il évite les deux pièges d'un coup, répond à la question de la vue (« qui occupe ce marché » → les plus gros employeurs du périmètre), et n'exige aucune garde « valeurs manquantes en fin » (en décroissant, les 73 % de lignes à 0 se rangent d'elles-mêmes en queue) → l'index reste utilisable, 20 ms |
 | `sirene_entreprises.effectif_approx` | `0` recouvre **deux** tranches INSEE distinctes — `NN` (non employeur) et `00` (0 salarié) — soit 73,3 % de la table | Les sélectionner par la tranche « Sans salarié » (`min = max = 0`). ⚠️ En JS, `0` est falsy : tester les bornes avec `hasBound()`, jamais `\|\|` |
 | `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
+| `sirene_entreprises.categorie_juridique` | La table est importée en périmètre `commerciales` : elle ne contient **aucune société civile** (0 code `65xx`), et ne couvre que **11,5 %** des SIREN en NAF 68.20B. Y chercher les SCI ne ramène rien — sans erreur | La catégorie juridique du périmètre vendeur se lit sur **`bodacc_scan.forme_juridique`** (100 % de couverture). Élargir SIRENE à `--perimetre=morales` ajouterait 1,9 M de SCI et 1,2 M d'associations au Module « Entreprises actives » — décision produit, pas un correctif |
+| `bodacc_scan.forme_juridique` | Contient le **code INSEE à 4 chiffres** (`6540`, `5710`), pas un libellé — le nom de la colonne suggère l'inverse | Traduire via `config/formes_juridiques.php` (254 codes). ⚠️ Le préfixe `65` (sociétés civiles) n'est **pas** homogène : il contient aussi des SCP de notaires (13,9 salariés de moyenne), des SCP d'avocats et des exploitations agricoles EARL/SCEA — de vraies cibles. Passer par `App\Support\SocietePatrimoniale`, jamais par un `LIKE '65%'` |
 
 **Couverture par couche** (carte d'accueil) — un filtre dont une couche n'a pas la donnée **exclut
 cette couche**, il ne la laisse pas passer non filtrée :
