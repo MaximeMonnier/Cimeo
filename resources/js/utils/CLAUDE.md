@@ -14,8 +14,8 @@ familleColor(slug)            // "commerce_distribution" → "#a855f7" (hex CSS)
 
 // Constantes exportées
 NAF_DIVISIONS   // Record<string, string> — 88 divisions NAF rev.2 INSEE
-FAMILLE_LABELS  // Record<slug, libellé> — 19 familles ┐ réexportés depuis nafData.ts,
-FAMILLE_COLORS  // Record<slug, hex>      — 19 familles ┤ qui lit resources/naf/familles.json
+FAMILLE_LABELS  // Record<slug, libellé> — 25 familles ┐ réexportés depuis nafData.ts,
+FAMILLE_COLORS  // Record<slug, hex>      — 25 familles ┤ qui lit resources/naf/familles.json
 FAMILLES        // FamilleNaf[] — ordre d'affichage     ┘ (fichier PARTAGÉ avec config/naf.php)
 ```
 
@@ -23,7 +23,7 @@ FAMILLES        // FamilleNaf[] — ordre d'affichage     ┘ (fichier PARTAGÉ 
 
 ## ✅ La synchronisation manuelle est éteinte
 
-Les 19 familles vivent dans **`resources/naf/familles.json`**, lu par `config/naf.php` **et** par
+Les 25 familles vivent dans **`resources/naf/familles.json`**, lu par `config/naf.php` **et** par
 `nafData.ts`. Il n'y a plus deux listes à tenir alignées : la dérive est structurellement impossible.
 
 Pour ajouter ou modifier une famille : éditer **le JSON seul**, puis `php artisan config:clear`

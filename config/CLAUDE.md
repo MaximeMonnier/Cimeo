@@ -35,8 +35,8 @@ qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
 | Clé | Usage | Consommé par |
 |-----|-------|-------------|
 | `divisions` | Libellés des 88 divisions (2 chiffres) | `NafService::divisionLabel()` |
-| `familles` | 19 regroupements M&A **indexés par slug** — `label`, `color`, `naf_filter`, `prefixes` | `NafService::familleSlug()` / `familleLabel()` / `familleColor()` |
-| `scores` | Attractivité M&A par division (0-30) | `SectorCriterion::evaluate()` (30 pts du scoring) |
+| `familles` | 25 regroupements M&A **indexés par slug** — `label`, `color`, `naf_filter`, `prefixes` | `NafService::familleSlug()` / `familleLabel()` / `familleColor()` |
+| `scores` | Attractivité M&A **par préfixe** (0-30) | `SectorCriterion::evaluate()` (30 pts du scoring) |
 
 ⚠️ `couleurs` et `famille_naf_filter` **n'existent plus** : c'étaient trois tables parallèles indexées par libellé, que rien n'obligeait à rester alignées. Elles ont fusionné dans `familles`.
 
@@ -62,6 +62,34 @@ classement correct.
 `sirene:recompute-familles` (relire `code_naf_25` et **reclasser**). Elle n'existe pas — la
 migration de phase 4 ne faisait que *traduire* 19 libellés en slugs, ce qui est un autre problème.
 Le point d'entrée est `ImportSireneUnitesLegalesCommand`, qui classe déjà sur `code_naf`.
+
+⚠️ **Le score suit la MÊME règle que les familles** (préfixe le plus long). Il était indexé par
+division, ce qui ne pouvait pas suivre un classement à 4 chiffres : « 58 » valait 28 parce que
+calibré sur l'édition de LOGICIELS, ce qui notait la presse au même niveau ; une pharmacie héritait
+du 18 du commerce de détail. Mapping **creux** : 21 préfixes explicites, tout le reste à 15.
+
+⚠️ **`expands_from` et `familles_historiques`** portent la mémoire des éclatements. Une LIGNE
+stockée est ambiguë après un split et doit être recalculée (`naf:recompute-familles`) ; un FILTRE,
+lui, est traduisible — il porte plusieurs familles. Le cas piégeux est le slug qui SURVIT avec un
+sens rétréci (`commerce_distribution` a perdu la division 45, `restauration` ne garde que traiteurs
+et collective) : il s'étend vers `{lui-même, ses filles}`, sans quoi une recherche enregistrée
+renverrait silencieusement moins de résultats.
+
+⚠️ **Ne déclarer que le parent DIRECT dans `expands_from`.** `NafService::expandFamille()` ferme
+l'index sur lui-même : `restauration_chr` → `restauration` → `restauration_rapide` remonte jusqu'aux
+feuilles en une passe. Lister les grands-parents à la main marcherait aussi — jusqu'au premier oubli,
+qui ne lèverait rien et rétrécirait un filtre déjà en circulation.
+
+⚠️ **Le découpage suit la DISTRIBUTION, pas la nomenclature.** Une famille qui dépasse ~15-20 % d'un
+périmètre cesse de discriminer — filtrer dessus ne réduit plus rien. « Restauration » pesait **26 %
+des cessions** et recouvrait trois métiers M&A aux acquéreurs, multiples et due diligence distincts :
+d'où son éclatement en quatre. Remesurer la distribution après tout éclatement est le seul critère
+qui tranche ; la division INSEE n'en est pas un.
+
+⚠️ **`hue_group`** : les familles issues d'un même split partagent une teinte de base. Deux ambres
+ne sont pas une collision, c'est la parenté qui se lit. 14 groupes pour 25 familles (le groupe `chr`
+en porte 5 à lui seul). Ne jamais afficher les 25 séries sur un support dense — top 6-8, le reste en
+« Autres ».
 
 ⚠️ **Un préfixe n'appartient qu'à UNE famille** — c'est le seul invariant du classement depuis que le *préfixe le plus long* l'emporte (`4773` bat `47` sans dépendre de sa position). L'ordre du tableau n'a plus d'effet, et `NafServiceTest` le prouve en l'inversant. Déclarer un préfixe déjà pris fait échouer les tests.
 

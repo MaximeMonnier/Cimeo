@@ -106,8 +106,62 @@ class NafServiceTest extends TestCase
      */
     public function test_hotellerie_et_restauration_sont_separees(): void
     {
-        $this->assertSame('Restauration', $this->service->familleLabelForCode('56.10A'));
-        $this->assertSame('Hôtellerie',   $this->service->familleLabelForCode('55.10Z'));
+        $this->assertSame('Restauration traditionnelle', $this->service->familleLabelForCode('56.10A'));
+        $this->assertSame('Hôtellerie',                  $this->service->familleLabelForCode('55.10Z'));
+    }
+
+    /**
+     * La division 56 pesait 26 % des cessions — au-delà du seuil où une famille cesse de
+     * discriminer. Elle porte trois métiers M&A distincts (acquéreurs, multiples et due diligence
+     * différents), isolés par des préfixes à 4 et 5 caractères.
+     *
+     * ⚠️ Le résiduel garde le slug `restauration` : un slug ne se renomme jamais, seul son
+     *    libellé change. Il ne couvre plus que traiteurs, collective et cafétérias.
+     *
+     * @test
+     */
+    public function test_la_division_56_est_eclatee_en_trois_metiers(): void
+    {
+        $this->assertSame('restauration_traditionnelle', $this->service->familleSlug('56.10A'));
+        $this->assertSame('restauration_rapide',         $this->service->familleSlug('56.10C'));
+        $this->assertSame('debits_boissons',             $this->service->familleSlug('56.30Z'));
+
+        // Ce que le split ne prend PAS reste au résiduel de la division.
+        $this->assertSame('restauration', $this->service->familleSlug('56.21Z'), 'Traiteurs');
+        $this->assertSame('restauration', $this->service->familleSlug('56.29A'), 'Collective');
+        $this->assertSame('restauration', $this->service->familleSlug('56.10B'), 'Cafétérias');
+    }
+
+    /**
+     * Un filtre déjà en circulation doit survivre à un éclatement d'éclatement.
+     *
+     * ⚠️ Une LIGNE stockée est ambiguë après un split et se recalcule depuis le code NAF
+     *    (`naf:recompute-familles`) ; un FILTRE, lui, se traduit — il porte plusieurs familles.
+     *
+     * @test
+     */
+    public function test_un_filtre_s_etend_jusqu_aux_familles_du_second_split(): void
+    {
+        $division56 = ['restauration', 'restauration_traditionnelle', 'restauration_rapide', 'debits_boissons'];
+
+        // Le slug SURVIT avec un sens rétréci : il reste dans sa propre expansion.
+        $this->assertEqualsCanonicalizing($division56, $this->service->expandFamille('restauration'));
+
+        // Slug DISPARU, éclaté AVANT la division 56 : la chaîne doit être remontée jusqu'aux
+        // feuilles, sinon un signet « Restauration & CHR » perd les trois familles les plus
+        // nombreuses sans la moindre erreur.
+        $chr = array_merge(['hotellerie'], $division56);
+        $this->assertEqualsCanonicalizing($chr, $this->service->expandFamille('restauration_chr'));
+
+        // Un signet ancien porte le LIBELLÉ, pas le slug — les deux doivent rendre la même chose.
+        $this->assertEqualsCanonicalizing($chr, $this->service->resolveFamilles(['Restauration & CHR']));
+        $this->assertEqualsCanonicalizing($division56, $this->service->resolveFamilles(['Restauration']));
+    }
+
+    /** Une famille jamais éclatée s'étend à elle-même, et à rien d'autre. */
+    public function test_une_famille_intacte_ne_s_etend_pas(): void
+    {
+        $this->assertSame(['immobilier'], $this->service->expandFamille('immobilier'));
     }
 
     /** @test */
@@ -183,7 +237,7 @@ class NafServiceTest extends TestCase
     {
         $familles = config('naf.familles', []);
 
-        $this->assertCount(22, $familles, 'Le fichier partagé doit déclarer 22 familles.');
+        $this->assertCount(25, $familles, 'Le fichier partagé doit déclarer 25 familles.');
 
         foreach ($familles as $slug => $definition) {
             $this->assertMatchesRegularExpression('/^[a-z0-9_]+$/', $slug, "Slug invalide : {$slug}");
@@ -361,15 +415,25 @@ class NafServiceTest extends TestCase
     {
         $sql = $this->service->buildFamilleSQL('code_naf');
 
+        // 6 et 5 depuis l'éclatement de la division 56 : ses préfixes font 5 caractères ('5610A'),
+        // donc 6 sous forme pointée ('56.10A'). Les longueurs sont dérivées des préfixes déclarés.
+        $longueurs = [6, 5, 4, 3, 2];
         $positions = [];
-        foreach ([4, 3, 2] as $len) {
+
+        foreach ($longueurs as $len) {
             $pos = strpos($sql, ", {$len})");
             $this->assertNotFalse($pos, "Aucun WHEN de longueur {$len} dans le SQL généré.");
             $positions[$len] = $pos;
         }
 
-        $this->assertLessThan($positions[3], $positions[4], 'Les préfixes à 4 doivent précéder ceux à 3.');
-        $this->assertLessThan($positions[2], $positions[3], 'Les préfixes à 3 doivent précéder ceux à 2.');
+        foreach (array_slice($longueurs, 1) as $i => $len) {
+            $precedent = $longueurs[$i];
+            $this->assertLessThan(
+                $positions[$len],
+                $positions[$precedent],
+                "Les préfixes à {$precedent} doivent précéder ceux à {$len}."
+            );
+        }
     }
 
     // =========================================================================

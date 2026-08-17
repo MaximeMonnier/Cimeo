@@ -9,6 +9,7 @@
 | Catégorie | Commandes |
 |-----------|-----------|
 | **BODACC** | `bodacc:scan` `bodacc:scan-year` `bodacc:backfill` `bodacc:fix-naf` `bodacc:reenrich-cession-naf` `bodacc:enrich-sirene` `bodacc:enrich-inpi` |
+| **NAF** | `naf:recompute-familles` |
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` `companies:backfill-effectifs` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
@@ -191,6 +192,35 @@ table après le test.
 - **Correctif permanent** : garde-fou `if ($rawResponse->failed()) { return; }` + contrôle de présence de `uniteLegale` — la ligne reste `enriched_at = NULL` et repassera au prochain run.
 - **Correctif du stock** : `--reset-errors` remet `enriched_at`/`sirene_raw` à NULL sur les lignes dont `JSON_EXTRACT(sirene_raw, '$.http_status_code')` n'est pas NULL, **par lots de 5 000** (un UPDATE unique sur 240k lignes tient le verrou trop longtemps), puis **s'arrête** (action autonome — les crons normaux reprennent le stock). Combinable avec `--dry-run` pour compter d'abord. Exécuté le 12/08/2026 sur 2022 et 2023 → 480 076 lignes remises en file, 433 672 SIREN à rejouer.
 - ⚠️ L'appel raw passe par `$this->inseeConnector->send()` **directement**, court-circuitant la gestion 429 d'`InseeService` (pause 60 s). Si des 429 réapparaissent, monter `--delay` (l'API a annoncé 30 req/min lors de l'incident, soit 2 000 ms).
+
+**`naf:recompute-familles`** — réécrit les colonnes `famille` de `sirene_entreprises` et
+`vendeur_potentiels` **à partir du code NAF**, après un changement de la règle de classement
+(éclatement d'une famille, futur millésime NAF 2025). Options : `--table=`, `--dry-run`.
+
+⚠️ **Ce n'est PAS une traduction.** Éclater une famille rend l'ancienne valeur ambiguë — une ligne
+`restauration_chr` peut être un hôtel (55) ou un restaurant (56). Seul le code NAF tranche. C'est ce
+qui distingue cette commande de la migration `2026_08_17_000002`, qui mappait 19 libellés vers
+19 slugs.
+
+⚠️ **À lancer après TOUT split**, sinon les filtres portant les nouvelles familles renvoient **0
+résultat** alors que les entreprises sont bien là : la famille est calculée une fois puis STOCKÉE
+(recalculer à chaque affichage coûterait trop cher sur 4,3 M de lignes), donc changer la règle dans
+le code ne met pas à jour ce qui est déjà écrit. Constaté : 997 846 lignes périmées après les
+5 éclatements d'août 2026, et trois filtres muets. Éclatement de la division 56 (août 2026) :
+284 796 lignes en 2 min 24.
+
+Trois précautions intégrées :
+- ne réécrit que ce qui **change** (`WHERE famille <> (nouveau calcul)`) — 799 986 lignes traitées
+  au lieu de 997 846, réécrire une valeur identique coûtant le même prix qu'une correction ;
+- **retire les 3 index** de `sirene_entreprises.famille` avant, les recrée dans un `finally` —
+  mesuré **2 h 23 → 1 min 52** (99,3 s / 50 000 lignes avec les index, 1,87 s sans), et une passe
+  interrompue ne laisse jamais la table sans index ;
+- **purge les caches** (`ENTREPRISES_ACTIVES_FAMILLES`, `CARTE_*`, `vendeur.familles`) — sinon les
+  listes déroulantes et les cercles de la carte afficheraient l'ancien découpage jusqu'à 24 h : la
+  donnée serait juste, l'écran non.
+
+ℹ️ `vendeur_potentiels` est de toute façon reconstruite chaque nuit par `vendeur:rebuild-potentiels` ;
+la traiter ici évite seulement d'attendre 00h45.
 
 **`bodacc:sync-vendeurs`** — crée les `companies` manquantes depuis `bodacc_scan`. Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : **`--type=modification|cession_fonds`**, `--months=24` (fenêtre temporelle, **`0` = pas de borne de date**), `--batch=10000`, `--dry-run`.
 
@@ -418,3 +448,5 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

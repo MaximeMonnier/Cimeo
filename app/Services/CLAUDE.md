@@ -223,6 +223,12 @@ la retirer ferait passer un écran de 0 résultat à TOUS.
 ⚠️ Les préfixes sont indexés par **millésime** de nomenclature (`'2008'` aujourd'hui) — la NAF 2025
 renumérote les codes, pas nos familles.
 
+⚠️ **`expandFamille()` est TRANSITIF** (août 2026, éclatement de la division 56 sous `restauration`,
+elle-même née de `restauration_chr`). Une famille déclare donc son parent **direct** dans
+`expands_from`, jamais toute sa lignée : l'oubli d'un grand-parent ne lèverait rien et rétrécirait un
+filtre déjà enregistré. Ne vaut que pour les FILTRES — une ligne stockée se recalcule depuis son
+code NAF (`naf:recompute-familles`).
+
 ---
 
 ## Règles à respecter

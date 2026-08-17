@@ -279,4 +279,4 @@ le JOIN ajoute une recherche par ligne. La prémisse « un JOIN indexé sera plu
   qui n'a pas accès au config — là, une table serait le bon véhicule.
 - Une nomenclature à **plusieurs milliers de familles**, où le `CASE` deviendrait ingérable.
 
-Aucun des deux n'est le cas aujourd'hui : 19 familles, tout le SQL est généré par le service.
+Aucun des deux n'est le cas aujourd'hui : 25 familles, tout le SQL est généré par le service.

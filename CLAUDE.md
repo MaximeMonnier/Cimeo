@@ -105,7 +105,7 @@ Score total sur 100 points, calculé sur 5 critères :
 
 | Critère | Points | Logique clé |
 |---------|--------|-------------|
-| **Secteur** (NAF) | 30 | Tech/IT (62-63) = 28-30 pts ; Commerce = 18-20 pts |
+| **Secteur** (NAF) | 30 | Indexé par **préfixe**, pas par division : `5829` (édition de logiciels) = 30, `4773` (pharmacies) = 25, `58` (presse) = 16. Défaut 15 |
 | **Santé** | 25 | Redressement/Saine = 25 pts ; Liquidation = 12 pts |
 | **Taille** (effectifs) | 20 | Sweet spot 10-20 employés = 20 pts |
 | **Fraîcheur** (procédure) | 15 | < 3 mois = 15 pts ; > 3 ans = 4 pts |
@@ -346,6 +346,9 @@ docker-compose exec app php artisan scoring:calculate        # --limit= --force
 docker-compose exec app php artisan valuation:calculate --no-interaction
 docker-compose exec app php artisan vendeur:calculate-scores # --limit= --force
 
+# Après TOUT changement de la règle de classement (split de famille, millésime NAF)
+docker-compose exec app php artisan naf:recompute-familles   # --dry-run --table=
+
 # Enrichissement (gratuit)
 docker-compose exec app php artisan enrich:annuaire          # adresse, effectifs, NAF
 docker-compose exec app php artisan enrich:legifrance        # raisons de difficulté (lecture locale)
@@ -464,7 +467,7 @@ sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
 | Marchés publics (`public_contracts`) | 12 890 |
 | **Annonces légales** (`listings`) | 333 (149 Greffe + 100 JAL + 84 Transentreprise) / 226 SIREN résolus (Greffe 145 + JAL 81 ; Transentreprise 0) |
 | **Presse M&A** (`ma_news`) | **145 articles**, 53 SIREN résolus |
-| Familles NAF | **19** (vérifié dans `config/naf.php` — 5 ajoutées juin/août 2026 : Services aux entreprises, Enseignement & Formation, Arts/Sport/Loisirs, Agriculture & Sylviculture, Énergie & Environnement, pour réduire le « Non classé ») |
+| Familles NAF | **25** — définies dans `resources/naf/familles.json` (partagé PHP/TS). Août 2026 : 5 éclatements métier (hôtellerie/restauration, automobile sorti du gros, logiciel_it/médias, vétérinaires→santé), puis la division 56 en trois (traditionnelle 56.10A / rapide 56.10C / débits de boissons 56.30Z). Le critère est « ce qui se valorise et s'achète de la même façon », pas le rangement INSEE |
 | Formalités INPI | Import stock RNE effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
 
 **Taux de valorisation (67,9 %) expliqué :** la méthode « multiples effectifs » est la seule toujours
@@ -516,9 +519,12 @@ payload d'erreur dans `sirene_raw` **en posant `enriched_at` quand même** → l
 | Âge du dirigeant **repreneur** disponible | 84,7 % | **85,9 %** |
 | Cessions **amiables** | 99,1 % | 99,2 % (seulement 1 373 judiciaires sur 4 ans) |
 
-Concentration sectorielle 2025 : restauration (NAF 56) 26 %, commerce de détail (NAF 47) 18 % — ce
-périmètre **n'est pas représentatif de la PME française** et ne couvre que les **fonds de commerce**
-(les cessions de parts et d'actions sont absentes du BODACC).
+Concentration sectorielle : la division 56 pesait **26 % des cessions** à elle seule — au-delà du
+seuil où une famille cesse de discriminer. Éclatée en trois métiers (août 2026), la tête de
+distribution retombe à **restauration traditionnelle 11,3 % · rapide 8,0 % · débits de boissons
+6,3 %**, au niveau du commerce de détail (8,3 %). Ce périmètre **n'est pas représentatif de la PME
+française** et ne couvre que les **fonds de commerce** (les cessions de parts et d'actions sont
+absentes du BODACC).
 
 > ⚠️ Le dirigeant rattaché à une cession est celui de la société **acquéreuse** (cf. §8.3) : ces
 > 85,9 % décrivent les **repreneurs**, pas les vendeurs. Deux conséquences comptées à part :
@@ -797,7 +803,7 @@ Issus du chantier « recherches enregistrées » de la carte d'accueil.
   (mesuré 2 034 ms → 16 ms). Passer par `NafService::toCanonical()`
 - **La famille NAF est un SLUG** (`commerce_alimentaire`), jamais un libellé. Le slug est stocké,
   filtré et mis en URL ; le libellé ne sert qu'à l'affichage (`NafService::familleLabel()`,
-  `familleLabel()` côté TS). Les 19 familles vivent dans `resources/naf/familles.json`, lu par PHP
+  `familleLabel()` côté TS). Les 25 familles vivent dans `resources/naf/familles.json`, lu par PHP
   **et** TypeScript
 
 ### Commentaires et documentation

@@ -304,7 +304,49 @@ class NafService
             }
         }
 
-        return $this->expansionIndex = $index;
+        return $this->expansionIndex = $this->fermerTransitivement($index);
+    }
+
+    /**
+     * Ferme l'index sur lui-même : une famille éclatée une deuxième fois doit s'étendre jusqu'aux
+     * feuilles, pas jusqu'à la génération suivante.
+     *
+     * ⚠️ Sans cette fermeture, chaque split obligerait ses filles à déclarer TOUS leurs ancêtres
+     *    dans `expands_from` — un oubli ne lèverait rien et rétrécirait silencieusement un filtre
+     *    déjà en circulation. `restauration_chr` → `restauration` → `restauration_rapide` est le
+     *    premier cas réel : sans fermeture, un signet « Restauration & CHR » perdrait les trois
+     *    familles nées de l'éclatement de la division 56.
+     *
+     * @param  array<string, string[]> $index
+     * @return array<string, string[]>
+     */
+    private function fermerTransitivement(array $index): array
+    {
+        $ferme = [];
+
+        foreach ($index as $ancien => $issues) {
+            $vus   = [];
+            $aVoir = $issues;
+
+            // Parcours en largeur, `$vus` servant aussi de garde anti-cycle.
+            while ($aVoir !== []) {
+                $slug = array_shift($aVoir);
+
+                if (isset($vus[$slug])) {
+                    continue;
+                }
+
+                $vus[$slug] = true;
+
+                foreach ($index[$slug] ?? [] as $fille) {
+                    $aVoir[] = $fille;
+                }
+            }
+
+            $ferme[$ancien] = array_keys($vus);
+        }
+
+        return $ferme;
     }
 
     /**

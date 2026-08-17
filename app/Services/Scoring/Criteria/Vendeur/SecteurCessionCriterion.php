@@ -21,10 +21,14 @@ class SecteurCessionCriterion implements VendeurCriterionInterface
      * score de dizaines de milliers de vendeurs et le classement de la page Vendeurs.
      */
     private const HIGH_CESSION_FAMILLES = [
-        // ⚠️ `restauration_chr` a été ÉCLATÉ en deux familles — les deux reprennent sa place ici,
-        //    pour que le score de chaque SIREN reste identique. Un slug supprimé qui traîne dans
-        //    une liste `in_array` strict ne lève rien : la branche meurt en silence. C'est déjà
-        //    arrivé cinq fois dans ce fichier.
+        // ⚠️ Toute famille éclatée doit voir ses FILLES reprendre sa place ici, sinon le score de
+        //    chaque SIREN concerné tombe de 10 à 3 sans que rien ne le signale — `in_array` strict
+        //    ne lève pas sur une branche morte. C'est déjà arrivé cinq fois dans ce fichier.
+        //    Éclatements repris : `restauration_chr` (→ hôtellerie + restauration), puis la
+        //    division 56 (→ traditionnelle + rapide + débits de boissons + le résiduel).
+        'restauration_traditionnelle',
+        'restauration_rapide',
+        'debits_boissons',
         'restauration',
         'hotellerie',
         'immobilier',

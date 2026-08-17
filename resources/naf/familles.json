@@ -1,5 +1,5 @@
 {
-    "_comment": "Source de vérité PARTAGÉE PHP/TypeScript des familles M&A. Lue par config/naf.php et resources/js/utils/nafData.ts. L ordre est celui des listes déroulantes. Ne jamais renommer un slug — éditer label et pousser l ancien dans legacy_labels. Les préfixes sont indexés par MILLÉSIME de nomenclature : la NAF 2025 renumérote les codes, pas nos familles. `expands_from` : slug HISTORIQUE dont cette famille est issue — un filtre enregistre sur l ancien slug s etend vers toutes ses filles. `familles_historiques` : slug disparu → son ancien libelle, pour que le libelle et le slug d un signet ancien s etendent identiquement. `hue_group` : teinte de base partagee par les familles soeurs — les filles d un split heritent de la teinte du parent, la parente devient lisible au lieu d etre une collision. ⚠️ Ne JAMAIS afficher les 22 series sur un support dense (cercles, camembert) : top 6-8 par volume, le reste agrege en « Autres ».",
+    "_comment": "Source de vérité PARTAGÉE PHP/TypeScript des familles M&A. Lue par config/naf.php et resources/js/utils/nafData.ts. L ordre est celui des listes déroulantes. Ne jamais renommer un slug — éditer label et pousser l ancien dans legacy_labels. Les préfixes sont indexés par MILLÉSIME de nomenclature : la NAF 2025 renumérote les codes, pas nos familles. `expands_from` : slug HISTORIQUE dont cette famille est issue — un filtre enregistre sur l ancien slug s etend vers toutes ses filles. `familles_historiques` : slug disparu → son ancien libelle, pour que le libelle et le slug d un signet ancien s etendent identiquement. `hue_group` : teinte de base partagee par les familles soeurs — les filles d un split heritent de la teinte du parent, la parente devient lisible au lieu d etre une collision. ⚠️ Ne JAMAIS afficher les 25 series sur un support dense (cercles, camembert) : top 6-8 par volume, le reste agrege en « Autres ».",
     "familles": [
         {
             "slug": "hotellerie",
@@ -17,15 +17,63 @@
             "hue_group": "chr"
         },
         {
-            "slug": "restauration",
-            "label": "Restauration",
+            "slug": "restauration_traditionnelle",
+            "label": "Restauration traditionnelle",
             "color": "#f59e0b",
+            "naf_filter": "5610A",
+            "prefixes": {
+                "2008": [
+                    "5610A"
+                ]
+            },
+            "expands_from": [
+                "restauration"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "restauration_rapide",
+            "label": "Restauration rapide",
+            "color": "#fbbf24",
+            "naf_filter": "5610C",
+            "prefixes": {
+                "2008": [
+                    "5610C"
+                ]
+            },
+            "expands_from": [
+                "restauration"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "debits_boissons",
+            "label": "Débits de boissons",
+            "color": "#d97706",
+            "naf_filter": "5630",
+            "prefixes": {
+                "2008": [
+                    "5630"
+                ]
+            },
+            "expands_from": [
+                "restauration"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "restauration",
+            "label": "Restauration collective & traiteur",
+            "color": "#fcd34d",
             "naf_filter": "56",
             "prefixes": {
                 "2008": [
                     "56"
                 ]
             },
+            "legacy_labels": [
+                "Restauration"
+            ],
             "expands_from": [
                 "restauration_chr"
             ],
