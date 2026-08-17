@@ -14,7 +14,7 @@ import {
 import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getAgeZone, getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
-import { nafLabel } from '@/utils/nafUtils';
+import { familleLabel, nafLabel } from '@/utils/nafUtils';
 import { route } from 'ziggy-js';
 
 // Types
@@ -299,7 +299,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                 className="text-sm border rounded-md px-3 py-1.5 bg-background h-9"
                             >
                                 <option value="">Tous les secteurs</option>
-                                {familles.map(f => <option key={f} value={f}>{f}</option>)}
+                                {familles.map(f => <option key={f} value={f}>{familleLabel(f)}</option>)}
                             </select>
                         </div>
 

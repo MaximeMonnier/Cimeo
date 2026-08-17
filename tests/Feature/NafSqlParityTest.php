@@ -40,44 +40,37 @@ class NafSqlParityTest extends TestCase
     }
 
     /**
-     * Le contrat réel : `withDot: true` doit classer comme PHP, quel que soit le format stocké
-     * (la colonne `code_naf` est mixte en base — pointée et non pointée coexistent).
+     * Le contrat : UNE seule expression classe comme PHP, sur les deux formats.
+     *
+     * Depuis la phase 3 il n'y a plus de mode `withDot` — chaque préfixe est émis dans ses deux
+     * formes. C'est ce qui a supprimé le quirk qui misclassait 11 397 cessions sur 120 395.
      */
-    public function test_le_sql_classe_comme_php_avec_withdot(): void
+    public function test_le_sql_classe_comme_php_sur_les_deux_formats(): void
     {
-        $divergences = $this->compare(NafCorpus::codes(), withDot: true);
+        $divergences = $this->compare(NafCorpus::codes());
 
-        $this->assertSame([], $divergences, $this->format($divergences, 'withDot: true'));
+        $this->assertSame([], $divergences, $this->format($divergences, 'les deux formats'));
     }
 
-    /**
-     * `withDot: false` n'est correct que sur des codes SANS point.
-     *
-     * ⚠️ Ce test fige la limite du mode, il ne la corrige pas : `CessionsRepository` l'applique
-     * aujourd'hui à une colonne mixte (`$familleSqlNoDot`), ce qui misclasse 11 397 cessions
-     * sur 120 395. Écart connu, traité en phase 3.
-     */
-    public function test_le_sql_classe_comme_php_sans_withdot_sur_codes_non_pointes(): void
+    /** Le `REPLACE()` rendait la colonne non indexable — il ne doit pas réapparaître. */
+    public function test_l_expression_reste_indexable(): void
     {
-        $nonPointes = array_values(array_filter(
-            NafCorpus::codes(),
-            fn (string $code) => ! str_contains($code, '.')
-        ));
-
-        $divergences = $this->compare($nonPointes, withDot: false);
-
-        $this->assertSame([], $divergences, $this->format($divergences, 'withDot: false'));
+        $this->assertStringNotContainsString(
+            'REPLACE',
+            $this->service->buildFamilleSQL('code_naf'),
+            'Un REPLACE() sur la colonne annule tout index (PATTERNS.md §6 Technique 5).'
+        );
     }
 
     public function test_null_et_chaine_vide_tombent_dans_le_catch_all(): void
     {
-        $case = $this->service->buildFamilleSQL('code_naf', withDot: true);
+        $case = $this->service->buildFamilleSQL('code_naf');
 
         $rows = DB::connection('mysql')->select(
             "SELECT code_naf, ({$case}) AS famille FROM (SELECT NULL AS code_naf UNION ALL SELECT '') t"
         );
 
-        $attendu = $this->service->famille('');
+        $attendu = $this->service->familleSlug('');
 
         foreach ($rows as $row) {
             $this->assertSame($attendu, $row->famille, 'NULL / vide doivent tomber dans le catch-all.');
@@ -88,10 +81,10 @@ class NafSqlParityTest extends TestCase
      * @param  string[]  $codes
      * @return string[] descriptions des divergences
      */
-    private function compare(array $codes, bool $withDot): array
+    private function compare(array $codes): array
     {
         $connection  = DB::connection('mysql');
-        $case        = $this->service->buildFamilleSQL('code_naf', withDot: $withDot);
+        $case        = $this->service->buildFamilleSQL('code_naf');
         $divergences = [];
 
         foreach (array_chunk($codes, self::CHUNK) as $chunk) {
@@ -101,7 +94,7 @@ class NafSqlParityTest extends TestCase
             ));
 
             foreach ($connection->select("SELECT code_naf, ({$case}) AS famille FROM ({$select}) t") as $row) {
-                $php = $this->service->famille($row->code_naf);
+                $php = $this->service->familleSlug($row->code_naf);
 
                 if ($php !== $row->famille) {
                     $divergences[] = "{$row->code_naf} : PHP='{$php}' SQL='{$row->famille}'";

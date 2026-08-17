@@ -37,7 +37,7 @@ import type {
     CarteTableRow,
     CarteTableSource,
 } from '@/types';
-import { NAF_DIVISIONS } from '@/utils/nafUtils';
+import { familleLabel, NAF_DIVISIONS } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import {
     ArrowDown,
@@ -1370,7 +1370,7 @@ export default function Carte({
 
     // Options react-select (multi-sélection).
     const familleOptions = useMemo<Opt[]>(
-        () => familles.map((f) => ({ value: f, label: f })),
+        () => familles.map((f) => ({ value: f, label: familleLabel(f) })),
         [familles],
     );
     const deptOptions = useMemo<Opt[]>(

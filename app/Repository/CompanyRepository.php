@@ -125,10 +125,13 @@ class CompanyRepository
 
     public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
-        return collect(config('naf.familles', []))
-            ->reject(fn($prefixes) => empty($prefixes)) // exclure le catch-all sans préfixes
-            ->keys()
-            ->map(fn($famille) => ['value' => $famille, 'label' => $famille])
+        // `value` = slug (ce qui part en filtre), `label` = ce qui s'affiche. Le catch-all est
+        // exclu : ce n'est pas un secteur qu'on choisit, c'est le repli.
+        $catchAll = $this->nafService->catchAll();
+
+        return collect($this->nafService->allFamilles())
+            ->reject(fn ($label, $slug) => $slug === $catchAll)
+            ->map(fn ($label, $slug) => ['value' => $slug, 'label' => $label])
             ->values();
     }
 
@@ -179,12 +182,14 @@ class CompanyRepository
             $query->where('is_target', $filters['is_target'] === 'true' || $filters['is_target'] === '1');
         }
 
+        // ⚠️ On normalise la SAISIE, jamais la colonne : un `REPLACE(naf_code,…)` dans le OR
+        // suffit à faire renoncer MySQL à l'index. Cf. PATTERNS.md §6 Technique 5.
         if (!empty($filters['naf_search'])) {
-            $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['naf_search']));
-            $query->where(function ($q) use ($naf) {
-                $q->where('naf_code', 'LIKE', $naf . '%')
-                  ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
-            });
+            $naf = $this->nafService->toCanonical($filters['naf_search']);
+
+            if ($naf !== null) {
+                $query->where('naf_code', 'LIKE', addcslashes($naf, '\\%_') . '%');
+            }
         }
 
         if (!empty($filters['departments'])) {
@@ -267,13 +272,15 @@ class CompanyRepository
 
         if (!empty($filters['naf_search'])) {
             // Accepte un code unique (string) OU plusieurs codes (array) — OR de LIKE pour chaque code.
-            $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
+            $nafs = array_filter(array_map(
+                fn ($n) => $this->nafService->toCanonical($n),
+                (array) $filters['naf_search']
+            ));
+
             if (!empty($nafs)) {
                 $query->where(function ($q) use ($nafs) {
-                    foreach ($nafs as $raw) {
-                        $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $raw);
-                        $q->orWhere('naf_code', 'LIKE', $naf . '%')
-                          ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
+                    foreach ($nafs as $naf) {
+                        $q->orWhere('naf_code', 'LIKE', addcslashes($naf, '\\%_') . '%');
                     }
                 });
             }
@@ -283,7 +290,7 @@ class CompanyRepository
         // (NafService::buildFamilleSQL) → la table reste cohérente avec les cercles de la carte.
         // Accepte une famille unique (string) OU plusieurs familles (array) → IN().
         if (!empty($filters['famille'])) {
-            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
             $familles   = array_values((array) $filters['famille']);
             $ph         = implode(',', array_fill(0, count($familles), '?'));
             $query->whereRaw("({$familleSql}) IN ({$ph})", $familles);
@@ -464,7 +471,10 @@ class CompanyRepository
             //    de dépendre de la validation de chaque appelant (aujourd'hui correcte, mais un
             //    futur appelant qui l'oublierait ouvrirait une injection).
             $dir        = strtolower($sortOrder) === 'asc' ? 'asc' : 'desc';
-            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            // `emit: 'label'` — le tri porte sur le libellé AFFICHÉ. Trier sur le slug
+            // classerait « commerce_alimentaire » avant « commerce_distribution », alors que
+            // l'utilisateur lit « Commerce & Distribution » puis « Commerce alimentaire ».
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', 'label');
             $query->orderByRaw("({$familleSql}) {$dir}")
                   ->orderBy('companies.siren');
         } elseif (in_array($sortBy, ['name', 'city'], true)) {

@@ -22,16 +22,68 @@ class NafService
     /** Longueurs de préfixe déclarées, décroissantes — l'ordre de test. @var int[]|null */
     private ?array $prefixLengths = null;
 
+    /** Index de résolution libellé/slug (minuscules) → slug. @var array<string,string>|null */
+    private ?array $labelIndex = null;
+
     private ?string $catchAll = null;
 
     // Normalisation
 
     /**
-     * Supprime le séparateur point : "47.11Z" → "4711Z".
+     * Supprime le séparateur point : "47.11Z" → "4711Z". Forme de COMPARAISON, jamais de stockage.
      */
     public function normalize(string $code): string
     {
         return str_replace('.', '', trim($code));
+    }
+
+    /**
+     * Forme CANONIQUE, celle qui se stocke et s'affiche : "4711Z" → "47.11Z".
+     *
+     * Laisse intacts les codes déjà pointés, les divisions seules et tout ce qui ne commence pas
+     * par 2 chiffres.
+     *
+     * ⚠️ Le marqueur « inconnu » 0000Z n'est PAS une exception : il existait déjà en base à 94 %
+     *    sous la forme pointée (4 357 contre 255). Le préserver aurait figé l'incohérence.
+     *    Il se classe au catch-all dans les deux formes. Ne jamais le passer à NULL en revanche :
+     *    `bodacc:fix-naf` re-ciblerait ces lignes chaque nuit via l'API Annuaire.
+     */
+    public function toCanonical(?string $code): ?string
+    {
+        $code = trim((string) $code);
+
+        if ($code === '' || str_contains($code, '.')) {
+            return $code === '' ? null : $code;
+        }
+
+        // Seules les longueurs 3 à 5 peuvent produire un code valide : "471" → "47.1" (préfixe de
+        // recherche), "4711Z" → "47.11Z" (code complet, 6 car.). Au-delà, la valeur n'est pas un
+        // code NAF et la pointer déborderait du varchar(6) de `bodacc_scan`.
+        if (! preg_match('/^\d{2}/', $code) || strlen($code) < 3 || strlen($code) > 5) {
+            return $code;
+        }
+
+        return substr($code, 0, 2) . '.' . substr($code, 2);
+    }
+
+    /**
+     * Équivalent SQL de `toCanonical()`, pour les commandes qui écrivent en masse.
+     *
+     * ⚠️ La garde `CHAR_LENGTH IN (4,5)` n'est pas cosmétique : `bodacc_scan.code_naf` est un
+     *    `varchar(6)` et "47.11Z" fait exactement 6. Une valeur de 6 caractères non pointée
+     *    passerait à 7 et serait TRONQUÉE sans erreur.
+     *
+     * @param string $expr expression SQL produisant le code brut (colonne, COALESCE, JSON…)
+     */
+    public function buildNormalizeSQL(string $expr): string
+    {
+        return "CASE
+            WHEN {$expr} IS NULL OR {$expr} = '' THEN NULL
+            WHEN {$expr} LIKE '%.%' THEN {$expr}
+            WHEN CHAR_LENGTH({$expr}) IN (3,4,5) AND {$expr} REGEXP '^[0-9]{2}'
+                THEN CONCAT(LEFT({$expr}, 2), '.', SUBSTRING({$expr}, 3))
+            ELSE {$expr}
+        END";
     }
 
     /**
@@ -76,12 +128,12 @@ class NafService
     // Familles (Module Cessions)
 
     /**
-     * Famille M&A d'un code NAF — le PRÉFIXE LE PLUS LONG gagne : "47.11Z" → "Commerce
-     * alimentaire" (471 l'emporte sur 47), quel que soit l'ordre de `config/naf.php`.
+     * SLUG de la famille M&A d'un code NAF — le PRÉFIXE LE PLUS LONG gagne : "47.11Z" →
+     * `commerce_alimentaire` (471 l'emporte sur 47), quel que soit l'ordre de `config/naf.php`.
      *
-     * ⚠️ L'invariant n'est plus l'ordre du tableau mais l'UNICITÉ des préfixes.
+     * ⚠️ C'est CE qui se stocke, se filtre et voyage en URL. Le libellé ne sert qu'à l'affichage.
      */
-    public function famille(string $code): string
+    public function familleSlug(string $code): string
     {
         $normalized = $this->normalize($code);
         $index      = $this->prefixIndex();
@@ -103,7 +155,68 @@ class NafService
     }
 
     /**
-     * Index inversé préfixe → famille. Le catch-all (liste vide) n'y figure pas.
+     * Libellé d'affichage d'une famille, depuis son slug.
+     * Un slug inconnu est renvoyé tel quel — visible à l'écran, donc diagnosticable.
+     */
+    public function familleLabel(string $slug): string
+    {
+        return config("naf.familles.{$slug}.label", $slug);
+    }
+
+    /** Raccourci code NAF → libellé affichable. */
+    public function familleLabelForCode(string $code): string
+    {
+        return $this->familleLabel($this->familleSlug($code));
+    }
+
+    /**
+     * Normalise une famille venue de l'EXTÉRIEUR (URL, recherche enregistrée, API) en slug.
+     *
+     * Accepte le slug, le libellé exact, et les libellés historiques (`legacy_labels`) — c'est
+     * ce qui permet de renommer une famille sans casser les liens déjà partagés.
+     *
+     * ⚠️ Renvoie `null` si rien ne correspond, et l'appelant doit alors CONSERVER la valeur
+     *    telle quelle plutôt que de retirer le filtre : une valeur inconnue doit continuer de
+     *    ne rien ramener. Retirer le filtre ferait passer l'écran de 0 résultat à TOUS.
+     */
+    public function resolveFamille(string $valeur): ?string
+    {
+        $valeur = trim($valeur);
+
+        if ($valeur === '') {
+            return null;
+        }
+
+        return $this->labelIndex()[mb_strtolower($valeur)] ?? null;
+    }
+
+    /**
+     * Normalise une liste venue de l'extérieur. Les valeurs non résolues sont CONSERVÉES telles
+     * quelles — elles ne matcheront aucun slug, ce qui préserve le « 0 résultat » attendu.
+     *
+     * @param  array<int, string> $valeurs
+     * @return array<int, string>
+     */
+    public function resolveFamilles(array $valeurs): array
+    {
+        return array_values(array_filter(array_map(
+            fn ($v) => $this->resolveFamille((string) $v) ?? trim((string) $v),
+            $valeurs
+        ), fn ($v) => $v !== ''));
+    }
+
+    /**
+     * Familles pour l'affichage : slug → libellé, dans l'ordre du config.
+     *
+     * @return array<string, string>
+     */
+    public function allFamilles(): array
+    {
+        return array_map(fn ($f) => $f['label'], config('naf.familles', []));
+    }
+
+    /**
+     * Index inversé préfixe → SLUG. Le catch-all (liste vide) n'y figure pas.
      *
      * En cas de collision, la première déclaration gagne — mais une collision est un bug de
      * config, pas un cas d'usage : c'est le test d'unicité qui doit la faire échouer.
@@ -118,13 +231,38 @@ class NafService
 
         $index = [];
 
-        foreach (config('naf.familles', []) as $famille => $prefixes) {
-            foreach ($prefixes as $prefix) {
-                $index[$prefix] ??= $famille;
+        foreach (config('naf.familles', []) as $slug => $famille) {
+            foreach ($famille['prefixes'] ?? [] as $prefix) {
+                $index[$prefix] ??= $slug;
             }
         }
 
         return $this->prefixIndex = $index;
+    }
+
+    /**
+     * Index de résolution (minuscules) → slug : slugs, libellés courants et libellés historiques.
+     *
+     * @return array<string, string>
+     */
+    private function labelIndex(): array
+    {
+        if ($this->labelIndex !== null) {
+            return $this->labelIndex;
+        }
+
+        $index = [];
+
+        foreach (config('naf.familles', []) as $slug => $famille) {
+            $index[mb_strtolower($slug)] = $slug;
+            $index[mb_strtolower($famille['label'])] = $slug;
+
+            foreach ($famille['legacy_labels'] ?? [] as $ancien) {
+                $index[mb_strtolower($ancien)] = $slug;
+            }
+        }
+
+        return $this->labelIndex = $index;
     }
 
     /**
@@ -146,63 +284,32 @@ class NafService
         return $this->prefixLengths = $lengths;
     }
 
-    /** Famille de repli — celle dont la liste de préfixes est vide. */
-    private function catchAll(): string
+    /** Slug de repli — la famille dont la liste de préfixes est vide. */
+    public function catchAll(): string
     {
         if ($this->catchAll !== null) {
             return $this->catchAll;
         }
 
-        foreach (config('naf.familles', []) as $famille => $prefixes) {
-            if (empty($prefixes)) {
-                return $this->catchAll = $famille;
+        foreach (config('naf.familles', []) as $slug => $famille) {
+            if (empty($famille['prefixes'])) {
+                return $this->catchAll = $slug;
             }
         }
 
-        return $this->catchAll = 'Autres / Non classé';
+        return $this->catchAll = 'autres_non_classe';
     }
 
-    /**
-     * Couleur hex associée à une famille.
-     */
-    public function familleColor(string $famille): string
+    /** Couleur hex d'une famille, depuis son slug. */
+    public function familleColor(string $slug): string
     {
-        return config("naf.couleurs.{$famille}", '#94a3b8');
+        return config("naf.familles.{$slug}.color", '#94a3b8');
     }
 
-    /**
-     * Préfixe NAF de lien pour la page /opportunites.
-     */
-    public function familleToNafFilter(string $famille): string
+    /** Préfixe NAF de lien vers /opportunites, depuis le slug. */
+    public function familleToNafFilter(string $slug): string
     {
-        return config("naf.famille_naf_filter.{$famille}", '');
-    }
-
-    /**
-     * Retourne tous les préfixes NAF associés à une famille.
-     * Exemple : "BTP & Construction" → ["41", "42", "43"]
-     * Retourne un tableau vide pour le catch-all "Autres / Non classé".
-     *
-     * @return string[]
-     */
-    public function getPrefixesForFamille(string $famille): array
-    {
-        return config("naf.familles.{$famille}", []);
-    }
-
-    /**
-     * Liste des familles avec leurs couleurs.
-     *
-     * @return array<string, string>  [ 'Restauration & CHR' => '#f59e0b', ... ]
-     */
-    public function allFamillesWithColors(): array
-    {
-        $familles = array_keys(config('naf.familles', []));
-        $couleurs = config('naf.couleurs', []);
-
-        return collect($familles)
-            ->mapWithKeys(fn($f) => [$f => $couleurs[$f] ?? '#94a3b8'])
-            ->all();
+        return config("naf.familles.{$slug}.naf_filter", '');
     }
 
     // Scoring (Module Reprise)
@@ -240,39 +347,49 @@ class NafService
     // Génération SQL
 
     /**
-     * Génère l'expression SQL CASE WHEN qui classe un code NAF en famille.
-     * Usage : `->selectRaw($naf->buildFamilleSQL('naf_code', withDot: true) . ' AS famille')`
+     * Expression SQL `CASE WHEN` qui classe un code NAF en famille.
+     * Usage : `->selectRaw($naf->buildFamilleSQL('naf_code') . ' AS famille')`
      *
-     * @param string $column  Colonne SQL (ex. « code_naf », « companies.naf_code »)
-     * @param bool   $withDot true si la colonne est au format « 47.11Z », false pour « 4711 »
+     * Chaque préfixe est émis dans SES DEUX FORMES — "4773" et "47.73" — donc l'expression
+     * classe correctement une colonne pointée comme non pointée, sans `REPLACE()`. Les deux
+     * formes ne peuvent pas se confondre : le point est toujours en 3ᵉ position ou absent.
+     *
+     * ⚠️ Supprimer le `REPLACE()` est ce qui rend la colonne indexable : sur `sirene_entreprises`,
+     *    un filtre par préfixe passe de 4 280 405 lignes parcourues (`type=index`) à 107 722
+     *    (`type=range`).
+     *
+     * @param string $emit `slug` pour WHERE/GROUP BY (la valeur stockée), `label` pour ORDER BY —
+     *                     un tri par secteur doit suivre l'ordre alphabétique AFFICHÉ, pas celui
+     *                     des slugs.
      */
-    public function buildFamilleSQL(string $column, bool $withDot = false): string
+    public function buildFamilleSQL(string $column, string $emit = 'slug'): string
     {
-        $catchAll = addslashes($this->catchAll());
-        $lines    = [];
+        $valeur = fn (string $slug) => addslashes(
+            $emit === 'label' ? $this->familleLabel($slug) : $slug
+        );
 
-        // NULL / vide en premier
-        $lines[] = "WHEN {$column} IS NULL OR {$column} = '' THEN '{$catchAll}'";
+        $catchAll = $valeur($this->catchAll());
+        $lines    = ["WHEN {$column} IS NULL OR {$column} = '' THEN '{$catchAll}'"];
 
-        // Regrouper par (longueur de préfixe, famille) — les préfixes LONGS d'abord, pour que le
-        // SQL applique la même règle que famille() : le plus spécifique gagne. L'ordre des WHEN
-        // est donc produit par la machine, jamais hérité de l'ordre du config.
-        $byLength = [];
-        foreach ($this->prefixIndex() as $prefix => $famille) {
-            $byLength[strlen($prefix)][$famille][] = $prefix;
+        // Grouper par (longueur de la forme testée, famille). Les formes LONGUES d'abord : c'est
+        // ce qui rejoue « le préfixe le plus long gagne » côté SQL. L'ordre est produit par la
+        // machine, jamais hérité de l'ordre du config.
+        $parLongueur = [];
+
+        foreach ($this->prefixIndex() as $prefix => $slug) {
+            foreach (array_unique([$prefix, $this->toCanonical($prefix)]) as $forme) {
+                $parLongueur[strlen($forme)][$slug][] = $forme;
+            }
         }
-        krsort($byLength);
 
-        foreach ($byLength as $len => $parFamille) {
-            foreach ($parFamille as $famille => $prefixes) {
-                $quoted = implode(',', array_map(fn ($v) => "'{$v}'", $prefixes));
-                $inList = count($prefixes) === 1 ? "= {$quoted}" : "IN ({$quoted})";
+        krsort($parLongueur);
 
-                $cible = ($len <= 2 || ! $withDot)
-                    ? $column                              // préfixe court, ou colonne sans point
-                    : "REPLACE({$column}, '.', '')";       // colonne pointée : retirer le point
+        foreach ($parLongueur as $len => $parSlug) {
+            foreach ($parSlug as $slug => $formes) {
+                $quoted = implode(',', array_map(fn ($v) => "'{$v}'", $formes));
+                $test   = count($formes) === 1 ? "= {$quoted}" : "IN ({$quoted})";
 
-                $lines[] = "WHEN LEFT({$cible}, {$len}) {$inList} THEN '" . addslashes($famille) . "'";
+                $lines[] = "WHEN LEFT({$column}, {$len}) {$test} THEN '" . $valeur($slug) . "'";
             }
         }
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Controller;
 use App\Repository\MaNewsRepository;
 use App\Repository\VendeurRepository;
+use App\Services\NafService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +21,7 @@ class VendeurController extends Controller
     public function __construct(
         private VendeurRepository $repository,
         private MaNewsRepository  $maNewsRepository,
+        private NafService        $naf,
     ) {}
 
     /**
@@ -109,8 +111,10 @@ class VendeurController extends Controller
             ? (int) $request->get('months', 12) : 12;
 
         $validFamilles = $this->repository->getDistinctFamilles();
-        $famille       = in_array($request->get('famille', ''), $validFamilles, true)
-            ? $request->get('famille', '') : '';
+        // Accepte slug ET libellé historique : un signet posé avant la refonte doit continuer
+        // de filtrer, pas retomber silencieusement sur « toutes familles ».
+        $demande       = $this->naf->resolveFamille((string) $request->get('famille', ''));
+        $famille       = in_array($demande, $validFamilles, true) ? $demande : '';
 
         $aggregates = $this->repository->getAnalyseAggregates($famille);
 
@@ -180,7 +184,7 @@ class VendeurController extends Controller
         $filters = [
             'search'      => trim((string) $request->get('search', '')),
             'departement' => trim((string) $request->get('departement', '')),
-            'famille'     => trim((string) $request->get('famille', '')),
+            'famille'     => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
             'page'        => max(1, (int) $request->get('page', 1)),
             'source'      => $source,
             'sub_source'  => $subSource,
@@ -255,7 +259,7 @@ class VendeurController extends Controller
             ? (int) $request->get('per_page', 25) : 25;
 
         return [
-            'famille'        => $request->get('famille', ''),
+            'famille'        => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
             'departement'    => $request->get('departement', ''),
             'age_min'        => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
             'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
@@ -285,7 +289,7 @@ class VendeurController extends Controller
 
         return [
             'year'          => $year,
-            'famille'       => $request->get('famille', ''),
+            'famille'       => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
             'type_personne' => $typePersonne,
             'departement'   => trim((string) $request->get('departement', '')),
             'min_count'     => $minCount,

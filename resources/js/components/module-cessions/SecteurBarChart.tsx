@@ -8,7 +8,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
-import { FAMILLE_COLORS, familleColor } from '@/utils/nafUtils';
+import { familleColor, familleLabel } from '@/utils/nafUtils';
 
 export interface SecteurData {
     famille: string;
@@ -29,8 +29,6 @@ export interface SecteurData {
     amiable_cnt?: number;
 }
 
-// Ré-exportés pour compatibilité avec les composants qui les importent depuis ici
-export { FAMILLE_COLORS };
 export function getFamilleColor(famille: string): string {
     return familleColor(famille);
 }
@@ -46,7 +44,7 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payl
     const d = payload[0].payload;
     return (
         <div className="bg-popover border rounded-lg shadow-lg px-3 py-2 text-sm">
-            <p className="font-semibold mb-1">{d.famille}</p>
+            <p className="font-semibold mb-1">{familleLabel(d.famille)}</p>
             <p>{d.count.toLocaleString('fr-FR')} cessions</p>
             <p className="text-muted-foreground">{d.pct}% du total</p>
             {d.top_departement && (

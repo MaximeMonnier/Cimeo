@@ -16,8 +16,8 @@ final class CacheKeys
 
     // Carte d'accueil (/) — couches opportunités + vendeurs agrégées par (département × famille).
     // Réchauffage optionnel via une tâche planifiée dédiée. TTL CARTE_TTL ≥ 3× l'intervalle.
-    const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v3'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
-    const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v2';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v4'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v3';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
     // Date de la donnée la plus récente de chaque couche — affichée sous le filtre « Fraîcheur »,
     // qui sinon ne dit pas sur quel stock il porte (les 3 couches n'avancent pas au même rythme).
     const CARTE_FRESHNESS_REPRISES    = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
@@ -28,7 +28,7 @@ final class CacheKeys
     // stables entre deux imports, d'où un TTL long. `ENTREPRISES_ACTIVES_TOTAL` évite
     // un COUNT(*) sur 4,3 M de lignes à chaque chargement de la vue non filtrée.
     const ENTREPRISES_ACTIVES_TOTAL       = 'entreprises_actives.total.v1';
-    const ENTREPRISES_ACTIVES_FAMILLES    = 'entreprises_actives.familles.v1';
+    const ENTREPRISES_ACTIVES_FAMILLES    = 'entreprises_actives.familles.v2';
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
 
     // Compteur de la source « Marché » sur le tableau de la carte d'accueil — suffixé par le md5

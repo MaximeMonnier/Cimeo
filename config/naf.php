@@ -3,15 +3,15 @@
 /**
  * config/naf.php — Source de vérité unique pour les codes NAF (INSEE rev.2)
  *
- * Ce fichier remplace config/naf_familles.php et centralise :
- *   - 'divisions'          : labels humains par code à 2 chiffres (88 entrées)
- *   - 'familles'           : regroupements M&A (Module Cessions)
- *   - 'couleurs'           : couleurs hex associées aux familles
- *   - 'scores'             : attractivité M&A par division (Module Reprise / scoring)
- *   - 'famille_naf_filter' : préfixe NAF de lien vers /opportunites
+ * Trois clés :
+ *   - 'divisions' : libellés par code à 2 chiffres (88 entrées)
+ *   - 'familles'  : regroupements M&A, indexés par SLUG — label, color, naf_filter, prefixes
+ *   - 'scores'    : attractivité M&A par division (Module Reprise / scoring)
  *
- * Utilisé par : NafService, SectorCriterion, AnalyseSectorielleController,
- *               AnalyticsController, nafUtils.ts (miroir frontend).
+ * ⚠️ `couleurs` et `famille_naf_filter` ont fusionné dans `familles` : c'étaient trois tables
+ *    parallèles indexées par libellé, que rien n'obligeait à rester alignées.
+ *
+ * Tout passe par `NafService` — ne jamais lire ces clés directement.
  */
 
 return [
@@ -150,67 +150,107 @@ return [
         '99' => 'Activités des organisations extraterritoriales',
     ],
 
-    // Familles M&A — regroupements sectoriels pour le Module Cessions.
-    // Clé = libellé, valeur = préfixes NAF sans point (2 à 4 chiffres). [] = catch-all.
+    // Familles M&A — regroupements sectoriels du Module Cessions.
+    //
+    // La CLÉ est un slug stable : c'est lui qui circule en base, en SQL et dans les URLs.
+    // Le libellé n'est qu'un affichage — le renommer ne casse plus ni les recherches
+    // enregistrées, ni les liens partagés, ni les colonnes `famille` figées.
     //
     // Le PRÉFIXE LE PLUS LONG gagne : 4773 (pharmacies) l'emporte sur 47, quel que soit
-    // l'ordre des lignes ci-dessous — l'ordre du tableau n'a aucun effet.
+    // l'ordre des lignes ci-dessous.
     //
-    // ⚠️ Un préfixe ne peut appartenir qu'à UNE famille. C'est le seul invariant à respecter
-    //    en ajoutant un secteur (tenu par NafServiceTest).
+    // ⚠️ Un préfixe ne peut appartenir qu'à UNE famille — seul invariant à respecter en
+    //    ajoutant un secteur (tenu par NafServiceTest).
+    // ⚠️ Un slug ne se renomme JAMAIS. Pour changer un libellé, éditer `label` et pousser
+    //    l'ancien dans `legacy_labels` : `resolveFamille()` continuera d'accepter les URLs
+    //    déjà en circulation.
     'familles' => [
-        'Restauration & CHR'       => ['55', '56'],
+        'restauration_chr' => [
+            'label' => 'Restauration & CHR',   'color' => '#f59e0b', 'naf_filter' => '55',
+            'prefixes' => ['55', '56'],
+        ],
 
         // Commerce — 47 est éclaté en 3 familles, l'INSEE ne le fait pas
-        'Santé & Pharmacie'        => ['4773', '86', '87', '88'],   // 4773 = pharmacies
-        'Commerce alimentaire'     => ['471', '472'],
-        'Commerce non alimentaire' => ['47'],                       // le reste du détail
-        'Commerce & Distribution'  => ['45', '46'],                 // auto + gros
-
-        'Artisanat & Services'     => ['81', '95', '96'],
-        'BTP & Construction'       => ['41', '42', '43'],
-        'Transport & Logistique'   => ['49', '50', '51', '52', '53'],
-        'Immobilier'               => ['68'],
-
-        'Tech & Numérique'         => ['58', '59', '60', '61', '62', '63'],
-        'Conseil & Services B2B'   => ['69', '70', '71', '72', '73', '74', '75'],
-        'Industrie & Fabrication'  => [
-            '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
-            '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
-            '30', '31', '32', '33',
+        'sante_pharmacie' => [
+            'label' => 'Santé & Pharmacie',    'color' => '#ec4899', 'naf_filter' => '86',
+            'prefixes' => ['4773', '86', '87', '88'],   // 4773 = pharmacies
         ],
-        'Finance & Assurance'      => ['64', '65', '66'],
+        'commerce_alimentaire' => [
+            'label' => 'Commerce alimentaire', 'color' => '#0ea5e9', 'naf_filter' => '47',
+            'prefixes' => ['471', '472'],
+        ],
+        'commerce_non_alimentaire' => [
+            'label' => 'Commerce non alimentaire', 'color' => '#6366f1', 'naf_filter' => '47',
+            'prefixes' => ['47'],                       // le reste du détail
+        ],
+        'commerce_distribution' => [
+            'label' => 'Commerce & Distribution', 'color' => '#a855f7', 'naf_filter' => '45',
+            'prefixes' => ['45', '46'],                 // auto + gros
+        ],
 
-        'Services aux entreprises' => ['77', '78', '79', '80', '82'],  // 81 reste dans Artisanat
-        'Enseignement & Formation' => ['85'],
-        'Arts, Sport & Loisirs'    => ['90', '91', '92', '93'],
-        'Agriculture & Sylviculture' => ['01', '02', '03'],
-        'Énergie & Environnement'  => ['35', '36', '37', '38', '39'],  // électricité/gaz, eau, déchets, dépollution
+        'artisanat_services' => [
+            'label' => 'Artisanat & Services', 'color' => '#8b5cf6', 'naf_filter' => '81',
+            'prefixes' => ['81', '95', '96'],
+        ],
+        'btp_construction' => [
+            'label' => 'BTP & Construction',   'color' => '#f97316', 'naf_filter' => '41',
+            'prefixes' => ['41', '42', '43'],
+        ],
+        'transport_logistique' => [
+            'label' => 'Transport & Logistique', 'color' => '#06b6d4', 'naf_filter' => '49',
+            'prefixes' => ['49', '50', '51', '52', '53'],
+        ],
+        'immobilier' => [
+            'label' => 'Immobilier',           'color' => '#eab308', 'naf_filter' => '68',
+            'prefixes' => ['68'],
+        ],
 
-        'Autres / Non classé'      => [],  // catch-all + NULL
-    ],
+        'tech_numerique' => [
+            'label' => 'Tech & Numérique',     'color' => '#3b82f6', 'naf_filter' => '62',
+            'prefixes' => ['58', '59', '60', '61', '62', '63'],
+        ],
+        'conseil_services_b2b' => [
+            'label' => 'Conseil & Services B2B', 'color' => '#14b8a6', 'naf_filter' => '70',
+            'prefixes' => ['69', '70', '71', '72', '73', '74', '75'],
+        ],
+        'industrie_fabrication' => [
+            'label' => 'Industrie & Fabrication', 'color' => '#78716c', 'naf_filter' => '25',
+            'prefixes' => [
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+                '30', '31', '32', '33',
+            ],
+        ],
+        'finance_assurance' => [
+            'label' => 'Finance & Assurance',  'color' => '#22c55e', 'naf_filter' => '64',
+            'prefixes' => ['64', '65', '66'],
+        ],
 
-    // Couleurs hex par famille (graphiques frontend)
-    'couleurs' => [
-        'Restauration & CHR'       => '#f59e0b',  // amber
-        'Santé & Pharmacie'        => '#ec4899',  // pink
-        'Commerce alimentaire'     => '#0ea5e9',  // sky
-        'Commerce non alimentaire' => '#6366f1',  // indigo
-        'Commerce & Distribution'  => '#a855f7',  // purple
-        'Artisanat & Services'     => '#8b5cf6',  // violet
-        'BTP & Construction'       => '#f97316',  // orange
-        'Transport & Logistique'   => '#06b6d4',  // cyan
-        'Immobilier'               => '#eab308',  // yellow
-        'Tech & Numérique'         => '#3b82f6',  // blue
-        'Conseil & Services B2B'   => '#14b8a6',  // teal
-        'Industrie & Fabrication'  => '#78716c',  // stone
-        'Finance & Assurance'      => '#22c55e',  // green
-        'Services aux entreprises' => '#d946ef',  // fuchsia
-        'Enseignement & Formation' => '#84cc16',  // lime
-        'Arts, Sport & Loisirs'    => '#f43f5e',  // rose
-        'Agriculture & Sylviculture' => '#4d7c0f',  // lime-800
-        'Énergie & Environnement'  => '#0d9488',  // teal-600
-        'Autres / Non classé'      => '#94a3b8',  // slate
+        'services_entreprises' => [
+            'label' => 'Services aux entreprises', 'color' => '#d946ef', 'naf_filter' => '82',
+            'prefixes' => ['77', '78', '79', '80', '82'],  // 81 reste dans Artisanat
+        ],
+        'enseignement_formation' => [
+            'label' => 'Enseignement & Formation', 'color' => '#84cc16', 'naf_filter' => '85',
+            'prefixes' => ['85'],
+        ],
+        'arts_sport_loisirs' => [
+            'label' => 'Arts, Sport & Loisirs', 'color' => '#f43f5e', 'naf_filter' => '93',
+            'prefixes' => ['90', '91', '92', '93'],
+        ],
+        'agriculture_sylviculture' => [
+            'label' => 'Agriculture & Sylviculture', 'color' => '#4d7c0f', 'naf_filter' => '01',
+            'prefixes' => ['01', '02', '03'],
+        ],
+        'energie_environnement' => [
+            'label' => 'Énergie & Environnement', 'color' => '#0d9488', 'naf_filter' => '35',
+            'prefixes' => ['35', '36', '37', '38', '39'],  // électricité/gaz, eau, déchets
+        ],
+
+        'autres_non_classe' => [
+            'label' => 'Autres / Non classé',  'color' => '#94a3b8', 'naf_filter' => '',
+            'prefixes' => [],                              // catch-all + NULL
+        ],
     ],
 
     // Scores M&A par division (utilisé par SectorCriterion — 30 pts max)
@@ -241,29 +281,6 @@ return [
         '56' => 12,  // Restauration
         '55' => 15,  // Hébergement
         '49' => 18,  // Transports terrestres
-    ],
-
-    // Lien famille → préfixe NAF pour filtrage sur /opportunites
-    'famille_naf_filter' => [
-        'Restauration & CHR'       => '55',
-        'Santé & Pharmacie'        => '86',
-        'Commerce alimentaire'     => '47',
-        'Commerce non alimentaire' => '47',
-        'Commerce & Distribution'  => '45',
-        'Artisanat & Services'     => '81',
-        'BTP & Construction'       => '41',
-        'Transport & Logistique'   => '49',
-        'Immobilier'               => '68',
-        'Tech & Numérique'         => '62',
-        'Conseil & Services B2B'   => '70',
-        'Industrie & Fabrication'  => '25',
-        'Finance & Assurance'      => '64',
-        'Services aux entreprises' => '82',
-        'Enseignement & Formation' => '85',
-        'Arts, Sport & Loisirs'    => '93',
-        'Agriculture & Sylviculture' => '01',
-        'Énergie & Environnement'  => '35',
-        'Autres / Non classé'      => '',
     ],
 
 ];

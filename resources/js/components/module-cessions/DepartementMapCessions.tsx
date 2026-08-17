@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import { getFamilleColor } from './SecteurBarChart';
+import { familleLabel } from '@/utils/nafUtils';
 
 export interface CarteData {
     departement: string;

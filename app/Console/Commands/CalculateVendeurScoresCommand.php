@@ -169,9 +169,13 @@ class CalculateVendeurScoresCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
-        // Invalider les caches dashboard + analyse pour refléter les nouveaux scores
-        Cache::forget('vendeur.stats.v3');
-        Cache::forget('vendeur.analyse.v1');
+        // Invalider les caches dashboard + analyse pour refléter les nouveaux scores.
+        //
+        // ⚠️ Ces deux clés étaient restées en `v3`/`v1` alors que le repository écrit `v5`/`v6` :
+        //    la commande purgeait donc des clés que plus personne ne lisait. Un `Cache::forget`
+        //    désaligné ne lève rien — c'est `vendeur:rebuild-potentiels` (00h45) qui rattrapait.
+        Cache::forget('vendeur.stats.v5');
+        Cache::forget('vendeur.analyse.v5.' . md5(''));
 
         $this->info('Calcul termine !');
         $this->newLine();

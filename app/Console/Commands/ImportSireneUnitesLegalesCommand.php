@@ -354,7 +354,7 @@ class ImportSireneUnitesLegalesCommand extends Command
             return null;
         }
 
-        return $this->familleCache[$naf] ??= $nafService->famille($naf);
+        return $this->familleCache[$naf] ??= $nafService->familleSlug($naf);
     }
 
     /** Abréviation si connue (SARL, SAS…), sinon libellé officiel INSEE, sinon null. */

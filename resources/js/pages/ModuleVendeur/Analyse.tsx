@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { route } from 'ziggy-js';
 import type { TimelineDataPoint, GeographicDataPoint } from '@/types';
+import { familleLabel } from '@/utils/nafUtils';
 
 // Types
 
@@ -221,7 +222,7 @@ export default function Analyse({
                             >
                                 <option value="">Tous les secteurs</option>
                                 {familles.map(f => (
-                                    <option key={f} value={f}>{f}</option>
+                                    <option key={f} value={f}>{familleLabel(f)}</option>
                                 ))}
                             </select>
                         </div>

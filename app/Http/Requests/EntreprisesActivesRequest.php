@@ -50,7 +50,7 @@ class EntreprisesActivesRequest extends FormRequest
     {
         return [
             'search'               => $this->input('search'),
-            'famille'              => $this->cleanArray('famille'),
+            'famille'              => app(\App\Services\NafService::class)->resolveFamilles($this->cleanArray('famille')),
             'departement'          => $this->cleanArray('departement'),
             'naf'                  => $this->cleanArray('naf'),
             'categorie_entreprise' => $this->cleanArray('categorie_entreprise'),

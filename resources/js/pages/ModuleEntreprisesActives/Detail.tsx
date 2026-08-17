@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { cleanText, formatDateShort } from '@/lib/utils';
 import type { EntrepriseActiveDetail, EntrepriseActivePresence } from '@/types';
-import { NAF_DIVISIONS, nafDivision } from '@/utils/nafUtils';
+import { NAF_DIVISIONS, familleLabel, nafDivision } from '@/utils/nafUtils';
 import { Link } from '@inertiajs/react';
 import {
     ArrowLeft,
@@ -262,7 +262,7 @@ export default function EntrepriseActiveDetailPage({
                             value={e.code_naf_25}
                             mono
                         />
-                        <Field label="Secteur" value={e.famille} />
+                        <Field label="Secteur" value={familleLabel(e.famille)} />
                     </Section>
 
                     <Section icon={Users} title="Effectif">

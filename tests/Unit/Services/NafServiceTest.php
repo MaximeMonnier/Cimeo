@@ -100,15 +100,15 @@ class NafServiceTest extends TestCase
     /** @test */
     public function test_famille_restauration(): void
     {
-        $this->assertSame('Restauration & CHR', $this->service->famille('56.10A'));
-        $this->assertSame('Restauration & CHR', $this->service->famille('55.10Z'));
+        $this->assertSame('Restauration & CHR', $this->service->familleLabelForCode('56.10A'));
+        $this->assertSame('Restauration & CHR', $this->service->familleLabelForCode('55.10Z'));
     }
 
     /** @test */
     public function test_famille_commerce_alimentaire(): void
     {
-        $this->assertSame('Commerce alimentaire', $this->service->famille('47.11Z'));
-        $this->assertSame('Commerce alimentaire', $this->service->famille('47.21Z'));
+        $this->assertSame('Commerce alimentaire', $this->service->familleLabelForCode('47.11Z'));
+        $this->assertSame('Commerce alimentaire', $this->service->familleLabelForCode('47.21Z'));
     }
 
     /** @test */
@@ -116,20 +116,20 @@ class NafServiceTest extends TestCase
     {
         // 47.51Z (textiles) → '47' → Commerce non alimentaire
         // mais n'est pas préfixé par 471 ni 472 → doit tomber sur Commerce non alimentaire
-        $this->assertSame('Commerce non alimentaire', $this->service->famille('47.51Z'));
+        $this->assertSame('Commerce non alimentaire', $this->service->familleLabelForCode('47.51Z'));
     }
 
     /** @test */
     public function test_famille_btp(): void
     {
-        $this->assertSame('BTP & Construction', $this->service->famille('41.10A'));
-        $this->assertSame('BTP & Construction', $this->service->famille('43.21A'));
+        $this->assertSame('BTP & Construction', $this->service->familleLabelForCode('41.10A'));
+        $this->assertSame('BTP & Construction', $this->service->familleLabelForCode('43.21A'));
     }
 
     /** @test */
     public function test_famille_sante(): void
     {
-        $this->assertSame('Santé & Pharmacie', $this->service->famille('86.10Z'));
+        $this->assertSame('Santé & Pharmacie', $this->service->familleLabelForCode('86.10Z'));
     }
 
     /** @test */
@@ -138,12 +138,14 @@ class NafServiceTest extends TestCase
         // Division 84 (administration publique) : volontairement dans aucune famille M&A.
         // ⚠️ Ne pas reprendre 62 (Tech & Numérique depuis juin 2026) ni aucune division déjà
         // couverte — les seules encore au catch-all sont 05-09, 84, 94, 97, 98, 99.
-        $result = $this->service->famille('84.11Z');
+        $result = $this->service->familleSlug('84.11Z');
         $this->assertNotEmpty($result);
 
-        // Vérifier qu'il y a exactement un catch-all dans la config (liste vide)
-        $familles = config('naf.familles', []);
-        $catchAllKeys = collect($familles)->filter(fn ($p) => empty($p))->keys();
+        // Il doit exister exactement UNE famille sans préfixe : le repli.
+        $catchAllKeys = collect(config('naf.familles', []))
+            ->filter(fn ($definition) => empty($definition['prefixes']))
+            ->keys();
+
         $this->assertCount(1, $catchAllKeys, 'Il doit exister exactement un catch-all dans config/naf.php');
         $this->assertSame($catchAllKeys->first(), $result);
     }
@@ -152,8 +154,8 @@ class NafServiceTest extends TestCase
     public function test_famille_sans_point_equivalent_avec_point(): void
     {
         $this->assertSame(
-            $this->service->famille('47.11Z'),
-            $this->service->famille('4711Z')
+            $this->service->familleLabelForCode('47.11Z'),
+            $this->service->familleLabelForCode('4711Z')
         );
     }
 
@@ -171,12 +173,12 @@ class NafServiceTest extends TestCase
         $vus         = [];
         $collisions  = [];
 
-        foreach (config('naf.familles', []) as $famille => $prefixes) {
-            foreach ($prefixes as $prefix) {
+        foreach (config('naf.familles', []) as $slug => $definition) {
+            foreach ($definition['prefixes'] ?? [] as $prefix) {
                 if (isset($vus[$prefix])) {
-                    $collisions[] = "'{$prefix}' revendiqué par '{$vus[$prefix]}' ET '{$famille}'";
+                    $collisions[] = "'{$prefix}' revendiqué par '{$vus[$prefix]}' ET '{$slug}'";
                 }
-                $vus[$prefix] = $famille;
+                $vus[$prefix] = $slug;
             }
         }
 
@@ -197,12 +199,12 @@ class NafServiceTest extends TestCase
 
         $reference = [];
         foreach ($codes as $code) {
-            $reference[$code] = $this->service->famille($code);
+            $reference[$code] = $this->service->familleLabelForCode($code);
         }
 
         // Le pire cas : le préfixe le plus général ('47') placé en tout premier.
         $familles = config('naf.familles', []);
-        $inverse  = ['Commerce non alimentaire' => $familles['Commerce non alimentaire']]
+        $inverse  = ['commerce_non_alimentaire' => $familles['commerce_non_alimentaire']]
             + array_reverse($familles, preserve_keys: true);
 
         config(['naf.familles' => $inverse]);
@@ -211,7 +213,7 @@ class NafServiceTest extends TestCase
         foreach ($codes as $code) {
             $this->assertSame(
                 $reference[$code],
-                $autre->famille($code),
+                $autre->familleLabelForCode($code),
                 "Le classement de {$code} dépend encore de l'ordre du config."
             );
         }
@@ -221,17 +223,17 @@ class NafServiceTest extends TestCase
     public function test_le_prefixe_le_plus_long_gagne(): void
     {
         // 4773 (4 car.) doit l'emporter sur 47 (2 car.)
-        $this->assertSame('Santé & Pharmacie', $this->service->famille('47.73Z'));
+        $this->assertSame('Santé & Pharmacie', $this->service->familleLabelForCode('47.73Z'));
         // 471 (3 car.) doit l'emporter sur 47
-        $this->assertSame('Commerce alimentaire', $this->service->famille('47.11Z'));
+        $this->assertSame('Commerce alimentaire', $this->service->familleLabelForCode('47.11Z'));
         // aucun préfixe long ne matche → 47 s'applique
-        $this->assertSame('Commerce non alimentaire', $this->service->famille('47.51Z'));
+        $this->assertSame('Commerce non alimentaire', $this->service->familleLabelForCode('47.51Z'));
     }
 
     /** Le SQL doit tester les préfixes longs AVANT les courts, sinon il diverge de famille(). */
     public function test_build_famille_sql_ordonne_les_when_par_longueur_decroissante(): void
     {
-        $sql = $this->service->buildFamilleSQL('code_naf', withDot: true);
+        $sql = $this->service->buildFamilleSQL('code_naf');
 
         $positions = [];
         foreach ([4, 3, 2] as $len) {
@@ -251,14 +253,14 @@ class NafServiceTest extends TestCase
     /** @test */
     public function test_famille_color_retourne_couleur_definie(): void
     {
-        $color = $this->service->familleColor('Restauration & CHR');
+        $color = $this->service->familleColor('restauration_chr');
         $this->assertMatchesRegularExpression('/^#[0-9a-fA-F]{6}$/', $color);
     }
 
     /** @test */
     public function test_famille_color_fallback_pour_famille_inconnue(): void
     {
-        $color = $this->service->familleColor('Famille Inconnue');
+        $color = $this->service->familleColor('slug_inconnu');
         $this->assertSame('#94a3b8', $color);
     }
 
@@ -308,23 +310,34 @@ class NafServiceTest extends TestCase
         $this->assertStringContainsString('END', $sql);
     }
 
-    /** @test */
-    public function test_build_famille_sql_with_dot_utilise_replace(): void
+    /**
+     * Le `REPLACE()` est ce qui rendait la colonne non indexable — il ne doit jamais revenir.
+     *
+     * @test
+     */
+    public function test_build_famille_sql_n_utilise_jamais_replace(): void
     {
-        $sql = $this->service->buildFamilleSQL('naf_code', withDot: true);
+        $sql = $this->service->buildFamilleSQL('naf_code');
 
-        // Pour des préfixes de longueur > 2, un REPLACE doit être généré
-        $this->assertStringContainsString("REPLACE(naf_code, '.', '')", $sql);
+        $this->assertStringNotContainsString('REPLACE', $sql);
+        $this->assertStringContainsString('LEFT(naf_code,', $sql);
     }
 
-    /** @test */
-    public function test_build_famille_sql_sans_dot_utilise_left_direct(): void
+    /**
+     * Chaque préfixe est émis dans ses deux formes, ce qui rend l'expression valable sur une
+     * colonne pointée comme non pointée — sans quoi il faudrait deux modes et le quirk pourrait
+     * réapparaître.
+     *
+     * @test
+     */
+    public function test_build_famille_sql_emet_les_deux_formes_de_prefixe(): void
     {
-        $sql = $this->service->buildFamilleSQL('code_naf', withDot: false);
+        $sql = $this->service->buildFamilleSQL('code_naf');
 
-        // Sans point : LEFT direct, pas de REPLACE
-        $this->assertStringNotContainsString('REPLACE', $sql);
-        $this->assertStringContainsString('LEFT(code_naf,', $sql);
+        $this->assertStringContainsString("'4773'", $sql, 'Forme non pointée absente.');
+        $this->assertStringContainsString("'47.73'", $sql, 'Forme pointée absente.');
+        $this->assertStringContainsString("'471'", $sql);
+        $this->assertStringContainsString("'47.1'", $sql);
     }
 
     /** @test */

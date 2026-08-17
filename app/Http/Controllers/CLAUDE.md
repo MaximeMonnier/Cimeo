@@ -149,9 +149,9 @@ Dans une closure `Cache::remember`, un crash null n'est pas immédiatement visib
 `AnalyseSectorielleController` et `SyntheseController` génèrent les `CASE WHEN` SQL via `NafService::buildFamilleSQL()` :
 ```php
 // Dans __construct() — pattern commun aux deux controllers :
-$this->familleSql     = $nafService->buildFamilleSQL('code_naf',             withDot: false); // bodacc_scan (non qualifié)
-$this->familleSqlJoin = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false); // bodacc_scan (qualifié, JOIN)
-$this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',          withDot: true);  // companies (AnalyseSectorielle uniquement)
+$this->familleSql     = $nafService->buildFamilleSQL('code_naf');             // bodacc_scan (non qualifié)
+$this->familleSqlJoin = $nafService->buildFamilleSQL('bodacc_scan.code_naf'); // bodacc_scan (qualifié, JOIN)
+$this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code');          // companies (AnalyseSectorielle uniquement)
 ```
 Ne jamais hardcoder les familles NAF dans un controller — toujours passer par `NafService`.
 
@@ -165,7 +165,7 @@ Ne jamais hardcoder les familles NAF dans un controller — toujours passer par 
 
 **`ComparaisonController`** injecte `CessionsRepository` (plus de `NafService`/`$familleSql`). `page()` délègue à `getComparaisonAvailableYears()` + `getComparaisonAllYearsData()` (vue globale, indépendante de la paire) + `getComparaisonPairData($a,$b)` (cache par paire). `resolveYearPair()`/`resolveYear()` (validation d'entrée) **restent** dans le controller. Les endpoints JSON `kpis()`/`mensuel()`/`secteurs()` délèguent à `getComparaisonPairData()` (gagnent le cache au passage). Les méthodes `computeKpis/Mensuel/Secteurs/AllYearsKpis/AllYearsMensuel/isPartialYear/getAvailableYears` ont été **déplacées dans le repo** (privées). Les endpoints de réconciliation (`stats()`/`sousTypes()`/`export()` + `buildFilteredQuery()` + `ALTARES_REF`/`FORME_MAP`/`TRANCHE_MAP`) **restent** dans le controller (interactifs, filtrés, hors chargement de page). `ApiResponds` conservé.
 
-> ⚠️ **Quirk `withDot:false` préservé.** Les deux contrôleurs construisaient leur CASE WHEN famille avec `buildFamilleSQL(..., withDot: false)` (≠ AnalyseSectorielle en `withDot: true`). Reproduit à l'identique dans le repo via `$familleSqlNoDot`/`$familleSqlJoinNoDot` pour préserver l'identité des valeurs (top_secteurs/secteurs classent une partie en « Autres »). Ne pas « corriger » sans intention explicite — changerait les répartitions affichées.
+> ✅ **Quirk `withDot:false` supprimé (août 2026).** Ces deux contrôleurs classaient une partie des codes en « Autres » parce que `withDot: false` échoue sur une colonne pointée. `buildFamilleSQL()` n'a plus de mode : chaque préfixe est émis dans ses deux formes. **10 463 cessions ont changé de famille** (Commerce non alimentaire → Commerce alimentaire / Santé & Pharmacie) — caches bumpés en `.v2`.
 
 > ⚠️ Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only (`Using index`) mais **0 gain** (CASE WHEN famille non-indexable + temporary GROUP BY sur 289k lignes) → **pas ajouté** (comme OPT-R1/R2/V4).
 

@@ -41,7 +41,7 @@ class RebuildVendeurPotentielsCommand extends Command
 
         $scanYears    = $this->modificationScanYears();
         $scanYearsStr = implode(',', $scanYears);
-        $familleSql   = $nafService->buildFamilleSQL('agg.code_naf', withDot: true);
+        $familleSql   = $nafService->buildFamilleSQL('agg.code_naf');
 
         // Expression « modifications générales » en minuscules, réutilisée pour les flags de signaux.
         $lm = "LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), ''))";
@@ -222,13 +222,13 @@ class RebuildVendeurPotentielsCommand extends Command
         foreach ([
             'vendeur.stats.v5',      // Dashboard (OPT-V3)
             'vendeur.top_10.v3',     // Dashboard (OPT-V3)
-            'vendeur.familles.v2',
+            'vendeur.familles.v3',
             'vendeur.departements.v2',
-            'vendeur.analyse.v4.' . md5(''),
-            'vendeur.carte_geo.v3.' . md5(''),
-            'vendeur.signaux_mensuel.v2.6.' . md5(''),
-            'vendeur.signaux_mensuel.v2.12.' . md5(''),
-            'vendeur.signaux_mensuel.v2.24.' . md5(''),
+            'vendeur.analyse.v5.' . md5(''),
+            'vendeur.carte_geo.v4.' . md5(''),
+            'vendeur.signaux_mensuel.v3.6.' . md5(''),
+            'vendeur.signaux_mensuel.v3.12.' . md5(''),
+            'vendeur.signaux_mensuel.v3.24.' . md5(''),
         ] as $key) {
             Cache::forget($key);
         }

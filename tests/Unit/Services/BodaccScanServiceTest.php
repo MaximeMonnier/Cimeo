@@ -38,6 +38,8 @@ class BodaccScanServiceTest extends TestCase
             bodaccConnector: $this->bodaccConnector,
             inseeService:    $this->inseeService,
             inseeConnector:  $this->inseeConnector,
+            // Pas de mock : NafService ne lit que la config, le mocker masquerait le format réel.
+            naf:             new \App\Services\NafService(),
             rowsPerPage:     10
         );
     }

@@ -76,8 +76,8 @@ class NafGoldenTest extends TestCase
         $codes = array_map(fn ($c) => str_replace('.', '', $c), NafCorpus::codes());
 
         $nonCouverts = [];
-        foreach (config('naf.familles', []) as $famille => $prefixes) {
-            foreach ($prefixes as $prefix) {
+        foreach (config('naf.familles', []) as $famille => $definition) {
+            foreach ($definition['prefixes'] ?? [] as $prefix) {
                 $atteint = false;
                 foreach ($codes as $code) {
                     if (str_starts_with($code, $prefix)) {
@@ -102,14 +102,17 @@ class NafGoldenTest extends TestCase
         $snapshot = [];
 
         foreach (NafCorpus::all() as $code) {
-            $famille = $this->service->famille($code);
+            $slug = $this->service->familleSlug($code);
 
             $snapshot[$code] = [
                 'libelle'  => $this->service->getLibelle($code),
                 'division' => $this->service->divisionLabel($code),
                 'court'    => $this->service->shortLabel($code),
-                'famille'  => $famille,
-                'couleur'  => $this->service->familleColor($famille),
+                // `famille` reste le LIBELLÉ : c'est ce que l'utilisateur voit, donc ce que le
+                // golden doit protéger. Le slug est ajouté à côté, il n'a pas d'existence à l'écran.
+                'famille'  => $this->service->familleLabel($slug),
+                'slug'     => $slug,
+                'couleur'  => $this->service->familleColor($slug),
                 'score'    => $this->service->scoreValue($code),
             ];
         }
@@ -120,8 +123,9 @@ class NafGoldenTest extends TestCase
             'libelle'  => $this->service->getLibelle('47.11Z'),
             'division' => $this->service->divisionLabel('47.11Z', 'Libellé fourni par SIRENE'),
             'court'    => $this->service->shortLabel('47.11Z'),
-            'famille'  => $this->service->famille('47.11Z'),
-            'couleur'  => $this->service->familleColor('Famille inexistante'),
+            'famille'  => $this->service->familleLabelForCode('47.11Z'),
+            'slug'     => $this->service->familleSlug('47.11Z'),
+            'couleur'  => $this->service->familleColor('slug_inexistant'),
             'score'    => $this->service->scoreValue('47.11Z'),
         ];
 

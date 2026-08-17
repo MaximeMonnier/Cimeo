@@ -45,6 +45,7 @@ class BodaccScanService
         protected BodaccScanConnector $bodaccConnector,
         protected InseeService        $inseeService,
         protected InseeConnector      $inseeConnector,
+        protected NafService          $naf,
         protected int                 $rowsPerPage = 100
     ) {}
 
@@ -360,7 +361,9 @@ class BodaccScanService
             'date_publication'         => $datePublication,
             'numero_annonce'           => $this->truncate($fields['publicationavis'] ?? $fields['numeroannonce'] ?? null, 50),
             'tribunal'                 => $this->truncate($fields['tribunal'] ?? $fields['nomgreffe'] ?? null, 150),
-            'code_naf'                 => $this->truncate($fields['activiteprincipaleetablissement'] ?? null, 6),
+            // Format canonique pointé, comme partout ailleurs — ce scan tourne chaque nuit,
+            // c'est lui qui ferait réapparaître le format mixte.
+            'code_naf'                 => $this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null),
             'tranche_effectif'         => $this->truncate($fields['trancheeffectif'] ?? null, 10),
             'adresse_siege'            => $this->truncate($this->buildAdresse($fields), 500),
             'code_postal'              => $this->extractCodePostal($fields),
@@ -458,9 +461,8 @@ class BodaccScanService
                 'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
                     'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
                 ),
-                'code_naf'                 => $this->truncate(
-                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity,
-                    6
+                'code_naf'                 => $this->naf->toCanonical(
+                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity
                 ),
                 'tranche_effectif'         => $uniteLegale['trancheEffectifsUniteLegale']
                                               ?? ($dto->effectifs !== null ? (string) $dto->effectifs : null),

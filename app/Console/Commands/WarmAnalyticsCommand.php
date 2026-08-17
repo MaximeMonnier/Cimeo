@@ -28,7 +28,7 @@ class WarmAnalyticsCommand extends Command
         // Force le recalcul de tous les blocs cachés de la page
         Cache::forget(CacheKeys::ANALYTICS_INDEX);
         Cache::forget(CacheKeys::ANALYTICS_TOP_OPPORTUNITIES);
-        Cache::forget('analytics.top_naf_codes.v1'); // cache interne de getTopNafCodes
+        Cache::forget('analytics.top_naf_codes.v3'); // cache interne de getTopNafCodes
         foreach ([6, 12, 24] as $months) {
             Cache::forget(CacheKeys::ANALYTICS_TIMELINE_PREFIX . $months);
         }

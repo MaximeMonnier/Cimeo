@@ -30,19 +30,21 @@ qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
 
 ### `naf.php` — Source de vérité NAF (backend)
 
-4 clés dans ce fichier :
+3 clés dans ce fichier :
 
 | Clé | Usage | Consommé par |
 |-----|-------|-------------|
-| `divisions` | Labels 88 divisions 2 chiffres | `NafService::divisionLabel()` |
-| `familles` | 19 regroupements M&A → prefixes NAF | `NafService::nafFamille()`, `AnalyseSectorielleController` |
-| `couleurs` | Couleurs hex par famille | `NafService::familleColor()`, graphiques frontend |
+| `divisions` | Libellés des 88 divisions (2 chiffres) | `NafService::divisionLabel()` |
+| `familles` | 19 regroupements M&A **indexés par slug** — `label`, `color`, `naf_filter`, `prefixes` | `NafService::familleSlug()` / `familleLabel()` / `familleColor()` |
 | `scores` | Attractivité M&A par division (0-30) | `SectorCriterion::evaluate()` (30 pts du scoring) |
-| `famille_naf_filter` | Famille → préfixe pour lien `/opportunites` | Frontend |
+
+⚠️ `couleurs` et `famille_naf_filter` **n'existent plus** : c'étaient trois tables parallèles indexées par libellé, que rien n'obligeait à rester alignées. Elles ont fusionné dans `familles`.
+
+⚠️ **La clé est un SLUG, jamais un libellé.** Le slug est ce qui circule en base (`vendeur_potentiels.famille`, `sirene_entreprises.famille`), en SQL, dans les URLs et dans les recherches enregistrées. Le libellé n'est qu'un affichage : `NafService::familleLabel()` côté PHP, `familleLabel()` côté TS. Renommer un libellé ne casse plus rien ; **renommer un slug casse tout** — pour changer un nom, éditer `label` et pousser l'ancien dans `legacy_labels`, que `resolveFamille()` continuera d'accepter.
 
 ⚠️ **Un préfixe n'appartient qu'à UNE famille** — c'est le seul invariant du classement depuis que le *préfixe le plus long* l'emporte (`4773` bat `47` sans dépendre de sa position). L'ordre du tableau n'a plus d'effet, et `NafServiceTest` le prouve en l'inversant. Déclarer un préfixe déjà pris fait échouer les tests.
 
-⚠️ **Synchronisation manuelle requise** avec `resources/js/utils/nafUtils.ts` (miroir frontend). Toute modification de `familles` ou `couleurs` doit être répercutée dans `nafUtils.ts`.
+⚠️ **Synchronisation manuelle requise** avec `resources/js/utils/nafUtils.ts` (miroir frontend) : toute modification de `familles` doit être reportée dans `FAMILLE_LABELS` **et** `FAMILLE_COLORS`, aux mêmes clés slug. (Dette destinée à disparaître en phase 5 — fichier partagé.)
 
 ### `naf_libelles.php` — Libellés sous-classes NAF (~700 entrées)
 

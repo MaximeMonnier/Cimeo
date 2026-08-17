@@ -269,7 +269,7 @@ class CarteController extends Controller
             }
         }
 
-        $familles     = $this->cleanArray($request->get('familles', []));
+        $familles     = $this->nafService->resolveFamilles($this->cleanArray($request->get('familles', [])));
         $departements = $this->cleanArray($request->get('departements', []));
         $nafs         = $this->cleanArray($request->get('naf', []));
         $search       = (string) $request->get('q', '');
@@ -709,7 +709,7 @@ class CarteController extends Controller
             'health_status' => $c->health_status,
             'has_plan_cession' => (bool) ($c->has_plan_cession ?? false),
             'naf_code'      => $c->naf_code,
-            'sector'        => $c->naf_code ? $this->nafService->famille((string) $c->naf_code) : null,
+            'sector'        => $c->naf_code ? $this->nafService->familleSlug((string) $c->naf_code) : null,
             // Date d'entrée en procédure — le critère même du filtre « Fraîcheur » de la page,
             // qui n'était jusqu'ici visible nulle part dans le tableau.
             'date'          => $c->procedure_date?->format('Y-m-d'),

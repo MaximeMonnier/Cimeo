@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Requests\CessionAnalyseRequest;
 use App\Repository\CessionsRepository;
+use App\Services\NafService;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -22,7 +23,10 @@ class AnalyseSectorielleController extends Controller
 {
     use ApiResponds;
 
-    public function __construct(private CessionsRepository $repository) {}
+    public function __construct(
+        private CessionsRepository $repository,
+        private NafService $naf,
+    ) {}
 
     /**
      * Page Inertia de l'analyse sectorielle — charge les 6 panels en une passe.
@@ -71,7 +75,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function mensuel(CessionAnalyseRequest $request): JsonResponse
     {
-        $familles = (array) $request->input('familles', []);
+        $familles = $this->naf->resolveFamilles((array) $request->input('familles', []));
         $result   = $this->repository->getMensuel($this->extractFilters($request), $familles);
         return $this->apiSuccess(['data' => $result]);
     }
@@ -85,7 +89,7 @@ class AnalyseSectorielleController extends Controller
     public function carte(CessionAnalyseRequest $request): JsonResponse
     {
         $filters           = $this->extractFilters($request);
-        $filters['famille'] = $request->get('famille');
+        $filters['famille'] = $this->naf->resolveFamille((string) $request->get('famille', ''));
         $result = $this->repository->getCarte($filters);
         return $this->apiSuccess(['data' => $result]);
     }
@@ -117,7 +121,7 @@ class AnalyseSectorielleController extends Controller
         return $this->repository->normalizeAnalyseFilters([
             'year'         => $request->get('year', 0),
             'type_acte'    => $request->get('type_acte'),
-            'famille'      => $request->get('famille', ''),
+            'famille'      => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
             'departement'  => $request->get('departement'),
             'date_min'     => $request->get('date_min'),
             'date_max'     => $request->get('date_max'),

@@ -24,7 +24,7 @@ class VendeurRepository
 
     public function __construct(private NafService $nafService)
     {
-        $this->familleSql = $nafService->buildFamilleSQL('code_naf', withDot: true);
+        $this->familleSql = $nafService->buildFamilleSQL('code_naf');
     }
 
     // Dashboard
@@ -178,13 +178,15 @@ class VendeurRepository
         // Même sémantique que `CompanyRepository::buildOpportunityQuery` — sans lui, le filtre NAF
         // de la carte d'accueil ne s'appliquait qu'aux reprises et laissait passer les vendeurs.
         if (!empty($filters['naf_search'])) {
-            $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
+            $nafs = array_filter(array_map(
+                fn ($n) => $this->nafService->toCanonical($n),
+                (array) $filters['naf_search']
+            ));
+
             if (!empty($nafs)) {
                 $query->where(function ($q) use ($nafs) {
-                    foreach ($nafs as $raw) {
-                        $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $raw);
-                        $q->orWhere('code_naf', 'LIKE', $naf . '%')
-                          ->orWhereRaw("REPLACE(code_naf, '.', '') LIKE ?", [$naf . '%']);
+                    foreach ($nafs as $naf) {
+                        $q->orWhere('code_naf', 'LIKE', addcslashes($naf, '\\%_') . '%');
                     }
                 });
             }
@@ -1153,13 +1155,17 @@ class VendeurRepository
      */
     public function getDistinctFamilles(): array
     {
-        return Cache::remember('vendeur.familles.v2', 3600, function () {
+        // ⚠️ Normalisé comme `SireneRepository::getDistinctFamilles()` — pendant la migration
+        //    libellé → slug la table porte les deux formes, le dropdown les afficherait toutes.
+        return Cache::remember('vendeur.familles.v3', 3600, function () {
             return DB::table('vendeur_potentiels')
                 ->whereNotNull('famille')
                 ->where('famille', '!=', '')
                 ->distinct()
-                ->orderBy('famille')
                 ->pluck('famille')
+                ->map(fn ($f) => $this->nafService->resolveFamille((string) $f) ?? $f)
+                ->unique()
+                ->sort()
                 ->values()
                 ->toArray();
         });
@@ -1196,7 +1202,7 @@ class VendeurRepository
      */
     public function getAnalyseAggregates(string $famille = ''): array
     {
-        $cacheKey = 'vendeur.analyse.v4.' . md5($famille);
+        $cacheKey = 'vendeur.analyse.v5.' . md5($famille);
 
         // TTL 26 h ≥ 2× l'intervalle du rebuild quotidien → le cold path (~2,7 s) ne réapparaît
         // jamais entre deux réchauffages (cron 00:45). Warm ~2 ms.
@@ -1230,7 +1236,7 @@ class VendeurRepository
 
             // 2. Score vendeur moyen par famille NAF (exclut « Autres / Non classé »)
             $scoreByFamille = $base()
-                ->where('famille', '!=', 'Autres / Non classé')
+                ->where('famille', '!=', $this->nafService->catchAll())
                 ->whereNotNull('famille')
                 ->groupBy('famille')
                 ->select('famille', DB::raw('ROUND(AVG(vendeur_score), 1) AS avg_score'), DB::raw('COUNT(*) AS count'))
@@ -1318,7 +1324,7 @@ class VendeurRepository
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
-        $cacheKey = 'vendeur.signaux_mensuel.v2.' . $months . '.' . md5($famille);
+        $cacheKey = 'vendeur.signaux_mensuel.v3.' . $months . '.' . md5($famille);
 
         return Cache::remember($cacheKey, 93600, function () use ($months, $famille) {
             $scanYears = $this->getModificationScanYears();
@@ -1654,7 +1660,7 @@ class VendeurRepository
      */
     public function getVendeurGeographicData(string $famille = ''): Collection
     {
-        $cacheKey = 'vendeur.carte_geo.v3.' . md5($famille);
+        $cacheKey = 'vendeur.carte_geo.v4.' . md5($famille);
         return Cache::remember($cacheKey, 93600, function () use ($famille) {
             $rows = DB::table('vendeur_potentiels')
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille))
@@ -1894,8 +1900,8 @@ class VendeurRepository
      */
     private function buildAnnoncesBaseSet(): array
     {
-        return Cache::remember('vendeur.annonces_base.v1', 1800, function () {
-            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code', withDot: true);
+        return Cache::remember('vendeur.annonces_base.v2', 1800, function () {
+            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code');
 
             $rows = DB::table('bodacc_announcements AS ba')
                 ->leftJoin('companies AS c', function ($join) {

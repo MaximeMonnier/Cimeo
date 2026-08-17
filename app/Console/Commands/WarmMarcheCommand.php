@@ -28,8 +28,8 @@ class WarmMarcheCommand extends Command
 
         // Synthèse Marché : year=0 (défaut) + chaque année
         foreach (CessionsRepository::warmYears() as $year) {
-            Cache::forget("module_cessions_synthese_{$year}");
-            Cache::forget("module_cessions_synthese_carte.v1.{$year}");
+            Cache::forget("module_cessions_synthese.v3.{$year}");
+            Cache::forget("module_cessions_synthese_carte.v3.{$year}");
             Cache::forget("top_acquereurs_volume_{$year}_10");
 
             $t = microtime(true);
@@ -38,13 +38,13 @@ class WarmMarcheCommand extends Command
         }
 
         // Comparaison : vue globale + paire par défaut (2 années récentes)
-        Cache::forget('module_cessions_comparaison_years.v1');
-        Cache::forget('module_cessions_comparaison_allyears.v1');
+        Cache::forget('module_cessions_comparaison_years.v3');
+        Cache::forget('module_cessions_comparaison_allyears.v3');
 
         $availableYears = $repository->getComparaisonAvailableYears();
         $yearB = $availableYears[0] ?? (int) date('Y');
         $yearA = $availableYears[1] ?? $yearB;
-        Cache::forget("module_cessions_comparaison_pair.v1.{$yearA}_{$yearB}");
+        Cache::forget("module_cessions_comparaison_pair.v3.{$yearA}_{$yearB}");
 
         $t = microtime(true);
         $repository->getComparaisonAllYearsData($availableYears);
