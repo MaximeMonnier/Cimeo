@@ -54,6 +54,7 @@ interface DashboardOpportunity // Entrée du top 10 (id, siren, name, effectifs,
 
 // Carte d'accueil — partagés entre Carte.tsx (route `/`) et components/carte/HomeMap.tsx (backend : CarteController)
 type CarteLayer              = 'opportunites' | 'vendeurs' | 'annonces'         // les 3 couches superposables
+type CarteTableSource       = CarteLayer | 'actives'                           // + le marché (stock SIRENE) — TABLEAU uniquement
 type CartePeriod            = 'all' | '7' | '30' | '90' | '365'                // tranche de fraîcheur (segmented control)
 interface CarteFreshnessCounts  // { count, count_7d, count_30d, count_90d, count_365d } — compteurs par tranche pré-calculés backend
 interface CarteDeptFamillePoint // extends CarteFreshnessCounts + { department, famille } — couche opportunités/vendeurs
@@ -66,6 +67,19 @@ interface CarteTableData        // payload `tableData` (Inertia::optional) — `
 interface SavedSearch           // recherche enregistrée — { id, name, query, updated_at }. `query` est une QUERY STRING (`tabs[]=…&familles[]=…`), jamais une URL : rejouée en `route('home') + '?' + query`
 interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?, savedSearches?)
 ```
+
+⚠️ **`'actives'` n'est PAS une `CarteLayer`, et ce n'est pas un oubli.** Cette source n'a ni cercles,
+ni agrégat par département, ni date de fraîcheur : elle n'existe que dans le tableau. L'ajouter à
+`CarteLayer` obligerait `layers`, `freshness` et `LAYER_PILLS` — tous typés `Record<CarteLayer, …>` —
+à porter une entrée qui n'a aucun sens côté carte. D'où `CarteTableSource`, utilisé par les seuls
+`CarteTableData.tabs` et `.counts`. Elle est **exclusive** des trois autres côté serveur
+(`CarteController::MARKET_LAYER`).
+
+⚠️ **`CarteTableData.counts` est `Partial`** : une catégorie dont le comptage coûterait trop cher est
+**absente** plutôt que fausse — aujourd'hui le Marché sous recherche texte (`COUNT … LIKE '%…%'` sur
+4,3 M de lignes, ~1,2 s, et un cache inutile puisque chaque préfixe frappé est une clé neuve : 2 426 ms
+par frappe mesurés avant correctif, 559 ms après). Le front n'affiche alors aucun nombre, exactement
+comme avant la première réponse du serveur — d'où le `?? null` de `pillCount`, à conserver.
 
 ⚠️ **`SavedSearch.query` ne porte aucun filtre typé, et c'est voulu.** Le composant qui l'affiche
 n'a à connaître aucun critère : ajouter un 6ᵉ filtre à `Carte.tsx` ne le touche pas. Ne pas
@@ -184,3 +198,5 @@ besoin de qualification relève d'un autre module.
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

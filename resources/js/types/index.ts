@@ -202,6 +202,20 @@ export interface Stats {
 
 export type CarteLayer = 'opportunites' | 'vendeurs' | 'annonces';
 
+/**
+ * Sources listables par le TABLEAU : les 3 couches de la carte + le marché (`actives`).
+ *
+ * ⚠️ `actives` n'est PAS une `CarteLayer`, et ce n'est pas un oubli : elle n'a ni cercles, ni
+ * agrégat par département, ni date de fraîcheur — elle n'existe que dans le tableau. L'ajouter à
+ * `CarteLayer` obligerait `layers`, `freshness` et `LAYER_PILLS` (typés `Record<CarteLayer, …>`) à
+ * porter une entrée qui n'a aucun sens côté carte.
+ *
+ * ⚠️ Elle est EXCLUSIVE des trois autres : le backend ne la fusionne jamais (volume 23× supérieur,
+ * recoupement possible avec les vendeurs, et sa seule date est la CRÉATION de l'entreprise, pas un
+ * événement). Cf. `CarteController::MARKET_LAYER`.
+ */
+export type CarteTableSource = CarteLayer | 'actives';
+
 // Compteurs par tranche de fraîcheur (filtre période côté front, pré-calculés backend) :
 // count = total (« Tout »), count_7d/30d/90d/365d = entités dont la date de fraîcheur ≥ N jours.
 // Reprises → procedure_date · Vendeurs → dernier_signal · Annonces → date_publication.
@@ -309,6 +323,11 @@ export interface CarteTableRow {
     ca_min?: number | null; // annonces : fourchette de CA annoncée par le cédant
     ca_max?: number | null;
     listing_url?: string | null; // annonces : URL du portail d'origine (même si SIREN résolu)
+    // Marché (source `actives`) — libellé de la TRANCHE d'effectif INSEE (« 20 à 49 salariés »).
+    // ⚠️ À afficher à la place de `effectifs` sur cette source : SIRENE ne publie pas un décompte
+    // mais une tranche, et `effectif_approx` n'en est qu'une approximation destinée au tri.
+    effectif_label?: string | null;
+    categorie?: string | null; // marché : catégorie INSEE (PME / ETI / GE) — NULL sur 37,9 % du stock
 }
 
 export interface CarteTableData {
@@ -316,7 +335,7 @@ export interface CarteTableData {
      * Catégories effectivement incluses. Une seule → vue détaillée (colonnes propres à la couche) ;
      * plusieurs → liste fusionnée (colonnes communes, chaque ligne portant son `layer`).
      */
-    tabs: CarteLayer[];
+    tabs: CarteTableSource[];
     rows: CarteTableRow[];
     total: number;
     current_page: number;
@@ -335,8 +354,13 @@ export interface CarteTableData {
      * décochées, pour que les cases à cocher annoncent ce qu'elles apporteraient.
      * ⚠️ Différent des compteurs des chips en vue carte : celle-ci ne compte que les entités
      * localisables et n'applique ni la recherche texte ni les codes NAF.
+     *
+     * ⚠️ `Partial` : une catégorie dont le comptage coûterait trop cher est **absente** plutôt que
+     * fausse — aujourd'hui le Marché sous recherche texte (`COUNT … LIKE '%…%'` sur 4,3 M de
+     * lignes, ~1,2 s, et un cache inutile puisque chaque préfixe frappé est une clé neuve). Le
+     * front n'affiche alors aucun nombre, exactement comme avant la première réponse du serveur.
      */
-    counts?: Record<CarteLayer, number>;
+    counts?: Partial<Record<CarteTableSource, number>>;
     // Tri effectivement appliqué (colonne générique, cf. CarteController::SORTABLE).
     // null = tri par défaut de la couche — le front n'affiche alors aucun indicateur ▲▼.
     sort: CarteSortColumn | null;

@@ -30,7 +30,7 @@ Controllers/
 │                      VendeurEnrichmentController ← 6 endpoints enrichissement : POST enrich/annuaire (throttle:20,1 — crée company auto) + POST enrich/inpi (throttle:10,1) pour vendeurs ET acquereurs + POST enrich/infogreffe (throttle:20,1 — crée company via CompanySynchronizer si absente, appelle InfogreffeService::enrichCompany()) + POST recalculate-score (throttle:10,1 — recharge bodacc_scan + LEFT JOIN companies, appelle VendeurScorer::score(), updateOrInsert vendeur_scores)
 ├── Settings/          Profile, Password, TwoFactorAuth (Fortify)
 ├── Concerns/          3 traits réutilisables (voir ci-dessous)
-├── CarteController.php       ← carte d'accueil `/` — page Inertia `Carte` (assemble 3 couches dept × famille + `tableData` en `Inertia::optional()`)
+├── CarteController.php       ← carte d'accueil `/` — page Inertia `Carte` (assemble 3 couches dept × famille + `tableData` en `Inertia::optional()`, + source « Marché » SIRENE dans le tableau seul)
 ├── DashboardController.php
 ├── OpportunitiesController.php
 ├── AnalyticsController.php
@@ -340,6 +340,72 @@ d'affichage porté par l'URL pour que `Carte.tsx` rouvre la bonne vue. Il est da
 de `SavedSearchRequest` : sans lui, une recherche enregistrée depuis la carte se rouvrait dans le
 tableau.
 
+### Source « Marché » — le stock SIRENE dans le tableau (août 2026)
+
+Quatrième source **du tableau seulement** : `sirene_entreprises` (4,3 M de sociétés actives), servie
+par `SireneRepository`. Elle répond à « qui occupe ce marché », pas à « quoi reprendre ».
+
+⚠️ **`MARKET_LAYER = 'actives'` est volontairement HORS de `LAYERS`, et EXCLUSIVE.** Demandée dans
+`tabs[]`, elle est la seule listée (`buildTableData`). Trois raisons mesurées, et la constante
+`LAYERS` reste à 3 pour que ce soit **structurel** — ni `mergedRows()`, ni `mergeSorted()`, ni les
+agrégats de la carte ne peuvent la voir, même par accident :
+
+| | |
+|---|---|
+| **Volume** | 4,3 M contre 188 k pour les trois autres réunies : sur tout tri partagé elle occupe la totalité des premières pages |
+| **Doublons** | une société active peut être simultanément vendeur potentiel — les 3 couches historiques, elles, ne se recoupent pas |
+| **Date** | sa seule date est la **création** de l'entreprise ; les autres datent un **événement** (procédure, dernier signal, publication). Les trier ensemble sur `date` compare deux choses différentes |
+
+⚠️ **Tri par défaut : `effectif_approx DESC`**, et non `date_creation desc` comme sur
+`/entreprises-actives`. Les deux autres candidats ont été mesurés puis écartés — chacun ouvre sur des
+dizaines de pages illisibles, pour une raison propre au stock INSEE :
+`date_creation desc` → **617 dates de création dans le FUTUR** (max 24/07/2027), ~40 pages
+d'entreprises qui n'existent pas encore ; `raison_sociale asc` → **972 raisons sociales commencent
+par une ponctuation** (« - = 3D SIS = - »), ~65 pages avant « A ». L'effectif décroissant répond en
+plus à la question de la vue : filtré sur Tech & Numérique × Paris, la page 1 donne Accenture,
+Altran, France Télévisions, SFR. Aucune ligne n'est masquée, les deux autres tris restent à un clic.
+Il n'exige **aucune garde** « valeurs manquantes en fin » (en décroissant, les 73 % de lignes à 0 se
+rangent d'elles-mêmes en queue) → l'index reste utilisable, mesuré **20 ms**.
+
+⚠️ **Le Marché n'est PAS enrichi** : `buildTableData` saute `enrichRows()` sur cette source. CA,
+dirigeant et coordonnées n'y sont ni affichés (colonnes propres au stock) ni exploités (pas de couche
+carte, donc pas de drill-down). Mesuré au `QueryLog` : **2 requêtes par page au lieu de 5**.
+
+⚠️ **`excludesAnnonces()` a été généralisée en `excludedLayers()`** — toujours la SOURCE UNIQUE de la
+règle, appliquée par `buildTableData` ET `layerCounts`. Le Marché en sort dès qu'un filtre **d'âge du
+dirigeant** est posé (`excludesActives()`) : SIRENE ne contient aucun dirigeant. Les autres filtres
+s'y appliquent tous — secteur et NAF à 100 %, département à 78,1 %, effectif à 26,7 %, recherche à 100 %.
+
+⚠️ **`skipsCount()` — une catégorie trop coûteuse à compter n'est pas renvoyée du tout.** Le compteur
+du Marché est un `COUNT(*) … LIKE '%…%'` sur 4,3 M de lignes (~1,2 s) et **chaque préfixe frappé est
+une clé de cache inédite** : le cache ne protège de rien pendant la saisie. Mesuré avant correctif :
+**2 426 / 2 259 / 2 315 / 2 281 ms** par frappe débouncée contre 519 ms une fois la clé chaude — la
+vue par défaut de la page 4,4× plus lente tant qu'on tape. La clé est donc **absente** de `counts`
+sous recherche texte (le front n'affiche alors aucun nombre), et le type est `Partial<Record<…>>`.
+Ce n'est pas qu'un arbitrage de perf : « la taille du marché » a un sens pour un périmètre
+(secteur × département), pas pour le mot « boulangerie ». ⚠️ La catégorie **affichée** tire son total
+du rendu (`$known`) : chercher un nom DANS le Marché affiche bien son total.
+
+Compteurs de périmètre (secteur / dept / NAF / effectif) : 150-350 ms, puis **cachés 24 h**
+(`CacheKeys::CARTE_ACTIVES_COUNT_PREFIX` + md5 des filtres, TTL `ENTREPRISES_ACTIVES_TTL` — le stock
+ne bouge qu'à l'import mensuel).
+
+**Filtre « Fraîcheur » → `creee_apres`**, donc la date de **création** : « 30 jours » signifie ici
+« immatriculée dans les 30 derniers jours ». Sémantique différente des trois autres couches, assumée
+et étiquetée côté front (« créée »). C'est la seule date que le stock porte.
+
+**Colonnes** : Entreprise · SIREN · Localisation · Secteur · Effectif (libellé de tranche INSEE) ·
+Forme · Catégorie · Créée le. ⚠️ **Ni score, ni valorisation, ni CA, ni dirigeant** — SIRENE est un
+registre d'IDENTITÉ, il ne les contient pas. Même doctrine que le module `/entreprises-actives`.
+
+⚠️ **`canonicalDept()`** convertit `2A`/`2B` (écriture INSEE) en `20` (code canonique de la carte et
+de `departmentCoordinates`) : sans lui, une ligne corse n'a pas de centroïde côté front. Réciproque
+de `SireneRepository::expandDepartements()`, qui fait la conversion sur le filtre.
+
+Mesuré : vue par défaut **140 ms**, filtrée 113-137 ms, page 20 **11 ms**, 100 lignes/page 65 ms.
+Non-régression des 3 couches historiques vérifiée **byte-identique** sur 19 cas (totaux, `last_page`,
+tri appliqué, SIREN de la page, compteurs).
+
 **Sentinelle « aucune case cochée »** : un tableau vide disparaît de la requête HTTP, et le backend le lirait comme « paramètre absent » → les trois catégories. Le front envoie donc `tabs: ['aucune']` ; côté serveur, un paramètre **présent mais sans couche valide** donne une liste vide (`$tabs = []`) tandis qu'un paramètre **absent** garde le repli sur les trois. Les compteurs restent calculés dans les deux cas.
 
 `MERGED_SORTABLE` ne retient que les critères présents dans les **trois** couches (`staff` et `signals` en sont exclus — pas d'équivalent sur les annonces). Tri par défaut : **`date`** — seul critère renseigné à 100 % partout. `MERGE_MAX_ROWS = 3000` borne la profondeur en **lignes remontées par couche** (le coût croît avec la page ET avec la taille de page) ; au-delà, `depth_capped` invite à affiner les filtres.
@@ -500,7 +566,8 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 - Passer `source=transentreprise` à `VendeurController::annonces()` — la valeur acceptée est désormais `annonces-legales` (JAL + Transentreprise combinés). `transentreprise` retourne la source `bodacc` par défaut (fallback).
 - Compter des résultats via `getPaginatedOpportunities(perPage: 1)` — utiliser `CompanyRepository::countOpportunities()`, qui compte sans tri ni pagination (**327 ms → 26 ms**)
-- Réécrire la règle d'exclusion des annonces (`CarteController`) ailleurs que dans **`excludesAnnonces()`** — elle a déjà existé en double dans `buildTableData()` et `layerCounts()`, les deux copies ont divergé et un compteur annonçait 488 résultats sur une catégorie retirée de la liste
+- Réécrire la règle d'exclusion d'une catégorie (`CarteController`) ailleurs que dans **`excludedLayers()`** (qui compose `excludesAnnonces()` et `excludesActives()`) — elle a déjà existé en double dans `buildTableData()` et `layerCounts()`, les deux copies ont divergé et un compteur annonçait 488 résultats sur une catégorie retirée de la liste
+- Ajouter `MARKET_LAYER` à `LAYERS` (`CarteController`) — c'est ce qui garantit **structurellement** que le stock SIRENE (4,3 M de lignes) n'entre jamais dans la fusion multi-couches ni dans les agrégats de la carte
 - Envoyer un filtre à une couche du drill-down mais pas à une autre — drill-down et tableau doivent recevoir **les mêmes filtres**, sinon le popup et le tableau donnent deux nombres différents pour le même département
 - Confondre les trois controllers d'enrichissement : `CompanyEnrichmentController` cible `companies`, `CessionsEnrichmentController` cible **`bodacc_scan` uniquement**, `VendeurEnrichmentController` fait les deux. ⚠️ Dans ce dernier, `enrichVendeurInpi()` **n'auto-crée pas** la company, contrairement à `enrichVendeurAnnuaire()` / `enrichAcquereur*()` qui appellent `CompanySynchronizer::sync()` d'abord
 
@@ -557,3 +624,5 @@ fraîcheur de la carte d'accueil.
 > Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
 > un enseignement durable va dans « Ce que Claude NE doit PAS faire ici » ou dans la section
 > du controller concerné, pas dans une entrée datée.
+
+> Dernière mise à jour : 2026-08-17

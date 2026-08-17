@@ -539,6 +539,9 @@ Lecture de la table de référence `sirene_entreprises` (4,3 M de sociétés com
 actives, reconstruite à chaque import mensuel du stock SIRENE). Aucune jointure avec
 `companies`, aucun score : ce repository décrit le marché, il ne le qualifie pas.
 
+**Deux consommateurs** : la page `/entreprises-actives` (module dédié) et, depuis août 2026, la
+source « Marché » du tableau de la carte d'accueil (`CarteController::activesTable()`).
+
 ```php
 getEntreprisesActives(array $filters, int $perPage = 25, int $page = 1): LengthAwarePaginator
 getEntrepriseActive(string $siren): ?array   // fiche de détail — 1 lecture sur l'index unique `siren`, ~0,4 ms, pas de cache
@@ -573,6 +576,21 @@ et s'écarter de l'une ou l'autre annule tout index — vérifier à l'`EXPLAIN`
    `id` → `type=index`, 25 lignes, `Backward index scan`, **1 ms**. Cf. `PATTERNS.md` §6 **Technique 8**.
 2. **Dans le même sens que le tri principal.** Un index composite est ascendant sur toutes ses
    colonnes ; un `col DESC, id ASC` retombe en filesort. Cf. Technique 7.
+
+⚠️ **Filtre département : la Corse a DEUX vocabulaires** (`expandDepartements()`, août 2026).
+L'INSEE stocke `2A` et `2B` (13 244 + 12 194 lignes) ; le reste de la plateforme ne connaît que
+**`20`** — code canonique des cercles de la carte d'accueil, de `departmentCoordinates` (front) et de
+`VendeurRepository::listingDeptSql()`, qui fait la même conversion dans l'autre sens. Sans
+l'expansion, un filtre venu de la carte sur « 20 » renvoie **0** alors que 25 438 sociétés corses
+sont en base. Les autres codes traversent inchangés (métropole 2 car., DOM 3 car., et le dropdown du
+module envoie `2A`/`2B` tels quels). Réciproque côté sortie : `CarteController::canonicalDept()`.
+
+⚠️ **Deux consommateurs, deux tris par défaut.** La page `/entreprises-actives` ouvre sur
+`date_creation DESC` ; la source « Marché » du tableau de la carte d'accueil impose
+`effectif_approx DESC` (`CarteController::activesTable()`) — les 617 dates de création dans le futur
+et les 972 raisons sociales commençant par une ponctuation rendent les deux autres tris illisibles en
+tête de liste. Ce n'est pas une divergence à « corriger » : le tri est un paramètre de `$filters`,
+chaque appelant choisit le sien.
 
 ⚠️ **Filtre NAF : on normalise la SAISIE, jamais la colonne** (`normalizeNaf()` : `6201` → `62.01`).
 `CompanyRepository` et `VendeurRepository` testent `REPLACE(code_naf, '.', '') LIKE ?` en plus du
@@ -730,3 +748,5 @@ listes figées, ces lignes deviennent **invisibles partout**, y compris dans la 
 
 > Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
 > les enseignements durables sont documentés en ligne, à côté de la méthode concernée.
+
+> Dernière mise à jour : 2026-08-17

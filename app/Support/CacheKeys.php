@@ -31,6 +31,13 @@ final class CacheKeys
     const ENTREPRISES_ACTIVES_FAMILLES    = 'entreprises_actives.familles.v1';
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
 
+    // Compteur de la source « Marché » sur le tableau de la carte d'accueil — suffixé par le md5
+    // du jeu de filtres (`CarteController::layerCount`).
+    // ⚠️ Ce cache n'est pas un confort : le tableau demande ses compteurs à CHAQUE frappe débouncée,
+    // et un COUNT filtré sur 4,3 M de lignes coûte 150–350 ms (1,2 s en recherche texte). Sans lui,
+    // la 4ᵉ source ferait payer ce prix à chaque interaction, y compris quand elle est décochée.
+    const CARTE_ACTIVES_COUNT_PREFIX      = 'carte.actives_count.v1.';
+
     // Ensemble à invalider après un recalcul de scores ou valorisations
 
     const ALL_SCORE_DEPENDENT = [
@@ -62,6 +69,10 @@ final class CacheKeys
     // TTL ≥ 3× l'intervalle (90 min ≥ 3×30 min) pour amortir un warm manqué ; cold path :
     // agrégation opportunités ~850 ms + vendeurs GROUP BY.
     const CARTE_TTL = 5400;        // 90 min
+
+    // Stock SIRENE — le contenu ne change qu'à l'import mensuel, d'où un TTL de 24 h.
+    // Miroir de `SireneRepository::CACHE_TTL` (qui garde le sien, ses clés lui appartenant).
+    const ENTREPRISES_ACTIVES_TTL = 86400;  // 24 h
 
     // Cookie
 

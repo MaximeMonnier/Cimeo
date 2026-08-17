@@ -6,11 +6,14 @@ use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use App\Models\SavedSearch;
 use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
+use App\Repository\SireneRepository;
 use App\Repository\VendeurRepository;
 use App\Services\NafService;
 use App\Support\AgeDirigeant;
+use App\Support\CacheKeys;
 use App\Support\RoleDirigeant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,8 +39,37 @@ class CarteController extends Controller
      */
     private const TABLE_PER_PAGE_OPTIONS = [15, 50, 100];
 
-    /** Les 3 couches, dans l'ordre d'affichage. Source de vérité du paramètre `tabs[]`. */
+    /**
+     * Les 3 couches FUSIONNABLES, dans l'ordre d'affichage. Source de vérité du paramètre `tabs[]`
+     * pour tout ce qui se mélange dans une même liste (`mergedRows`, `comesFirst`).
+     *
+     * ⚠️ La source « Marché » (`MARKET_LAYER`) n'y figure pas, et ce n'est pas un oubli — voir sa
+     * propre constante.
+     */
     private const LAYERS = ['opportunites', 'vendeurs', 'annonces'];
+
+    /**
+     * Source « Marché » — le stock SIRENE (`sirene_entreprises`, 4,3 M de sociétés actives).
+     * Répond à « qui d'autre est là », pas à « quoi reprendre » : c'est un décor, pas une piste.
+     *
+     * ⚠️ **Volontairement HORS de `LAYERS`, et EXCLUSIVE.** Demandée dans `tabs[]`, elle est la
+     * seule listée. Trois raisons, dans l'ordre où elles mordent :
+     *   1. **volume** — 4,3 M contre 188 k pour les trois autres réunies : sur n'importe quel tri
+     *      partagé elle occupe la totalité des premières pages et rend les opportunités
+     *      introuvables ;
+     *   2. **doublons** — une société active peut être simultanément vendeur potentiel ; les trois
+     *      couches historiques, elles, ne se recoupent pas ;
+     *   3. **date** — sa seule date est la CRÉATION de l'entreprise, quand les autres portent un
+     *      événement (procédure, dernier signal, publication). Les trier ensemble sur `date`
+     *      compare deux choses différentes.
+     *
+     * La tenir hors de `LAYERS` rend cette exclusivité STRUCTURELLE : ni la fusion multi-couches,
+     * ni les agrégats de la carte ne peuvent la voir, même par accident.
+     */
+    private const MARKET_LAYER = 'actives';
+
+    /** Toutes les catégories que le tableau sait compter — les 3 fusionnables + le marché. */
+    private const TABLE_SOURCES = ['opportunites', 'vendeurs', 'annonces', self::MARKET_LAYER];
 
     /**
      * Plafond de plausibilité d'un effectif. L'effectif n'est jamais un décompte réel : il dérive
@@ -116,12 +148,24 @@ class CarteController extends Controller
             'value'    => 'prix_demande',
             'date'     => 'date_publication',
         ],
+        // Marché (SIRENE). Absences volontaires : `value` et `score` — le stock est un registre
+        // d'IDENTITÉ, il ne porte ni valorisation ni score (une colonne « — » sur 4,3 M de lignes).
+        // ⚠️ Doit rester le miroir de `SireneRepository::SORTABLE` : un tri accepté ici mais absent
+        // là-bas retomberait silencieusement sur le tri par défaut.
+        self::MARKET_LAYER => [
+            'name'     => 'raison_sociale',
+            'location' => 'ville',
+            'sector'   => 'famille',
+            'staff'    => 'effectif_approx',
+            'date'     => 'date_creation',
+        ],
     ];
 
     public function __construct(
         protected AnalyticsRepository $analyticsRepository,
         protected VendeurRepository $vendeurRepository,
         protected CompanyRepository $companyRepository,
+        protected SireneRepository $sireneRepository,
         protected NafService $nafService,
     ) {}
 
@@ -210,12 +254,19 @@ class CarteController extends Controller
     private function buildTableData(Request $request): array
     {
         $requested = $this->cleanArray($request->get('tabs', $request->get('tab', [])));
-        $tabs      = array_values(array_intersect(self::LAYERS, $requested));
-        if (empty($tabs)) {
-            // ⚠️ Paramètre ABSENT → les trois couches. Paramètre PRÉSENT mais sans couche valide
-            // → aucune (le front envoie une sentinelle quand tout est décoché). Les compteurs des
-            // chips restent calculés dans les deux cas.
-            $tabs = empty($requested) ? self::LAYERS : [];
+
+        if (in_array(self::MARKET_LAYER, $requested, true)) {
+            // Le marché est EXCLUSIF (cf. MARKET_LAYER) : demandé, il est seul listé — même si des
+            // couches fusionnables l'accompagnent dans le paramètre.
+            $tabs = [self::MARKET_LAYER];
+        } else {
+            $tabs = array_values(array_intersect(self::LAYERS, $requested));
+            if (empty($tabs)) {
+                // ⚠️ Paramètre ABSENT → les trois couches. Paramètre PRÉSENT mais sans couche valide
+                // → aucune (le front envoie une sentinelle quand tout est décoché). Les compteurs des
+                // chips restent calculés dans les deux cas.
+                $tabs = empty($requested) ? self::LAYERS : [];
+            }
         }
 
         $familles     = $this->cleanArray($request->get('familles', []));
@@ -244,9 +295,7 @@ class CarteController extends Controller
 
         $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax', 'ageMin', 'ageMax');
 
-        if ($this->excludesAnnonces($filters)) {
-            $tabs = array_values(array_diff($tabs, ['annonces']));
-        }
+        $tabs = array_values(array_diff($tabs, $this->excludedLayers($filters)));
 
         // Aucune case cochée : rien à lister, mais les compteurs restent calculés (voir plus bas).
         if (empty($tabs)) {
@@ -263,9 +312,19 @@ class CarteController extends Controller
             $sortKey = self::SORTABLE[$tab][$sortCol] ?? null;
             $sortDir = $sortKey !== null && $asc ? 'asc' : 'desc';
 
-            $data         = $this->layerRows($tab, $filters
+            $data = $this->layerRows($tab, $filters
                 + ['page' => $page, 'perPage' => $perPage, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
-            $data['rows'] = $this->enrichRows($data['rows'], $filters);
+
+            // ⚠️ Le Marché n'est PAS enrichi, et c'est délibéré. `enrichRows()` attache le CA, le
+            // dirigeant et les coordonnées : aucun des trois n'est affiché sur cette vue (colonnes
+            // propres au stock SIRENE) ni exploité (le marché n'a pas de couche carte, donc pas de
+            // drill-down qui zoomerait sur un point). Mesuré au QueryLog : 5 requêtes par page dont
+            // 3 pour rien. Les couvertures achèveraient de les rendre inutiles — 5,3 % seulement des
+            // 4,3 M de SIREN du marché existent dans `companies`.
+            if ($tab !== self::MARKET_LAYER) {
+                $data['rows'] = $this->enrichRows($data['rows'], $filters);
+            }
+
             $data['sort'] = $sortKey !== null ? $sortCol : null;
             $data['dir']  = $sortDir;
         } else {
@@ -313,25 +372,77 @@ class CarteController extends Controller
         }
         $known += $data['counts'] ?? [];             // vue fusionnée : totaux déjà calculés
 
-        // Annonces hors périmètre : compteur à 0, pas leur total non filtré.
-        // ⚠️ La règle vient de `excludesAnnonces()`, JAMAIS d'une condition recopiée ici : les deux
+        // Catégories hors périmètre : compteur à 0, pas leur total non filtré.
+        // ⚠️ La règle vient de `excludedLayers()`, JAMAIS d'une condition recopiée ici : les deux
         // copies ont déjà divergé (le filtre effectifs manquait de ce côté) et la case annonçait
         // 488 lignes sur une catégorie déjà retirée de `tabs`.
-        $excluded = $this->excludesAnnonces($filters);
+        $excluded = $this->excludedLayers($filters);
 
         $counts = [];
-        foreach (self::LAYERS as $layer) {
-            $counts[$layer] = $layer === 'annonces' && $excluded
-                ? 0
-                : $known[$layer] ?? $this->layerCount($layer, $filters);
+        foreach (self::TABLE_SOURCES as $layer) {
+            if (in_array($layer, $excluded, true)) {
+                $counts[$layer] = 0;
+
+                continue;
+            }
+
+            if (isset($known[$layer])) {
+                $counts[$layer] = $known[$layer];
+
+                continue;
+            }
+
+            // Une catégorie dont le comptage coûterait trop cher n'est simplement PAS renvoyée —
+            // le front n'affiche alors aucun nombre sur sa case, comme avant la première réponse.
+            // Mieux vaut pas de compteur qu'une page qui rame à chaque frappe.
+            if ($this->skipsCount($layer, $filters)) {
+                continue;
+            }
+
+            $counts[$layer] = $this->layerCount($layer, $filters);
         }
 
         return $counts;
     }
 
+    /**
+     * Faut-il renoncer à compter cette catégorie pour les filtres courants ?
+     *
+     * ⚠️ Un seul cas aujourd'hui : le **Marché sous recherche texte**. Son comptage est un
+     * `COUNT(*) … LIKE '%…%'` sur 4,3 M de lignes (~1,2 s), et chaque préfixe frappé est une clé de
+     * cache INÉDITE — le cache ne protège donc de rien pendant la saisie. Mesuré à la frappe
+     * débouncée : **2 426 / 2 259 / 2 315 / 2 281 ms** contre **519 ms** une fois la clé chaude,
+     * soit la vue par défaut de la page 4,4× plus lente tant qu'on tape.
+     *
+     * Ce n'est pas qu'un arbitrage de performance : « la taille du marché » a un sens pour un
+     * PÉRIMÈTRE (secteur × département × effectif), pas pour le mot « boulangerie ». Les compteurs
+     * de périmètre, eux, restent calculés — 150 à 350 ms, puis cachés 24 h.
+     *
+     * ⚠️ Ne s'applique qu'aux catégories NON affichées : celle qui est rendue tire son total du
+     *    rendu (`$known`), sans requête. Chercher un nom dans le Marché affiche donc bien son total.
+     */
+    private function skipsCount(string $layer, array $filters): bool
+    {
+        return $layer === self::MARKET_LAYER && ($filters['search'] ?? '') !== '';
+    }
+
     /** Total d'une catégorie pour les filtres courants, sans pagination ni tri. */
     private function layerCount(string $layer, array $filters): int
     {
+        // Marché : le comptage porte sur 4,3 M de lignes — 150-350 ms filtré, ~1,2 s en recherche
+        // texte. Or les compteurs sont redemandés à CHAQUE frappe débouncée, y compris quand la
+        // source est décochée. Le stock ne bougeant qu'à l'import mensuel, un même périmètre n'est
+        // compté qu'une fois par jour (TTL 24 h, clé = md5 du jeu de filtres).
+        if ($layer === self::MARKET_LAYER) {
+            $activesFilters = $this->activesFilters($filters);
+
+            return Cache::remember(
+                CacheKeys::CARTE_ACTIVES_COUNT_PREFIX . md5(serialize($activesFilters)),
+                CacheKeys::ENTREPRISES_ACTIVES_TTL,
+                fn () => $this->sireneRepository->getEntreprisesActives($activesFilters, 1, 1)->total(),
+            );
+        }
+
         // Les reprises passent par une méthode de comptage dédiée : les faire paginer sur une ligne
         // paierait leur tri complet (LEFT JOIN scores + filesort sur 35 000 lignes) — 327 ms contre
         // 26 ms. Les deux autres catégories comptent en moins de 80 ms, une page de 1 suffit.
@@ -370,9 +481,10 @@ class CarteController extends Controller
     private function layerRows(string $tab, array $o): array
     {
         return match ($tab) {
-            'vendeurs' => $this->vendeursTable($o),
-            'annonces' => $this->annoncesTable($o),
-            default    => $this->opportunitesTable($o),
+            'vendeurs'         => $this->vendeursTable($o),
+            'annonces'         => $this->annoncesTable($o),
+            self::MARKET_LAYER => $this->activesTable($o),
+            default            => $this->opportunitesTable($o),
         };
     }
 
@@ -720,6 +832,169 @@ class CarteController extends Controller
         ])->all();
 
         return $this->wrapTable('annonces', $rows, $result['total'], $result['current_page'], $result['last_page'], $perPage);
+    }
+
+    /**
+     * Marché — le stock SIRENE des sociétés actives (`sirene_entreprises`).
+     *
+     * Vue toujours MONO-SOURCE (cf. `MARKET_LAYER`) : ni fusion, ni k-way merge, ni plafond de
+     * profondeur. Tri et pagination sont servis par `SireneRepository`, dont les index rendent la
+     * page à ~15 ms sur 4,3 M de lignes.
+     *
+     * ⚠️ Aucune colonne dérivée d'une qualification — ni score, ni valorisation, ni `health_status`.
+     * SIRENE est un registre d'IDENTITÉ : il décrit le marché, il ne le juge pas. C'est la doctrine
+     * du Module « Entreprises actives », et la reprendre ici évite deux lectures contradictoires de
+     * la même donnée.
+     */
+    private function activesTable(array $o): array
+    {
+        $perPage = $o['perPage'];
+
+        // ⚠️ Tri par défaut à l'EFFECTIF DÉCROISSANT, et non `date_creation desc` comme sur
+        // `/entreprises-actives`. La question à laquelle cette vue répond est « qui occupe ce
+        // marché » : les plus gros employeurs du périmètre filtré y répondent directement.
+        //
+        // Les deux autres candidats ont été mesurés et écartés — tous deux ouvrent sur des dizaines
+        // de pages illisibles, chacun pour une raison propre au stock INSEE :
+        //   – `date_creation desc` : **617 dates de création dans le FUTUR** (immatriculations à
+        //     date d'effet différée, max mesuré 24/07/2027) → ~40 pages d'entreprises qui n'existent
+        //     pas encore ;
+        //   – `raison_sociale asc` : **972 raisons sociales commencent par une ponctuation**
+        //     (« - = 3D SIS = - », « - 82C »…) → ~65 pages avant d'atteindre « A ».
+        //
+        // Aucune ligne n'est masquée : les deux tris restent disponibles d'un clic sur l'en-tête.
+        // `effectif_approx DESC` n'a besoin d'AUCUNE garde « valeurs manquantes en fin » — en
+        // décroissant, les 73 % de lignes à 0 (non renseigné) se rangent d'elles-mêmes en queue —
+        // donc l'index reste utilisable (`Backward index scan`, mesuré 20 ms).
+        // Cf. `PATTERNS.md` §6 Techniques 6 à 8.
+        $sortKey = $o['sortKey'] ?? 'effectif_approx';
+        $sortDir = $o['sortKey'] === null ? 'desc' : $o['sortDir'];
+
+        $paginator = $this->sireneRepository->getEntreprisesActives(
+            $this->activesFilters($o) + [
+                'sort_by'  => $sortKey,
+                'sort_dir' => $sortDir,
+            ],
+            $perPage,
+            $o['page'],
+        );
+
+        // Toutes les valeurs viennent de la ligne déjà lue par le repository : aucune requête en plus.
+        $rows = collect($paginator->items())->map(fn (array $r) => [
+            'siren'    => $r['siren'],
+            'name'     => $r['raison_sociale'],
+            'location' => $r['ville'],
+            'dept'     => $this->canonicalDept($r['departement']),
+            'url'      => "/entreprises-actives/{$r['siren']}",
+            'sector'   => $r['famille'],
+            'naf_code' => $r['code_naf'],
+            'effectifs' => $this->plausibleEffectifs($r['effectif_approx']),
+            // Libellé de la TRANCHE INSEE (« 20 à 49 salariés »). L'effectif n'est jamais un
+            // décompte : le code « 12 » ne vaut pas 12 salariés (cf. App\Support\TrancheEffectif).
+            'effectif_label' => $r['effectif_label'],
+            'legal_form'     => $r['forme_juridique'],
+            'categorie'      => $r['categorie_entreprise'],
+            // Seule date disponible : la CRÉATION de l'entreprise — pas un événement, contrairement
+            // aux trois autres couches. Le front l'étiquette « créée ».
+            'date'           => $r['date_creation'],
+        ])->all();
+
+        return $this->wrapTable(
+            self::MARKET_LAYER,
+            $rows,
+            $paginator->total(),
+            $paginator->currentPage(),
+            $paginator->lastPage(),
+            $perPage,
+        );
+    }
+
+    /**
+     * Filtres de la page traduits dans le vocabulaire de `SireneRepository`.
+     *
+     * Partagé par la liste (`activesTable`) et par le comptage (`layerCount`) — ce dernier s'en sert
+     * aussi comme **clé de cache**, d'où l'absence de tout ce qui relève du tri ou de la pagination.
+     *
+     * ⚠️ Le filtre « Fraîcheur » tombe sur `creee_apres`, donc sur la date de CRÉATION : « 30 jours »
+     * signifie ici « immatriculée dans les 30 derniers jours », là où il veut dire « procédure /
+     * signal / publication récente » sur les autres couches. Sémantique différente, assumée et
+     * étiquetée côté front — c'est la seule date que le stock porte.
+     *
+     * ⚠️ Ni `age_min`/`age_max` : le stock n'a pas de dirigeant du tout, un filtre d'âge retire la
+     * source (`excludesActives`) au lieu de la laisser passer non filtrée.
+     */
+    private function activesFilters(array $o): array
+    {
+        return [
+            'famille'      => $o['familles'] ?: null,
+            'departement'  => $o['departements'] ?: null,
+            'naf'          => $o['nafs'] ?: null,
+            'search'       => $o['search'] !== '' ? $o['search'] : null,
+            'effectif_min' => $o['effMin'],
+            'effectif_max' => $o['effMax'],
+            'creee_apres'  => \App\Support\Freshness::cutoffFor($o['sinceDays']),
+        ];
+    }
+
+    /**
+     * Code département canonique à partir du code INSEE de `sirene_entreprises`.
+     *
+     * ⚠️ L'INSEE écrit la Corse `2A`/`2B` ; la carte, `departmentCoordinates` et les trois autres
+     * couches ne connaissent que `20`. Sans cette conversion, une ligne corse n'a pas de centroïde
+     * côté front et le clic « localiser » ne mène nulle part. Réciproque de l'expansion faite par
+     * `SireneRepository::expandDepartements()` sur le filtre.
+     */
+    private function canonicalDept(?string $code): ?string
+    {
+        $code = strtoupper(trim((string) $code));
+
+        if ($code === '') {
+            return null;
+        }
+
+        return in_array($code, ['2A', '2B'], true) ? '20' : $code;
+    }
+
+    /**
+     * Catégories hors périmètre des filtres courants.
+     *
+     * ⚠️ SOURCE UNIQUE de la règle : elle sert à les retirer de `tabs` (`buildTableData`) ET à
+     * mettre leur compteur à 0 (`layerCounts`). Ces deux endroits ont déjà porté chacun leur copie
+     * de la condition, et elles ont divergé — la case « Annonces » annonçait 488 résultats sur une
+     * catégorie retirée de la liste. Ne pas réintroduire de test local.
+     *
+     * @return array<int, string>
+     */
+    private function excludedLayers(array $filters): array
+    {
+        $excluded = [];
+
+        if ($this->excludesAnnonces($filters)) {
+            $excluded[] = 'annonces';
+        }
+
+        if ($this->excludesActives($filters)) {
+            $excluded[] = self::MARKET_LAYER;
+        }
+
+        return $excluded;
+    }
+
+    /**
+     * La source Marché est-elle hors périmètre des filtres courants ?
+     *
+     * Un filtre d'âge du dirigeant l'exclut : `sirene_entreprises` ne contient **aucun dirigeant**
+     * (0 % de couverture, contre 89 % des reprises et 72 % des vendeurs) — SIRENE est un registre
+     * d'identité, pas de personnes. Même parti pris que pour les annonces : on ne mélange pas des
+     * lignes conformes au filtre avec des lignes dont on ignore si elles le sont.
+     *
+     * Les autres filtres, eux, s'appliquent tous : secteur et code NAF à 100 %, département à
+     * 78,1 %, effectif à 26,7 %, recherche texte à 100 %.
+     */
+    private function excludesActives(array $filters): bool
+    {
+        return ($filters['ageMin'] ?? null) !== null
+            || ($filters['ageMax'] ?? null) !== null;
     }
 
     /**

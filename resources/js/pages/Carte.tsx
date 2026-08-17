@@ -35,6 +35,7 @@ import type {
     CartePeriod,
     CarteSortColumn,
     CarteTableRow,
+    CarteTableSource,
 } from '@/types';
 import { NAF_DIVISIONS } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
@@ -82,6 +83,18 @@ const LAYER_PILLS: {
 ];
 
 const LAYER_ORDER: CarteLayer[] = ['opportunites', 'vendeurs', 'annonces'];
+
+/**
+ * Source « Marché » — le stock SIRENE des 4,3 M de sociétés actives (`CarteController::MARKET_LAYER`).
+ *
+ * ⚠️ Elle vit dans un sélecteur À PART, jamais dans les cases à cocher des couches : celles-ci
+ * pilotent la carte ET le tableau (« ce qui est coché s'affiche dans les deux vues »), or le marché
+ * n'a pas de cercles. Une 4ᵉ case apparaîtrait en vue Carte sans rien y représenter.
+ *
+ * ⚠️ Elle est EXCLUSIVE : on regarde SES opportunités, ou on regarde LE marché — jamais les deux
+ * mélangés (4,3 M contre 188 k noieraient les secondes sur tout tri partagé).
+ */
+const MARKET_SOURCE: CarteTableSource = 'actives';
 
 /** Couleur d'identification de chaque catégorie (cercles carte, badge « Type » du tableau). */
 const LAYER_COLOR = Object.fromEntries(
@@ -245,6 +258,19 @@ const MERGED_SORTABLE_COLS: CarteSortColumn[] = [
     'value',
     'date',
     'score',
+];
+
+/**
+ * Colonnes triables de la source « Marché » — miroir de `CarteController::SORTABLE['actives']`.
+ * `value` et `score` en sont absents : SIRENE est un registre d'identité, il ne porte ni
+ * valorisation ni score.
+ */
+const MARKET_SORTABLE_COLS: CarteSortColumn[] = [
+    'name',
+    'location',
+    'sector',
+    'staff',
+    'date',
 ];
 
 /** Colonnes triables pour la sélection courante : propres à la couche en solo, communes en fusion. */
@@ -849,6 +875,73 @@ function buildColumns(
 }
 
 /**
+ * Colonnes de la source « Marché » (stock SIRENE).
+ *
+ * ⚠️ Ni score, ni valorisation, ni CA, ni dirigeant — et ce n'est pas une omission. SIRENE est un
+ * registre d'IDENTITÉ : il ne contient aucune de ces données. Les afficher donnerait des colonnes
+ * de « — » sur 4,3 M de lignes, et laisserait croire que la plateforme qualifie ce marché alors
+ * qu'elle ne fait que le décrire. Même doctrine que le module `/entreprises-actives`.
+ */
+function buildMarketColumns(
+    nameCell: (row: CarteTableRow) => React.ReactNode,
+): CarteColumn[] {
+    return [
+        {
+            id: 'name',
+            label: 'Entreprise',
+            sort: 'name',
+            className: 'px-3 py-2 font-medium',
+            render: nameCell,
+        },
+        {
+            id: 'siren',
+            label: 'SIREN',
+            className: 'px-3 py-2 font-mono text-xs text-muted-foreground',
+            render: (row) => row.siren ?? DASH,
+        },
+        {
+            id: 'location',
+            label: 'Localisation',
+            sort: 'location',
+            className: 'px-3 py-2 text-muted-foreground',
+            render: (row) => <LocationCell row={row} />,
+        },
+        SECTOR_COL,
+        {
+            // Le LIBELLÉ de la tranche INSEE, jamais `effectifs` : le stock ne publie pas un
+            // décompte (« 20 à 49 salariés », pas « 34 »). Le tri, lui, porte bien sur la valeur
+            // numérique approchée — d'où la colonne triable malgré le libellé affiché.
+            id: 'staff',
+            label: 'Effectif',
+            sort: 'staff',
+            className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+            render: (row) => cleanText(row.effectif_label) ?? DASH,
+        },
+        {
+            id: 'legal_form',
+            label: 'Forme',
+            className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+            render: (row) => cleanText(row.legal_form) ?? DASH,
+        },
+        {
+            // Catégorie INSEE — absente sur 37,9 % du stock, très inégalement selon la forme
+            // juridique (74 % des SA). Affichée telle quelle, sans invention.
+            id: 'categorie',
+            label: 'Catégorie',
+            className: 'px-3 py-2 whitespace-nowrap',
+            render: (row) => cleanText(row.categorie) ?? DASH,
+        },
+        {
+            id: 'date',
+            label: 'Créée le',
+            sort: 'date',
+            className: 'px-3 py-2 whitespace-nowrap text-muted-foreground',
+            render: (row) => formatDateShort(row.date) ?? DASH,
+        },
+    ];
+}
+
+/**
  * Carte d'accueil — vue géographique unifiée des 3 couches (reprises / vendeurs / annonces).
  *
  * Carte : données en props Inertia (caches chauds), filtrage couches/secteur/département 100 % client.
@@ -885,6 +978,8 @@ function toQueryString(params: Record<string, unknown>): string {
 /** État des filtres reconstruit depuis l'URL au montage. */
 type InitialFilters = {
     layers: CarteLayer[];
+    /** La source « Marché » était-elle sélectionnée ? (paramètre `tabs[]=actives`) */
+    market: boolean;
     familles: string[];
     depts: string[];
     naf: string[];
@@ -952,11 +1047,20 @@ function readFiltersFromUrl(): InitialFilters {
     const days = num('since_days');
     const perPage = num('per_page');
 
+    // La source « Marché » voyage dans le MÊME paramètre `tabs` que les couches (le backend la
+    // reconnaît et la rend exclusive). Elle est donc mémorisée par une recherche enregistrée sans
+    // qu'aucune règle ne soit à ajouter — ni ici, ni dans `SavedSearchRequest`.
+    const market = rawTabs.includes(MARKET_SOURCE);
+
     return {
+        market,
         // ⚠️ Même règle que le backend : paramètre ABSENT → les trois couches (état d'ouverture) ;
         // PRÉSENT mais sans couche valide → aucune (c'est la sentinelle `aucune`).
+        // ⚠️ En mode Marché, `tabs` ne porte QUE `actives` : les cases des couches retombent sur
+        // l'état d'ouverture (les trois) plutôt que sur « aucune » — sinon revenir sur « Mes
+        // opportunités » ouvrirait sur un tableau vide.
         layers:
-            rawTabs.length === 0
+            rawTabs.length === 0 || market
                 ? [...LAYER_ORDER]
                 : LAYER_ORDER.filter((l) => rawTabs.includes(l)),
         familles: list('familles'),
@@ -1045,6 +1149,21 @@ export default function Carte({
     const [viewMode, setViewMode] = useState<'carte' | 'tableau'>(
         initialFilters.view,
     );
+
+    /**
+     * Ce que le TABLEAU liste : les opportunités de la plateforme, ou le marché actif.
+     *
+     * ⚠️ État SÉPARÉ de `activeLayers`, pas une 4ᵉ valeur dedans. Deux raisons :
+     *  – les cases à cocher pilotent aussi la carte, qui n'a pas de couche « marché » ;
+     *  – passer sur le marché puis revenir doit retrouver les cases exactement comme on les avait
+     *    laissées, ce qu'un état partagé ne permettrait pas.
+     */
+    const [tableSource, setTableSource] = useState<'opportunites' | 'marche'>(
+        initialFilters.market ? 'marche' : 'opportunites',
+    );
+
+    /** Le tableau affiche-t-il le marché ? (jamais en vue carte, qui n'a pas cette source) */
+    const marketMode = viewMode === 'tableau' && tableSource === 'marche';
     const [tablePage, setTablePage] = useState(1);
     // Taille de page — miroir de `CarteController::TABLE_PER_PAGE_OPTIONS` (whitelist côté serveur).
     const [perPage, setPerPage] = useState<number>(initialFilters.perPage);
@@ -1120,7 +1239,10 @@ export default function Carte({
         ageRange !== null ||
         period !== 'all' ||
         debouncedSearch !== '' ||
-        activeLayers.length !== LAYER_ORDER.length;
+        activeLayers.length !== LAYER_ORDER.length ||
+        // Regarder le marché plutôt que ses opportunités est en soi ce qu'on peut vouloir
+        // retrouver d'un clic, même sans autre critère.
+        marketMode;
 
     /**
      * Nom pré-rempli de la recherche à enregistrer — « Restauration · Dépt 33 · 60-70 ans ».
@@ -1131,6 +1253,9 @@ export default function Carte({
      */
     const suggestedName = useMemo(() => {
         const bits = [
+            // En tête : sans ça, « Restauration · Dépt 33 » ne dit pas si la recherche rejouera
+            // les opportunités ou le marché — deux listes très différentes sous le même nom.
+            marketMode ? 'Marché' : null,
             selFamilles.length === 1
                 ? selFamilles[0]
                 : selFamilles.length > 1
@@ -1158,6 +1283,7 @@ export default function Carte({
         // échouer l'enregistrement sur une valeur que l'utilisateur n'a pas saisie.
         return bits.join(' · ').slice(0, 60) || 'Ma recherche';
     }, [
+        marketMode,
         selFamilles,
         selDepts,
         nafCodes,
@@ -1169,11 +1295,18 @@ export default function Carte({
 
     // Portée réelle des filtres, par vue/catégorie. Reprises et vendeurs portent tous deux un code
     // NAF par ligne ; les annonces n'en ont pas (le portail ne publie pas d'activité codifiée).
+    // Le marché porte un code NAF sur 100 % de ses lignes : les deux filtres s'y appliquent
+    // pleinement (c'est la seule des quatre sources dont l'activité est intégralement codifiée).
     const nafApplies =
         viewMode === 'tableau' &&
-        checkedLayers.some((l) => l === 'opportunites' || l === 'vendeurs');
+        (marketMode ||
+            checkedLayers.some(
+                (l) => l === 'opportunites' || l === 'vendeurs',
+            ));
     const familleApplies =
-        viewMode === 'carte' || checkedLayers.some((l) => l !== 'annonces');
+        viewMode === 'carte' ||
+        marketMode ||
+        checkedLayers.some((l) => l !== 'annonces');
 
     // Un filtre secteur ou NAF EXCLUT les annonces du tableau, faute de pouvoir les classer — le
     // backend fait de même (`sector_excluded`). On reproduit la règle ici pour que `layersKey`
@@ -1181,6 +1314,7 @@ export default function Carte({
     // resterait vide. Même intention qu'en vue carte, où la couche est grisée.
     const annoncesExcluded =
         viewMode === 'tableau' &&
+        !marketMode &&
         checkedLayers.includes('annonces') &&
         (selFamilles.length > 0 ||
             (nafApplies && nafCodes.length > 0) ||
@@ -1195,10 +1329,11 @@ export default function Carte({
                 : checkedLayers,
         [checkedLayers, annoncesExcluded],
     );
-    const merged = tableLayers.length > 1;
+    // Le marché est toujours seul (exclusif) : jamais de vue fusionnée sur cette source.
+    const merged = !marketMode && tableLayers.length > 1;
     // Clé stable des catégories courantes — sert à savoir si `tableData` correspond bien à la
     // sélection affichée (une réponse en vol peut porter une sélection déjà obsolète).
-    const layersKey = tableLayers.join(',');
+    const layersKey = marketMode ? MARKET_SOURCE : tableLayers.join(',');
 
     /**
      * Ce que compte le total affiché sous le tableau : « reprises + vendeurs » en vue fusionnée,
@@ -1211,12 +1346,14 @@ export default function Carte({
      */
     const summaryNoun = useMemo(
         () =>
-            tableLayers.length === 0
-                ? 'résultat — aucune catégorie'
-                : tableLayers
-                      .map((l) => LAYER_LABEL[l].toLowerCase())
-                      .join(' + '),
-        [tableLayers],
+            marketMode
+                ? 'entreprises actives'
+                : tableLayers.length === 0
+                  ? 'résultat — aucune catégorie'
+                  : tableLayers
+                        .map((l) => LAYER_LABEL[l].toLowerCase())
+                        .join(' + '),
+        [marketMode, tableLayers],
     );
 
     // Départements présents dans les données (avec centroïde connu) — pour le select.
@@ -1339,7 +1476,10 @@ export default function Carte({
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const sortableCols = useMemo(() => sortableFor(tableLayers), [tableLayers]);
+    const sortableCols = useMemo(
+        () => (marketMode ? MARKET_SORTABLE_COLS : sortableFor(tableLayers)),
+        [marketMode, tableLayers],
+    );
 
     /**
      * Tri réellement applicable. Les colonnes triables changent avec la sélection (la vue fusionnée
@@ -1362,7 +1502,9 @@ export default function Carte({
      * fusion se resserre quand la taille de page monte).
      */
     const filtersKey = [
-        tableLayers.join(','),
+        // `layersKey` et non `tableLayers` : basculer entre « Mes opportunités » et « Marché »
+        // change le jeu de résultats, donc doit repartir de la page 1.
+        layersKey,
         selFamilles.join(','),
         selDepts.join(','),
         debouncedSearch,
@@ -1412,15 +1554,27 @@ export default function Carte({
             //
             // Sentinelle quand tout est décoché : un tableau vide disparaîtrait de la requête,
             // et le backend le lirait comme « paramètre absent » → les trois catégories.
-            tabs: checkedLayers.length > 0 ? checkedLayers : ['aucune'],
+            //
+            // ⚠️ En mode Marché, `tabs` ne porte QUE cette source — le backend la rend exclusive de
+            // toute façon, mais l'envoyer seule garde l'URL (donc la recherche enregistrée) fidèle
+            // à ce qui est affiché.
+            tabs: marketMode
+                ? [MARKET_SOURCE]
+                : checkedLayers.length > 0
+                  ? checkedLayers
+                  : ['aucune'],
             familles: selFamilles,
             departements: selDepts,
             q: debouncedSearch,
             naf: nafApplies ? nafCodes : [],
             eff_min: effRange?.min,
             eff_max: effRange?.max ?? undefined,
-            age_min: ageRange?.min,
-            age_max: ageRange?.max ?? undefined,
+            // Âge du dirigeant : jamais envoyé sur le marché (aucun dirigeant dans SIRENE — le
+            // serveur retirerait la source et le tableau s'ouvrirait vide). Même traitement que
+            // les codes NAF sur les annonces : le filtre est neutralisé à l'écran, donc il ne
+            // part pas. L'état est conservé et repart dès le retour sur « Mes opportunités ».
+            age_min: marketMode ? undefined : ageRange?.min,
+            age_max: marketMode ? undefined : (ageRange?.max ?? undefined),
             since_days: PERIOD_DAYS[period] ?? undefined,
             per_page: perPage,
             ...(effectiveSort
@@ -1428,6 +1582,7 @@ export default function Carte({
                 : {}),
         }),
         [
+            marketMode,
             checkedLayers,
             selFamilles,
             selDepts,
@@ -1674,10 +1829,18 @@ export default function Carte({
             );
         };
 
+        // Marché : ligne sans badge ni sous-titre — aucun des états signalés (procédure, plan de
+        // cession, dissolution, annonce) n'existe sur cette source.
+        if (marketMode) {
+            return buildMarketColumns((row) => (
+                <span>{cleanText(row.name) ?? '—'}</span>
+            ));
+        }
+
         return merged
             ? buildMergedColumns(nameCell)
             : buildColumns(tableLayers[0] ?? 'opportunites', nameCell);
-    }, [tableLayers, merged]);
+    }, [tableLayers, merged, marketMode]);
 
     // Données du drill (vue carte) — issues du même `tableData`, sur la seule couche cliquée.
     const drillMatches =
@@ -1802,7 +1965,9 @@ export default function Carte({
                             {/* Jusqu'où va chaque catégorie. Les trois n'avancent pas au même
                                 rythme : sans cette ligne, « 7 j » qui ne renvoie que des annonces
                                 se lit comme un bug, alors que c'est l'état réel des données. */}
-                            {freshnessLabel && (
+                            {/* Sans objet sur le marché : le stock est un fichier mensuel, il n'a
+                                pas de « donnée la plus récente » par couche. */}
+                            {!marketMode && freshnessLabel && (
                                 <span
                                     className="text-xs text-muted-foreground"
                                     title="Date de la donnée la plus récente de chaque catégorie."
@@ -1812,8 +1977,77 @@ export default function Carte({
                             )}
                         </div>
 
-                        {/* Couches — chips à cocher, pleine largeur (3 colonnes égales) */}
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        {/* Ce que le tableau liste : mes opportunités, ou le marché actif.
+                            ⚠️ Rendu en vue TABLEAU seulement — la carte n'a pas de couche
+                            « marché » (pas de cercles, pas d'agrégat par département). */}
+                        {viewMode === 'tableau' && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                    <Table2 className="h-3.5 w-3.5" /> Je
+                                    regarde
+                                </span>
+                                <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                    {(
+                                        [
+                                            {
+                                                id: 'opportunites' as const,
+                                                label: 'Mes opportunités',
+                                            },
+                                            {
+                                                id: 'marche' as const,
+                                                label: 'Le marché',
+                                            },
+                                        ] satisfies {
+                                            id: 'opportunites' | 'marche';
+                                            label: string;
+                                        }[]
+                                    ).map((opt) => {
+                                        const active = tableSource === opt.id;
+                                        const count =
+                                            opt.id === 'marche'
+                                                ? (tableData?.counts?.[
+                                                      MARKET_SOURCE
+                                                  ] ?? null)
+                                                : null;
+
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                onClick={() =>
+                                                    setTableSource(opt.id)
+                                                }
+                                                aria-pressed={active}
+                                                className={cn(
+                                                    'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                                                    active
+                                                        ? 'bg-primary text-primary-foreground'
+                                                        : 'text-muted-foreground hover:bg-accent',
+                                                )}
+                                            >
+                                                {opt.label}
+                                                {count !== null && (
+                                                    <span className="ml-1.5 tabular-nums opacity-70">
+                                                        {count.toLocaleString(
+                                                            'fr-FR',
+                                                        )}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Couches — chips à cocher, pleine largeur (3 colonnes égales).
+                            Masquées en mode Marché : elles ne s'y appliquent pas, et leur état est
+                            conservé tel quel pour le retour sur « Mes opportunités ». */}
+                        <div
+                            className={cn(
+                                'grid grid-cols-1 gap-2 sm:grid-cols-3',
+                                marketMode && 'hidden',
+                            )}
+                        >
                             {LAYER_PILLS.map((pill) => {
                                 const Icon = pill.icon;
                                 // Même sélection dans les deux vues : ce qui est coché s'affiche
@@ -1967,10 +2201,19 @@ export default function Carte({
                             <FilterSelect
                                 label="Âge du dirigeant"
                                 icon={UserRound}
+                                // Le stock SIRENE ne contient AUCUN dirigeant (c'est un registre
+                                // d'identité d'entreprises, pas de personnes) : le filtre n'a rien
+                                // sur quoi porter, on le neutralise plutôt que de le laisser vider
+                                // la liste.
+                                disabled={marketMode}
                                 options={AGE_OPTIONS}
                                 value={ageRange}
                                 onChange={setAgeRange}
-                                placeholder="Tous les âges"
+                                placeholder={
+                                    marketMode
+                                        ? 'Non publié par l’INSEE'
+                                        : 'Tous les âges'
+                                }
                                 emptyMessage="Aucune tranche"
                             />
                         </div>
@@ -2001,12 +2244,27 @@ export default function Carte({
                             subir. L'âge est deux fois mieux couvert que l'effectif. */}
                         {effRange !== null && (
                             <p className="text-xs text-muted-foreground">
-                                L'effectif n'est renseigné que sur 45 % des
-                                reprises et 29 % des vendeurs : filtrer dessus
-                                écarte les entreprises dont il est inconnu.
+                                {marketMode
+                                    ? 'L’INSEE ne publie qu’une TRANCHE d’effectif, et seulement sur 27 % des entreprises actives : filtrer dessus écarte les 73 % restantes, dont on ne sait rien.'
+                                    : 'L’effectif n’est renseigné que sur 45 % des reprises et 29 % des vendeurs : filtrer dessus écarte les entreprises dont il est inconnu.'}
                             </p>
                         )}
-                        {ageRange !== null && (
+                        {marketMode && selDepts.length > 0 && (
+                            <p className="text-xs text-muted-foreground">
+                                Le siège n’est rattaché que sur 78 % des
+                                entreprises actives : filtrer par département
+                                écarte les 944 000 lignes sans adresse connue.
+                            </p>
+                        )}
+                        {marketMode && period !== 'all' && (
+                            <p className="text-xs text-muted-foreground">
+                                Sur le marché, la fraîcheur porte sur la date de{' '}
+                                <strong>création</strong> de l’entreprise — les
+                                autres catégories datent un événement
+                                (procédure, signal, publication).
+                            </p>
+                        )}
+                        {!marketMode && ageRange !== null && (
                             <p className="text-xs text-muted-foreground">
                                 L'âge du dirigeant est connu sur 89 % des
                                 reprises et 72 % des vendeurs : filtrer dessus
@@ -2091,7 +2349,8 @@ export default function Carte({
                                                     colSpan={columns.length + 1}
                                                     className="px-3 py-8 text-center text-muted-foreground"
                                                 >
-                                                    {tableLayers.length === 0
+                                                    {!marketMode &&
+                                                    tableLayers.length === 0
                                                         ? annoncesExcluded
                                                             ? 'Les annonces ne portent pas de secteur d’activité : elles sont exclues tant qu’un filtre Secteur ou Code NAF est actif.'
                                                             : 'Coche au moins une catégorie ci-dessus pour afficher des résultats.'

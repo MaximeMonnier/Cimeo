@@ -190,10 +190,7 @@ class SireneRepository
         }
 
         if (! empty($filters['departement'])) {
-            $query->whereIn('departement', array_map(
-                fn ($d) => strtoupper(trim((string) $d)),
-                (array) $filters['departement']
-            ));
+            $query->whereIn('departement', $this->expandDepartements((array) $filters['departement']));
         }
 
         // Codes NAF : la saisie est acceptée avec ou sans point (« 62.01 » et « 6201 »).
@@ -286,6 +283,47 @@ class SireneRepository
         }
 
         return $query;
+    }
+
+    /**
+     * Codes département acceptés par le filtre, dans le vocabulaire de la colonne.
+     *
+     * ⚠️ **La Corse a deux vocabulaires.** L'INSEE stocke `2A` et `2B` (13 244 + 12 194 lignes),
+     * alors que le reste de la plateforme n'en connaît qu'un seul, `20` : c'est le code canonique
+     * des cercles de la carte d'accueil, de `departmentCoordinates` (front) et de
+     * `VendeurRepository::listingDeptSql()`, qui fait la même normalisation dans l'autre sens.
+     * Sans cette expansion, un filtre venu de la carte sur « 20 » ne renvoie **rien** alors que
+     * 25 438 sociétés corses sont en base.
+     *
+     * Les autres codes traversent inchangés : métropole sur 2 caractères et DOM sur 3 sont déjà
+     * écrits pareil des deux côtés. Le dropdown du Module « Entreprises actives », qui envoie
+     * `2A`/`2B` tels quels (ils viennent de `getDistinctDepartements()`), continue donc de marcher.
+     *
+     * @param  array<int, mixed>  $codes
+     * @return array<int, string>
+     */
+    private function expandDepartements(array $codes): array
+    {
+        $out = [];
+
+        foreach ($codes as $code) {
+            $code = strtoupper(trim((string) $code));
+
+            if ($code === '') {
+                continue;
+            }
+
+            if ($code === '20') {
+                $out[] = '2A';
+                $out[] = '2B';
+
+                continue;
+            }
+
+            $out[] = $code;
+        }
+
+        return array_values(array_unique($out));
     }
 
     /**
