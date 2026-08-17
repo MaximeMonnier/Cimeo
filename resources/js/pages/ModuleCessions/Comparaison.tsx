@@ -16,7 +16,7 @@ import {
     YAxis,
 } from 'recharts';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface YearKpi {
     year: number;
@@ -65,7 +65,7 @@ interface ComparaisonPageProps {
     all_years_mensuel: MensuelRow[];
 }
 
-// ─── Constantes & helpers ─────────────────────────────────────────────────────
+// Constantes & helpers
 
 const MONTH_LABELS: Record<string, string> = {
     '01': 'Jan', '02': 'Fév', '03': 'Mar', '04': 'Avr',
@@ -100,7 +100,7 @@ function EvoBadge({ value }: { value: number | null }) {
     return <Badge className={`${cls} font-mono text-xs`}>{sign}{value}%</Badge>;
 }
 
-// ─── Sélecteur d'années ───────────────────────────────────────────────────────
+// Sélecteur d'années
 
 function YearSelect({
     label,
@@ -132,7 +132,7 @@ function YearSelect({
     );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Comparaison({
     kpis,

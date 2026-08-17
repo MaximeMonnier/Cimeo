@@ -57,9 +57,7 @@ class ComparaisonController extends Controller
      */
     public function __construct(private CessionsRepository $repository) {}
 
-    // =========================================================================
     // Page Inertia
-    // =========================================================================
 
     /**
      * Page Inertia de comparaison.
@@ -96,9 +94,7 @@ class ComparaisonController extends Controller
         ]);
     }
 
-    // =========================================================================
     // Réconciliation par année (ex-ReconciliationController)
-    // =========================================================================
 
     /**
      * Statistiques de réconciliation avec filtres actifs.
@@ -235,9 +231,7 @@ class ComparaisonController extends Controller
         ]);
     }
 
-    // =========================================================================
     // Comparaison N vs N-1 (ex-ComparaisonAnnuelleController)
-    // =========================================================================
 
     /**
      * KPIs de comparaison (années dynamiques).
@@ -272,9 +266,7 @@ class ComparaisonController extends Controller
         return $this->apiSuccess(['data' => $this->repository->getComparaisonPairData($yearA, $yearB)['secteurs_compare']]);
     }
 
-    // =========================================================================
     // Private helpers
-    // =========================================================================
 
     private function resolveYear(Request $request): int
     {
@@ -314,7 +306,7 @@ class ComparaisonController extends Controller
         $query = BodaccScan::where('scan_year', $year)
             ->where('type_annonce', 'cession_fonds');
 
-        // ── Sous-types ────────────────────────────────────────────────────────
+        // Sous-types
         $sousTypes = $request->input('sous_types');
         if ($sousTypes !== null) {
             $sousTypes    = (array) $sousTypes;
@@ -331,7 +323,7 @@ class ComparaisonController extends Controller
             });
         }
 
-        // ── Période ───────────────────────────────────────────────────────────
+        // Période
         if ($dateMin = $request->get('date_min')) {
             $query->where('date_publication', '>=', $dateMin . '-01');
         }
@@ -339,7 +331,7 @@ class ComparaisonController extends Controller
             $query->where('date_publication', '<=', $dateMax . '-31');
         }
 
-        // ── Forme juridique ───────────────────────────────────────────────────
+        // Forme juridique
         $formes = (array) $request->input('formes_juridiques', []);
         if (!empty($formes)) {
             $allKnownCodes = array_merge(...array_values(self::FORME_MAP));
@@ -355,7 +347,7 @@ class ComparaisonController extends Controller
             });
         }
 
-        // ── Type d'acte (JSON_EXTRACT) ────────────────────────────────────────
+        // Type d'acte (JSON_EXTRACT)
         $typeActes = (array) $request->input('type_acte', []);
         if (!empty($typeActes) && count($typeActes) < 3) {
             $acteExpr = "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.acte'))";
@@ -378,7 +370,7 @@ class ComparaisonController extends Controller
             });
         }
 
-        // ── Tranche effectif ──────────────────────────────────────────────────
+        // Tranche effectif
         $tranches = (array) $request->input('tranches_effectif', []);
         if (!empty($tranches)) {
             $query->where(function ($q) use ($tranches) {

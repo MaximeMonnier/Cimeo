@@ -122,8 +122,6 @@ class CompanyLookupController extends Controller
         ], 'Entreprise ajoutée au suivi. Elle sera disponible dans quelques instants.');
     }
 
-    // -------------------------------------------------------------------------
-
     private function searchBySiren(string $siren): JsonResponse
     {
         // 1. Chercher dans la BDD locale

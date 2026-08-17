@@ -71,7 +71,17 @@ services:
     volumes:
       - dbdata_dev:/var/lib/mysql
       - ./DB:/docker-entrypoint-initdb.d:ro
-    command: --default-authentication-plugin=mysql_native_password --skip-log-bin
+    # innodb-buffer-pool-size : cache mémoire des pages de données et d'index.
+    # Le défaut MySQL est 128 Mo — dérisoire pour une base de ~12 Go, qui continue de
+    # croître (le stock SIRENE du Module « Entreprises actives » ajoute à lui seul ~2 Go).
+    # Conséquence observée : toute requête touchant une grosse table lisait le disque,
+    # ce qui a rendu l'import des entreprises actives impraticable avant restructuration.
+    # 4 Go sur les 15 Go de la machine : MySQL respire, il reste ~7 Go pour php-fpm,
+    # Vite et le système. À réévaluer si la base dépasse ~20 Go.
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --skip-log-bin
+      --innodb-buffer-pool-size=4G
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin

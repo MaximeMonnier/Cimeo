@@ -44,7 +44,7 @@ class ImportInpiComptesCommand extends Command
             return self::FAILURE;
         }
 
-        // ── Chargement des SIRENs connus (HashMap pour lookup O(1)) ──────────
+        // Chargement des SIRENs connus (HashMap pour lookup O(1))
         $this->info('Chargement des SIRENs depuis companies...');
         $sirenMap = Company::whereNotNull('siren')
             ->where('siren', '!=', '')
@@ -53,7 +53,7 @@ class ImportInpiComptesCommand extends Command
 
         $this->info(number_format(count($sirenMap)) . ' SIRENs chargés.');
 
-        // ── Liste des fichiers JSON ───────────────────────────────────────────
+        // Liste des fichiers JSON
         $files = glob($dir . '/stock_*.json');
         if (empty($files)) {
             $this->error("Aucun fichier stock_*.json trouvé dans : {$dir}");
@@ -61,7 +61,7 @@ class ImportInpiComptesCommand extends Command
         }
         sort($files);
 
-        // ── Reprise ───────────────────────────────────────────────────────────
+        // Reprise
         $lastFile = null;
         if ($resume) {
             $progressPath = storage_path('app/' . self::PROGRESS_FILE);
@@ -80,7 +80,7 @@ class ImportInpiComptesCommand extends Command
         $totalFiles = count($files);
         $this->info("{$totalFiles} fichier(s) à traiter." . ($dryRun ? ' [DRY-RUN]' : ''));
 
-        // ── Pré-calcul des exercices déjà en source=pappers (protection) ─────
+        // Pré-calcul des exercices déjà en source=pappers (protection)
         $this->info('Chargement des exercices Pappers existants...');
         $pappersKeys = DB::table('financial_data')
             ->where('source', 'pappers')
@@ -90,7 +90,7 @@ class ImportInpiComptesCommand extends Command
             ->all();
         $this->info(number_format(count($pappersKeys)) . ' exercices Pappers protégés.');
 
-        // ── Traitement ────────────────────────────────────────────────────────
+        // Traitement
         $stats = ['files' => 0, 'entries' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
 
         $bar = $this->output->createProgressBar($totalFiles);
@@ -154,8 +154,6 @@ class ImportInpiComptesCommand extends Command
 
         return self::SUCCESS;
     }
-
-    // =========================================================================
 
     private function processFile(
         string $filePath,

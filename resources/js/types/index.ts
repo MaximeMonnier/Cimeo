@@ -1,6 +1,6 @@
 // Types partagés pour l'application
 
-// ─── Augmentation des types Inertia ───────────────────────────────────────────
+// Augmentation des types Inertia
 // Déclare auth comme prop globale partagée par HandleInertiaRequests middleware
 declare module '@inertiajs/core' {
     interface PageProps {
@@ -10,7 +10,7 @@ declare module '@inertiajs/core' {
     }
 }
 
-// ─── Réponses API standardisées (trait ApiResponds côté PHP) ─────────────────
+// Réponses API standardisées (trait ApiResponds côté PHP)
 export type ApiResponse<
     T extends Record<string, unknown> = Record<string, never>,
 > = {
@@ -102,7 +102,7 @@ export interface Company {
     financial_data_count?: number;
 }
 
-// ─── Analytics ───────────────────────────────────────────────────────────────
+// Analytics
 
 export interface AnalyticsStats {
     total_companies: number; // is_target=true (cibles)
@@ -128,7 +128,7 @@ export interface TimelineDataPoint {
     count: number;
 }
 
-// ─── Dashboard ────────────────────────────────────────────────────────────────
+// Dashboard
 
 export interface DashboardStats {
     total_companies: number;
@@ -196,11 +196,25 @@ export interface Stats {
     };
 }
 
-// ─── Carte d'accueil (/) — props de CarteController ──────────────────────────
+// Carte d'accueil (/) — props de CarteController
 // Les 3 couches superposées de la carte d'accueil. Agrégées par (département × famille)
 // côté backend (caches chauds) → filtrage secteur/département 100 % côté client.
 
 export type CarteLayer = 'opportunites' | 'vendeurs' | 'annonces';
+
+/**
+ * Sources listables par le TABLEAU : les 3 couches de la carte + le marché (`actives`).
+ *
+ * ⚠️ `actives` n'est PAS une `CarteLayer`, et ce n'est pas un oubli : elle n'a ni cercles, ni
+ * agrégat par département, ni date de fraîcheur — elle n'existe que dans le tableau. L'ajouter à
+ * `CarteLayer` obligerait `layers`, `freshness` et `LAYER_PILLS` (typés `Record<CarteLayer, …>`) à
+ * porter une entrée qui n'a aucun sens côté carte.
+ *
+ * ⚠️ Elle est EXCLUSIVE des trois autres : le backend ne la fusionne jamais (volume 23× supérieur,
+ * recoupement possible avec les vendeurs, et sa seule date est la CRÉATION de l'entreprise, pas un
+ * événement). Cf. `CarteController::MARKET_LAYER`.
+ */
+export type CarteTableSource = CarteLayer | 'actives';
 
 // Compteurs par tranche de fraîcheur (filtre période côté front, pré-calculés backend) :
 // count = total (« Tout »), count_7d/30d/90d/365d = entités dont la date de fraîcheur ≥ N jours.
@@ -253,6 +267,7 @@ export interface CompanyMapItem {
     siren: string;
     name: string;
     city: string | null;
+    postal_code: string | null; // → code département (repli de localisation quand `city` est absente)
     health_status: HealthStatus;
     effectifs: number | null;
     score: number | null;
@@ -263,6 +278,8 @@ export interface CompanyMapItem {
 
 // Ligne normalisée du tableau (toggle Carte/Tableau) — shape uniforme entre les 3 couches.
 export interface CarteTableRow {
+    /** Catégorie de la ligne — renseignée en vue fusionnée (colonne « Type »), absente en mono. */
+    layer?: CarteLayer;
     siren: string | null;
     name: string;
     location: string | null;
@@ -280,19 +297,101 @@ export interface CarteTableRow {
     health_status?: HealthStatus | null; // reprises : statut de procédure
     has_plan_cession?: boolean; // reprises : plan de cession judiciaire ouvert (vente active)
     signals?: number | null; // vendeurs : nombre de signaux pré-cession
-    age?: number | null; // vendeurs : âge du dirigeant
+    // Âge du dirigeant. Vendeurs : figé au rebuild nocturne (`vendeur_potentiels.age_dirigeant`).
+    // Reprises : dérivé de `company_officers.birth_date` par `CarteController::attachDirigeants()`
+    // (une requête par page, couverture 89 %). Annonces : quasi toujours null (3 lignes sur 501).
+    age?: number | null;
     price?: number | null; // annonces : prix demandé (€)
-    date?: string | null; // annonces : date de publication
     motif?: string | null; // annonces : motif de cession
+    // Date de référence de la ligne — la nature dépend de la couche, comme le filtre « Fraîcheur » :
+    // reprises = entrée en procédure, vendeurs = dernier signal, annonces = date de publication.
+    date?: string | null;
+    // Secteur d'activité — famille NAF (reprises + vendeurs, renseignée à 100 %) ou libellé brut
+    // du portail d'annonces (`secteur_raw`, 25 % des annonces).
+    sector?: string | null;
+    naf_code?: string | null; // reprises + vendeurs : code NAF détaillé (info-bulle du secteur)
+    // CA du dernier exercice déposé (`financial_data`) + son millésime — attaché par page côté
+    // back, donc NON triable (cf. CarteController::attachFinancials).
+    revenue?: number | null;
+    fiscal_year?: number | null;
+    legal_form?: string | null; // reprises : forme juridique (null si la source ne donne qu'un code)
+    signal_types?: string | null; // vendeurs : nature des signaux (« capital,direction »)
+    dirigeant?: string | null; // vendeurs : nom du dirigeant
+    dirigeant_role?: string | null; // vendeurs : fonction du dirigeant
+    en_dissolution?: boolean; // vendeurs : dissolution en cours
+    has_listing?: boolean; // vendeurs : annonce de cession active rattachée
+    ca_min?: number | null; // annonces : fourchette de CA annoncée par le cédant
+    ca_max?: number | null;
+    listing_url?: string | null; // annonces : URL du portail d'origine (même si SIREN résolu)
+    // Marché (source `actives`) — libellé de la TRANCHE d'effectif INSEE (« 20 à 49 salariés »).
+    // ⚠️ À afficher à la place de `effectifs` sur cette source : SIRENE ne publie pas un décompte
+    // mais une tranche, et `effectif_approx` n'en est qu'une approximation destinée au tri.
+    effectif_label?: string | null;
+    categorie?: string | null; // marché : catégorie INSEE (PME / ETI / GE) — NULL sur 37,9 % du stock
 }
 
 export interface CarteTableData {
-    tab: CarteLayer;
+    /**
+     * Catégories effectivement incluses. Une seule → vue détaillée (colonnes propres à la couche) ;
+     * plusieurs → liste fusionnée (colonnes communes, chaque ligne portant son `layer`).
+     */
+    tabs: CarteTableSource[];
     rows: CarteTableRow[];
     total: number;
     current_page: number;
     last_page: number;
+    /** Taille de page servie par le backend (`CarteController::TABLE_PER_PAGE`). */
+    per_page: number;
+    /**
+     * Vue fusionnée uniquement : la pagination est bornée par un budget de lignes remontées par
+     * couche (`CarteController::MERGE_MAX_ROWS`), le coût de la fusion croissant avec la profondeur
+     * ET avec la taille de page. `true` = des résultats existent au-delà de la dernière page
+     * atteignable, l'utilisateur doit affiner ses filtres.
+     */
+    depth_capped?: boolean;
+    /**
+     * Nombre de résultats de CHAQUE catégorie pour les filtres courants — y compris les catégories
+     * décochées, pour que les cases à cocher annoncent ce qu'elles apporteraient.
+     * ⚠️ Différent des compteurs des chips en vue carte : celle-ci ne compte que les entités
+     * localisables et n'applique ni la recherche texte ni les codes NAF.
+     *
+     * ⚠️ `Partial` : une catégorie dont le comptage coûterait trop cher est **absente** plutôt que
+     * fausse — aujourd'hui le Marché sous recherche texte (`COUNT … LIKE '%…%'` sur 4,3 M de
+     * lignes, ~1,2 s, et un cache inutile puisque chaque préfixe frappé est une clé neuve). Le
+     * front n'affiche alors aucun nombre, exactement comme avant la première réponse du serveur.
+     */
+    counts?: Partial<Record<CarteTableSource, number>>;
+    // Tri effectivement appliqué (colonne générique, cf. CarteController::SORTABLE).
+    // null = tri par défaut de la couche — le front n'affiche alors aucun indicateur ▲▼.
+    sort: CarteSortColumn | null;
+    dir: 'asc' | 'desc';
 }
+
+/** Colonnes triables du tableau de la carte d'accueil (miroir de `CarteController::SORTABLE`). */
+export type CarteSortColumn =
+    | 'name'
+    | 'location'
+    | 'sector'
+    | 'staff'
+    | 'value'
+    | 'signals'
+    | 'date'
+    | 'score';
+/**
+ * Recherche sauvegardée de la carte d'accueil — un jeu de filtres nommé (backend :
+ * `SavedSearchController`).
+ *
+ * ⚠️ `query` est une QUERY STRING (`tabs[]=…&familles[]=…`), jamais une URL : elle est
+ * rejouée comme `route('home') + '?' + query`. Le composant qui l'affiche n'a donc à
+ * connaître aucun des filtres — en ajouter un plus tard ne le touche pas.
+ */
+export interface SavedSearch {
+    id: number;
+    name: string;
+    query: string;
+    updated_at: string;
+}
+
 export interface CartePageProps {
     layers: {
         opportunites: CarteDeptFamillePoint[];
@@ -300,7 +399,106 @@ export interface CartePageProps {
         annonces: CarteAnnoncePoint[];
     };
     familles: string[];
+    /**
+     * Date (YYYY-MM-DD) de la donnée la plus récente de chaque couche, ou null si la couche est
+     * vide. Affichée sous le filtre « Fraîcheur » : les trois couches n'avancent pas au même rythme
+     * (annonces scrapées quotidiennement, reprises tributaires du scan BODACC, vendeurs reconstruits
+     * chaque nuit), donc « 7 derniers jours » peut légitimement ne rien renvoyer sur l'une d'elles.
+     */
+    freshness?: Record<CarteLayer, string | null>;
+    /**
+     * Recherches enregistrées du visiteur (barre de filtres). Donnée per-visiteur, servie hors
+     * cache ; absente tant qu'aucun cookie visiteur n'existe — d'où l'optionalité.
+     */
+    savedSearches?: SavedSearch[];
     tableData?: CarteTableData | null; // Inertia::optional — présent seulement en mode tableau
     annoncesItems?: CarteListingItem[] | null; // Inertia::optional — items annonces (markers zoom ≥ 8)
     planCessionByDept?: Record<string, number>; // reprises : nb plans de cession ouverts par dept
+}
+
+// Module « Entreprises actives »
+// Marché actif publié par l'INSEE (stock SIRENE) : sociétés commerciales en
+// activité. Ce module ne qualifie rien — ni score, ni signal, ni statut de santé.
+// Ne pas y ajouter de champ dérivé du scoring : ce serait un autre module.
+
+export interface EntrepriseActive {
+    siren: string;
+    raison_sociale: string | null;
+    sigle: string | null;
+    forme_juridique: string | null; // abréviation (SARL, SAS…) ou libellé INSEE
+    code_naf: string | null;
+    famille: string | null; // famille NAF, figée à l'import (NafService)
+    date_creation: string | null;
+    tranche_effectif: string | null; // code INSEE brut (« 12 » = 20 à 49 salariés)
+    effectif_label: string | null; // libellé lisible de la tranche
+    effectif_approx: number | null; // valeur numérique — sert au tri, pas à l'affichage
+    categorie_entreprise: string | null; // PME | ETI | GE
+    adresse: string | null;
+    code_postal: string | null;
+    ville: string | null;
+    departement: string | null;
+    enseigne: string | null;
+    economie_sociale: boolean;
+    societe_mission: boolean;
+}
+
+export interface EntreprisesActivesFilters {
+    search?: string | null;
+    famille?: string[];
+    departement?: string[];
+    naf?: string[];
+    categorie_entreprise?: string[];
+    effectif_min?: number | string | null;
+    effectif_max?: number | string | null;
+    creee_apres?: string | null;
+    sort_by?: string;
+    sort_dir?: 'asc' | 'desc';
+}
+
+export type EntrepriseActiveSortColumn =
+    | 'raison_sociale'
+    | 'date_creation'
+    | 'effectif_approx'
+    | 'ville'
+    | 'famille'
+    | 'forme_juridique';
+
+/**
+ * Fiche de détail — les colonnes que la liste n'affiche pas s'ajoutent ici.
+ * Toutes viennent de `sirene_entreprises` : la fiche ne coûte qu'une lecture sur clé unique.
+ */
+export interface EntrepriseActiveDetail extends EntrepriseActive {
+    categorie_juridique: string | null; // code INSEE brut (4 chiffres) — `forme_juridique` en est le libellé
+    code_naf_25: string | null; // nomenclature NAF 2025
+    annee_effectif: number | null; // ⚠️ millésime de la tranche — à afficher AVEC l'effectif
+    est_employeur: boolean;
+    siret: string | null; // SIRET du siège
+    nic_siege: string | null;
+    code_commune: string | null;
+    date_derniere_maj: string | null; // dernière mise à jour côté INSEE
+    imported_at: string | null; // date de notre import du stock
+}
+
+/**
+ * Ce SIREN est-il déjà connu des modules qui qualifient ?
+ *
+ * ⚠️ Des booléens et un nom, jamais un score, un niveau ni un `health_status` : la fiche du
+ * marché actif signale qu'une qualification existe ailleurs et y renvoie — elle ne la reproduit
+ * pas. La nature de la procédure se lit sur la fiche Reprise, au bout du lien.
+ * ⚠️ `is_known` conditionne l'affichage du lien : `/entreprise/{siren}` synchronise via l'API
+ * SIRENE tout SIREN absent de `companies`, un lien affiché « au cas où » créerait des lignes.
+ */
+export interface EntrepriseActivePresence {
+    is_known: boolean;
+    /**
+     * ⚠️ Distinct d'`is_known` : un SIREN peut n'être connu que par une annonce de cession ou
+     * par `vendeur_potentiels`, sans ligne `companies`. Seul ce booléen autorise un lien vers
+     * `/entreprise/{siren}` — cette route synchronise via l'API SIRENE tout SIREN qu'elle ne
+     * trouve pas, un lien posé sur `is_known` créerait des lignes.
+     */
+    in_companies: boolean;
+    name: string | null;
+    is_target: boolean;
+    is_vendeur: boolean;
+    has_active_listing: boolean;
 }

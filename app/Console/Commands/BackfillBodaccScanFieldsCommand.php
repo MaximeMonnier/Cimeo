@@ -33,7 +33,7 @@ class BackfillBodaccScanFieldsCommand extends Command
             'errors'         => 0,
         ];
 
-        // ── Passe 1 : prix_cession + siren_acheteur + nom_acheteur (cessions uniquement) ──
+        // Passe 1 : prix_cession + siren_acheteur + nom_acheteur (cessions uniquement)
         $this->info('Passe 1 : prix + acheteur depuis bodacc_raw (cession_fonds)…');
 
         $total = DB::table('bodacc_scan')
@@ -56,7 +56,7 @@ class BackfillBodaccScanFieldsCommand extends Command
                         $fields = json_decode($row->bodacc_raw, true)['fields'] ?? [];
                         $data   = [];
 
-                        // ── Prix de cession ─────────────────────────────────
+                        // Prix de cession
                         if ($row->prix_cession === null) {
                             $prix = $this->extractPrix($fields);
                             if ($prix !== null) {
@@ -65,7 +65,7 @@ class BackfillBodaccScanFieldsCommand extends Command
                             }
                         }
 
-                        // ── SIREN + nom acheteur ─────────────────────────────
+                        // SIREN + nom acheteur
                         if ($row->siren_acheteur === null) {
                             [$siren, $nom] = $this->extractAcheteur($fields);
                             if ($siren) {
@@ -75,7 +75,7 @@ class BackfillBodaccScanFieldsCommand extends Command
                             }
                         }
 
-                        // ── Catégorie de vente ───────────────────────────────
+                        // Catégorie de vente
                         if ($row->categorie_vente === null) {
                             $cat = $this->extractCategorieVente($fields);
                             if ($cat !== null) {
@@ -106,7 +106,7 @@ class BackfillBodaccScanFieldsCommand extends Command
         $bar->finish();
         $this->newLine();
 
-        // ── Passe 2 : date_creation_entreprise depuis sirene_raw (toutes lignes) ──
+        // Passe 2 : date_creation_entreprise depuis sirene_raw (toutes lignes)
         $this->info('Passe 2 : date_creation_entreprise depuis sirene_raw…');
 
         $total2 = DB::table('bodacc_scan')
@@ -166,8 +166,6 @@ class BackfillBodaccScanFieldsCommand extends Command
 
         return self::SUCCESS;
     }
-
-    // =========================================================================
 
     private function extractCategorieVente(array $fields): ?string
     {

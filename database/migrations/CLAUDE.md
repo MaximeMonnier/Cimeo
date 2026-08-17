@@ -12,6 +12,8 @@
 | Mar 2026 | `csv_imports`, `bodacc_scan` (multi-années), `rcs_changes_2025` |
 | Mar-Avr 2026 | Index, soft-deletes, colonnes INPI, géocodage, UTF8MB4 |
 | Avr 2026 | `bodacc_sync_queue` (staging scan→sync, ADR-003), indexes perf `bodacc_scan` (`year_naf`, `enriched_at`, `capital_social`, `nom_dirigeant`, `created_at`, `year_raison`), `date_naissance_dirigeant VARCHAR(10) nullable` sur `bodacc_scan`, `nb_etablissements` `tinyint` → `smallint unsigned` sur `companies` (max 255 → 65535), `categorie_vente VARCHAR(150) nullable` sur `bodacc_scan` (+ index `bodacc_scan_categorie_vente_idx`) |
+| Août 2026 | `2026_08_13_000001_add_ville_to_vendeur_potentiels` — colonne `ville VARCHAR(255) NULL` sur `vendeur_potentiels` (après `code_postal`). ⚠️ **Sans index, volontairement** : le tri par ville place la garde « valeurs manquantes en fin » en tête du `ORDER BY`, ce qui rend tout index inutilisable (`EXPLAIN` : `key=NULL`, `Using filesort` — vérifié sur `raison_sociale`, cf. `PATTERNS.md` §6 Technique 6). Alimentée par `vendeur:rebuild-potentiels` (`MAX(NULLIF(c.city, ''))`), préservée au swap atomique via `CREATE TABLE … LIKE` |
+| Août 2026 | **Module « Entreprises actives »** — `2026_08_14_000001_create_sirene_entreprises_table` (table de référence `sirene_entreprises` + table de staging `sirene_sieges`) et `2026_08_14_000003_create_sirene_unites_stage_table` (staging des unités légales). ⚠️ **Nommage calé sur la SOURCE (`sirene_…`), pas sur le nom du module** : renommer le module ne doit pas toucher la base. Index de `sirene_entreprises` : `(date_creation, siren)` pour le tri par défaut, `(departement, famille)` et `(famille, departement)` pour les filtres (les deux sens, car les deux filtres sont indépendamment optionnels), `code_naf`, `effectif_approx`. ⚠️ **Aucun index sur `raison_sociale`** : il coûterait plusieurs centaines de Mo sur 4,3 M de lignes pour un tri déclenché au clic (cf. `PATTERNS.md` §6 Technique 6). ⚠️ **Le tie-break du tri porte sur `id` (la clé primaire) et suit le sens du tri principal.** InnoDB glisse la PK dans chaque index secondaire, `siren` n'y est pas : départager sur `siren` annule l'index (`type=ALL`, 4 270 244 lignes, 2 793 ms) là où `id` donne un `Backward index scan` sur 25 lignes (1 ms). Cf. `PATTERNS.md` §6 Techniques 7 et 8. **Migration `2026_08_14_000004` (OPT-EA1)** : `(date_creation, siren)` → `(date_creation)` (`siren` y est devenu inutile) + `(raison_sociale)`, `(famille)`, `(categorie_entreprise, date_creation)` — 52 s de construction, ~280 Mo, tris de 4,5–6,2 s → 1–2 ms. ⚠️ Index `(effectif_approx, date_creation)` **testé puis rejeté** : l'optimiseur garde l'index de date, il ne sert qu'avec un `FORCE INDEX` — ne pas le recréer. Les deux tables de staging sont purgeables après import |
 | Mai 2026 | `public_contracts` (marchés publics DECP — `uid VARCHAR(100) UNIQUE`, `siren VARCHAR(9)`, `montant DECIMAL(15,2)`, `date_fin_estimee DATE`, index composé `pc_siren_fin_modif_idx`) · `vendeur_scores` (probabilité de cession — `siren VARCHAR(9) UNIQUE`, `score TINYINT UNSIGNED`, `level ENUM(tres_probable,probable,possible,faible)`, `confidence ENUM(high,medium,low)`, `details JSON`, `recommendation TEXT`, index sur `score` et `level`) · `ma_news` (presse M&A — `source VARCHAR(50)`, `external_id VARCHAR(255)`, `url TEXT`, `titre VARCHAR(500)`, `resume TEXT`, `date_publication DATE`, `type_operation VARCHAR(50)`, `montant_euros BIGINT UNSIGNED`, `acheteur/cible/ville`, `is_relevant BOOL`, `siren CHAR(9)`, `siren_confidence TINYINT UNSIGNED`, `claude_processed BOOL`, UNIQUE `uq_ma_news_source_ext(source,external_id)`) · `add_enrichment_fields_to_ma_news` (+3 colonnes Phase B — `secteur VARCHAR(100) NULL`, `is_pme BOOLEAN NULL`, `pays_acheteur VARCHAR(50) NULL`) |
 
 ---
@@ -33,6 +35,19 @@ YYYY_MM_DD_HHMMSS_description_action_table.php
 ---
 
 ## Points d'attention
+
+**Ordre des colonnes d'un index couvrant — se calquer sur la requête.** Exemple de référence,
+`2026_08_14_000002_add_birth_date_index_to_company_officers` : `(company_id, birth_date, is_active)`
+sert `EXISTS (… company_id = ? AND is_active = 1 AND birth_date BETWEEN … )`. L'ordre suit
+**corrélation → intervalle → égalité résiduelle**, cette dernière étant lue dans l'index donc sans
+retour à la ligne. Sans l'index, MySQL passait par `(company_id, role_type)` puis faisait un
+**lookup PK par ligne** (`PATTERNS.md` §6 Technique 5). Mesuré : **313 ms → 116 ms**, `EXPLAIN`
+passant de `Using where` à `Using where; Using index`.
+⚠️ La variante `(company_id, is_active, birth_date)` a été testée : **937 ms** — abandonnée.
+
+⚠️ **Ne pas indexer une colonne dont le tri porte une garde « valeurs manquantes en fin »** —
+`vendeur_potentiels.ville` est volontairement **sans index** : l'expression de tête dans `ORDER BY`
+rend l'index mort-né (`PATTERNS.md` §6 Technique 6, vérifié puis index supprimé).
 
 **`bodacc_scan`** — table multi-années depuis mars 2026. Avant : `bodacc_scan_2025` (table séparée renommée via `rename_bodacc_scan_2025_add_scan_year`). La colonne `scan_year` discrimine les années. Voir `app/Models/CLAUDE.md` pour les modèles associés.
 
@@ -80,9 +95,49 @@ php artisan make:migration add_x_to_y  # Créer une nouvelle migration
 
 ---
 
+## `saved_searches` — recherches enregistrées de la carte d'accueil (août 2026)
+
+Migration `2026_08_14_000101`. Une ligne = un jeu de filtres nommé, rejouable en un clic
+depuis la barre de filtres de `/`.
+
+| Colonne | Type | Rôle |
+|---------|------|------|
+| `session_id` | `string(64)` | Cookie visiteur `ma_visitor_id` — même mécanique que `favorites` |
+| `name` | `string(60)` | Nom saisi (aligné sur `SavedSearchRequest` : `max:60`) |
+| `query` | `text` | **Query string**, jamais une URL |
+
+⚠️ **On stocke la query string, pas une URL.** Une URL fournie par le client puis re-naviguée
+est un open-redirect (`https://ailleurs`, `javascript:`) ; la page est toujours reconstruite
+côté front en `route('home') + '?' + query`. La colonne ne peut décrire qu'un état de la page
+d'accueil, jamais une destination.
+
+⚠️ **Aucune contrainte de forme sur `query`, délibérément.** Les valeurs sont revalidées au
+REJEU par `CarteController` (whitelists `LAYERS` / `TABLE_PER_PAGE_OPTIONS` / `SORTABLE`,
+bornes `positiveIntOrNull()` / `ageBoundOrNull()`). Recopier ces règles dans la migration ou
+le FormRequest créerait une deuxième source de vérité qui divergerait au prochain filtre.
+
+⚠️ **UN seul index : l'unique `(session_id, name)`.** Il assure l'unicité (ré-enregistrer sous
+le même nom écrase au lieu d'empiler des homonymes) **et** sert la requête de la page
+(`WHERE session_id = ? ORDER BY name`) — vérifié à l'`EXPLAIN` sur 8 000 lignes :
+`key=saved_searches_session_id_name_unique`, `rows=20`, `Extra` vide (l'index fournit aussi
+l'ordre, donc pas de filesort). Un index `(session_id)` seul a existé puis a été **retiré** :
+préfixe gauche du composite, donc redondant, il n'alourdissait que les écritures
+(`PATTERNS.md` §6 Technique 5). Ne pas le réintroduire.
+
+⚠️ **Mesurer un index sur une table quasi vide ne prouve rien** : à 50 lignes, `EXPLAIN`
+renvoyait `key=NULL` + `Using filesort` — l'optimiseur ignore tout index à ce volume. Le test
+n'est probant qu'à quelques milliers de lignes.
+
+⚠️ `session_id` est à remplacer par `user_id` quand l'auth multi-utilisateurs arrivera
+(ADR-002) — la colonne se remplace, la table reste.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Modifier une migration déjà exécutée — toujours créer une nouvelle migration
+- Ajouter un index `(session_id)` sur `saved_searches` — redondant avec l'unique
+  `(session_id, name)`, mesuré et retiré
 - Créer une colonne `opportunity_score` sur `companies` — c'est une relation (table séparée)
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté

@@ -1,7 +1,8 @@
 # CLAUDE.md — `app/Console/Commands/` : Commandes Artisan
 
-> 22 commandes réparties en 6 catégories. Point d'entrée des pipelines de données.
-> La liste complète avec exemples d'usage est dans le `CLAUDE.md` racine (section 6).
+> 46 commandes réparties en 12 catégories. Point d'entrée des pipelines de données.
+> **Ce fichier est la référence complète** (options, pièges, procédures d'import). Le `CLAUDE.md`
+> racine §7 ne garde que l'usage courant et le tableau des crons.
 
 ## Catalogue par catégorie
 
@@ -9,13 +10,14 @@
 |-----------|-----------|
 | **BODACC** | `bodacc:scan` `bodacc:scan-year` `bodacc:backfill` `bodacc:fix-naf` `bodacc:reenrich-cession-naf` `bodacc:enrich-sirene` `bodacc:enrich-inpi` |
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
-| **Companies** | `companies:enrich-inpi` `companies:purge` |
+| **Companies** | `companies:enrich-inpi` `companies:purge` `companies:backfill-effectifs` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
 | **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` `carte:warm` |
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `listings:geocode` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
+| **SIRENE (Module Entreprises actives)** | `sirene:import-etablissements` `sirene:import-unites-legales` |
 | **Logs** | `logs:purge` |
 | **Monitoring** | `monitor:cron-digest` |
 
@@ -100,13 +102,118 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`enrich:annuaire`** — enrichit adresse/effectifs/NAF via l'API Annuaire Entreprises. Modes mutuellement exclusifs : `--siren=`, `--missing-officers`, `--missing-naf`, `--missing-address` (sinon défaut = non encore enrichies, sauf `--force`). Option **`--targets-only`** (juin 2026) : filtre **composable** avec tous les modes → ajoute `->where('is_target', true)`. Cas d'usage : `enrich:annuaire --missing-address --targets-only` récupère le code postal des **reprises** non localisées sur la carte d'accueil (~3 400 sur prod, taux succès Annuaire ~65 %) sans traiter les ~184k vendeurs sans adresse. Enchaîner `enrich:geocode` (lat/lng) + `carte:warm` (rafraîchir le cache carte). ⚠️ `--missing-address` sans `--targets-only` cible TOUTES les companies sans adresse (très long en prod). **Automatisé** : cron **hebdomadaire dimanche 23h** (`enrich:annuaire --missing-address --targets-only`, sous le garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS`) retente les reprises sans adresse — hebdo (pas quotidien) pour ne pas re-taper chaque jour les SIREN définitivement sans adresse publique (radiés/ND). `enrich:geocode` (quotidien) + `carte:warm` (30 min) propagent ensuite lat/lng + cache automatiquement.
 
-**`bodacc:sync-vendeurs`** — crée les `companies` manquantes pour les vendeurs potentiels (bodacc_scan type=modification → companies). Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : `--months=24` (fenêtre temporelle), `--batch=10000`, `--dry-run`. Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
+**`bodacc:scan-year`** — scan BODACC A (cessions) + B (modifications, radiations) d'une **année entière** → table `bodacc_scan`. Checkpoints dans `bodacc_scan_jobs` : `--resume` (défaut) reprend où le run précédent s'est arrêté ; une année déjà complète se termine en quelques secondes. Options : `{year?}`, `--type=`, `--month=`, **`--refresh=`**, `--from-year=`/`--to-year=`, `--force`, `--dry-run`, `--batch-size=100`.
+
+⚠️ **`--resume` seul ne ramène plus rien dès que l'année est marquée `done` — d'où `--refresh` (août 2026).**
+Le service saute tout job en `status = 'done'` (`BodaccScanService::scanYear()`), et seul `--force` les
+rouvre — mais il remet `last_page_processed` à 0, donc rescanne l'année entière (~44 h). Un cron
+`--resume` sur l'année courante devient donc un **no-op silencieux** le jour où elle se termine :
+il remonte « success » en ayant scanné zéro page. Constaté le 17/08/2026 — jobs 2026 passés `done`
+le 14/08 à 10h31, `bodacc_scan` figée au 13/08, couche Vendeurs de la carte et Module Cessions gelés
+avec elle. **Même panne que le gel au 31/12/2025 ci-dessous, un cran plus bas** : le cron existait et
+tournait, il ne servait simplement plus à rien.
+
+`--refresh=N` (N seul = 2) ajoute, **après** la passe normale, un repassage sur les N derniers mois,
+que l'année soit `done` ou non. La passe normale reste donc chargée de finir le backlog d'une année
+incomplète. **Vide sur une année CLOSE** : `--refresh` sert à rattraper les publications récentes, or
+une année passée n'en reçoit plus — y renvoyer novembre-décembre n'aurait rescanné que deux mois au
+hasard. Retour vide plutôt qu'erreur, pour que `--from-year=2022 --to-year=2026 --refresh=2` reste
+valide et ne rafraîchisse que l'année en cours.
+
+ℹ️ **L'option prend un NOMBRE de mois, pas un mois** — c'est ce qui lui permet de couvrir la bascule
+de mois (le 1er août, `--refresh=2` rattrape les publications tardives de juillet). Un `--month=`
+calculé dans la chaîne du cron ne saurait pas le faire.
+
+**Coût nocturne mesuré** (`--resume --refresh=2`, les 3 types, année déjà `done`) : **11 min 32 s**
+— 82 s de passe normale + 325 s (juillet) + 285 s (août), très loin du verrou de 3 h. Le run a
+récupéré **3 560 annonces** que le cron gelé n'aurait jamais vues (443 en juillet, 3 117 en août),
+et `bodacc_scan` est passée du 13/08 au 16/08. Les 3 jobs sont ressortis `done`/13000, inchangés.
+
+ℹ️ **`date('Y')` / `date('n')` dans `bootstrap/app.php` ne sont PAS figés au démarrage du conteneur.**
+`schedule:work` est bien un processus long, mais il relance un **sous-processus `schedule:run` neuf
+chaque minute** (`Process::fromShellCommandline()`) : le fichier est donc ré-évalué à la minute. Le
+passage à l'année suivante est automatique **pour cette raison** — pas « parce que l'année est résolue
+au boot », formulation qui traînait ici et se contredisait elle-même.
+
+⚠️ **L'enrichissement SIRENE par page (`enrichLastBatch`, 50 SIREN) ne tourne QUE sur la passe
+intégrale.** C'est ce qui rend le cron quotidien viable. Une passe mensuelle existe pour capter les
+**nouvelles annonces**, pas pour enrichir : l'enrichissement de l'année courante a son propre cron à
+23h30, correctement cadencé (`--delay=500`, 10 000 SIREN/jour).
+
+Le lot de 50 SIREN coûte **~27 s** (mesuré : 82,31 s pour la passe normale sur les 3 types, qui en
+déclenche un chacune). Or juillet + août représentent 45 801 lignes, soit **~459 pages** : sans le
+garde-fou, le refresh aurait payé ce lot à chaque page ⇒ **~3,5 h par nuit**, au-delà du verrou
+`withoutOverlapping(10800)` de **3 h**, et en débordant sur la chaîne vendeur de 00h30 / 00h45 que ce
+cron alimente. Sans rien produire, qui plus est : avec 165 524 SIREN 2026 en attente, l'INSEE répond
+**429 en rafale** (le garde-fou d'`enrichWithSirene` laisse alors `enriched_at` à NULL, donc à
+retenter — cf. `app/Services/CLAUDE.md` §17). Avec le garde-fou, le même mois passe en **22 s**.
+
+⚠️ **`--force` est neutralisé sur une passe mensuelle** (`if ($force && $onlyMonth === null)`). Il y
+est sans objet — la garde `done` est déjà contournée par `$onlyMonth`, le reset n'ouvre donc rien —
+**et destructeur** : il s'applique AVANT la photo du job, qui fige alors l'état réinitialisé.
+`--force --refresh=2` laissait le job en `pending`/0, faisant oublier le scan complet de l'année
+(~44 h) qui venait de se terminer. Vérifié à l'exécution : `done`/13000 → `pending`/0 avant correctif,
+`done`/13000 après. ⚠️ **Une seule garde, dans `runYear`** — ne pas ajouter de test parallèle au point
+d'appel de la boucle de refresh.
+
+⚠️ **`--refresh` sans valeur ne se détecte PAS avec `option()`.** Laravel mappe `{--refresh=}` sur
+`VALUE_OPTIONAL`, dont le défaut est `null` : option **absente** et option **présente sans valeur**
+renvoient toutes deux `null`. Seul `$this->input->hasParameterOption('--refresh')` les distingue (il
+reconnaît `--refresh` comme `--refresh=2`). Sans cette garde, `--refresh` seul était un **no-op
+silencieux** alors que l'aide de la commande annonçait un défaut à 2 mois. Le défaut vit dans
+`REFRESH_DEFAULT_MONTHS`.
+
+⚠️ **Un scan ciblé sur un mois (`--month` / `--refresh`) ne laisse RIEN dans le job** : statut,
+checkpoint, compteurs cumulés et `completed_at` sont photographiés puis restaurés en `finally`. Sans
+ça, repasser sur août rembobinait le checkpoint de l'année à septembre (`saveCheckpoint()`) et
+laissait le job en `running` — vérifié à l'exécution : `done`/13000 → `running`/9000.
+
+⚠️ **La restauration passe par le QUERY BUILDER, pas par `$job->update()`.** `saveCheckpoint()` écrit
+`last_page_processed` en base **sans passer par le modèle** : l'attribut Eloquent vaut donc toujours
+l'ancienne valeur, et `update()` — qui ne persiste que les attributs *dirty* — n'émet aucun UPDATE sur
+cette colonne. Le statut, lui, transitait bien par le modèle et était restauré : d'où une restauration
+**à moitié silencieuse** (job `done`, checkpoint rembobiné à 9000) qui n'a été vue qu'en relisant la
+table après le test.
+
+⚠️ **`bodacc:scan` et `bodacc:scan-year` alimentent DEUX tables différentes — ne pas les confondre :**
+
+| Commande | Table alimentée | Modules servis | Cron |
+|----------|-----------------|----------------|------|
+| `bodacc:scan` | `companies` + `bodacc_announcements` | Module **Reprise** | quotidien 11:00 |
+| `bodacc:scan-year` | `bodacc_scan` | Modules **Vendeur** + **Cessions** | quotidien 21:00, `--resume --refresh=2` |
+
+> Jusqu'en août 2026, `bodacc:scan-year` n'était **planifié nulle part** — il fallait le lancer à la main pour chaque année. Conséquence : `bodacc_scan` s'était figée au **31/12/2025** (l'année 2026 n'avait jamais été scannée), gelant la couche Vendeurs de la carte d'accueil et l'intégralité du Module Cessions, pendant que le Module Reprise restait à jour. Le cron utilise `date('Y')`, ré-évalué à chaque minute (cf. ci-dessus) : le passage à l'année suivante est automatique, sans redémarrage de conteneur.
+
+**`bodacc:enrich-sirene`** — enrichit `bodacc_scan` via l'API SIRENE. Options : `--year=`, `--all-years`, `--offset=`, `--limit=`, `--delay=`, `--siren=`, **`--reset-errors`**, **`--dry-run`**.
+
+⚠️ **Piège corrigé (août 2026) — réponses d'erreur stockées comme des succès.** `BodaccScanService::enrichWithSirene()` écrivait `$rawResponse->json()` dans `sirene_raw` **sans vérifier le statut HTTP**, et posait `enriched_at` quand même. Sur un 429 (`{"message":"Rate limit exceeded! You reached the limit of 30 requests per 1 minutes","http_status_code":429}`), la ligne était donc marquée « enrichie » sans données — et n'était **jamais retentée**. Résultat : **480 076 lignes** empoisonnées sur 2022-2023 (85 % des deux années), d'où un NAF à 16,6 % malgré 100 % d'`enriched_at`.
+
+- **Correctif permanent** : garde-fou `if ($rawResponse->failed()) { return; }` + contrôle de présence de `uniteLegale` — la ligne reste `enriched_at = NULL` et repassera au prochain run.
+- **Correctif du stock** : `--reset-errors` remet `enriched_at`/`sirene_raw` à NULL sur les lignes dont `JSON_EXTRACT(sirene_raw, '$.http_status_code')` n'est pas NULL, **par lots de 5 000** (un UPDATE unique sur 240k lignes tient le verrou trop longtemps), puis **s'arrête** (action autonome — les crons normaux reprennent le stock). Combinable avec `--dry-run` pour compter d'abord. Exécuté le 12/08/2026 sur 2022 et 2023 → 480 076 lignes remises en file, 433 672 SIREN à rejouer.
+- ⚠️ L'appel raw passe par `$this->inseeConnector->send()` **directement**, court-circuitant la gestion 429 d'`InseeService` (pause 60 s). Si des 429 réapparaissent, monter `--delay` (l'API a annoncé 30 req/min lors de l'incident, soit 2 000 ms).
+
+**`bodacc:sync-vendeurs`** — crée les `companies` manquantes depuis `bodacc_scan`. Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : **`--type=modification|cession_fonds`**, `--months=24` (fenêtre temporelle, **`0` = pas de borne de date**), `--batch=10000`, `--dry-run`.
+
+**Deux populations (`--type`, août 2026)** — réglages figés dans la constante `TYPES` :
+
+| `--type` | Population | `health_status` | `source` | Scoring vendeur après sync |
+|----------|-----------|-----------------|----------|----------------------------|
+| `modification` (défaut) | Vendeurs potentiels (24 mois) | `healthy` | `bodacc_sync` | ✅ oui (max 500) |
+| `cession_fonds` | **Acquéreurs / repreneurs** (tout l'historique) | `unknown` | `bodacc_sync_cession` | ❌ non |
+
+> ⚠️ **Le SIREN d'une annonce de cession est celui de l'ACHETEUR, pas du vendeur.** Mesuré en base : `siren = siren_acheteur` sur **171 360 / 171 360 annonces (100 %)**. Le BODACC publie l'annonce au nom de l'acquéreur ; le cédant n'apparaît que dans le texte libre (`origineFonds`) et **n'est pas exploitable de façon structurée**. Toute lecture « profil des vendeurs » à partir de `bodacc_scan.type_annonce='cession_fonds'` est donc fausse — c'est le profil des **repreneurs**.
+>
+> **Pourquoi `cession_fonds`** : `financial_data` est rattachée à `companies` via `company_id`. Or seulement 7,5 % des 155 446 SIREN d'acquéreurs existaient dans `companies` → le CA était inaccessible sur les cessions (0,3 %) **alors que la donnée existait**. Créer leur ligne `companies` **puis** relancer `datainfogreffe:import-chiffres-cles` rattache le CA. Exécuté le 12/08/2026 : 144 062 companies créées → **repreneurs avec CA : 528 → 33 581**. Voir `CLAUDE.md` §8.3.
+>
+> ⚠️ `health_status = 'unknown'` et non `'healthy'` : on ignore l'état d'un acquéreur, l'affirmer fausserait les stats. La `source` distincte rend la passe identifiable et réversible (`DELETE FROM companies WHERE source = 'bodacc_sync_cession'`).
+>
+> ⚠️ Le scoring vendeur est **désactivé** pour `cession_fonds` : ces SIREN sont explicitement exclus du périmètre vendeur (`VendeurRepository` les retire via `LEFT JOIN IS NULL`) — les scorer produirait des lignes `vendeur_scores` orphelines. *(À noter : cette exclusion historique retire en réalité des acquéreurs, pas des cédants — comportement préexistant, non modifié.)* Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
 
 **Auto-scoring après sync (2026-05-26) :** à la fin de `handle()`, tous les SIRENs nouvellement créés sont collectés dans `$newSirens`, puis `recalculateVendeurScores(array_slice($newSirens, 0, 500), $vendeurScorer)` est appelé — max 500 recalculs/run pour éviter un timeout sur un gros backfill. Les SIRENs au-delà de 500 seront couverts par le cron `vendeur:calculate-scores` (00h30). Implémentation : `handle(VendeurScorer $vendeurScorer): int` (méthode injection Laravel). `recalculateVendeurScores()` privée : même pattern que `ResolveListingSirensCommand` — requête `bodacc_scan LEFT JOIN companies`, filtre `scan_year IN [Y, Y-1, Y-2]` + 24 mois, `VendeurScorer::score()`, `updateOrInsert` sur `vendeur_scores`.
 
 **`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
 
-**`vendeur:rebuild-potentiels`** (OPT-V1/V2, OPTIMISATION.md §10/§11) — reconstruit la table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374 = population `modification` 24 mois hors cédants, tous scorés) qui alimente les pages **Vendeurs** et **Analyse**. Une seule requête `INSERT … SELECT` **server-side** (aucune mémoire PHP, ~39 s) construite dans une table jumelle `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE` → `_old` droppée) : aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`. Figé au rebuild : famille NafService, `code_postal`/`departement_carte` (DOM-TOM — **`COALESCE(CP modification BODACC, companies.postal_code)`** depuis juin 2026 : repli sur l'adresse de la company quand les annonces `modification` n'ont pas de CP → +~27,7k vendeurs localisables sur la carte d'accueil, écart carte↔Module réduit de 28k à ~356), `age_dirigeant` (entier dérivé), `types_signaux` + flags `signal_direction/capital/siege/en_dissolution`, `has_active_listing`/`has_official_listing`, scores + valorisation. En fin de `handle()`, réchauffe les caches des vues par défaut : **Dashboard** (`vendeur.stats.v5` + `vendeur.top_10.v3` — OPT-V3) + Vendeurs/Analyse (familles, départements, analyse, carte, signaux mensuels 6/12/24). Options : `--dry-run` (compte sans remplacer). **Cron quotidien à 00h45**, chaîné **après** `vendeur:calculate-scores` (00h30) pour figer les scores frais. MySQL-only (JSON/GROUP_CONCAT).
+**`vendeur:rebuild-potentiels`** (OPT-V1/V2, OPTIMISATION.md §10/§11) — reconstruit la table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374 = population `modification` 24 mois hors cédants, tous scorés) qui alimente les pages **Vendeurs** et **Analyse**. Une seule requête `INSERT … SELECT` **server-side** (aucune mémoire PHP, ~39 s) construite dans une table jumelle `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE` → `_old` droppée) : aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`. Figé au rebuild : famille NafService, **`ville`** (août 2026 — `MAX(NULLIF(c.city, ''))`, `companies` étant déjà jointe pour le CP et les scores : aucune jointure supplémentaire ; couverture **99,4 %**. Sans elle, la colonne « Localisation » du tableau de la carte d'accueil affichait le code département, `code_postal` étant un `char(2)`), `code_postal`/`departement_carte` (DOM-TOM — **`COALESCE(CP modification BODACC, companies.postal_code)`** depuis juin 2026 : repli sur l'adresse de la company quand les annonces `modification` n'ont pas de CP → +~27,7k vendeurs localisables sur la carte d'accueil, écart carte↔Module réduit de 28k à ~356), `age_dirigeant` (entier dérivé), `types_signaux` + flags `signal_direction/capital/siege/en_dissolution`, `has_active_listing`/`has_official_listing`, scores + valorisation. En fin de `handle()`, réchauffe les caches des vues par défaut : **Dashboard** (`vendeur.stats.v5` + `vendeur.top_10.v3` — OPT-V3) + Vendeurs/Analyse (familles, départements, analyse, carte, signaux mensuels 6/12/24). Options : `--dry-run` (compte sans remplacer). **Cron quotidien à 00h45**, chaîné **après** `vendeur:calculate-scores` (00h30) pour figer les scores frais. MySQL-only (JSON/GROUP_CONCAT).
 - ⚠️ **Date stricte requise** : le calcul `age_dirigeant` n'accepte que `date_naissance_dirigeant` au format `YYYY-MM` avec année 1900–2029 et mois 01–12 (REGEXP), sinon NULL — évite l'erreur MySQL strict mode 1411 (`STR_TO_DATE` sur `0000-00`) qui ferait échouer l'`INSERT … SELECT`.
 
 ⚠️ **Pièges connus `vendeur:calculate-scores`** :
@@ -144,7 +251,7 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 **`analytics:warm`** (OPT-R2, OPTIMISATION.md §17) — réchauffe le cache de la page Analytics (`/analytics`) hors requête HTTP. `Cache::forget` des 5 clés (`ANALYTICS_INDEX`, `ANALYTICS_TOP_OPPORTUNITIES`, `analytics.top_naf_codes.v1`, `analytics.timeline.v1.{6,12,24}`) + `AnalyticsRepository::getAnalyticsIndexData()` / `getTopOpportunitiesData()` / `getTimelineData(6|12|24)` (repeuplent via `Cache::remember` interne). ~1,8 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::ANALYTICS_TTL`, ≥ 3× l'intervalle). S'appuie sur l'index `bodacc_announcements.date` (migration `2026_06_01_000004`) qui rend `getTimelineData` index-only (780 ms → 47 ms). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~2,3 s → ~3–17 ms warm.
 
-**`carte:warm`** (OPT-Carte, OPTIMISATION.md §21) — réchauffe le cache de la carte d'accueil (`/`, page Inertia `Carte`) hors requête HTTP. `Cache::forget` des 2 clés lourdes (`CARTE_OPPORTUNITES` + `CARTE_VENDEURS`) + `AnalyticsRepository::getCarteOpportunites()` / `VendeurRepository::getVendeursByDeptFamille()` (repeuplent via `Cache::remember` interne — agrégations `dept × famille`). ~0,5 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::CARTE_TTL`, ≥ 3× l'intervalle). La 3e couche **annonces** (~9 ms) n'est pas réchauffée (négligeable). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~500 ms → ~16 ms warm.
+**`carte:warm`** (OPT-Carte, OPTIMISATION.md §21) — réchauffe le cache de la carte d'accueil (`/`, page Inertia `Carte`) hors requête HTTP. `Cache::forget` des **4 clés** (`CARTE_OPPORTUNITES` + `CARTE_VENDEURS` + **`CARTE_FRESHNESS_REPRISES`** + **`CARTE_FRESHNESS_VENDEUR`**) + `AnalyticsRepository::getCarteOpportunites()` / `VendeurRepository::getVendeursByDeptFamille()` (agrégations `dept × famille`) + `getCarteOpportunitesMaxDate()` / `getCarteMaxDates()` (dates de fraîcheur affichées sous le filtre « Fraîcheur », ajoutées août 2026 — ~31 ms au total, dominés par le `MAX(procedure_date)` non indexé des reprises). ~1,1 s en CLI. **Cron toutes les 30 min** (`everyThirtyMinutes()`) — TTL caches porté à 90 min (`CacheKeys::CARTE_TTL`, ≥ 3× l'intervalle). La 3e couche **annonces** (~9 ms) n'est pas réchauffée (négligeable). Aucune option. Ne change aucune valeur affichée (fingerprint identique). Cold ~500 ms → ~16 ms warm.
 
 **`vendeur:warm-acquereurs`** (OPT-V4, OPTIMISATION.md §19) — réchauffe le cache du jeu de base de la page Acquereurs (Module Vendeur) hors requête HTTP. `VendeurRepository::warmAcquereurs()` = `Cache::forget` + recalcul des **vues par défaut** (`famille=''`) pour 2024 + 2025. ~18,7 s en CLI (9,2 s + 9,3 s). **Cron toutes les 30 min** (`everyThirtyMinutes()`) — le cache a été migré du driver `file` → `database` (blob 9,57 Mo < MEDIUMTEXT 16 Mo) ; le store partagé scheduler↔web élimine le piège permissions `root`/`www-data` (dette §9 Infra). TTL porté à 90 min (`VendeurRepository::ACQUEREURS_TTL`, ≥ 3× l'intervalle) → le cold path (~12 s/an : scan JSON `bodacc_raw` de ~44k annonces `cession_fonds` + `json_decode` PHP, non-indexable) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique). Limite : seules les vues `famille=''` sont réchauffées (vues filtrées par famille gardent leur cold, cf. OPT-C1/V2). Cold ~12 s/an → ~150–220 ms warm.
 
@@ -192,6 +299,105 @@ Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise
 
 ---
 
+## Module « Entreprises actives » — import du stock SIRENE
+
+Deux commandes, **à lancer dans cet ordre**, qui construisent la table de référence
+`sirene_entreprises` (le marché actif publié par l'INSEE). Source : les fichiers stock
+SIRENE de data.gouv.fr, republiés **mensuellement**, en Licence Ouverte 2.0.
+
+### Procédure complète (locale ou production)
+
+```bash
+# 1. Récupérer les deux archives depuis data.gouv.fr et les déposer dans storage/app/sirene/
+#    (les URL changent à chaque millésime — passer par l'API du dataset pour les résoudre)
+#    - StockEtablissement  : ~2,7 Go   → adresses des sièges
+#    - StockUniteLegale    : ~0,9 Go   → identité des entreprises
+
+# 2. Passe 1 — sièges (obligatoirement en premier)
+php artisan sirene:import-etablissements --dry-run    # contrôle sans écriture
+php artisan sirene:import-etablissements
+
+# 3. Passe 2 — entreprises
+php artisan sirene:import-unites-legales --dry-run
+php artisan sirene:import-unites-legales
+```
+
+### Prérequis à vérifier avant de lancer en production
+
+| Prérequis | Valeur | Pourquoi |
+|-----------|--------|----------|
+| Espace disque | ~9 Go | 3,6 Go d'archives + ~1,4 Go (`sirene_sieges`) + staging + table finale |
+| `unzip` | présent | Déclaré dans les deux Dockerfiles. Les commandes le vérifient au démarrage et s'arrêtent avec un message clair |
+| `innodb_buffer_pool_size` | ≥ 1 Go | Le défaut MySQL (128 Mo) rend toute requête sur `sirene_sieges` (1,4 Go) disque-bound. Réglable par `DB_BUFFER_POOL` en prod |
+| Fenêtre d'exécution | quelques dizaines de minutes | À lancer hors des crons de nuit (02h-06h) qui sollicitent déjà MySQL |
+
+### Options
+
+| Option | Effet |
+|--------|-------|
+| `--dry-run` | Compte et contrôle les colonnes sans rien écrire |
+| `--limit=N` | S'arrête après N entités retenues (test) |
+| `--resume` | Reprend au dernier lot écrit, sans vider les tables |
+| `--zip=` | Chemin explicite de l'archive (sinon glob sur `storage/app/sirene/`) |
+| `--perimetre=` | `sirene:import-unites-legales` uniquement — `commerciales` (défaut) / `morales` / `tout` |
+
+⚠️ **`--perimetre` est le seul réglage qui change le contenu du module.** Mesuré sur le
+stock du 01/08/2026 : `commerciales` = 4 323 200 sociétés (SARL, SAS, SA, SNC…),
+`morales` = 8 937 306 (ajoute 1,9 M de **SCI** et 1,2 M d'**associations**, qui noient
+toute recherche sectorielle), `tout` = 16 638 954 (ajoute 7,7 M d'entrepreneurs
+individuels — des personnes physiques). Élargir le périmètre ne demande aucune migration.
+
+### Pièges connus — ne pas les réintroduire
+
+⚠️ **Ne PAS rattacher l'adresse depuis PHP, lot par lot.** C'était la première version :
+un `WHERE siren IN (…)` par millier de lignes, soit ~4 300 requêtes. Sur `sirene_sieges`
+(15 M de lignes, 1,4 Go, buffer pool 128 Mo), **une seule de ces requêtes dépassait
+50 secondes** — débit global 2 000 lignes/min, soit plus de 30 heures. La donnée est
+donc chargée telle quelle dans `sirene_unites_stage` (aucun index secondaire), puis
+`sirene_entreprises` est construite par **un unique `INSERT … SELECT … LEFT JOIN`
+côté serveur**. Débit obtenu : **192 000 lignes/min**. Même principe que
+`vendeur:rebuild-potentiels`.
+
+⚠️ **`ANALYZE TABLE` après chaque chargement massif — ne pas supprimer.** InnoDB n'a
+aucune statistique à jour sur une table fraîchement remplie, et le plan de la jointure
+en dépend directement. Mesuré : une même requête passait de **246 s à 6 ms** après
+`ANALYZE`. Les deux commandes le font (`sirene_sieges`, `sirene_unites_stage`, puis
+`sirene_entreprises`).
+
+⚠️ **Le vidage de `sirene_entreprises` a lieu dans `buildFinalTable()`, pas au début.**
+La table dérive intégralement du staging : la reconstruire est idempotente, ce qui rend
+`--resume` sûr même relancé deux fois. Vider au début ferait échouer un second `--resume`
+sur la contrainte d'unicité du SIREN.
+
+⚠️ **Le dessin de fichier SIRENE change d'un millésime à l'autre.** Les deux commandes
+contrôlent la présence des colonnes attendues (`ensureColumns()` du trait
+`Concerns\StreamsZippedCsv`) et s'arrêtent avec un message explicite plutôt que de
+remplir la base de colonnes vides.
+
+⚠️ **Ne PAS filtrer les sièges sur `etatAdministratifEtablissement`.** C'est l'état de
+l'**unité légale** qui détermine qu'une entreprise est active, et il est filtré dans la
+passe 2. Un établissement siège marqué « fermé » porte toujours la dernière adresse connue —
+l'INSEE la publie lui-même. Mesuré en écartant les sièges fermés : **943 876 entreprises
+actives (21,9 %) se retrouvaient sans département**, donc absentes du filtre géographique.
+Vérifié sur la source pour le SIREN `005750187` : unité légale active, siège fermé, adresse
+bien publiée (04 — MISON). Conséquence de la correction : `sirene_sieges` passe d'environ
+15 M à ~30 M de lignes (un siège par SIREN, tous états confondus).
+
+⚠️ **Le département vient du CODE COMMUNE INSEE, pas du code postal.** Plus fiable :
+pas de rustine Corse (`2A`/`2B`) ni DOM (3 caractères) à écrire, contrairement à
+`VendeurRepository` qui doit le faire depuis `postal_code`.
+
+⚠️ **Les deux tables de staging sont conservées après l'import** — volontairement.
+Elles coûtent ~2 Go (`sirene_sieges` 1,4 Go + `sirene_unites_stage` ~0,6 Go), mais permettent
+de reconstruire `sirene_entreprises` sur un autre `--perimetre` en quelques minutes, sans
+relire les 44 M de lignes d'établissements. Ne les purger qu'entre deux millésimes :
+`TRUNCATE TABLE sirene_sieges, sirene_unites_stage`.
+
+⚠️ **Les unités non diffusibles sont exclues** (`statutDiffusionUniteLegale != 'O'`,
+19 985 lignes) — l'INSEE en interdit la rediffusion. Ce filtre n'est pas optionnel.
+
+---
+
 ## Enregistrement des crons (`bootstrap/app.php`)
 
 ```bash
@@ -207,6 +413,7 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 - Oublier `set_time_limit(0)` sur les commandes qui traitent plus de 500 éléments
 - Lancer `opportunities:enrich` sans `--dry-run` d'abord (~0.10€/appel Pappers)
 - Créer une commande sans l'option `--dry-run` si elle modifie des données en masse
+- Ajouter une colonne à `vendeur:rebuild-potentiels` sans aligner **les deux listes** : l'ordre des colonnes de `INSERT INTO vendeur_potentiels_new (…)` doit correspondre exactement à celui du `SELECT`. Un décalage ne lève aucune erreur — il écrit les bonnes valeurs dans les mauvaises colonnes
 
 ---
 

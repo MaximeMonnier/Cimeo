@@ -114,7 +114,7 @@ class ResolveListingSirensCommand extends Command
             ]
         );
 
-        // ── Auto-recalcul des scores vendeur pour les SIRENs nouvellement résolus ──
+        // Auto-recalcul des scores vendeur pour les SIRENs nouvellement résolus
         if (! $dryRun && ! empty($resolvedSirens)) {
             $this->info('Recalcul des scores vendeur pour les SIRENs nouvellement résolus…');
             $resolvedSirens = array_values(array_unique($resolvedSirens));

@@ -71,12 +71,12 @@ class ImportInpiFormalitesCommand extends Command
         $numFiles = $zip->numFiles;
         $this->info("{$numFiles} fichier(s) dans le ZIP.");
 
-        // ── Mode inspection ───────────────────────────────────────────────────
+        // Mode inspection
         if ($sampleCount > 0) {
             return $this->runSample($zip, $sampleCount);
         }
 
-        // ── Chargement SIRENs connus ──────────────────────────────────────────
+        // Chargement SIRENs connus
         $this->info('Chargement des SIRENs depuis companies...');
         $companySirenMap = DB::table('companies')
             ->whereNotNull('siren')->where('siren', '!=', '')
@@ -92,7 +92,7 @@ class ImportInpiFormalitesCommand extends Command
             ->flip()->all(); // set: siren → true
         $this->info(number_format(count($bodaccSirens)) . ' SIRENs bodacc_scan.');
 
-        // ── Progression ───────────────────────────────────────────────────────
+        // Progression
         $progressPath  = storage_path('app/' . self::PROGRESS_FILE);
         $lastProcessed = file_exists($progressPath) ? (int) trim(file_get_contents($progressPath)) : -1;
         if ($lastProcessed >= 0) {
@@ -100,7 +100,7 @@ class ImportInpiFormalitesCommand extends Command
             $this->line("Reprise depuis l'entrée ZIP #{$resumeIdx}.");
         }
 
-        // ── Traitement ────────────────────────────────────────────────────────
+        // Traitement
         $stats = [
             'entries_read'    => 0,
             'matched'         => 0,
@@ -330,9 +330,7 @@ class ImportInpiFormalitesCommand extends Command
         return self::SUCCESS;
     }
 
-    // =========================================================================
     // Streaming
-    // =========================================================================
 
     private function processContentArray(
         array $entries,
@@ -399,12 +397,12 @@ class ImportInpiFormalitesCommand extends Command
         $content     = $entry['formality']['content'] ?? [];
         $typePersonne = $entry['formality']['typePersonne'] ?? null;
 
-        // ── Forme juridique (string à la racine) ──────────────────────────────
+        // Forme juridique (string à la racine)
         $formeJuridique = $entry['formeJuridique']
             ?? data_get($content, 'natureCreation.formeJuridique')
             ?? null;
 
-        // ── Compteurs (à la racine) ───────────────────────────────────────────
+        // Compteurs (à la racine)
         $nbRepresentants  = isset($entry['nombreRepresentantsActifs'])
             ? (int) $entry['nombreRepresentantsActifs']
             : null;
@@ -412,7 +410,7 @@ class ImportInpiFormalitesCommand extends Command
             ? (int) $entry['nombreEtablissementsOuverts']
             : null;
 
-        // ── Dirigeant + capital selon le type de personne ─────────────────────
+        // Dirigeant + capital selon le type de personne
         $nomDirigeant      = null;
         $fonctionDirigeant = null;
         $dateNaissance     = null;
@@ -533,9 +531,7 @@ class ImportInpiFormalitesCommand extends Command
         }
     }
 
-    // =========================================================================
     // Flush — bodacc_scan
-    // =========================================================================
 
     private function flushBodacc(array $batch, bool $dryRun): int
     {
@@ -610,9 +606,7 @@ class ImportInpiFormalitesCommand extends Command
         return $updated;
     }
 
-    // =========================================================================
     // Flush — companies
-    // =========================================================================
 
     private function flushCompanies(array $batch, bool $dryRun): int
     {
@@ -667,9 +661,7 @@ class ImportInpiFormalitesCommand extends Command
         return $updated;
     }
 
-    // =========================================================================
     // Flush — company_officers
-    // =========================================================================
 
     private function flushOfficers(array $batch, bool $dryRun): int
     {
@@ -709,9 +701,7 @@ class ImportInpiFormalitesCommand extends Command
         return count($toInsert);
     }
 
-    // =========================================================================
     // Helpers
-    // =========================================================================
 
     private function runSample(ZipArchive $zip, int $count): int
     {

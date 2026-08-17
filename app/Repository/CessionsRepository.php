@@ -16,15 +16,13 @@ class CessionsRepository
     private string $companyFamilleSql;
 
     /**
-     * Variantes `withDot: false` du CASE WHEN famille — utilisées EXCLUSIVEMENT par
-     * les pages Synthèse Marché et Comparaison (méthodes getSyntheseStats /
-     * getComparaisonPairData), qui reproduisent à l'identique le comportement des contrôleurs
-     * `SyntheseController`/`ComparaisonController` (tous deux construisaient leur famille
-     * SQL avec `withDot: false`). ⚠️ Ne PAS confondre avec `$familleSql` (withDot: true)
-     * utilisé par AnalyseSectorielle : `withDot: false` classe une partie des codes NAF
-     * en « Autres / Non classé » — c'est un quirk préexistant de ces deux pages, conservé
-     * pour préserver l'identité des valeurs affichées (OPT-C2). Le « corriger » changerait
-     * les répartitions sectorielles → hors périmètre d'une optimisation.
+     * Variantes `withDot: false` du CASE WHEN famille, réservées aux pages Synthèse Marché et
+     * Comparaison.
+     *
+     * ⚠️ Ne PAS confondre avec `$familleSql` (`withDot: true`, page AnalyseSectorielle) :
+     * `withDot: false` classe une partie des codes NAF en « Autres / Non classé ». C'est un quirk
+     * préexistant de ces deux pages, conservé volontairement — le « corriger » changerait les
+     * répartitions sectorielles affichées.
      */
     private string $familleSqlNoDot;
     private string $familleSqlJoinNoDot;
@@ -38,17 +36,14 @@ class CessionsRepository
         $this->familleSqlJoinNoDot = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false);
     }
 
-    // =========================================================================
     // Page AnalyseSectorielle — cache global (OPT-C1, voir OPTIMISATION.md §14)
-    // =========================================================================
 
     /**
      * Préfixe + version du cache de la page Analyse Sectorielle.
-     * Incrémenter si la STRUCTURE du tableau caché change (évite un crash de
-     * destructuration sur cache périmé). Historique : v6 = liste positionnelle
-     * (closure inline du controller) → v7 = tableau associatif + cache déplacé ici.
+     * ⚠️ Incrémenter dès que la STRUCTURE du tableau caché change, sinon un cache périmé
+     * fait crasher la destructuration côté appelant.
      */
-    private const ANALYSE_CACHE_VERSION = 'v7';
+    private const ANALYSE_CACHE_VERSION = 'v8';
 
     /**
      * TTL du cache page = 26 h (> 2× l'intervalle quotidien du réchauffage
@@ -69,7 +64,7 @@ class CessionsRepository
         $year = (int) ($raw['year'] ?? 0);
 
         return [
-            'year'         => in_array($year, self::VALID_YEARS, true) ? $year : 0,
+            'year'         => in_array($year, self::scanYears(), true) ? $year : 0,
             'type_acte'    => $raw['type_acte'] ?? null,
             'famille'      => $raw['famille'] ?? '',
             'departement'  => $raw['departement'] ?? null,
@@ -104,14 +99,11 @@ class CessionsRepository
             'carte'          => $this->getCarte($filters),
             'mensuel'        => $this->getMensuel($filters, []),
             'naf_codes'      => $this->getNafCodes(array_merge($filters, ['top' => 30])),
-            'age'            => $this->getAgeDistribution($filters),
             'age_dirigeants' => $this->getAgeDirigeants($filters),
         ]);
     }
 
-    // =========================================================================
     // Méthodes AnalyseSectorielle
-    // =========================================================================
 
     /**
      * Top secteurs avec variation vs mois précédent.
@@ -137,6 +129,8 @@ class CessionsRepository
             ->groupBy('famille')
             ->orderByDesc('cnt')
             ->get();
+
+        $prixMedianByFamille = $this->getPrixMedianByFamille($base);
 
         $deptByFamille = (clone $base)
             ->whereNotNull('code_postal')
@@ -212,6 +206,9 @@ class CessionsRepository
             'variation_mensuelle'   => $variationMap[$r->famille] ?? null,
             'inpi_pct'              => $r->cnt > 0 ? round((int) $r->inpi_cnt / $r->cnt * 100, 1) : 0.0,
             'capital_moyen'         => $r->capital_moyen !== null ? (int) $r->capital_moyen : null,
+            'prix_median'           => isset($prixMedianByFamille[$r->famille])
+                                        ? (int) $prixMedianByFamille[$r->famille]
+                                        : null,
             'prix_moyen'            => $r->prix_moyen !== null ? (int) $r->prix_moyen : null,
             'reprise_count'         => (int) ($repriseData[$r->famille]?->reprise_count ?? 0),
             'reprise_avg_score'     => isset($repriseData[$r->famille]?->avg_score)
@@ -221,6 +218,38 @@ class CessionsRepository
             'judiciaire_cnt'        => (int) ($r->judiciaire_cnt ?? 0),
             'amiable_cnt'           => (int) ($r->amiable_cnt ?? 0),
         ]);
+    }
+
+    /**
+     * Prix MÉDIAN de cession par famille NAF.
+     *
+     * ⚠️ La moyenne est inexploitable ici : la distribution est très asymétrique (masse à
+     * 50–150 k€, outliers à 280–400 M€), si bien qu'elle « bondit » de 232 k€ à 340 k€ d'une
+     * année à l'autre alors que la distribution par tranche est immobile. La médiane décrit le
+     * marché réel ; la moyenne reste exposée à côté pour repérer les outliers.
+     *
+     * Médiane par groupe en une passe (MySQL 8) : ROW_NUMBER + COUNT en window sur la partition
+     * famille, puis moyenne des 1 ou 2 valeurs centrales (gère pair et impair).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder $base Requête de base déjà filtrée.
+     * @return \Illuminate\Support\Collection<string, float> famille => prix médian
+     */
+    private function getPrixMedianByFamille($base): Collection
+    {
+        $inner = (clone $base)
+            ->where('prix_cession', '>', 0)
+            ->selectRaw(
+                $this->familleSql . ' AS famille, prix_cession,'
+                . ' ROW_NUMBER() OVER (PARTITION BY ' . $this->familleSql . ' ORDER BY prix_cession) AS rn,'
+                . ' COUNT(*)     OVER (PARTITION BY ' . $this->familleSql . ') AS cnt',
+            );
+
+        return DB::query()
+            ->fromSub($inner, 'p')
+            ->whereRaw('p.rn IN (FLOOR((p.cnt + 1) / 2), CEIL((p.cnt + 1) / 2))')
+            ->selectRaw('p.famille, ROUND(AVG(p.prix_cession)) AS prix_median')
+            ->groupBy('p.famille')
+            ->pluck('prix_median', 'famille');
     }
 
     /**
@@ -314,7 +343,7 @@ class CessionsRepository
         $famille     = $filters['famille'] ?? null;
         $top         = min(100, max(5, (int) ($filters['top'] ?? 30)));
         $cessionType = $filters['cession_type'] ?? null;
-        $yearKey     = in_array($year, self::VALID_YEARS) ? $year : 'all';
+        $yearKey     = in_array($year, self::scanYears()) ? $year : 'all';
 
         $cacheKey = "naf_codes_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
 
@@ -324,10 +353,12 @@ class CessionsRepository
                 ->whereNotNull('code_naf')
                 ->where('code_naf', '!=', '');
 
-            if (in_array($year, self::VALID_YEARS)) {
+            $this->applyMarketScope($query);
+
+            if (in_array($year, self::scanYears())) {
                 $query->where('scan_year', $year);
             } else {
-                $query->whereIn('scan_year', self::VALID_YEARS);
+                $query->whereIn('scan_year', self::scanYears());
             }
 
             if ($famille) {
@@ -356,64 +387,11 @@ class CessionsRepository
     }
 
     /**
-     * Distribution de l'âge des entreprises au moment de la cession.
-     *
-     * @param array $filters keys: year, famille
-     */
-    public function getAgeDistribution(array $filters): Collection
-    {
-        $year        = (int) ($filters['year'] ?? 0);
-        $famille     = $filters['famille'] ?? '';
-        $cessionType = $filters['cession_type'] ?? null;
-        $yearKey     = in_array($year, self::VALID_YEARS) ? $year : 'all';
-
-        $cacheKey = "age_distribution_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : ''));
-
-        return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
-            $query = BodaccScan::where('type_annonce', 'cession_fonds')
-                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                ->whereNotNull('date_publication')
-                ->whereRaw("JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale') IS NOT NULL");
-
-            if (in_array($year, self::VALID_YEARS)) {
-                $query->where('scan_year', $year);
-            } else {
-                $query->whereIn('scan_year', self::VALID_YEARS);
-            }
-
-            if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
-            }
-            if ($cessionType) {
-                $query->where('cession_type', $cessionType);
-            }
-
-            $query->selectRaw("
-                    FLOOR(
-                        DATEDIFF(date_publication, STR_TO_DATE(
-                            JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '$.uniteLegale.dateCreationUniteLegale')),
-                            '%Y-%m-%d'
-                        )) / 365.25 / 5
-                    ) * 5 AS bucket,
-                    COUNT(*) AS cnt
-                ")
-                ->groupBy('bucket')
-                ->orderBy('bucket');
-
-            return $query->get()
-                ->filter(fn($r) => $r->bucket >= 0 && $r->bucket <= 100)
-                ->map(fn($r) => [
-                    'bucket' => (int) $r->bucket,
-                    'label'  => ((int) $r->bucket) . '–' . ((int) $r->bucket + 4) . ' ans',
-                    'count'  => (int) $r->cnt,
-                ])
-                ->values();
-        });
-    }
-
-    /**
      * Profil démographique des dirigeants : âge moyen global + par famille NAF.
-     * Source : date_naissance_dirigeant (VARCHAR "YYYY-MM") sur bodacc_scan.
+     * Source : `date_naissance_dirigeant` (VARCHAR "YYYY-MM") sur `bodacc_scan`.
+     *
+     * ⚠️ Ce sont les âges des REPRENEURS, pas des cédants : le SIREN d'une annonce de cession
+     * est celui de l'ACHETEUR. Ne pas en tirer un « profil des vendeurs ».
      *
      * @return array{global: array, par_famille: array, couverture_pct: float}
      */
@@ -422,7 +400,7 @@ class CessionsRepository
         $year        = (int) ($filters['year'] ?? 0);
         $famille     = $filters['famille'] ?? '';
         $cessionType = $filters['cession_type'] ?? null;
-        $yearKey     = in_array($year, self::VALID_YEARS) ? $year : 'all';
+        $yearKey     = in_array($year, self::scanYears()) ? $year : 'all';
 
         $cacheKey = "age_dirigeants_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
 
@@ -433,10 +411,12 @@ class CessionsRepository
                 ->where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
 
-            if (in_array($year, self::VALID_YEARS)) {
+            $this->applyMarketScope($scopeQuery);
+
+            if (in_array($year, self::scanYears())) {
                 $scopeQuery->where('scan_year', $year);
             } else {
-                $scopeQuery->whereIn('scan_year', self::VALID_YEARS);
+                $scopeQuery->whereIn('scan_year', self::scanYears());
             }
 
             if ($famille) {
@@ -760,14 +740,12 @@ class CessionsRepository
         });
     }
 
-    // =========================================================================
     // Page Synthèse Marché + page Comparaison (OPT-C2, voir OPTIMISATION.md §20)
     //
     // Calcul + Cache::remember déplacés des contrôleurs SyntheseController /
     // ComparaisonController vers le repository (PATTERNS.md §1/§2 — zéro agrégation
     // dans le controller). Réchauffés hors requête HTTP par `cessions:warm-marche`
     // (cron 11:50). Stratégie A (réchauffage de cache) — OPTIMISATION.md §3.
-    // =========================================================================
 
     /**
      * TTL des caches Synthèse + Comparaison = 26 h (> 2× l'intervalle quotidien du
@@ -776,8 +754,33 @@ class CessionsRepository
      */
     public const MARCHE_CACHE_TTL = 93600;
 
-    /** Années standards à préchauffer (vue par défaut Synthèse = year=0). */
-    public const MARCHE_WARM_YEARS = [0, 2022, 2023, 2024, 2025];
+    /**
+     * Années de scan valides du Module Cessions — SOURCE DE VÉRITÉ UNIQUE.
+     *
+     * ⚠️ Dynamique, jamais figée : le cron `bodacc:scan-year <année courante>` alimente
+     * `bodacc_scan` sur l'année en cours. Une liste en dur `[2022…2025]` rendait ces lignes
+     * invisibles PARTOUT, y compris dans la vue « Toutes années » qui filtre
+     * `whereIn('scan_year', …)` — 2 473 cessions 2026 en base, affichées nulle part.
+     *
+     * Toute validation d'année passe par ici (ou `warmYears()`), jamais par un
+     * `in_array($year, [0, 2022, …])` recopié.
+     */
+    public static function scanYears(): array
+    {
+        return range(self::FIRST_SCAN_YEAR, (int) date('Y'));
+    }
+
+    /** Années acceptées en entrée utilisateur : les années de scan + 0 (= toutes). */
+    public static function selectableYears(): array
+    {
+        return array_merge([0], self::scanYears());
+    }
+
+    /** Jeux d'années à préchauffer (commandes `cessions:warm-*`). */
+    public static function warmYears(): array
+    {
+        return self::selectableYears();
+    }
 
     /**
      * Référence Altares — cessions de fonds BODACC (source : Baromètre Altares).
@@ -791,7 +794,7 @@ class CessionsRepository
         2022 => null,
     ];
 
-    // ── Synthèse Marché ──────────────────────────────────────────────────────
+    // Synthèse Marché
 
     /**
      * Données complètes de la page Synthèse Marché (stats + carte + top acquéreurs).
@@ -817,7 +820,7 @@ class CessionsRepository
         return Cache::remember("module_cessions_synthese_{$year}", self::MARCHE_CACHE_TTL, function () use ($year) {
             $allYears = $year === 0;
 
-            // ── 1. Cessions ──────────────────────────────────────────────────
+            // 1. Cessions
             if ($allYears) {
                 $cessionsTotal    = (int) DB::selectOne("
                     SELECT COUNT(*) AS cnt FROM bodacc_scan
@@ -838,7 +841,7 @@ class CessionsRepository
                 ", [$year - 1])->cnt;
             }
 
-            // ── 2. Procédures ────────────────────────────────────────────────
+            // 2. Procédures
             if ($allYears) {
                 $proceduresTotal    = (int) DB::selectOne("
                     SELECT COUNT(*) AS cnt FROM companies WHERE deleted_at IS NULL AND is_target = 1
@@ -856,7 +859,7 @@ class CessionsRepository
                 $proceduresPrevYear = (int) ($proceduresRow->prev_year   ?? 0);
             }
 
-            // ── 3+4. Intersection + Valorisations ────────────────────────────
+            // 3+4. Intersection + Valorisations
             if ($allYears) {
                 $combined = DB::selectOne("
                     SELECT
@@ -902,7 +905,7 @@ class CessionsRepository
                 ? round($nbValorisees / $intersectionCount * 100, 1)
                 : 0.0;
 
-            // ── 4c. Volume réel BODACC ───────────────────────────────────────
+            // 4c. Volume réel BODACC
             $vrSql = $allYears
                 ? "SELECT COUNT(*) AS nb_avec_prix, SUM(prix_cession) AS volume_total,
                        ROUND(AVG(prix_cession)) AS prix_moyen,
@@ -920,7 +923,7 @@ class CessionsRepository
                    FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND prix_cession > 0";
             $volumeReel = DB::selectOne($vrSql, $allYears ? [] : [$year]);
 
-            // ── 4b. Top 5 secteurs par valeur médiane ────────────────────────
+            // 4b. Top 5 secteurs par valeur médiane
             $valeurQuery = DB::table('bodacc_scan')
                 ->join('companies', 'bodacc_scan.siren', '=', 'companies.siren')
                 ->join('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
@@ -948,7 +951,7 @@ class CessionsRepository
                 'nb_entreprises' => (int)   ($r->nb_entreprises ?? 0),
             ]);
 
-            // ── 5. Top 10 secteurs par volume ────────────────────────────────
+            // 5. Top 10 secteurs par volume
             $topQuery = BodaccScan::where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
                 ->selectRaw($this->familleSqlNoDot . ' AS famille, COUNT(*) AS cnt')
@@ -966,7 +969,7 @@ class CessionsRepository
                     : 0.0,
             ]);
 
-            // ── 6. Évolutions (nulles pour toutes années confondues) ─────────
+            // 6. Évolutions (nulles pour toutes années confondues)
             $evolutionCessions   = (!$allYears && $cessionsPrevYear > 0)
                 ? round(($cessionsTotal - $cessionsPrevYear) / $cessionsPrevYear * 100, 1)
                 : null;
@@ -1017,7 +1020,7 @@ class CessionsRepository
             fn () => $this->getCarte(['year' => $year]));
     }
 
-    // ── Comparaison ────────────────────────────────────────────────────────
+    // Comparaison
 
     /** Années disponibles dans bodacc_scan pour les cessions (cache léger). */
     public function getComparaisonAvailableYears(): array
@@ -1252,16 +1255,18 @@ class CessionsRepository
         return $months < 12;
     }
 
-    // =========================================================================
     // Helpers privés
-    // =========================================================================
 
     /**
-     * Construit la requête de base pour AnalyseSectorielle
-     * (type_annonce = cession_fonds + filtres communs).
+     * Première année couverte par `bodacc_scan` (backfill historique).
+     * Les années valides vont de là jusqu'à l'année COURANTE — voir `scanYears()`.
      */
-    private const VALID_YEARS = [2022, 2023, 2024, 2025];
+    public const FIRST_SCAN_YEAR = 2022;
 
+    /**
+     * Requête de base d'AnalyseSectorielle : `cession_fonds` + filtres communs + périmètre
+     * « marché » (`applyMarketScope`).
+     */
     private function buildBaseQuery(array $filters, bool $withDept = true)
     {
         $year = (int) ($filters['year'] ?? 0);
@@ -1269,11 +1274,13 @@ class CessionsRepository
         $query = BodaccScan::where('type_annonce', 'cession_fonds')
             ->whereNotIn('sous_type', ['rectificatif', 'annulation']);
 
-        if (in_array($year, self::VALID_YEARS)) {
+        $this->applyMarketScope($query);
+
+        if (in_array($year, self::scanYears())) {
             $query->where('scan_year', $year);
         } else {
             // year=0 = toutes années — whereIn pour garder l'index bodacc_scan_year_type_idx
-            $query->whereIn('scan_year', self::VALID_YEARS);
+            $query->whereIn('scan_year', self::scanYears());
         }
 
         if ($dateMin = ($filters['date_min'] ?? null)) {
@@ -1283,16 +1290,7 @@ class CessionsRepository
             $query->where('date_publication', '<=', Carbon::createFromFormat('Y-m', $dateMax)->endOfMonth()->toDateString());
         }
 
-        $typeActe = $filters['type_acte'] ?? null;
-        $acteExpr = "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.acte'))";
-        if ($typeActe === 'apport') {
-            $query->whereRaw("{$acteExpr} LIKE '%pport%'");
-        } elseif ($typeActe === 'location_gerance') {
-            $query->whereRaw("{$acteExpr} LIKE '%locataire%'");
-        } elseif ($typeActe === 'vente') {
-            $query->whereRaw("{$acteExpr} NOT LIKE '%pport%'")
-                  ->whereRaw("{$acteExpr} NOT LIKE '%locataire%'");
-        }
+        $this->applyTypeActe($query, $filters['type_acte'] ?? null);
 
         if ($withDept && ($dept = ($filters['departement'] ?? null))) {
             $query->where('code_postal', 'LIKE', substr($dept, 0, 2) . '%');
@@ -1304,13 +1302,103 @@ class CessionsRepository
 
         return $query;
     }
+
+    /**
+     * Colonne `categorie_vente` normalisée en utf8 pour les comparaisons LIKE.
+     * La colonne est stockée en latin1 ; sans CONVERT, les `LIKE` sur libellés
+     * accentués sont non déterministes. Tous les motifs utilisés ici sont ASCII.
+     * Indexée par `bodacc_scan_categorie_vente_idx`.
+     */
+    private const CATEGORIE_VENTE_COL = 'CONVERT(categorie_vente USING utf8)';
+
+    /**
+     * Périmètre « marché » commun à TOUS les panneaux de la page Analyse Sectorielle.
+     *
+     * 1. Ne garde que les mutations à titre onéreux : les apports (fonds apporté au
+     *    capital contre des parts) et les attributions (donation, partage successoral,
+     *    licitation) ne sont pas des ventes — les inclure fausserait volumes ET prix.
+     * 2. Déduplique les annonces republiées (cf. applyDedup).
+     *
+     * ⚠️ À appliquer sur les 3 panneaux qui reconstruisent leur propre requête
+     * (getNafCodes / getAgeDistribution / getAgeDirigeants) autant que sur
+     * buildBaseQuery — sans ça les panneaux d'une même page se contredisent.
+     */
+    private function applyMarketScope($query): void
+    {
+        $query->whereRaw(
+            '(' . self::CATEGORIE_VENTE_COL . " NOT LIKE 'Apport%'"
+            . ' AND ' . self::CATEGORIE_VENTE_COL . " NOT LIKE 'Attribution%'"
+            . ' OR categorie_vente IS NULL)',
+        );
+
+        $this->applyDedup($query);
+    }
+
+    /**
+     * Classement du type d'acte sur la colonne STRUCTURÉE `categorie_vente`.
+     *
+     * ⚠️ Ne PAS revenir à un `LIKE '%pport%'` sur le JSON `bodacc_raw.fields.acte` : il capturait
+     * la catégorie fourre-tout « Autre achat, apport, attribution » et toute mention d'« apport »
+     * en texte libre → 78 286 lignes classées « apport » pour ~1 256 apports réels, et autant de
+     * vraies ventes exclues du filtre « vente » (défini par exclusion).
+     *
+     * `indetermine` = « Autre achat, apport, attribution » : la source ne tranche pas. Les ranger
+     * en « vente » serait faux, les masquer malhonnête → catégorie explicite.
+     */
+    private function applyTypeActe($query, ?string $typeActe): void
+    {
+        $col = self::CATEGORIE_VENTE_COL;
+
+        if ($typeActe === 'location_gerance') {
+            $query->whereRaw("{$col} LIKE '%locataire%'");
+        } elseif ($typeActe === 'indetermine') {
+            $query->whereRaw("({$col} LIKE 'Autre achat%' OR categorie_vente IS NULL)");
+        } elseif ($typeActe === 'vente') {
+            $query->whereRaw("{$col} LIKE '%chat%'")
+                  ->whereRaw("{$col} NOT LIKE 'Autre achat%'")
+                  ->whereRaw("{$col} NOT LIKE '%locataire%'");
+        }
+    }
+
+    /**
+     * Déduplication des annonces republiées.
+     *
+     * Une même opération peut être publiée deux fois au BODACC (« insertion provisoire » puis
+     * définitive, parfois l'année suivante) et gonfle alors les volumes de ~7 %.
+     *
+     * Règle : pour un couple (siren, prix_cession) avec prix renseigné, garder la PREMIÈRE
+     * occurrence (MIN(id)). ⚠️ Les lignes sans prix ne sont jamais dédupliquées — rien ne
+     * distingue un doublon d'une opération distincte.
+     *
+     * LEFT JOIN sur table dérivée (PATTERNS.md §6 Technique 2) plutôt qu'un `whereExists`
+     * corrélé. Colonnes aliasées `d_siren`/`d_prix` pour éviter toute ambiguïté avec les
+     * colonnes de `bodacc_scan` que les appelants référencent sans qualificateur.
+     */
+    private function applyDedup($query): void
+    {
+        $query->leftJoinSub(
+            DB::table('bodacc_scan')
+                ->selectRaw('siren AS d_siren, prix_cession AS d_prix, MIN(id) AS keep_id')
+                ->where('type_annonce', 'cession_fonds')
+                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
+                ->where('prix_cession', '>', 0)
+                ->groupBy('siren', 'prix_cession'),
+            'dedup',
+            fn ($join) => $join->on('dedup.d_siren', '=', 'bodacc_scan.siren')
+                               ->on('dedup.d_prix', '=', 'bodacc_scan.prix_cession'),
+        )->whereRaw(
+            '(bodacc_scan.prix_cession IS NULL'
+            . ' OR bodacc_scan.prix_cession = 0'
+            . ' OR bodacc_scan.id = dedup.keep_id)',
+        );
+    }
     /**
      * Construit les deux sous-requêtes BODACC et RCS selon les filtres.
      * Retourne [bodaccQuery|null, rcsQuery|null].
      */
     public function buildFilteredQuery(Request $request): array
     {
-        $year      = in_array((int) $request->get('scan_year', 2025), [0, 2022, 2023, 2024, 2025])
+        $year      = in_array((int) $request->get('scan_year', 2025), self::selectableYears(), true)
             ? (int) $request->get('scan_year', 2025)
             : 2025;
         $types     = (array) $request->input('type_annonce', []);
@@ -1348,7 +1436,7 @@ class CessionsRepository
         $bodaccQuery = null;
         $rcsQuery    = null;
 
-        // ─── BODACC query ──────────────────────────────────────────────────────
+        // BODACC query
         if ($includeBodacc) {
             $bodaccQuery = DB::table('bodacc_scan')
                 ->select([
@@ -1440,7 +1528,7 @@ class CessionsRepository
             }
         }
 
-        // ─── RCS query (2025 uniquement) ────────────────────────────────────────
+        // RCS query (2025 uniquement)
         if ($includeRcs) {
             $rcsQuery = DB::table('rcs_changes_2025')
                 ->select([
@@ -1528,14 +1616,10 @@ class CessionsRepository
     }
 
     /**
-     * Enrichit une collection de rows avec les dernières données financières
-     * disponibles par company_id (CA, résultat, total bilan, capitaux propres).
-     * Requiert que attachOpportunityData() ait été appelé avant (pour company_id).
-     */
-    /**
-     * Enrichit une collection de rows avec les dernières données financières
-     * disponibles par SIREN (CA, résultat, année). Lookup direct SIREN → companies
-     * sans filtre is_target pour couvrir toutes les cessions, pas seulement les cibles M&A.
+     * Enrichit une collection de rows avec les dernières données financières par SIREN
+     * (CA, résultat, année).
+     * ⚠️ Lookup direct SIREN → companies SANS filtre `is_target`, pour couvrir toutes les
+     * cessions et pas seulement les cibles M&A (contrairement à `attachOpportunityData`).
      */
     public function attachFinancialData(Collection $rows): Collection
     {
@@ -1592,9 +1676,7 @@ class CessionsRepository
         });
     }
 
-    // =========================================================================
     // Signaux pré-cession par SIREN (fiche détail)
-    // =========================================================================
 
     /**
      * Retourne les signaux pré-cession pour un SIREN donné :
@@ -1608,7 +1690,7 @@ class CessionsRepository
         $lookback   = $dateRef->copy()->subMonths(24)->toDateString();
         $dateRefStr = $dateRef->toDateString();
 
-        // ── Modifications BODACC ──────────────────────────────────────────────
+        // Modifications BODACC
         $bodaccRows = DB::table('bodacc_scan')
             ->where('siren', $siren)
             ->where('type_annonce', 'modification')
@@ -1639,7 +1721,7 @@ class CessionsRepository
             ];
         })->values()->all();
 
-        // ── Changements RCS ───────────────────────────────────────────────────
+        // Changements RCS
         $rcsRows = DB::table('rcs_changes_2025')
             ->where('siren', $siren)
             ->where('date_changement', '>=', $lookback)
@@ -1665,7 +1747,7 @@ class CessionsRepository
             ];
         })->values()->all();
 
-        // ── Comptage par type ─────────────────────────────────────────────────
+        // Comptage par type
         $tous    = array_merge($bodacc, $rcs);
         $parType = collect($tous)
             ->groupBy('type')

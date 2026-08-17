@@ -81,7 +81,17 @@ services:
       - dbdata:/var/lib/mysql
       # ⚠️ Ne pas utiliser ce montage pour un dump > 1GB — voir .env.prod.example pour la procédure manuelle
       # - ./DB:/docker-entrypoint-initdb.d:ro
-    command: --default-authentication-plugin=mysql_native_password --max_allowed_packet=1G --net_buffer_length=1M
+    # DB_BUFFER_POOL : cache mémoire InnoDB. Le défaut MySQL (128 Mo) est très en dessous
+    # du nécessaire pour une base de ~12 Go — toute requête sur une grosse table lit alors
+    # le disque. Valeur de départ prudente ici, à régler par serveur dans `.env` selon la
+    # RAM réelle : compter environ 50 % de la RAM disponible, sans jamais dépasser ce que
+    # la machine peut réellement allouer (un buffer pool trop grand fait échouer MySQL au
+    # démarrage). En local, docker-compose.yml fixe 4 Go pour 15 Go de RAM.
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --max_allowed_packet=1G
+      --net_buffer_length=1M
+      --innodb-buffer-pool-size=${DB_BUFFER_POOL:-1G}
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin

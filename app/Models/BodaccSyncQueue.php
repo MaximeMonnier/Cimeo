@@ -46,7 +46,7 @@ class BodaccSyncQueue extends Model
         return $this->belongsTo(ScanHistory::class);
     }
 
-    // ── Scopes ───────────────────────────────────────────────────────────────
+    // Scopes
 
     public function scopePending($query)
     {

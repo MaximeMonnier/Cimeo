@@ -7,15 +7,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Commande de backfill BODACC sur une plage d'années.
- *
- * Usage :
- *   php artisan bodacc:backfill --from=2022 --to=2024
- *   php artisan bodacc:backfill --from=2020 --to=2023 --skip-existing
- *   php artisan bodacc:backfill --from=2022 --to=2022 --type=bodacc_a --dry-run
- *
- * Lance le scan année/mois par année/mois avec 2s de pause entre chaque mois,
- * puis affiche un résumé final : total nouvelles annonces, total mises à jour, durée totale.
+ * Backfill BODACC sur une plage d'années — scan mois par mois avec 2 s de pause entre chaque,
+ * puis résumé final (nouvelles annonces, mises à jour, durée).
  */
 class BodaccBackfillCommand extends Command
 {
@@ -193,9 +186,7 @@ class BodaccBackfillCommand extends Command
         return self::SUCCESS;
     }
 
-    // =========================================================================
     // Affichage
-    // =========================================================================
 
     private function printHeader(
         int    $fromYear,

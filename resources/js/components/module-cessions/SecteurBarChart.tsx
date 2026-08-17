@@ -18,6 +18,9 @@ export interface SecteurData {
     variation_mensuelle: number | null;
     inpi_pct?: number;
     capital_moyen?: number | null;
+    /** Prix de cession MÉDIAN — indicateur de référence (la moyenne est écrasée par les outliers). */
+    prix_median?: number | null;
+    /** Prix moyen — conservé en valeur secondaire, utile pour repérer les outliers. */
     prix_moyen?: number | null;
     reprise_count?: number;
     reprise_avg_score?: number | null;

@@ -1,8 +1,8 @@
+import { FilterMultiSelect } from '@/components/common/FilterSelect';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Filter, Search, X } from 'lucide-react';
-import Select from 'react-select';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
 
@@ -46,16 +46,6 @@ export function FiltersPanel({
     departments,
 }: FiltersPanelProps) {
     const set = (partial: Partial<Filters>) => setFilters({ ...filters, ...partial });
-
-    const reactSelectStyles = {
-        control: (base: object) => ({
-            ...base,
-            minHeight: '40px',
-            borderColor: 'hsl(var(--input))',
-            '&:hover': { borderColor: 'hsl(var(--input))' },
-        }),
-        menu: (base: object) => ({ ...base, zIndex: 100 }),
-    };
 
     const selectClassName =
         'mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
@@ -183,19 +173,13 @@ export function FiltersPanel({
                     {departments.length > 0 && (
                         <div>
                             <label className="text-sm font-medium">Départements</label>
-                            <Select
-                                isMulti
+                            <FilterMultiSelect
                                 options={departments.map((d) => ({ value: d, label: d }))}
-                                value={departments
-                                    .filter((d) => filters.departments.includes(d))
-                                    .map((d) => ({ value: d, label: d }))}
-                                onChange={(selected) =>
-                                    set({ departments: selected.map((s) => s.value) })
-                                }
+                                values={filters.departments}
+                                onChange={(departments) => set({ departments })}
                                 placeholder="Départements..."
+                                emptyMessage="Aucun département"
                                 className="mt-1"
-                                classNamePrefix="react-select"
-                                styles={reactSelectStyles}
                             />
                         </div>
                     )}

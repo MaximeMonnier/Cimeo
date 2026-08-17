@@ -7,13 +7,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Classifie les annonces de cession de fonds BODACC en deux catégories :
- *  - judiciaire : plan de cession suite à une procédure collective
- *  - amiable    : cession entre parties sans intervention judiciaire
- *
- * Usage :
- *   php artisan cessions:classify
- *   php artisan cessions:classify --year=2025
- *   php artisan cessions:classify --force    (re-classifie même si déjà traité)
+ *  – judiciaire : plan de cession suite à une procédure collective ;
+ *  – amiable    : cession entre parties sans intervention judiciaire.
  */
 class ClassifyCessionsCommand extends Command
 {

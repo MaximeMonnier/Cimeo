@@ -20,6 +20,7 @@ import {
     FileSearch,
     Heart,
     Home,
+    Landmark,
     LogOut,
     Map,
     MessageSquare,
@@ -41,21 +42,21 @@ import {
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useIsMobile } from '@/hooks/use-mobile';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+// Constants
 
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 400;
 const SIDEBAR_DEFAULT_WIDTH = 240;
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AppSidebarLayoutProps {
     children: ReactNode;
     title?: string;
 }
 
-type Module = 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';
+type Module = 'entreprises-actives' | 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';
 
 interface MenuItem {
     title: string;
@@ -74,7 +75,18 @@ interface ModuleConfig {
     items: MenuItem[];
 }
 
-// ─── Données de navigation ────────────────────────────────────────────────────
+// Données de navigation
+
+// Module « Entreprises actives » — le marché tel que publié par l'INSEE.
+//
+// ⚠️ Pas d'`exact: true` ici, contrairement aux pages d'accueil des autres modules : l'entrée a
+// désormais un enfant (la fiche `/entreprises-actives/{siren}`). Avec `exact`, `isItemActive()`
+// renvoyait false sur la fiche — l'entrée perdait sa surbrillance ET la détection de module ne
+// trouvait plus rien, la sidebar retombant sur le module mémorisé en localStorage. Même
+// convention que « Vendeurs potentiels », qui a lui aussi une fiche par SIREN.
+const entreprisesActivesItems: MenuItem[] = [
+    { title: 'Toutes les entreprises', url: route('entreprises-actives.index'), icon: Landmark },
+];
 
 const opportunitesItems: MenuItem[] = [
     { title: "Vue d'ensemble", url: route('dashboard'), icon: Home, exact: true },
@@ -136,6 +148,13 @@ const acheteurItems: MenuItem[] = [
 
 const MODULES: ModuleConfig[] = [
     {
+        id: 'entreprises-actives',
+        label: 'Entreprises',
+        icon: Landmark,
+        groupLabel: 'Entreprises actives',
+        items: entreprisesActivesItems,
+    },
+    {
         id: 'vendeur',
         label: 'Vendeur',
         icon: Tag,
@@ -165,7 +184,7 @@ const MODULES: ModuleConfig[] = [
     },
 ];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function getUrlPath(url: string): string {
     try {
@@ -183,7 +202,7 @@ function isItemActive(item: MenuItem, currentUrl: string): boolean {
     return currentPath === itemPath || currentPath.startsWith(itemPath + '/');
 }
 
-// ─── Header Actions ───────────────────────────────────────────────────────────
+// Header Actions
 
 const COLOR_THEMES: {
     id: ColorTheme;
@@ -405,7 +424,7 @@ function SettingsButton() {
     );
 }
 
-// ─── User Card ────────────────────────────────────────────────────────────────
+// User Card
 
 function getInitials(name: string): string {
     return name
@@ -460,7 +479,7 @@ function UserCard() {
     );
 }
 
-// ─── Avatar compact (sidebar fermée) ─────────────────────────────────────────
+// Avatar compact (sidebar fermée)
 
 function CompactUserAvatar({ open }: { open: boolean }) {
     const { auth } = usePage().props;
@@ -485,7 +504,7 @@ function CompactUserAvatar({ open }: { open: boolean }) {
     );
 }
 
-// ─── Panneau latéral complet (rail + nav collapsible) ────────────────────────
+// Panneau latéral complet (rail + nav collapsible)
 
 function AppSidebarPanel({
     activeModule,
@@ -706,7 +725,7 @@ function AppSidebarPanel({
     );
 }
 
-// ─── Layout principal ─────────────────────────────────────────────────────────
+// Layout principal
 
 export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
     const { url } = usePage();

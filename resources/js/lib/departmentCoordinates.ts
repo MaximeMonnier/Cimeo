@@ -108,7 +108,7 @@ export const departmentCoordinates: Record<string, DepartmentCoordinate> = {
     '93': { lat: 48.936, lng: 2.357,  name: 'Seine-Saint-Denis' },
     '94': { lat: 48.794, lng: 2.456,  name: 'Val-de-Marne' },
     '95': { lat: 49.051, lng: 2.114,  name: "Val-d'Oise" },
-    // ── DOM (3 caractères) ──
+    // DOM (3 caractères)
     '971': { lat: 16.240, lng: -61.534, name: 'Guadeloupe' },
     '972': { lat: 14.616, lng: -61.058, name: 'Martinique' },
     '973': { lat: 4.922,  lng: -52.313, name: 'Guyane' },

@@ -27,7 +27,7 @@ import {
     User,
 } from 'lucide-react';
 
-// ─── Mapping départements ─────────────────────────────────────────────────────
+// Mapping départements
 
 const DEPARTEMENTS: Record<string, string> = {
     '01': 'Ain', '02': 'Aisne', '03': 'Allier', '04': 'Alpes-de-Haute-Provence',
@@ -58,7 +58,7 @@ const DEPARTEMENTS: Record<string, string> = {
     '974': 'La Réunion', '976': 'Mayotte',
 };
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface Cession {
     siren: string;
@@ -154,7 +154,7 @@ interface PageProps {
     financial_data: FinancialRow[];
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(date: string | null): string {
     if (!date) return '—';
@@ -212,7 +212,6 @@ function CessionTypeBadge({ type }: { type: string | null }) {
     }
     return null;
 }
-
 
 const COULEUR_CLASSES: Record<SignalCouleur, { badge: string; dot: string; line: string }> = {
     blue:   { badge: 'bg-blue-100 text-blue-700 border-blue-200',     dot: 'bg-blue-500',   line: 'border-blue-200' },
@@ -344,7 +343,7 @@ function InfoRow({ label, value }: { label: string; value: ReactNode }) {
     );
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function CessionDetail({ cession, annonces, rcs_changes, signaux, financial_data }: PageProps) {
     const hasOpportunity = cession.opportunity_score !== null && cession.opportunity_level !== null;

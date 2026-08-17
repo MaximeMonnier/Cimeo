@@ -318,6 +318,7 @@ return json_decode($row, true);
 
 | ID | Page | Gain | Trace |
 |----|------|------|-------|
+| OPT-EA1 | Module « Entreprises actives » — tris, filtres, recherche | tris 4,5–6,2 s → **1–2 ms** · catégorie 2,3 s → **15 ms** · NAF 2,0 s → **15 ms** | Fiche §22 · migration `2026_08_14_000004` (index seuls, aucun cron) |
 | OPT-Carte | Carte d'accueil (`/`) — couches opportunités + vendeurs (dept × famille) | ~500 ms cold → **~16 ms warm** | Fiche §21 · cmd `carte:warm` (cron 30 min) + TTL 90 min |
 | OPT-C2 | Module Cessions — `Synthese` + `Comparaison` | Synthèse ~26 s + getCarte ~12 s/req → **~4–80 ms warm** · Comparaison ~13 s/req → **~2 ms warm** | Fiche §20 · cmd `cessions:warm-marche` (cron 11:50) + TTL 26 h |
 | OPT-A0 | `/admin` — agrégats `bodacc_scan` | 701 s → 8,3 s | Journal §9 · migration `2026_05_29_000001` |
@@ -367,6 +368,7 @@ return json_decode($row, true);
 | 2026-06-01 | `Analytics` (`/analytics`) — `getGeographicData` (bloc caché) + `getTimelineData` (HORS cache, chaque requête) | **~2,3 s/req** (cold bloc ~1,5 s : getGeographicData ~850 ms + getTopNafCodes ~400 ms ; **+ getTimelineData ~780 ms à CHAQUE requête**, hors cache car dépend de `?timeline_months`) | **~3–17 ms warm** (warm garanti) | **Index + Stratégie A**. (1) Index simple `bodacc_announcements.date` (migration `2026_06_01_000004`) : `getTimelineData` full scan 285k → **range scan index-only** — 6 mois 780 ms → **47 ms**, 24 mois 880 ms → **96 ms**. (2) Calcul + cache déplacés du controller vers `AnalyticsRepository::getAnalyticsIndexData()`/`getTopOpportunitiesData()` ; `getTimelineData` cachée **par valeur de months** (6/12/24, clé `analytics.timeline.v1.{months}`). cmd `analytics:warm` (`Cache::forget` + recalcul ~1,8 s CLI, préchauffe les 3 vues timeline comme OPT-V2 pour getSignauxMensuel), TTL 3600 s → **90 min** (`CacheKeys::ANALYTICS_TTL`), cron `everyThirtyMinutes()`. EXPLAIN : index couvrant testé sur `getGeographicData` (`opportunity_scores(company_id, level, score)`) → `Using index` mais **aucun gain** (787 ms — coût = 35k probes PK dans `companies` pour `postal_code`, pas la lecture des scores) → pas ajouté. Fingerprint byte-identique. Voir §17 |
 | 2026-06-02 | Carte d'accueil (`/`) — couches opportunités + vendeurs (dept × famille) | **~500 ms cold** (CARTE_OPPORTUNITES ~357 ms + CARTE_VENDEURS ~133 ms — agrégations `dept × famille` dans la requête HTTP à l'expiration du cache ; couche annonces ~9 ms négligeable) | **~16 ms warm** (warm garanti) | **Stratégie A — réchauffage.** cmd `carte:warm` (`Cache::forget` des 2 clés `CARTE_OPPORTUNITES` + `CARTE_VENDEURS` + recalcul `AnalyticsRepository::getCarteOpportunites()` + `VendeurRepository::getVendeursByDeptFamille()`, ~0,5 s CLI), cron `everyThirtyMinutes()` dans `bootstrap/app.php`, TTL caches 90 min (`CacheKeys::CARTE_TTL`, ≥ 3× l'intervalle). Prop `tableData` (toggle Tableau) en `Inertia::optional()` → calculée uniquement au partial reload `only:['tableData']`, jamais au chargement initial (réutilise `getPaginatedOpportunities`/`getVendeursPotentiels`/`getListings`). Fingerprint identique. Voir §21 |
 | 2026-06-01 | Module Cessions — `Synthese` + `Comparaison` | **Synthèse ~26 s cold** (computeStats 13 s **cachée** + `getCarte` ~12 s **NON cachée → à CHAQUE requête** + acquéreurs cachés) · **Comparaison ~13 s à CHAQUE requête** (tout non caché : computeSecteurs 6 s + computeAllYearsMensuel 5 s + computeAllYearsKpis/Kpis/Mensuel) | **Synthèse ~4–80 ms warm · Comparaison ~2 ms warm** (warm garanti) | **Stratégie A — réchauffage** (jumeau d'OPT-C1). Calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository` (PATTERNS.md §1/§2) : `getSyntheseData`/`getSyntheseStats`/`getSyntheseCarte` + `getComparaisonAllYearsData`/`getComparaisonPairData`/`getComparaisonAvailableYears`. `getCarte` (non caché, ~12 s/req year=0) enveloppé dans `getSyntheseCarte`. Comparaison entièrement non cachée → 2 caches (vue globale indépendante de la paire + 1 cache/paire). cmd `cessions:warm-marche` (`Cache::forget` + recalcul ~71 s CLI : Synthèse year=0+2022..2025 + Comparaison global+paire récente), cron `dailyAt('11:50')` (après bodacc:scan 11:00 + valuation 01:00), TTL 3600 s → **26 h** (`CessionsRepository::MARCHE_CACHE_TTL`, ≥ 2× l'intervalle). **EXPLAIN : index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → `Using index` (index-only) mais aucun gain (~12 s — coût = CASE WHEN famille non-indexable + `Using temporary` GROUP BY sur 289k lignes, pas la lecture de ligne ; jumeau OPT-R1/R2/V4) → pas ajouté.** Fingerprint byte-identique (year=0, 2025, all-years, paires 2024/2025 + 2022/2023). Quirk `withDot:false` du CASE WHEN famille (préexistant, classe une partie en « Autres ») préservé tel quel pour l'identité. Vues filtrées interactives (Synthèse autre année déjà couverte ; Comparaison autre paire) gardent leur cold (limite assumée, cf. OPT-C1). Voir §20 |
+| 2026-08-14 | **Module « Entreprises actives »** (`/entreprises-actives`) — tris, filtres et recherche sur 4,3 M de lignes | **tri secteur 6 206 ms · tri nom 5 665 ms · tri ville 5 417 ms · tri effectif 4 524 ms · catégorie 2 288 ms · NAF 2 034 ms · page 10 000 → 28 250 ms** | **tris nom/secteur/effectif 1–2 ms · catégorie 15 ms · NAF 15 ms · dept 82 ms · page max (2 000) 55 ms** | **Index seuls — aucune stratégie de cache nécessaire, la page n'agrège rien.** (1) **Le départage des ex-aequo portait sur `siren` alors que la clé primaire est `id`.** InnoDB glisse la PK dans chaque index secondaire : `ORDER BY col, id` est servi par le simple index `(col)`, `ORDER BY col, siren` ne l'est pas — MySQL retombe en `type=ALL` + filesort sur 4,3 M de lignes. Mesuré isolément (tri effectif, index déjà présent) : **2 793 ms → 1 ms**. Nouvelle **Technique 8** de `PATTERNS.md` §6. (2) Gardes « valeurs manquantes en fin » retirées sur `raison_sociale` et `famille`, **remplies à 100,00 %** : elles ne protégeaient de rien et annulaient tout index (Technique 6). (3) Migration `2026_08_14_000004` : `(date_creation, siren)` → `(date_creation)`, + `(raison_sociale)`, `(famille)`, `(categorie_entreprise, date_creation)` — **52 s de construction, ~280 Mo**. (4) Filtre NAF : **normalisation de la SAISIE** (`6201` → `62.01`) au lieu de `REPLACE(code_naf,'.','')` dans le `WHERE` — la branche non indexable faisait renoncer MySQL à l'index. **2 034 → 15 ms**. (5) Plafond de pagination 10 000 → **2 000 pages**, mesuré : page 1 000 = 25 ms, page 2 000 = 55 ms, page 10 000 = 3 449 ms. **Index testé puis REJETÉ** : `(effectif_approx, date_creation)` — l'optimiseur continue de préférer l'index de date (856 ms), et ne devient utile qu'avec un `FORCE INDEX` (340 ms) : fragilité refusée, index supprimé. Limites assumées : recherche texte `LIKE '%…%'` 1,8 s (non indexable, comme le Module Vendeur), tri par ville 4,9 s (21,9 % de valeurs manquantes → garde obligatoire), filtre effectif 1,2 s (filtre et tri par défaut anti-corrélés). Voir §22 |
 
 ---
 
@@ -1286,3 +1288,68 @@ ni réchauffée (calcul à la demande sur partial reload).
 
 **Terminé** : DoD §8 cochée — commande `carte:warm` + cron 30 min + TTL 90 min, fingerprint identique, cold ~500 ms →
 warm ~16 ms, `tableData` en `Inertia::optional()` (hors chargement initial), doc + Journal à jour.
+
+---
+
+## 22. Fiche `OPT-EA1` ✅ Traité — Module « Entreprises actives » (`/entreprises-actives`)
+
+Page de référence du marché INSEE : **4 318 205 lignes**, filtres secteur / département / taille /
+catégorie / code NAF, recherche texte, 6 colonnes triables, pagination.
+
+⚠️ **Particularité : aucune stratégie de cache n'était pertinente.** Cette page n'agrège rien —
+elle lit, filtre et trie. Ni la Stratégie A (réchauffage) ni la B (table précalculée) ne
+s'appliquent : il n'y avait rien à précalculer, seulement des index à rendre *utilisables*.
+C'est un cas d'**étape 2 pure**, le premier du backlog.
+
+### Mesures (étape 1) — buffer pool 4 Go
+
+| Cas | Avant | Après |
+|-----|------:|------:|
+| **Chargement de la page (HTTP complet)** | — | **47 ms** |
+| Tri par secteur, sans filtre | 6 206 ms | **1 ms** |
+| Tri par nom, sans filtre | 5 665 ms | **2 ms** |
+| Tri par effectif, sans filtre | 4 524 ms | **2 ms** |
+| Tri par nom + département | 1 341 ms | **75 ms** |
+| Filtre catégorie (ETI) | 2 288 ms | **15 ms** |
+| Filtre code NAF | 2 034 ms | **16 ms** |
+| Filtre secteur | 323 ms | **93 ms** |
+| Filtre département | 127 ms | **77 ms** |
+| Dernière page atteignable | 28 250 ms (page 10 000) | **67 ms** (page 2 000) |
+
+### Correctifs (étape 2 — index seuls)
+
+1. **Départage sur la clé primaire.** `SireneRepository::applySort` : `orderBy('siren', $dir)` →
+   `orderBy('id', $dir)`. InnoDB glisse la PK dans chaque index secondaire ; `siren`, lui, n'y est
+   pas. Mesuré isolément, index déjà présent : **2 793 ms → 1 ms**.
+   → nouvelle **Technique 8** dans `PATTERNS.md` §6.
+2. **Gardes « valeurs manquantes en fin » retirées** sur `raison_sociale` et `famille`, mesurées
+   **remplies à 100,00 %** : elles ne protégeaient de rien et annulaient tout index (Technique 6).
+   `ville` (21,9 % de vides) et `forme_juridique` (0,48 %) les conservent.
+3. **Migration `2026_08_14_000004`** — 52 s de construction, ~280 Mo :
+   `(date_creation, siren)` → `(date_creation)` · `(raison_sociale)` · `(famille)` ·
+   `(categorie_entreprise, date_creation)`.
+4. **Filtre NAF : normaliser la SAISIE, pas la colonne.** `REPLACE(code_naf, '.', '') LIKE ?`
+   n'est pas indexable et sa seule présence dans le `OR` faisait renoncer MySQL à l'index.
+   `code_naf` étant toujours stocké `DD.DDX`, remettre le point dans la saisie (`6201` → `62.01`)
+   suffit. **2 034 → 16 ms.** ⚠️ `CompanyRepository` et `VendeurRepository` portent encore l'ancien
+   motif — même gain possible s'ils deviennent un jour un point chaud.
+5. **Plafond de pagination 10 000 → 2 000 pages**, choisi sur mesure : page 1 000 = 25 ms,
+   page 2 000 = 55 ms, page 10 000 = 3 449 ms. Même valeur que `CessionEntreprisesRequest`.
+
+### Index testé puis REJETÉ
+
+`(effectif_approx, date_creation)` pour le filtre par taille : l'optimiseur continue de préférer
+l'index de date (856 ms), et l'index ne devient utile qu'avec un `FORCE INDEX` (340 ms).
+Un indice figé dans la requête est fragile — index **supprimé**, filtre laissé à ~1,2 s.
+
+### Limites assumées
+
+| Cas | Coût | Pourquoi on n'y touche pas |
+|-----|-----:|----------------------------|
+| Recherche texte | 1,8 s | `LIKE '%…%'` n'est pas indexable. Un index `FULLTEXT` changerait la sémantique de recherche — décision de conception, pas d'optimisation |
+| Tri par ville | 5,2 s | 21,9 % de valeurs manquantes → la garde est nécessaire, et elle annule l'index (Technique 6). ⚠️ Ce taux tombera à ~2 % après le réimport corrigé des sièges, mais la garde restera |
+| Filtre par taille | 1,2 s | Le filtre et le tri par défaut sont **anti-corrélés** : les entreprises récentes n'ont presque jamais de salariés déclarés, MySQL descend donc très loin dans l'index de date avant de trouver 25 lignes |
+
+**Terminé** : DoD §8 cochée — aucune commande ni cron ajoutés (inutiles ici), chargement HTTP
+mesuré à **47 ms**, aucune régression fonctionnelle (mêmes totaux, le départage ne change que
+l'ordre des ex-aequo), doc + Journal + `PATTERNS.md` Technique 8 à jour.

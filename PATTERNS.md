@@ -547,10 +547,110 @@ ALTER TABLE bodacc_scan ADD INDEX bodacc_scan_capital_siren_idx (capital_social,
 > Toujours `EXPLAIN` : viser `Using index` (index-only). Le composite `(col, x)` rend l'index mono-colonne
 > `(col)` redondant (préfixe gauche) → le supprimer pour ne pas alourdir les écritures. Cf. `OPTIMISATION.md` §6.
 
+### Technique 6 — Une expression de TÊTE dans `ORDER BY` annule tout index sur la colonne triée
+
+Pendant négatif de la Technique 5. Le projet pousse systématiquement les valeurs inexploitables
+(NULL, vide, `[ND]`, `[NON-DIFFUSIBLE]`) **en fin de tri, dans les deux sens** — sinon un tri
+ascendant sur un nom ouvre sur une page de « — ». Cette garde s'écrit comme une expression placée
+**en premier** dans le `ORDER BY` : MySQL doit alors la calculer pour chaque ligne, donc **aucun
+index sur la colonne triée ne peut être utilisé**, même un index couvrant.
+
+```sql
+-- Garde « valeurs manquantes en fin » — comportement voulu, mais NON indexable
+SELECT * FROM vendeur_potentiels
+ORDER BY (raison_sociale IS NULL OR raison_sociale = '' OR raison_sociale LIKE '[%') ASC,
+         raison_sociale DESC, siren
+LIMIT 15;
+-- EXPLAIN : key=NULL, rows=150927, Extra=Using filesort  ← l'index (raison_sociale, siren) est ignoré
+```
+
+**Conséquence pratique : ne pas ajouter d'index « pour accélérer ce tri » — il ne servira jamais.**
+Vérifié à l'exécution (août 2026) : index `(raison_sociale, siren)` créé sur `vendeur_potentiels`
+→ `EXPLAIN` toujours `key=NULL`, gain nul → index supprimé.
+
+Les trois arbitrages possibles, dans l'ordre de préférence :
+
+| Situation | Décision |
+|-----------|----------|
+| Le tri est déclenché par une **action explicite** (clic sur un en-tête) et le filesort tient la cible | **Garder la garde**, accepter le filesort. Mesuré : ~250–310 ms sur 152 555 lignes |
+| Le tri est le tri **par défaut** d'une page (subi à chaque chargement) | Supprimer la garde et trier sur la colonne nue pour retrouver l'index — ou précalculer un booléen `is_sortable` **stocké et indexé**, placé en tête |
+| Le volume rend le filesort inacceptable | Colonne dérivée précalculée au rebuild + index composite `(flag, colonne)` |
+
+⚠️ Toujours `EXPLAIN` **avant** d'ajouter un index destiné à un `ORDER BY` : viser `Using index` /
+`Using index condition`. Un `Using filesort` avec `key=NULL` signifie que l'index proposé est mort-né.
+
+### Technique 7 — Le tie-break doit suivre le SENS du tri principal
+
+Corollaire de la Technique 6, et bien plus discret : un index composite `(a, b)` est ascendant
+sur ses **deux** colonnes. MySQL sait le parcourir à l'envers (`Backward index scan`), mais
+seulement si **tous** les sens concordent. Un tie-break de sens opposé le rend inutilisable —
+et rien dans le code ne le laisse deviner.
+
+```sql
+-- ❌ tie-break ASC sur un tri DESC → l'index (date_creation, siren) est ignoré
+SELECT … FROM sirene_entreprises ORDER BY date_creation DESC, siren ASC LIMIT 25;
+-- EXPLAIN : type=ALL, key=NULL, rows=86836, Extra=Using filesort
+
+-- ✅ les deux sens concordent → parcours arrière de l'index
+SELECT … FROM sirene_entreprises ORDER BY date_creation DESC, siren DESC LIMIT 25;
+-- EXPLAIN : type=index, key=sirene_ent_creation_siren_idx, rows=25, Extra=Backward index scan
+```
+
+**Règle pratique :** écrire `orderBy($colonne, $dir)->orderBy($cleUnique, $dir)` — le tie-break
+prend la direction du tri principal. Il ne sert qu'à rendre l'ordre déterministe entre ex-aequo,
+sa direction propre n'a aucune signification métier, autant qu'elle serve l'index.
+
+⚠️ Ce piège est d'autant plus coûteux qu'il frappe le tri **par défaut**, celui que personne ne
+teste parce qu'il « marche ». Vérifié sur `sirene_entreprises` (4,3 M de lignes) : **86 836 lignes
+parcourues contre 25** après correction. À 88 000 lignes cela se voyait à peine (104 ms) ; à
+l'échelle de la table complète, c'était plusieurs secondes à chaque affichage de page.
+
+ℹ️ MySQL 8 sait aussi créer des index **descendants** (`INDEX (a DESC, b ASC)`) — utile si les
+deux sens sont réellement imposés par le métier. À réserver au cas où le tie-break ne peut pas
+suivre : un index descendant ne sert qu'un seul sens de tri, là où l'alignement des directions
+en sert deux avec un seul index.
+
+### Technique 8 — Départager sur la CLÉ PRIMAIRE, pas sur une autre colonne unique
+
+Le tie-break sert uniquement à rendre l'ordre déterministe entre ex-aequo : sa colonne n'a aucune
+signification métier. Ce choix, en apparence anodin, décide pourtant si les index de la table
+servent à quelque chose.
+
+InnoDB **glisse la clé primaire dans chaque index secondaire**. Un `ORDER BY col, id` est donc
+satisfait par le simple index `(col)`. Un `ORDER BY col, autre_colonne_unique` ne l'est pas :
+cette colonne n'est pas dans l'index, MySQL abandonne et trie toute la table à la main.
+
+```sql
+-- ❌ tie-break sur `siren` (clé UNIQUE, mais pas la clé primaire)
+SELECT … FROM sirene_entreprises ORDER BY effectif_approx DESC, siren DESC LIMIT 25;
+-- EXPLAIN : type=ALL, key=NULL, rows=4270244, Using filesort  → 2 793 ms
+
+-- ✅ tie-break sur `id` (la clé primaire)
+SELECT … FROM sirene_entreprises ORDER BY effectif_approx DESC, id DESC LIMIT 25;
+-- EXPLAIN : type=index, key=sirene_ent_effectif_idx, rows=25, Backward index scan → 1 ms
+```
+
+**Règle pratique :** `orderBy($colonne, $dir)->orderBy('id', $dir)`. L'index reste utile sans
+avoir à l'élargir — et un index `(col)` suffit là où un `(col, siren)` aurait été nécessaire.
+
+⚠️ Corollaire : sur une table dont la clé primaire est composite ou métier, cette technique ne
+s'applique pas telle quelle — vérifier ce qu'InnoDB ajoute réellement à l'index.
+
+⚠️ Mesuré sur la page « Entreprises actives » (4,3 M de lignes) : quatre tris passaient de
+**4,5–6,2 s à 1–2 ms** en combinant cette technique avec le retrait des gardes inutiles
+(Technique 6) et les index correspondants. Voir `OPTIMISATION.md` §22.
+
 ### Exceptions
 
 Les `COUNT(*)` simples sans `WHERE` sur des petites tables (< 10 000 lignes) sont acceptables en dehors du cache — MySQL les résout en O(1) via les statistiques InnoDB. La règle s'applique dès qu'il y a un `WHERE`, un `JOIN`, ou plus de 3 comptages sur la même table.
 
-> Dernière mise à jour : 2026-05-29 — Technique 5 ajoutée : index couvrant `(col, siren)` obligatoire pour `COUNT(DISTINCT siren) WHERE col …` (sinon lookup PK par ligne). Cas `AdminStatusService::fetchBodaccScanAggregates()` : 701 s → 8,3 s (migration `2026_05_29_000001`). Méthode complète : `OPTIMISATION.md`.
+> Dernière mise à jour : 2026-08-13 — **Technique 6 ajoutée** : une expression de TÊTE dans `ORDER BY`
+> (garde « valeurs manquantes en fin » : `(col IS NULL OR col = '' OR col LIKE '[%') ASC, col`) rend
+> **tout index sur `col` inutilisable** (`EXPLAIN` : `key=NULL`, `Using filesort`). Vérifié à l'exécution
+> sur `vendeur_potentiels.raison_sociale` — index `(raison_sociale, siren)` créé puis **supprimé**, gain nul.
+> Ne pas re-tenter. Arbitrages documentés (tri explicite → garder la garde ; tri par défaut → colonne nue
+> ou flag précalculé indexé). Contexte : tri des colonnes du tableau de la carte d'accueil.
+>
+> 2026-05-29 — Technique 5 ajoutée : index couvrant `(col, siren)` obligatoire pour `COUNT(DISTINCT siren) WHERE col …` (sinon lookup PK par ligne). Cas `AdminStatusService::fetchBodaccScanAggregates()` : 701 s → 8,3 s (migration `2026_05_29_000001`). Méthode complète : `OPTIMISATION.md`.
 >
 > 2026-04-10 — Pattern 6 ajouté suite à l'optimisation de `AdminStatusService` (31 requêtes → 8, temps de chargement 15s → ~3s).

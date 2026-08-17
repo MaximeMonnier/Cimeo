@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LEVEL_LABELS } from '@/lib/utils';
 import { TrendingUp, User, Activity, Clock, ShoppingBag, BarChart2 } from 'lucide-react';
 
 export interface VendeurCriterion {
@@ -30,15 +31,8 @@ const getLevelColor = (level: string) => {
     }
 };
 
-const getLevelLabel = (level: string) => {
-    switch (level) {
-        case 'tres_probable': return 'Très probable';
-        case 'probable':      return 'Probable';
-        case 'possible':      return 'Possible';
-        case 'faible':        return 'Faible';
-        default:              return 'Non calculé';
-    }
-};
+// Libellés partagés (lib/utils) — « Non calculé » reste le repli local de cette carte.
+const getLevelLabel = (level: string) => LEVEL_LABELS[level] ?? 'Non calculé';
 
 const getScoreColor = (score: number) => {
     if (score >= 70) return 'text-green-600';

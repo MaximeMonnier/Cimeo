@@ -1,18 +1,12 @@
 /**
- * nafUtils.ts — Miroir frontend de config/naf.php + NafService
+ * Miroir frontend de `config/naf.php` + `NafService` — source de vérité TypeScript des libellés
+ * par division, des familles M&A et de leurs couleurs, et de la normalisation des codes.
  *
- * Source de vérité unique côté TypeScript pour :
- *   - Labels lisibles par division (2 chiffres)
- *   - Familles M&A et leurs couleurs
- *   - Normalisation des codes NAF
- *
- * Synchronisé manuellement avec config/naf.php.
- * En cas de modification des familles/couleurs, mettre à jour les deux fichiers.
+ * ⚠️ Synchronisation MANUELLE : toute modification des familles ou des couleurs doit être
+ * reportée dans les deux fichiers.
  */
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Divisions (88 entrées, NAF rev.2 INSEE)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const NAF_DIVISIONS: Record<string, string> = {
     // Section A — Agriculture
@@ -120,9 +114,7 @@ export const NAF_DIVISIONS: Record<string, string> = {
     '99': 'Activités des organisations extraterritoriales',
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Familles M&A et couleurs (synchronisé avec config/naf.php)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const FAMILLE_COLORS: Record<string, string> = {
     'Restauration & CHR':       '#f59e0b',  // amber
@@ -176,9 +168,7 @@ const FAMILLE_RULES: Array<{ prefixes: string[]; famille: string }> = [
     { prefixes: ['35', '36', '37', '38', '39'],                                      famille: 'Énergie & Environnement' },
 ];
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Fonctions utilitaires
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** Supprime le(s) point(s) séparateur(s) : "47.11Z" → "4711Z" */
 export function nafNormalize(code: string): string {

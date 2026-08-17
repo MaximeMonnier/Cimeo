@@ -16,10 +16,8 @@
 
 return [
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Labels par division (2 chiffres) — 88 divisions NAF rev.2
     // Source : INSEE, Nomenclature des Activités Françaises révision 2
-    // ─────────────────────────────────────────────────────────────────────────
     'divisions' => [
         // Section A — Agriculture, sylviculture et pêche
         '01' => 'Agriculture et production animale',
@@ -152,7 +150,6 @@ return [
         '99' => 'Activités des organisations extraterritoriales',
     ],
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Familles M&A — regroupements sectoriels pour le Module Cessions
     //
     // Priorité d'évaluation : ordre du tableau, premier match gagne.
@@ -163,7 +160,6 @@ return [
     // IMPORTANT : les préfixes spécifiques (4773, 471…) doivent précéder les
     // préfixes généraux (47) pour que le premier match gagne correctement.
     // 'Autres / Non classé' avec [] = catch-all (toujours en dernier).
-    // ─────────────────────────────────────────────────────────────────────────
     'familles' => [
         'Restauration & CHR'       => ['55', '56'],
 
@@ -198,9 +194,7 @@ return [
         'Autres / Non classé'      => [],  // catch-all + NULL
     ],
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Couleurs hex par famille (graphiques frontend)
-    // ─────────────────────────────────────────────────────────────────────────
     'couleurs' => [
         'Restauration & CHR'       => '#f59e0b',  // amber
         'Santé & Pharmacie'        => '#ec4899',  // pink
@@ -223,9 +217,7 @@ return [
         'Autres / Non classé'      => '#94a3b8',  // slate
     ],
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Scores M&A par division (utilisé par SectorCriterion — 30 pts max)
-    // ─────────────────────────────────────────────────────────────────────────
     'scores' => [
         // Tech & Digital
         '62' => 30,  // Programmation informatique, conseil
@@ -255,9 +247,7 @@ return [
         '49' => 18,  // Transports terrestres
     ],
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Lien famille → préfixe NAF pour filtrage sur /opportunites
-    // ─────────────────────────────────────────────────────────────────────────
     'famille_naf_filter' => [
         'Restauration & CHR'       => '55',
         'Santé & Pharmacie'        => '86',

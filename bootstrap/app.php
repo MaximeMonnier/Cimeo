@@ -180,6 +180,53 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
 
         // ========================
+        // SCAN BODACC ANNÉE COURANTE (table bodacc_scan) — 21:00
+        // ========================
+        // ⚠️ `bodacc:scan` (11:00) et `bodacc:scan-year` alimentent DEUX tables différentes :
+        //     - bodacc:scan       → companies + bodacc_announcements  (Module Reprise)
+        //     - bodacc:scan-year  → bodacc_scan                        (Modules Vendeur + Cessions)
+        // Faute de cron sur la seconde, `bodacc_scan` s'était figée au 31/12/2025 : l'année 2026
+        // n'avait jamais été scannée, gelant la couche Vendeurs de la carte et tout le Module
+        // Cessions. Voir CLAUDE.md §8.1.
+        // `--resume` reprend sur les checkpoints `bodacc_scan_jobs` → un run interrompu repart
+        // où il s'était arrêté ; une année déjà complète se termine en quelques secondes.
+        // Placé à 21:00 pour alimenter la chaîne vendeur de 00:30 (scores) / 00:45 (rebuild).
+        //
+        // ⚠️ `--refresh=2` n'est PAS un réglage de confort : sans lui ce cron devient un no-op
+        // silencieux dès que l'année en cours est marquée `done` une première fois. `--resume`
+        // saute tout job `done` (BodaccScanService, garde `status === 'done'`), et seul `--force`
+        // les rouvre — mais il remet le checkpoint à zéro, donc rescanne l'année entière (~44 h).
+        // Constaté le 17/08/2026 : les jobs 2026 sont passés `done` le 14/08 à 10h31, et les runs
+        // des nuits suivantes sont remontés « success » en ayant scanné ZÉRO page — `bodacc_scan`
+        // figée au 13/08, couche Vendeurs de la carte et Module Cessions gelés avec elle. Même
+        // panne que le gel au 31/12/2025 décrit plus haut, un cran plus bas.
+        // `--refresh=2` repasse sur le mois courant et le précédent (le précédent pour rattraper
+        // les publications tardives après un changement de mois), sans toucher au checkpoint de
+        // l'année. Mesuré : 23 pages / 21 s pour bodacc_a sur un mois.
+        // ========================
+        $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume --refresh=2')
+            ->dailyAt('21:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(10800)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:scan-year FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:scan-year COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
+        // ========================
+        // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
+        // lignes fraîchement scannées, avant le scoring vendeur de 00:30 et le rebuild de 00:45.
+        // ========================
+        $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=500')
+            ->dailyAt('23:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at ' . now()));
+
+        // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
         // Après bodacc:scan (11:00) + enrichissements INPI/NAF du matin.
         // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.

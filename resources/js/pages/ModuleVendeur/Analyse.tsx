@@ -16,7 +16,7 @@ import {
 import { route } from 'ziggy-js';
 import type { TimelineDataPoint, GeographicDataPoint } from '@/types';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface DistributionItem {
     level: string;
@@ -91,7 +91,7 @@ interface PageProps {
     filters: { famille: string; months: number };
 }
 
-// ─── Constantes ───────────────────────────────────────────────────────────────
+// Constantes
 
 const LEVEL_COLORS: Record<string, string> = {
     tres_probable: '#16a34a',
@@ -132,7 +132,7 @@ const DEPT_NAMES: Record<string, string> = {
     '971': 'Guadeloupe', '972': 'Martinique', '973': 'Guyane', '974': 'Réunion', '976': 'Mayotte',
 };
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Analyse({
     distribution,

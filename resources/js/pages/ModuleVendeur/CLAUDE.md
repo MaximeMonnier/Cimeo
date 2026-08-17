@@ -164,7 +164,9 @@ interface VendeurRow {
     date_naissance_dirigeant: string | null;   // format INPI "YYYY-MM"
     nom_dirigeant: string | null;
     fonction_dirigeant: string | null;
-    code_postal: string | null;                 // 2 premiers chiffres (département)
+    code_postal: string | null;                 // 2 premiers chiffres (département) — ⚠️ PAS un code postal
+    ville: string | null;                       // companies.city, figée au rebuild (août 2026) — couverture 99,4 %
+    departement_carte: string | null;           // code département CANONIQUE (DOM sur 3 car.) — aligné sur les cercles carte
     nb_signaux: number;
     dernier_signal: string | null;
     types_signaux: string | null;               // CSV "direction,capital,autre"
