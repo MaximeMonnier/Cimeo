@@ -155,6 +155,7 @@ proposer un pattern ou une alternative sur l'un des sujets ci-dessous.**
 | ADR-002 | Authentification multi-utilisateurs (Fortify/Breeze) | ⏳ En attente |
 | ADR-003 | BodaccScanner chunking mémoire (scans 50k+) | ✅ Décidé et implémenté |
 | ADR-004 | Wayfinder : activer ou désinstaller | ✅ Décidé et implémenté (supprimé) |
+| ADR-005 | Table `naf_ref` vs `CASE WHEN` généré pour le classement NAF | ❌ Écarté (mesuré : le JOIN est plus lent) |
 
 ---
 

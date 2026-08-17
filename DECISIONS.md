@@ -228,3 +228,55 @@ zéro import dans le code applicatif.
 **Conséquence** :
 Le prochain build prod (Dockerfile.prod : `npm ci` + `composer install`) n'installera plus ces packages.
 Aucune commande manuelle requise en déploiement.
+
+---
+
+## ADR-005 · Table de référence `naf_ref` en remplacement du `CASE WHEN` généré
+
+**Date** : 2026-08-17
+**Statut** : ❌ Écarté — mesuré, le gain n'existe pas
+
+**Question posée** : remplacer `NafService::buildFamilleSQL()` (un `CASE WHEN` généré, ~1,7 ko de
+SQL, 10 sites de génération) par une table `naf_ref` (~730 lignes : code, millésime, libellé,
+division, famille, score) jointe et indexée.
+
+**Décision : ne pas le faire.** Le `CASE WHEN` reste la source du classement en SQL.
+
+### Ce qui a été mesuré
+
+Comparaison sur les **agrégations réelles**, pas sur un banc synthétique. Table `naf_ref` construite
+à l'identique (783 lignes, PK sur le code, index sur la famille, `ANALYZE TABLE` fait), meilleur de
+3 exécutions à chaud :
+
+| Agrégation | `CASE WHEN` | `LEFT JOIN naf_ref` | Plancher (`COUNT(*)` nu) |
+|---|---:|---:|---:|
+| Cessions 2025 par famille (`bodacc_scan`) | **117 ms** | 136 ms | 7 ms |
+| Reprises par famille (`companies`) | **67 ms** | 73 ms | 29 ms |
+
+**Le JOIN est plus lent dans les deux cas.** Le `CASE` s'évalue en mémoire sur une ligne déjà lue ;
+le JOIN ajoute une recherche par ligne. La prémisse « un JOIN indexé sera plus rapide » est fausse
+à cette échelle.
+
+### Trois raisons de fond, au-delà des chiffres
+
+1. **Ce n'est pas la classification qui coûte, c'est le balayage.** Sur `bodacc_scan` 2025, un
+   `GROUP BY LEFT(code_naf,2)` — la classification la plus triviale possible — coûte déjà 231 ms
+   contre 45 ms pour un `COUNT(*)` nu. Optimiser le `CASE` s'attaque à la portion congrue.
+
+2. **Les chemins chauds ne l'utilisent déjà plus.** `vendeur_potentiels.famille` et
+   `sirene_entreprises.famille` sont des colonnes **précalculées** (223 k et 4,3 M lignes) : le
+   `CASE` n'y tourne qu'au rebuild nocturne et à l'import mensuel, hors requête HTTP.
+
+3. **Ce serait une régression d'architecture.** La phase 5 vient de ramener les familles à **une
+   seule source** (`resources/naf/familles.json`, lue par PHP et TypeScript). Une table `naf_ref`
+   en réintroduirait une seconde, à reseeder à chaque déploiement et à garder alignée — exactement
+   le problème de dérive qu'on vient de supprimer. Le millésime (ADR non nécessaire, cf. phase 6)
+   doublerait en plus les lignes et ajouterait un `WHERE` à chaque jointure.
+
+### Ce qui ferait rouvrir la question
+
+- Un besoin de **jointure SQL sur le libellé ou le score** depuis un outil externe (BI, export)
+  qui n'a pas accès au config — là, une table serait le bon véhicule.
+- Une nomenclature à **plusieurs milliers de familles**, où le `CASE` deviendrait ingérable.
+
+Aucun des deux n'est le cas aujourd'hui : 19 familles, tout le SQL est généré par le service.
