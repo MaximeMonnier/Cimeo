@@ -36,7 +36,7 @@ class VendeurRepository
      */
     public function getStats(): array
     {
-        return Cache::remember('vendeur.stats.v5', 93600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_STATS, CacheKeys::VENDEUR_REBUILD_TTL, function () {
             // COUNT(*) = population `modification` 24 mois hors cédants ; SUM(signal_*) = nb de
             // SIRENs ayant au moins une modification du type (mêmes patterns LIKE que le rebuild).
             $row = DB::selectOne("
@@ -105,7 +105,7 @@ class VendeurRepository
      */
     public function getTopVendeurs(int $limit = 10): Collection
     {
-        return Cache::remember("vendeur.top_{$limit}.v3", 93600, function () use ($limit) {
+        return Cache::remember(CacheKeys::vendeurTop($limit), CacheKeys::VENDEUR_REBUILD_TTL, function () use ($limit) {
             return DB::table('vendeur_potentiels')
                 ->orderByDesc('nb_signaux')
                 ->orderByDesc('siren') // tie-break déterministe — backward scan de l'index (nb_signaux, siren)
@@ -380,7 +380,7 @@ class VendeurRepository
         // ⚠️ Driver `database` et non `file` : le store partagé scheduler↔web évite le piège de
         // permissions `root`/`www-data` (dette §9 Infra) — le réchauffage par
         // `vendeur:warm-acquereurs` est ainsi immédiatement visible par le web. Cf. OPT-V4.
-        $cacheKey = $this->acquereursCacheKey($year, (string) $famille, $cessionType);
+        $cacheKey = CacheKeys::vendeurAcquereurs($year, (string) $famille, $cessionType);
 
         $allAggregated = Cache::remember($cacheKey, self::ACQUEREURS_TTL, function () use ($year, $famille, $cessionType) {
             $query = DB::table('bodacc_scan')
@@ -521,15 +521,6 @@ class VendeurRepository
     }
 
     /**
-     * Clé de cache du jeu de base agrégé des acquéreurs — source de vérité unique,
-     * partagée par `getAcquereurs()` (lecture) et `warmAcquereurs()` (réchauffage).
-     */
-    private function acquereursCacheKey(int $year, string $famille = '', ?string $cessionType = null): string
-    {
-        return "vendeur.acquereurs_all_v3_{$year}_" . md5($famille . ($cessionType ?? ''));
-    }
-
-    /**
      * Réchauffage hors requête HTTP du jeu de base des acquéreurs (vues par défaut `famille=''`,
      * 2024 + 2025), appelé par `vendeur:warm-acquereurs`. Le cold path (~12 s/an, scan JSON
      * `bodacc_raw` non indexable) ne s'exécute donc jamais dans une requête utilisateur.
@@ -541,7 +532,7 @@ class VendeurRepository
     {
         $results = [];
         foreach (self::ACQUEREURS_YEARS as $year) {
-            Cache::forget($this->acquereursCacheKey($year, '', null));
+            Cache::forget(CacheKeys::vendeurAcquereurs($year));
             $t = microtime(true);
             $r = $this->getAcquereurs(['year' => $year, 'famille' => '']);
             $results[$year] = ['ms' => (microtime(true) - $t) * 1000, 'total' => $r['total']];
@@ -1157,7 +1148,7 @@ class VendeurRepository
     {
         // ⚠️ Normalisé comme `SireneRepository::getDistinctFamilles()` — pendant la migration
         //    libellé → slug la table porte les deux formes, le dropdown les afficherait toutes.
-        return Cache::remember('vendeur.familles.v3', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_FAMILLES, CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
                 ->whereNotNull('famille')
                 ->where('famille', '!=', '')
@@ -1177,7 +1168,7 @@ class VendeurRepository
      */
     public function getDistinctDepartements(): array
     {
-        return Cache::remember('vendeur.departements.v2', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_DEPARTEMENTS, CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
                 ->whereNotNull('code_postal')
                 ->where('code_postal', '!=', '')
@@ -1202,11 +1193,11 @@ class VendeurRepository
      */
     public function getAnalyseAggregates(string $famille = ''): array
     {
-        $cacheKey = 'vendeur.analyse.v5.' . md5($famille);
+        $cacheKey = CacheKeys::vendeurAnalyse($famille);
 
         // TTL 26 h ≥ 2× l'intervalle du rebuild quotidien → le cold path (~2,7 s) ne réapparaît
         // jamais entre deux réchauffages (cron 00:45). Warm ~2 ms.
-        return Cache::remember($cacheKey, 93600, function () use ($famille) {
+        return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             // 1. Distribution des 4 niveaux + confiance — vendeur_scores (table légère, GLOBALE)
             $dist = DB::selectOne("
                 SELECT
@@ -1324,9 +1315,9 @@ class VendeurRepository
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
-        $cacheKey = 'vendeur.signaux_mensuel.v3.' . $months . '.' . md5($famille);
+        $cacheKey = CacheKeys::vendeurSignauxMensuel($months, $famille);
 
-        return Cache::remember($cacheKey, 93600, function () use ($months, $famille) {
+        return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($months, $famille) {
             $scanYears = $this->getModificationScanYears();
             $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
             $driver    = DB::getDriverName();
@@ -1386,7 +1377,7 @@ class VendeurRepository
      */
     public function getListingsStats(): array
     {
-        return Cache::remember('vendeur.listings_stats.v1', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_LISTINGS_STATS, CacheKeys::TTL_MEDIUM, function () {
             // Agrégat sources + SIREN résolus en une passe (Pattern 6)
             $row = DB::selectOne("
                 SELECT
@@ -1439,7 +1430,7 @@ class VendeurRepository
         // v4 : déduplication par SIREN (greffe>jal>transentreprise, même ROW_NUMBER que getListings/
         //      getListingsMapData) — sinon un SIREN présent en JAL ET Greffe produit 2 markers au zoom ≥ 8,
         //      total markers > compteur du cercle (dédupliqué). Annonces sans SIREN toujours incluses.
-        return Cache::remember('vendeur.listings_map_items.v4', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_LISTINGS_MAP_ITEMS, CacheKeys::TTL_MEDIUM, function () {
             $deptSql = $this->listingDeptSql('l.departement');
 
             $rows = DB::select("
@@ -1503,7 +1494,7 @@ class VendeurRepository
      */
     public function getPlanCessionSirens(): array
     {
-        return Cache::remember('vendeur.plan_cession_sirens.v1', 1800, function () {
+        return Cache::remember(CacheKeys::VENDEUR_PLAN_CESSION_SIRENS, CacheKeys::TTL_SHORT, function () {
             return collect($this->buildAnnoncesBaseSet())
                 ->pluck('siren')
                 ->filter()
@@ -1521,7 +1512,7 @@ class VendeurRepository
      */
     public function getPlanCessionByDept(): array
     {
-        return Cache::remember('vendeur.plan_cession_by_dept.v2', 1800, function () {
+        return Cache::remember(CacheKeys::VENDEUR_PLAN_CESSION_BY_DEPT, CacheKeys::TTL_SHORT, function () {
             // 1 entreprise = 1 plan de cession ouvert. `buildAnnoncesBaseSet()` renvoie une ligne par
             // annonce BODACC (jugement + rectificatifs peuvent matcher « plan de cession ») → dédupliquer
             // par SIREN avant le comptage, sinon le popup « dont X » surcompte et diverge du badge et de
@@ -1555,7 +1546,7 @@ class VendeurRepository
     {
         // v2 : déduplication par SIREN (cohérence cercle ↔ tableau, cf. getListings) + code département
         // canonique (Corse 2a/2b → 20). v3 : + compteurs par tranche de fraîcheur (date_publication).
-        return Cache::remember('vendeur.listings_map.v3', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_LISTINGS_MAP, CacheKeys::TTL_MEDIUM, function () {
             $deptSql = $this->listingDeptSql('base.departement');
 
             // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
@@ -1660,8 +1651,8 @@ class VendeurRepository
      */
     public function getVendeurGeographicData(string $famille = ''): Collection
     {
-        $cacheKey = 'vendeur.carte_geo.v4.' . md5($famille);
-        return Cache::remember($cacheKey, 93600, function () use ($famille) {
+        $cacheKey = CacheKeys::vendeurCarteGeo($famille);
+        return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             $rows = DB::table('vendeur_potentiels')
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille))
                 ->whereNotNull('departement_carte')
@@ -1794,9 +1785,9 @@ class VendeurRepository
 
         // v2 (août 2026) : le payload porte désormais `postal_code` (repli de localisation carte)
         // → bump obligatoire, sinon les entrées v1 sans ce champ survivent jusqu'au TTL (1 h).
-        $cacheKey = 'vendeur.companies_map.v2.' . md5(implode(',', array_map('strval', $departments)));
+        $cacheKey = CacheKeys::vendeurCompaniesMap($departments);
 
-        return Cache::remember($cacheKey, 3600, $build);
+        return Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, $build);
     }
 
     /**
@@ -1900,7 +1891,7 @@ class VendeurRepository
      */
     private function buildAnnoncesBaseSet(): array
     {
-        return Cache::remember('vendeur.annonces_base.v2', 1800, function () {
+        return Cache::remember(CacheKeys::VENDEUR_ANNONCES_BASE, CacheKeys::TTL_SHORT, function () {
             $familleSql = $this->nafService->buildFamilleSQL('c.naf_code');
 
             $rows = DB::table('bodacc_announcements AS ba')

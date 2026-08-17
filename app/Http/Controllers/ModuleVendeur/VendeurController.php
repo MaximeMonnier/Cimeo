@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Repository\MaNewsRepository;
 use App\Repository\VendeurRepository;
 use App\Services\NafService;
+use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -51,7 +52,7 @@ class VendeurController extends Controller
             'filters'       => $filters,
             'familles'      => $this->repository->getDistinctFamilles(),
             'departements'  => $this->repository->getDistinctDepartements(),
-            'listing_count' => Cache::remember('vendeur.listing_active_siren_count.v1', 1800, fn () =>
+            'listing_count' => Cache::remember(CacheKeys::VENDEUR_LISTING_ACTIVE_SIREN_COUNT, CacheKeys::TTL_SHORT, fn () =>
                 DB::table('listings')->where('is_active', true)->whereNotNull('siren')->distinct()->count('siren')
             ),
         ]);
@@ -238,7 +239,7 @@ class VendeurController extends Controller
         ];
 
         $maNews = $this->maNewsRepository->getPaginated($filters, $filters['per_page']);
-        $stats  = Cache::remember('ma_news.stats.v1', 1800, fn () => $this->maNewsRepository->getStats());
+        $stats  = Cache::remember(CacheKeys::MA_NEWS_STATS, CacheKeys::TTL_SHORT, fn () => $this->maNewsRepository->getStats());
 
         return Inertia::render('ModuleVendeur/PresseMA', [
             'ma_news'  => $maNews,

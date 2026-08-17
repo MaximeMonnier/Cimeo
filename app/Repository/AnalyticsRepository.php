@@ -287,7 +287,7 @@ class AnalyticsRepository
      */
     public function getTimelineData(int $months = 6): Collection
     {
-        return Cache::remember(CacheKeys::ANALYTICS_TIMELINE_PREFIX . $months, CacheKeys::ANALYTICS_TTL, function () use ($months) {
+        return Cache::remember(CacheKeys::analyticsTimeline($months), CacheKeys::ANALYTICS_TTL, function () use ($months) {
             return BodaccAnnouncement::query()
                 ->where('date', '>=', Carbon::now()->subMonths($months))
                 ->whereNotNull('date')
@@ -313,7 +313,7 @@ class AnalyticsRepository
      */
     public function getTopNafCodes(int $limit = 30): Collection
     {
-        return Cache::remember('analytics.top_naf_codes.v3', 3600, function () use ($limit) {
+        return Cache::remember(CacheKeys::ANALYTICS_TOP_NAF_CODES, CacheKeys::TTL_MEDIUM, function () use ($limit) {
             $rows = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                 ->whereNull('companies.deleted_at')

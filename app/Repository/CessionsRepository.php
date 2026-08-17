@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Models\BodaccScan;
 use App\Services\NafService;
+use App\Support\CacheKeys;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -26,13 +27,6 @@ class CessionsRepository
     }
 
     // Page AnalyseSectorielle — cache global (OPT-C1, voir OPTIMISATION.md §14)
-
-    /**
-     * Préfixe + version du cache de la page Analyse Sectorielle.
-     * ⚠️ Incrémenter dès que la STRUCTURE du tableau caché change, sinon un cache périmé
-     * fait crasher la destructuration côté appelant.
-     */
-    private const ANALYSE_CACHE_VERSION = 'v10';
 
     /**
      * TTL du cache page = 26 h (> 2× l'intervalle quotidien du réchauffage
@@ -65,12 +59,10 @@ class CessionsRepository
         ];
     }
 
-    /**
-     * Clé de cache de la page pour un jeu de filtres normalisé.
-     */
+    /** Clé de cache de la page pour un jeu de filtres normalisé (cf. `normalizeAnalyseFilters()`). */
     public function analyseCacheKey(array $filters): string
     {
-        return 'analyse_sectorielle.' . self::ANALYSE_CACHE_VERSION . '.' . md5(serialize($filters));
+        return CacheKeys::cessionsAnalyse($filters);
     }
 
     /**
@@ -334,7 +326,7 @@ class CessionsRepository
         $cessionType = $filters['cession_type'] ?? null;
         $yearKey     = in_array($year, self::scanYears()) ? $year : 'all';
 
-        $cacheKey = "naf_codes_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        $cacheKey = CacheKeys::cessionsNafCodes($yearKey, $famille, $cessionType, $top);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
             $query = BodaccScan::where('type_annonce', 'cession_fonds')
@@ -391,7 +383,7 @@ class CessionsRepository
         $cessionType = $filters['cession_type'] ?? null;
         $yearKey     = in_array($year, self::scanYears()) ? $year : 'all';
 
-        $cacheKey = "age_dirigeants_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+        $cacheKey = CacheKeys::cessionsAgeDirigeants($yearKey, $famille, $cessionType);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
             $ageSql = "COALESCE(YEAR(date_publication), scan_year) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
@@ -482,7 +474,7 @@ class CessionsRepository
         $famille = $filters['famille'] ?? '';
 
         // v4 : ajout in_db (check companies table pour le lien fiche)
-        $cacheKey = "signaux_precession_v4_{$year}_" . md5((string) $famille);
+        $cacheKey = CacheKeys::cessionsSignaux($year, $famille);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
             $cessionQuery = "
@@ -610,7 +602,7 @@ class CessionsRepository
         $top         = min(50, max(5, (int) ($filters['top'] ?? 20)));
         $cessionType = $filters['cession_type'] ?? null;
 
-        $cacheKey = "acquereurs_v2_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        $cacheKey = CacheKeys::cessionsAcquereurs($year, $famille, $cessionType, $top);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
             $query = BodaccScan::where('scan_year', $year)
@@ -699,7 +691,7 @@ class CessionsRepository
     {
         $top = min(20, max(5, $top));
 
-        return Cache::remember("top_acquereurs_volume_{$year}_{$top}", 3600, function () use ($year, $top) {
+        return Cache::remember(CacheKeys::cessionsTopAcquereursVolume($year, $top), CacheKeys::TTL_MEDIUM, function () use ($year, $top) {
             $rows = DB::select("
                 SELECT
                     siren_acheteur,
@@ -801,12 +793,11 @@ class CessionsRepository
 
     /**
      * KPIs de synthèse : cessions, procédures, intersection, valeur marché, top secteurs.
-     * Déplacé depuis SyntheseController::computeStats() — clé inchangée (partagée avec
-     * StatsController::page() / vueEnsemble), TTL porté de 3600 s à 26 h (réchauffé).
+     * Lu par `SyntheseController` ET `StatsController::page()` — une seule clé pour les deux.
      */
     public function getSyntheseStats(int $year): array
     {
-        return Cache::remember("module_cessions_synthese.v3.{$year}", self::MARCHE_CACHE_TTL, function () use ($year) {
+        return Cache::remember(CacheKeys::cessionsSynthese($year), self::MARCHE_CACHE_TTL, function () use ($year) {
             $allYears = $year === 0;
 
             // 1. Cessions
@@ -1005,7 +996,7 @@ class CessionsRepository
      */
     public function getSyntheseCarte(int $year): Collection
     {
-        return Cache::remember("module_cessions_synthese_carte.v3.{$year}", self::MARCHE_CACHE_TTL,
+        return Cache::remember(CacheKeys::cessionsSyntheseCarte($year), self::MARCHE_CACHE_TTL,
             fn () => $this->getCarte(['year' => $year]));
     }
 
@@ -1014,7 +1005,7 @@ class CessionsRepository
     /** Années disponibles dans bodacc_scan pour les cessions (cache léger). */
     public function getComparaisonAvailableYears(): array
     {
-        return Cache::remember('module_cessions_comparaison_years.v3', self::MARCHE_CACHE_TTL, fn () =>
+        return Cache::remember(CacheKeys::CESSIONS_COMPARAISON_YEARS, self::MARCHE_CACHE_TTL, fn () =>
             BodaccScan::where('type_annonce', 'cession_fonds')
                 ->distinct()
                 ->orderByDesc('scan_year')
@@ -1031,7 +1022,7 @@ class CessionsRepository
      */
     public function getComparaisonAllYearsData(array $availableYears): array
     {
-        return Cache::remember('module_cessions_comparaison_allyears.v3', self::MARCHE_CACHE_TTL, fn () => [
+        return Cache::remember(CacheKeys::CESSIONS_COMPARAISON_ALLYEARS, self::MARCHE_CACHE_TTL, fn () => [
             'all_years_kpis'    => $this->computeAllYearsKpis($availableYears),
             'all_years_mensuel' => $this->computeAllYearsMensuel($availableYears),
         ]);
@@ -1043,7 +1034,7 @@ class CessionsRepository
      */
     public function getComparaisonPairData(int $yearA, int $yearB): array
     {
-        return Cache::remember("module_cessions_comparaison_pair.v3.{$yearA}_{$yearB}", self::MARCHE_CACHE_TTL, fn () => [
+        return Cache::remember(CacheKeys::cessionsComparaisonPair($yearA, $yearB), self::MARCHE_CACHE_TTL, fn () => [
             'kpis'             => $this->computeKpis($yearA, $yearB),
             'mensuel_compare'  => $this->computeMensuel($yearA, $yearB),
             'secteurs_compare' => $this->computeSecteurs($yearA, $yearB),

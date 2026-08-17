@@ -62,6 +62,7 @@ périmés. Ne pas « corriger » le service pour faire passer un test.
 | `NafServiceTest`, `NafGoldenTest` | ✅ | Ne touchent pas la base — pure logique + config |
 | `NafSqlParityTest` | ✅ | Ouvre **explicitement** la connexion `mysql` et construit ses données par `UNION ALL` : aucune table réelle requise |
 | `MaNewsExtractorTest`, `BodaccDataParserTest` | ✅ | Pas de base |
+| `CacheKeysCentralisationTest` | ✅ | Lit les sources de `app/` — échoue si une clé de cache est déclarée en littéral hors de `CacheKeys` |
 
 C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pas besoin de la base ne
 doit pas la toucher**.

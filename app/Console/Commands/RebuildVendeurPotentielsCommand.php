@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Repository\VendeurRepository;
+use App\Support\CacheKeys;
 use App\Services\NafService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -220,15 +221,15 @@ class RebuildVendeurPotentielsCommand extends Command
         $this->info('Réchauffage des caches Dashboard / Vendeurs / Analyse…');
 
         foreach ([
-            'vendeur.stats.v5',      // Dashboard (OPT-V3)
-            'vendeur.top_10.v3',     // Dashboard (OPT-V3)
-            'vendeur.familles.v3',
-            'vendeur.departements.v2',
-            'vendeur.analyse.v5.' . md5(''),
-            'vendeur.carte_geo.v4.' . md5(''),
-            'vendeur.signaux_mensuel.v3.6.' . md5(''),
-            'vendeur.signaux_mensuel.v3.12.' . md5(''),
-            'vendeur.signaux_mensuel.v3.24.' . md5(''),
+            CacheKeys::VENDEUR_STATS,        // Dashboard (OPT-V3)
+            CacheKeys::vendeurTop(10),       // Dashboard (OPT-V3)
+            CacheKeys::VENDEUR_FAMILLES,
+            CacheKeys::VENDEUR_DEPARTEMENTS,
+            CacheKeys::vendeurAnalyse(''),
+            CacheKeys::vendeurCarteGeo(''),
+            CacheKeys::vendeurSignauxMensuel(6, ''),
+            CacheKeys::vendeurSignauxMensuel(12, ''),
+            CacheKeys::vendeurSignauxMensuel(24, ''),
         ] as $key) {
             Cache::forget($key);
         }

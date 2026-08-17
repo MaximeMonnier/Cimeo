@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Scoring\VendeurScorer;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -170,12 +171,8 @@ class CalculateVendeurScoresCommand extends Command
         $this->newLine(2);
 
         // Invalider les caches dashboard + analyse pour refléter les nouveaux scores.
-        //
-        // ⚠️ Ces deux clés étaient restées en `v3`/`v1` alors que le repository écrit `v5`/`v6` :
-        //    la commande purgeait donc des clés que plus personne ne lisait. Un `Cache::forget`
-        //    désaligné ne lève rien — c'est `vendeur:rebuild-potentiels` (00h45) qui rattrapait.
-        Cache::forget('vendeur.stats.v5');
-        Cache::forget('vendeur.analyse.v5.' . md5(''));
+        Cache::forget(CacheKeys::VENDEUR_STATS);
+        Cache::forget(CacheKeys::vendeurAnalyse(''));
 
         $this->info('Calcul termine !');
         $this->newLine();

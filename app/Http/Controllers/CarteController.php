@@ -437,7 +437,7 @@ class CarteController extends Controller
             $activesFilters = $this->activesFilters($filters);
 
             return Cache::remember(
-                CacheKeys::CARTE_ACTIVES_COUNT_PREFIX . md5(serialize($activesFilters)),
+                CacheKeys::carteActivesCount($activesFilters),
                 CacheKeys::ENTREPRISES_ACTIVES_TTL,
                 fn () => $this->sireneRepository->getEntreprisesActives($activesFilters, 1, 1)->total(),
             );

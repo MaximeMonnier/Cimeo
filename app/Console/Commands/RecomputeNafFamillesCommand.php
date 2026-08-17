@@ -175,7 +175,7 @@ class RecomputeNafFamillesCommand extends Command
             \App\Support\CacheKeys::ENTREPRISES_ACTIVES_FAMILLES,
             \App\Support\CacheKeys::CARTE_OPPORTUNITES,
             \App\Support\CacheKeys::CARTE_VENDEURS,
-            'vendeur.familles.v3',
+            \App\Support\CacheKeys::VENDEUR_FAMILLES,
         ] as $cle) {
             Cache::forget($cle);
         }
