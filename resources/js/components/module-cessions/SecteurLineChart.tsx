@@ -51,7 +51,7 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
         );
     };
 
-    // Pivot : [{mois: 1, restauration_chr: 12, btp_construction: 5, ...}] — clés = SLUGS
+    // Pivot : [{mois: 1, restauration: 12, btp_construction: 5, ...}] — clés = SLUGS
     const pivoted = Array.from({ length: 12 }, (_, i) => {
         const mois = i + 1;
         const entry: Record<string, number | string> = { mois, label: MOIS_LABELS[mois] };

@@ -97,11 +97,17 @@ class NafServiceTest extends TestCase
     // famille
     // =========================================================================
 
-    /** @test */
-    public function test_famille_restauration(): void
+    /**
+     * ⚠️ Hôtellerie et Restauration sont DEUX familles depuis août 2026 : l'hôtellerie est
+     * capitalistique et adossée à des murs, la restauration se cède en fonds de commerce.
+     * Deux types d'acquéreurs, deux méthodes de valorisation.
+     *
+     * @test
+     */
+    public function test_hotellerie_et_restauration_sont_separees(): void
     {
-        $this->assertSame('Restauration & CHR', $this->service->familleLabelForCode('56.10A'));
-        $this->assertSame('Restauration & CHR', $this->service->familleLabelForCode('55.10Z'));
+        $this->assertSame('Restauration', $this->service->familleLabelForCode('56.10A'));
+        $this->assertSame('Hôtellerie',   $this->service->familleLabelForCode('55.10Z'));
     }
 
     /** @test */
@@ -177,7 +183,7 @@ class NafServiceTest extends TestCase
     {
         $familles = config('naf.familles', []);
 
-        $this->assertCount(19, $familles, 'Le fichier partagé doit déclarer 19 familles.');
+        $this->assertCount(22, $familles, 'Le fichier partagé doit déclarer 22 familles.');
 
         foreach ($familles as $slug => $definition) {
             $this->assertMatchesRegularExpression('/^[a-z0-9_]+$/', $slug, "Slug invalide : {$slug}");
@@ -301,6 +307,42 @@ class NafServiceTest extends TestCase
                 "Le classement de {$code} dépend encore de l'ordre du config."
             );
         }
+    }
+
+    /**
+     * Les deux codes qui PROUVENT que le mécanisme du préfixe le plus long fonctionne
+     * réellement — sur la famille ET sur le score.
+     *
+     * `5829` (édition de logiciels) sort de la division 58 (médias) pour aller au logiciel, et
+     * `4773` (pharmacies) sort de la division 47 (commerce de détail) pour aller à la santé.
+     * Si l'un des deux retombait sur sa division, tout le découpage à 4 chiffres serait mort
+     * sans que rien ne le signale.
+     *
+     * @test
+     */
+    public function test_les_sous_classes_l_emportent_sur_leur_division(): void
+    {
+        // Famille : la sous-classe gagne
+        $this->assertSame('logiciel_it',     $this->service->familleSlug('58.29A'));
+        $this->assertSame('logiciel_it',     $this->service->familleSlug('58.21Z'));
+        $this->assertSame('sante_pharmacie', $this->service->familleSlug('47.73Z'));
+
+        // …et le reste de la division ne bouge pas
+        $this->assertSame('medias_communication',     $this->service->familleSlug('58.11Z'));
+        $this->assertSame('commerce_non_alimentaire', $this->service->familleSlug('47.51Z'));
+
+        // Score : même règle, sinon une pharmacie hériterait du 18 du commerce de détail
+        $this->assertSame(30, $this->service->scoreValue('58.29A'), 'Édition de logiciels');
+        $this->assertSame(16, $this->service->scoreValue('58.11Z'), 'Édition de livres');
+        $this->assertSame(25, $this->service->scoreValue('47.73Z'), 'Pharmacie');
+        $this->assertSame(18, $this->service->scoreValue('47.51Z'), 'Commerce de détail');
+    }
+
+    /** Le score doit accepter les deux formats de saisie, comme le classement. */
+    public function test_le_score_est_insensible_au_format_du_code(): void
+    {
+        $this->assertSame($this->service->scoreValue('58.29A'), $this->service->scoreValue('5829A'));
+        $this->assertSame($this->service->scoreValue('47.73Z'), $this->service->scoreValue('4773Z'));
     }
 
     /** @test */

@@ -19,6 +19,16 @@ export interface FamilleNaf {
     /** Indexés par millésime de nomenclature : { "2008": [...] }. Le front ne les lit pas. */
     prefixes: Record<string, string[]>;
     legacy_labels?: string[];
+    /** Slug historique dont cette famille est issue — sert à étendre les filtres enregistrés. */
+    expands_from?: string[];
+    /**
+     * Teinte de base partagée par les familles sœurs.
+     *
+     * ⚠️ Deux violets ou deux ambres ne sont PAS une collision : ce sont des familles issues du
+     *    même split, et la parenté doit se lire. En revanche, ne jamais afficher les 22 séries
+     *    sur un support dense — top 6-8 par volume, le reste agrégé en « Autres ».
+     */
+    hue_group: string;
 }
 
 /** Dans l'ordre du fichier — c'est l'ordre des listes déroulantes. */

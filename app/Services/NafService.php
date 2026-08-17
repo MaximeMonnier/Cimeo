@@ -39,6 +39,9 @@ class NafService
     /** Index de résolution libellé/slug (minuscules) → slug. @var array<string,string>|null */
     private ?array $labelIndex = null;
 
+    /** Index slug historique → familles issues d'un split. @var array<string,string[]>|null */
+    private ?array $expansionIndex = null;
+
     private ?string $catchAll = null;
 
     // Normalisation
@@ -242,10 +245,66 @@ class NafService
      */
     public function resolveFamilles(array $valeurs): array
     {
-        return array_values(array_filter(array_map(
-            fn ($v) => $this->resolveFamille((string) $v) ?? trim((string) $v),
-            $valeurs
-        ), fn ($v) => $v !== ''));
+        $sortie = [];
+
+        foreach ($valeurs as $v) {
+            $slug = $this->resolveFamille((string) $v) ?? trim((string) $v);
+
+            if ($slug !== '') {
+                array_push($sortie, ...$this->expandFamille($slug));
+            }
+        }
+
+        return array_values(array_unique($sortie));
+    }
+
+    /**
+     * Étend un slug HISTORIQUE vers les familles qui en sont issues.
+     *
+     * ⚠️ C'est la différence entre une LIGNE et un FILTRE. Une ligne stockée `restauration_chr`
+     *    est ambiguë (55 ou 56 ?) et doit être reclassée depuis son code NAF. Un filtre, lui, est
+     *    parfaitement traduisible : il peut porter plusieurs familles.
+     *
+     * ⚠️ Le cas qui n'a l'air de rien : `commerce_distribution` EXISTE toujours, mais son sens a
+     *    rétréci (la division 45 en est sortie). Une recherche enregistrée continuerait de
+     *    fonctionner sans erreur en renvoyant moins d'entreprises qu'avant — `legacy_labels` ne se
+     *    déclenche pas puisque le slug n'a pas disparu. D'où l'expansion vers `{lui-même, automobile}`.
+     *
+     * @return string[] au minimum `[$slug]`
+     */
+    public function expandFamille(string $slug): array
+    {
+        $index = $this->expansionIndex();
+
+        return $index[$slug] ?? [$slug];
+    }
+
+    /**
+     * Index slug historique → familles issues, obtenu en INVERSANT les `expands_from`.
+     *
+     * Déclarer la filiation sur la fille (et non dans une table centrale) fait qu'un futur split
+     * se décrit au même endroit que la famille qu'il crée.
+     *
+     * @return array<string, string[]>
+     */
+    private function expansionIndex(): array
+    {
+        if ($this->expansionIndex !== null) {
+            return $this->expansionIndex;
+        }
+
+        $familles = config('naf.familles', []);
+        $index    = [];
+
+        foreach ($familles as $slug => $famille) {
+            foreach ($famille['expands_from'] ?? [] as $ancien) {
+                // Le slug d'origine reste dans son expansion s'il existe encore (cas du sens rétréci).
+                $index[$ancien] ??= isset($familles[$ancien]) ? [$ancien] : [];
+                $index[$ancien][] = $slug;
+            }
+        }
+
+        return $this->expansionIndex = $index;
     }
 
     /**
@@ -305,6 +364,14 @@ class NafService
             }
         }
 
+        // Familles ÉCLATÉES : leur libellé pointe vers l'ancien slug, que `expandFamille()`
+        // ouvre ensuite vers toutes les filles. Sans ça, « Tech & Numérique » ne rendrait que
+        // `logiciel_it` alors que `tech_numerique` rend les deux — deux signets, deux résultats.
+        foreach (config('naf.familles_historiques', []) as $ancienSlug => $ancienLabel) {
+            $index[mb_strtolower($ancienLabel)] = $ancienSlug;
+            $index[mb_strtolower($ancienSlug)]  = $ancienSlug;
+        }
+
         return $this->labelIndex = $index;
     }
 
@@ -360,13 +427,30 @@ class NafService
     // Scoring (Module Reprise)
 
     /**
-     * Score M&A d'attractivité sectorielle (0-30).
+     * Score M&A d'attractivité sectorielle (0-30) — le PRÉFIXE LE PLUS LONG gagne, exactement
+     * comme pour les familles.
+     *
+     * ⚠️ Le score était indexé par DIVISION, ce qui ne pouvait pas suivre un classement à
+     *    4 chiffres : « 58 » valait 28 parce que calibré sur l'édition de LOGICIELS, ce qui
+     *    notait la presse au même niveau ; et une pharmacie héritait du 18 du commerce de détail.
+     *    Une sous-classe l'emporte désormais sur sa division (`5829` → 30, `4773` → 25).
      */
     public function scoreValue(string $code): int
     {
-        $div = $this->divisionCode($code);
+        $normalized = $this->normalize($code);
+        $scores     = config('naf.scores', []);
+        $longueur   = strlen($normalized);
 
-        return (int) config("naf.scores.{$div}", 15); // 15 = score par défaut
+        // Du plus spécifique au plus général : 5, 4, 3, puis la division.
+        for ($len = min(5, $longueur); $len >= 2; $len--) {
+            $candidat = substr($normalized, 0, $len);
+
+            if (isset($scores[$candidat])) {
+                return (int) $scores[$candidat];
+            }
+        }
+
+        return 15; // défaut — 71 divisions sur 88 ne sont pas notées explicitement
     }
 
     // Libellés sous-classes (5 caractères)

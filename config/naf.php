@@ -178,6 +178,7 @@ return [
             'naf_filter'    => $f['naf_filter'],
             'prefixes'      => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
             'legacy_labels' => $f['legacy_labels'] ?? [],
+            'expands_from'  => $f['expands_from'] ?? [],
         ], $familles['familles'])
     ),
 
@@ -186,34 +187,51 @@ return [
     // des familles inchangées.
     'millesime_defaut' => $familles['millesime_defaut'],
 
-    // Scores M&A par division (utilisé par SectorCriterion — 30 pts max)
+    // Slug disparu (éclaté) → son ancien libellé. Sert uniquement à la résolution des filtres
+    // déjà en circulation : un signet portant le libellé doit s'étendre comme celui portant le slug.
+    'familles_historiques' => $familles['familles_historiques'] ?? [],
+
+    // Scores M&A d'attractivité sectorielle (0-30) — critère `SectorCriterion`, 30 pts du score.
+    //
+    // ⚠️ Indexés par PRÉFIXE, comme les familles, et résolus par la MÊME règle : le préfixe le
+    //    plus long gagne. Un mapping par division ne pouvait pas suivre un classement à 4
+    //    chiffres — « 58 » valait 28, calibré sur l'édition de LOGICIELS, ce qui notait la presse
+    //    au même niveau ; et une pharmacie héritait du 18 du commerce de détail.
+    //
+    // Tout ce qui n'est pas listé vaut 15 (défaut).
     'scores' => [
-        // Tech & Digital
+        // Sous-classes — elles l'emportent sur leur division
+        '5829' => 30,  // Édition de logiciels        ← se valorise comme du logiciel, pas de l'édition
+        '5821' => 30,  // Édition de jeux électroniques
+        '4773' => 25,  // Pharmacies                  ← ne vaut pas un magasin de vêtements (47 = 18)
+
+        // Tech
         '62' => 30,  // Programmation informatique, conseil
         '63' => 30,  // Services d'information
-        '58' => 28,  // Édition (dont édition de logiciels)
+        '58' => 16,  // Édition (livre, presse) — hors logiciels, sortis ci-dessus
 
-        // Services B2B attractifs
+        // Services B2B
+        '69' => 25,  // Activités juridiques et comptables
         '70' => 25,  // Conseil de gestion
         '71' => 25,  // Architecture, ingénierie
-        '69' => 25,  // Activités juridiques et comptables
+        '75' => 25,  // Activités vétérinaires        ← marché de roll-up actif
         '73' => 23,  // Publicité et études de marché
         '74' => 22,  // Autres activités spécialisées
 
         // Commerce
+        '45' => 20,  // Commerce et réparation automobile
         '46' => 20,  // Commerce de gros
         '47' => 18,  // Commerce de détail
-        '45' => 20,  // Commerce et réparation automobile
 
         // Industrie
-        '25' => 20,  // Fabrication de produits métalliques
         '28' => 22,  // Fabrication de machines
         '27' => 21,  // Fabrication d'équipements électriques
+        '25' => 20,  // Fabrication de produits métalliques
 
-        // Services moins attractifs
-        '56' => 12,  // Restauration
-        '55' => 15,  // Hébergement
+        // Moins attractifs
         '49' => 18,  // Transports terrestres
+        '55' => 15,  // Hébergement
+        '56' => 12,  // Restauration
     ],
 
 ];
