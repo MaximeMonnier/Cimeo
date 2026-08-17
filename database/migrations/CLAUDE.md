@@ -133,6 +133,36 @@ n'est probant qu'à quelques milliers de lignes.
 
 ---
 
+## Refonte NAF (août 2026) — 2 migrations, et une note de déploiement qui compte
+
+| Migration | Ce qu'elle fait | Coût mesuré |
+|---|---|---|
+| `2026_08_17_000001_canonicalize_naf_code_format` | Format canonique **pointé** (`47.11Z`) sur `companies`, `bodacc_scan`, `vendeur_potentiels` — ~28 500 lignes | **47 s** · `down()` 19 s |
+| `2026_08_17_000002_migrate_famille_labels_to_slugs` | `famille` : libellé → slug sur `vendeur_potentiels` (223 k) et `sirene_entreprises` (4,3 M) | **~5 min** |
+
+⚠️ **La seconde RETIRE les 3 index de `sirene_entreprises.famille`, convertit, puis les recrée** —
+dans un `finally`, pour qu'une interruption ne laisse jamais la table sans index. Sans ce retrait la
+migration dure **2 h 23** : chaque ligne réécrite réindexe trois fois. Mesuré sur 50 000 lignes :
+**99,3 s avec les index, 1,87 s sans** (×53), plus **53 s** de reconstruction.
+
+⚠️ **`deploy.sh` migre pendant que le site est EN LIGNE** (nginx redémarre avant `migrate --force`).
+Pendant les ~5 minutes de conversion, `sirene_entreprises.famille` n'a pas d'index : la page
+« Entreprises actives » et la source « Marché » de l'accueil balayent 4,3 M de lignes à chaque
+chargement. Dégradation, pas panne — mais à choisir consciemment :
+
+| Option | Effet |
+|---|---|
+| **Déployer le code d'abord, migrer dans un creux** *(recommandé)* | Aucune coupure. Possible **parce que** le code accepte les deux formats : le `CASE WHEN` émet les préfixes pointés ET non pointés, et `resolveFamille()` accepte slugs ET libellés |
+| `php artisan down` autour de `migrate` | ~6 min d'indisponibilité franche au lieu d'une lenteur |
+
+⚠️ `sirene_unites_stage` est **volontairement hors périmètre** : tronquée à chaque import, la migrer
+coûtait plusieurs minutes pour couvrir le seul cas d'un import à cheval sur le déploiement.
+
+⚠️ La table `naf_format_migration_backup` (~28 500 ids) **persiste après `up()`** — c'est elle qui
+rend le `down()` exact. Ne pas la supprimer tant qu'un retour arrière reste envisageable.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Modifier une migration déjà exécutée — toujours créer une nouvelle migration
@@ -141,7 +171,11 @@ n'est probant qu'à quelques milliers de lignes.
 - Créer une colonne `opportunity_score` sur `companies` — c'est une relation (table séparée)
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
+- Réécrire une colonne indexée sur une grande table sans retirer ses index d'abord — mesuré ×53
+  sur `sirene_entreprises.famille` (2 h 23 → 5 min)
 
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

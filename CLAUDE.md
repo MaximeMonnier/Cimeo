@@ -303,6 +303,7 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 9 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 70 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
 | [`config/CLAUDE.md`](config/CLAUDE.md) | `naf.php` (ordre familles = priorité matching), `formes_juridiques.php` (254 codes INSEE), `services.php`, alertes Fortify + SSR Inertia désactivés |
+| [`tests/CLAUDE.md`](tests/CLAUDE.md) | ⚠️ **Lancer les tests sans casser la base** — le piège `phpunit.xml`, l'état réel de la suite, le golden NAF |
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 8 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
@@ -640,6 +641,22 @@ filtres.
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
 - **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
 
+### Tests — bloquant pour toute vérification globale
+- **La suite de tests ne peut pas tourner** : `phpunit.xml` déclare `DB_DATABASE=:memory:`, mais la
+  variable du conteneur (`laravel`) gagne, et `php artisan test` résout la config **avant** que
+  PHPUnit n'applique ses `<env>`. Conséquence : les 12 classes `RefreshDatabase` visent la base de
+  DÉVELOPPEMENT. ⚠️ **Ne jamais tenter de corriger ça par `force="true"`** — c'est ce qui a vidé
+  37 tables le 17/08/2026. Le seul mécanisme sûr est un `.env.testing`. Procédure et garde-fou :
+  [`tests/CLAUDE.md`](tests/CLAUDE.md).
+- Deux dettes de tests distinctes derrière : ~38 tests portent sur des features Fortify
+  **désactivées volontairement**, ~13 sont écrits contre d'anciennes versions du code. Dans les deux
+  cas c'est le test qui est périmé, pas le code.
+
+### NAF — millésime 2025
+- **`sirene:recompute-familles` reste à écrire** : basculer au millésime 2025 suppose de relire
+  `code_naf_25` et de **reclasser**. La migration d'août 2026 ne faisait que *traduire* 19 libellés
+  en slugs — autre problème. Point d'entrée : `ImportSireneUnitesLegalesCommand`. Cf. ADR-005.
+
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
 - **Idiomes de filtre côté front** — `react-select` est désormais encapsulé dans le seul
@@ -774,6 +791,14 @@ Issus du chantier « recherches enregistrées » de la carte d'accueil.
 - Le champ `is_target` est le filtre principal pour les opportunités M&A
 - `opportunity_score` est une **relation**, pas une colonne — ne jamais `SELECT companies.opportunity_score`
 - Les requêtes `DB::table('companies')` doivent explicitement ajouter `->whereNull('companies.deleted_at')` (les requêtes Eloquent l'excluent automatiquement)
+- **Le code NAF est stocké au format CANONIQUE POINTÉ** (`47.11Z`) dans les 4 tables depuis août
+  2026 — `companies.naf_code` comme `bodacc_scan.code_naf`. On normalise la **saisie**, jamais la
+  colonne : un `REPLACE(col,'.','')` dans un `OR` suffit à faire renoncer MySQL à l'index
+  (mesuré 2 034 ms → 16 ms). Passer par `NafService::toCanonical()`
+- **La famille NAF est un SLUG** (`commerce_alimentaire`), jamais un libellé. Le slug est stocké,
+  filtré et mis en URL ; le libellé ne sert qu'à l'affichage (`NafService::familleLabel()`,
+  `familleLabel()` côté TS). Les 19 familles vivent dans `resources/naf/familles.json`, lu par PHP
+  **et** TypeScript
 
 ### Commentaires et documentation
 

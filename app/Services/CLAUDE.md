@@ -201,11 +201,27 @@ $latestFinancial = $company->relationLoaded('financialData')
 Pattern à appliquer dès qu'un Service accède à une relation qui peut déjà être eager-loadée par le caller. Évite une requête SQL inutile sans forcer le caller à toujours charger la relation.
 
 ### 7. NafService — Singleton
-Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats NAF :
-- `"47.11Z"` (table `companies.naf_code`, source SIRENE)
-- `"4711Z"` (table `bodacc_scan.code_naf`)
 
-**Ne jamais dupliquer la logique NAF ailleurs.** Toujours passer par `NafService`.
+Enregistré comme singleton dans `AppServiceProvider`. **Ne jamais dupliquer la logique NAF
+ailleurs** — familles, libellés, scores et normalisation passent tous par lui.
+
+Trois notions à ne pas confondre :
+
+| Méthode | Rend | Sert à |
+|---|---|---|
+| `familleSlug($code)` | `commerce_alimentaire` | stocker, filtrer, mettre en URL |
+| `familleLabel($slug)` | `Commerce alimentaire` | afficher, et **rien d'autre** |
+| `resolveFamille($valeur)` | slug ou `null` | normaliser ce qui vient de l'extérieur (URL, recherche enregistrée) |
+
+⚠️ **Le format des codes est CANONIQUE POINTÉ partout en base** (`47.11Z`) depuis août 2026 —
+`companies.naf_code` comme `bodacc_scan.code_naf`. `normalize()` (qui retire le point) reste utile
+pour comparer une saisie ; `toCanonical()` est la forme qui se stocke et s'affiche.
+
+⚠️ **Une valeur de famille non résolue se CONSERVE telle quelle**, jamais ne se retire du filtre :
+la retirer ferait passer un écran de 0 résultat à TOUS.
+
+⚠️ Les préfixes sont indexés par **millésime** de nomenclature (`'2008'` aujourd'hui) — la NAF 2025
+renumérote les codes, pas nos familles.
 
 ---
 
@@ -497,3 +513,5 @@ php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

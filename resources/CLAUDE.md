@@ -36,7 +36,10 @@ resources/
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
     ├── utils/
-    │   └── nafUtils.ts                  # Miroir frontend de config/naf.php (19 familles, divisions, couleurs)
+    │   ├── nafUtils.ts                  # Fonctions NAF (divisions, libellés, couleurs) + réexports de nafData
+    │   └── nafData.ts                   # Lit resources/naf/familles.json — fichier PARTAGÉ avec config/naf.php.
+    │                                    # ⚠️ Plus de synchro manuelle : la dérive PHP/TS est impossible par construction.
+    │                                    # Le backend n'envoie que des SLUGS ; le libellé se résout via familleLabel()
     ├── components/
     │   ├── ui/                          # 14 composants Shadcn/UI (button, card, input, badge…)
     │   ├── ErrorBoundary.tsx            # Error Boundary React global (racine de components/)
