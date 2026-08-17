@@ -499,7 +499,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                     <td className="py-2.5 text-right pr-4">
                                                         {row.reprise_sector_filter ? (
                                                             <a
-                                                                href={`/opportunites?naf_prefix=${row.reprise_sector_filter}`}
+                                                                href={`/opportunites?naf_search=${row.reprise_sector_filter}`}
                                                                 onClick={e => e.stopPropagation()}
                                                                 className="inline-flex items-center gap-1"
                                                             >
