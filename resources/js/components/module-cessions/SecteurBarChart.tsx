@@ -76,7 +76,12 @@ export default function SecteurBarChart({ data, selectedFamille, onSelect }: Pro
                     dataKey="famille"
                     width={160}
                     tick={{ fontSize: 11 }}
-                    tickFormatter={v => v.length > 22 ? v.slice(0, 21) + '…' : v}
+                    // ⚠️ `dataKey` porte le SLUG (identité de la série) : le tick doit être résolu
+                    //    en libellé avant d'être tronqué, sinon l'axe affiche « logiciel_it ».
+                    tickFormatter={(v: string) => {
+                        const label = familleLabel(v);
+                        return label.length > 22 ? label.slice(0, 21) + '…' : label;
+                    }}
                 />
                 <Tooltip content={<CustomTooltip />} />
                 <Bar

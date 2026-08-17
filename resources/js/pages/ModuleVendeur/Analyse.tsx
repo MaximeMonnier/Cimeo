@@ -185,7 +185,9 @@ export default function Analyse({
 
     // Adapter score_by_famille au format attendu par SectorChart
     const secteurData = score_by_famille.reduce<Record<string, { count: number; avg_score: number; label?: string }>>(
-        (acc, item) => ({ ...acc, [item.famille]: { count: item.count, avg_score: item.avg_score, label: item.famille } }),
+        // ⚠️ `label` est ce que le graphique AFFICHE : y passer le slug rendait « logiciel_it » en
+        //    axe. La clé, elle, reste le slug — c'est l'identité de la série.
+        (acc, item) => ({ ...acc, [item.famille]: { count: item.count, avg_score: item.avg_score, label: familleLabel(item.famille) } }),
         {}
     );
 

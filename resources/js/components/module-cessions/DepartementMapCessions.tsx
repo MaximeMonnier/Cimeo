@@ -189,7 +189,7 @@ export default function DepartementMapCessions({ data, selectedFamille, selected
                                             className="font-medium"
                                             style={{ color: getFamilleColor(d.top_famille) }}
                                         >
-                                            {d.top_famille}
+                                            {familleLabel(d.top_famille)}
                                         </span>
                                     </p>
                                 )}

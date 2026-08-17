@@ -468,10 +468,13 @@ const SECTOR_COL: CarteColumn = {
     sort: 'sector',
     className: 'px-3 py-2',
     render: (row) => {
+        // ⚠️ Le backend n'envoie que des SLUGS (`famille`) : le libellé se résout ICI, au dernier
+        //    moment. Sans `familleLabel`, la colonne affichait « industrie_fabrication ».
+        //    Les annonces font exception — leur `secteur_raw` est un texte libre de portail.
         const sector =
             row.layer === 'annonces'
                 ? annonceSector(row)
-                : cleanText(row.sector);
+                : familleLabel(cleanText(row.sector) ?? '') || null;
         if (!sector) return DASH;
         return (
             <div>

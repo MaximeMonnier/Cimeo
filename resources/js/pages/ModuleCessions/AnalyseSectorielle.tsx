@@ -8,7 +8,7 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
-import { familleColor } from '@/utils/nafUtils';
+import { familleColor, familleLabel } from '@/utils/nafUtils';
 
 type NafCodeRow = {
     code: string;
@@ -418,7 +418,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                                 style={{ background: getFamilleColor(row.famille) }}
                                                             />
                                                             <span className={isSelected ? 'font-medium' : ''}>
-                                                                {row.famille}
+                                                                {familleLabel(row.famille)}
                                                             </span>
                                                         </div>
                                                     </td>
@@ -550,7 +550,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
                                         style={{ background: familleColor(selectedFamille) }}
                                     />
-                                    Codes NAF — {selectedFamille}
+                                    Codes NAF — {familleLabel(selectedFamille)}
                                 </>
                             ) : (
                                 'Top codes NAF (toutes familles)'
@@ -607,7 +607,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                                 className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                                 style={{ background: familleColor(row.famille) }}
                                                             />
-                                                            {row.famille}
+                                                            {familleLabel(row.famille)}
                                                         </button>
                                                     </td>
                                                 )}
@@ -789,6 +789,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                 <YAxis
                                                     type="category"
                                                     dataKey="famille"
+                                                    tickFormatter={(v: string) => familleLabel(v)}
                                                     tick={{ fontSize: 10.5, fill: 'hsl(var(--muted-foreground))' }}
                                                     width={148}
                                                     tickLine={false}
@@ -801,7 +802,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         const r = payload[0].payload as typeof sorted[0];
                                                         return (
                                                             <div className="bg-popover border border-border rounded-md shadow-md px-3 py-2 text-xs space-y-0.5">
-                                                                <p className="font-semibold mb-1">{label}</p>
+                                                                <p className="font-semibold mb-1">{familleLabel(String(label))}</p>
                                                                 <p>Âge moyen : <strong>{r.age_moyen} ans</strong></p>
                                                                 <p>Dirigeants ≥ 55 ans : <strong className="text-orange-600">{r.pct_senior}%</strong> ({r.age_senior.toLocaleString('fr-FR')})</p>
                                                                 <p className="text-muted-foreground pt-0.5">{r.avec_age.toLocaleString('fr-FR')} dirigeants avec données</p>
@@ -839,7 +840,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                         style={{ background: familleColor(row.famille) }}
                                                     />
-                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{row.famille}</span>
+                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{familleLabel(row.famille)}</span>
                                                     <span className={`text-xs font-semibold tabular-nums flex-shrink-0 ${
                                                         row.pct_senior >= 60 ? 'text-red-600' :
                                                         row.pct_senior >= 45 ? 'text-orange-600' :
