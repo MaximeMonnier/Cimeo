@@ -87,8 +87,10 @@ class NafServiceTest extends TestCase
     /** @test */
     public function test_short_label_fallback_pour_code_inconnu(): void
     {
-        $label = $this->service->shortLabel('99.99Z');
-        $this->assertStringContainsString('99', $label);
+        // Division 04 : inexistante dans la NAF rév.2 (elle saute de 03 à 05), donc absente du
+        // config → seul cas qui emprunte vraiment le fallback « NAF {div} ».
+        $label = $this->service->shortLabel('04.99Z');
+        $this->assertStringContainsString('04', $label);
     }
 
     // =========================================================================
@@ -133,8 +135,10 @@ class NafServiceTest extends TestCase
     /** @test */
     public function test_famille_catch_all_pour_code_non_classe(): void
     {
-        // Division 62 (IT) n'est dans aucune famille définie → retourne le catch-all
-        $result = $this->service->famille('62.01Z');
+        // Division 84 (administration publique) : volontairement dans aucune famille M&A.
+        // ⚠️ Ne pas reprendre 62 (Tech & Numérique depuis juin 2026) ni aucune division déjà
+        // couverte — les seules encore au catch-all sont 05-09, 84, 94, 97, 98, 99.
+        $result = $this->service->famille('84.11Z');
         $this->assertNotEmpty($result);
 
         // Vérifier qu'il y a exactement un catch-all dans la config (liste vide)
