@@ -16,7 +16,8 @@ export interface FamilleNaf {
     label: string;
     color: string;
     naf_filter: string;
-    prefixes: string[];
+    /** Indexés par millésime de nomenclature : { "2008": [...] }. Le front ne les lit pas. */
+    prefixes: Record<string, string[]>;
     legacy_labels?: string[];
 }
 

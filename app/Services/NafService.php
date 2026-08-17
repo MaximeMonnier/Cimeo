@@ -14,13 +14,27 @@ namespace App\Services;
 class NafService
 {
     /**
-     * Index inversé préfixe → famille, construit une fois par instance.
-     * @var array<string, string>|null
+     * Millésime de nomenclature par défaut.
+     *
+     * ⚠️ La NAF 2025 devient la référence INSEE en 2027 : elle RENUMÉROTE les codes, elle ne
+     *    change pas nos familles. C'est donc la table préfixe → famille qui est millésimée, pas
+     *    la liste des familles. `sirene_entreprises.code_naf_25` porte déjà les codes 2025
+     *    (3,4 M valeurs, 100 % pointées) — c'est le point d'entrée prévu, encore inexploité.
+     *
+     * ⚠️ Reclasser la base au millésime 2025 demandera une commande `sirene:recompute-familles`
+     *    (relire `code_naf_25` et reclasser), qui n'existe pas : la migration de phase 4 ne faisait
+     *    que TRADUIRE 19 valeurs, ce qui est un autre problème.
      */
-    private ?array $prefixIndex = null;
+    public const MILLESIME_DEFAUT = '2008';
 
-    /** Longueurs de préfixe déclarées, décroissantes — l'ordre de test. @var int[]|null */
-    private ?array $prefixLengths = null;
+    /**
+     * Index inversé préfixe → famille, mémoïsé PAR MILLÉSIME.
+     * @var array<string, array<string, string>>
+     */
+    private array $prefixIndex = [];
+
+    /** Longueurs de préfixe déclarées, décroissantes, par millésime. @var array<string, int[]> */
+    private array $prefixLengths = [];
 
     /** Index de résolution libellé/slug (minuscules) → slug. @var array<string,string>|null */
     private ?array $labelIndex = null;
@@ -133,13 +147,14 @@ class NafService
      *
      * ⚠️ C'est CE qui se stocke, se filtre et voyage en URL. Le libellé ne sert qu'à l'affichage.
      */
-    public function familleSlug(string $code): string
+    public function familleSlug(string $code, ?string $millesime = null): string
     {
+        $millesime  = $millesime ?? $this->millesimeDefaut();
         $normalized = $this->normalize($code);
-        $index      = $this->prefixIndex();
+        $index      = $this->prefixIndex($millesime);
         $longueur   = strlen($normalized);
 
-        foreach ($this->prefixLengths() as $len) {
+        foreach ($this->prefixLengths($millesime) as $len) {
             if ($len > $longueur) {
                 continue;
             }
@@ -164,9 +179,37 @@ class NafService
     }
 
     /** Raccourci code NAF → libellé affichable. */
-    public function familleLabelForCode(string $code): string
+    public function familleLabelForCode(string $code, ?string $millesime = null): string
     {
-        return $this->familleLabel($this->familleSlug($code));
+        return $this->familleLabel($this->familleSlug($code, $millesime));
+    }
+
+    /** Millésime appliqué quand l'appelant n'en impose pas. */
+    public function millesimeDefaut(): string
+    {
+        return (string) config('naf.millesime_defaut', self::MILLESIME_DEFAUT);
+    }
+
+    /**
+     * Millésimes réellement déclarés dans le fichier partagé (aujourd'hui : ['2008']).
+     * Dérivés des données — accueillir la NAF 2025 ne demandera aucune modification ici.
+     *
+     * @return string[]
+     */
+    public function millesimes(): array
+    {
+        $vus = [];
+
+        foreach (config('naf.familles', []) as $famille) {
+            foreach (array_keys($famille['prefixes'] ?? []) as $millesime) {
+                // ⚠️ `(string)` obligatoire : PHP convertit les clés numériques de tableau en
+                //    ENTIERS, donc « 2008 » ressortirait en int et ne serait pas comparable à
+                //    `millesimeDefaut()`, qui rend une chaîne. La lecture, elle, tolère les deux.
+                $vus[(string) $millesime] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($vus));
     }
 
     /**
@@ -223,21 +266,21 @@ class NafService
      *
      * @return array<string, string>
      */
-    private function prefixIndex(): array
+    private function prefixIndex(string $millesime): array
     {
-        if ($this->prefixIndex !== null) {
-            return $this->prefixIndex;
+        if (isset($this->prefixIndex[$millesime])) {
+            return $this->prefixIndex[$millesime];
         }
 
         $index = [];
 
         foreach (config('naf.familles', []) as $slug => $famille) {
-            foreach ($famille['prefixes'] ?? [] as $prefix) {
+            foreach ($famille['prefixes'][$millesime] ?? [] as $prefix) {
                 $index[$prefix] ??= $slug;
             }
         }
 
-        return $this->prefixIndex = $index;
+        return $this->prefixIndex[$millesime] = $index;
     }
 
     /**
@@ -271,17 +314,17 @@ class NafService
      *
      * @return int[]
      */
-    private function prefixLengths(): array
+    private function prefixLengths(string $millesime): array
     {
-        if ($this->prefixLengths !== null) {
-            return $this->prefixLengths;
+        if (isset($this->prefixLengths[$millesime])) {
+            return $this->prefixLengths[$millesime];
         }
 
-        $lengths = array_map('strlen', array_keys($this->prefixIndex()));
+        $lengths = array_map('strlen', array_keys($this->prefixIndex($millesime)));
         $lengths = array_values(array_unique($lengths));
         rsort($lengths);
 
-        return $this->prefixLengths = $lengths;
+        return $this->prefixLengths[$millesime] = $lengths;
     }
 
     /** Slug de repli — la famille dont la liste de préfixes est vide. */
@@ -291,8 +334,10 @@ class NafService
             return $this->catchAll;
         }
 
+        // ⚠️ Les préfixes sont indexés par millésime : `['2008' => []]` n'est PAS vide. Le repli
+        //    est la famille qui n'a de préfixe dans AUCUN millésime.
         foreach (config('naf.familles', []) as $slug => $famille) {
-            if (empty($famille['prefixes'])) {
+            if (empty(array_filter($famille['prefixes'] ?? []))) {
                 return $this->catchAll = $slug;
             }
         }
@@ -362,8 +407,10 @@ class NafService
      *                     un tri par secteur doit suivre l'ordre alphabétique AFFICHÉ, pas celui
      *                     des slugs.
      */
-    public function buildFamilleSQL(string $column, string $emit = 'slug'): string
+    public function buildFamilleSQL(string $column, string $emit = 'slug', ?string $millesime = null): string
     {
+        $millesime = $millesime ?? $this->millesimeDefaut();
+
         $valeur = fn (string $slug) => addslashes(
             $emit === 'label' ? $this->familleLabel($slug) : $slug
         );
@@ -376,7 +423,7 @@ class NafService
         // machine, jamais hérité de l'ordre du config.
         $parLongueur = [];
 
-        foreach ($this->prefixIndex() as $prefix => $slug) {
+        foreach ($this->prefixIndex($millesime) as $prefix => $slug) {
             foreach (array_unique([$prefix, $this->toCanonical($prefix)]) as $forme) {
                 $parLongueur[strlen($forme)][$slug][] = $forme;
             }

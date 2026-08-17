@@ -176,10 +176,15 @@ return [
             'label'         => $f['label'],
             'color'         => $f['color'],
             'naf_filter'    => $f['naf_filter'],
-            'prefixes'      => $f['prefixes'],
+            'prefixes'      => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
             'legacy_labels' => $f['legacy_labels'] ?? [],
         ], $familles['familles'])
     ),
+
+    // Millésime de nomenclature utilisé par défaut. La NAF 2025 devient la référence INSEE en
+    // 2027 : elle renumérote les CODES, pas nos familles — d'où des préfixes par millésime et
+    // des familles inchangées.
+    'millesime_defaut' => $familles['millesime_defaut'],
 
     // Scores M&A par division (utilisé par SectorCriterion — 30 pts max)
     'scores' => [

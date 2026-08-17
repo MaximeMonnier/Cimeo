@@ -42,6 +42,27 @@ qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
 
 ⚠️ **La clé est un SLUG, jamais un libellé.** Le slug est ce qui circule en base (`vendeur_potentiels.famille`, `sirene_entreprises.famille`), en SQL, dans les URLs et dans les recherches enregistrées. Le libellé n'est qu'un affichage : `NafService::familleLabel()` côté PHP, `familleLabel()` côté TS. Renommer un libellé ne casse plus rien ; **renommer un slug casse tout** — pour changer un nom, éditer `label` et pousser l'ancien dans `legacy_labels`, que `resolveFamille()` continuera d'accepter.
 
+### Millésime de nomenclature — préparation NAF 2025
+
+Les **préfixes sont indexés par millésime** (`prefixes: {"2008": [...]}`), pas les familles : la
+NAF 2025 **renumérote les codes**, elle ne change pas notre découpage métier. Ajouter le millésime
+2025 se fera donc en ajoutant une clé au JSON, sans toucher au service ni au front.
+
+| Élément | État |
+|---|---|
+| `millesime_defaut` | `'2008'` — seul millésime déclaré |
+| `NafService::familleSlug($code, $millesime)` | paramètre explicite, défaut = `millesimeDefaut()` |
+| `sirene_entreprises.code_naf_25` | **déjà peuplée** (3,4 M valeurs, 100 % pointées), jamais utilisée pour classer |
+
+⚠️ **Un millésime inconnu ne classe RIEN** (tout au catch-all) — volontaire : « tout non classé »
+se voit immédiatement, là où un repli silencieux sur 2008 ferait passer une faute de frappe pour un
+classement correct.
+
+⚠️ **Dette assumée** : basculer la base au millésime 2025 demandera une commande
+`sirene:recompute-familles` (relire `code_naf_25` et **reclasser**). Elle n'existe pas — la
+migration de phase 4 ne faisait que *traduire* 19 libellés en slugs, ce qui est un autre problème.
+Le point d'entrée est `ImportSireneUnitesLegalesCommand`, qui classe déjà sur `code_naf`.
+
 ⚠️ **Un préfixe n'appartient qu'à UNE famille** — c'est le seul invariant du classement depuis que le *préfixe le plus long* l'emporte (`4773` bat `47` sans dépendre de sa position). L'ordre du tableau n'a plus d'effet, et `NafServiceTest` le prouve en l'inversant. Déclarer un préfixe déjà pris fait échouer les tests.
 
 ✅ **Plus de synchronisation manuelle** : les familles viennent de `resources/naf/familles.json`, lu aussi par `resources/js/utils/nafData.ts`. Éditer **le JSON seul**, puis `php artisan config:clear`.

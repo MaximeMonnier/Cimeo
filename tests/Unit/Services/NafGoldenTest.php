@@ -77,7 +77,8 @@ class NafGoldenTest extends TestCase
 
         $nonCouverts = [];
         foreach (config('naf.familles', []) as $famille => $definition) {
-            foreach ($definition['prefixes'] ?? [] as $prefix) {
+            // Les préfixes sont indexés par millésime — on aplatit tous les millésimes déclarés.
+            foreach (array_merge(...array_values($definition['prefixes'] ?: [[]])) as $prefix) {
                 $atteint = false;
                 foreach ($codes as $code) {
                     if (str_starts_with($code, $prefix)) {

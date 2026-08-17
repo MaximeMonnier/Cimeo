@@ -142,8 +142,10 @@ class NafServiceTest extends TestCase
         $this->assertNotEmpty($result);
 
         // Il doit exister exactement UNE famille sans préfixe : le repli.
+        // ⚠️ `['2008' => []]` n'est pas vide — le repli est la famille sans préfixe dans AUCUN
+        //    millésime. Même règle que `NafService::catchAll()`.
         $catchAllKeys = collect(config('naf.familles', []))
-            ->filter(fn ($definition) => empty($definition['prefixes']))
+            ->filter(fn ($definition) => empty(array_filter($definition['prefixes'] ?? [])))
             ->keys();
 
         $this->assertCount(1, $catchAllKeys, 'Il doit exister exactement un catch-all dans config/naf.php');
@@ -183,10 +185,66 @@ class NafServiceTest extends TestCase
             $this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/i', $definition['color'], "Couleur invalide pour {$slug}");
             $this->assertArrayHasKey('naf_filter', $definition, "naf_filter manquant pour {$slug}");
             $this->assertIsArray($definition['prefixes'], "prefixes doit être un tableau pour {$slug}");
+            $this->assertArrayHasKey(
+                NafService::MILLESIME_DEFAUT,
+                $definition['prefixes'],
+                "Préfixes du millésime par défaut manquants pour {$slug}"
+            );
         }
 
         // L'ordre du fichier est celui des listes déroulantes — le catch-all reste en dernier.
         $this->assertSame('autres_non_classe', array_key_last($familles));
+    }
+
+    // =========================================================================
+    // Millésime de nomenclature (phase 6 — préparation NAF 2025)
+    // =========================================================================
+
+    /** @test */
+    public function test_le_millesime_par_defaut_est_2008(): void
+    {
+        $this->assertSame('2008', $this->service->millesimeDefaut());
+        $this->assertSame(['2008'], $this->service->millesimes());
+    }
+
+    /** Passer explicitement le millésime par défaut ne doit rien changer. */
+    public function test_le_millesime_explicite_equivaut_au_defaut(): void
+    {
+        foreach (['47.11Z', '47.73Z', '56.10A', '84.11Z'] as $code) {
+            $this->assertSame(
+                $this->service->familleSlug($code),
+                $this->service->familleSlug($code, '2008'),
+                "Le millésime explicite diverge du défaut sur {$code}."
+            );
+        }
+    }
+
+    /**
+     * Un millésime inconnu n'a AUCUN préfixe : tout tombe au catch-all.
+     *
+     * ⚠️ Comportement volontaire et figé ici : mieux vaut « tout non classé » — visible
+     * immédiatement — qu'un repli silencieux sur 2008 qui ferait passer une faute de frappe
+     * pour un classement correct.
+     *
+     * @test
+     */
+    public function test_un_millesime_inconnu_ne_classe_rien(): void
+    {
+        $this->assertSame(
+            $this->service->catchAll(),
+            $this->service->familleSlug('47.11Z', '1789'),
+        );
+    }
+
+    /** Le SQL doit suivre le même millésime que le classement PHP. */
+    public function test_le_sql_est_millesime(): void
+    {
+        $sql2008 = $this->service->buildFamilleSQL('code_naf', 'slug', '2008');
+        $inconnu = $this->service->buildFamilleSQL('code_naf', 'slug', '1789');
+
+        $this->assertStringContainsString("'commerce_alimentaire'", $sql2008);
+        // Aucun préfixe déclaré → le CASE se réduit au catch-all.
+        $this->assertStringNotContainsString("'commerce_alimentaire'", $inconnu);
     }
 
     /**
@@ -200,7 +258,7 @@ class NafServiceTest extends TestCase
         $collisions  = [];
 
         foreach (config('naf.familles', []) as $slug => $definition) {
-            foreach ($definition['prefixes'] ?? [] as $prefix) {
+            foreach (array_merge(...array_values($definition['prefixes'] ?: [[]])) as $prefix) {
                 if (isset($vus[$prefix])) {
                     $collisions[] = "'{$prefix}' revendiqué par '{$vus[$prefix]}' ET '{$slug}'";
                 }
