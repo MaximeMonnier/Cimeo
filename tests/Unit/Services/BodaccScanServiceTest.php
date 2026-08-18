@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Services;
 
-use App\Http\Integrations\Bodacc\BodaccConnector;
+use App\Http\Integrations\Bodacc\BodaccScanConnector;
 use App\Http\Integrations\Bodacc\GetBodaccScanPage;
 use App\Http\Integrations\Insee\InseeConnector;
 use App\Models\BodaccScan2025;
@@ -30,7 +30,7 @@ class BodaccScanServiceTest extends TestCase
     {
         parent::setUp();
 
-        $this->bodaccConnector = Mockery::mock(BodaccConnector::class);
+        $this->bodaccConnector = Mockery::mock(BodaccScanConnector::class);
         $this->inseeService    = Mockery::mock(InseeService::class);
         $this->inseeConnector  = Mockery::mock(InseeConnector::class);
 
@@ -38,6 +38,8 @@ class BodaccScanServiceTest extends TestCase
             bodaccConnector: $this->bodaccConnector,
             inseeService:    $this->inseeService,
             inseeConnector:  $this->inseeConnector,
+            // Pas de mock : NafService ne lit que la config, le mocker masquerait le format réel.
+            naf:             new \App\Services\NafService(),
             rowsPerPage:     10
         );
     }

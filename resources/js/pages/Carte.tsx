@@ -37,7 +37,7 @@ import type {
     CarteTableRow,
     CarteTableSource,
 } from '@/types';
-import { NAF_DIVISIONS } from '@/utils/nafUtils';
+import { familleLabel, NAF_DIVISIONS } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import {
     ArrowDown,
@@ -468,10 +468,13 @@ const SECTOR_COL: CarteColumn = {
     sort: 'sector',
     className: 'px-3 py-2',
     render: (row) => {
+        // ⚠️ Le backend n'envoie que des SLUGS (`famille`) : le libellé se résout ICI, au dernier
+        //    moment. Sans `familleLabel`, la colonne affichait « industrie_fabrication ».
+        //    Les annonces font exception — leur `secteur_raw` est un texte libre de portail.
         const sector =
             row.layer === 'annonces'
                 ? annonceSector(row)
-                : cleanText(row.sector);
+                : familleLabel(cleanText(row.sector) ?? '') || null;
         if (!sector) return DASH;
         return (
             <div>
@@ -1097,7 +1100,9 @@ function readFiltersFromUrl(): InitialFilters {
 export default function Carte({
     layers,
     familles,
-    freshness,
+    // ⚠️ `freshness` n'est plus consommé depuis le retrait de la ligne « Données jusqu'au… », mais
+    //    le serveur continue de l'envoyer (2 agrégats cachés, réchauffés par `carte:warm`).
+    //    Le restituer ne demande donc que de le redestructurer — cf. `CartePageProps`.
     savedSearches,
     tableData,
     annoncesItems,
@@ -1190,24 +1195,6 @@ export default function Carte({
         () => LAYER_ORDER.filter((l) => activeLayers.includes(l)),
         [activeLayers],
     );
-
-    /**
-     * « Reprises 07/06/2026 · Vendeurs 30/04/2026 · Annonces 13/08/2026 » — limité aux catégories
-     * cochées. Rend lisible le fait que le filtre Fraîcheur porte sur trois stocks de dates
-     * différentes, dont deux dépendent d'un traitement nocturne.
-     */
-    const freshnessLabel = useMemo(() => {
-        if (!freshness) return null;
-
-        const parts = checkedLayers
-            .map((l) => {
-                const date = formatDateShort(freshness[l]);
-                return date ? `${LAYER_LABEL[l]} ${date}` : null;
-            })
-            .filter(Boolean);
-
-        return parts.length > 0 ? parts.join(' · ') : null;
-    }, [freshness, checkedLayers]);
 
     /**
      * Filtres actifs qui ne s'appliquent PAS aux cercles de la carte — leurs agrégats sont figés par
@@ -1370,7 +1357,7 @@ export default function Carte({
 
     // Options react-select (multi-sélection).
     const familleOptions = useMemo<Opt[]>(
-        () => familles.map((f) => ({ value: f, label: f })),
+        () => familles.map((f) => ({ value: f, label: familleLabel(f) })),
         [familles],
     );
     const deptOptions = useMemo<Opt[]>(
@@ -1961,20 +1948,6 @@ export default function Carte({
                                     </button>
                                 ))}
                             </div>
-
-                            {/* Jusqu'où va chaque catégorie. Les trois n'avancent pas au même
-                                rythme : sans cette ligne, « 7 j » qui ne renvoie que des annonces
-                                se lit comme un bug, alors que c'est l'état réel des données. */}
-                            {/* Sans objet sur le marché : le stock est un fichier mensuel, il n'a
-                                pas de « donnée la plus récente » par couche. */}
-                            {!marketMode && freshnessLabel && (
-                                <span
-                                    className="text-xs text-muted-foreground"
-                                    title="Date de la donnée la plus récente de chaque catégorie."
-                                >
-                                    Données jusqu’au {freshnessLabel}
-                                </span>
-                            )}
                         </div>
 
                         {/* Ce que le tableau liste : mes opportunités, ou le marché actif.
@@ -2131,6 +2104,22 @@ export default function Carte({
                                 );
                             })}
                         </div>
+
+                        {/* Ce que la couche Vendeurs ne montre pas. Sans cette ligne, chercher une
+                            SCI qu'on sait exister fait conclure que la plateforme ne l'a pas.
+                            ⚠️ Pas de bascule ici, contrairement au Module Vendeur : les cercles sont
+                            un agrégat précalculé (dept × famille × 4 tranches de fraîcheur) — la
+                            rendre optionnelle imposerait de doubler ce cube, et les compteurs de
+                            période deviendraient ambigus. La carte découvre, le Module prospecte. */}
+                        {!marketMode && activeLayers.includes('vendeurs') && (
+                            <p className="text-xs text-muted-foreground">
+                                Vendeurs potentiels : les sociétés de détention
+                                (SCI, foncières, holdings sans salarié) sont
+                                écartées — un patrimoine détenu, pas une
+                                entreprise à céder. Elles restent consultables
+                                depuis le Module Vendeur.
+                            </p>
+                        )}
 
                         {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

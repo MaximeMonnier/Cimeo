@@ -97,6 +97,155 @@ git pull origin main
 
 Le script rebuild l'image et réapplique les migrations automatiquement.
 
+⚠️ **`deploy.sh` ferme le site pendant toute la mise à jour, et c'est voulu.** nginx et le
+scheduler ne redémarrent qu'à l'étape 7b, une fois les migrations passées et la config recachée.
+Servir du code neuf sur un schéma ancien renvoie des 500 (`Unknown column`) sur tout ce que la
+migration touche — jusqu'à ~6 min lors de la refonte NAF d'août 2026.
+
+---
+
+## Déploiement avec changement de classement NAF
+
+> À suivre **en plus** de `./deploy.sh` quand la livraison touche `resources/naf/familles.json`,
+> `config/naf.php` ou `NafService`. La famille est **calculée une fois puis STOCKÉE** : changer la
+> règle dans le code ne met pas à jour ce qui est déjà écrit, et les filtres portant les nouvelles
+> familles renvoient **0 résultat** alors que les entreprises sont bien là.
+
+### 0. Avant tout — sauvegarder
+
+```bash
+docker exec laravel-inertia-db-prod mysqldump -uroot -p"$DB_ROOT_PASSWORD" --single-transaction \
+  --max-allowed-packet=1G laravel | gzip > /opt/backups/pre-naf-$(date +%F).sql.gz
+```
+
+⚠️ **Non négociable** : `BINLOG_EXPIRE` est réglé à 2 jours (`docker-compose.prod.yml`), la fenêtre
+de restauration point-in-time est donc courte. Et le retour arrière n'est propre qu'avant l'étape 3
+(voir plus bas).
+
+Empreinte à comparer après coup :
+
+```bash
+docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -e "
+  SELECT DISTINCT index_name FROM information_schema.statistics
+   WHERE table_schema='laravel' AND table_name='sirene_entreprises' AND index_name LIKE '%famille%';
+  SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;"
+```
+
+⚠️ **Ne pas déployer pendant un import SIRENE** — `sirene_unites_stage` est hors périmètre des
+migrations, un import à cheval laisserait des libellés dans la table finale.
+
+### 1. `./deploy.sh`
+
+Build → up → **migrate** → `config:cache` → ouverture de nginx et du scheduler.
+
+**Si une migration échoue à mi-parcours**, les deux sont rejouables : relancer `./deploy.sh` (ou
+`php artisan migrate --force`). Vérifier d'abord les index :
+
+```bash
+docker exec laravel-inertia-db-prod mysql -uroot -p"$DB_ROOT_PASSWORD" laravel -e \
+  "SHOW INDEX FROM sirene_entreprises WHERE Key_name LIKE 'sirene_ent_%famille%';"
+# 3 index attendus. S'il en manque, les recréer AVANT de rejouer :
+#   ALTER TABLE sirene_entreprises ADD INDEX sirene_ent_famille_idx (famille);
+#   ALTER TABLE sirene_entreprises ADD INDEX sirene_ent_dept_famille_idx (departement, famille);
+#   ALTER TABLE sirene_entreprises ADD INDEX sirene_ent_famille_dept_idx (famille, departement);
+```
+
+### 2. Reclasser les familles stockées
+
+```bash
+docker exec laravel-inertia-app-prod php artisan naf:recompute-familles --dry-run
+docker exec laravel-inertia-app-prod php artisan naf:recompute-familles
+```
+
+⚠️ **Lancer dans un `screen` / `tmux`**, jamais dans une session SSH nue : la commande retire les
+3 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
+la commande les recrée, y compris quand il ne reste plus rien à reclasser** — et `--dry-run` signale
+les index manquants sans rien écrire. Idempotente.
+
+⚠️ Cette réparation inconditionnelle **date de `a1b47bc` seulement**. Avant, la commande sortait dès
+« 0 ligne à reclasser », c'est-à-dire précisément dans l'état que laisse une coupure pendant la
+reconstruction des index (~53 s, lignes déjà toutes réécrites) : elle rendait SUCCESS en laissant les
+trois index absents sur 4,3 M de lignes. Si la version déployée est antérieure, vérifier à la main
+avec le `SHOW INDEX` de l'étape 1.
+
+### 3. Reconstruire la table précalculée des vendeurs
+
+```bash
+docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
+```
+
+La plus sûre des quatre : construction dans `vendeur_potentiels_new`, `RENAME` atomique, refus du
+swap si l'agrégation est vide. En cas de crash, la table en service est intacte et **il n'y a rien à
+nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handle()`. Vérifié en créant
+les deux tables résiduelles avant de relancer : reconstruction normale, résidus supprimés.
+
+⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** (`bodacc:scan`,
+`bodacc:scan-year`, un backfill) : la table est un instantané et les chiffres du Module Vendeur
+restent ceux du dernier rebuild jusqu'à 00h45 — cf. `CLAUDE.md` §8.5.
+
+À lancer hors heure de pointe : le `RENAME` prend un verrou de métadonnées exclusif et attend les
+lectures en cours.
+
+### 4. Recalculer les scores M&A
+
+```bash
+docker exec laravel-inertia-app-prod php artisan scoring:calculate --force
+```
+
+⚠️ **`--force` est obligatoire ici**, et c'est la commande qu'on oublie. Sans elle,
+`scoring:calculate` (y compris le cron de 00h00) fait `doesntHave('opportunityScore')` : les
+entreprises déjà scorées gardent **définitivement** leur ancien score sectoriel. Tout changement de
+`config/naf.php` → clé `scores` reste alors sans effet sur le stock.
+
+**Pas de `vendeur:calculate-scores --force`** — et ce n'est pas une intuition. En rejouant l'ANCIENNE
+règle (familles + listes d'avant le chantier) contre la nouvelle sur les **1 580 codes du golden** :
+**0 code change de score vendeur**. Le chantier a traduit en slugs les seules entrées de
+`SecteurCessionCriterion` qui étaient vivantes, donc le comportement est préservé à l'identique.
+
+⚠️ Il l'a préservé **y compris dans son défaut** : 5 des 9 entrées de ce critère n'ont jamais
+correspondu à une famille (c'étaient des libellés de *division*), si bien que commerce, industrie,
+BTP et santé scorent 3/10 depuis toujours — 39 221 vendeurs. Dette **antérieure** au chantier,
+documentée en `CLAUDE.md` §9. La corriger rescore 39 k entreprises : **ne pas la mêler à ce
+déploiement**.
+
+**Pas de `valuation:calculate` non plus** : les barèmes ont été *déplacés* dans `config/naf.php`,
+pas modifiés, et ils sont indexés par **division** — que le chantier n'a pas touchée.
+
+### 5. Caches
+
+```bash
+docker exec laravel-inertia-app-prod php artisan cache:clear
+for c in dashboard:warm analytics:warm carte:warm cessions:warm-analyse \
+         cessions:warm-marche vendeur:warm-acquereurs; do
+  docker exec laravel-inertia-app-prod php artisan $c
+done
+```
+
+`cache:clear` couvre les clés paramétrées non versionnées (`carte.actives_count.*`, TTL 24 h) qu'un
+bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deploy.sh`.
+
+### 6. Vérifier
+
+```sql
+SELECT famille, COUNT(*) FROM sirene_entreprises GROUP BY famille ORDER BY 2 DESC;
+-- attendu : que des slugs, aucun libellé, aucun slug disparu (restauration_chr, tech_numerique)
+SELECT COUNT(*), SUM(is_patrimonial) FROM vendeur_potentiels;
+SHOW INDEX FROM sirene_entreprises WHERE Key_name LIKE 'sirene_ent_%famille%';  -- 3 index
+```
+
+Puis à l'écran : `/`, `/entreprises-actives`, `/module-vendeur/vendeurs`, `/module-vendeur/analyse`,
+`/module-cessions/analyse-sectorielle`.
+
+### Retour arrière
+
+⚠️ **`migrate:rollback` n'est propre QUE si l'étape 2 n'a pas été lancée.** Le `down()` de
+`2026_08_17_000002` ne connaît que les 19 libellés d'origine. Après le reclassement, la table porte
+des slugs nés des éclatements (`hotellerie`, `automobile`, `logiciel_it`, `medias_communication`,
+`restauration_traditionnelle`, `restauration_rapide`, `debits_boissons`, `restauration`) qu'il n'a
+aucun moyen de retraduire — le rollback laisserait un mélange libellés/slugs.
+
+**Après l'étape 2, le seul retour arrière fiable est la restauration du dump de l'étape 0.**
+
 ---
 
 ## Vérifications post-déploiement

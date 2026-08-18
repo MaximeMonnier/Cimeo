@@ -149,7 +149,7 @@ class AnalyticsRepository
             ->mapWithKeys(fn($item) => [$item->sector => [
                 'count'     => $item->count,
                 'avg_score' => $item->avg_score,
-                'label'     => config("naf.divisions.{$item->sector}", "NAF {$item->sector}"),
+                'label'     => $this->nafService->divisionLabel($item->sector),
             ]]);
     }
 
@@ -218,7 +218,7 @@ class AnalyticsRepository
     public function getCarteOpportunites(): Collection
     {
         return Cache::remember(CacheKeys::CARTE_OPPORTUNITES, CacheKeys::CARTE_TTL, function () {
-            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
             $deptSql = "CASE WHEN SUBSTR(companies.postal_code, 1, 2) IN ('97', '98')
                              THEN SUBSTR(companies.postal_code, 1, 3)
                              ELSE SUBSTR(companies.postal_code, 1, 2) END";
@@ -287,7 +287,7 @@ class AnalyticsRepository
      */
     public function getTimelineData(int $months = 6): Collection
     {
-        return Cache::remember(CacheKeys::ANALYTICS_TIMELINE_PREFIX . $months, CacheKeys::ANALYTICS_TTL, function () use ($months) {
+        return Cache::remember(CacheKeys::analyticsTimeline($months), CacheKeys::ANALYTICS_TTL, function () use ($months) {
             return BodaccAnnouncement::query()
                 ->where('date', '>=', Carbon::now()->subMonths($months))
                 ->whereNotNull('date')
@@ -313,7 +313,7 @@ class AnalyticsRepository
      */
     public function getTopNafCodes(int $limit = 30): Collection
     {
-        return Cache::remember('analytics.top_naf_codes.v1', 3600, function () use ($limit) {
+        return Cache::remember(CacheKeys::ANALYTICS_TOP_NAF_CODES, CacheKeys::TTL_MEDIUM, function () use ($limit) {
             $rows = DB::table('companies')
                 ->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                 ->whereNull('companies.deleted_at')
@@ -337,7 +337,7 @@ class AnalyticsRepository
             return $rows->map(fn($r) => [
                 'code'          => $r->code,
                 'label'         => $this->nafService->getLibelle($r->code),
-                'famille'       => $this->nafService->famille($r->code),
+                'famille'       => $this->nafService->familleSlug($r->code),
                 'count'         => (int) $r->cnt,
                 'pct'           => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
                 'avg_score'     => (float) $r->avg_score,

@@ -45,6 +45,7 @@ class BodaccScanService
         protected BodaccScanConnector $bodaccConnector,
         protected InseeService        $inseeService,
         protected InseeConnector      $inseeConnector,
+        protected NafService          $naf,
         protected int                 $rowsPerPage = 100
     ) {}
 
@@ -360,7 +361,13 @@ class BodaccScanService
             'date_publication'         => $datePublication,
             'numero_annonce'           => $this->truncate($fields['publicationavis'] ?? $fields['numeroannonce'] ?? null, 50),
             'tribunal'                 => $this->truncate($fields['tribunal'] ?? $fields['nomgreffe'] ?? null, 150),
-            'code_naf'                 => $this->truncate($fields['activiteprincipaleetablissement'] ?? null, 6),
+            // Format canonique pointé, comme partout ailleurs — ce scan tourne chaque nuit,
+            // c'est lui qui ferait réapparaître le format mixte.
+            // ⚠️ `truncate` conservé PAR-DESSUS : `code_naf` est un `varchar(6)` et le mode strict
+            //    rejette (ne tronque pas) une valeur plus longue. `toCanonical()` rend inchangée
+            //    toute chaîne qui n'est pas un code — un « NON RENSEIGNÉ » venu du BODACC ferait
+            //    donc échouer le scan de la nuit au lieu d'être stocké tronqué.
+            'code_naf'                 => $this->truncate($this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null), 6),
             'tranche_effectif'         => $this->truncate($fields['trancheeffectif'] ?? null, 10),
             'adresse_siege'            => $this->truncate($this->buildAdresse($fields), 500),
             'code_postal'              => $this->extractCodePostal($fields),
@@ -458,10 +465,11 @@ class BodaccScanService
                 'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
                     'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
                 ),
-                'code_naf'                 => $this->truncate(
-                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity,
-                    6
-                ),
+                // `truncate` conservé par-dessus `toCanonical()` — cf. `parseAnnonce()` : varchar(6)
+                // + mode strict, une valeur non-code plus longue ferait échouer l'enrichissement.
+                'code_naf'                 => $this->truncate($this->naf->toCanonical(
+                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity
+                ), 6),
                 'tranche_effectif'         => $uniteLegale['trancheEffectifsUniteLegale']
                                               ?? ($dto->effectifs !== null ? (string) $dto->effectifs : null),
                 'forme_juridique'          => $this->truncate(

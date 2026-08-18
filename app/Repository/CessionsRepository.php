@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Models\BodaccScan;
 use App\Services\NafService;
+use App\Support\CacheKeys;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -15,35 +16,17 @@ class CessionsRepository
     private string $familleSql;
     private string $companyFamilleSql;
 
-    /**
-     * Variantes `withDot: false` du CASE WHEN famille, réservées aux pages Synthèse Marché et
-     * Comparaison.
-     *
-     * ⚠️ Ne PAS confondre avec `$familleSql` (`withDot: true`, page AnalyseSectorielle) :
-     * `withDot: false` classe une partie des codes NAF en « Autres / Non classé ». C'est un quirk
-     * préexistant de ces deux pages, conservé volontairement — le « corriger » changerait les
-     * répartitions sectorielles affichées.
-     */
-    private string $familleSqlNoDot;
-    private string $familleSqlJoinNoDot;
+    /** Variante qualifiée, pour les requêtes qui joignent `bodacc_scan` à une autre table. */
+    private string $familleSqlJoin;
 
     public function __construct(private NafService $nafService)
     {
-        $this->familleSql        = $nafService->buildFamilleSQL('code_naf', withDot: true);
-        $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code', withDot: true);
-
-        $this->familleSqlNoDot     = $nafService->buildFamilleSQL('code_naf', withDot: false);
-        $this->familleSqlJoinNoDot = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false);
+        $this->familleSql        = $nafService->buildFamilleSQL('code_naf');
+        $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code');
+        $this->familleSqlJoin    = $nafService->buildFamilleSQL('bodacc_scan.code_naf');
     }
 
     // Page AnalyseSectorielle — cache global (OPT-C1, voir OPTIMISATION.md §14)
-
-    /**
-     * Préfixe + version du cache de la page Analyse Sectorielle.
-     * ⚠️ Incrémenter dès que la STRUCTURE du tableau caché change, sinon un cache périmé
-     * fait crasher la destructuration côté appelant.
-     */
-    private const ANALYSE_CACHE_VERSION = 'v8';
 
     /**
      * TTL du cache page = 26 h (> 2× l'intervalle quotidien du réchauffage
@@ -76,12 +59,10 @@ class CessionsRepository
         ];
     }
 
-    /**
-     * Clé de cache de la page pour un jeu de filtres normalisé.
-     */
+    /** Clé de cache de la page pour un jeu de filtres normalisé (cf. `normalizeAnalyseFilters()`). */
     public function analyseCacheKey(array $filters): string
     {
-        return 'analyse_sectorielle.' . self::ANALYSE_CACHE_VERSION . '.' . md5(serialize($filters));
+        return CacheKeys::cessionsAnalyse($filters);
     }
 
     /**
@@ -304,7 +285,7 @@ class CessionsRepository
 
         $familleFilter = $filters['famille'] ?? null;
         if ($familleFilter) {
-            $base->whereRaw($this->familleSql . ' = ?', [$familleFilter]);
+            $this->applyFamille($base, $familleFilter);
         }
 
         $counts = (clone $base)
@@ -345,7 +326,7 @@ class CessionsRepository
         $cessionType = $filters['cession_type'] ?? null;
         $yearKey     = in_array($year, self::scanYears()) ? $year : 'all';
 
-        $cacheKey = "naf_codes_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        $cacheKey = CacheKeys::cessionsNafCodes($yearKey, $famille, $cessionType, $top);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
             $query = BodaccScan::where('type_annonce', 'cession_fonds')
@@ -362,7 +343,7 @@ class CessionsRepository
             }
 
             if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($query, $famille);
             }
             if ($cessionType) {
                 $query->where('cession_type', $cessionType);
@@ -379,7 +360,7 @@ class CessionsRepository
                 ->map(fn($r) => [
                     'code'    => $r->code_naf,
                     'label'   => $this->nafService->getLibelle($r->code_naf),
-                    'famille' => $this->nafService->famille($r->code_naf),
+                    'famille' => $this->nafService->familleSlug($r->code_naf),
                     'count'   => (int) $r->cnt,
                     'pct'     => $total > 0 ? round($r->cnt / $total * 100, 1) : 0.0,
                 ])->values();
@@ -402,7 +383,7 @@ class CessionsRepository
         $cessionType = $filters['cession_type'] ?? null;
         $yearKey     = in_array($year, self::scanYears()) ? $year : 'all';
 
-        $cacheKey = "age_dirigeants_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+        $cacheKey = CacheKeys::cessionsAgeDirigeants($yearKey, $famille, $cessionType);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $cessionType) {
             $ageSql = "COALESCE(YEAR(date_publication), scan_year) - CAST(SUBSTRING(date_naissance_dirigeant, 1, 4) AS UNSIGNED)";
@@ -420,7 +401,7 @@ class CessionsRepository
             }
 
             if ($famille) {
-                $scopeQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($scopeQuery, $famille);
             }
             if ($cessionType) {
                 $scopeQuery->where('cession_type', $cessionType);
@@ -493,7 +474,7 @@ class CessionsRepository
         $famille = $filters['famille'] ?? '';
 
         // v4 : ajout in_db (check companies table pour le lien fiche)
-        $cacheKey = "signaux_precession_v4_{$year}_" . md5((string) $famille);
+        $cacheKey = CacheKeys::cessionsSignaux($year, $famille);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille) {
             $cessionQuery = "
@@ -579,7 +560,7 @@ class CessionsRepository
                 ->where('m.siren', '!=', '');
 
             if ($famille) {
-                $signauxActifsQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($signauxActifsQuery, $famille);
             }
 
             $rawRows = $signauxActifsQuery
@@ -599,7 +580,7 @@ class CessionsRepository
                 'nom'                    => $r->commercant,
                 'derniere_modification'  => $r->derniere_modification,
                 'code_naf'               => $r->code_naf,
-                'famille'                => $r->code_naf ? $this->nafService->famille($r->code_naf) : null,
+                'famille'                => $r->code_naf ? $this->nafService->familleSlug($r->code_naf) : null,
                 'departement'            => $r->departement,
                 'nb_modifications'       => (int) $r->nb_modifications,
                 'in_db'                  => isset($inDbActifs[$r->siren]),
@@ -621,7 +602,7 @@ class CessionsRepository
         $top         = min(50, max(5, (int) ($filters['top'] ?? 20)));
         $cessionType = $filters['cession_type'] ?? null;
 
-        $cacheKey = "acquereurs_v2_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        $cacheKey = CacheKeys::cessionsAcquereurs($year, $famille, $cessionType, $top);
 
         return Cache::remember($cacheKey, 1800, function () use ($year, $famille, $top, $cessionType) {
             $query = BodaccScan::where('scan_year', $year)
@@ -635,7 +616,7 @@ class CessionsRepository
                 ");
 
             if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($query, $famille);
             }
             if ($cessionType) {
                 $query->where('cession_type', $cessionType);
@@ -710,7 +691,7 @@ class CessionsRepository
     {
         $top = min(20, max(5, $top));
 
-        return Cache::remember("top_acquereurs_volume_{$year}_{$top}", 3600, function () use ($year, $top) {
+        return Cache::remember(CacheKeys::cessionsTopAcquereursVolume($year, $top), CacheKeys::TTL_MEDIUM, function () use ($year, $top) {
             $rows = DB::select("
                 SELECT
                     siren_acheteur,
@@ -812,12 +793,11 @@ class CessionsRepository
 
     /**
      * KPIs de synthèse : cessions, procédures, intersection, valeur marché, top secteurs.
-     * Déplacé depuis SyntheseController::computeStats() — clé inchangée (partagée avec
-     * StatsController::page() / vueEnsemble), TTL porté de 3600 s à 26 h (réchauffé).
+     * Lu par `SyntheseController` ET `StatsController::page()` — une seule clé pour les deux.
      */
     public function getSyntheseStats(int $year): array
     {
-        return Cache::remember("module_cessions_synthese_{$year}", self::MARCHE_CACHE_TTL, function () use ($year) {
+        return Cache::remember(CacheKeys::cessionsSynthese($year), self::MARCHE_CACHE_TTL, function () use ($year) {
             $allYears = $year === 0;
 
             // 1. Cessions
@@ -931,7 +911,7 @@ class CessionsRepository
                 ->whereNotIn('bodacc_scan.sous_type', ['rectificatif', 'annulation'])
                 ->where('companies.is_target', true)
                 ->selectRaw(
-                    $this->familleSqlJoinNoDot . ' AS famille,
+                    $this->familleSqlJoin . ' AS famille,
                     SUM(company_valuations.valuation_min)    AS valeur_min,
                     SUM(company_valuations.valuation_median) AS valeur_median,
                     SUM(company_valuations.valuation_max)    AS valeur_max,
@@ -954,7 +934,7 @@ class CessionsRepository
             // 5. Top 10 secteurs par volume
             $topQuery = BodaccScan::where('type_annonce', 'cession_fonds')
                 ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                ->selectRaw($this->familleSqlNoDot . ' AS famille, COUNT(*) AS cnt')
+                ->selectRaw($this->familleSql . ' AS famille, COUNT(*) AS cnt')
                 ->groupBy('famille')
                 ->orderByDesc('cnt')
                 ->limit(10);
@@ -1016,7 +996,7 @@ class CessionsRepository
      */
     public function getSyntheseCarte(int $year): Collection
     {
-        return Cache::remember("module_cessions_synthese_carte.v1.{$year}", self::MARCHE_CACHE_TTL,
+        return Cache::remember(CacheKeys::cessionsSyntheseCarte($year), self::MARCHE_CACHE_TTL,
             fn () => $this->getCarte(['year' => $year]));
     }
 
@@ -1025,7 +1005,7 @@ class CessionsRepository
     /** Années disponibles dans bodacc_scan pour les cessions (cache léger). */
     public function getComparaisonAvailableYears(): array
     {
-        return Cache::remember('module_cessions_comparaison_years.v1', self::MARCHE_CACHE_TTL, fn () =>
+        return Cache::remember(CacheKeys::CESSIONS_COMPARAISON_YEARS, self::MARCHE_CACHE_TTL, fn () =>
             BodaccScan::where('type_annonce', 'cession_fonds')
                 ->distinct()
                 ->orderByDesc('scan_year')
@@ -1042,7 +1022,7 @@ class CessionsRepository
      */
     public function getComparaisonAllYearsData(array $availableYears): array
     {
-        return Cache::remember('module_cessions_comparaison_allyears.v1', self::MARCHE_CACHE_TTL, fn () => [
+        return Cache::remember(CacheKeys::CESSIONS_COMPARAISON_ALLYEARS, self::MARCHE_CACHE_TTL, fn () => [
             'all_years_kpis'    => $this->computeAllYearsKpis($availableYears),
             'all_years_mensuel' => $this->computeAllYearsMensuel($availableYears),
         ]);
@@ -1054,7 +1034,7 @@ class CessionsRepository
      */
     public function getComparaisonPairData(int $yearA, int $yearB): array
     {
-        return Cache::remember("module_cessions_comparaison_pair.v1.{$yearA}_{$yearB}", self::MARCHE_CACHE_TTL, fn () => [
+        return Cache::remember(CacheKeys::cessionsComparaisonPair($yearA, $yearB), self::MARCHE_CACHE_TTL, fn () => [
             'kpis'             => $this->computeKpis($yearA, $yearB),
             'mensuel_compare'  => $this->computeMensuel($yearA, $yearB),
             'secteurs_compare' => $this->computeSecteurs($yearA, $yearB),
@@ -1145,8 +1125,8 @@ class CessionsRepository
 
         $rows = BodaccScan::whereIn('scan_year', $years)
             ->where('type_annonce', 'cession_fonds')
-            ->selectRaw('scan_year, (' . $this->familleSqlNoDot . ') AS famille, COUNT(*) AS count')
-            ->groupBy('scan_year', DB::raw('(' . $this->familleSqlNoDot . ')'))
+            ->selectRaw('scan_year, (' . $this->familleSql . ') AS famille, COUNT(*) AS count')
+            ->groupBy('scan_year', DB::raw('(' . $this->familleSql . ')'))
             ->orderByDesc('count')
             ->get();
 
@@ -1332,6 +1312,32 @@ class CessionsRepository
         );
 
         $this->applyDedup($query);
+    }
+
+    /**
+     * Filtre famille — TOUJOURS via `resolveFamilles()`, jamais sur la valeur brute.
+     *
+     * ⚠️ Un lien posé avant un éclatement porte le slug PARENT (`tech_numerique`), que plus aucune
+     *    ligne ne porte depuis le reclassement : comparer la valeur brute rend **0 résultat** sans
+     *    rien signaler. Une valeur inconnue, elle, est CONSERVÉE — elle rend 0, ce qui est le
+     *    comportement attendu ; retirer le filtre afficherait TOUT.
+     *
+     * @param string|string[] $famille
+     */
+    private function applyFamille($query, $famille): void
+    {
+        $familles = $this->nafService->resolveFamilles((array) $famille);
+
+        // Liste vide = saisie VIDE (chaîne blanche), pas slug inconnu — celui-ci est conservé par
+        // `resolveFamilles()` et rend donc 0. Ne pas poser de filtre est ici le comportement juste.
+        if ($familles === []) {
+            return;
+        }
+
+        $query->whereRaw(
+            '(' . $this->familleSql . ') IN (' . implode(',', array_fill(0, count($familles), '?')) . ')',
+            $familles
+        );
     }
 
     /**

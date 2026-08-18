@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Scoring\VendeurScorer;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -169,9 +170,9 @@ class CalculateVendeurScoresCommand extends Command
         $bar->finish();
         $this->newLine(2);
 
-        // Invalider les caches dashboard + analyse pour refléter les nouveaux scores
-        Cache::forget('vendeur.stats.v3');
-        Cache::forget('vendeur.analyse.v1');
+        // Invalider les caches dashboard + analyse pour refléter les nouveaux scores.
+        Cache::forget(CacheKeys::VENDEUR_STATS);
+        Cache::forget(CacheKeys::vendeurAnalyse(''));
 
         $this->info('Calcul termine !');
         $this->newLine();

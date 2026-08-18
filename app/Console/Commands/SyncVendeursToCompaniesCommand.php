@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\NafService;
 use App\Services\Scoring\VendeurScorer;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +45,7 @@ class SyncVendeursToCompaniesCommand extends Command
         'cession_fonds' => ['health_status' => 'unknown', 'source' => 'bodacc_sync_cession', 'score' => false],
     ];
 
-    public function handle(VendeurScorer $vendeurScorer): int
+    public function handle(VendeurScorer $vendeurScorer, NafService $naf): int
     {
         set_time_limit(0);
         ini_set('memory_limit', '512M');
@@ -149,7 +150,7 @@ class SyncVendeursToCompaniesCommand extends Command
                     SELECT
                         b.siren,
                         MAX(b.raison_sociale)                                        AS name,
-                        MAX(b.code_naf)                                              AS naf_code,
+                        MAX({$naf->buildNormalizeSQL('b.code_naf')})                 AS naf_code,
                         MAX(COALESCE(b.forme_juridique_inpi, b.forme_juridique))     AS legal_form,
                         MAX(b.date_creation_entreprise)                              AS creation_date,
                         MAX(b.adresse_siege)                                         AS address,

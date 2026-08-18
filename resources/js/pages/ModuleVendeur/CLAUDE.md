@@ -8,7 +8,7 @@
 | Fichier | Route | Description |
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
-| `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
+| `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, has_listing, **include_patrimonial** (sociétés de détention, écartées par défaut), recherche texte |
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI + Infogreffe + Recalcul score** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté). Cartes : **Annonce de cession officielle** (rouge, si `listing_detected`), **Dissolution amiable** (orange, si `dissolution_detail`), **Données financières** (CA + résultat net sur 3 ans, si `financial_history.length > 0`), **Couverture presse M&A** (violet, si `ma_news_mentions.length > 0` — articles presse où ce SIREN apparaît, max 5, lien → PresseMA **pré-filtré** `?search={raison_sociale}`). Section **Vérification manuelle** en bas (4 liens externes JAL/Greffe/BODACC/Transentreprise, uniquement si `listing_detected === null`). |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
@@ -60,16 +60,26 @@ interface PageProps {
         total: number; per_page: number; current_page: number; last_page: number;
     };
     filters: Filters; // famille, departement, age_min, age_max, nb_signaux_min, has_score,
-                      // has_listing, search, page, sort_by, sort_dir, per_page
+                      // has_listing, include_patrimonial, search, page, sort_by, sort_dir, per_page
     familles: string[];
     departements: string[];
     listing_count: number;   // comptage listings actifs avec SIREN résolu — affiché entre parenthèses dans le toggle "Annonces officielles". Cache 30 min (clé 'vendeur.listing_active_siren_count.v1').
+    patrimonial_count: number; // sociétés de détention ÉCARTÉES par défaut (35 545) — cache 30 min (clé 'vendeur.patrimonial_count.v1')
 }
 ```
 
 Changement de filtre → `router.visit(route('module-vendeur.vendeurs'), { data: filters, only: ['vendeurs', 'filters'], preserveState: true })`.
 
 **Filtre `has_listing`** — toggle "Annonces officielles" (checkbox, après `has_score`). Filtre sur `has_active_listing === true` côté backend (`whereExists listings` dans `buildVendeurAggregation()`). Cache key `v5` (ajout `has_listing` dans `$sqlFilters` invalide automatiquement les v4).
+
+**Filtre `include_patrimonial`** — case « Inclure les sociétés de détention (35 545) », après
+`has_listing`. Les SCI, foncières et holdings sans salarié sont **écartées par défaut** (ADR-006) :
+elles pesaient 23,3 % de la liste et **77 % des « très probables »**. Même câblage que les deux
+autres cases (état local + `doVisit` + URL), et incluse dans « Réinitialiser ».
+
+⚠️ **Le nombre est affiché en permanence, pas seulement case cochée** : c'est ce que la liste NE
+montre pas. Sans lui, quelqu'un qui cherche une SCI qu'il sait exister conclut que la plateforme ne
+l'a pas — le même raisonnement que la mention « Annonces exclues » de la carte d'accueil.
 
 **Badge "En vente"** — affiché dans la colonne "Entreprise" si `row.has_active_listing === true` : `<span className="bg-red-100 text-red-700 border-red-200">En vente</span>`.
 

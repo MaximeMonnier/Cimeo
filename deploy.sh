@@ -72,11 +72,17 @@ docker builder prune -f --keep-storage=5gb
 log_info "Nettoyage terminé"
 echo ""
 
-# 3. Démarrer app, db, scheduler, phpmyadmin — nginx démarré après la synchro des assets
-# (évite que nginx serve les anciens assets pendant le déploiement)
-echo "Démarrage des services (hors nginx)..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db scheduler phpmyadmin
-log_info "Services app/db/scheduler démarrés"
+# 3. Démarrer app, db, phpmyadmin.
+#
+# ⚠️ nginx ET le scheduler démarrent PLUS TARD, après les migrations (étape 7b) — pas seulement
+#    après la synchro des assets. Le nouveau code interroge des colonnes que la migration n'a pas
+#    encore créées : ouvrir le site avant `migrate` renvoie des 500 (`Unknown column`) sur tout ce
+#    que la migration touche, pendant toute sa durée — jusqu'à ~6 min lors de la refonte NAF d'août
+#    2026 (4,3 M de lignes réécrites). Le scheduler suit la même règle : les crons de réchauffage
+#    tournent toutes les 30 min et échoueraient dans la même fenêtre.
+echo "Démarrage des services (hors nginx et scheduler)..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
+log_info "Services app/db démarrés"
 echo ""
 
 # 3b. Synchroniser TOUT le dossier public/ depuis la nouvelle image vers le volume
@@ -107,12 +113,6 @@ if ! docker exec laravel-inertia-app-prod test -f /var/www/public/build/manifest
 fi
 MANIFEST_DATE=$(docker exec laravel-inertia-app-prod stat -c '%y' /var/www/public/build/manifest.json 2>/dev/null || echo "?")
 log_info "Assets publics synchronisés (manifest.json : ${MANIFEST_DATE})"
-echo ""
-
-# 3c. Démarrer nginx maintenant que les assets sont à jour dans le volume
-echo "Démarrage de nginx..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate nginx
-log_info "nginx démarré avec les nouveaux assets"
 echo ""
 
 # 4. Attendre que la base de données soit prête
@@ -150,6 +150,18 @@ docker exec laravel-inertia-app-prod php artisan config:cache
 docker exec laravel-inertia-app-prod php artisan route:cache
 docker exec laravel-inertia-app-prod php artisan view:cache
 log_info "Application optimisée"
+echo ""
+
+# 7b. Ouvrir le site — assets à jour, schéma migré, config recachée.
+# ⚠️ C'est ici et pas plus tôt : cf. l'étape 3. Un déploiement doit fermer, puis rouvrir sur un
+#    état cohérent — jamais servir du code neuf sur un schéma ancien.
+#    ⚠️ `--no-deps` obligatoire : les deux services dépendent d'`app`, et `--force-recreate` le
+#    recréerait — ce qui effacerait le cache de config écrit à l'étape 7 (`bootstrap/cache` n'est
+#    ni un volume ni dans l'image, il est dans `.dockerignore`). L'app repartirait sans config
+#    cachée, plus lentement, sans que rien ne le signale.
+echo "Démarrage de nginx et du scheduler..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler
+log_info "nginx et scheduler démarrés"
 echo ""
 
 # 8. Statut

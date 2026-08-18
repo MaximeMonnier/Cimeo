@@ -23,8 +23,11 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <!-- ⚠️ NE PAS ajouter de DB_DATABASE ici, ni de force="true" : la variable du conteneur
+             gagne, et un `force` a déjà coûté ~6 M de lignes. La base de test est fixée par la
+             connexion `testing` de config/database.php, dont le nom est un littéral.
+             Cf. tests/CLAUDE.md §1. -->
+        <env name="DB_CONNECTION" value="testing"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

@@ -306,7 +306,7 @@ export interface CarteTableRow {
     // Date de référence de la ligne — la nature dépend de la couche, comme le filtre « Fraîcheur » :
     // reprises = entrée en procédure, vendeurs = dernier signal, annonces = date de publication.
     date?: string | null;
-    // Secteur d'activité — famille NAF (reprises + vendeurs, renseignée à 100 %) ou libellé brut
+    // Secteur d'activité — SLUG de famille NAF (reprises + vendeurs, renseigné à 100 %) ou libellé brut
     // du portail d'annonces (`secteur_raw`, 25 % des annonces).
     sector?: string | null;
     naf_code?: string | null; // reprises + vendeurs : code NAF détaillé (info-bulle du secteur)
@@ -427,7 +427,7 @@ export interface EntrepriseActive {
     sigle: string | null;
     forme_juridique: string | null; // abréviation (SARL, SAS…) ou libellé INSEE
     code_naf: string | null;
-    famille: string | null; // famille NAF, figée à l'import (NafService)
+    famille: string | null; // SLUG de famille NAF, figé à l'import — libellé via familleLabel()
     date_creation: string | null;
     tranche_effectif: string | null; // code INSEE brut (« 12 » = 20 à 49 salariés)
     effectif_label: string | null; // libellé lisible de la tranche

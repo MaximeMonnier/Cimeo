@@ -24,7 +24,7 @@ class VendeurRepository
 
     public function __construct(private NafService $nafService)
     {
-        $this->familleSql = $nafService->buildFamilleSQL('code_naf', withDot: true);
+        $this->familleSql = $nafService->buildFamilleSQL('code_naf');
     }
 
     // Dashboard
@@ -36,7 +36,7 @@ class VendeurRepository
      */
     public function getStats(): array
     {
-        return Cache::remember('vendeur.stats.v5', 93600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_STATS, CacheKeys::VENDEUR_REBUILD_TTL, function () {
             // COUNT(*) = population `modification` 24 mois hors cédants ; SUM(signal_*) = nb de
             // SIRENs ayant au moins une modification du type (mêmes patterns LIKE que le rebuild).
             $row = DB::selectOne("
@@ -46,6 +46,7 @@ class VendeurRepository
                     SUM(signal_capital)    AS avec_modification_capital,
                     SUM(signal_siege)      AS avec_changement_siege
                 FROM vendeur_potentiels
+                WHERE is_patrimonial = 0
             ");
 
             // SIRENs distincts en cession_fonds — sans JSON_EXTRACT listepersonnes
@@ -58,12 +59,16 @@ class VendeurRepository
                 ->distinct()
                 ->count('siren');
 
-            // Comptages sur vendeur_scores (table légère — 1 ligne par SIREN)
+            // ⚠️ Jointure obligatoire : `vendeur_scores` ignore le drapeau patrimonial ET déborde
+            //    de la fenêtre 24 mois (177 738 scores pour 152 555 potentiels). Sans elle, le même
+            //    encart annoncerait 117 010 vendeurs et 2 204 « très probables » — deux populations
+            //    différentes, et un chiffre en contradiction avec la page Analyse (428).
             $scoreRow = DB::selectOne("
                 SELECT
-                    COUNT(*) AS nb_scores,
-                    SUM(level = 'tres_probable') AS nb_tres_probable
-                FROM vendeur_scores
+                    COUNT(*)                        AS nb_scores,
+                    SUM(vs.level = 'tres_probable') AS nb_tres_probable
+                FROM vendeur_scores vs
+                JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0
             ");
 
             // Signaux de cession explicites — UNION ALL : 1 aller-retour MySQL
@@ -105,10 +110,11 @@ class VendeurRepository
      */
     public function getTopVendeurs(int $limit = 10): Collection
     {
-        return Cache::remember("vendeur.top_{$limit}.v3", 93600, function () use ($limit) {
+        return Cache::remember(CacheKeys::vendeurTop($limit), CacheKeys::VENDEUR_REBUILD_TTL, function () use ($limit) {
             return DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->orderByDesc('nb_signaux')
-                ->orderByDesc('siren') // tie-break déterministe — backward scan de l'index (nb_signaux, siren)
+                ->orderByDesc('siren') // tie-break déterministe — backward scan de (is_patrimonial, nb_signaux, siren)
                 ->limit($limit)
                 ->get()
                 ->map(fn ($r) => (object) [
@@ -137,7 +143,8 @@ class VendeurRepository
      * `vendeur_potentiels` → temps de lecture indépendant du volume (~5–80 ms).
      *
      * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
-     *                             has_score, has_listing, search, page, sort_by, sort_dir, per_page
+     *                             has_score, has_listing, include_patrimonial, search, page,
+     *                             sort_by, sort_dir, per_page
      */
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
@@ -148,10 +155,24 @@ class VendeurRepository
 
         $query = DB::table('vendeur_potentiels');
 
+        // Sociétés de détention (SCI, holdings) écartées PAR DÉFAUT — 23,3 % du périmètre et 77 %
+        // des « très probables ». Opt-in `include_patrimonial`, jamais une exclusion en dur :
+        // le critère se trompe parfois et doit rester rappelable. Cf. `App\Support\SocietePatrimoniale`.
+        if (empty($filters['include_patrimonial'])) {
+            $query->where('is_patrimonial', 0);
+        }
+
         // FILTRES (tous SQL-level, indexés)
         // famille / departement : acceptent une valeur unique (string) OU plusieurs (array) → IN().
+        //
+        // ⚠️ `resolveFamilles()` et pas la valeur brute : un lien posé avant un éclatement porte le
+        //    slug PARENT (`tech_numerique`), que plus aucune ligne ne porte — le filtre rendait 0
+        //    résultat sans rien signaler. L'expansion le traduit vers ses filles. Idempotente sur
+        //    une valeur déjà résolue, donc sans effet sur la carte d'accueil qui expose déjà.
+        //    Une valeur inconnue est CONSERVÉE : elle ne matche rien, ce qui est le comportement
+        //    attendu — retirer le filtre ferait passer l'écran de 0 résultat à TOUS.
         if (!empty($filters['famille'])) {
-            $query->whereIn('famille', array_values((array) $filters['famille']));
+            $query->whereIn('famille', $this->nafService->resolveFamilles((array) $filters['famille']));
         }
         if (!empty($filters['departement'])) {
             $depts = array_values(array_filter(
@@ -178,13 +199,15 @@ class VendeurRepository
         // Même sémantique que `CompanyRepository::buildOpportunityQuery` — sans lui, le filtre NAF
         // de la carte d'accueil ne s'appliquait qu'aux reprises et laissait passer les vendeurs.
         if (!empty($filters['naf_search'])) {
-            $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
+            $nafs = array_filter(array_map(
+                fn ($n) => $this->nafService->toCanonical($n),
+                (array) $filters['naf_search']
+            ));
+
             if (!empty($nafs)) {
                 $query->where(function ($q) use ($nafs) {
-                    foreach ($nafs as $raw) {
-                        $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $raw);
-                        $q->orWhere('code_naf', 'LIKE', $naf . '%')
-                          ->orWhereRaw("REPLACE(code_naf, '.', '') LIKE ?", [$naf . '%']);
+                    foreach ($nafs as $naf) {
+                        $q->orWhere('code_naf', 'LIKE', addcslashes($naf, '\\%_') . '%');
                     }
                 });
             }
@@ -308,10 +331,13 @@ class VendeurRepository
                 break;
 
             case 'famille':
-                // Renseignée à 100 % (« Autres / Non classé » par défaut) : pas de garde nulls
-                // à poser, donc l'index `famille` reste utilisable.
+                // Renseignée à 100 % (« Autres / Non classé » par défaut) : aucune garde nulls à
+                // poser, donc l'index reste utilisable — à condition de départager sur la CLÉ
+                // PRIMAIRE et dans le SENS du tri (PATTERNS.md §6, Techniques 7 et 8). InnoDB
+                // glisse `id` dans chaque index secondaire, `siren` n'y est pas : départager sur
+                // lui annulait l'index. Mesuré : 0,320 s → 0,002 s (asc), 0,255 s → 0,001 s (desc).
                 $query->orderBy('famille', $dir)
-                      ->orderBy('siren');
+                      ->orderBy('id', $dir);
                 break;
 
             case 'valuation':
@@ -378,7 +404,7 @@ class VendeurRepository
         // ⚠️ Driver `database` et non `file` : le store partagé scheduler↔web évite le piège de
         // permissions `root`/`www-data` (dette §9 Infra) — le réchauffage par
         // `vendeur:warm-acquereurs` est ainsi immédiatement visible par le web. Cf. OPT-V4.
-        $cacheKey = $this->acquereursCacheKey($year, (string) $famille, $cessionType);
+        $cacheKey = CacheKeys::vendeurAcquereurs($year, (string) $famille, $cessionType);
 
         $allAggregated = Cache::remember($cacheKey, self::ACQUEREURS_TTL, function () use ($year, $famille, $cessionType) {
             $query = DB::table('bodacc_scan')
@@ -393,8 +419,15 @@ class VendeurRepository
                     date_publication AS date_pub
                 ");
 
+            // `resolveFamilles()` et pas la valeur brute : un signet posé avant un éclatement porte
+            // le slug PARENT, que plus aucune ligne ne porte — la comparaison stricte rendait 0
+            // sans rien signaler. Même règle que `getVendeursPotentiels`.
             if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $familles = $this->nafService->resolveFamilles((array) $famille);
+                $query->whereRaw(
+                    '(' . $this->familleSql . ') IN (' . implode(',', array_fill(0, count($familles), '?')) . ')',
+                    $familles
+                );
             }
             if ($cessionType) {
                 $query->where('cession_type', $cessionType);
@@ -519,15 +552,6 @@ class VendeurRepository
     }
 
     /**
-     * Clé de cache du jeu de base agrégé des acquéreurs — source de vérité unique,
-     * partagée par `getAcquereurs()` (lecture) et `warmAcquereurs()` (réchauffage).
-     */
-    private function acquereursCacheKey(int $year, string $famille = '', ?string $cessionType = null): string
-    {
-        return "vendeur.acquereurs_all_v3_{$year}_" . md5($famille . ($cessionType ?? ''));
-    }
-
-    /**
      * Réchauffage hors requête HTTP du jeu de base des acquéreurs (vues par défaut `famille=''`,
      * 2024 + 2025), appelé par `vendeur:warm-acquereurs`. Le cold path (~12 s/an, scan JSON
      * `bodacc_raw` non indexable) ne s'exécute donc jamais dans une requête utilisateur.
@@ -539,7 +563,7 @@ class VendeurRepository
     {
         $results = [];
         foreach (self::ACQUEREURS_YEARS as $year) {
-            Cache::forget($this->acquereursCacheKey($year, '', null));
+            Cache::forget(CacheKeys::vendeurAcquereurs($year));
             $t = microtime(true);
             $r = $this->getAcquereurs(['year' => $year, 'famille' => '']);
             $results[$year] = ['ms' => (microtime(true) - $t) * 1000, 'total' => $r['total']];
@@ -1124,6 +1148,9 @@ class VendeurRepository
             return [];
         }
 
+        // ⚠️ Volontairement SANS filtre patrimonial, contrairement à tout le reste : une recherche
+        //    explicite doit trouver ce qu'on lui demande. Masquer un SIREN que l'utilisateur vient
+        //    de taper ferait passer l'outil pour cassé. Ne pas « aligner » cette méthode.
         $isSiren = (bool) preg_match('/^\d+$/', $q);
         $search  = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
 
@@ -1153,13 +1180,18 @@ class VendeurRepository
      */
     public function getDistinctFamilles(): array
     {
-        return Cache::remember('vendeur.familles.v2', 3600, function () {
+        // ⚠️ Normalisé comme `SireneRepository::getDistinctFamilles()` — pendant la migration
+        //    libellé → slug la table porte les deux formes, le dropdown les afficherait toutes.
+        return Cache::remember(CacheKeys::VENDEUR_FAMILLES, CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('famille')
                 ->where('famille', '!=', '')
                 ->distinct()
-                ->orderBy('famille')
                 ->pluck('famille')
+                ->map(fn ($f) => $this->nafService->resolveFamille((string) $f) ?? $f)
+                ->unique()
+                ->sort()
                 ->values()
                 ->toArray();
         });
@@ -1171,10 +1203,17 @@ class VendeurRepository
      */
     public function getDistinctDepartements(): array
     {
-        return Cache::remember('vendeur.departements.v2', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_DEPARTEMENTS, CacheKeys::TTL_MEDIUM, function () {
             return DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('code_postal')
                 ->where('code_postal', '!=', '')
+                // ⚠️ Garde sur les VRAIS départements (01-95, 97, 98). `code_postal` est un
+                //    `LEFT(cp, 2)` : il ramène « [N » des adresses `[NON-DIFFUSIBLE]` (825 lignes),
+                //    « 99 » de l'étranger (17), et des codes postaux londoniens ou dublinois
+                //    (EC, WC, W1, N1, D0). Le dropdown proposait « Dép. [N » et « Dép. WC ».
+                //    Filtre d'AFFICHAGE seulement : ces entreprises restent dans la liste.
+                ->whereRaw("code_postal REGEXP '^(0[1-9]|[1-8][0-9]|9[0-5]|97|98)$'")
                 ->distinct()
                 ->orderBy('code_postal')
                 ->pluck('code_postal')
@@ -1190,31 +1229,37 @@ class VendeurRepository
      * OPT-V2 : GROUP BY triviaux sur `vendeur_potentiels` (< 50 ms) au lieu de re-scanner
      * `bodacc_scan` × `vendeur_scores` avec JSON_EXTRACT/REGEXP non indexables (~96 s).
      *
-     * ⚠️ distribution / confidence / total_scores / avg_score restent lus sur `vendeur_scores`
-     * et sont donc GLOBAUX — le filtre famille ne s'y applique pas.
      * ⚠️ 1 famille par SIREN (MAX(code_naf)) : les SIRENs multi-NAF ne sont plus comptés deux fois.
      */
     public function getAnalyseAggregates(string $famille = ''): array
     {
-        $cacheKey = 'vendeur.analyse.v4.' . md5($famille);
+        $cacheKey = CacheKeys::vendeurAnalyse($famille);
 
         // TTL 26 h ≥ 2× l'intervalle du rebuild quotidien → le cold path (~2,7 s) ne réapparaît
         // jamais entre deux réchauffages (cron 00:45). Warm ~2 ms.
-        return Cache::remember($cacheKey, 93600, function () use ($famille) {
-            // 1. Distribution des 4 niveaux + confiance — vendeur_scores (table légère, GLOBALE)
+        return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
+            // 1. Distribution des 4 niveaux + confiance.
+            // ⚠️ `vendeur_scores` ne porte NI le drapeau patrimonial NI la famille — d'où la
+            //    jointure sur `vendeur_potentiels`, qui porte les deux. Elle doit reprendre le
+            //    filtre famille comme tous les autres panneaux : `total_scores` alimente le
+            //    NUMÉRATEUR du « Taux de couverture » dont `total_vendeurs`, lui filtré, est le
+            //    dénominateur. Rester global affichait « 123 140 scorés / 9 809 vendeurs », soit
+            //    1 255 %, dès qu'un secteur était sélectionné.
             $dist = DB::selectOne("
                 SELECT
-                    SUM(level = 'tres_probable') AS tres_probable,
-                    SUM(level = 'probable')      AS probable,
-                    SUM(level = 'possible')      AS possible,
-                    SUM(level = 'faible')        AS faible,
-                    COUNT(*)                     AS total,
-                    ROUND(AVG(score), 1)         AS avg_score,
-                    SUM(confidence = 'high')     AS high_conf,
-                    SUM(confidence = 'medium')   AS medium_conf,
-                    SUM(confidence = 'low')      AS low_conf
-                FROM vendeur_scores
-            ");
+                    SUM(vs.level = 'tres_probable') AS tres_probable,
+                    SUM(vs.level = 'probable')      AS probable,
+                    SUM(vs.level = 'possible')      AS possible,
+                    SUM(vs.level = 'faible')        AS faible,
+                    COUNT(*)                        AS total,
+                    ROUND(AVG(vs.score), 1)         AS avg_score,
+                    SUM(vs.confidence = 'high')     AS high_conf,
+                    SUM(vs.confidence = 'medium')   AS medium_conf,
+                    SUM(vs.confidence = 'low')      AS low_conf
+                FROM vendeur_scores vs
+                JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0
+                " . ($famille !== '' ? 'WHERE vp.famille = ?' : '') . "
+            ", $famille !== '' ? [$famille] : []);
             $distTotal = (int) ($dist->total ?? 0);
 
             $distribution = [
@@ -1226,11 +1271,12 @@ class VendeurRepository
 
             // Base filtrable par famille sur la table précalculée
             $base = fn () => DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille));
 
             // 2. Score vendeur moyen par famille NAF (exclut « Autres / Non classé »)
             $scoreByFamille = $base()
-                ->where('famille', '!=', 'Autres / Non classé')
+                ->where('famille', '!=', $this->nafService->catchAll())
                 ->whereNotNull('famille')
                 ->groupBy('famille')
                 ->select('famille', DB::raw('ROUND(AVG(vendeur_score), 1) AS avg_score'), DB::raw('COUNT(*) AS count'))
@@ -1239,6 +1285,7 @@ class VendeurRepository
 
             // 3. Répartition âge des dirigeants par décennie (GLOBAL — non filtré famille, comme l'ancien)
             $ageRows = DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('age_dirigeant')
                 ->selectRaw('FLOOR(age_dirigeant / 10) * 10 AS tranche, COUNT(*) AS count')
                 ->groupBy('tranche')
@@ -1313,14 +1360,23 @@ class VendeurRepository
      *
      * ⚠️ Seule méthode Analyse restée sur `bodacc_scan` : la granularité mensuelle (un SIREN ↔
      * plusieurs annonces sur N mois) ne tient pas dans `vendeur_potentiels` (1 ligne/SIREN).
-     * Compensé par le réchauffage des vues par défaut ; les vues filtrées par famille gardent
-     * leur cold path (~17 s, limite assumée). Cf. OPT-V2.
+     *
+     * ⚠️ Le filtre famille se lit sur `vp.famille`, JAMAIS recalculé depuis `bodacc_scan.code_naf`.
+     * Trois raisons, dans cet ordre : (1) un `CASE WHEN` sur `code_naf` est **ambigu** depuis que
+     * `vendeur_potentiels` est jointe — les deux tables ont cette colonne, et MySQL rejetait la
+     * requête (la page filtrée renvoyait un 500) ; (2) la famille de l'ANNONCE n'est pas celle du
+     * SIREN — mesuré 2 805 annonces contre 3 032, soit 8 % d'écart avec les KPI de la même page ;
+     * (3) la colonne est précalculée et indexée — 0,42 s → 0,05 s.
+     *
+     * Cold path mesuré (cache purgé, 3 runs) : ~360 ms vue par défaut, ~455 ms filtrée avant
+     * correctif, ~50 ms après. Les vues par défaut restent réchauffées par
+     * `vendeur:rebuild-potentiels` ; les vues filtrées ne le sont pas — inutile désormais.
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
-        $cacheKey = 'vendeur.signaux_mensuel.v2.' . $months . '.' . md5($famille);
+        $cacheKey = CacheKeys::vendeurSignauxMensuel($months, $famille);
 
-        return Cache::remember($cacheKey, 93600, function () use ($months, $famille) {
+        return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($months, $famille) {
             $scanYears = $this->getModificationScanYears();
             $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
             $driver    = DB::getDriverName();
@@ -1334,10 +1390,13 @@ class VendeurRepository
 
             if ($monthExpr === null) {
                 $rawRows = DB::table('bodacc_scan')
+                    ->join('vendeur_potentiels AS vp', function ($j) {
+                        $j->on('vp.siren', '=', 'bodacc_scan.siren')->where('vp.is_patrimonial', 0);
+                    })
                     ->where('type_annonce', 'modification')
                     ->whereIn('scan_year', $scanYears)
                     ->whereDate('date_publication', '>=', $startDate)
-                    ->when($famille !== '', fn ($q) => $q->whereRaw("({$this->familleSql}) = ?", [$famille]))
+                    ->when($famille !== '', fn ($q) => $q->where('vp.famille', $famille))
                     ->select(['date_publication'])
                     ->get();
 
@@ -1360,10 +1419,17 @@ class VendeurRepository
 
             $query = DB::table('bodacc_scan')
                 ->selectRaw("{$monthExpr} AS month, COUNT(*) AS count")
+                // La page Analyse compte les vendeurs hors sociétés de détention : la courbe doit
+                // suivre, sinon elle contredit les KPI affichés au-dessus d'elle.
+                ->join('vendeur_potentiels AS vp', function ($j) {
+                    $j->on('vp.siren', '=', 'bodacc_scan.siren')->where('vp.is_patrimonial', 0);
+                })
                 ->where('type_annonce', 'modification')
                 ->whereIn('scan_year', $scanYears)
                 ->whereDate('date_publication', '>=', $startDate)
-                ->when($famille !== '', fn ($q) => $q->whereRaw("({$this->familleSql}) = ?", [$famille]))
+                // Famille lue sur `vp`, PAS recalculée depuis `bodacc_scan.code_naf` : cf. le
+                // docblock. Colonne indexée contre un CASE WHEN par ligne — 0,42 s → 0,05 s.
+                ->when($famille !== '', fn ($q) => $q->where('vp.famille', $famille))
                 ->groupBy('month')
                 ->orderBy('month');
 
@@ -1380,7 +1446,7 @@ class VendeurRepository
      */
     public function getListingsStats(): array
     {
-        return Cache::remember('vendeur.listings_stats.v1', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_LISTINGS_STATS, CacheKeys::TTL_MEDIUM, function () {
             // Agrégat sources + SIREN résolus en une passe (Pattern 6)
             $row = DB::selectOne("
                 SELECT
@@ -1433,7 +1499,7 @@ class VendeurRepository
         // v4 : déduplication par SIREN (greffe>jal>transentreprise, même ROW_NUMBER que getListings/
         //      getListingsMapData) — sinon un SIREN présent en JAL ET Greffe produit 2 markers au zoom ≥ 8,
         //      total markers > compteur du cercle (dédupliqué). Annonces sans SIREN toujours incluses.
-        return Cache::remember('vendeur.listings_map_items.v4', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_LISTINGS_MAP_ITEMS, CacheKeys::TTL_MEDIUM, function () {
             $deptSql = $this->listingDeptSql('l.departement');
 
             $rows = DB::select("
@@ -1497,7 +1563,7 @@ class VendeurRepository
      */
     public function getPlanCessionSirens(): array
     {
-        return Cache::remember('vendeur.plan_cession_sirens.v1', 1800, function () {
+        return Cache::remember(CacheKeys::VENDEUR_PLAN_CESSION_SIRENS, CacheKeys::TTL_SHORT, function () {
             return collect($this->buildAnnoncesBaseSet())
                 ->pluck('siren')
                 ->filter()
@@ -1515,7 +1581,7 @@ class VendeurRepository
      */
     public function getPlanCessionByDept(): array
     {
-        return Cache::remember('vendeur.plan_cession_by_dept.v2', 1800, function () {
+        return Cache::remember(CacheKeys::VENDEUR_PLAN_CESSION_BY_DEPT, CacheKeys::TTL_SHORT, function () {
             // 1 entreprise = 1 plan de cession ouvert. `buildAnnoncesBaseSet()` renvoie une ligne par
             // annonce BODACC (jugement + rectificatifs peuvent matcher « plan de cession ») → dédupliquer
             // par SIREN avant le comptage, sinon le popup « dont X » surcompte et diverge du badge et de
@@ -1549,7 +1615,7 @@ class VendeurRepository
     {
         // v2 : déduplication par SIREN (cohérence cercle ↔ tableau, cf. getListings) + code département
         // canonique (Corse 2a/2b → 20). v3 : + compteurs par tranche de fraîcheur (date_publication).
-        return Cache::remember('vendeur.listings_map.v3', 3600, function () {
+        return Cache::remember(CacheKeys::VENDEUR_LISTINGS_MAP, CacheKeys::TTL_MEDIUM, function () {
             $deptSql = $this->listingDeptSql('base.departement');
 
             // Compteurs par tranche de fraîcheur (filtre période côté front, 0 requête en plus) —
@@ -1642,7 +1708,7 @@ class VendeurRepository
     public function getCarteMaxDates(): array
     {
         return Cache::remember(CacheKeys::CARTE_FRESHNESS_VENDEUR, CacheKeys::CARTE_TTL, fn () => [
-            'vendeurs' => DB::table('vendeur_potentiels')->max('dernier_signal') ?: null,
+            'vendeurs' => DB::table('vendeur_potentiels')->where('is_patrimonial', 0)->max('dernier_signal') ?: null,
             'annonces' => DB::table('listings')->where('is_active', true)->max('date_publication') ?: null,
         ]);
     }
@@ -1654,9 +1720,10 @@ class VendeurRepository
      */
     public function getVendeurGeographicData(string $famille = ''): Collection
     {
-        $cacheKey = 'vendeur.carte_geo.v3.' . md5($famille);
-        return Cache::remember($cacheKey, 93600, function () use ($famille) {
+        $cacheKey = CacheKeys::vendeurCarteGeo($famille);
+        return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             $rows = DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->when($famille !== '', fn ($q) => $q->where('famille', $famille))
                 ->whereNotNull('departement_carte')
                 ->where('departement_carte', '!=', '')
@@ -1702,6 +1769,7 @@ class VendeurRepository
             [$d7, $d30, $d90, $d365] = \App\Support\Freshness::cutoffs();
 
             $rows = DB::table('vendeur_potentiels')
+                ->where('is_patrimonial', 0)
                 ->whereNotNull('departement_carte')
                 ->where('departement_carte', '!=', '')
                 ->groupBy('departement_carte', 'famille')
@@ -1743,6 +1811,18 @@ class VendeurRepository
         $build = function () use ($departments, $bounds) {
             $query = DB::table('companies AS c')
                 ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')
+                // Les cercles agrégés écartent les sociétés de détention : sans cette jointure
+                // elles réapparaîtraient en zoomant, le compteur du cercle ne correspondrait plus
+                // aux points affichés. `vendeur_potentiels` est la seule table qui porte le drapeau.
+                //
+                // ⚠️ Effet de bord ASSUMÉ : la jointure retire aussi les 25 183 SIREN qui ont un
+                //    score mais sont sortis de la fenêtre de 24 mois. Ils n'ont jamais été comptés
+                //    par les cercles (agrégés sur cette même table) — ils apparaissaient donc au
+                //    zoom sans exister dans aucun cercle. C'est une incohérence corrigée, pas une
+                //    perte : la couche s'appelle « vendeurs potentiels », et ils n'en sont plus.
+                ->join('vendeur_potentiels AS vp', function ($j) {
+                    $j->on('vp.siren', '=', 'c.siren')->where('vp.is_patrimonial', 0);
+                })
                 ->whereNull('c.deleted_at')
                 ->whereNotNull('c.latitude')
                 ->whereNotNull('c.longitude')
@@ -1788,9 +1868,9 @@ class VendeurRepository
 
         // v2 (août 2026) : le payload porte désormais `postal_code` (repli de localisation carte)
         // → bump obligatoire, sinon les entrées v1 sans ce champ survivent jusqu'au TTL (1 h).
-        $cacheKey = 'vendeur.companies_map.v2.' . md5(implode(',', array_map('strval', $departments)));
+        $cacheKey = CacheKeys::vendeurCompaniesMap($departments);
 
-        return Cache::remember($cacheKey, 3600, $build);
+        return Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, $build);
     }
 
     /**
@@ -1847,8 +1927,11 @@ class VendeurRepository
             $base = array_filter($base, fn ($r) => $r['departement'] === $dept);
         }
 
+        // Comparaison contre la liste ÉTENDUE : un slug parent (`tech_numerique`) ne correspond à
+        // aucune ligne depuis le reclassement, et `===` rendait 0 en silence. Cf. `applyFamille`.
         if ($famille !== '') {
-            $base = array_filter($base, fn ($r) => $r['famille'] === $famille);
+            $familles = $this->nafService->resolveFamilles([$famille]);
+            $base = array_filter($base, fn ($r) => in_array($r['famille'], $familles, true));
         }
 
         $base   = array_values($base);
@@ -1894,8 +1977,8 @@ class VendeurRepository
      */
     private function buildAnnoncesBaseSet(): array
     {
-        return Cache::remember('vendeur.annonces_base.v1', 1800, function () {
-            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code', withDot: true);
+        return Cache::remember(CacheKeys::VENDEUR_ANNONCES_BASE, CacheKeys::TTL_SHORT, function () {
+            $familleSql = $this->nafService->buildFamilleSQL('c.naf_code');
 
             $rows = DB::table('bodacc_announcements AS ba')
                 ->leftJoin('companies AS c', function ($join) {

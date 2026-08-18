@@ -228,3 +228,208 @@ zéro import dans le code applicatif.
 **Conséquence** :
 Le prochain build prod (Dockerfile.prod : `npm ci` + `composer install`) n'installera plus ces packages.
 Aucune commande manuelle requise en déploiement.
+
+---
+
+## ADR-005 · Table de référence `naf_ref` en remplacement du `CASE WHEN` généré
+
+**Date** : 2026-08-17
+**Statut** : ❌ Écarté — mesuré, le gain n'existe pas
+
+**Question posée** : remplacer `NafService::buildFamilleSQL()` (un `CASE WHEN` généré, ~1,7 ko de
+SQL, 10 sites de génération) par une table `naf_ref` (~730 lignes : code, millésime, libellé,
+division, famille, score) jointe et indexée.
+
+**Décision : ne pas le faire.** Le `CASE WHEN` reste la source du classement en SQL.
+
+### Ce qui a été mesuré
+
+Comparaison sur les **agrégations réelles**, pas sur un banc synthétique. Table `naf_ref` construite
+à l'identique (783 lignes, PK sur le code, index sur la famille, `ANALYZE TABLE` fait), meilleur de
+3 exécutions à chaud :
+
+| Agrégation | `CASE WHEN` | `LEFT JOIN naf_ref` | Plancher (`COUNT(*)` nu) |
+|---|---:|---:|---:|
+| Cessions 2025 par famille (`bodacc_scan`) | **117 ms** | 136 ms | 7 ms |
+| Reprises par famille (`companies`) | **67 ms** | 73 ms | 29 ms |
+
+**Le JOIN est plus lent dans les deux cas.** Le `CASE` s'évalue en mémoire sur une ligne déjà lue ;
+le JOIN ajoute une recherche par ligne. La prémisse « un JOIN indexé sera plus rapide » est fausse
+à cette échelle.
+
+### Trois raisons de fond, au-delà des chiffres
+
+1. **Ce n'est pas la classification qui coûte, c'est le balayage.** Sur `bodacc_scan` 2025, un
+   `GROUP BY LEFT(code_naf,2)` — la classification la plus triviale possible — coûte déjà 231 ms
+   contre 45 ms pour un `COUNT(*)` nu. Optimiser le `CASE` s'attaque à la portion congrue.
+
+2. **Les chemins chauds ne l'utilisent déjà plus.** `vendeur_potentiels.famille` et
+   `sirene_entreprises.famille` sont des colonnes **précalculées** (223 k et 4,3 M lignes) : le
+   `CASE` n'y tourne qu'au rebuild nocturne et à l'import mensuel, hors requête HTTP.
+
+3. **Ce serait une régression d'architecture.** La phase 5 vient de ramener les familles à **une
+   seule source** (`resources/naf/familles.json`, lue par PHP et TypeScript). Une table `naf_ref`
+   en réintroduirait une seconde, à reseeder à chaque déploiement et à garder alignée — exactement
+   le problème de dérive qu'on vient de supprimer. Le millésime (ADR non nécessaire, cf. phase 6)
+   doublerait en plus les lignes et ajouterait un `WHERE` à chaque jointure.
+
+### Ce qui ferait rouvrir la question
+
+- Un besoin de **jointure SQL sur le libellé ou le score** depuis un outil externe (BI, export)
+  qui n'a pas accès au config — là, une table serait le bon véhicule.
+- Une nomenclature à **plusieurs milliers de familles**, où le `CASE` deviendrait ingérable.
+
+Aucun des deux n'est le cas aujourd'hui : 25 familles, tout le SQL est généré par le service.
+
+---
+
+## ADR-006 · Qualification patrimoniale — écarter les véhicules de détention du scope vendeur
+
+**Date** : 2026-08-17
+**Statut** : ✅ Décidé et implémenté
+
+**Contexte**
+
+**Un cinquième du périmètre vendeur** est constitué de sociétés de détention : SCI, foncières,
+holdings. Elles publient les mêmes annonces BODACC qu'une entreprise en activité (changement de
+gérant, de siège) et scorent donc haut — **77 % des « très probables »**. Le score n'est pas faux :
+il est appliqué à des sociétés qui ne se vendent pas comme des entreprises.
+
+⚠️ **Deux ratios, et un seul des deux est stable — la première rédaction disait l'inverse.**
+`vendeur_potentiels` est reconstruite chaque nuit sur une fenêtre glissante de 24 mois, d'où
+l'avertissement initial « citez le ratio, pas le total ». Mesuré des deux côtés d'un rebuild, c'est
+faux pour le ratio de périmètre :
+
+| | table périmée (18/08, matin) | après rebuild (18/08, après-midi) |
+|---|---:|---:|
+| lignes | 166 830 | **225 936** |
+| patrimoniales | 35 545 | 35 583 |
+| **% du périmètre** | **21,3 %** | **15,7 %** |
+| « très probables » patrimoniales | 1 403 / 1 831 | 1 403 / 1 831 |
+| **% des très probables** | **76,6 %** | **76,6 %** |
+
+Le **dénominateur** bouge (la fenêtre glissante), pas le numérateur : c'est donc l'ABSOLU des
+patrimoniales qui est stable, et le ratio de périmètre qui dérive. Le ratio des « très probables »,
+lui, tient — c'est celui qui porte la décision.
+
+⚠️ **La cause du saut n'était pas une dérive lente** : 58 459 annonces `modification` (mars→août
+2026) sont arrivées dans `bodacc_scan` **après** le dernier rebuild nocturne. Un chiffre lu dans
+`vendeur_potentiels` ne vaut donc que si la table a été reconstruite depuis le dernier
+`bodacc:scan-year` — cf. `CLAUDE.md` §8.5.
+
+**Décision**
+
+Un drapeau `is_patrimonial` précalculé au rebuild nocturne, **exclu par défaut du scope vendeur,
+rappelable d'un clic**. Règle en une phrase : *objet de détention* (forme juridique civile de
+détention, ou NAF de holding) **et** *absence de substance* (ni salarié ni CA connu).
+
+Règle et listes centralisées dans `App\Support\SocietePatrimoniale` — même pattern que
+`AgeDirigeant` et `TrancheEffectif`.
+
+**Options écartées**
+
+| Option | Pourquoi elle est écartée |
+|--------|---------------------------|
+| **Exclusion en dur dans `VendeurRepository`** | Invisible et irréversible. `effectifs = 0` vaut « non renseigné » autant que « aucun salarié » (§8.5) : le critère se trompera parfois, et il faut pouvoir le constater |
+| **Catégorie juridique lue dans `sirene_entreprises`** | La table est importée en périmètre `commerciales` : **aucun code `65xx`**, et 11,5 % de couverture sur les 68.20B. La donnée vit dans `bodacc_scan.forme_juridique`, à 100 % |
+| **Exclure le préfixe NAF `68.20`** | `68.10Z` (marchands de biens) et `68.31Z` (agences immobilières, 2,2 salariés de moyenne) sont de vraies cibles et vivent dans la même division |
+| **Exclure le préfixe juridique `65`** | Aurait marqué 4 800 entreprises vivantes : SCP de notaires (13,9 salariés), SCP d'avocats, sociétés civiles de moyens, EARL et SCEA. D'où une **liste explicite de 8 codes** |
+| **Exception dédiée aux syndics (NAF 68.32A)** | Remplacée par la garde de substance générale : un syndic qui emploie quelqu'un est protégé parce qu'il a des salariés, pas parce qu'il porte ce code. Une règle au lieu d'une exception |
+| **Ne pas scorer les patrimoniales** | Rend le retour arrière coûteux (41 k SIREN à rescorer). Le score reste calculé pour tout le monde ; seul l'affichage filtre |
+
+**Conséquences**
+
+- Le KPI « vendeurs potentiels » perd **une fraction variable** de son effectif (21,3 % sur la table
+  du matin, 15,7 % après rebuild — cf. le tableau ci-dessus), et les « très probables » **plus des
+  trois quarts** (1 831 → **428**), proportion elle stable. Tous les compteurs suivent — c'est une
+  rupture voulue dans les séries. Mesuré le 18/08/2026 après rebuild : 225 936 → **190 353**.
+- **Une seule exception au filtre : `searchVendeurs`.** Une recherche explicite doit trouver ce
+  qu'on lui demande ; masquer un SIREN que l'utilisateur vient de taper ferait passer l'outil pour
+  cassé. L'exception est commentée sur place pour ne pas être « alignée » de bonne foi.
+- **Pas de bascule sur la carte d'accueil**, seulement une mention. Ses cercles sont un agrégat
+  précalculé `dept × famille × 4 tranches de fraîcheur` : rendre le drapeau optionnel doublerait ce
+  cube et rendrait les compteurs de période ambigus. La carte découvre, le Module Vendeur prospecte.
+
+**Ce qui ferait rouvrir la question**
+
+- Une **couverture de CA** qui cesserait d'être marginale (0,4 % aujourd'hui) : la garde de
+  substance reposerait alors réellement sur deux jambes, pas sur l'effectif seul.
+- Un import SIRENE en `--perimetre=morales`, qui rendrait la catégorie juridique INSEE disponible
+  pour les sociétés civiles — sans changer la règle, seulement sa source.
+
+---
+
+## ADR-007 · Enum PHP + type union TS générés depuis `familles.json`
+
+**Date** : 2026-08-18
+**Statut** : ❌ Écarté (mesuré : le garde-fou existant couvre le même risque, sans fichier généré)
+
+**Contexte**
+
+Une famille supprimée laisse derrière elle du code qui la cite. Une comparaison `in_array(…, true)`
+sur un slug disparu ne lève rien : la branche meurt en silence. `SecteurCessionCriterion` en a porté
+**sept** simultanément — commerce, industrie, BTP et santé tombaient au plancher du score sans que
+rien ne le signale. L'idée était de générer un enum PHP et un type union TS depuis `familles.json`,
+pour qu'un slug supprimé devienne une erreur fatale à l'exécution et une erreur au build.
+
+**Décision** : ne pas le construire. Élargir à la place le contrôle 2 de `NafSlugsReferencesTest`,
+qui n'inspectait que les constantes nommées `*_FAMILLES`, pour qu'il détecte **toute liste dont la
+majorité des valeurs sont des slugs connus**, quel que soit son nom.
+
+**Ce que l'audit a mesuré**
+
+| Mesure | Valeur |
+|--------|--------|
+| Slugs en dur dans tout le front (`.ts`/`.tsx`) | **0** |
+| Slugs en dur en production PHP | **9** (8 dans `SecteurCessionCriterion`, 1 repli dans `NafService`) |
+| Slugs en dur ailleurs | tests (**26**) et une migration (**19**) — qui doivent rester **figés** |
+
+**Pourquoi l'enum n'améliore pas la garantie**
+
+Un enum **écrit à la main** serait une seconde source de vérité : supprimer un slug du JSON ne
+supprimerait pas le cas, donc aucune erreur — l'inverse du but. Un enum **généré** ne protège
+qu'après régénération, et pour vérifier qu'on y a pensé il faut… un test de dérive. La chaîne
+retombe donc sur un test, comme aujourd'hui, avec trois pièces mobiles en plus (dossier `app/Enums`
+inexistant à ce jour, commande de génération, fichier généré). **L'enum ne renforce pas la garantie,
+il l'allonge.**
+
+Le volet TypeScript, lui, protégerait **zéro littéral** : le backend n'envoie que des slugs et le
+front les traite comme des chaînes opaques passées à `familleLabel()`. C'était l'objectif de la
+refonte NAF, et il est atteint.
+
+**Ce que le contrôle élargi garantit — vérifié en le faisant échouer**
+
+1. un slug périmé dans une liste existante → détecté (fichier, ligne, valeur) ;
+2. une liste de familles sous **un autre nom** (`SECTEURS_PRIORITAIRES`) → détectée, alors qu'elle
+   ne l'était par **aucun** contrôle auparavant. C'est le seul trou réel que l'enum aurait bouché.
+
+⚠️ **« Quel que soit son nom » veut dire « quelle que soit la CONSTANTE ».** La regex du contrôle 2
+est `const\s+(\w+)\s*=\s*\[` : une `private array $secteursCibles = [...]` ou une variable locale
+échappent. Vérifié en injectant deux slugs inventés (`restauration_traditionelle`,
+`commerce_alimentaires`) dans ces deux formes — **les deux contrôles passent au vert**. Le contrôle 1,
+lui, est un balayage textuel : il attrape un slug DISPARU sous n'importe quelle forme, mais ne connaît
+pas les fautes de frappe. Trou borné aujourd'hui : zéro liste de familles hors `const` en production.
+
+⚠️ Le seuil « majorité de valeurs connues » n'est pas cosmétique : une heuristique large avait
+produit **271 faux positifs** (`ca_min`, `is_pme`, `familleavis_lib`…), et un test bruyant finit
+désactivé.
+
+**Ce qui ferait rouvrir la question**
+
+- Des slugs qui réapparaîtraient **en dur dans le front** (aujourd'hui : zéro).
+- Un besoin de les manipuler comme un type fermé côté PHP (exhaustivité d'un `match`), que le
+  contrôle textuel ne peut pas offrir.
+
+⚠️ **Ce qu'aucun des deux n'aurait attrapé, et qui est arrivé.** Le vrai coût d'un slug périmé ne
+s'est pas manifesté par une branche morte mais par un **filtre muet** : un lien portant le slug
+PARENT d'une famille éclatée (`tech_numerique`) rendait **0 résultat**, faute d'expansion. Ni un
+enum ni un test de références n'auraient rien signalé — les deux slugs existent, ils ne désignent
+simplement plus aucune ligne.
+
+⚠️ **Et le correctif lui-même a été annoncé trop tôt.** `resolveFamilles()` n'avait été posé que sur
+`getVendeursPotentiels` : Acquéreurs, Annonces et Analyse Sectorielle rendaient toujours 0, et la
+page Analyse du Module Vendeur retombait sur « tous les secteurs » sans le dire. Cinq symptômes pour
+une cause, trouvés en trois passes successives — le défaut n'est pas la difficulté du correctif,
+c'est d'avoir corrigé **par symptôme au lieu de par inventaire**. L'expansion vit désormais dans les
+repositories (`CessionsRepository::applyFamille`, `VendeurRepository`), qui voient tous les appelants
+(commits `5f33929`, `4999165`, `98efe95`).

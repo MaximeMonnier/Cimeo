@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\NafService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -299,22 +300,6 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
      */
     private function normalizeNafCode(string $code): ?string
     {
-        $code = trim($code);
-
-        if ($code === '') {
-            return null;
-        }
-
-        // Déjà au bon format
-        if (str_contains($code, '.')) {
-            return $code;
-        }
-
-        // Format 5 chars sans point : "6420Z" → "64.20Z"
-        if (strlen($code) === 5) {
-            return substr($code, 0, 2) . '.' . substr($code, 2);
-        }
-
-        return $code;
+        return app(NafService::class)->toCanonical($code);
     }
 }

@@ -14,6 +14,7 @@ import { Link, router } from '@inertiajs/react';
 import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { route } from 'ziggy-js';
+import { familleLabel } from '@/utils/nafUtils';
 
 /** Option react-select (même convention que Carte.tsx). */
 type Opt = { value: string; label: string };
@@ -163,7 +164,7 @@ export default function EntreprisesActives({
     const sortBy = initialFilters.sort_by ?? 'date_creation';
     const sortDir = initialFilters.sort_dir ?? 'desc';
 
-    const familleOptions: Opt[] = familles.map((f) => ({ value: f, label: f }));
+    const familleOptions: Opt[] = familles.map((f) => ({ value: f, label: familleLabel(f) }));
     const departementOptions: Opt[] = departements.map((d) => ({
         value: d,
         label: d,
@@ -554,7 +555,7 @@ export default function EntreprisesActives({
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <div>{e.famille ?? '—'}</div>
+                                        <div>{familleLabel(e.famille) || '—'}</div>
                                         {e.code_naf && (
                                             <div className="text-xs text-muted-foreground">
                                                 {e.code_naf}

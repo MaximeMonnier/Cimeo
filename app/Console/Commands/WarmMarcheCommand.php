@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Repository\CessionsRepository;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -28,9 +29,9 @@ class WarmMarcheCommand extends Command
 
         // Synthèse Marché : year=0 (défaut) + chaque année
         foreach (CessionsRepository::warmYears() as $year) {
-            Cache::forget("module_cessions_synthese_{$year}");
-            Cache::forget("module_cessions_synthese_carte.v1.{$year}");
-            Cache::forget("top_acquereurs_volume_{$year}_10");
+            Cache::forget(CacheKeys::cessionsSynthese($year));
+            Cache::forget(CacheKeys::cessionsSyntheseCarte($year));
+            Cache::forget(CacheKeys::cessionsTopAcquereursVolume($year, 10));
 
             $t = microtime(true);
             $repository->getSyntheseData($year);
@@ -38,13 +39,13 @@ class WarmMarcheCommand extends Command
         }
 
         // Comparaison : vue globale + paire par défaut (2 années récentes)
-        Cache::forget('module_cessions_comparaison_years.v1');
-        Cache::forget('module_cessions_comparaison_allyears.v1');
+        Cache::forget(CacheKeys::CESSIONS_COMPARAISON_YEARS);
+        Cache::forget(CacheKeys::CESSIONS_COMPARAISON_ALLYEARS);
 
         $availableYears = $repository->getComparaisonAvailableYears();
         $yearB = $availableYears[0] ?? (int) date('Y');
         $yearA = $availableYears[1] ?? $yearB;
-        Cache::forget("module_cessions_comparaison_pair.v1.{$yearA}_{$yearB}");
+        Cache::forget(CacheKeys::cessionsComparaisonPair($yearA, $yearB));
 
         $t = microtime(true);
         $repository->getComparaisonAllYearsData($availableYears);

@@ -87,11 +87,19 @@ services:
     # RAM réelle : compter environ 50 % de la RAM disponible, sans jamais dépasser ce que
     # la machine peut réellement allouer (un buffer pool trop grand fait échouer MySQL au
     # démarrage). En local, docker-compose.yml fixe 4 Go pour 15 Go de RAM.
+    # BINLOG_EXPIRE : rétention des journaux binaires. Le défaut MySQL est de 30 JOURS, et les
+    # imports de masse en produisent beaucoup — mesuré sur la prod le 18/08/2026 : 11 Go de
+    # binlogs pour 17 Go de données (28 Go de /var/lib/mysql, disque de 99 Go).
+    # Sans réplica, et les journaux étant sur le même disque que les données, ils ne servent
+    # qu'au point-in-time recovery entre deux dumps : 2 j suffisent.
+    # ⚠️ Le nom exact compte — `binlog-expire-logs-secondes` ferait échouer le DÉMARRAGE de
+    #    MySQL, pas seulement l'option. Vérifier par `mysqld --validate-config` avant de toucher.
     command: >
       --default-authentication-plugin=mysql_native_password
       --max_allowed_packet=1G
       --net_buffer_length=1M
       --innodb-buffer-pool-size=${DB_BUFFER_POOL:-1G}
+      --binlog-expire-logs-seconds=${BINLOG_EXPIRE:-172800}
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin

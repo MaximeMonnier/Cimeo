@@ -2,7 +2,7 @@ import ListingsMap, { type DeptPoint, type ListingMapItem } from '@/components/m
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
-import { nafLabel } from '@/utils/nafUtils';
+import { familleLabel, nafLabel } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -337,7 +337,7 @@ export default function Annonces({ annonces, listings, listings_map, listings_ma
                             >
                                 <option value="">Tous les secteurs</option>
                                 {familles.map(f => (
-                                    <option key={f} value={f}>{f}</option>
+                                    <option key={f} value={f}>{familleLabel(f)}</option>
                                 ))}
                             </select>
                         )}

@@ -10,6 +10,7 @@ use App\Models\BodaccScanJob;
 use App\Models\RcsChange2025;
 use App\Models\ScanHistory;
 use App\Repository\CessionsRepository;
+use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -29,9 +30,9 @@ class StatsController extends Controller
     public function index(Request $request): JsonResponse
     {
         $year     = (int) $request->get('year', 2025);
-        $cacheKey = "module_cessions_stats_{$year}";
+        $cacheKey = CacheKeys::cessionsStats($year);
 
-        $data = Cache::remember($cacheKey, 3600, function () use ($year) {
+        $data = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($year) {
             // Une seule requête agrégée au lieu de COUNTs séparés
             $row = BodaccScan::selectRaw("
                 COUNT(*) AS bodacc_total,
@@ -81,9 +82,9 @@ class StatsController extends Controller
     public function monthly(Request $request): JsonResponse
     {
         $year     = (int) $request->get('year', 2025);
-        $cacheKey = "module_cessions_monthly_{$year}";
+        $cacheKey = CacheKeys::cessionsMonthly($year);
 
-        $result = Cache::remember($cacheKey, 3600, function () use ($year) {
+        $result = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($year) {
             $rows = BodaccScan::selectRaw(
                 'MONTH(date_publication) AS mois, type_annonce, COUNT(*) AS cnt'
             )
@@ -134,7 +135,7 @@ class StatsController extends Controller
      */
     public function guide(): JsonResponse
     {
-        $data = Cache::remember('module_cessions_guide', 300, function () {
+        $data = Cache::remember(CacheKeys::CESSIONS_GUIDE, 300, function () {
             $total       = BodaccScan2025::count();
             $cessions    = BodaccScan2025::where('type_annonce', 'cession_fonds')->count();
             $enriched    = BodaccScan2025::whereNotNull('enriched_at')->count();
@@ -187,7 +188,7 @@ class StatsController extends Controller
 
     private function buildVueEnsembleData(int $year = 0): array
     {
-        return Cache::remember("module_cessions_vue_ensemble_{$year}", 600, function () use ($year) {
+        return Cache::remember(CacheKeys::cessionsVueEnsemble($year), 600, function () use ($year) {
             $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
             $allYears     = $year === 0;
 

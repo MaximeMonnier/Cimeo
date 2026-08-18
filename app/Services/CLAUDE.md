@@ -57,7 +57,7 @@ interface CriterionInterface {
 ```
 Pour ajouter un critère : implémenter l'interface, injecter dans `OpportunityScorer`.
 
-⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection).
+⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection). Les 3 stratégies de valorisation suivent désormais ce modèle : `ValuationCalculator` reçoit `NafService` du conteneur et le passe à chacune.
 
 ### 10. `VendeurScorer` — Probabilité de cession
 
@@ -119,6 +119,8 @@ interface ValuationStrategy {
 }
 ```
 `ValuationCalculator` n'appelle `calculate()` que si `isApplicable()` retourne `true`.
+Il reçoit `NafService` en constructeur et le passe aux 3 stratégies — leurs barèmes sectoriels
+sont dans `config/naf.php` (§7).
 
 ### 3. Trait d'enrichissement batch — `EnrichesCompaniesBatch`
 Tout service qui enrichit en lot doit utiliser ce trait :
@@ -201,11 +203,41 @@ $latestFinancial = $company->relationLoaded('financialData')
 Pattern à appliquer dès qu'un Service accède à une relation qui peut déjà être eager-loadée par le caller. Évite une requête SQL inutile sans forcer le caller à toujours charger la relation.
 
 ### 7. NafService — Singleton
-Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats NAF :
-- `"47.11Z"` (table `companies.naf_code`, source SIRENE)
-- `"4711Z"` (table `bodacc_scan.code_naf`)
 
-**Ne jamais dupliquer la logique NAF ailleurs.** Toujours passer par `NafService`.
+Enregistré comme singleton dans `AppServiceProvider`. **Ne jamais dupliquer la logique NAF
+ailleurs** — familles, libellés, scores, **barèmes de valorisation** et normalisation passent tous
+par lui.
+
+⚠️ Les 3 stratégies de `Valuation/` extrayaient leur division avec un `substr($naf, 0, 2)` et
+portaient chacune sa propre table sectorielle en constante de classe. Elles reçoivent désormais
+`NafService` en constructeur (`ValuationCalculator` le leur passe) et lisent
+`prixParEmploye()` / `multipleCa()` / `qualiteActifs()`. Un `substr` non normalisé renvoyait le
+barème par défaut dès qu'un espace précédait le code — 0 ligne concernée en base, mais le piège
+était armé.
+
+Trois notions à ne pas confondre :
+
+| Méthode | Rend | Sert à |
+|---|---|---|
+| `familleSlug($code)` | `commerce_alimentaire` | stocker, filtrer, mettre en URL |
+| `familleLabel($slug)` | `Commerce alimentaire` | afficher, et **rien d'autre** |
+| `resolveFamille($valeur)` | slug ou `null` | normaliser ce qui vient de l'extérieur (URL, recherche enregistrée) |
+
+⚠️ **Le format des codes est CANONIQUE POINTÉ partout en base** (`47.11Z`) depuis août 2026 —
+`companies.naf_code` comme `bodacc_scan.code_naf`. `normalize()` (qui retire le point) reste utile
+pour comparer une saisie ; `toCanonical()` est la forme qui se stocke et s'affiche.
+
+⚠️ **Une valeur de famille non résolue se CONSERVE telle quelle**, jamais ne se retire du filtre :
+la retirer ferait passer un écran de 0 résultat à TOUS.
+
+⚠️ Les préfixes sont indexés par **millésime** de nomenclature (`'2008'` aujourd'hui) — la NAF 2025
+renumérote les codes, pas nos familles.
+
+⚠️ **`expandFamille()` est TRANSITIF** (août 2026, éclatement de la division 56 sous `restauration`,
+elle-même née de `restauration_chr`). Une famille déclare donc son parent **direct** dans
+`expands_from`, jamais toute sa lignée : l'oubli d'un grand-parent ne lèverait rien et rétrécirait un
+filtre déjà enregistré. Ne vaut que pour les FILTRES — une ligne stockée se recalcule depuis son
+code NAF (`naf:recompute-familles`).
 
 ---
 
@@ -451,6 +483,23 @@ vérifié. Un `try/catch` ne suffit pas — une réponse HTTP 4xx/5xx ne lève p
 pour récupérer `sirene_raw`, ce qui court-circuite la gestion du 429 d'`InseeService` (pause 60 s).
 Les deux appels coexistent (`InseeService::fetch()` pour le DTO + le connecteur pour le brut).
 
+### 17bis. `toCanonical()` ne borne pas la longueur — garder `truncate()` par-dessus
+
+`bodacc_scan.code_naf` est un `varchar(6)` et MySQL tourne en `STRICT_TRANS_TABLES` : une valeur
+trop longue est **rejetée**, pas tronquée. Or `NafService::toCanonical()` rend **inchangée** toute
+chaîne qui n'est pas un code NAF — `'NON RENSEIGNÉ'` ressort à 13 caractères.
+
+```php
+// ❌ Le scan de la nuit échoue sur la première valeur non-code renvoyée par le BODACC
+'code_naf' => $this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null),
+
+// ✅ La canonicalisation ne dispense pas de la borne
+'code_naf' => $this->truncate($this->naf->toCanonical(...), 6),
+```
+
+Aucune valeur de ce type en base aujourd'hui (longueurs mesurées : 5 et 6 uniquement) — c'est un
+piège armé, pas un incident. Les deux sites concernés : `parseAnnonce()` et `enrichWithSirene()`.
+
 ### 18. Un scan ciblé sur un mois ne laisse RIEN dans le job — `BodaccScanService::scanYear()`
 
 `scanYear($year, $type, $dryRun, $onProgress, $onlyMonth)` sert **deux usages qui n'ont pas la même
@@ -497,3 +546,5 @@ php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

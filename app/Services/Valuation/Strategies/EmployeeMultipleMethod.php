@@ -3,6 +3,7 @@
 namespace App\Services\Valuation\Strategies;
 
 use App\Models\Company;
+use App\Services\NafService;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\MethodResult;
 use App\Services\Valuation\HealthCoefficients;
@@ -23,53 +24,7 @@ class EmployeeMultipleMethod implements ValuationStrategy
     protected const MAX_VALUATION = 500000000;    // Plafond valorisation: 500M€
     protected const SUSPICIOUS_EMPLOYEES = 100000; // Seuil de suspicion (probablement erreur de données)
 
-    /**
-     * Prix par employé selon le secteur (code NAF)
-     */
-    protected const SECTOR_MULTIPLES = [
-        // Tech & Services informatiques (NAF 62, 63)
-        '62' => 100000,  // Programmation, conseil informatique
-        '63' => 90000,   // Services d'information
-
-        // Conseil & Services B2B (NAF 70, 71, 73, 74)
-        '70' => 80000,   // Conseil en gestion
-        '71' => 75000,   // Architecture, ingénierie
-        '73' => 70000,   // Publicité et études de marché
-        '74' => 70000,   // Design, photographie
-
-        // Commerce de gros (NAF 46)
-        '46' => 65000,
-
-        // Industrie & Production (NAF 10-33)
-        '10' => 90000,   // Industries alimentaires
-        '20' => 95000,   // Industrie chimique
-        '25' => 100000,  // Fabrication produits métalliques
-        '26' => 110000,  // Fabrication produits informatiques
-        '27' => 105000,  // Fabrication équipements électriques
-        '28' => 100000,  // Fabrication machines
-
-        // Commerce de détail (NAF 47)
-        '47' => 50000,
-
-        // Restauration (NAF 56)
-        '56' => 40000,
-
-        // Construction (NAF 41, 42, 43)
-        '41' => 70000,
-        '42' => 75000,
-        '43' => 65000,
-
-        // Transport (NAF 49, 50, 51)
-        '49' => 60000,
-        '50' => 65000,
-        '51' => 70000,
-
-        // Hébergement (NAF 55)
-        '55' => 45000,
-
-        // Défaut pour secteurs non listés
-        'default' => 60000,
-    ];
+    public function __construct(private NafService $naf) {}
 
     public function getName(): string
     {
@@ -161,14 +116,7 @@ class EmployeeMultipleMethod implements ValuationStrategy
      */
     protected function getPricePerEmployee(Company $company): int
     {
-        if (!$company->naf_code) {
-            return self::SECTOR_MULTIPLES['default'];
-        }
-
-        // Extraire les 2 premiers chiffres du code NAF
-        $nafSection = substr($company->naf_code, 0, 2);
-
-        return self::SECTOR_MULTIPLES[$nafSection] ?? self::SECTOR_MULTIPLES['default'];
+        return $this->naf->prixParEmploye($company->naf_code);
     }
 
     /**

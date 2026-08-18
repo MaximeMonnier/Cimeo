@@ -15,6 +15,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import { familleLabel } from '@/utils/nafUtils';
 
 // Types
 
@@ -509,7 +510,7 @@ export default function Comparaison({
                                             <tbody>
                                                 {(secteurs_compare ?? []).map(row => (
                                                     <tr key={row.famille} className="border-b last:border-0 hover:bg-muted/40">
-                                                        <td className="py-2 pr-4 font-medium">{row.famille}</td>
+                                                        <td className="py-2 pr-4 font-medium">{familleLabel(row.famille)}</td>
                                                         <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN((row[year_a] as number) ?? 0)}</td>
                                                         <td className="py-2 pr-4 text-right tabular-nums font-semibold text-blue-600">{fmtN((row[year_b] as number) ?? 0)}</td>
                                                         <td className="py-2 text-right"><EvoBadge value={row.variation} /></td>
