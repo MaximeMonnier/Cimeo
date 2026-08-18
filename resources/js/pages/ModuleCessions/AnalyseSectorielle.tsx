@@ -245,7 +245,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                 className="inline-block w-2 h-2 rounded-full"
                                 style={{ background: getFamilleColor(selectedFamille) }}
                             />
-                            {selectedFamille}
+                            {familleLabel(selectedFamille)}
                             <span className="ml-1 opacity-60">×</span>
                         </Badge>
                     )}
@@ -300,7 +300,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                             Répartition géographique
                             {selectedFamille && (
                                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                    — filtré sur {selectedFamille}
+                                    — filtré sur {familleLabel(selectedFamille)}
                                 </span>
                             )}
                             {selectedDept && (
@@ -329,7 +329,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         Évolution mensuelle
                         {selectedFamille && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                — {selectedFamille}
+                                — {familleLabel(selectedFamille)}
                             </span>
                         )}
                         {isLoading && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
@@ -661,7 +661,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                             </CardTitle>
                             <p className="text-xs text-muted-foreground mt-0.5">
                                 Dirigeant de la société ACQUÉREUSE — le BODACC publie l'annonce au nom de l'acheteur. Source : date de naissance INPI · précision ±1 an
-                                {selectedFamille && ` · ${selectedFamille}`}
+                                {selectedFamille && ` · ${familleLabel(selectedFamille)}`}
                             </p>
                         </div>
                         {age_dirigeants.couverture_pct > 0 && (

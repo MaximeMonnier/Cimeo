@@ -70,21 +70,25 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
     const serieColor = (f: string) =>
         f === AUTRES_KEY ? AUTRES_COLOR : getFamilleColor(f);
 
-    const top5 = familleVolumes.slice(0, 5).map(f => f.famille);
+    // On mémorise ce que l'utilisateur a MASQUÉ, pas ce qu'il voit.
+    //
+    // ⚠️ Deux défauts en un. Le visible était initialisé au top 5 alors que la légende en propose
+    //    9 (top 8 + agrégat) : trois familles de tête ET la queue agrégée étaient listées sans
+    //    être tracées, le graphe s'ouvrait donc amputé d'une partie de son volume.
+    // ⚠️ Et `useState` ne se réinitialise pas : au changement d'année, la liste des séries change
+    //    mais pas l'état — une famille entrée dans le top 8 restait invisible. Partir des masquées
+    //    rend le visible DÉRIVÉ de `series` à chaque rendu (`resources/CLAUDE.md` §3.2), donc
+    //    toujours à jour, et rend toute nouvelle série visible par défaut.
+    const [masquees, setMasquees] = useState<string[]>([]);
 
-    // Familles visibles : si selectedFamille, affiche seulement celle-là ; sinon top5
-    const defaultVisible = selectedFamille ? [selectedFamille] : top5;
-    const [visibles, setVisibles] = useState<string[]>(defaultVisible);
-
-    // Rebuild quand selectedFamille change
     const effectiveVisibles = selectedFamille
         ? [selectedFamille]
-        : visibles;
+        : series.filter(f => !masquees.includes(f));
 
     const truncate = (t: string) => (t.length > 20 ? t.slice(0, 19) + '…' : t);
 
     const toggleFamille = (f: string) => {
-        setVisibles(prev =>
+        setMasquees(prev =>
             prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f]
         );
     };

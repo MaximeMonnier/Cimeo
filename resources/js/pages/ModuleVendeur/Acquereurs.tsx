@@ -280,7 +280,7 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                     <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
                         <span className="text-sm font-medium">
                             Acheteurs — {currentYear}
-                            {currentFamille && <span className="text-muted-foreground font-normal"> · {currentFamille}</span>}
+                            {currentFamille && <span className="text-muted-foreground font-normal"> · {familleLabel(currentFamille)}</span>}
                             {currentTypePersonne === 'pm' && <span className="text-muted-foreground font-normal"> · Entreprises</span>}
                             {(currentTypePersonne === 'pi' || currentTypePersonne === 'pp') && <span className="text-muted-foreground font-normal"> · Particuliers</span>}
                         </span>
