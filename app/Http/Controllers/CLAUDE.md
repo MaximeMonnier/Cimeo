@@ -166,6 +166,18 @@ conserver la valeur telle quelle pour qu'elle ne matche rien. Le helper vit dans
 volontairement sur « toutes ». La valeur est réémise dans un `<select>`, et afficher « Toutes
 familles » au-dessus de zéro résultat ferait mentir l'écran. Commentée sur place.
 
+⚠️ **Mais le repli ne doit pas être SILENCIEUX** — prop `famille_scindee` (`familleScindee()`).
+Un signet sur `?famille=tech_numerique` affichait le périmètre entier avec « Tous les secteurs »
+sélectionné : « montre-moi la tech » devenait « montre-moi tout », sans rien à l'écran pour le dire.
+Le bandeau nomme le secteur disparu et propose ses filles en un clic ; il ne s'affiche ni sur un slug
+valide ni sur un slug inconnu (une faute de frappe ne s'étend qu'en elle-même). ⚠️ À inclure dans le
+`only[]` du rechargement partiel, sinon il survit au changement de secteur.
+
+⚠️ **`AnalyseSectorielleController::page()` expose `famille_slugs`** — la liste RÉSOLUE du filtre
+famille. Sans elle, la courbe mensuelle traçait un `dataKey` portant le slug parent, absent des
+données : **courbe vide sous trois panneaux corrects**. L'expansion reste côté serveur, le front
+traite les slugs comme opaques.
+
 ## `SyntheseController` + `ComparaisonController` — délégation au repository (OPT-C2, OPTIMISATION.md §20)
 
 ⚡ **OPT-C2 (juin 2026) — calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository`** (PATTERNS.md §1/§2 — zéro agrégation dans le controller). Les deux contrôleurs sont désormais minces : valider l'année/la paire, déléguer.
@@ -636,4 +648,4 @@ fraîcheur de la carte d'accueil.
 > un enseignement durable va dans « Ce que Claude NE doit PAS faire ici » ou dans la section
 > du controller concerné, pas dans une entrée datée.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

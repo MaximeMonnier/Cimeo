@@ -10,6 +10,9 @@ nafDivision(code)             // "47.11Z" → "47"
 nafLabel(code, apeLabel?)     // Label lisible — priorité : apeLabel BDD > mapping statique > fallback
 nafShortLabel(code, maxLen?)  // Version tronquée (défaut 25 chars)
 familleLabel(slug)            // "commerce_distribution" → "Commerce & Distribution"
+                              // ⚠️ retombe sur les familles ÉTEINTES avant de rendre le slug nu :
+                              //    "tech_numerique" → "Tech & Numérique" (miroir de NafService)
+familleAxisTick(slug)         // libellé tronqué à 22 car. pour un axe de graphique
 familleColor(slug)            // "commerce_distribution" → "#a855f7" (hex CSS)
 
 // Constantes exportées
@@ -59,7 +62,19 @@ Les quatre formes qu'il prend — les chercher en priorité :
 | Libellé passé à un composant | `label: item.famille` au lieu de `label: familleLabel(item.famille)` |
 
 ⚠️ Un import de `familleLabel` **présent mais jamais appelé** est le signe d'une correction commencée
-puis abandonnée — c'était le cas de `DepartementMapCessions`.
+puis abandonnée — c'était le cas de `DepartementMapCessions`. Le fichier peut aussi l'appeler
+correctement **ailleurs** dans la page : `ModuleEntreprisesActives/Index.tsx` l'utilisait pour son
+dropdown et rendait le slug brut dans la colonne du tableau, trois lignes plus bas.
+
+⚠️ **Un axe passe par `familleAxisTick`, jamais par une closure de troncature maison** — la règle
+existait en 3 exemplaires avant d'être extraite.
+
+⚠️⚠️ **`familleAxisTick` ne prend QU'UN paramètre, et ce n'est pas un oubli.** Recharts appelle
+`tickFormatter(value, index)` : une signature `(slug, max = 22)` reçoit l'**index du tick** dans
+`max`, et l'axe rend « … », « M… », « Autres / Non class… ». Écrit, mesuré, retiré. `tsc` ne peut pas
+l'attraper — `(string, number?) => string` reste assignable à `(any, number) => string`. Pour
+tronquer autrement, **envelopper à l'appel** : `tickFormatter={(v) => familleAxisTick(v).slice(0, N)}`.
+Même piège pour tout formateur recharts (`labelFormatter`, `formatter`) à paramètre optionnel.
 
 ---
 

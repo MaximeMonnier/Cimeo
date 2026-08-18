@@ -220,6 +220,12 @@ Trois précautions intégrées :
   aucun. La panne ne se réparait donc jamais, en silence. Depuis août 2026, **relancer la commande
   répare l'état**, et un index encore manquant en sortie fait échouer la commande au lieu de
   laisser la page ralentir sans rien signaler ;
+  ⚠️ **cette réparation n'a d'abord été vraie que s'il RESTAIT des lignes à reclasser** (`dbc56ed`).
+  `traiter()` sortait avant la restauration dès « 0 ligne » — c'est-à-dire exactement dans l'état
+  que laisse une coupure pendant `ADD INDEX` (~53 s, lignes déjà toutes réécrites) : retour SUCCESS,
+  trois index absents sur 4,3 M de lignes. Corrigé en `a1b47bc`, et `--dry-run` les signale
+  désormais sans rien écrire. ⚠️ Pour tester ce chemin, reproduire la panne **sans corrompre de
+  lignes** — c'est en injectant 50 lignes fausses que le premier correctif s'était cru vérifié ;
 - **purge les caches** (`ENTREPRISES_ACTIVES_FAMILLES`, `CARTE_*`, `vendeur.familles`) — sinon les
   listes déroulantes et les cercles de la carte afficheraient l'ancien découpage jusqu'à 24 h : la
   donnée serait juste, l'écran non.
@@ -460,4 +466,4 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

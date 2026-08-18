@@ -158,8 +158,15 @@ docker exec laravel-inertia-app-prod php artisan naf:recompute-familles
 ```
 
 ⚠️ **Lancer dans un `screen` / `tmux`**, jamais dans une session SSH nue : la commande retire les
-3 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents — la relance
-les restaure (depuis août 2026), mais autant ne pas en arriver là. Idempotente.
+3 index de `sirene_entreprises` pendant la réécriture. Une coupure les laisse absents ; **relancer
+la commande les recrée, y compris quand il ne reste plus rien à reclasser** — et `--dry-run` signale
+les index manquants sans rien écrire. Idempotente.
+
+⚠️ Cette réparation inconditionnelle **date de `a1b47bc` seulement**. Avant, la commande sortait dès
+« 0 ligne à reclasser », c'est-à-dire précisément dans l'état que laisse une coupure pendant la
+reconstruction des index (~53 s, lignes déjà toutes réécrites) : elle rendait SUCCESS en laissant les
+trois index absents sur 4,3 M de lignes. Si la version déployée est antérieure, vérifier à la main
+avec le `SHOW INDEX` de l'étape 1.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 
@@ -168,8 +175,13 @@ docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
 ```
 
 La plus sûre des quatre : construction dans `vendeur_potentiels_new`, `RENAME` atomique, refus du
-swap si l'agrégation est vide. En cas de crash, la table en service est intacte — nettoyer les
-résidus : `DROP TABLE IF EXISTS vendeur_potentiels_new, vendeur_potentiels_old;`
+swap si l'agrégation est vide. En cas de crash, la table en service est intacte et **il n'y a rien à
+nettoyer à la main** — la commande droppe `_new` et `_old` en tête de `handle()`. Vérifié en créant
+les deux tables résiduelles avant de relancer : reconstruction normale, résidus supprimés.
+
+⚠️ **À lancer aussi hors déploiement, dès qu'un gros lot d'annonces vient d'entrer** (`bodacc:scan`,
+`bodacc:scan-year`, un backfill) : la table est un instantané et les chiffres du Module Vendeur
+restent ceux du dernier rebuild jusqu'à 00h45 — cf. `CLAUDE.md` §8.5.
 
 À lancer hors heure de pointe : le `RENAME` prend un verrou de métadonnées exclusif et attend les
 lectures en cours.

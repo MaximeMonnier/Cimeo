@@ -456,7 +456,7 @@ getCarteOpportunites(): Collection          // Carte d'accueil — couche « Rep
 getStats(): array                              // KPIs dashboard. ⚡ OPT-V3 (OPTIMISATION.md §18) : les 4 agrégats lourds (total_vendeurs + signaux direction/capital/siège) lus sur `vendeur_potentiels` (COUNT/SUM(signal_*) ~320 ms) au lieu de l'agrégation `bodacc_scan` 24 mois (~16,7 s) — byte-identique. nb_acquereurs/nb_scores/nb_tres_probable/listings/presse inchangés (légers). Cache `CacheKeys::VENDEUR_STATS` TTL 26h, réchauffé par `vendeur:rebuild-potentiels`.
 getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard). ⚡ OPT-V3 : `ORDER BY nb_signaux DESC, siren DESC LIMIT N` sur `vendeur_potentiels` (index `(nb_signaux, siren)`, backward scan, `Using index`, 19 ms) — remplace l'agrégation `bodacc_scan` GROUP BY + attachOpportunityData/attachVendeurScoreData (~18,3 s, méthodes supprimées). Tous les champs déjà figés au rebuild. Tie-break `siren DESC` déterministe. Cache `CacheKeys::vendeurTop($n)` TTL 26h, réchauffé par `vendeur:rebuild-potentiels`.
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
-                                               // ⚠️ **Sociétés de détention exclues PAR DÉFAUT** (ADR-006) — `where('is_patrimonial', 0)` sauf si le filtre `include_patrimonial` est posé. **Un cinquième du périmètre** et **77 % des « très probables »** — citer le ratio, pas l'absolu : la table est reconstruite chaque nuit sur une fenêtre glissante (mesuré le 18/08/2026 : 35 545 sur 166 830). Règle dans `App\Support\SocietePatrimoniale`, drapeau figé au rebuild nocturne.
+                                               // ⚠️ **Sociétés de détention exclues PAR DÉFAUT** (ADR-006) — `where('is_patrimonial', 0)` sauf si le filtre `include_patrimonial` est posé. **77 % des « très probables »** — c'est CE ratio qui porte la décision, il est stable. Celui du périmètre ne l'est pas (21,3 % puis 15,7 % de part et d'autre d'un rebuild) : la table est reconstruite chaque nuit sur une fenêtre glissante, donc son dénominateur bouge. Mesuré le 18/08/2026 après rebuild : 35 583 sur 225 936. Cf. ADR-006 et `CLAUDE.md` §8.5. Règle dans `App\Support\SocietePatrimoniale`, drapeau figé au rebuild nocturne.
                                                // ⚡ OPT-V1 (OPTIMISATION.md §10) : lecture directe de la table précalculée `vendeur_potentiels` (1 ligne/SIREN, 169 374). Filtres (famille/departement/has_score/has_listing/search/nb_signaux_min/age_min/age_max) + tri + pagination 100% SQL-level via `applyVendeurSort()` (privé). ~60 s cold → 26–46 ms. Plus de cache file 177k, memory_limit 1024M, tri/post-query PHP. `through()` normalise la shape (mêmes clés que l'ancien : booléens, valuation float). **+`age_dirigeant`** (juin 2026, carte d'accueil) — colonne déjà présente dans `vendeur_potentiels`, exposée au front. **+`ville` et `departement_carte`** (août 2026) — `code_postal` est un `char(2)` (code **département**) : sans `ville`, le tableau de la carte d'accueil affichait « 34 » en guise de localisation. `sort_by` accepte en plus **`ville`**.
                                                // ⚠️ **Filtre `departement` — deux formats acceptés (août 2026)** : la carte d'accueil envoie le code CANONIQUE (DOM sur 3 car., ses cercles étant agrégés sur `departement_carte`), le dropdown du Module Vendeur envoie 2 car. Le filtre aiguille par longueur (`3 → whereIn(departement_carte)`, `≤2 → whereIn(code_postal)`). Avant, la troncature systématique à 2 car. faisait renvoyer **tous les DOM (6 126)** au clic sur le cercle Guadeloupe (**1 236**) → tableau ≠ carte. Vérifié sur 971/972/974/976 + non-régression `'97'` = 6 126.
 getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}. ⚡ OPT-V4 (OPTIMISATION.md §19) : jeu de base agrégé caché via driver **`database`** (était `file` — blob 9,57 Mo tient en MEDIUMTEXT 16 Mo), clé `CacheKeys::vendeurAcquereurs($year, $famille, $cessionType)`, TTL 90 min (`ACQUEREURS_TTL`). Cold ~12 s/an (scan JSON `bodacc_raw` ~44k `cession_fonds` + `json_decode` PHP, non-indexable) → warm ~150–220 ms. Réchauffé hors requête HTTP par `vendeur:warm-acquereurs` (cron 30 min, vues par défaut `famille=''` 2024+2025).
@@ -574,7 +574,7 @@ porter elles-mêmes :
   d'une ANNONCE n'est pas celle du SIREN). Fiche `OPT-V5`.
 
 ⚠️ **`getStats` : `nb_scores` et `nb_tres_probable` sont JOINTS eux aussi.** `vendeur_scores` ignore
-le drapeau ET déborde de la fenêtre 24 mois (183 738 scores pour 166 830 potentiels au 18/08/2026) :
+le drapeau ET déborde de la fenêtre 24 mois (217 238 scores pour 225 936 potentiels au 18/08/2026) :
 sans la jointure, le même encart annonçait deux populations différentes — et un nombre de « très
 probables » en contradiction avec la page Analyse.
 
@@ -790,6 +790,18 @@ attachFinancialData(Collection $rows): Collection
 Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf')` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
 
+⚠️ **Le filtre famille passe par `applyFamille()`, jamais par un `whereRaw($familleSql . ' = ?')`.**
+Ses **5 sites** (`getCarte`, `getNafCodes`, `getAgeDirigeants`, `getSignaux`, `getAcquereurs`)
+comparaient la valeur brute : un lien posé avant un éclatement porte le slug PARENT
+(`tech_numerique`), que plus aucune ligne ne porte depuis le reclassement → **0 résultat, sans rien
+signaler**. Pire, les panneaux ne tombaient pas ensemble — le graphe à barres et la courbe mensuelle
+affichaient les 191 187 cessions du marché entier pendant que la carte et le tableau NAF rendaient 0.
+Le helper délègue à `NafService::resolveFamilles()` puis pose un `IN (…)`. Mesuré :
+`tech_numerique` → 3 776 cessions (contre 0), `zzz_inconnu` → 0 (et non tout).
+
+⚠️ Une liste vide en sortie de `resolveFamilles()` signifie une saisie **vide**, pas un slug inconnu
+— celui-ci est CONSERVÉ et rend donc 0. Ne pas « corriger » l'early return en filtre bloquant.
+
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
 ⚠️ **Les années de scan sont calculées, jamais écrites en dur.** Source de vérité unique :
@@ -808,4 +820,4 @@ listes figées, ces lignes deviennent **invisibles partout**, y compris dans la 
 > Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
 > les enseignements durables sont documentés en ligne, à côté de la méthode concernée.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

@@ -295,10 +295,27 @@ holdings. Elles publient les mêmes annonces BODACC qu'une entreprise en activit
 gérant, de siège) et scorent donc haut — **77 % des « très probables »**. Le score n'est pas faux :
 il est appliqué à des sociétés qui ne se vendent pas comme des entreprises.
 
-⚠️ **Les ratios sont l'énoncé de cette décision, pas les totaux.** `vendeur_potentiels` est
-reconstruite chaque nuit sur une fenêtre glissante de 24 mois : son total varie, les proportions non.
-Mesuré le **18/08/2026** en dev — 35 545 patrimoniales sur 166 830 (21,3 %), dont **1 403 des 1 831
-« très probables »**. Re-mesurer avant de citer un absolu (`CLAUDE.md` §8).
+⚠️ **Deux ratios, et un seul des deux est stable — la première rédaction disait l'inverse.**
+`vendeur_potentiels` est reconstruite chaque nuit sur une fenêtre glissante de 24 mois, d'où
+l'avertissement initial « citez le ratio, pas le total ». Mesuré des deux côtés d'un rebuild, c'est
+faux pour le ratio de périmètre :
+
+| | table périmée (18/08, matin) | après rebuild (18/08, après-midi) |
+|---|---:|---:|
+| lignes | 166 830 | **225 936** |
+| patrimoniales | 35 545 | 35 583 |
+| **% du périmètre** | **21,3 %** | **15,7 %** |
+| « très probables » patrimoniales | 1 403 / 1 831 | 1 403 / 1 831 |
+| **% des très probables** | **76,6 %** | **76,6 %** |
+
+Le **dénominateur** bouge (la fenêtre glissante), pas le numérateur : c'est donc l'ABSOLU des
+patrimoniales qui est stable, et le ratio de périmètre qui dérive. Le ratio des « très probables »,
+lui, tient — c'est celui qui porte la décision.
+
+⚠️ **La cause du saut n'était pas une dérive lente** : 58 459 annonces `modification` (mars→août
+2026) sont arrivées dans `bodacc_scan` **après** le dernier rebuild nocturne. Un chiffre lu dans
+`vendeur_potentiels` ne vaut donc que si la table a été reconstruite depuis le dernier
+`bodacc:scan-year` — cf. `CLAUDE.md` §8.5.
 
 **Décision**
 
@@ -322,9 +339,10 @@ Règle et listes centralisées dans `App\Support\SocietePatrimoniale` — même 
 
 **Conséquences**
 
-- Le KPI « vendeurs potentiels » perd **environ un cinquième** de son effectif, et les « très
-  probables » **plus des trois quarts** (1 831 → **428**). Tous les compteurs suivent — c'est une
-  rupture voulue dans les séries. Mesuré le 18/08/2026 : 166 830 → 131 285.
+- Le KPI « vendeurs potentiels » perd **une fraction variable** de son effectif (21,3 % sur la table
+  du matin, 15,7 % après rebuild — cf. le tableau ci-dessus), et les « très probables » **plus des
+  trois quarts** (1 831 → **428**), proportion elle stable. Tous les compteurs suivent — c'est une
+  rupture voulue dans les séries. Mesuré le 18/08/2026 après rebuild : 225 936 → **190 353**.
 - **Une seule exception au filtre : `searchVendeurs`.** Une recherche explicite doit trouver ce
   qu'on lui demande ; masquer un SIREN que l'utilisateur vient de taper ferait passer l'outil pour
   cassé. L'exception est commentée sur place pour ne pas être « alignée » de bonne foi.
@@ -385,6 +403,13 @@ refonte NAF, et il est atteint.
 2. une liste de familles sous **un autre nom** (`SECTEURS_PRIORITAIRES`) → détectée, alors qu'elle
    ne l'était par **aucun** contrôle auparavant. C'est le seul trou réel que l'enum aurait bouché.
 
+⚠️ **« Quel que soit son nom » veut dire « quelle que soit la CONSTANTE ».** La regex du contrôle 2
+est `const\s+(\w+)\s*=\s*\[` : une `private array $secteursCibles = [...]` ou une variable locale
+échappent. Vérifié en injectant deux slugs inventés (`restauration_traditionelle`,
+`commerce_alimentaires`) dans ces deux formes — **les deux contrôles passent au vert**. Le contrôle 1,
+lui, est un balayage textuel : il attrape un slug DISPARU sous n'importe quelle forme, mais ne connaît
+pas les fautes de frappe. Trou borné aujourd'hui : zéro liste de familles hors `const` en production.
+
 ⚠️ Le seuil « majorité de valeurs connues » n'est pas cosmétique : une heuristique large avait
 produit **271 faux positifs** (`ca_min`, `is_pme`, `familleavis_lib`…), et un test bruyant finit
 désactivé.
@@ -399,4 +424,12 @@ désactivé.
 s'est pas manifesté par une branche morte mais par un **filtre muet** : un lien portant le slug
 PARENT d'une famille éclatée (`tech_numerique`) rendait **0 résultat**, faute d'expansion. Ni un
 enum ni un test de références n'auraient rien signalé — les deux slugs existent, ils ne désignent
-simplement plus aucune ligne. Correctif : `resolveFamilles()` dans `VendeurRepository`.
+simplement plus aucune ligne.
+
+⚠️ **Et le correctif lui-même a été annoncé trop tôt.** `resolveFamilles()` n'avait été posé que sur
+`getVendeursPotentiels` : Acquéreurs, Annonces et Analyse Sectorielle rendaient toujours 0, et la
+page Analyse du Module Vendeur retombait sur « tous les secteurs » sans le dire. Cinq symptômes pour
+une cause, trouvés en trois passes successives — le défaut n'est pas la difficulté du correctif,
+c'est d'avoir corrigé **par symptôme au lieu de par inventaire**. L'expansion vit désormais dans les
+repositories (`CessionsRepository::applyFamille`, `VendeurRepository`), qui voient tous les appelants
+(commits `5f33929`, `4999165`, `98efe95`).
