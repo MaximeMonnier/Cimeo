@@ -109,7 +109,7 @@ Score total sur 100 points, calculé sur 5 critères :
 | **Santé** | 25 | Redressement/Saine = 25 pts ; Liquidation = 12 pts |
 | **Taille** (effectifs) | 20 | Sweet spot 10-20 employés = 20 pts |
 | **Fraîcheur** (procédure) | 15 | < 3 mois = 15 pts ; > 3 ans = 4 pts |
-| **Difficultés** | 10 | 0 raison = 10 pts ; pénalité si insolvabilité/fraude |
+| **Difficultés** | 10 | 0 raison = 10 pts ; pénalité si `insolvency` (seule raison grave réellement stockable — §8.5) |
 
 Niveaux : `excellent` ≥ 75 / `good` 65-74 / `medium` 55-64 / `low` < 55 — bornes dans
 `App\Support\NiveauOpportunite` (miroir front : `lib/utils.ts`).
@@ -741,21 +741,22 @@ filtres.
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
 - **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
 
-### Tests — l'environnement est réparé, la suite reste à nettoyer
+### Tests — ✅ suite verte, dette résiduelle nulle
 - ✅ **La suite tourne sans risque** : connexion `testing` dont le nom de base est un LITTÉRAL
   (`laravel_testing`), donc hors de portée du `DB_DATABASE=laravel` du conteneur — qui battait
   `.env`, `.env.testing` **et** les `<env>` non forcés de `phpunit.xml`. Garde-fou dans
   `Tests\TestCase` : tout test `RefreshDatabase` **refuse de démarrer** si la base connectée n'est
   pas une base de test. ⚠️ `force="true"` reste proscrit (c'est lui qui a vidé 37 tables le
   17/08/2026), et `.env.testing` **ne marche pas ici** — mesuré. Détail : [`tests/CLAUDE.md`](tests/CLAUDE.md) §1.
-- **Reste 38 échecs sur 131** (86 passés + 38 échoués + 7 ignorés) : 21 portent sur des features Fortify **désactivées volontairement**,
-  13 sur `BodaccScanServiceTest`, 4 exigent des identifiants INPI. Dans les deux premiers cas c'est
-  le test qui est périmé, pas le code.
-- `BodaccScanServiceTest` est passé de 16 à 13 échecs : son `setUp()` mockait **`BodaccConnector`**
-  là où le service attend **`BodaccScanConnector`** — les 16 tests mouraient donc en `TypeError`
-  avant d'exécuter la moindre assertion. Les 13 restants sont des **fixtures périmées**
-  (`parseAnnonce` rend `null` sur des payloads qui ne correspondent plus à ce qu'il exige) :
-  les réécrire est un chantier à part, pas une correction de ligne.
+- ✅ **139 tests verts, 0 échec, 28 ignorés** (départ : 79 passés / 38 échoués). Les 28 ignorés
+  portent sur des fonctionnalités Fortify **désactivées volontairement**, et leur ignorance est
+  conditionnée à l'**absence réelle** d'une route ou d'une liaison : réactiver une fonctionnalité
+  fait reprendre ses tests toute seule.
+- ⚠️ **Ce que ce chantier a appris sur la doc elle-même** : `tests/CLAUDE.md` portait DEUX
+  diagnostics faux, qui concluaient tous deux « ces tests sont périmés, laissez-les rouges ». Les
+  13 échecs `BodaccScanServiceTest` avaient **quatre** causes, pas une ; les 4 échecs INPI ne
+  tenaient pas à des identifiants manquants mais à un `Http::fake()` posé sur un connecteur Saloon.
+  Un test rouge ancien n'a pas une cause — lire les messages un par un avant de résumer.
 
 ### NAF — millésime 2025
 - **`sirene:recompute-familles` reste à écrire** : basculer au millésime 2025 suppose de relire

@@ -83,20 +83,40 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 
 ## 2. État réel de la suite
 
-La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
-**135 passés, 25 échoués, 7 ignorés**. Deux causes, et deux seulement — 21 + 4 = 25,
-aucun échec isolé :
+**La suite passe : 139 tests verts, 0 échec, 28 ignorés.** (Point de départ du chantier de
+couverture : 79 passés, 38 échoués.)
 
-| Cause | Fichiers | Volume | Nature |
-|---|---|---|---|
-| Fonctionnalités **désactivées volontairement** | `Feature/Auth/*`, `Feature/Settings/*` | 21 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice`, `profile.destroy` — restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
-| Identifiants externes requis | `InpiEnrichmentServiceTest` | 4 | 3 `InpiAuthException` (appels réseau réels, sans identifiants INPI en dev) **et 1 assertion sèche** : `parseCompanyData` rend `null` là où le test attend `'5499'`. ⚠️ Le diagnostic « 4 × InpiAuthException » était faux |
+Les 28 ignorés portent tous leur raison à l'exécution, et **la condition de l'ignorance est
+l'absence RÉELLE** — route non déclarée, liaison de vue non enregistrée — jamais une liste de noms
+en dur (`Tests\Support\FortifyDesactive`) :
+
+| Ignorés | Fichiers | Pourquoi |
+|---|---|---|
+| 21 | `Feature/Auth/*`, `Feature/Settings/*` | Fonctionnalités Fortify **désactivées volontairement** (`config/fortify.php` n'active aucune feature, `FortifyServiceProvider` ne déclare que `loginView`). Restes du starter Breeze, conservés pour la Phase 3 |
+| 7 | 2FA (`AuthenticationTest`, `TwoFactorChallengeTest`, `Settings/TwoFactorAuthenticationTest`) | Déjà ignorés avant le chantier |
+
+⚠️ **Réactiver une fonctionnalité fait reprendre ses tests toute seule** — c'est pourquoi la garde
+teste l'absence plutôt qu'un nom.
 
 ⚠️ **Compter les échecs sur `grep tests/…\.php:` surcompte** — les lignes de trace d'appel portent
 le même motif. Compter les lignes `FAILED` (`grep -cE "^   FAILED"`).
 
-⚠️ **Le code de production a raison** — ce sont les tests qui sont périmés. Ne pas « corriger »
-un service pour faire passer un test.
+⚠️ **Le code de production a raison** — quand un test échoue sur du code ancien, c'est le test qui
+est périmé. Ne pas « corriger » un service pour le faire passer.
+
+### Deux diagnostics de ce fichier étaient FAUX
+
+Ils disaient tous deux « ces tests sont périmés, laissez-les rouges », et ils se trompaient de
+cause. Les quatre échecs `InpiEnrichmentServiceTest` n'avaient rien à voir avec des identifiants
+manquants :
+
+| Ce qui était écrit | Ce que c'était réellement |
+|---|---|
+| « 4 × `InpiAuthException`, appels réseau réels sans identifiants INPI » | 3 tests faisaient `Http::fake()` sur des endpoints servis par un connecteur **Saloon**, que ce fake n'intercepte pas (`PATTERNS.md` §3). Bascule sur `MockClient` → verts, sans réseau. Le 4ᵉ posait `formeJuridique` au mauvais niveau du payload |
+
+⚠️ **Un test rouge ancien n'a pas une cause, il en a plusieurs.** Lire les messages d'erreur un par
+un avant de résumer — sinon le résumé devient la version officielle d'un diagnostic faux. C'est
+arrivé deux fois dans ce fichier.
 
 ### Ce que la réécriture de `BodaccScanServiceTest` a appris
 
@@ -113,6 +133,22 @@ codes »). Il y en avait **quatre**, et une seule correspondait :
 ⚠️ **Leçon générale : un test rouge ancien n'a pas une cause, il en a plusieurs.** Lire les
 messages d'erreur un par un avant de résumer, sinon le résumé devient la version officielle
 d'un diagnostic faux.
+
+---
+
+## 2bis. Helpers partagés (`tests/Support/`)
+
+| Helper | Rôle |
+|---|---|
+| `SchemaEnum` | Valeurs d'une colonne ENUM, lues dans les migrations — le schéma arbitre, MySQL en mode strict refuse le reste |
+| `BodaccPayload` | Payloads BODACC calqués sur la donnée réelle (§2, leçon des fixtures inventées) |
+| `DateRelative` | Entrées datées relatives à aujourd'hui, pour les critères qui utilisent `date()` natif (§4.3) |
+| `FortifyDesactive` | Ignorance conditionnée à l'absence réelle d'une route ou d'une liaison (§2) |
+| `NafCorpus` | Corpus de codes NAF partagé par les tests de parité et de golden |
+
+⚠️ **Un helper de test se factorise dès le 2ᵉ usage.** Trois fichiers fabriquaient chacun leur
+propre payload BODACC avant `BodaccPayload` — et c'est un payload inventé qui a rendu
+`BodaccScanServiceTest` inutile pendant des mois.
 
 ---
 

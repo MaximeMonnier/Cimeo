@@ -160,7 +160,7 @@ CompanyQualifier       Analyse annonces → attribue health_status + is_target
 | Santé | `HealthCriterion.php` | 25 | Redressement = 25, Liquidation = 12 |
 | Taille effectifs | `SizeCriterion.php` | 20 | Sweet spot 10-20 employés = 20pts |
 | Fraîcheur | `TimelineCriterion.php` | 15 | < 3 mois = 15pts, > 3 ans = 4pts |
-| Difficultés | `DifficultyCriterion.php` | 10 | 0 raison = 10pts, pénalité insolvabilité/fraude |
+| Difficultés | `DifficultyCriterion.php` | 10 | 0 raison = 10pts, pénalité si `insolvency` (`fraud` était une branche morte, cf. CLAUDE.md §9) |
 
 **Pour ajouter un critère :** implémenter `CriterionInterface`, l'injecter dans `OpportunityScorer`.
 
