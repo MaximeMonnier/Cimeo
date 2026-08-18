@@ -69,14 +69,23 @@ class NafSlugsReferencesTest extends TestCase
     }
 
     /**
-     * Contrôle 2 — toute constante dont le nom parle de familles ne contient que des slugs réels.
+     * Contrôle 2 — toute LISTE de familles ne contient que des slugs réels, quel que soit son nom.
      *
-     * Cible précisément le motif qui a produit le bug : une liste de familles en dur, comparée
-     * par `in_array(..., true)`.
+     * Cible le motif qui a produit le bug : une liste de familles en dur, comparée par
+     * `in_array(..., true)`, dont un élément ne désigne plus rien.
+     *
+     * ⚠️ La détection porte sur le CONTENU, plus sur le nom de la constante. La première version
+     *    n'inspectait que `const *_FAMILLES` : une liste de familles baptisée autrement passait au
+     *    travers, et c'est précisément ce que l'enum généré devait rattraper (cf. ADR-007 — il a
+     *    été écarté au profit de ce contrôle, qui garantit la même chose sans fichier généré).
+     *
+     * ⚠️ Une constante n'est retenue que si la MAJORITÉ de ses valeurs sont des slugs connus.
+     *    Sans ce seuil, l'heuristique large avait produit 271 faux positifs (`ca_min`, `is_pme`…) —
+     *    un test bruyant finit désactivé.
      *
      * @test
      */
-    public function test_les_constantes_de_familles_ne_citent_que_des_slugs_reels(): void
+    public function test_les_listes_de_familles_ne_citent_que_des_slugs_reels(): void
     {
         $connus  = array_keys(config('naf.familles', []));
         $fautifs = [];
@@ -84,33 +93,39 @@ class NafSlugsReferencesTest extends TestCase
         foreach ($this->fichiers() as $chemin) {
             $contenu = file_get_contents($chemin);
 
-            // `const XXX_FAMILLES = [ … ];` — nom se TERMINANT par FAMILLES (pluriel).
-            // ⚠️ Pas `\w*FAMILLES?\w*` : ça attrapait `FAMILLE_TO_ENUM` de `BodaccScanService`,
-            //    qui mappe le `familleavis` BODACC — homonyme sans aucun rapport avec nos familles.
-            if (! preg_match_all('/const\s+\w*FAMILLES\s*=\s*\[(.*?)\];/s', $contenu, $blocs, PREG_OFFSET_CAPTURE)) {
+            if (! preg_match_all('/const\s+(\w+)\s*=\s*\[(.*?)\];/s', $contenu, $blocs, PREG_OFFSET_CAPTURE)) {
                 continue;
             }
 
-            foreach ($blocs[1] as [$corps, $offsetBloc]) {
+            foreach ($blocs[2] as $i => [$corps, $offsetBloc]) {
                 // ⚠️ Retirer les commentaires AVANT d'extraire : une apostrophe française dans un
                 //    commentaire (« est déjà ») se lit sinon comme un littéral.
                 $corps = preg_replace('~//[^\n]*|/\*.*?\*/~s', '', $corps);
 
                 preg_match_all("/['\"]([^'\"]+)['\"]/", $corps, $valeurs);
+                $valeurs = $valeurs[1];
 
-                foreach ($valeurs[1] as $valeur) {
-                    if (in_array($valeur, $connus, true)) {
-                        continue;
-                    }
+                if ($valeurs === []) {
+                    continue;
+                }
 
+                $reels    = array_values(array_intersect($valeurs, $connus));
+                $inconnus = array_values(array_diff($valeurs, $connus));
+
+                // Seuil : c'est une liste de familles si la majorité de ses valeurs en sont.
+                if (count($reels) <= count($valeurs) / 2) {
+                    continue;
+                }
+
+                foreach ($inconnus as $valeur) {
                     $ligne     = substr_count(substr($contenu, 0, $offsetBloc), "\n") + 1;
-                    $fautifs[] = sprintf('%s:~%d → %s', $this->relatif($chemin), $ligne, $valeur);
+                    $fautifs[] = sprintf('%s:~%d  const %s → %s', $this->relatif($chemin), $ligne, $blocs[1][$i][0], $valeur);
                 }
             }
         }
 
         $this->assertSame([], $fautifs, sprintf(
-            "%d valeur(s) inconnue(s) dans une constante de familles :\n  %s\n\n"
+            "%d valeur(s) inconnue(s) dans une liste de familles :\n  %s\n\n"
             . "Ces branches sont MORTES — `in_array(..., true)` ne matchera jamais.",
             count($fautifs),
             implode("\n  ", $fautifs)

@@ -63,6 +63,7 @@ périmés. Ne pas « corriger » le service pour faire passer un test.
 | `NafSqlParityTest` | ✅ | Ouvre **explicitement** la connexion `mysql` et construit ses données par `UNION ALL` : aucune table réelle requise |
 | `MaNewsExtractorTest`, `BodaccDataParserTest` | ✅ | Pas de base |
 | `CacheKeysCentralisationTest` | ✅ | Lit les sources de `app/` — échoue si une clé de cache est déclarée en littéral hors de `CacheKeys` |
+| `NafSlugsReferencesTest` | ✅ | Lit les sources de `app/` et `resources/js` — échoue si du code cite un slug de famille **disparu**, ou si une **liste de familles** (détectée par son contenu, plus par son nom) contient une valeur inconnue. C'est ce test qui remplace l'enum généré écarté en ADR-007 |
 
 C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pas besoin de la base ne
 doit pas la toucher**.
@@ -105,4 +106,4 @@ n'est jamais testé.
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

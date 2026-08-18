@@ -157,6 +157,7 @@ proposer un pattern ou une alternative sur l'un des sujets ci-dessous.**
 | ADR-004 | Wayfinder : activer ou désinstaller | ✅ Décidé et implémenté (supprimé) |
 | ADR-005 | Table `naf_ref` vs `CASE WHEN` généré pour le classement NAF | ❌ Écarté (mesuré : le JOIN est plus lent) |
 | ADR-006 | Qualification patrimoniale — drapeau réversible vs exclusion dure du scope vendeur | ✅ Décidé et implémenté |
+| ADR-007 | Enum PHP + type union TS générés pour les slugs de familles | ❌ Écarté (0 slug en dur côté front, garde-fou existant élargi) |
 
 ---
 

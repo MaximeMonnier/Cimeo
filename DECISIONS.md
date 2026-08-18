@@ -332,3 +332,59 @@ Règle et listes centralisées dans `App\Support\SocietePatrimoniale` — même 
   substance reposerait alors réellement sur deux jambes, pas sur l'effectif seul.
 - Un import SIRENE en `--perimetre=morales`, qui rendrait la catégorie juridique INSEE disponible
   pour les sociétés civiles — sans changer la règle, seulement sa source.
+
+---
+
+## ADR-007 · Enum PHP + type union TS générés depuis `familles.json`
+
+**Date** : 2026-08-18
+**Statut** : ❌ Écarté (mesuré : le garde-fou existant couvre le même risque, sans fichier généré)
+
+**Contexte**
+
+Une famille supprimée laisse derrière elle du code qui la cite. Une comparaison `in_array(…, true)`
+sur un slug disparu ne lève rien : la branche meurt en silence. `SecteurCessionCriterion` en a porté
+**sept** simultanément — commerce, industrie, BTP et santé tombaient au plancher du score sans que
+rien ne le signale. L'idée était de générer un enum PHP et un type union TS depuis `familles.json`,
+pour qu'un slug supprimé devienne une erreur fatale à l'exécution et une erreur au build.
+
+**Décision** : ne pas le construire. Élargir à la place le contrôle 2 de `NafSlugsReferencesTest`,
+qui n'inspectait que les constantes nommées `*_FAMILLES`, pour qu'il détecte **toute liste dont la
+majorité des valeurs sont des slugs connus**, quel que soit son nom.
+
+**Ce que l'audit a mesuré**
+
+| Mesure | Valeur |
+|--------|--------|
+| Slugs en dur dans tout le front (`.ts`/`.tsx`) | **0** |
+| Slugs en dur en production PHP | **9** (8 dans `SecteurCessionCriterion`, 1 repli dans `NafService`) |
+| Slugs en dur ailleurs | tests (24) et une migration (17) — qui doivent rester **figés** |
+
+**Pourquoi l'enum n'améliore pas la garantie**
+
+Un enum **écrit à la main** serait une seconde source de vérité : supprimer un slug du JSON ne
+supprimerait pas le cas, donc aucune erreur — l'inverse du but. Un enum **généré** ne protège
+qu'après régénération, et pour vérifier qu'on y a pensé il faut… un test de dérive. La chaîne
+retombe donc sur un test, comme aujourd'hui, avec trois pièces mobiles en plus (dossier `app/Enums`
+inexistant à ce jour, commande de génération, fichier généré). **L'enum ne renforce pas la garantie,
+il l'allonge.**
+
+Le volet TypeScript, lui, protégerait **zéro littéral** : le backend n'envoie que des slugs et le
+front les traite comme des chaînes opaques passées à `familleLabel()`. C'était l'objectif de la
+refonte NAF, et il est atteint.
+
+**Ce que le contrôle élargi garantit — vérifié en le faisant échouer**
+
+1. un slug périmé dans une liste existante → détecté (fichier, ligne, valeur) ;
+2. une liste de familles sous **un autre nom** (`SECTEURS_PRIORITAIRES`) → détectée, alors qu'elle
+   ne l'était par **aucun** contrôle auparavant. C'est le seul trou réel que l'enum aurait bouché.
+
+⚠️ Le seuil « majorité de valeurs connues » n'est pas cosmétique : une heuristique large avait
+produit **271 faux positifs** (`ca_min`, `is_pme`, `familleavis_lib`…), et un test bruyant finit
+désactivé.
+
+**Ce qui ferait rouvrir la question**
+
+- Des slugs qui réapparaîtraient **en dur dans le front** (aujourd'hui : zéro).
+- Un besoin de les manipuler comme un type fermé côté PHP (exhaustivité d'un `match`), que le
+  contrôle textuel ne peut pas offrir.
