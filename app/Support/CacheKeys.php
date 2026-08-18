@@ -100,7 +100,7 @@ final class CacheKeys
     /** Jeu de base des acquéreurs — purgé par `vendeur:warm-acquereurs` via `warmAcquereurs()`. */
     public static function vendeurAcquereurs(int $year, string $famille = '', ?string $cessionType = null): string
     {
-        return "vendeur.acquereurs_all_v3_{$year}_" . md5($famille . ($cessionType ?? ''));
+        return "vendeur.acquereurs_all_v4_{$year}_" . md5($famille . ($cessionType ?? ''));
     }
 
     /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */
@@ -153,27 +153,27 @@ final class CacheKeys
      */
     public static function cessionsAnalyse(array $normalizedFilters): string
     {
-        return 'analyse_sectorielle.v10.' . md5(serialize($normalizedFilters));
+        return 'analyse_sectorielle.v11.' . md5(serialize($normalizedFilters));
     }
 
     public static function cessionsNafCodes(int|string $yearKey, ?string $famille, ?string $cessionType, int $top): string
     {
-        return "naf_codes_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        return "naf_codes_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
     }
 
     public static function cessionsAgeDirigeants(int|string $yearKey, ?string $famille, ?string $cessionType): string
     {
-        return "age_dirigeants_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+        return "age_dirigeants_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
     }
 
     public static function cessionsSignaux(int|string $year, ?string $famille): string
     {
-        return "signaux_precession_v4_{$year}_" . md5((string) $famille);
+        return "signaux_precession_v5_{$year}_" . md5((string) $famille);
     }
 
     public static function cessionsAcquereurs(int|string $year, ?string $famille, ?string $cessionType, int $top): string
     {
-        return "acquereurs_v2_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        return "acquereurs_v3_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
     }
 
     const CESSIONS_GUIDE = 'module_cessions_guide';

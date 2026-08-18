@@ -285,7 +285,7 @@ class CessionsRepository
 
         $familleFilter = $filters['famille'] ?? null;
         if ($familleFilter) {
-            $base->whereRaw($this->familleSql . ' = ?', [$familleFilter]);
+            $this->applyFamille($base, $familleFilter);
         }
 
         $counts = (clone $base)
@@ -343,7 +343,7 @@ class CessionsRepository
             }
 
             if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($query, $famille);
             }
             if ($cessionType) {
                 $query->where('cession_type', $cessionType);
@@ -401,7 +401,7 @@ class CessionsRepository
             }
 
             if ($famille) {
-                $scopeQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($scopeQuery, $famille);
             }
             if ($cessionType) {
                 $scopeQuery->where('cession_type', $cessionType);
@@ -560,7 +560,7 @@ class CessionsRepository
                 ->where('m.siren', '!=', '');
 
             if ($famille) {
-                $signauxActifsQuery->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($signauxActifsQuery, $famille);
             }
 
             $rawRows = $signauxActifsQuery
@@ -616,7 +616,7 @@ class CessionsRepository
                 ");
 
             if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $this->applyFamille($query, $famille);
             }
             if ($cessionType) {
                 $query->where('cession_type', $cessionType);
@@ -1312,6 +1312,32 @@ class CessionsRepository
         );
 
         $this->applyDedup($query);
+    }
+
+    /**
+     * Filtre famille — TOUJOURS via `resolveFamilles()`, jamais sur la valeur brute.
+     *
+     * ⚠️ Un lien posé avant un éclatement porte le slug PARENT (`tech_numerique`), que plus aucune
+     *    ligne ne porte depuis le reclassement : comparer la valeur brute rend **0 résultat** sans
+     *    rien signaler. Une valeur inconnue, elle, est CONSERVÉE — elle rend 0, ce qui est le
+     *    comportement attendu ; retirer le filtre afficherait TOUT.
+     *
+     * @param string|string[] $famille
+     */
+    private function applyFamille($query, $famille): void
+    {
+        $familles = $this->nafService->resolveFamilles((array) $famille);
+
+        // Liste vide = saisie VIDE (chaîne blanche), pas slug inconnu — celui-ci est conservé par
+        // `resolveFamilles()` et rend donc 0. Ne pas poser de filtre est ici le comportement juste.
+        if ($familles === []) {
+            return;
+        }
+
+        $query->whereRaw(
+            '(' . $this->familleSql . ') IN (' . implode(',', array_fill(0, count($familles), '?')) . ')',
+            $familles
+        );
     }
 
     /**

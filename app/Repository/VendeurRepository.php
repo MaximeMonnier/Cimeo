@@ -419,8 +419,15 @@ class VendeurRepository
                     date_publication AS date_pub
                 ");
 
+            // `resolveFamilles()` et pas la valeur brute : un signet posé avant un éclatement porte
+            // le slug PARENT, que plus aucune ligne ne porte — la comparaison stricte rendait 0
+            // sans rien signaler. Même règle que `getVendeursPotentiels`.
             if ($famille) {
-                $query->whereRaw($this->familleSql . ' = ?', [$famille]);
+                $familles = $this->nafService->resolveFamilles((array) $famille);
+                $query->whereRaw(
+                    '(' . $this->familleSql . ') IN (' . implode(',', array_fill(0, count($familles), '?')) . ')',
+                    $familles
+                );
             }
             if ($cessionType) {
                 $query->where('cession_type', $cessionType);
@@ -1920,8 +1927,11 @@ class VendeurRepository
             $base = array_filter($base, fn ($r) => $r['departement'] === $dept);
         }
 
+        // Comparaison contre la liste ÉTENDUE : un slug parent (`tech_numerique`) ne correspond à
+        // aucune ligne depuis le reclassement, et `===` rendait 0 en silence. Cf. `applyFamille`.
         if ($famille !== '') {
-            $base = array_filter($base, fn ($r) => $r['famille'] === $famille);
+            $familles = $this->nafService->resolveFamilles([$famille]);
+            $base = array_filter($base, fn ($r) => in_array($r['famille'], $familles, true));
         }
 
         $base   = array_values($base);
