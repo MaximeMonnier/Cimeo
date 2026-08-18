@@ -651,7 +651,11 @@ filtres.
   qu'une sauvegarde récente écrase une liquidation antérieure. La constante `PRIORITY`, qui décrit
   l'autre règle, n'est appelée **nulle part**. Comportement figé par `CompanyQualifierTest`
   - ⚠️ Corollaire : une annonce **sans date valide** reçoit le timestamp 0, donc se range en
-    dernier et ne peut jamais déterminer le statut
+    dernier — elle décide encore si elle est seule, jamais face à une annonce datée
+- **`CompanyQualifier::analyzeJsonContent()` ne sert à rien** — ses deux appelants concatènent
+  déjà `content` **brut** dans le texte cherché avant de l'appeler ; elle ne fait qu'en
+  ré-extraire des morceaux. Mesuré : la neutraliser (`return ''`) laisse **les 108 tests verts**.
+  ~45 lignes à supprimer, mais c'est une modification de service : à faire à part
 - **`LegifranceService` écrit deux raisons que l'enum refuse** (`fraud`, `operational_failure`) →
   `1265 Data truncated`, l'`updateOrCreate` lève, la boucle s'interrompt et **les raisons restantes
   de cette entreprise sont perdues** (l'ordre de détection place `market_loss` après

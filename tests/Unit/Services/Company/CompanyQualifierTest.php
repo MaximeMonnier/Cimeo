@@ -62,9 +62,6 @@ class CompanyQualifierTest extends TestCase
         ], $resultat);
     }
 
-    /**
-     * @param array{0: string, 1: string} $cas
-     */
     #[\PHPUnit\Framework\Attributes\DataProvider('motsClesParStatut')]
     public function test_chaque_famille_de_mots_cles_donne_son_statut(string $texte, string $attendu): void
     {
@@ -154,8 +151,15 @@ class CompanyQualifierTest extends TestCase
         $this->assertSame('collective_procedure', $recentMoinsGrave['health_status'], 'Entre deux annonces, seule la DATE compte — la gravité est ignorée.');
     }
 
-    /** Le contenu JSON d'une annonce est fouillé en plus des libellés. */
-    public function test_le_contenu_json_est_analyse(): void
+    /**
+     * Un mot-clé caché dans le JSON de `content` est bien détecté — mais parce que `content` est
+     * concaténé BRUT dans le texte cherché, pas grâce à `analyzeJsonContent()`.
+     *
+     * ⚠️ Ce test ne couvre donc PAS cette méthode, et aucun ne le peut : elle ne fait que
+     * ré-extraire des morceaux d'une chaîne déjà présente. Mesuré — la neutraliser
+     * (`return ''`) laisse les 108 tests de la suite verts (`CLAUDE.md` §9).
+     */
+    public function test_un_mot_cle_dans_le_json_est_detecte(): void
     {
         $resultat = $this->qualifier->qualifyFromBodacc($this->dto([
             $this->annonce(
