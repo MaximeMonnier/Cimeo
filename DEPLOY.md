@@ -197,8 +197,19 @@ docker exec laravel-inertia-app-prod php artisan scoring:calculate --force
 entreprises déjà scorées gardent **définitivement** leur ancien score sectoriel. Tout changement de
 `config/naf.php` → clé `scores` reste alors sans effet sur le stock.
 
-Pas de `vendeur:calculate-scores --force` : `SecteurCessionCriterion` lit des slugs de famille, pas
-des scores NAF — vérifié sur les 1 580 codes du golden, aucun score vendeur ne change.
+**Pas de `vendeur:calculate-scores --force`** — et ce n'est pas une intuition. En rejouant l'ANCIENNE
+règle (familles + listes d'avant le chantier) contre la nouvelle sur les **1 580 codes du golden** :
+**0 code change de score vendeur**. Le chantier a traduit en slugs les seules entrées de
+`SecteurCessionCriterion` qui étaient vivantes, donc le comportement est préservé à l'identique.
+
+⚠️ Il l'a préservé **y compris dans son défaut** : 5 des 9 entrées de ce critère n'ont jamais
+correspondu à une famille (c'étaient des libellés de *division*), si bien que commerce, industrie,
+BTP et santé scorent 3/10 depuis toujours — 39 221 vendeurs. Dette **antérieure** au chantier,
+documentée en `CLAUDE.md` §9. La corriger rescore 39 k entreprises : **ne pas la mêler à ce
+déploiement**.
+
+**Pas de `valuation:calculate` non plus** : les barèmes ont été *déplacés* dans `config/naf.php`,
+pas modifiés, et ils sont indexés par **division** — que le chantier n'a pas touchée.
 
 ### 5. Caches
 

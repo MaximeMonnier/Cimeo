@@ -673,6 +673,16 @@ filtres.
   `OpportunityScorer::calculateConfidence()` compte les relations via `relationLoaded()`, si bien
   que la **confiance dépend de l'eager loading de l'appelant** — `high` depuis
   `scoring:calculate` (qui précharge), `medium` pour la même entreprise en appel direct
+- **`SecteurCessionCriterion` : 5 familles au plancher depuis toujours.** Sa liste `HIGH`/`MEDIUM`
+  contenait 9 entrées dont **5 n'ont jamais été des noms de famille** — `Commerce de détail`,
+  `Industrie manufacturière`, `Commerce de gros`, `Construction & BTP`, `Santé & Action sociale`
+  sont des libellés de **division** NAF. `in_array` strict ne lève rien : commerce, industrie, BTP
+  et santé scorent **3/10 au lieu de 10 ou 6**, soit **39 221 vendeurs (20,6 % du périmètre)**.
+  ⚠️ **Ce n'est PAS une régression du chantier NAF** — vérifié sur les 1 580 codes du golden en
+  rejouant l'ancienne règle contre la nouvelle : **0 code change de score**. Le chantier a traduit
+  en slugs les 4 entrées vivantes et préservé le comportement à l'identique. Corriger est une
+  **décision produit** (ces secteurs sont-ils vraiment à forte activité de cession ? le BODACC peut
+  le dire) qui rescorerait 39 k entreprises — à faire **hors déploiement**, seule.
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
