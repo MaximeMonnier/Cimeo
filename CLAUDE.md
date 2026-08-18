@@ -658,9 +658,9 @@ filtres.
   `Tests\TestCase` : tout test `RefreshDatabase` **refuse de démarrer** si la base connectée n'est
   pas une base de test. ⚠️ `force="true"` reste proscrit (c'est lui qui a vidé 37 tables le
   17/08/2026), et `.env.testing` **ne marche pas ici** — mesuré. Détail : [`tests/CLAUDE.md`](tests/CLAUDE.md) §1.
-- **Reste 43 échecs sur 120** : 19 portent sur des features Fortify **désactivées volontairement**,
-  16 sur `BodaccScanServiceTest` écrit contre une ancienne version du code, 6 exigent des
-  identifiants INPI, 2 isolés. Dans les deux premiers cas c'est le test qui est périmé, pas le code.
+- **Reste 41 échecs sur 127** : 21 portent sur des features Fortify **désactivées volontairement**,
+  16 sur `BodaccScanServiceTest` écrit contre une ancienne version du code, 4 exigent des
+  identifiants INPI. Dans les deux premiers cas c'est le test qui est périmé, pas le code.
 
 ### NAF — millésime 2025
 - **`sirene:recompute-familles` reste à écrire** : basculer au millésime 2025 suppose de relire

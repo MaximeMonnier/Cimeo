@@ -84,15 +84,17 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 ## 2. État réel de la suite
 
 La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
-**77 passés, 43 échoués, 7 ignorés**. Trois causes distinctes, à ne pas confondre :
+**79 passés, 41 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 16 + 4 = 41,
+aucun échec isolé :
 
 | Cause | Fichiers | Volume | Nature |
 |---|---|---|---|
-| Fonctionnalités **désactivées volontairement** | `Feature/Auth/*`, `Feature/Settings/*` | 19 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice`, `profile.destroy` — restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
+| Fonctionnalités **désactivées volontairement** | `Feature/Auth/*`, `Feature/Settings/*` | 21 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice`, `profile.destroy` — restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
 | Tests écrits contre d'anciennes versions du code | `BodaccScanServiceTest` | 16 | `TypeError` — mocke `BodaccConnector` au lieu de `BodaccScanConnector`, et ses fixtures utilisent les **libellés** BODACC (« Ventes et cessions ») là où l'API envoie des **codes** (`vente`) |
-| Identifiants externes requis | `InpiEnrichmentServiceTest` | 6 | `InpiAuthException` — 2 exigent de vrais identifiants INPI |
+| Identifiants externes requis | `InpiEnrichmentServiceTest` | 4 | `InpiAuthException` — appels réseau réels, sans identifiants INPI en dev |
 
-Reste 2 échecs isolés (`ExampleTest`, `AuthenticationTest`).
+⚠️ **Compter les échecs sur `grep tests/…\.php:` surcompte** — les lignes de trace d'appel portent
+le même motif. Compter les lignes `FAILED` (`grep -cE "^   FAILED"`).
 
 ⚠️ **Le code de production a raison dans les deux premiers cas** — ce sont les tests qui sont
 périmés. Ne pas « corriger » le service pour faire passer un test.

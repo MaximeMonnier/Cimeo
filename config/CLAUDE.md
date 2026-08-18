@@ -194,14 +194,27 @@ Aucune modification nécessaire sauf changement d'infrastructure HTTP.
 
 ---
 
+### `database.php` — une connexion `testing` qui n'obéit PAS à `.env`
+
+Standard Laravel, **à une exception près** : la connexion `testing`, dont la clé `database` vaut
+`'laravel_testing'` en **littéral**. C'est tout l'intérêt — la variable `DB_DATABASE=laravel` du
+conteneur bat `.env`, `.env.testing` et les `<env>` non forcés de `phpunit.xml`, et faisait pointer
+les tests destructeurs sur la base de développement.
+
+⚠️ **Ne jamais y remettre `env('DB_DATABASE')`** : ce serait rouvrir la porte de l'incident du
+17/08/2026 (37 tables vidées). Mécanisme complet et garde-fou : [`tests/CLAUDE.md`](../tests/CLAUDE.md) §1.
+
+---
+
 ## Fichiers standards — ne pas modifier
 
-`app.php`, `auth.php`, `cache.php`, `database.php`, `filesystems.php`, `logging.php`, `mail.php`, `queue.php`, `session.php` — configurations Laravel par défaut. Les personnalisations passent par les variables `.env`.
+`app.php`, `auth.php`, `cache.php`, `filesystems.php`, `logging.php`, `mail.php`, `queue.php`, `session.php` — configurations Laravel par défaut. Les personnalisations passent par les variables `.env`.
 
 ---
 
 ## Ce que Claude NE doit PAS faire ici
 
+- Remettre `env('DB_DATABASE')` dans la connexion `testing` de `database.php` — son nom littéral est ce qui protège la base de dev
 - Déclarer dans `naf.php` un préfixe déjà revendiqué par une autre famille (l'ordre, lui, est libre)
 - Modifier `naf.php` sans mettre à jour `nafUtils.ts` (et vice-versa)
 - Modifier `naf_libelles.php` — données officielles INSEE, lecture seule
