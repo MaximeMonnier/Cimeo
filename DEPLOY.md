@@ -170,6 +170,13 @@ avec le `SHOW INDEX` de l'étape 1.
 
 ### 3. Reconstruire la table précalculée des vendeurs
 
+⚠️ **APRÈS l'étape 4, pas avant** — ou alors relancer cette commande une seconde fois derrière.
+`vendeur:rebuild-potentiels` **fige** le score M&A dans sa table (`MAX(os.score) AS
+opportunity_score`) : lancé avant `scoring:calculate --force`, il recopie les **anciens** scores, et
+la page Module Vendeur > Vendeurs, son filtre « a un score » et son tri par score affichent des
+valeurs périmées jusqu'au cron de 00h45. Constaté en production le 18/08/2026, en suivant l'ordre
+que ce fichier donnait alors.
+
 ```bash
 docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
 ```
@@ -190,6 +197,8 @@ lectures en cours.
 
 ```bash
 docker exec laravel-inertia-app-prod php artisan scoring:calculate --force
+# ⚠️ puis RE-figer les scores frais dans la table vendeurs (cf. étape 3)
+docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
 ```
 
 ⚠️ **`--force` est obligatoire ici**, et c'est la commande qu'on oublie. Sans elle,
