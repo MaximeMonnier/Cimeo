@@ -112,8 +112,21 @@ class RecomputeNafFamillesCommand extends Command
 
         $this->line(sprintf('  %-22s %s ligne(s) à reclasser', $table, number_format($aReclasser, 0, ',', ' ')));
 
-        if ($dryRun || $aReclasser === 0) {
+        if ($dryRun) {
+            $this->signalerIndexManquants($table);
+
             return $aReclasser;
+        }
+
+        // ⚠️ Sortir ici SANS restaurer les index laissait la panne intacte dans la seule fenêtre où
+        //    elle se produit : un SIGKILL pendant `ADD INDEX` (~53 s) laisse les lignes déjà toutes
+        //    reclassées ET les index absents — donc 0 ligne à reclasser à la relance, donc un retour
+        //    immédiat en succès. La commande se disait réparatrice et ne réparait que le cas où il
+        //    restait du travail. Restaurer d'abord, sortir ensuite.
+        if ($aReclasser === 0) {
+            $this->restaurerIndex($table, self::INDEXES[$table] ?? []);
+
+            return 0;
         }
 
         $this->sansIndex($table, function () use ($table, $familleSql, $aReclasser) {
@@ -164,12 +177,31 @@ class RecomputeNafFamillesCommand extends Command
         }
     }
 
+    /** `--dry-run` ne répare rien, mais doit le DIRE : c'est souvent la première commande relancée. */
+    private function signalerIndexManquants(string $table): void
+    {
+        $definitions = self::INDEXES[$table] ?? [];
+        $manquants   = array_diff(array_keys($definitions), $this->indexPresents($table, $definitions)->all());
+
+        if ($manquants !== []) {
+            $this->warn(sprintf(
+                '  %-22s index absent(s) : %s — une passe réelle les recréera.',
+                $table,
+                implode(', ', $manquants)
+            ));
+        }
+    }
+
     /**
      * Recrée tout index déclaré et actuellement absent — y compris ceux qu'une passe précédente
      * a laissés tomber. C'est ce qui rend la réparation possible par simple relance.
      */
     private function restaurerIndex(string $table, array $definitions): void
     {
+        if ($definitions === []) {
+            return;
+        }
+
         $presents = $this->indexPresents($table, $definitions);
 
         foreach ($definitions as $nom => $colonnes) {
