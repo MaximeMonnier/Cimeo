@@ -139,6 +139,14 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
 
     const total = (secteurs.data ?? []).reduce((s, d) => s + d.count, 0);
 
+    // ⚠️ `secteurs` décrit TOUJOURS le marché entier : c'est lui qui alimente le graphe à barres,
+    //    lequel sert de SÉLECTEUR de secteur — le filtrer supprimerait les barres sur lesquelles on
+    //    clique. Annoncer « Total : 191 364 » sous un filtre actif faisait mentir l'écran face à une
+    //    carte à 3 782. Le total du secteur se DÉRIVE des mêmes lignes, sans requête ni prop en plus.
+    const totalFiltre = famille_slugs.length
+        ? (secteurs.data ?? []).filter(d => famille_slugs.includes(d.famille)).reduce((s, d) => s + d.count, 0)
+        : null;
+
     return (
         <AppSidebarLayout>
             <div className="flex flex-col gap-0 p-6">
@@ -364,7 +372,14 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         </CardTitle>
                         {total > 0 && (
                             <span className="text-xs text-muted-foreground">
-                                Total : {total.toLocaleString('fr-FR')} cessions
+                                {totalFiltre === null ? (
+                                    <>Total : {total.toLocaleString('fr-FR')} cessions</>
+                                ) : (
+                                    <>
+                                        Secteur : <strong>{totalFiltre.toLocaleString('fr-FR')}</strong> cessions
+                                        {' · '}marché entier : {total.toLocaleString('fr-FR')}
+                                    </>
+                                )}
                             </span>
                         )}
                     </div>
@@ -379,7 +394,12 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                     <tr className="border-b text-left">
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Secteur</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
-                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">% total</th>
+                                        <th
+                                            className="pb-2 font-medium text-muted-foreground text-right pr-4"
+                                            title="Part du marché entier — le tableau reste la répartition de tous les secteurs, même sous un filtre."
+                                        >
+                                            % marché
+                                        </th>
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Top département</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Capital moy.</th>
                                         <th
