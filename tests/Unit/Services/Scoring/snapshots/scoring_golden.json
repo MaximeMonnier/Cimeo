@@ -540,9 +540,9 @@
         "details": "Signaux : changement de direction"
     },
     "secteur_cession|55.00Z": {
-        "score": 10,
+        "score": 6,
         "max": 10,
-        "details": "Secteur Hôtellerie — forte activité de cession historique"
+        "details": "Secteur Hôtellerie — activité de cession modérée"
     },
     "secteur_cession|56.10A": {
         "score": 10,
@@ -560,24 +560,24 @@
         "details": "Secteur Débits de boissons — forte activité de cession historique"
     },
     "secteur_cession|56.00Z": {
-        "score": 10,
+        "score": 6,
         "max": 10,
-        "details": "Secteur Restauration collective & traiteur — forte activité de cession historique"
+        "details": "Secteur Restauration collective & traiteur — activité de cession modérée"
     },
     "secteur_cession|47.73Z": {
-        "score": 3,
+        "score": 6,
         "max": 10,
-        "details": "Secteur Commerce de détail — faible activité de cession historique"
+        "details": "Secteur Santé & Pharmacie — activité de cession modérée"
     },
     "secteur_cession|47.10Z": {
-        "score": 3,
+        "score": 10,
         "max": 10,
-        "details": "Secteur Commerce de détail — faible activité de cession historique"
+        "details": "Secteur Commerce alimentaire — forte activité de cession historique"
     },
     "secteur_cession|47.00Z": {
-        "score": 3,
+        "score": 6,
         "max": 10,
-        "details": "Secteur Commerce de détail — faible activité de cession historique"
+        "details": "Secteur Commerce non alimentaire — activité de cession modérée"
     },
     "secteur_cession|45.00Z": {
         "score": 3,
@@ -590,9 +590,9 @@
         "details": "Secteur Commerce de gros — faible activité de cession historique"
     },
     "secteur_cession|81.00Z": {
-        "score": 3,
+        "score": 6,
         "max": 10,
-        "details": "Secteur Services relatifs aux bâ… — faible activité de cession historique"
+        "details": "Secteur Artisanat & Services — activité de cession modérée"
     },
     "secteur_cession|41.00Z": {
         "score": 3,
@@ -600,14 +600,14 @@
         "details": "Secteur Construction de bâtiments — faible activité de cession historique"
     },
     "secteur_cession|49.00Z": {
-        "score": 6,
+        "score": 3,
         "max": 10,
-        "details": "Secteur Transport & Logistique — activité de cession modérée"
+        "details": "Secteur Transports terrestres — faible activité de cession historique"
     },
     "secteur_cession|68.00Z": {
-        "score": 10,
+        "score": 3,
         "max": 10,
-        "details": "Secteur Immobilier — forte activité de cession historique"
+        "details": "Secteur Activités immobilières — faible activité de cession historique"
     },
     "secteur_cession|62.00Z": {
         "score": 3,
@@ -625,9 +625,9 @@
         "details": "Secteur Activités juridiques et … — faible activité de cession historique"
     },
     "secteur_cession|10.00Z": {
-        "score": 3,
+        "score": 6,
         "max": 10,
-        "details": "Secteur Industries alimentaires — faible activité de cession historique"
+        "details": "Secteur Industrie & Fabrication — activité de cession modérée"
     },
     "secteur_cession|64.00Z": {
         "score": 3,
@@ -635,9 +635,9 @@
         "details": "Secteur Activités des services f… — faible activité de cession historique"
     },
     "secteur_cession|77.00Z": {
-        "score": 6,
+        "score": 3,
         "max": 10,
-        "details": "Secteur Services aux entreprises — activité de cession modérée"
+        "details": "Secteur Activités de location et… — faible activité de cession historique"
     },
     "secteur_cession|85.00Z": {
         "score": 3,

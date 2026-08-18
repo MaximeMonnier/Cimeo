@@ -76,7 +76,7 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 | Types signaux | `TypeSignauxCriterion.php` | 20 | Base | direction=12, capital=8, siège=4, activité=3 |
 | Ancienneté | `AncienneteCriterion.php` | 15 | Base | ≥20 ans = 15pts |
 | Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | Base | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
-| Secteur cession | `SecteurCessionCriterion.php` | 10 | Base | CHR (hôtellerie + les 4 restauration) et immobilier = 10 · services aux entreprises et transport = 6 · **tout le reste = 3** |
+| Secteur cession | `SecteurCessionCriterion.php` | 10 | Base | Taux de cession du parc : ≥ 2× la moyenne = 10 · ≥ 1× = 6 · en dessous = 3. Carte **exhaustive** des 25 familles |
 | Annonce de cession officielle | `ListingDetectedCriterion.php` | 20 | **Bonus** | SIREN présent dans table `listings` (JAL/Greffe) = 20pts |
 | Dissolution amiable déclarée | `DissolutionAmiableCriterion.php` | 12 | **Bonus** | annonce BODACC `type_annonce='modification'` avec `modificationsgenerales` contenant "dissolution" = 12pts |
 
@@ -90,9 +90,16 @@ Pourquoi des bonus ? Listing et dissolution sont des événements rares (~500 en
 Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
 Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
 
-⚠️ **Ni le commerce ni l'industrie ne valent 10 pts**, contrairement à ce que la ligne « Secteur
-cession » a annoncé jusqu'au 18/08/2026 : commerce (×3), industrie, BTP et santé sont au plancher
-**3/10**. Cause et décision produit : `CLAUDE.md` racine §9 — ne pas la redémontrer ici.
+⚠️ **Le barème secteur est DÉRIVÉ, pas choisi** : 175 854 cessions 2022-2025 (`bodacc_scan`,
+`sous_type='annonce'`) rapportées au parc `sirene_entreprises`, soit 40,7 cessions / 1 000
+entreprises en moyenne. Les coupures sont des multiples de cette moyenne — elles se re-dérivent.
+⚠️ Le dénominateur d'`immobilier` est **tronqué** (SIRENE est importée en périmètre `commerciales`,
+sans sociétés civiles) : son taux réel est plus bas encore que les 27,0 mesurés.
+
+⚠️ **La carte `CESSIBILITE` est exhaustive et `CriteresVocabulaireTest` le vérifie dans les deux
+sens.** Une famille ajoutée à `familles.json` sans classement fait échouer le test au lieu de tomber
+au plancher en silence — c'est le seul contrôle qui attrape un OUBLI, là où `NafSlugsReferencesTest`
+n'attrape qu'un slug inexistant.
 
 ⚠️ **Modifier un critère ne change AUCUN score tant que `vendeur:calculate-scores --force` n'a pas
 tourné** — et le cron nocturne ne suffit pas à le garantir : mesuré le 18/08/2026, la majorité des
