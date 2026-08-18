@@ -3,6 +3,7 @@
 namespace App\Services\Valuation\Strategies;
 
 use App\Models\Company;
+use App\Services\NafService;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\MethodResult;
 use App\Services\Valuation\HealthCoefficients;
@@ -22,54 +23,7 @@ class RevenueMultipleMethod implements ValuationStrategy
     protected const MIN_REVENUE = 10000;          // CA min: 10k€
     protected const MAX_VALUATION = 500000000;    // Plafond valorisation: 500M€
 
-    /**
-     * Multiples de chiffre d'affaires selon le secteur (code NAF)
-     * Basés sur des moyennes de marché M&A pour PME françaises
-     */
-    protected const SECTOR_MULTIPLES = [
-        // Tech & Services informatiques (NAF 62, 63)
-        '62' => 1.5,  // Programmation, conseil informatique
-        '63' => 1.3,  // Services d'information
-
-        // Conseil & Services B2B (NAF 70, 71, 73, 74)
-        '70' => 1.2,  // Conseil en gestion
-        '71' => 1.0,  // Architecture, ingénierie
-        '73' => 1.1,  // Publicité et études de marché
-        '74' => 0.9,  // Design, photographie
-
-        // Commerce de gros (NAF 46)
-        '46' => 0.4,  // Marges faibles, volumes élevés
-
-        // Industrie & Production (NAF 10-33)
-        '10' => 0.6,  // Industries alimentaires
-        '20' => 0.8,  // Industrie chimique
-        '25' => 0.7,  // Fabrication produits métalliques
-        '26' => 1.2,  // Fabrication produits informatiques
-        '27' => 0.9,  // Fabrication équipements électriques
-        '28' => 0.8,  // Fabrication machines
-
-        // Commerce de détail (NAF 47)
-        '47' => 0.3,  // Marges très faibles
-
-        // Restauration (NAF 56)
-        '56' => 0.5,  // Marges moyennes, actifs limités
-
-        // Construction (NAF 41, 42, 43)
-        '41' => 0.6,
-        '42' => 0.7,
-        '43' => 0.5,
-
-        // Transport (NAF 49, 50, 51)
-        '49' => 0.5,
-        '50' => 0.6,
-        '51' => 0.7,
-
-        // Hébergement (NAF 55)
-        '55' => 0.8,  // Hôtellerie - actifs immobiliers
-
-        // Défaut pour secteurs non listés
-        'default' => 0.6,
-    ];
+    public function __construct(private NafService $naf) {}
 
     public function getName(): string
     {
@@ -182,14 +136,7 @@ class RevenueMultipleMethod implements ValuationStrategy
      */
     protected function getRevenueMultiple(Company $company): float
     {
-        if (!$company->naf_code) {
-            return self::SECTOR_MULTIPLES['default'];
-        }
-
-        // Extraire les 2 premiers chiffres du code NAF
-        $nafSection = substr($company->naf_code, 0, 2);
-
-        return self::SECTOR_MULTIPLES[$nafSection] ?? self::SECTOR_MULTIPLES['default'];
+        return $this->naf->multipleCa($company->naf_code);
     }
 
     /**

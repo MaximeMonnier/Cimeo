@@ -495,6 +495,51 @@ class NafService
         return 15; // défaut — 71 divisions sur 88 ne sont pas notées explicitement
     }
 
+    // Barèmes de valorisation (Module Reprise)
+
+    /**
+     * Prix par employé (méthode « multiples d'effectifs »), en euros.
+     */
+    public function prixParEmploye(?string $code): int
+    {
+        return (int) $this->baremeValorisation('prix_par_employe', $code);
+    }
+
+    /**
+     * Multiple de chiffre d'affaires appliqué au CA du dernier exercice.
+     */
+    public function multipleCa(?string $code): float
+    {
+        return (float) $this->baremeValorisation('multiple_ca', $code);
+    }
+
+    /**
+     * Ajustement « qualité des actifs » de la méthode patrimoniale.
+     */
+    public function qualiteActifs(?string $code): float
+    {
+        return (float) $this->baremeValorisation('qualite_actifs', $code);
+    }
+
+    /**
+     * Lecture d'un barème sectoriel de `config/naf.php`, indexé par DIVISION.
+     *
+     * ⚠️ Passe par `divisionCode()`, donc par `normalize()` : les 3 stratégies extrayaient la
+     *    division avec un `substr($naf, 0, 2)` NON normalisé, qui renvoyait le barème par défaut
+     *    dès qu'un espace parasite précédait le code.
+     */
+    private function baremeValorisation(string $bareme, ?string $code): int|float
+    {
+        $table  = config("naf.valorisation.{$bareme}", []);
+        $defaut = $table['defaut'] ?? 0;
+
+        if ($code === null || trim($code) === '') {
+            return $defaut;
+        }
+
+        return $table[$this->divisionCode($code)] ?? $defaut;
+    }
+
     // Libellés sous-classes (5 caractères)
 
     /**

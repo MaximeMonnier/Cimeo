@@ -234,4 +234,138 @@ return [
         '56' => 12,  // Restauration
     ],
 
+    // Tables sectorielles de VALORISATION (Module Reprise) — indexées par DIVISION (2 chiffres).
+    //
+    // ⚠️ Elles vivaient en constantes de classe dans les 3 stratégies, hors de toute source NAF
+    //    commune — alors que la règle du projet est de ne jamais hardcoder un barème sectoriel
+    //    ailleurs qu'ici. Lues par `NafService::prixParEmploye()` / `multipleCa()` /
+    //    `qualiteActifs()`, jamais en direct. Golden : `ValuationGoldenTest`.
+    //
+    // ⚠️ Indexées par DIVISION et non par préfixe, contrairement à `scores` : ces barèmes n'ont
+    //    jamais été calibrés plus finement, et les affiner est une décision métier, pas un
+    //    refactor. La clé `defaut` s'applique à tout ce qui n'est pas listé.
+    'valorisation' => [
+
+        // Prix par employé, en euros (méthode « multiples d'effectifs »)
+        'prix_par_employe' => [
+            // Tech & services informatiques
+            '62' => 100000,  // Programmation, conseil informatique
+            '63' => 90000,   // Services d'information
+
+            // Conseil & services B2B
+            '70' => 80000,   // Conseil en gestion
+            '71' => 75000,   // Architecture, ingénierie
+            '73' => 70000,   // Publicité et études de marché
+            '74' => 70000,   // Design, photographie
+
+            // Commerce de gros
+            '46' => 65000,
+
+            // Industrie & production
+            '10' => 90000,   // Industries alimentaires
+            '20' => 95000,   // Industrie chimique
+            '25' => 100000,  // Fabrication de produits métalliques
+            '26' => 110000,  // Fabrication de produits informatiques
+            '27' => 105000,  // Fabrication d'équipements électriques
+            '28' => 100000,  // Fabrication de machines
+
+            // Commerce de détail
+            '47' => 50000,
+
+            // Restauration
+            '56' => 40000,
+
+            // Construction
+            '41' => 70000,
+            '42' => 75000,
+            '43' => 65000,
+
+            // Transport
+            '49' => 60000,
+            '50' => 65000,
+            '51' => 70000,
+
+            // Hébergement
+            '55' => 45000,
+
+            'defaut' => 60000,
+        ],
+
+        // Multiples de chiffre d'affaires — moyennes de marché M&A pour PME françaises
+        'multiple_ca' => [
+            // Tech & services informatiques
+            '62' => 1.5,  // Programmation, conseil informatique
+            '63' => 1.3,  // Services d'information
+
+            // Conseil & services B2B
+            '70' => 1.2,  // Conseil en gestion
+            '71' => 1.0,  // Architecture, ingénierie
+            '73' => 1.1,  // Publicité et études de marché
+            '74' => 0.9,  // Design, photographie
+
+            // Commerce de gros
+            '46' => 0.4,  // Marges faibles, volumes élevés
+
+            // Industrie & production
+            '10' => 0.6,  // Industries alimentaires
+            '20' => 0.8,  // Industrie chimique
+            '25' => 0.7,  // Fabrication de produits métalliques
+            '26' => 1.2,  // Fabrication de produits informatiques
+            '27' => 0.9,  // Fabrication d'équipements électriques
+            '28' => 0.8,  // Fabrication de machines
+
+            // Commerce de détail
+            '47' => 0.3,  // Marges très faibles
+
+            // Restauration
+            '56' => 0.5,  // Marges moyennes, actifs limités
+
+            // Construction
+            '41' => 0.6,
+            '42' => 0.7,
+            '43' => 0.5,
+
+            // Transport
+            '49' => 0.5,
+            '50' => 0.6,
+            '51' => 0.7,
+
+            // Hébergement
+            '55' => 0.8,  // Hôtellerie — actifs immobiliers
+
+            'defaut' => 0.6,
+        ],
+
+        // Qualité des actifs (méthode patrimoniale) — facilité de réalisation en cas de cession
+        'qualite_actifs' => [
+            // Actifs facilement réalisables
+            '68' => 1.10,  // Activités immobilières
+            '46' => 1.05,  // Commerce de gros (stocks facilement vendables)
+
+            // Actifs moyennement réalisables
+            '41' => 1.00,  // Construction
+            '42' => 1.00,
+            '43' => 1.00,
+            '47' => 1.00,  // Commerce de détail
+            '55' => 1.05,  // Hébergement (immobilier)
+
+            // Actifs difficilement réalisables
+            '62' => 0.85,  // Informatique (actifs immatériels)
+            '63' => 0.85,
+            '70' => 0.80,  // Conseil (peu d'actifs corporels)
+            '73' => 0.80,
+            '74' => 0.80,
+
+            // Industrie — variable selon les machines
+            '10' => 0.90,
+            '20' => 0.95,
+            '25' => 0.95,
+            '26' => 0.90,
+            '27' => 0.95,
+            '28' => 0.95,
+
+            'defaut' => 0.90,
+        ],
+    ],
+
 ];

@@ -149,7 +149,7 @@ class AnalyticsRepository
             ->mapWithKeys(fn($item) => [$item->sector => [
                 'count'     => $item->count,
                 'avg_score' => $item->avg_score,
-                'label'     => config("naf.divisions.{$item->sector}", "NAF {$item->sector}"),
+                'label'     => $this->nafService->divisionLabel($item->sector),
             ]]);
     }
 

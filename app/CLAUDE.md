@@ -176,6 +176,11 @@ CompanyQualifier       Analyse annonces → attribue health_status + is_target
 
 Résultat = moyenne pondérée → `ValuationResult` (min/médiane/max + confiance).
 
+⚠️ **Les 3 barèmes sectoriels vivent dans `config/naf.php` (clé `valorisation`), pas dans les
+stratégies** — lus via `NafService::prixParEmploye()` / `multipleCa()` / `qualiteActifs()`, qui
+extraient la division par `divisionCode()` (donc normalisée). Toute modification est couverte par
+`ValuationGoldenTest` : 204 cas figés, régénération explicite.
+
 **Bonus marchés publics** — `computePublicContractsBonus()` appliqué en post-calcul si des contrats DECP actifs existent (table `public_contracts`, `date_fin_estimee >= today`, FK via `siren`) :
 
 | Montant contrats actifs | Multiplicateur |

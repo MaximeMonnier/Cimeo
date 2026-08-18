@@ -57,7 +57,7 @@ interface CriterionInterface {
 ```
 Pour ajouter un critère : implémenter l'interface, injecter dans `OpportunityScorer`.
 
-⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection).
+⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection). Les 3 stratégies de valorisation suivent désormais ce modèle : `ValuationCalculator` reçoit `NafService` du conteneur et le passe à chacune.
 
 ### 10. `VendeurScorer` — Probabilité de cession
 
@@ -119,6 +119,8 @@ interface ValuationStrategy {
 }
 ```
 `ValuationCalculator` n'appelle `calculate()` que si `isApplicable()` retourne `true`.
+Il reçoit `NafService` en constructeur et le passe aux 3 stratégies — leurs barèmes sectoriels
+sont dans `config/naf.php` (§7).
 
 ### 3. Trait d'enrichissement batch — `EnrichesCompaniesBatch`
 Tout service qui enrichit en lot doit utiliser ce trait :
@@ -203,7 +205,15 @@ Pattern à appliquer dès qu'un Service accède à une relation qui peut déjà 
 ### 7. NafService — Singleton
 
 Enregistré comme singleton dans `AppServiceProvider`. **Ne jamais dupliquer la logique NAF
-ailleurs** — familles, libellés, scores et normalisation passent tous par lui.
+ailleurs** — familles, libellés, scores, **barèmes de valorisation** et normalisation passent tous
+par lui.
+
+⚠️ Les 3 stratégies de `Valuation/` extrayaient leur division avec un `substr($naf, 0, 2)` et
+portaient chacune sa propre table sectorielle en constante de classe. Elles reçoivent désormais
+`NafService` en constructeur (`ValuationCalculator` le leur passe) et lisent
+`prixParEmploye()` / `multipleCa()` / `qualiteActifs()`. Un `substr` non normalisé renvoyait le
+barème par défaut dès qu'un espace précédait le code — 0 ligne concernée en base, mais le piège
+était armé.
 
 Trois notions à ne pas confondre :
 

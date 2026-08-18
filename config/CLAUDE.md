@@ -30,13 +30,19 @@ qui fige le libellé dans `sirene_entreprises.forme_juridique` à l'import.
 
 ### `naf.php` — Source de vérité NAF (backend)
 
-3 clés dans ce fichier :
+4 clés dans ce fichier :
 
 | Clé | Usage | Consommé par |
 |-----|-------|-------------|
 | `divisions` | Libellés des 88 divisions (2 chiffres) | `NafService::divisionLabel()` |
 | `familles` | 25 regroupements M&A **indexés par slug** — `label`, `color`, `naf_filter`, `prefixes` | `NafService::familleSlug()` / `familleLabel()` / `familleColor()` |
 | `scores` | Attractivité M&A **par préfixe** (0-30) | `SectorCriterion::evaluate()` (30 pts du scoring) |
+| `valorisation` | 3 barèmes sectoriels **par division** — `prix_par_employe`, `multiple_ca`, `qualite_actifs` | `NafService::prixParEmploye()` / `multipleCa()` / `qualiteActifs()`, lus par les 3 stratégies de valorisation |
+
+⚠️ **`valorisation` est indexé par DIVISION, pas par préfixe** — contrairement à `scores`. Ces
+barèmes n'ont jamais été calibrés plus finement ; les affiner est une décision métier, pas un
+refactor. Ils vivaient en constantes de classe dans les 3 stratégies, hors de toute source NAF
+commune, avec une extraction de division **non normalisée**. Filet : `ValuationGoldenTest`.
 
 ⚠️ `couleurs` et `famille_naf_filter` **n'existent plus** : c'étaient trois tables parallèles indexées par libellé, que rien n'obligeait à rester alignées. Elles ont fusionné dans `familles`.
 

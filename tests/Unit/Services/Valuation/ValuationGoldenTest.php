@@ -4,6 +4,7 @@ namespace Tests\Unit\Services\Valuation;
 
 use App\Models\Company;
 use App\Models\FinancialData;
+use App\Services\NafService;
 use App\Services\Valuation\Strategies\EmployeeMultipleMethod;
 use App\Services\Valuation\Strategies\PatrimonialMethod;
 use App\Services\Valuation\Strategies\RevenueMultipleMethod;
@@ -113,22 +114,20 @@ class ValuationGoldenTest extends TestCase
     }
 
     /**
-     * Toutes les divisions citées par au moins une des 3 tables sectorielles.
+     * Toutes les divisions citées par au moins un des 3 barèmes sectoriels.
      *
      * @return list<string>
      */
     private function divisionsTarifees(): array
     {
-        $tables = [
-            $this->constanteProtegee(EmployeeMultipleMethod::class, 'SECTOR_MULTIPLES'),
-            $this->constanteProtegee(RevenueMultipleMethod::class, 'SECTOR_MULTIPLES'),
-            $this->constanteProtegee(PatrimonialMethod::class, 'SECTOR_ASSET_QUALITY'),
-        ];
+        $baremes = config('naf.valorisation', []);
+
+        $this->assertNotEmpty($baremes, 'config/naf.php ne déclare plus `valorisation` — si les barèmes ont déménagé, ce test doit les suivre à leur nouvelle source.');
 
         $divisions = [];
-        foreach ($tables as $table) {
+        foreach ($baremes as $table) {
             foreach (array_keys($table) as $cle) {
-                if ($cle !== 'default') {
+                if ($cle !== 'defaut') {
                     $divisions[] = (string) $cle;
                 }
             }
@@ -138,16 +137,6 @@ class ValuationGoldenTest extends TestCase
         sort($divisions);
 
         return $divisions;
-    }
-
-    /** @return array<string, mixed> */
-    private function constanteProtegee(string $classe, string $nom): array
-    {
-        $valeur = (new \ReflectionClass($classe))->getConstant($nom);
-
-        $this->assertIsArray($valeur, "{$classe}::{$nom} a disparu — si la table sectorielle a déménagé, ce test doit la suivre à sa nouvelle source.");
-
-        return $valeur;
     }
 
     /**
@@ -180,10 +169,12 @@ class ValuationGoldenTest extends TestCase
     /** @return array<string, array<string, mixed>> */
     private function buildSnapshot(): array
     {
+        $naf = new NafService();
+
         $strategies = [
-            'effectifs'    => new EmployeeMultipleMethod(),
-            'ca'           => new RevenueMultipleMethod(),
-            'patrimoniale' => new PatrimonialMethod(),
+            'effectifs'    => new EmployeeMultipleMethod($naf),
+            'ca'           => new RevenueMultipleMethod($naf),
+            'patrimoniale' => new PatrimonialMethod($naf),
         ];
 
         $snapshot = [];

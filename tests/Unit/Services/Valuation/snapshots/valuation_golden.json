@@ -10604,15 +10604,15 @@
     " 62.01Z|liquidation": {
         "effectifs": {
             "method": "Multiples d'effectifs",
-            "min": 115200,
-            "median": 144000,
-            "max": 172800,
+            "min": 192000,
+            "median": 240000,
+            "max": 288000,
             "confidence": "high",
             "details": {
                 "effectifs": 12,
                 "secteur": " 62.01Z",
-                "prix_par_employe": 60000,
-                "valeur_base": 720000,
+                "prix_par_employe": 100000,
+                "valeur_base": 1200000,
                 "coefficient_sante": 0.2,
                 "ajustement_difficultes": 1,
                 "ajustement_financier": 1,
@@ -10621,15 +10621,15 @@
         },
         "ca": {
             "method": "Multiples de chiffre d'affaires",
-            "min": 77962,
-            "median": 103950,
-            "max": 129937,
+            "min": 194906,
+            "median": 259875,
+            "max": 324843,
             "confidence": "high",
             "details": {
                 "chiffre_affaires": 1000000,
                 "secteur": " 62.01Z",
-                "multiple_sectoriel": 0.6,
-                "valeur_base": 600000,
+                "multiple_sectoriel": 1.5,
+                "valeur_base": 1500000,
                 "coefficient_sante": 0.15,
                 "ajustement_rentabilite": 1.05,
                 "ajustement_croissance": 1.1,
@@ -10640,19 +10640,19 @@
         },
         "patrimoniale": {
             "method": "Méthode patrimoniale (actif net)",
-            "min": 89775,
-            "median": 128250,
-            "max": 166725,
+            "min": 84787,
+            "median": 121125,
+            "max": 157462,
             "confidence": "high",
             "details": {
                 "actifs": 800000,
                 "passifs": 300000,
                 "actif_net_comptable": 500000,
                 "coefficient_realisation": 0.3,
-                "ajustement_qualite_actifs": 0.9,
+                "ajustement_qualite_actifs": 0.85,
                 "ajustement_age": 0.95,
                 "ajustement_endettement": 1,
-                "coefficient_final": 0.26,
+                "coefficient_final": 0.24,
                 "annee_fiscale": "2024-12-31T00:00:00.000000Z",
                 "ratio_endettement": "38%"
             }
@@ -10661,190 +10661,19 @@
     " 62.01Z|judicial_recovery": {
         "effectifs": {
             "method": "Multiples d'effectifs",
-            "min": 288000,
-            "median": 360000,
-            "max": 432000,
+            "min": 480000,
+            "median": 600000,
+            "max": 720000,
             "confidence": "high",
             "details": {
                 "effectifs": 12,
                 "secteur": " 62.01Z",
-                "prix_par_employe": 60000,
-                "valeur_base": 720000,
+                "prix_par_employe": 100000,
+                "valeur_base": 1200000,
                 "coefficient_sante": 0.5,
                 "ajustement_difficultes": 1,
                 "ajustement_financier": 1,
                 "coefficient_final": 0.5
-            }
-        },
-        "ca": {
-            "method": "Multiples de chiffre d'affaires",
-            "min": 207900,
-            "median": 277200,
-            "max": 346500,
-            "confidence": "high",
-            "details": {
-                "chiffre_affaires": 1000000,
-                "secteur": " 62.01Z",
-                "multiple_sectoriel": 0.6,
-                "valeur_base": 600000,
-                "coefficient_sante": 0.4,
-                "ajustement_rentabilite": 1.05,
-                "ajustement_croissance": 1.1,
-                "ajustement_difficultes": 1,
-                "coefficient_final": 0.46,
-                "annee_fiscale": "2024-12-31T00:00:00.000000Z"
-            }
-        },
-        "patrimoniale": {
-            "method": "Méthode patrimoniale (actif net)",
-            "min": 194512,
-            "median": 277875,
-            "max": 361237,
-            "confidence": "high",
-            "details": {
-                "actifs": 800000,
-                "passifs": 300000,
-                "actif_net_comptable": 500000,
-                "coefficient_realisation": 0.65,
-                "ajustement_qualite_actifs": 0.9,
-                "ajustement_age": 0.95,
-                "ajustement_endettement": 1,
-                "coefficient_final": 0.56,
-                "annee_fiscale": "2024-12-31T00:00:00.000000Z",
-                "ratio_endettement": "38%"
-            }
-        }
-    },
-    " 62.01Z|collective_procedure": {
-        "effectifs": {
-            "method": "Multiples d'effectifs",
-            "min": 374400,
-            "median": 468000,
-            "max": 561600,
-            "confidence": "high",
-            "details": {
-                "effectifs": 12,
-                "secteur": " 62.01Z",
-                "prix_par_employe": 60000,
-                "valeur_base": 720000,
-                "coefficient_sante": 0.65,
-                "ajustement_difficultes": 1,
-                "ajustement_financier": 1,
-                "coefficient_final": 0.65
-            }
-        },
-        "ca": {
-            "method": "Multiples de chiffre d'affaires",
-            "min": 311850,
-            "median": 415800,
-            "max": 519750,
-            "confidence": "high",
-            "details": {
-                "chiffre_affaires": 1000000,
-                "secteur": " 62.01Z",
-                "multiple_sectoriel": 0.6,
-                "valeur_base": 600000,
-                "coefficient_sante": 0.6,
-                "ajustement_rentabilite": 1.05,
-                "ajustement_croissance": 1.1,
-                "ajustement_difficultes": 1,
-                "coefficient_final": 0.69,
-                "annee_fiscale": "2024-12-31T00:00:00.000000Z"
-            }
-        },
-        "patrimoniale": {
-            "method": "Méthode patrimoniale (actif net)",
-            "min": 224437,
-            "median": 320625,
-            "max": 416812,
-            "confidence": "high",
-            "details": {
-                "actifs": 800000,
-                "passifs": 300000,
-                "actif_net_comptable": 500000,
-                "coefficient_realisation": 0.75,
-                "ajustement_qualite_actifs": 0.9,
-                "ajustement_age": 0.95,
-                "ajustement_endettement": 1,
-                "coefficient_final": 0.64,
-                "annee_fiscale": "2024-12-31T00:00:00.000000Z",
-                "ratio_endettement": "38%"
-            }
-        }
-    },
-    " 62.01Z|in_difficulty": {
-        "effectifs": {
-            "method": "Multiples d'effectifs",
-            "min": 432000,
-            "median": 540000,
-            "max": 648000,
-            "confidence": "high",
-            "details": {
-                "effectifs": 12,
-                "secteur": " 62.01Z",
-                "prix_par_employe": 60000,
-                "valeur_base": 720000,
-                "coefficient_sante": 0.75,
-                "ajustement_difficultes": 1,
-                "ajustement_financier": 1,
-                "coefficient_final": 0.75
-            }
-        },
-        "ca": {
-            "method": "Multiples de chiffre d'affaires",
-            "min": 389812,
-            "median": 519750,
-            "max": 649687,
-            "confidence": "high",
-            "details": {
-                "chiffre_affaires": 1000000,
-                "secteur": " 62.01Z",
-                "multiple_sectoriel": 0.6,
-                "valeur_base": 600000,
-                "coefficient_sante": 0.75,
-                "ajustement_rentabilite": 1.05,
-                "ajustement_croissance": 1.1,
-                "ajustement_difficultes": 1,
-                "coefficient_final": 0.87,
-                "annee_fiscale": "2024-12-31T00:00:00.000000Z"
-            }
-        },
-        "patrimoniale": {
-            "method": "Méthode patrimoniale (actif net)",
-            "min": 254362,
-            "median": 363375,
-            "max": 472387,
-            "confidence": "high",
-            "details": {
-                "actifs": 800000,
-                "passifs": 300000,
-                "actif_net_comptable": 500000,
-                "coefficient_realisation": 0.85,
-                "ajustement_qualite_actifs": 0.9,
-                "ajustement_age": 0.95,
-                "ajustement_endettement": 1,
-                "coefficient_final": 0.73,
-                "annee_fiscale": "2024-12-31T00:00:00.000000Z",
-                "ratio_endettement": "38%"
-            }
-        }
-    },
-    " 62.01Z|healthy": {
-        "effectifs": {
-            "method": "Multiples d'effectifs",
-            "min": 576000,
-            "median": 720000,
-            "max": 864000,
-            "confidence": "high",
-            "details": {
-                "effectifs": 12,
-                "secteur": " 62.01Z",
-                "prix_par_employe": 60000,
-                "valeur_base": 720000,
-                "coefficient_sante": 1,
-                "ajustement_difficultes": 1,
-                "ajustement_financier": 1,
-                "coefficient_final": 1
             }
         },
         "ca": {
@@ -10856,8 +10685,179 @@
             "details": {
                 "chiffre_affaires": 1000000,
                 "secteur": " 62.01Z",
-                "multiple_sectoriel": 0.6,
-                "valeur_base": 600000,
+                "multiple_sectoriel": 1.5,
+                "valeur_base": 1500000,
+                "coefficient_sante": 0.4,
+                "ajustement_rentabilite": 1.05,
+                "ajustement_croissance": 1.1,
+                "ajustement_difficultes": 1,
+                "coefficient_final": 0.46,
+                "annee_fiscale": "2024-12-31T00:00:00.000000Z"
+            }
+        },
+        "patrimoniale": {
+            "method": "Méthode patrimoniale (actif net)",
+            "min": 183705,
+            "median": 262437,
+            "max": 341168,
+            "confidence": "high",
+            "details": {
+                "actifs": 800000,
+                "passifs": 300000,
+                "actif_net_comptable": 500000,
+                "coefficient_realisation": 0.65,
+                "ajustement_qualite_actifs": 0.85,
+                "ajustement_age": 0.95,
+                "ajustement_endettement": 1,
+                "coefficient_final": 0.52,
+                "annee_fiscale": "2024-12-31T00:00:00.000000Z",
+                "ratio_endettement": "38%"
+            }
+        }
+    },
+    " 62.01Z|collective_procedure": {
+        "effectifs": {
+            "method": "Multiples d'effectifs",
+            "min": 624000,
+            "median": 780000,
+            "max": 936000,
+            "confidence": "high",
+            "details": {
+                "effectifs": 12,
+                "secteur": " 62.01Z",
+                "prix_par_employe": 100000,
+                "valeur_base": 1200000,
+                "coefficient_sante": 0.65,
+                "ajustement_difficultes": 1,
+                "ajustement_financier": 1,
+                "coefficient_final": 0.65
+            }
+        },
+        "ca": {
+            "method": "Multiples de chiffre d'affaires",
+            "min": 779625,
+            "median": 1039500,
+            "max": 1299375,
+            "confidence": "high",
+            "details": {
+                "chiffre_affaires": 1000000,
+                "secteur": " 62.01Z",
+                "multiple_sectoriel": 1.5,
+                "valeur_base": 1500000,
+                "coefficient_sante": 0.6,
+                "ajustement_rentabilite": 1.05,
+                "ajustement_croissance": 1.1,
+                "ajustement_difficultes": 1,
+                "coefficient_final": 0.69,
+                "annee_fiscale": "2024-12-31T00:00:00.000000Z"
+            }
+        },
+        "patrimoniale": {
+            "method": "Méthode patrimoniale (actif net)",
+            "min": 211968,
+            "median": 302812,
+            "max": 393655,
+            "confidence": "high",
+            "details": {
+                "actifs": 800000,
+                "passifs": 300000,
+                "actif_net_comptable": 500000,
+                "coefficient_realisation": 0.75,
+                "ajustement_qualite_actifs": 0.85,
+                "ajustement_age": 0.95,
+                "ajustement_endettement": 1,
+                "coefficient_final": 0.61,
+                "annee_fiscale": "2024-12-31T00:00:00.000000Z",
+                "ratio_endettement": "38%"
+            }
+        }
+    },
+    " 62.01Z|in_difficulty": {
+        "effectifs": {
+            "method": "Multiples d'effectifs",
+            "min": 720000,
+            "median": 900000,
+            "max": 1080000,
+            "confidence": "high",
+            "details": {
+                "effectifs": 12,
+                "secteur": " 62.01Z",
+                "prix_par_employe": 100000,
+                "valeur_base": 1200000,
+                "coefficient_sante": 0.75,
+                "ajustement_difficultes": 1,
+                "ajustement_financier": 1,
+                "coefficient_final": 0.75
+            }
+        },
+        "ca": {
+            "method": "Multiples de chiffre d'affaires",
+            "min": 974531,
+            "median": 1299375,
+            "max": 1624218,
+            "confidence": "high",
+            "details": {
+                "chiffre_affaires": 1000000,
+                "secteur": " 62.01Z",
+                "multiple_sectoriel": 1.5,
+                "valeur_base": 1500000,
+                "coefficient_sante": 0.75,
+                "ajustement_rentabilite": 1.05,
+                "ajustement_croissance": 1.1,
+                "ajustement_difficultes": 1,
+                "coefficient_final": 0.87,
+                "annee_fiscale": "2024-12-31T00:00:00.000000Z"
+            }
+        },
+        "patrimoniale": {
+            "method": "Méthode patrimoniale (actif net)",
+            "min": 240230,
+            "median": 343187,
+            "max": 446143,
+            "confidence": "high",
+            "details": {
+                "actifs": 800000,
+                "passifs": 300000,
+                "actif_net_comptable": 500000,
+                "coefficient_realisation": 0.85,
+                "ajustement_qualite_actifs": 0.85,
+                "ajustement_age": 0.95,
+                "ajustement_endettement": 1,
+                "coefficient_final": 0.69,
+                "annee_fiscale": "2024-12-31T00:00:00.000000Z",
+                "ratio_endettement": "38%"
+            }
+        }
+    },
+    " 62.01Z|healthy": {
+        "effectifs": {
+            "method": "Multiples d'effectifs",
+            "min": 960000,
+            "median": 1200000,
+            "max": 1440000,
+            "confidence": "high",
+            "details": {
+                "effectifs": 12,
+                "secteur": " 62.01Z",
+                "prix_par_employe": 100000,
+                "valeur_base": 1200000,
+                "coefficient_sante": 1,
+                "ajustement_difficultes": 1,
+                "ajustement_financier": 1,
+                "coefficient_final": 1
+            }
+        },
+        "ca": {
+            "method": "Multiples de chiffre d'affaires",
+            "min": 1299375,
+            "median": 1732500,
+            "max": 2165625,
+            "confidence": "high",
+            "details": {
+                "chiffre_affaires": 1000000,
+                "secteur": " 62.01Z",
+                "multiple_sectoriel": 1.5,
+                "valeur_base": 1500000,
                 "coefficient_sante": 1,
                 "ajustement_rentabilite": 1.05,
                 "ajustement_croissance": 1.1,
@@ -10868,19 +10868,19 @@
         },
         "patrimoniale": {
             "method": "Méthode patrimoniale (actif net)",
-            "min": 299250,
-            "median": 427500,
-            "max": 555750,
+            "min": 282625,
+            "median": 403750,
+            "max": 524875,
             "confidence": "high",
             "details": {
                 "actifs": 800000,
                 "passifs": 300000,
                 "actif_net_comptable": 500000,
                 "coefficient_realisation": 1,
-                "ajustement_qualite_actifs": 0.9,
+                "ajustement_qualite_actifs": 0.85,
                 "ajustement_age": 0.95,
                 "ajustement_endettement": 1,
-                "coefficient_final": 0.86,
+                "coefficient_final": 0.81,
                 "annee_fiscale": "2024-12-31T00:00:00.000000Z",
                 "ratio_endettement": "38%"
             }
@@ -10889,15 +10889,15 @@
     " 62.01Z|unknown": {
         "effectifs": {
             "method": "Multiples d'effectifs",
-            "min": 288000,
-            "median": 360000,
-            "max": 432000,
+            "min": 480000,
+            "median": 600000,
+            "max": 720000,
             "confidence": "medium",
             "details": {
                 "effectifs": 12,
                 "secteur": " 62.01Z",
-                "prix_par_employe": 60000,
-                "valeur_base": 720000,
+                "prix_par_employe": 100000,
+                "valeur_base": 1200000,
                 "coefficient_sante": 0.5,
                 "ajustement_difficultes": 1,
                 "ajustement_financier": 1,
@@ -10906,15 +10906,15 @@
         },
         "ca": {
             "method": "Multiples de chiffre d'affaires",
-            "min": 259875,
-            "median": 346500,
-            "max": 433125,
+            "min": 649687,
+            "median": 866250,
+            "max": 1082812,
             "confidence": "high",
             "details": {
                 "chiffre_affaires": 1000000,
                 "secteur": " 62.01Z",
-                "multiple_sectoriel": 0.6,
-                "valeur_base": 600000,
+                "multiple_sectoriel": 1.5,
+                "valeur_base": 1500000,
                 "coefficient_sante": 0.5,
                 "ajustement_rentabilite": 1.05,
                 "ajustement_croissance": 1.1,
@@ -10925,19 +10925,19 @@
         },
         "patrimoniale": {
             "method": "Méthode patrimoniale (actif net)",
-            "min": 179550,
-            "median": 256500,
-            "max": 333450,
+            "min": 169575,
+            "median": 242250,
+            "max": 314925,
             "confidence": "high",
             "details": {
                 "actifs": 800000,
                 "passifs": 300000,
                 "actif_net_comptable": 500000,
                 "coefficient_realisation": 0.6,
-                "ajustement_qualite_actifs": 0.9,
+                "ajustement_qualite_actifs": 0.85,
                 "ajustement_age": 0.95,
                 "ajustement_endettement": 1,
-                "coefficient_final": 0.51,
+                "coefficient_final": 0.48,
                 "annee_fiscale": "2024-12-31T00:00:00.000000Z",
                 "ratio_endettement": "38%"
             }
