@@ -1,0 +1,98 @@
+<?php
+
+namespace Tests\Feature\Scoring;
+
+use App\Support\NiveauOpportunite;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\TestCase;
+
+/**
+ * Parité PHP ↔ SQL du classement en niveaux.
+ *
+ * `NiveauOpportunite` classe deux fois : en PHP (`fromScore()`, à l'écriture d'un score) et en SQL
+ * (`sqlCase()`, pour reclasser la colonne stockée). Les deux doivent répondre la même chose, sinon
+ * `scoring:recompute-levels` écrit un niveau que le scorer n'aurait jamais produit — et rien ne le
+ * signale, puisque les écrans lisent la colonne.
+ *
+ * ⚠️ Tourne sur MySQL. Le test se skippe proprement si la connexion est injoignable, et ne touche
+ * aucune table : le corpus est construit par `UNION ALL`.
+ */
+#[Group('mysql')]
+class NiveauSqlParityTest extends TestCase
+{
+    /**
+     * ⚠️ Le skip est posé DANS les deux tests qui interrogent MySQL, pas dans `setUp()` :
+     * `test_chaque_niveau_est_atteignable` n'a besoin d'aucune base, et c'est précisément le garde
+     * du bug corrigé ici. En `setUp()`, une base injoignable l'aurait fait passer pour « ignoré ».
+     */
+    private function exigerMysql(): void
+    {
+        try {
+            DB::connection('mysql')->getPdo();
+        } catch (\Throwable $e) {
+            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : ' . $e->getMessage());
+        }
+    }
+
+    public function test_le_sql_classe_comme_php_sur_toute_l_echelle(): void
+    {
+        $this->exigerMysql();
+
+        // 0 à 100 : le scorer ne descend pas sous 36 aujourd'hui, mais une borne se juge sur
+        // l'échelle entière — c'est en la supposant pleine qu'on a rendu `low` inatteignable.
+        $scores = range(0, 100);
+
+        $union = implode(' UNION ALL ', array_map(
+            fn (int $s) => "SELECT {$s} AS score",
+            $scores
+        ));
+
+        $rows = DB::connection('mysql')->select(
+            'SELECT score, ' . NiveauOpportunite::sqlCase('score') . " AS niveau FROM ({$union}) t"
+        );
+
+        $divergences = [];
+
+        foreach ($rows as $row) {
+            $php = NiveauOpportunite::fromScore((int) $row->score);
+
+            if ($php !== $row->niveau) {
+                $divergences[] = sprintf('score %d → PHP « %s » vs SQL « %s »', $row->score, $php, $row->niveau);
+            }
+        }
+
+        $this->assertSame([], $divergences, sprintf(
+            "%d score(s) classés différemment :\n  %s",
+            count($divergences),
+            implode("\n  ", $divergences)
+        ));
+    }
+
+    /** Un score absent doit rester sans niveau — `vendeur_potentiels.opportunity_score` est nullable. */
+    public function test_un_score_nul_ne_recoit_aucun_niveau(): void
+    {
+        $this->exigerMysql();
+
+        $niveau = DB::connection('mysql')->selectOne(
+            'SELECT ' . NiveauOpportunite::sqlCase('score') . ' AS niveau FROM (SELECT NULL AS score) t'
+        )->niveau;
+
+        $this->assertNull($niveau);
+    }
+
+    /** Chaque niveau déclaré doit être atteignable — c'est exactement ce qui manquait à `low`. */
+    public function test_chaque_niveau_est_atteignable(): void
+    {
+        $produits = array_unique(array_map(
+            fn (int $s) => NiveauOpportunite::fromScore($s),
+            range(0, 100)
+        ));
+
+        sort($produits);
+        $attendus = NiveauOpportunite::NIVEAUX;
+        sort($attendus);
+
+        $this->assertSame($attendus, array_values($produits));
+    }
+}

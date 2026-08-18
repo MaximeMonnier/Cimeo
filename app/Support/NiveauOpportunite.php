@@ -32,6 +32,27 @@ final class NiveauOpportunite
         };
     }
 
+    /**
+     * Le même classement, en SQL — pour reclasser une colonne stockée sans la recalculer ligne à ligne.
+     *
+     * ⚠️ Généré depuis les mêmes constantes que `fromScore()`, jamais recopié : c'est un palier
+     * recopié ailleurs qui a laissé 16 977 lignes fausses. Parité vérifiée par test.
+     */
+    public static function sqlCase(string $colonneScore): string
+    {
+        return sprintf(
+            'CASE WHEN %1$s IS NULL THEN NULL'
+            . " WHEN %1\$s >= %2\$d THEN 'excellent'"
+            . " WHEN %1\$s >= %3\$d THEN 'good'"
+            . " WHEN %1\$s >= %4\$d THEN 'medium'"
+            . " ELSE 'low' END",
+            $colonneScore,
+            self::SEUIL_EXCELLENT,
+            self::SEUIL_GOOD,
+            self::SEUIL_MEDIUM
+        );
+    }
+
     /** Bornes affichables d'un niveau, ex. « 65-74 ». */
     public static function plage(string $niveau): string
     {
