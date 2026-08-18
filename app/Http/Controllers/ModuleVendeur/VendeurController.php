@@ -134,6 +134,7 @@ class VendeurController extends Controller
             'signaux_mensuel' => $this->repository->getSignauxMensuel($months, $famille),
             'months'          => $months,
             'familles'        => $validFamilles,
+            'famille_scindee' => $this->familleScindee($demande, $famille),
             'filters'         => ['famille' => $famille, 'months' => $months],
             'listings_stats'  => $this->repository->getListingsStats(),
             'ma_news_stats'   => $this->maNewsRepository->getStats(),
@@ -273,6 +274,42 @@ class VendeurController extends Controller
         $demande = trim((string) $request->get('famille', ''));
 
         return $demande === '' ? '' : ($this->naf->resolveFamille($demande) ?? $demande);
+    }
+
+    /**
+     * Le secteur demandé a-t-il été ÉCLATÉ depuis ? Rend de quoi le dire à l'écran, sinon `null`.
+     *
+     * ⚠️ C'est la contrepartie du repli sur « toutes familles » ci-dessus. Le repli reste le bon
+     *    choix — le `<select>` est à choix UNIQUE et un parent s'étend en plusieurs filles, donc
+     *    filtrer sans pouvoir l'afficher ferait mentir l'écran dans l'autre sens. Mais le faire en
+     *    SILENCE transforme « montre-moi la tech » en « montre-moi tout » sans que rien ne l'indique.
+     *
+     * @return array{demande: string, filles: array<int, array{slug: string, label: string}>}|null
+     */
+    private function familleScindee(string $demande, string $retenue): ?array
+    {
+        if ($demande === '' || $retenue !== '') {
+            return null;
+        }
+
+        $filles = $this->naf->expandFamille($demande);
+
+        // Un slug simplement inconnu (faute de frappe) ne s'étend qu'en lui-même : rien à annoncer.
+        if (count($filles) < 2) {
+            return null;
+        }
+
+        return [
+            // ⚠️ `familleLabel()` ne connaît QUE les familles vivantes : sur un slug disparu elle
+            //    le rend tel quel, et le bandeau afficherait « tech_numerique » — le travers même
+            //    qu'il est censé signaler. Le libellé d'une famille éteinte vit dans
+            //    `familles_historiques`.
+            'demande' => config('naf.familles_historiques')[$demande] ?? $this->naf->familleLabel($demande),
+            'filles'  => array_map(
+                fn (string $slug) => ['slug' => $slug, 'label' => $this->naf->familleLabel($slug)],
+                $filles
+            ),
+        ];
     }
 
     private function extractVendeurFilters(Request $request): array

@@ -89,6 +89,8 @@ interface PageProps {
     ma_news_stats: MaNewsStats;
     months: number;
     familles: string[];
+    /** Le secteur demandé a été éclaté depuis : de quoi le dire, sinon `null`. */
+    famille_scindee: { demande: string; filles: { slug: string; label: string }[] } | null;
     filters: { famille: string; months: number };
 }
 
@@ -153,6 +155,7 @@ export default function Analyse({
     ma_news_stats,
     months,
     familles,
+    famille_scindee,
     filters,
 }: PageProps) {
 
@@ -176,7 +179,7 @@ export default function Analyse({
                 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs',
                 'avg_score', 'confidence', 'signal_types',
                 'avec_annonce_officielle', 'en_dissolution',
-                'filters', 'months',
+                'famille_scindee', 'filters', 'months',
             ],
             preserveState: true,
             preserveScroll: true,
@@ -230,6 +233,32 @@ export default function Analyse({
                         </div>
                     )}
                 </div>
+
+                {/* Le secteur demandé a été éclaté : le repli sur « tous les secteurs » reste le bon
+                    choix (ce select est à choix UNIQUE, un parent s'étend en plusieurs filles), mais
+                    le faire en silence transformerait « montre-moi la tech » en « montre-moi tout ». */}
+                {famille_scindee && (
+                    <div
+                        role="status"
+                        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200"
+                    >
+                        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                            Le secteur <strong>{famille_scindee.demande}</strong> a été scindé — tous les
+                            secteurs sont affichés. Choisissez&nbsp;:
+                        </span>
+                        {famille_scindee.filles.map((f) => (
+                            <button
+                                key={f.slug}
+                                type="button"
+                                onClick={() => handleFamilleChange(f.slug)}
+                                className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-xs font-medium hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-900/40 dark:hover:bg-amber-900/70"
+                            >
+                                {f.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
 
                 {/* ── KPIs (6 cartes) ── */}
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
