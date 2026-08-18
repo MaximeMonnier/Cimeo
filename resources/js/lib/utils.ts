@@ -14,7 +14,19 @@ export function cn(...inputs: ClassValue[]) {
  * entreprise déjà en procédure. Des bornes calées sur une note sur 100 laissent un palier bas
  * inatteignable — c'est ce qui a maintenu `low` à 5 entreprises sur 42 752.
  */
-export const LEVEL_THRESHOLDS = { excellent: 75, good: 65, medium: 55 } as const;
+export const LEVEL_THRESHOLDS = {
+    excellent: 75,
+    good: 65,
+    medium: 55,
+} as const;
+
+/** Du meilleur au moins bon — miroir de `NiveauOpportunite::NIVEAUX`, ordre d'affichage. */
+export const SCORE_LEVELS: readonly ScoreLevel[] = [
+    'excellent',
+    'good',
+    'medium',
+    'low',
+] as const;
 
 /** Niveau d'un score, ou null si le score est absent (l'appelant affiche « — »). */
 export function getLevelFromScore(score?: number | null): ScoreLevel | null {
@@ -28,8 +40,10 @@ export function getLevelFromScore(score?: number | null): ScoreLevel | null {
 /** Plage affichable d'un niveau, ex. « 65-74 » — pour les libellés de filtre et de légende. */
 export function getLevelRange(level: ScoreLevel): string {
     if (level === 'excellent') return `${LEVEL_THRESHOLDS.excellent}-100`;
-    if (level === 'good') return `${LEVEL_THRESHOLDS.good}-${LEVEL_THRESHOLDS.excellent - 1}`;
-    if (level === 'medium') return `${LEVEL_THRESHOLDS.medium}-${LEVEL_THRESHOLDS.good - 1}`;
+    if (level === 'good')
+        return `${LEVEL_THRESHOLDS.good}-${LEVEL_THRESHOLDS.excellent - 1}`;
+    if (level === 'medium')
+        return `${LEVEL_THRESHOLDS.medium}-${LEVEL_THRESHOLDS.good - 1}`;
     return `< ${LEVEL_THRESHOLDS.medium}`;
 }
 

@@ -298,12 +298,21 @@ class VendeurController extends Controller
         }
 
         $filles = $this->naf->expandFamille($demande);
-        $eclate = count($filles) > 1;
+
+        // ⚠️ TROIS cas, pas deux. `getDistinctFamilles()` lit les DONNÉES, pas `config/naf.php` :
+        //    une famille parfaitement valide mais sans aucun vendeur retombait ici et s'annonçait
+        //    « n'existe pas ». Aucune n'est dans ce cas aujourd'hui (mesuré : 0) — c'est le message
+        //    qui serait faux le jour où l'une s'y trouve.
+        $raison = match (true) {
+            count($filles) > 1                            => 'scindee',
+            $this->naf->resolveFamille($demande) !== null => 'absente',
+            default                                       => 'inconnue',
+        };
 
         return [
             'demande' => $this->naf->familleLabel($demande),
-            'raison'  => $eclate ? 'scindee' : 'inconnue',
-            'filles'  => $eclate
+            'raison'  => $raison,
+            'filles'  => $raison === 'scindee'
                 ? array_map(
                     fn (string $slug) => ['slug' => $slug, 'label' => $this->naf->familleLabel($slug)],
                     $filles
