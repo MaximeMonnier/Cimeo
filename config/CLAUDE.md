@@ -86,10 +86,25 @@ des cessions** et recouvrait trois métiers M&A aux acquéreurs, multiples et du
 d'où son éclatement en quatre. Remesurer la distribution après tout éclatement est le seul critère
 qui tranche ; la division INSEE n'en est pas un.
 
-⚠️ **`hue_group`** : les familles issues d'un même split partagent une teinte de base. Deux ambres
-ne sont pas une collision, c'est la parenté qui se lit. 14 groupes pour 25 familles (le groupe `chr`
-en porte 5 à lui seul). Ne jamais afficher les 25 séries sur un support dense — top 6-8, le reste en
-« Autres ».
+⚠️ **`hue_group` marque une FILIATION, pas une garantie de teinte.** Les filles d'un split partagent
+la couleur du parent **quand la lisibilité le permet** (`chr`, `tech`, `commerce`) ; ailleurs c'est
+une étiquette sémantique sans réalité chromatique — `services` réunit un rose, un turquoise et un
+fuchsia. La **séparation l'emporte sur la parenté** : « Restauration collective & traiteur » a quitté
+l'ambre du groupe `chr` (5 chauds voisins devenaient indistinguables).
+
+⚠️ **Les couleurs se choisissent PAR CALCUL, jamais à l'œil** — six contrôles (bande de clarté,
+plancher de chroma, séparation daltonisme, seuil de vision normale, contraste). Août 2026 : 5 des 25
+échouaient. `#fbbf24`/`#fcd34d`/`#eab308` étaient hors bande (illisibles sur fond clair), `#78716c`
+passait pour du **gris** — le rôle d'« Autres » —, et `#8b5cf6` était à ΔE 5,1 de deux violets
+voisins. Corrigées ; les 25 tiennent désormais la bande.
+
+⚠️ **AUCUNE palette de 25 ne peut séparer toutes les paires** — vérifié, pas supposé : même une
+palette de référence à 8 teintes n'y parvient pas. C'est la raison structurelle pour laquelle il ne
+faut **jamais afficher les 25 séries sur un support dense** (courbe, camembert, cercles) : top 6-8
+par volume, le reste agrégé en « Autres ». Chercher une 26ᵉ couleur distinguable est une impasse.
+
+ℹ️ Seul `autres_non_classe` (`#94a3b8`) est volontairement gris : c'est le seul emploi légitime du
+gris, et c'est pourquoi aucune vraie famille ne doit s'en approcher.
 
 ⚠️ **Un préfixe n'appartient qu'à UNE famille** — c'est le seul invariant du classement depuis que le *préfixe le plus long* l'emporte (`4773` bat `47` sans dépendre de sa position). L'ordre du tableau n'a plus d'effet, et `NafServiceTest` le prouve en l'inversant. Déclarer un préfixe déjà pris fait échouer les tests.
 

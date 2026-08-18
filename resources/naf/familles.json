@@ -1,5 +1,5 @@
 {
-    "_comment": "Source de vérité PARTAGÉE PHP/TypeScript des familles M&A. Lue par config/naf.php et resources/js/utils/nafData.ts. L ordre est celui des listes déroulantes. Ne jamais renommer un slug — éditer label et pousser l ancien dans legacy_labels. Les préfixes sont indexés par MILLÉSIME de nomenclature : la NAF 2025 renumérote les codes, pas nos familles. `expands_from` : slug HISTORIQUE dont cette famille est issue — un filtre enregistre sur l ancien slug s etend vers toutes ses filles. `familles_historiques` : slug disparu → son ancien libelle, pour que le libelle et le slug d un signet ancien s etendent identiquement. `hue_group` : teinte de base partagee par les familles soeurs — les filles d un split heritent de la teinte du parent, la parente devient lisible au lieu d etre une collision. ⚠️ Ne JAMAIS afficher les 25 series sur un support dense (cercles, camembert) : top 6-8 par volume, le reste agrege en « Autres ».",
+    "_comment": "Source de vérité PARTAGÉE PHP/TypeScript des familles M&A. Lue par config/naf.php et resources/js/utils/nafData.ts. L ordre est celui des listes déroulantes. Ne jamais renommer un slug — éditer label et pousser l ancien dans legacy_labels. Les préfixes sont indexés par MILLÉSIME de nomenclature : la NAF 2025 renumérote les codes, pas nos familles. `expands_from` : slug HISTORIQUE dont cette famille est issue — un filtre enregistre sur l ancien slug s etend vers toutes ses filles. `familles_historiques` : slug disparu → son ancien libelle, pour que le libelle et le slug d un signet ancien s etendent identiquement. `hue_group` : FILIATION, pas garantie de teinte. Les filles d un split partagent la teinte du parent quand la lisibilite le permet (chr, tech, commerce) ; ailleurs c est une etiquette semantique sans realite chromatique. ⚠️ La SEPARATION l emporte sur la parente : « Restauration collective & traiteur » a quitte l ambre du groupe chr parce que cinq chauds voisins etaient indistinguables. ⚠️ Couleurs validees par calcul (skill dataviz, six controles) et non a l oeil — les 25 tiennent la bande de clarte, mais AUCUNE palette de 25 ne peut separer toutes les paires : c est pourquoi il ne faut JAMAIS afficher les 25 series sur un support dense (cercles, camembert, courbe). Top 6-8 par volume, le reste agrege en « Autres ». Seul `autres_non_classe` est gris, volontairement.",
     "familles": [
         {
             "slug": "hotellerie",
@@ -34,7 +34,7 @@
         {
             "slug": "restauration_rapide",
             "label": "Restauration rapide",
-            "color": "#fbbf24",
+            "color": "#9a3412",
             "naf_filter": "5610C",
             "prefixes": {
                 "2008": [
@@ -64,7 +64,7 @@
         {
             "slug": "restauration",
             "label": "Restauration collective & traiteur",
-            "color": "#fcd34d",
+            "color": "#a21caf",
             "naf_filter": "56",
             "prefixes": {
                 "2008": [
@@ -153,7 +153,7 @@
         {
             "slug": "artisanat_services",
             "label": "Artisanat & Services",
-            "color": "#8b5cf6",
+            "color": "#be185d",
             "naf_filter": "81",
             "prefixes": {
                 "2008": [
@@ -197,7 +197,7 @@
         {
             "slug": "immobilier",
             "label": "Immobilier",
-            "color": "#eab308",
+            "color": "#ca8a04",
             "naf_filter": "68",
             "prefixes": {
                 "2008": [
@@ -262,7 +262,7 @@
         {
             "slug": "industrie_fabrication",
             "label": "Industrie & Fabrication",
-            "color": "#78716c",
+            "color": "#1d4ed8",
             "naf_filter": "25",
             "prefixes": {
                 "2008": [
