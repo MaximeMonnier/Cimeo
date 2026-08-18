@@ -439,7 +439,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 17h00 | `bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500` | Rattrapage du stock dépoisonné (§8.1) |
 | 20h00 | `monitor:cron-digest` | Récap ntfy (lit `cron_runs`). No-op si `NTFY_TOPIC` vide |
 | 21h00 | `bodacc:scan-year <année> --resume --refresh=2` | → `bodacc_scan` (**Vendeur + Cessions**). Année résolue par `date('Y')`, ré-évalué à chaque minute (`schedule:work` relance `schedule:run` en sous-processus) → bascule d'année automatique. ⚠️ `--refresh=2` obligatoire : sans lui le cron devient un no-op silencieux dès que l'année est marquée `done` |
-| 22h00 | `vendeur:calculate-scores --force` | Recalcul **complet** des 217 k scores — **hebdo, dimanche**. C'est lui qui fait suivre le score à sa donnée : sans lui, une annonce `listings` (+20 pts), un bilan déposé ou un changement de barème n'atteint jamais une ligne existante. ~15 min mesurées (250 SIREN/s) — ne tient donc pas dans les 15 min qui séparent 00h30 du rebuild de 00h45, d'où le créneau du dimanche soir |
+| 22h00 | `vendeur:calculate-scores --force` | Recalcul **complet** des scores — **hebdo, dimanche**. C'est lui qui fait suivre le score à sa donnée : sans lui, une annonce `listings` (+20 pts), un bilan déposé ou un changement de barème n'atteint jamais une ligne existante. ~15 min — trop long pour la fenêtre 00h30 → 00h45, d'où le créneau du dimanche soir |
 | 23h00 | `enrich:annuaire --missing-address --targets-only` | Reprises sans adresse — **hebdo**, dimanche. Garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS` |
 | 23h30 | `bodacc:enrich-sirene --year=<courante>` | En amont du scoring vendeur (00h30) et du rebuild (00h45) |
 | **/4 min** | `admin:warm-status` | Réchauffage `/admin` — OPT-A1 |
