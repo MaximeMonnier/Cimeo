@@ -125,7 +125,7 @@ export const NAF_DIVISIONS: Record<string, string> = {
 
 export { FAMILLE_COLORS, FAMILLE_LABELS, FAMILLES, type FamilleNaf } from './nafData';
 
-import { FAMILLE_COLORS, FAMILLE_LABELS } from './nafData';
+import { FAMILLE_COLORS, FAMILLE_LABELS, FAMILLE_LABELS_HISTORIQUES } from './nafData';
 
 // Fonctions utilitaires
 
@@ -166,7 +166,9 @@ export function nafShortLabel(code: string, maxLen = 25): string {
  */
 export function familleLabel(slug: string | null | undefined): string {
     if (!slug) return '';
-    return FAMILLE_LABELS[slug] ?? slug;
+    // Repli sur les familles ÉTEINTES avant le slug nu — un signet d'avant un éclatement en porte
+    // encore un, et il s'afficherait tel quel. Miroir de `NafService::familleLabel()`.
+    return FAMILLE_LABELS[slug] ?? FAMILLE_LABELS_HISTORIQUES[slug] ?? slug;
 }
 
 /**

@@ -41,3 +41,12 @@ export const FAMILLE_LABELS: Record<string, string> = Object.fromEntries(
 export const FAMILLE_COLORS: Record<string, string> = Object.fromEntries(
     FAMILLES.map((f) => [f.slug, f.color]),
 );
+
+/**
+ * Familles ÉTEINTES → leur ancien libellé.
+ *
+ * ⚠️ Un slug disparu circule encore (signets, recherches enregistrées, URLs partagées) : sans lui,
+ *    `familleLabel()` rendrait « tech_numerique » à l'écran. Miroir de `NafService::familleLabel()`.
+ */
+export const FAMILLE_LABELS_HISTORIQUES: Record<string, string> =
+    (familles.familles_historiques ?? {}) as Record<string, string>;

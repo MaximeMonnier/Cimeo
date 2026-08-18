@@ -644,7 +644,13 @@ filtres.
 - **Pas de vérification d'autorisation** dans `CompanyEnrichmentController::show()` — n'importe quelle session peut lire les détails d'enrichissement
 
 ### Logique Métier
-- **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
+- **`CompanyQualifier` : la priorité de gravité ne joue qu'à l'intérieur d'une annonce.** Les
+  annonces SONT triées par date décroissante et la plus récente gagne — la formulation précédente
+  de cette dette était fausse. Ce qui manque : entre deux annonces, seule la date compte, si bien
+  qu'une sauvegarde récente écrase une liquidation antérieure. La constante `PRIORITY`, qui décrit
+  l'autre règle, n'est appelée **nulle part**. Comportement figé par `CompanyQualifierTest`
+  - ⚠️ Corollaire : une annonce **sans date valide** reçoit le timestamp 0, donc se range en
+    dernier et ne peut jamais déterminer le statut
 - **`LegifranceService` écrit deux raisons que l'enum refuse** (`fraud`, `operational_failure`) →
   `1265 Data truncated`, l'`updateOrCreate` lève, la boucle s'interrompt et **les raisons restantes
   de cette entreprise sont perdues** (l'ordre de détection place `market_loss` après

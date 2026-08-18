@@ -178,7 +178,12 @@ class NafService
      */
     public function familleLabel(string $slug): string
     {
-        return config("naf.familles.{$slug}.label", $slug);
+        // ⚠️ Repli sur les familles ÉTEINTES avant de rendre le slug nu. Un slug disparu circule
+        //    encore — signets, recherches enregistrées, URLs partagées — et le rendre tel quel
+        //    affiche « tech_numerique » à l'écran. C'est arrivé sur deux écrans distincts, dont un
+        //    bandeau dont le rôle était précisément de signaler ce travers.
+        return config("naf.familles.{$slug}.label")
+            ?? config("naf.familles_historiques.{$slug}", $slug);
     }
 
     /** Raccourci code NAF → libellé affichable. */

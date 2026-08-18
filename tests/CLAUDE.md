@@ -84,7 +84,7 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 ## 2. État réel de la suite
 
 La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
-**91 passés, 38 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 13 + 4 = 38,
+**108 passés, 38 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 13 + 4 = 38,
 aucun échec isolé :
 
 | Cause | Fichiers | Volume | Nature |
@@ -113,6 +113,7 @@ périmés. Ne pas « corriger » le service pour faire passer un test.
 | `NafSlugsReferencesTest` | ✅ | Lit les sources de `app/` et `resources/js` — échoue si du code cite un slug de famille **disparu**, ou si une **liste de familles** (détectée par son contenu, plus par son nom) contient une valeur inconnue. C'est ce test qui remplace l'enum généré écarté en ADR-007 |
 | `CriteresVocabulaireTest` | ✅ | Lit les sources de `app/Services/Scoring/` — voir §5 |
 | `ScoringGoldenTest` | ✅ | Les 8 critères de scoring qui ne touchent pas la base — voir §4.3 |
+| `CompanyQualifierTest` | ✅ | `qualifyFromBodacc` / `qualifyAnnouncement` — DTOs construits à la main, aucune requête. Fige les deux dettes du §9 racine plutôt que de les corriger |
 | `ScorersGoldenTest` | ⚠️ base de test | Les 5 critères qui REQUÊTENT MySQL + les 2 scorers de bout en bout. `RefreshDatabase` sur `laravel_testing`, sous le garde-fou du §1 |
 
 C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pas besoin de la base ne

@@ -300,11 +300,7 @@ class VendeurController extends Controller
         }
 
         return [
-            // ⚠️ `familleLabel()` ne connaît QUE les familles vivantes : sur un slug disparu elle
-            //    le rend tel quel, et le bandeau afficherait « tech_numerique » — le travers même
-            //    qu'il est censé signaler. Le libellé d'une famille éteinte vit dans
-            //    `familles_historiques`.
-            'demande' => config('naf.familles_historiques')[$demande] ?? $this->naf->familleLabel($demande),
+            'demande' => $this->naf->familleLabel($demande),
             'filles'  => array_map(
                 fn (string $slug) => ['slug' => $slug, 'label' => $this->naf->familleLabel($slug)],
                 $filles

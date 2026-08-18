@@ -49,6 +49,15 @@ class AnalyseSectorielleController extends Controller
             'naf_codes'      => ['data' => $data['naf_codes']],
             'age_dirigeants' => $data['age_dirigeants'],
             'filters'        => $filters,
+            // Familles RÉELLEMENT visées par le filtre — un slug parent (`tech_numerique`) en
+            // désigne plusieurs depuis les éclatements, et plus aucune ligne ne le porte.
+            //
+            // ⚠️ Sans cette liste, la courbe mensuelle traçait `dataKey="tech_numerique"`, absent
+            //    du pivot : elle s'affichait VIDE sous des chiffres pourtant justes. L'expansion
+            //    reste côté serveur — le front continue de traiter les slugs comme opaques.
+            'famille_slugs'  => $filters['famille']
+                ? $this->naf->resolveFamilles([$filters['famille']])
+                : [],
             // Années sélectionnables calculées côté serveur (0 = toutes) — évite une liste
             // figée côté React qui masquerait l'année courante alimentée par `bodacc:scan-year`.
             'available_years' => CessionsRepository::selectableYears(),

@@ -74,6 +74,8 @@ interface AnalyseSectoriellePage {
     age_dirigeants:  AgeDirigeants;
     /** Années sélectionnables, calculées côté serveur (0 = toutes). */
     available_years: number[];
+    /** Familles réellement visées : un slug parent en désigne plusieurs (éclatements). */
+    famille_slugs:   string[];
     filters: {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
@@ -87,7 +89,7 @@ interface AnalyseSectoriellePage {
 // serveur via la prop `available_years` (CessionsRepository::selectableYears()).
 type Year = number;
 
-export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age_dirigeants, available_years, filters: initialFilters }: AnalyseSectoriellePage) {
+export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age_dirigeants, available_years, famille_slugs, filters: initialFilters }: AnalyseSectoriellePage) {
     const [year,            setYear]           = useState<Year>((initialFilters.year as Year) ?? 0);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
     const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
@@ -114,7 +116,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         const url = '/module-cessions/analyse-sectorielle' + (qs ? '?' + qs : '');
 
         router.visit(url, {
-            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age_dirigeants', 'filters'],
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age_dirigeants', 'famille_slugs', 'filters'],
             preserveState: true,
             preserveScroll: true,
             onStart:  () => setIsLoading(true),
@@ -339,7 +341,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     {(mensuel.data ?? []).length > 0 ? (
                         <SecteurLineChart
                             data={mensuel.data}
-                            selectedFamille={selectedFamille}
+                            // Les familles RÉSOLUES, pas `selectedFamille` : un slug parent n'existe
+                            // dans aucune ligne depuis les éclatements, la courbe s'ouvrait vide.
+                            selectedFamilles={selectedFamille ? famille_slugs : []}
                         />
                     ) : (
                         !isLoading && (

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
     CartesianGrid,
-    Legend,
     Line,
     LineChart,
     ResponsiveContainer,
@@ -20,7 +19,14 @@ export interface MensuelData {
 
 interface Props {
     data: MensuelData[];
-    selectedFamille: string | null;
+    /**
+     * Familles à tracer seules, DÉJÀ RÉSOLUES par le serveur.
+     *
+     * ⚠️ Un tableau et non un slug : depuis les éclatements, un secteur demandé peut en désigner
+     *    plusieurs (`tech_numerique` → logiciel_it + medias_communication). Recevoir le slug brut
+     *    faisait tracer un `dataKey` absent du pivot — courbe VIDE sous des chiffres justes.
+     */
+    selectedFamilles: string[];
 }
 
 const MOIS_LABELS = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
@@ -44,7 +50,11 @@ const TOP_N = 8;
 const AUTRES_KEY = '__autres_secteurs__';
 const AUTRES_COLOR = '#475569';
 
-export default function SecteurLineChart({ data, selectedFamille }: Props) {
+export default function SecteurLineChart({ data, selectedFamilles }: Props) {
+    // Ne garder que ce que les données portent réellement : une famille demandée mais absente
+    // produirait une série vide, exactement ce que cette prop existe pour éviter.
+    const presentes = new Set(data.map(d => d.famille));
+    const selection = selectedFamilles.filter(f => presentes.has(f));
     // Familles uniques triées par volume total (top 5 par défaut)
     const familleVolumes = [...new Set(data.map(d => d.famille))].map(f => ({
         famille: f,
@@ -61,8 +71,8 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
      *    « Agriculture & Sylviculture » (24ᵉ par volume) afficherait une courbe VIDE, la série
      *    étant demandée mais absente de la liste tracée.
      */
-    const series = selectedFamille
-        ? [selectedFamille]
+    const series = selection.length > 0
+        ? selection
         : queue.length > 0 ? [...tete, AUTRES_KEY] : tete;
 
     const serieLabel = (f: string) =>
@@ -81,8 +91,8 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
     //    toujours à jour, et rend toute nouvelle série visible par défaut.
     const [masquees, setMasquees] = useState<string[]>([]);
 
-    const effectiveVisibles = selectedFamille
-        ? [selectedFamille]
+    const effectiveVisibles = selection.length > 0
+        ? selection
         : series.filter(f => !masquees.includes(f));
 
     const truncate = (t: string) => (t.length > 20 ? t.slice(0, 19) + '…' : t);
@@ -107,8 +117,8 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
 
     return (
         <div>
-            {/* Légende cliquable (seulement si pas de selectedFamille) */}
-            {!selectedFamille && (
+            {/* Légende cliquable — masquée quand une sélection explicite pilote le graphe */}
+            {selection.length === 0 && (
                 <div className="flex flex-wrap gap-2 mb-3">
                     {series.map((famille) => (
                         <button
