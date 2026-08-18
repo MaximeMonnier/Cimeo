@@ -166,12 +166,15 @@ conserver la valeur telle quelle pour qu'elle ne matche rien. Le helper vit dans
 volontairement sur « toutes ». La valeur est réémise dans un `<select>`, et afficher « Toutes
 familles » au-dessus de zéro résultat ferait mentir l'écran. Commentée sur place.
 
-⚠️ **Mais le repli ne doit pas être SILENCIEUX** — prop `famille_scindee` (`familleScindee()`).
+⚠️ **Mais le repli ne doit pas être SILENCIEUX** — prop `famille_ignoree` (`familleIgnoree()`).
 Un signet sur `?famille=tech_numerique` affichait le périmètre entier avec « Tous les secteurs »
 sélectionné : « montre-moi la tech » devenait « montre-moi tout », sans rien à l'écran pour le dire.
-Le bandeau nomme le secteur disparu et propose ses filles en un clic ; il ne s'affiche ni sur un slug
-valide ni sur un slug inconnu (une faute de frappe ne s'étend qu'en elle-même). ⚠️ À inclure dans le
-`only[]` du rechargement partiel, sinon il survit au changement de secteur.
+Le bandeau nomme le secteur abandonné, et son champ **`raison`** distingue les **deux** causes de
+repli : `scindee` propose les filles en un clic, `inconnue` se contente de prévenir. ⚠️ La seconde
+manquait — un slug inconnu ne s'étendant qu'en lui-même, il sortait en `null` et repliait donc en
+silence, le travers exact que le bandeau existe pour signaler. Ne rien avoir à proposer n'est pas
+une raison de ne rien dire. ⚠️ À inclure dans le `only[]` du rechargement partiel, sinon il survit
+au changement de secteur.
 
 ⚠️ **`AnalyseSectorielleController::page()` expose `famille_slugs`** — la liste RÉSOLUE du filtre
 famille. Sans elle, la courbe mensuelle traçait un `dataKey` portant le slug parent, absent des
