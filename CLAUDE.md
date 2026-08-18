@@ -687,10 +687,10 @@ filtres.
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
 
-### Données — action en attente sur la prod
-- **Effectifs aberrants non nettoyés en prod** — le plafond `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) garde le
-  code, mais les lignes déjà en base restent à corriger. **À rejouer en prod** :
-  `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000` (24 lignes en dev)
+> ✅ **Effectifs aberrants — nettoyés en prod le 18/08/2026.** L'`UPDATE companies SET effectifs = 0
+> WHERE effectifs > 10000` a été rejoué ; contrôle après coup : **0 ligne restante**. Le plafond
+> `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) continue de garder le code contre une réapparition — la valeur
+> vient d'une tranche INSEE, dont le maximum est 10 000.
 
 ### Infra
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
