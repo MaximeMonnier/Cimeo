@@ -4,7 +4,11 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
+
+beforeEach(fn () => FortifyDesactive::skipSiRouteAbsente('password.request', 'password.email'));
 
 test('reset password link screen can be rendered', function () {
     $response = $this->get(route('password.request'));

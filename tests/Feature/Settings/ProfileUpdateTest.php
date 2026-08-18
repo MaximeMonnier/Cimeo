@@ -2,6 +2,8 @@
 
 use App\Models\User;
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
 
 test('profile page is displayed', function () {
@@ -53,6 +55,8 @@ test('email verification status is unchanged when the email address is unchanged
 });
 
 test('user can delete their account', function () {
+    FortifyDesactive::skipSiRouteAbsente('profile.destroy');
+
     $user = User::factory()->create();
 
     $response = $this
@@ -70,6 +74,8 @@ test('user can delete their account', function () {
 });
 
 test('correct password must be provided to delete account', function () {
+    FortifyDesactive::skipSiRouteAbsente('profile.destroy');
+
     $user = User::factory()->create();
 
     $response = $this
