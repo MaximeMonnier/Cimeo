@@ -331,10 +331,13 @@ class VendeurRepository
                 break;
 
             case 'famille':
-                // Renseignée à 100 % (« Autres / Non classé » par défaut) : pas de garde nulls
-                // à poser, donc l'index `famille` reste utilisable.
+                // Renseignée à 100 % (« Autres / Non classé » par défaut) : aucune garde nulls à
+                // poser, donc l'index reste utilisable — à condition de départager sur la CLÉ
+                // PRIMAIRE et dans le SENS du tri (PATTERNS.md §6, Techniques 7 et 8). InnoDB
+                // glisse `id` dans chaque index secondaire, `siren` n'y est pas : départager sur
+                // lui annulait l'index. Mesuré : 0,320 s → 0,002 s (asc), 0,255 s → 0,001 s (desc).
                 $query->orderBy('famille', $dir)
-                      ->orderBy('siren');
+                      ->orderBy('id', $dir);
                 break;
 
             case 'valuation':

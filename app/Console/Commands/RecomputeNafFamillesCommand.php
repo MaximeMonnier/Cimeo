@@ -104,7 +104,11 @@ class RecomputeNafFamillesCommand extends Command
 
         // Ne compter/réécrire que ce qui CHANGE réellement — sur 4,3 M de lignes, réécrire une
         // valeur identique coûte le même prix qu'une vraie correction.
-        $aReclasser = DB::table($table)->whereRaw("famille <> ({$familleSql})")->count();
+        //
+        // ⚠️ Le `famille IS NULL` n'est pas redondant : en SQL, `NULL <> 'x'` vaut NULL, donc FAUX.
+        //    Sans lui, une ligne sans famille n'est jamais reclassée — et le `--dry-run` annonce
+        //    « 0 ligne à reclasser » en toute confiance. Les deux colonnes sont nullables.
+        $aReclasser = DB::table($table)->whereRaw("famille IS NULL OR famille <> ({$familleSql})")->count();
 
         $this->line(sprintf('  %-22s %s ligne(s) à reclasser', $table, number_format($aReclasser, 0, ',', ' ')));
 
@@ -118,7 +122,7 @@ class RecomputeNafFamillesCommand extends Command
 
             do {
                 $touchees = DB::table($table)
-                    ->whereRaw("famille <> ({$familleSql})")
+                    ->whereRaw("famille IS NULL OR famille <> ({$familleSql})")
                     ->limit(self::CHUNK)
                     ->update(['famille' => DB::raw($familleSql)]);
 
