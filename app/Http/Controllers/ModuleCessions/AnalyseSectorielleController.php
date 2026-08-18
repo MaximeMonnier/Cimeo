@@ -88,8 +88,8 @@ class AnalyseSectorielleController extends Controller
      */
     public function carte(CessionAnalyseRequest $request): JsonResponse
     {
-        $filters           = $this->extractFilters($request);
-        $filters['famille'] = $this->naf->resolveFamille((string) $request->get('famille', ''));
+        $filters            = $this->extractFilters($request);
+        $filters['famille'] = $this->familleFiltre($request);
         $result = $this->repository->getCarte($filters);
         return $this->apiSuccess(['data' => $result]);
     }
@@ -111,6 +111,20 @@ class AnalyseSectorielleController extends Controller
     // Private
 
     /**
+     * Famille demandée, normalisée en slug — libellé courant ou historique accepté.
+     *
+     * ⚠️ Une valeur non résolue est CONSERVÉE : elle ne matchera aucun slug, donc l'écran rend
+     *    0 résultat. Un `(string) null` retirait le filtre et affichait TOUT — l'inverse du
+     *    contrat de `resolveFamille()`, et le contraire de ce que l'utilisateur a demandé.
+     */
+    private function familleFiltre(CessionAnalyseRequest $request): string
+    {
+        $demande = trim((string) $request->get('famille', ''));
+
+        return $demande === '' ? '' : ($this->naf->resolveFamille($demande) ?? $demande);
+    }
+
+    /**
      * Extrait les filtres communs depuis le FormRequest vers un tableau typé.
      */
     private function extractFilters(CessionAnalyseRequest $request): array
@@ -121,7 +135,7 @@ class AnalyseSectorielleController extends Controller
         return $this->repository->normalizeAnalyseFilters([
             'year'         => $request->get('year', 0),
             'type_acte'    => $request->get('type_acte'),
-            'famille'      => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
+            'famille'      => $this->familleFiltre($request),
             'departement'  => $request->get('departement'),
             'date_min'     => $request->get('date_min'),
             'date_max'     => $request->get('date_max'),

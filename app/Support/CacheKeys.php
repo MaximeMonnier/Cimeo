@@ -84,7 +84,7 @@ final class CacheKeys
 
     public static function vendeurAnalyse(string $famille): string
     {
-        return 'vendeur.analyse.v7.' . md5($famille);
+        return 'vendeur.analyse.v8.' . md5($famille);
     }
 
     public static function vendeurCarteGeo(string $famille): string

@@ -119,7 +119,12 @@ class VendeurController extends Controller
         $validFamilles = $this->repository->getDistinctFamilles();
         // Accepte slug ET libellé historique : un signet posé avant la refonte doit continuer
         // de filtrer, pas retomber silencieusement sur « toutes familles ».
-        $demande       = $this->naf->resolveFamille((string) $request->get('famille', ''));
+        //
+        // ⚠️ SEULE page où une famille inconnue retombe volontairement sur « toutes » : la valeur
+        //    est réémise dans le `<select>`, et afficher « Toutes familles » au-dessus de zéro
+        //    résultat ferait mentir l'écran. Ailleurs, la valeur inconnue est conservée
+        //    (`familleFiltre()`) pour rendre le « 0 résultat » attendu.
+        $demande       = $this->familleFiltre($request);
         $famille       = in_array($demande, $validFamilles, true) ? $demande : '';
 
         $aggregates = $this->repository->getAnalyseAggregates($famille);
@@ -190,7 +195,7 @@ class VendeurController extends Controller
         $filters = [
             'search'      => trim((string) $request->get('search', '')),
             'departement' => trim((string) $request->get('departement', '')),
-            'famille'     => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
+            'famille'     => $this->familleFiltre($request),
             'page'        => max(1, (int) $request->get('page', 1)),
             'source'      => $source,
             'sub_source'  => $subSource,
@@ -256,6 +261,20 @@ class VendeurController extends Controller
 
     // Private
 
+    /**
+     * Famille demandée, normalisée en slug — libellé courant ou historique accepté.
+     *
+     * ⚠️ Une valeur non résolue est CONSERVÉE telle quelle, jamais vidée : elle ne matchera aucun
+     *    slug, ce qui rend le « 0 résultat » attendu. Un `(string) null` retirait le filtre et
+     *    faisait passer l'écran de 0 résultat à TOUS — l'inverse du contrat de `resolveFamille()`.
+     */
+    private function familleFiltre(Request $request): string
+    {
+        $demande = trim((string) $request->get('famille', ''));
+
+        return $demande === '' ? '' : ($this->naf->resolveFamille($demande) ?? $demande);
+    }
+
     private function extractVendeurFilters(Request $request): array
     {
         $sortBy  = in_array($request->get('sort_by'), ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
@@ -265,7 +284,7 @@ class VendeurController extends Controller
             ? (int) $request->get('per_page', 25) : 25;
 
         return [
-            'famille'        => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
+            'famille'        => $this->familleFiltre($request),
             'departement'    => $request->get('departement', ''),
             'age_min'        => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
             'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
@@ -297,7 +316,7 @@ class VendeurController extends Controller
 
         return [
             'year'          => $year,
-            'famille'       => (string) $this->naf->resolveFamille((string) $request->get('famille', '')),
+            'famille'       => $this->familleFiltre($request),
             'type_personne' => $typePersonne,
             'departement'   => trim((string) $request->get('departement', '')),
             'min_count'     => $minCount,

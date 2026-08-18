@@ -155,6 +155,17 @@ $this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code');          //
 ```
 Ne jamais hardcoder les familles NAF dans un controller — toujours passer par `NafService`.
 
+⚠️ **Une famille venue de l'URL se normalise par un helper `familleFiltre()`, jamais par un
+`(string) resolveFamille(...)`.** `resolveFamille()` rend `null` sur une valeur inconnue, et
+`(string) null` vaut `''` — donc un filtre **retiré**, donc TOUT affiché là où l'utilisateur
+demandait quelque chose de précis. Le contrat, écrit sur la méthode du service, est l'inverse :
+conserver la valeur telle quelle pour qu'elle ne matche rien. Le helper vit dans
+`VendeurController` et `AnalyseSectorielleController` (4 + 2 sites).
+
+ℹ️ **Une seule exception, `VendeurController::analyse()`** : une famille inconnue y retombe
+volontairement sur « toutes ». La valeur est réémise dans un `<select>`, et afficher « Toutes
+familles » au-dessus de zéro résultat ferait mentir l'écran. Commentée sur place.
+
 ## `SyntheseController` + `ComparaisonController` — délégation au repository (OPT-C2, OPTIMISATION.md §20)
 
 ⚡ **OPT-C2 (juin 2026) — calcul + `Cache::remember` déplacés des contrôleurs vers `CessionsRepository`** (PATTERNS.md §1/§2 — zéro agrégation dans le controller). Les deux contrôleurs sont désormais minces : valider l'année/la paire, déléguer.

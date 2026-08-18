@@ -164,8 +164,15 @@ class VendeurRepository
 
         // FILTRES (tous SQL-level, indexés)
         // famille / departement : acceptent une valeur unique (string) OU plusieurs (array) → IN().
+        //
+        // ⚠️ `resolveFamilles()` et pas la valeur brute : un lien posé avant un éclatement porte le
+        //    slug PARENT (`tech_numerique`), que plus aucune ligne ne porte — le filtre rendait 0
+        //    résultat sans rien signaler. L'expansion le traduit vers ses filles. Idempotente sur
+        //    une valeur déjà résolue, donc sans effet sur la carte d'accueil qui expose déjà.
+        //    Une valeur inconnue est CONSERVÉE : elle ne matche rien, ce qui est le comportement
+        //    attendu — retirer le filtre ferait passer l'écran de 0 résultat à TOUS.
         if (!empty($filters['famille'])) {
-            $query->whereIn('famille', array_values((array) $filters['famille']));
+            $query->whereIn('famille', $this->nafService->resolveFamilles((array) $filters['famille']));
         }
         if (!empty($filters['departement'])) {
             $depts = array_values(array_filter(
@@ -1212,8 +1219,6 @@ class VendeurRepository
      * OPT-V2 : GROUP BY triviaux sur `vendeur_potentiels` (< 50 ms) au lieu de re-scanner
      * `bodacc_scan` × `vendeur_scores` avec JSON_EXTRACT/REGEXP non indexables (~96 s).
      *
-     * ⚠️ distribution / confidence / total_scores / avg_score restent lus sur `vendeur_scores`
-     * et sont donc GLOBAUX — le filtre famille ne s'y applique pas.
      * ⚠️ 1 famille par SIREN (MAX(code_naf)) : les SIRENs multi-NAF ne sont plus comptés deux fois.
      */
     public function getAnalyseAggregates(string $famille = ''): array
@@ -1223,11 +1228,13 @@ class VendeurRepository
         // TTL 26 h ≥ 2× l'intervalle du rebuild quotidien → le cold path (~2,7 s) ne réapparaît
         // jamais entre deux réchauffages (cron 00:45). Warm ~2 ms.
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
-            // 1. Distribution des 4 niveaux + confiance — vendeur_scores (table légère, GLOBALE)
-            // ⚠️ `vendeur_scores` ne porte PAS le drapeau patrimonial — d'où la jointure sur
-            //    `vendeur_potentiels`, qui le porte. Sans elle, la distribution des niveaux
-            //    contredirait tous les autres compteurs de la même page (78 % des « très
-            //    probables » sont des sociétés de détention).
+            // 1. Distribution des 4 niveaux + confiance.
+            // ⚠️ `vendeur_scores` ne porte NI le drapeau patrimonial NI la famille — d'où la
+            //    jointure sur `vendeur_potentiels`, qui porte les deux. Elle doit reprendre le
+            //    filtre famille comme tous les autres panneaux : `total_scores` alimente le
+            //    NUMÉRATEUR du « Taux de couverture » dont `total_vendeurs`, lui filtré, est le
+            //    dénominateur. Rester global affichait « 123 140 scorés / 9 809 vendeurs », soit
+            //    1 255 %, dès qu'un secteur était sélectionné.
             $dist = DB::selectOne("
                 SELECT
                     SUM(vs.level = 'tres_probable') AS tres_probable,
@@ -1241,7 +1248,8 @@ class VendeurRepository
                     SUM(vs.confidence = 'low')      AS low_conf
                 FROM vendeur_scores vs
                 JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0
-            ");
+                " . ($famille !== '' ? 'WHERE vp.famille = ?' : '') . "
+            ", $famille !== '' ? [$famille] : []);
             $distTotal = (int) ($dist->total ?? 0);
 
             $distribution = [
