@@ -15,7 +15,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
-import { familleLabel } from '@/utils/nafUtils';
+import { familleAxisTick, familleLabel } from '@/utils/nafUtils';
 
 // Types
 
@@ -490,8 +490,19 @@ export default function Comparaison({
                                         <BarChart data={secteurs_compare ?? []} layout="vertical" margin={{ left: 120, right: 30, top: 4, bottom: 4 }}>
                                             <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                                             <XAxis type="number" tick={{ fontSize: 11 }} />
-                                            <YAxis type="category" dataKey="famille" tick={{ fontSize: 11 }} width={120} />
-                                            <Tooltip formatter={(v: number, n: string) => [fmtN(v), `Cessions ${n}`]} />
+                                            <YAxis
+                                                type="category"
+                                                dataKey="famille"
+                                                tick={{ fontSize: 11 }}
+                                                width={120}
+                                                // `dataKey` porte le SLUG — sans ce formateur l'axe affiche « logiciel_it ».
+                                                tickFormatter={familleAxisTick}
+                                            />
+                                            <Tooltip
+                                                formatter={(v: number, n: string) => [fmtN(v), `Cessions ${n}`]}
+                                                // Le TITRE de l'infobulle est la valeur de l'axe catégoriel, donc le slug.
+                                                labelFormatter={familleLabel}
+                                            />
                                             <Legend />
                                             <Bar dataKey={year_a} name={String(year_a)} fill={COLOR_A} radius={[0, 2, 2, 0]} />
                                             <Bar dataKey={year_b} name={String(year_b)} fill={COLOR_B} radius={[0, 2, 2, 0]} />

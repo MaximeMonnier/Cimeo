@@ -8,7 +8,7 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
-import { familleColor, familleLabel } from '@/utils/nafUtils';
+import { familleAxisTick, familleColor, familleLabel } from '@/utils/nafUtils';
 
 type NafCodeRow = {
     code: string;
@@ -793,7 +793,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                 <YAxis
                                                     type="category"
                                                     dataKey="famille"
-                                                    tickFormatter={(v: string) => familleLabel(v)}
+                                                    tickFormatter={familleAxisTick}
                                                     tick={{ fontSize: 10.5, fill: 'hsl(var(--muted-foreground))' }}
                                                     width={148}
                                                     tickLine={false}
