@@ -140,10 +140,17 @@ n'est probant qu'à quelques milliers de lignes.
 | `2026_08_17_000001_canonicalize_naf_code_format` | Format canonique **pointé** (`47.11Z`) sur `companies`, `bodacc_scan`, `vendeur_potentiels` — ~28 500 lignes | **47 s** · `down()` 19 s |
 | `2026_08_17_000002_migrate_famille_labels_to_slugs` | `famille` : libellé → slug sur `vendeur_potentiels` (223 k) et `sirene_entreprises` (4,3 M) | **~5 min** |
 
-⚠️ **La seconde RETIRE les 3 index de `sirene_entreprises.famille`, convertit, puis les recrée** —
-dans un `finally`, pour qu'une interruption ne laisse jamais la table sans index. Sans ce retrait la
-migration dure **2 h 23** : chaque ligne réécrite réindexe trois fois. Mesuré sur 50 000 lignes :
-**99,3 s avec les index, 1,87 s sans** (×53), plus **53 s** de reconstruction.
+⚠️ **La seconde RETIRE les 3 index de `sirene_entreprises.famille`, convertit, puis les recrée.**
+Sans ce retrait la migration dure **2 h 23** : chaque ligne réécrite réindexe trois fois. Mesuré sur
+50 000 lignes : **99,3 s avec les index, 1,87 s sans** (×53), plus **53 s** de reconstruction.
+
+⚠️ **La restauration lit `INDEXES_SIRENE`, jamais l'état relevé avant le DROP.** Un `finally` ne
+protège pas d'un SIGKILL : les index restaient absents, et rejouer la migration — ne trouvant rien à
+dropper — n'en recréait aucun. **Les deux migrations sont désormais rejouables** : `up()` crée sa
+table de backup **si absente** (`INSERT IGNORE` sur la PK, pour ne pas perdre les ids déjà relevés,
+sans quoi le `down()` cesserait de restaurer les lignes déjà réécrites), pose son index `code_naf`
+sous garde de présence, et `restaurerIndex()` recrée tout index déclaré et manquant puis **échoue si
+l'un manque encore**.
 
 ⚠️ **`deploy.sh` migre pendant que le site est EN LIGNE** (nginx redémarre avant `migrate --force`).
 Pendant les ~5 minutes de conversion, `sirene_entreprises.famille` n'a pas d'index : la page

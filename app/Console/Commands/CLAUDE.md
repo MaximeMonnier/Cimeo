@@ -212,9 +212,14 @@ le code ne met pas à jour ce qui est déjà écrit. Constaté : 997 846 lignes 
 Trois précautions intégrées :
 - ne réécrit que ce qui **change** (`WHERE famille <> (nouveau calcul)`) — 799 986 lignes traitées
   au lieu de 997 846, réécrire une valeur identique coûtant le même prix qu'une correction ;
-- **retire les 3 index** de `sirene_entreprises.famille` avant, les recrée dans un `finally` —
-  mesuré **2 h 23 → 1 min 52** (99,3 s / 50 000 lignes avec les index, 1,87 s sans), et une passe
-  interrompue ne laisse jamais la table sans index ;
+- **retire les 3 index** de `sirene_entreprises.famille` avant, les recrée après — mesuré
+  **2 h 23 → 1 min 52** (99,3 s / 50 000 lignes avec les index, 1,87 s sans) ;
+  ⚠️ **la restauration se fait depuis la constante `INDEXES`, jamais depuis ce qui était présent
+  avant le DROP.** Un `finally` ne protège pas d'un SIGKILL (OOM, redémarrage, SSH coupé) : les
+  index restaient alors absents, et une relance — ne trouvant rien à dropper — n'en recréait
+  aucun. La panne ne se réparait donc jamais, en silence. Depuis août 2026, **relancer la commande
+  répare l'état**, et un index encore manquant en sortie fait échouer la commande au lieu de
+  laisser la page ralentir sans rien signaler ;
 - **purge les caches** (`ENTREPRISES_ACTIVES_FAMILLES`, `CARTE_*`, `vendeur.familles`) — sinon les
   listes déroulantes et les cercles de la carte afficheraient l'ancien découpage jusqu'à 24 h : la
   donnée serait juste, l'écran non.

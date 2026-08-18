@@ -36,15 +36,23 @@ return new class extends Migration
 
         // Le backup des ids touchés est ce qui rend le down() EXACT : sans lui, on ne saurait pas
         // quelles lignes étaient non pointées avant.
-        Schema::create(self::BACKUP, function (Blueprint $table) {
-            $table->string('table_name', 32);
-            $table->unsignedBigInteger('row_id');
-            $table->primary(['table_name', 'row_id']);
-        });
+        //
+        // ⚠️ Créée SI ABSENTE, jamais recréée. Après une interruption à mi-parcours, la relance
+        //    doit CONSERVER les ids déjà relevés : les lignes correspondantes ayant été réécrites,
+        //    un nouveau relevé ne les verrait plus et le `down()` cesserait de les restaurer.
+        if (! Schema::hasTable(self::BACKUP)) {
+            Schema::create(self::BACKUP, function (Blueprint $table) {
+                $table->string('table_name', 32);
+                $table->unsignedBigInteger('row_id');
+                $table->primary(['table_name', 'row_id']);
+            });
+        }
 
         foreach (self::CIBLES as $table => $colonne) {
+            // INSERT IGNORE : la PK (table_name, row_id) rejette les ids déjà relevés par une
+            // exécution précédente, ce qui rend la migration rejouable après une interruption.
             DB::statement(sprintf(
-                'INSERT INTO %s (table_name, row_id) SELECT %s, id FROM %s WHERE %s',
+                'INSERT IGNORE INTO %s (table_name, row_id) SELECT %s, id FROM %s WHERE %s',
                 self::BACKUP,
                 DB::getPdo()->quote($table),
                 $table,
@@ -63,9 +71,15 @@ return new class extends Migration
         $this->assertSireneDejaCanonique();
 
         // `code_naf` n'avait aucun index alors que le filtre NAF fait un LIKE dessus.
-        Schema::table('vendeur_potentiels', function (Blueprint $table) {
-            $table->index('code_naf', 'vendeur_potentiels_code_naf_idx');
-        });
+        // Garde de présence : sans elle, une relance après interruption échoue sur « Duplicate key ».
+        $dejaIndexe = collect(DB::select('SHOW INDEX FROM vendeur_potentiels'))
+            ->contains(fn ($i) => $i->Key_name === 'vendeur_potentiels_code_naf_idx');
+
+        if (! $dejaIndexe) {
+            Schema::table('vendeur_potentiels', function (Blueprint $table) {
+                $table->index('code_naf', 'vendeur_potentiels_code_naf_idx');
+            });
+        }
     }
 
     public function down(): void

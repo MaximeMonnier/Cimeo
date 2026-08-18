@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Services\NafService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -133,9 +134,10 @@ class RecomputeNafFamillesCommand extends Command
     }
 
     /**
-     * Les index sont recréés dans un `finally` : une passe interrompue ne doit jamais laisser
-     * `sirene_entreprises` sans index — la page « Entreprises actives » repasserait en scan
-     * complet sur 4,3 M de lignes à chaque chargement.
+     * ⚠️ La restauration se fait depuis `INDEXES`, JAMAIS depuis ce qui était présent avant le
+     *    DROP. Un `finally` ne protège pas d'un SIGKILL (OOM, redémarrage, SSH coupé) : les index
+     *    restent alors absents — et une relance les trouvant absents n'en droppait aucun, donc
+     *    n'en recréait aucun. La panne se réparait donc en… ne se réparant jamais.
      */
     private function sansIndex(string $table, callable $travail): void
     {
@@ -147,22 +149,54 @@ class RecomputeNafFamillesCommand extends Command
             return;
         }
 
-        $presents = collect(DB::select("SHOW INDEX FROM {$table}"))
-            ->pluck('Key_name')
-            ->intersect(array_keys($definitions))
-            ->unique();
-
-        foreach ($presents as $nom) {
+        foreach ($this->indexPresents($table, $definitions) as $nom) {
             DB::statement("ALTER TABLE {$table} DROP INDEX {$nom}");
         }
 
         try {
             $travail();
         } finally {
-            foreach ($presents as $nom) {
-                DB::statement("ALTER TABLE {$table} ADD INDEX {$nom} " . $definitions[$nom]);
-            }
+            $this->restaurerIndex($table, $definitions);
         }
+    }
+
+    /**
+     * Recrée tout index déclaré et actuellement absent — y compris ceux qu'une passe précédente
+     * a laissés tomber. C'est ce qui rend la réparation possible par simple relance.
+     */
+    private function restaurerIndex(string $table, array $definitions): void
+    {
+        $presents = $this->indexPresents($table, $definitions);
+
+        foreach ($definitions as $nom => $colonnes) {
+            if ($presents->contains($nom)) {
+                continue;
+            }
+
+            DB::statement("ALTER TABLE {$table} ADD INDEX {$nom} {$colonnes}");
+        }
+
+        // Contrôle de sortie : un index absent ne lèverait rien à l'usage — la page ralentit, elle
+        // ne casse pas. Cf. les deux gels de cron du CLAUDE.md racine, un vert qui ne prouve rien.
+        $manquants = array_diff(array_keys($definitions), $this->indexPresents($table, $definitions)->all());
+
+        if ($manquants !== []) {
+            throw new \RuntimeException(sprintf(
+                'Index non restaurés sur %s : %s. Les recréer À LA MAIN avant toute relance.',
+                $table,
+                implode(', ', $manquants)
+            ));
+        }
+    }
+
+    /** @return Collection<int, string> */
+    private function indexPresents(string $table, array $definitions): Collection
+    {
+        return collect(DB::select("SHOW INDEX FROM {$table}"))
+            ->pluck('Key_name')
+            ->intersect(array_keys($definitions))
+            ->unique()
+            ->values();
     }
 
     /**

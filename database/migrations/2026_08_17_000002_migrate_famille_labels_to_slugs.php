@@ -81,28 +81,53 @@ return new class extends Migration
     }
 
     /**
-     * Les index sont recréés dans un `finally` : une migration interrompue ne doit jamais laisser
-     * `sirene_entreprises` sans index — la page « Entreprises actives » repasserait en scan complet
-     * sur 4,3 M de lignes, à chaque chargement.
+     * ⚠️ La restauration se fait depuis `INDEXES_SIRENE`, JAMAIS depuis ce qui était présent avant
+     *    le DROP. Un `finally` ne protège pas d'un SIGKILL : les index restent alors absents, et
+     *    une relance les trouvant absents n'en droppait aucun — donc n'en recréait aucun. Rejouer
+     *    la migration répare désormais l'état, au lieu de le figer.
      */
     private function sansIndexFamille(callable $travail): void
     {
-        $existants = collect(DB::select('SHOW INDEX FROM sirene_entreprises'))
-            ->pluck('Key_name')
-            ->intersect(array_keys(self::INDEXES_SIRENE))
-            ->unique();
-
-        foreach ($existants as $nom) {
+        foreach ($this->indexPresents() as $nom) {
             DB::statement("ALTER TABLE sirene_entreprises DROP INDEX {$nom}");
         }
 
         try {
             $travail();
         } finally {
-            foreach ($existants as $nom) {
-                DB::statement("ALTER TABLE sirene_entreprises ADD INDEX {$nom} " . self::INDEXES_SIRENE[$nom]);
+            $this->restaurerIndex();
+        }
+    }
+
+    /** Recrée tout index déclaré et actuellement absent, puis échoue si l'un manque encore. */
+    private function restaurerIndex(): void
+    {
+        $presents = $this->indexPresents();
+
+        foreach (self::INDEXES_SIRENE as $nom => $colonnes) {
+            if (! $presents->contains($nom)) {
+                DB::statement("ALTER TABLE sirene_entreprises ADD INDEX {$nom} {$colonnes}");
             }
         }
+
+        $manquants = array_diff(array_keys(self::INDEXES_SIRENE), $this->indexPresents()->all());
+
+        if ($manquants !== []) {
+            throw new RuntimeException(
+                'Index non restaurés sur sirene_entreprises : ' . implode(', ', $manquants)
+                . '. Les recréer À LA MAIN avant de rejouer la migration.'
+            );
+        }
+    }
+
+    /** @return \Illuminate\Support\Collection<int, string> */
+    private function indexPresents(): \Illuminate\Support\Collection
+    {
+        return collect(DB::select('SHOW INDEX FROM sirene_entreprises'))
+            ->pluck('Key_name')
+            ->intersect(array_keys(self::INDEXES_SIRENE))
+            ->unique()
+            ->values();
     }
 
     /**
