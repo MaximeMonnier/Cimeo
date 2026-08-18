@@ -44,7 +44,18 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ scoring:calculate COMPLETED at ' . now()));
 
         // ========================
-        // SCORING VENDEUR — 00:30
+        // SCORING VENDEUR — 00:30 (incrémental) + dimanche 22:00 (complet)
+        //
+        // ⚠️ Sans `--force`, la commande pose `whereNull('vs.siren')` : elle ne traite QUE les SIREN
+        //    dépourvus de score. Un SIREN déjà scoré n'est donc JAMAIS repris — mesuré le 18/08/2026,
+        //    217 237 des 217 238 lignes avaient `created_at` = `calculated_at`. Le score était un
+        //    instantané pris à la découverte du SIREN, et aucun changement de barème, de seuil, de
+        //    classement NAF, ni aucune donnée arrivée depuis n'y parvenait — `ListingDetectedCriterion`
+        //    (+20 pts) ne pouvait pas se déclencher une seule fois. Détail : CLAUDE.md §9.
+        //
+        // La passe complète coûte ~15 min (250 SIREN/s mesurés, boot ~17 s) : elle ne tient donc PAS
+        // dans les 15 minutes qui séparent 00:30 du rebuild de 00:45. D'où un créneau propre le
+        // dimanche soir — le rebuild de la nuit suivante fige des scores frais sans rien réordonner.
         // ========================
         $schedule->command('vendeur:calculate-scores')
             ->dailyAt('00:30')
@@ -53,6 +64,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
+
+        // Recalcul COMPLET hebdomadaire — c'est lui qui fait suivre le score à sa donnée.
+        $schedule->command('vendeur:calculate-scores --force')
+            ->weeklyOn(0, '22:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(3600)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores --force FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores --force COMPLETED at ' . now()));
 
         // ========================
         // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45

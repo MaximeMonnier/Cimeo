@@ -412,7 +412,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | Heure | Commande | Rôle |
 |-------|----------|------|
 | 00h00 | `scoring:calculate` | Score M&A 0-100 |
-| 00h30 | `vendeur:calculate-scores` | Probabilité de cession → `vendeur_scores` |
+| 00h30 | `vendeur:calculate-scores` | Probabilité de cession → `vendeur_scores`. ⚠️ **Incrémental** : sans `--force`, ne traite que les SIREN *dépourvus* de score — il n'entretient rien |
 | 00h45 | `vendeur:rebuild-potentiels` | Table précalculée `vendeur_potentiels` + réchauffage Dashboard/Vendeurs/Analyse. **Chaîné après 00h30** — OPT-V1/V2/V3 |
 | 01h00 | `valuation:calculate --only-targets --no-interaction` | Valorisations |
 | 02h00 | `bodacc:enrich-sirene --year=2025` | Enrichissement SIRENE |
@@ -439,6 +439,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 17h00 | `bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500` | Rattrapage du stock dépoisonné (§8.1) |
 | 20h00 | `monitor:cron-digest` | Récap ntfy (lit `cron_runs`). No-op si `NTFY_TOPIC` vide |
 | 21h00 | `bodacc:scan-year <année> --resume --refresh=2` | → `bodacc_scan` (**Vendeur + Cessions**). Année résolue par `date('Y')`, ré-évalué à chaque minute (`schedule:work` relance `schedule:run` en sous-processus) → bascule d'année automatique. ⚠️ `--refresh=2` obligatoire : sans lui le cron devient un no-op silencieux dès que l'année est marquée `done` |
+| 22h00 | `vendeur:calculate-scores --force` | Recalcul **complet** des 217 k scores — **hebdo, dimanche**. C'est lui qui fait suivre le score à sa donnée : sans lui, une annonce `listings` (+20 pts), un bilan déposé ou un changement de barème n'atteint jamais une ligne existante. ~15 min mesurées (250 SIREN/s) — ne tient donc pas dans les 15 min qui séparent 00h30 du rebuild de 00h45, d'où le créneau du dimanche soir |
 | 23h00 | `enrich:annuaire --missing-address --targets-only` | Reprises sans adresse — **hebdo**, dimanche. Garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS` |
 | 23h30 | `bodacc:enrich-sirene --year=<courante>` | En amont du scoring vendeur (00h30) et du rebuild (00h45) |
 | **/4 min** | `admin:warm-status` | Réchauffage `/admin` — OPT-A1 |
@@ -701,7 +702,15 @@ filtres.
   = +20 pts, bilan déposé, dissolution) n'atteint un score existant. La table des crons (§7) laisse
   croire l'inverse. Décider si le score doit **suivre** sa donnée (passe `--force` périodique, ou
   invalidation ciblée quand une source bouge) ou rester un instantané **assumé et daté à l'écran**.
-  Action prod en attente, à faire **seule** — elle change le classement de la page Vendeurs
+  ✅ **Tranché et implémenté le 18/08/2026** : le score doit SUIVRE sa donnée → passe `--force`
+  **hebdomadaire, dimanche 22h** (`bootstrap/app.php`), ~15 min mesurées. Le créneau du dimanche soir
+  évite de comprimer la fenêtre 00h30 → 00h45.
+  ⏳ **Reste le rattrapage du stock en prod** — un `--force` ponctuel, à faire **seul**, hors
+  déploiement : il change le classement de la page Vendeurs. Mesuré sur 1 000 lignes réellement
+  recalculées : **13 changements de niveau, 70 de score, dont 29 seulement imputables au critère
+  secteur** — les 41 autres viennent de données arrivées depuis (âge du dirigeant, signaux, annonces,
+  bilans). ⚠️ L'estimation de 842 ci-dessus n'isolait que le critère secteur : **le volume réel est
+  plus élevé**
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
