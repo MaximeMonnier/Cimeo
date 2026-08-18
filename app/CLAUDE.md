@@ -176,6 +176,11 @@ CompanyQualifier       Analyse annonces → attribue health_status + is_target
 
 Résultat = moyenne pondérée → `ValuationResult` (min/médiane/max + confiance).
 
+⚠️ **Les 3 barèmes sectoriels vivent dans `config/naf.php` (clé `valorisation`), pas dans les
+stratégies** — lus via `NafService::prixParEmploye()` / `multipleCa()` / `qualiteActifs()`, qui
+extraient la division par `divisionCode()` (donc normalisée). Toute modification est couverte par
+`ValuationGoldenTest` : 204 cas figés, régénération explicite.
+
 **Bonus marchés publics** — `computePublicContractsBonus()` appliqué en post-calcul si des contrats DECP actifs existent (table `public_contracts`, `date_fin_estimee >= today`, FK via `siren`) :
 
 | Montant contrats actifs | Multiplicateur |
@@ -353,7 +358,7 @@ getPaginatedOpportunities(array $filters, string $sortBy, string $sortOrder, int
 //    multi-couches de la carte d'accueil (`CarteController::sortValue`) reproduit cette règle en PHP ;
 //    y déroger (ex. `COALESCE(col, -1)`) fait réapparaître des doublons entre pages.
 // ⚠️ Tri `famille` (août 2026, colonne « Secteur » du tableau de la carte d'accueil) : `orderByRaw`
-//    sur `NafService::buildFamilleSQL('companies.naf_code', withDot: true)` — le tri porte sur le
+//    sur `NafService::buildFamilleSQL('companies.naf_code')` — le tri porte sur le
 //    LIBELLÉ de famille affiché, pas sur `naf_code` (qui classerait « 01.11Z » avant « 62.01Z »).
 //    Expression non indexable (filesort ~35k lignes, mesuré ~180 ms) — acceptable car déclenchée par
 //    un clic explicite sur l'en-tête. Cf. PATTERNS.md §6 Technique 6.
@@ -413,7 +418,7 @@ Clés reconnues dans `$filters` : `score_min`, `score_max`, `level[]`, `naf_sear
 
 **Flag `include_unscored` (juin 2026, carte d'accueil — couche « Reprises » exhaustive)** : opt-in (bool). Si présent, `buildOpportunityQuery()` remplace `whereHas('opportunityScore')` par `where('is_target', true)` → renvoie **TOUTES les reprises**, scorées OU non (score `null`). `getPaginatedOpportunities()` bascule alors le tri `score` sur un **LEFT JOIN** `opportunity_scores` + `orderByRaw('opportunity_scores.score IS NULL')` (non scorées en fin). **Non-breaking** : activé uniquement par `CarteController::opportunitesTable()` ; la page Opportunités, l'export CSV et `getOpportunitiesStats()` gardent le comportement par défaut (scorées seules, INNER JOIN). Cohérence cercles ↔ tableau vérifiée (dept 75 × « Conseil & Services B2B » = 363 des deux côtés).
 
-**Injection `NafService` (constructeur, en plus de `CompanyQualifier`) + filtre `famille` (juin 2026, page d'accueil Carte)** : `buildOpportunityQuery()` applique un `whereRaw` sur `NafService::buildFamilleSQL('companies.naf_code', withDot: true)` **uniquement si la clé `famille` est présente** dans `$filters` (non-breaking — aucune requête existante n'est affectée). Garantit que la table du tableau de la page Carte reste cohérente avec les cercles agrégés par famille de la carte (vérifié : dept 75 × « Tech & Numérique » = 188 des deux côtés).
+**Injection `NafService` (constructeur, en plus de `CompanyQualifier`) + filtre `famille` (juin 2026, page d'accueil Carte)** : `buildOpportunityQuery()` applique un `whereRaw` sur `NafService::buildFamilleSQL('companies.naf_code')` **uniquement si la clé `famille` est présente** dans `$filters` (non-breaking — aucune requête existante n'est affectée). Garantit que la table du tableau de la page Carte reste cohérente avec les cercles agrégés par famille de la carte (vérifié : dept 75 × « Tech & Numérique » = 188 des deux côtés).
 
 **Multi-sélection `famille` + `naf_search` (juin 2026, filtres multi-valeurs Carte)** : `famille` et `naf_search` acceptent désormais **une valeur unique (string) OU plusieurs (array)** — `(array) $filters[...]`. `famille` → `whereRaw("({$familleSql}) IN (?,?,…)", $familles)` ; `naf_search` → un seul `where(closure)` qui **OR** un dual-LIKE (`naf_code` + `REPLACE(.,'')`) par code. `departments[]` était déjà un tableau. Rétro-compatible (string = tableau d'un élément).
 
@@ -438,9 +443,9 @@ getTopRegions(): Collection             // Top 10 départements (score ≥ 60)
 getGeographicData(): Collection         // Données carte par département. ⚠️ ~850 ms (35k probes PK companies pour postal_code) — non indexable, absorbé par le warming (pas de cache propre, lu dans getAnalyticsIndexData)
 getTimelineData(int $months = 6): Collection  // Évolution N derniers mois (6/12/24 — paramètre dynamique). ⚡ OPT-R2 : caché PAR VALEUR de months (clé analytics.timeline.v1.{months}, TTL 90min), les 3 vues préchauffées par analytics:warm. S'appuie sur l'index bodacc_announcements.date (range scan index-only, 780ms → 47ms).
 getCompaniesMap(array $departments, bool $includeUnscored = false, ?array $bounds = null): array  // Entreprises géocodées — endpoint JSON à la demande (carte). **Payload +`postal_code` (août 2026)** : la colonne était SELECTionnée mais supprimée par le mapping final → repli de localisation côté carte quand `city` est absente (le front en dérive le département via `deptFromPostalCode`). ⚠️ Payload caché modifié → clé controller `analytics.companies_map` bumpée en **`v2`**. Sans `bounds` : filtre département, cache controller 1h, plafond 300. Avec `bounds` (cadre visible north/south/east/west, carte d'accueil zoom ≥ 8 via `App\Support\MapBounds::fromRequest`) : `whereBetween` lat/lng → renvoie les points RÉELLEMENT en vue (couverture locale complète, plafond 1000, NON caché) ; corrige le piège « département + padding 1,5° » (~9 départements ramenés) qui saturait le plafond de 300 et évinçait les points locaux (ex. Saint-Vit : 3/4 → 4/4). `includeUnscored` (opt-in, juin 2026) : si true → `where is_target=true` + LEFT JOIN opportunity_scores (TOUTES les reprises géocodées, scorées ou non, scorées d'abord via `orderByRaw('score IS NULL')` + `score DESC`) ; si false (défaut, page Analytics via GeographicMap) → `whereHas('opportunityScore')` (scorées seules, inchangé). Colonnes SELECT qualifiées `companies.` (compat leftJoin). Alimente AUSSI les markers individuels de la couche Reprises de la carte d'accueil (HomeMap, zoom ≥ 8, appelé avec include_unscored=1 pour rester cohérent avec ses cercles exhaustifs). ⚠️ Aujourd'hui aucun point ajouté par include_unscored (0 reprise géocodée non scorée au national, 19704=19704) — anticipe le futur géocodage des non scorées.
-getTopNafCodes(int $limit = 30): Collection // Top codes NAF détaillés (is_target + scorés) — code, label, famille, count, pct, avg_score, excellent_cnt, good_cnt. Cache 1h interne (analytics.top_naf_codes.v1), appelé dans getAnalyticsIndexData
+getTopNafCodes(int $limit = 30): Collection // Top codes NAF détaillés (is_target + scorés) — code, label, famille, count, pct, avg_score, excellent_cnt, good_cnt. Cache 1h interne (`CacheKeys::ANALYTICS_TOP_NAF_CODES`), appelé dans getAnalyticsIndexData
 getCarteOpportunitesMaxDate(): ?string      // Carte d'accueil — MAX(procedure_date) des reprises, affichée sous le filtre « Fraîcheur » : sans elle, impossible de distinguer « aucune reprise récente » de « données en retard ». ~30 ms (pas d'index sur `procedure_date`, filtre `is_target` sur 374k lignes) → sortie de la requête HTTP par le cache `CacheKeys::CARTE_FRESHNESS_REPRISES` (TTL CARTE_TTL), réchauffé par `carte:warm`.
-getCarteOpportunites(): Collection          // Carte d'accueil — couche « Reprises » : TOUTES les reprises (where is_target=true), scorées OU NON (vision générale, pas classement). Avant juin 2026 : INNER JOIN opportunity_scores (scorées seules ~34k) → ~1/3 des reprises invisibles. Plus de JOIN. Garde DOM-TOM, famille via NafService::buildFamilleSQL('companies.naf_code', withDot:true). **+ compteurs par tranche de fraîcheur** `count_7d/30d/90d/365d` = SUM(procedure_date >= cutoff) via `App\Support\Freshness::cutoffs()` (filtre période côté front, 0 requête en plus). Cache CacheKeys::CARTE_OPPORTUNITES (**v3**, TTL CARTE_TTL=90min), réchauffé par `carte:warm`. Cold ~213 ms.
+getCarteOpportunites(): Collection          // Carte d'accueil — couche « Reprises » : TOUTES les reprises (where is_target=true), scorées OU NON (vision générale, pas classement). Avant juin 2026 : INNER JOIN opportunity_scores (scorées seules ~34k) → ~1/3 des reprises invisibles. Plus de JOIN. Garde DOM-TOM, famille via NafService::buildFamilleSQL('companies.naf_code'). **+ compteurs par tranche de fraîcheur** `count_7d/30d/90d/365d` = SUM(procedure_date >= cutoff) via `App\Support\Freshness::cutoffs()` (filtre période côté front, 0 requête en plus). Cache CacheKeys::CARTE_OPPORTUNITES (**v3**, TTL CARTE_TTL=90min), réchauffé par `carte:warm`. Cold ~213 ms.
 ```
 
 ⚡ **OPT-R2 (OPTIMISATION.md §17)** : la page `/analytics` était lente car (1) `getTimelineData` (~780 ms) tournait HORS cache à chaque requête (full scan `bodacc_announcements`, dépend de `?timeline_months`), (2) le bloc caché (~1,5 s, dominé par `getGeographicData` 850 ms) s'exécutait dans la requête HTTP à l'expiration du cache. Fix : index `bodacc_announcements.date` (migration `2026_06_01_000004`) + Stratégie A — calcul/cache déplacés dans le repository, `getTimelineData` caché par months, commande `analytics:warm` (cron 30 min) réchauffe les 5 clés, TTL 1 h → 90 min. Cold ~2,3 s → ~3–17 ms warm. Fingerprint identique.
@@ -448,18 +453,19 @@ getCarteOpportunites(): Collection          // Carte d'accueil — couche « Rep
 ### `VendeurRepository` — données Module Vendeur
 
 ```php
-getStats(): array                              // KPIs dashboard. ⚡ OPT-V3 (OPTIMISATION.md §18) : les 4 agrégats lourds (total_vendeurs + signaux direction/capital/siège) lus sur `vendeur_potentiels` (COUNT/SUM(signal_*) ~320 ms) au lieu de l'agrégation `bodacc_scan` 24 mois (~16,7 s) — byte-identique. nb_acquereurs/nb_scores/nb_tres_probable/listings/presse inchangés (légers). Cache `vendeur.stats.v5` TTL 26h, réchauffé par `vendeur:rebuild-potentiels`.
-getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard). ⚡ OPT-V3 : `ORDER BY nb_signaux DESC, siren DESC LIMIT N` sur `vendeur_potentiels` (index `(nb_signaux, siren)`, backward scan, `Using index`, 19 ms) — remplace l'agrégation `bodacc_scan` GROUP BY + attachOpportunityData/attachVendeurScoreData (~18,3 s, méthodes supprimées). Tous les champs déjà figés au rebuild. Tie-break `siren DESC` déterministe. Cache `vendeur.top_{n}.v3` TTL 26h, réchauffé par `vendeur:rebuild-potentiels`.
+getStats(): array                              // KPIs dashboard. ⚡ OPT-V3 (OPTIMISATION.md §18) : les 4 agrégats lourds (total_vendeurs + signaux direction/capital/siège) lus sur `vendeur_potentiels` (COUNT/SUM(signal_*) ~320 ms) au lieu de l'agrégation `bodacc_scan` 24 mois (~16,7 s) — byte-identique. nb_acquereurs/nb_scores/nb_tres_probable/listings/presse inchangés (légers). Cache `CacheKeys::VENDEUR_STATS` TTL 26h, réchauffé par `vendeur:rebuild-potentiels`.
+getTopVendeurs(int $limit = 10): Collection    // Top N par nb de signaux (dashboard). ⚡ OPT-V3 : `ORDER BY nb_signaux DESC, siren DESC LIMIT N` sur `vendeur_potentiels` (index `(nb_signaux, siren)`, backward scan, `Using index`, 19 ms) — remplace l'agrégation `bodacc_scan` GROUP BY + attachOpportunityData/attachVendeurScoreData (~18,3 s, méthodes supprimées). Tous les champs déjà figés au rebuild. Tie-break `siren DESC` déterministe. Cache `CacheKeys::vendeurTop($n)` TTL 26h, réchauffé par `vendeur:rebuild-potentiels`.
 getVendeursPotentiels(array $filters, int $perPage): LengthAwarePaginator
+                                               // ⚠️ **Sociétés de détention exclues PAR DÉFAUT** (ADR-006) — `where('is_patrimonial', 0)` sauf si le filtre `include_patrimonial` est posé. **77 % des « très probables »** — c'est CE ratio qui porte la décision, il est stable. Celui du périmètre ne l'est pas (21,3 % puis 15,7 % de part et d'autre d'un rebuild) : la table est reconstruite chaque nuit sur une fenêtre glissante, donc son dénominateur bouge. Mesuré le 18/08/2026 après rebuild : 35 583 sur 225 936. Cf. ADR-006 et `CLAUDE.md` §8.5. Règle dans `App\Support\SocietePatrimoniale`, drapeau figé au rebuild nocturne.
                                                // ⚡ OPT-V1 (OPTIMISATION.md §10) : lecture directe de la table précalculée `vendeur_potentiels` (1 ligne/SIREN, 169 374). Filtres (famille/departement/has_score/has_listing/search/nb_signaux_min/age_min/age_max) + tri + pagination 100% SQL-level via `applyVendeurSort()` (privé). ~60 s cold → 26–46 ms. Plus de cache file 177k, memory_limit 1024M, tri/post-query PHP. `through()` normalise la shape (mêmes clés que l'ancien : booléens, valuation float). **+`age_dirigeant`** (juin 2026, carte d'accueil) — colonne déjà présente dans `vendeur_potentiels`, exposée au front. **+`ville` et `departement_carte`** (août 2026) — `code_postal` est un `char(2)` (code **département**) : sans `ville`, le tableau de la carte d'accueil affichait « 34 » en guise de localisation. `sort_by` accepte en plus **`ville`**.
                                                // ⚠️ **Filtre `departement` — deux formats acceptés (août 2026)** : la carte d'accueil envoie le code CANONIQUE (DOM sur 3 car., ses cercles étant agrégés sur `departement_carte`), le dropdown du Module Vendeur envoie 2 car. Le filtre aiguille par longueur (`3 → whereIn(departement_carte)`, `≤2 → whereIn(code_postal)`). Avant, la troncature systématique à 2 car. faisait renvoyer **tous les DOM (6 126)** au clic sur le cercle Guadeloupe (**1 236**) → tableau ≠ carte. Vérifié sur 971/972/974/976 + non-régression `'97'` = 6 126.
-getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}. ⚡ OPT-V4 (OPTIMISATION.md §19) : jeu de base agrégé caché via driver **`database`** (était `file` — blob 9,57 Mo tient en MEDIUMTEXT 16 Mo), clé `acquereursCacheKey()` `vendeur.acquereurs_all_v3_{year}_{md5(famille.cessionType)}`, TTL 90 min (`ACQUEREURS_TTL`). Cold ~12 s/an (scan JSON `bodacc_raw` ~44k `cession_fonds` + `json_decode` PHP, non-indexable) → warm ~150–220 ms. Réchauffé hors requête HTTP par `vendeur:warm-acquereurs` (cron 30 min, vues par défaut `famille=''` 2024+2025).
-warmAcquereurs(): array                         // ⚡ OPT-V4 : Cache::forget + recalcul des vues par défaut (famille='', 2024+2025). Appelée par la commande `vendeur:warm-acquereurs`. Helper privé `acquereursCacheKey()` = clé partagée lecture/warm.
+getAcquereurs(array $filters): array           // Acheteurs actifs — retourne shape paginée {data, total, per_page, current_page, last_page}. ⚡ OPT-V4 (OPTIMISATION.md §19) : jeu de base agrégé caché via driver **`database`** (était `file` — blob 9,57 Mo tient en MEDIUMTEXT 16 Mo), clé `CacheKeys::vendeurAcquereurs($year, $famille, $cessionType)`, TTL 90 min (`ACQUEREURS_TTL`). Cold ~12 s/an (scan JSON `bodacc_raw` ~44k `cession_fonds` + `json_decode` PHP, non-indexable) → warm ~150–220 ms. Réchauffé hors requête HTTP par `vendeur:warm-acquereurs` (cron 30 min, vues par défaut `famille=''` 2024+2025).
+warmAcquereurs(): array                         // ⚡ OPT-V4 : Cache::forget + recalcul des vues par défaut (famille='', 2024+2025). Appelée par la commande `vendeur:warm-acquereurs`. Clé partagée lecture/warm : `CacheKeys::vendeurAcquereurs()`.
 getVendeurDetail(string $siren): ?array        // Fiche détail vendeur : données bodacc_scan + LEFT JOIN companies (city → annuaire_enriched, capital_social, forme_juridique, inpi_enriched_at, company_id, opportunity_score, valuation_median) + LEFT JOIN financial_data (dernier_exercice) + signaux classifiés + has_plan_cession (bodacc_announcements LIKE '%plan de cession%') + listing_detected (Listing depuis table `listings` si SIREN résolu) + dissolution_detail (via getDissolutionDetail() — double JSON decode bodacc_raw.fields.modificationsgenerales) + financial_history (via getFinancialHistory() — 3 derniers exercices financial_data : fiscal_year, revenue, profit, source) + ma_news_mentions (via getMaNewsMentions() — jusqu'à 5 articles ma_news pertinents avec ce SIREN, triés date DESC)
 // Méthodes privées : getDissolutionDetail(string $siren): ?array / getFinancialHistory(?int $companyId): array / getMaNewsMentions(string $siren): array
 getAnnonces(array $filters, int $perPage = 25): array
-                                               // Feed paginé des plans de cession BODACC. ⚡ Perf (mai 2026) : le scan `content LIKE '%plan de cession%'` (non-indexable, 1,12M lignes, ~10s) ne tourne plus à chaque requête. `buildAnnoncesBaseSet()` (privé) met en cache le jeu de base complet (≈486 lignes enrichies : company + vendeur_scores + nature parsée + **famille calculée en SQL**), clé `vendeur.annonces_base.v1` TTL 1800s. getAnnonces filtre (search/departement/famille) + pagine en PHP. Shape paginée {data, total, per_page, current_page, last_page}. ~10s/requête → 5ms warm / 3s cold.
-getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (dérivé du même cache `vendeur.annonces_base.v1` — plus de 2e scan LIKE).
+                                               // Feed paginé des plans de cession BODACC. ⚡ Perf (mai 2026) : le scan `content LIKE '%plan de cession%'` (non-indexable, 1,12M lignes, ~10s) ne tourne plus à chaque requête. `buildAnnoncesBaseSet()` (privé) met en cache le jeu de base complet (≈486 lignes enrichies : company + vendeur_scores + nature parsée + **famille calculée en SQL**), clé `vendeur.annonces_base.v2` TTL 1800s. getAnnonces filtre (search/departement/famille) + pagine en PHP. Shape paginée {data, total, per_page, current_page, last_page}. ~10s/requête → 5ms warm / 3s cold.
+getAnnoncesDepartements(): array               // Départements distincts ayant des annonces plans de cession (dérivé du même cache `vendeur.annonces_base.v2` — plus de 2e scan LIKE).
 getListings(array $filters, int $perPage = 25): array
                                                // Feed paginé des annonces de cession — source table `listings` (JAL + Greffe + Transentreprise combinés). Filtres : search (titre/secteur_raw/commune), `departement` (**`whereIn` — mono ou multi-valeurs** depuis juin 2026, page Carte), sub_source (jal|greffe|transentreprise|all), page. Shape paginée {data, total, per_page, current_page, last_page}.
                                                // ⚠️ Déduplication JAL/Greffe (2026-05-26) : `ROW_NUMBER() OVER (PARTITION BY siren ORDER BY CASE source WHEN 'greffe' THEN 1 WHEN 'jal' THEN 2 ELSE 3 END, date_publication DESC)` — pour un SIREN résolu présent dans plusieurs sources, seule la meilleure est affichée (Greffe > JAL > Transentreprise). Les annonces sans SIREN (Transentreprise) sont toujours incluses via `WHERE listings.siren IS NULL OR dedup.rn = 1`.
@@ -468,18 +474,20 @@ getListings(array $filters, int $perPage = 25): array
                                                // ⚠️ Département CANONIQUE (juin 2026, carte d'accueil) : le filtre `departement` porte sur l'expression `listingDeptSql()` (Corse `2a`/`2b`→`20`, DOM 3 car.), PAS sur la colonne brute — les valeurs passées sont donc canoniques (cohérent avec les cercles carte + `getListingsDepartements`). SELECT enrichi d'un alias `dept_canonical` (consommé par `CarteController` pour la localisation drill-down).
 getListingsDepartements(): array               // Départements distincts CANONIQUES (`SELECT DISTINCT listingDeptSql(departement)` — Corse `2a`/`2b`→`20`, juin 2026) dans la table `listings` (filtres onglet Annonces légales + carte d'accueil). ⚠️ Le dropdown affiche désormais `20` (et plus `2a`/`2b`).
 getAcquereurDetail(string $siren): ?array      // Fiche détail acheteur : identité + stats + historique acquisitions avec cédants. ⚠️ listepersonnes dans bodacc_raw est un JSON-string encodé — JSON_EXTRACT MySQL ne traverse pas ce double-encodage. Utiliser LIKE '%{siren}%' pré-filtre + vérification PHP niveau sur json_decode($row->lp_str)
-getDistinctFamilles(): array                   // ⚡ OPT-V1 : SELECT DISTINCT famille sur `vendeur_potentiels` (colonne précalculée) → <10ms (était ~13s scan bodacc_scan). Cache vendeur.familles.v2 (3600s)
-getDistinctDepartements(): array               // ⚡ OPT-V1 : SELECT DISTINCT code_postal (2 ch.) sur `vendeur_potentiels` → <40ms. Cache vendeur.departements.v2 (3600s)
+getDistinctFamilles(): array                   // ⚡ OPT-V1 : SELECT DISTINCT famille sur `vendeur_potentiels` (colonne précalculée) → <10ms (était ~13s scan bodacc_scan). Cache `CacheKeys::VENDEUR_FAMILLES` (3600s)
+getDistinctDepartements(): array               // ⚡ OPT-V1 : SELECT DISTINCT code_postal (2 ch.) sur `vendeur_potentiels` → <40ms. Cache `CacheKeys::VENDEUR_DEPARTEMENTS` (3600s)
+                                               // ⚠️ Garde `REGEXP '^(0[1-9]|[1-8][0-9]|9[0-5]|97|98)$'` — `code_postal` est un `LEFT(cp, 2)` : sans elle le dropdown proposait « Dép. [N » (825 lignes d'adresses `[NON-DIFFUSIBLE]`), « Dép. 99 » (étranger, 17) et des codes postaux de Londres ou Dublin (EC, WC, W1, N1, D0). 108 entrées → 96. Filtre d'AFFICHAGE : ces entreprises restent dans la liste.
 searchVendeurs(string $q, int $limit = 8): array
                                                // ⚡ OPT-V1 : lecture directe table indexée `vendeur_potentiels` (SIREN prefix ou raison_sociale LIKE, tri nb_signaux) → <50ms. Plus de stratégie cache-first.
 getAnalyseAggregates(string $famille = ''): array
-                                               // ⚡ OPT-V2 (OPTIMISATION.md §11) : GROUP BY/SUM triviaux sur `vendeur_potentiels` (plus de JSON_EXTRACT/REGEXP sur bodacc_scan). distribution/confidence/total_scores/avg_score lus sur `vendeur_scores` (GLOBAL, inchangé) ; le reste sur la table. total+signal_types+en_dissolution+avec_annonce_officielle en UNE passe. Cache vendeur.analyse.v4.{md5($famille)} TTL 26h, réchauffé par vendeur:rebuild-potentiels. ~96s cold → 2ms warm.
+                                               // ⚡ OPT-V2 (OPTIMISATION.md §11) : GROUP BY/SUM triviaux sur `vendeur_potentiels` (plus de JSON_EXTRACT/REGEXP sur bodacc_scan). distribution/confidence/total_scores/avg_score lus sur `vendeur_scores` JOINT à `vendeur_potentiels` (qui porte le drapeau patrimonial ET la famille) ; le reste sur la table. total+signal_types+en_dissolution+avec_annonce_officielle en UNE passe. Cache `CacheKeys::vendeurAnalyse($famille)` TTL 26h, réchauffé par vendeur:rebuild-potentiels. ~96s cold → 2ms warm.
+                                               // ⚠️ **La jointure reprend le filtre famille**, comme tous les autres panneaux. `total_scores` est le NUMÉRATEUR du « Taux de couverture » dont `total_vendeurs`, lui filtré, est le dénominateur : rester global affichait « 123 140 scorés / 9 809 vendeurs » = **1 255 %** dès qu'un secteur était sélectionné. Mesuré après correctif : toutes familles 94 %, `btp_construction` 100 %, `autres_non_classe` 45 % (les 8 145 vendeurs sans score y sont tous).
                                                // Retour : [..., 'signal_types' => ['direction','capital','siege'], 'avec_annonce_officielle' => int, 'en_dissolution' => int]
                                                // ⚠️ Écarts assumés vs ancien (consistance accrue, OPTIMISATION.md §11) : 1 famille/SIREN (MAX code_naf, plus de double-comptage multi-NAF) + fenêtre 24 mois stricte (au lieu de scan_year). Figures de tête (totaux, distribution, niveaux, avec_annonce) identiques.
 getSignauxMensuel(int $months = 12, string $famille = ''): array
-                                               // Évolution mensuelle signaux BODACC (6/12/24 mois) — SEULE méthode Analyse restée sur bodacc_scan (granularité mensuelle hors table). ⚡ OPT-V2 Stratégie A : cache vendeur.signaux_mensuel.v2.{months}.{md5($famille)} TTL 26h, vues par défaut (famille='') réchauffées par vendeur:rebuild-potentiels.
+                                               // Évolution mensuelle signaux BODACC (6/12/24 mois) — SEULE méthode Analyse restée sur bodacc_scan (granularité mensuelle hors table). ⚡ OPT-V2 Stratégie A : cache `CacheKeys::vendeurSignauxMensuel($months, $famille)` TTL 26h, vues par défaut (famille='') réchauffées par vendeur:rebuild-potentiels.
 getVendeurGeographicData(string $famille = ''): Collection
-                                               // ⚡ OPT-V2 : GROUP BY departement_carte (DOM-TOM précalculé) sur `vendeur_potentiels` → <30ms (était ~28s). Cache vendeur.carte_geo.v3.{md5($famille)} TTL 26h, réchauffé par le rebuild.
+                                               // ⚡ OPT-V2 : GROUP BY departement_carte (DOM-TOM précalculé) sur `vendeur_potentiels` → <30ms (était ~28s). Cache `CacheKeys::vendeurCarteGeo($famille)` TTL 26h, réchauffé par le rebuild.
 getVendeurCompaniesMap(array $departments, ?array $bounds = null): array
                                                // Vendeurs géolocalisés pour markers individuels (zoom ≥ 8). JOIN companies + vendeur_scores, filtre lat/lng + postal_code, triés score DESC. **Payload +`postal_code` (août 2026)** — repli de localisation côté carte quand `city` est absente (le front en dérive le département via `deptFromPostalCode`) ; la colonne n'était ni sélectionnée ni mappée. ⚠️ Le payload caché change → clé **`v1` → `v2`**. Sans `bounds` : plafond 300, cache 1h (vendeur.companies_map.**v2**.{md5(depts)}) — chemin du Module Vendeur (page Analyse via GeographicMap), inchangé. Avec `bounds` (cadre visible, carte d'accueil via `App\Support\MapBounds::fromRequest`) : `whereBetween` lat/lng → points réellement en vue (couverture locale complète, plafond 1000, NON caché — clés par viewport infinies). ⚠️ Les vendeurs ne sont aujourd'hui jamais tronqués par le plafond (~78 dans une zone régionale < 300, contrairement aux reprises ~938) — le bounds est un garde-fou + cohérence.
 getListingsStats(): array                      // Stats globales listings — totaux par source (jal/greffe/transentreprise), SIREN résolus, top 5 départements. Cache 1h (vendeur.listings_stats.v1). Non filtrable par famille.
@@ -502,7 +510,7 @@ getCarteMaxDates(): array                      // Carte d'accueil — {vendeurs:
 
 **Types de signaux classifiés** (via `GROUP_CONCAT CASE WHEN` sur `bodacc_raw.fields.modificationsgenerales`) : `direction`, `capital`, `siege`, `activite`, `autre`.
 
-**Filtres `getVendeursPotentiels()` (tous SQL-level sur `vendeur_potentiels`)** : `famille` (= colonne précalculée, **`whereIn` — mono ou multi-valeurs** depuis juin 2026), **`naf_search`** (août 2026 — préfixe de code accepté **avec ou sans point** (« 62.01 » et « 6201 » matchent), mono ou multi via un OR de dual-LIKE ; même sémantique que `CompanyRepository::buildOpportunityQuery`. ⚠️ Motif : le filtre NAF de la carte d'accueil ne s'appliquait qu'aux reprises — « 62.01 » filtrait 332 reprises et laissait passer **181 542 vendeurs non filtrés** dans la même liste fusionnée. Couverture `code_naf` : 84 %. Mesuré 56–114 ms — `code_naf` n'est **pas indexé** et un index ne servirait pas : la branche `REPLACE(code_naf,'.','')` du OR n'est pas indexable, MySQL scanne de toute façon (`EXPLAIN` : `type=ALL`)), `departement` (= `code_postal` 2 ch., **`whereIn` — mono ou multi** ; chaque valeur tronquée à 2 ch.), `age_min`/`age_max` (colonne `age_dirigeant` indexée — NULL exclut les SIRENs sans date dès qu'un filtre d'âge est posé, sémantique identique à l'ancien filtre PHP), `nb_signaux_min`, `has_score` (`whereNotNull('opportunity_score')`), `has_listing` (`has_active_listing = 1`), `search` (LIKE raison_sociale/siren), `sort_by` (raison_sociale|nb_signaux|age_dirigeant|score|vendeur_score|dernier_signal|ville|famille|effectifs|valuation) via `applyVendeurSort()` (nulls poussés en fin, tie-break déterministe), `sort_dir`, `per_page` (25/50/100).
+**Filtres `getVendeursPotentiels()` (tous SQL-level sur `vendeur_potentiels`)** : `famille` (= colonne précalculée, **`whereIn` — mono ou multi-valeurs** depuis juin 2026, **passée par `NafService::resolveFamilles()`** depuis août 2026 : un lien posé avant un éclatement porte le slug PARENT (`tech_numerique`, `restauration_chr`), que plus aucune ligne ne porte — le filtre rendait **0 résultat** sans rien signaler. L'expansion le traduit vers ses filles ; vérifié à l'exécution : `tech_numerique` → 6 212 = logiciel_it 4 466 + medias_communication 1 746, `restauration_chr` → 10 452 = la somme exacte de ses cinq filles. Idempotente sur une valeur déjà résolue — la carte d'accueil, qui expose déjà, n'est pas affectée. Une valeur inconnue est **conservée**, donc rend 0 et non tout), **`naf_search`** (août 2026 — préfixe de code accepté **avec ou sans point** (« 62.01 » et « 6201 » matchent), mono ou multi via un OR de dual-LIKE ; même sémantique que `CompanyRepository::buildOpportunityQuery`. ⚠️ Motif : le filtre NAF de la carte d'accueil ne s'appliquait qu'aux reprises — « 62.01 » filtrait 332 reprises et laissait passer **181 542 vendeurs non filtrés** dans la même liste fusionnée. Couverture `code_naf` : 84 %. ⚡ Depuis la canonicalisation (août 2026) c'est la **saisie** qui est normalisée, plus la colonne : la branche `REPLACE()` a disparu et l'index `vendeur_potentiels_code_naf_idx` est utilisé (`EXPLAIN` : `type=range`, 1 993 lignes au lieu d'un full scan)), `departement` (= `code_postal` 2 ch., **`whereIn` — mono ou multi** ; chaque valeur tronquée à 2 ch.), `age_min`/`age_max` (colonne `age_dirigeant` indexée — NULL exclut les SIRENs sans date dès qu'un filtre d'âge est posé, sémantique identique à l'ancien filtre PHP), `nb_signaux_min`, `has_score` (`whereNotNull('opportunity_score')`), `has_listing` (`has_active_listing = 1`), `search` (LIKE raison_sociale/siren), `sort_by` (raison_sociale|nb_signaux|age_dirigeant|score|vendeur_score|dernier_signal|ville|famille|effectifs|valuation) via `applyVendeurSort()` (nulls poussés en fin, tie-break déterministe), `sort_dir`, `per_page` (25/50/100).
 
 ⚠️ **`applyVendeurSort` — branches `score` et `vendeur_score` (août 2026)** : passées de `COALESCE(col, -1)` à la garde `col IS NULL asc` en tête. Le `COALESCE` plaçait les non-scorés en **TÊTE** du tri croissant : un clic « score croissant » ouvrait sur 15 lignes « — » (15 102 vendeurs sans score de cession sur 181 542, et 8 % sans score M&A). La convention est maintenant **identique sur les trois repositories** — c'est l'invariant dont dépend la fusion multi-couches de la carte d'accueil (`CarteController::sortValue`). Affecte aussi la page **Module Vendeur > Vendeurs**, dans le même sens.
 
@@ -510,11 +518,19 @@ getCarteMaxDates(): array                      // Carte d'accueil — {vendeurs:
 
 **`getAcquereurs()` — pagination PHP** : agrège sans LIMIT en cache (`vendeur.acquereurs_all_v3_*`, driver **`database`** depuis OPT-V4 — était `file`), applique les filtres `type_personne`, `departement`, `min_count` en PHP après cache, puis `array_multisort` + `array_slice`. `in_db` lookup uniquement sur la page courante. Cache pré-trié `count DESC` → tri par défaut = 0ms (direct array_slice). ⚡ Cold path (~12 s/an, build du blob) sorti de la requête HTTP par `vendeur:warm-acquereurs` (OPT-V4, OPTIMISATION.md §19).
 
-Cache keys : `vendeur.stats.v5` (TTL **26h** — OPT-V3, réchauffé par `vendeur:rebuild-potentiels`), `vendeur.top_{n}.v3` (TTL **26h** — idem), `vendeur.familles.v2` / `vendeur.departements.v2` (3600s — lues sur `vendeur_potentiels`), `vendeur.acquereurs_all_v3_*` (TTL **90 min** — `VendeurRepository::ACQUEREURS_TTL`, driver **`database`** depuis OPT-V4, réchauffé par `vendeur:warm-acquereurs` cron 30 min), `vendeur.analyse.v4.{md5($famille)}` (TTL 26h), `vendeur.carte_geo.v3.{md5($famille)}` (TTL 26h), `vendeur.companies_map.**v2**.{md5(depts)}` (3600s — v2 août 2026 : payload +`postal_code`), `vendeur.signaux_mensuel.v2.{months}.{md5($famille)}` (TTL 26h), `vendeur.annonces_base.v1` (1800s), **`carte.freshness_vendeur.v1`** (`CacheKeys::CARTE_FRESHNESS_VENDEUR`, TTL `CARTE_TTL` 90 min, réchauffé par `carte:warm`). **`getVendeursPotentiels` n'est plus caché** (lecture directe de la table indexée). Les clés `vendeur.stats.v5`/`top_10.v3` (OPT-V3) + `vendeur.analyse.v4`/`carte_geo.v3`/`signaux_mensuel.v2` + `familles.v2`/`departements.v2` sont **réchauffées** par `vendeur:rebuild-potentiels` (cron 00:45).
+**Clés de cache : toutes dans `App\Support\CacheKeys`** (préfixe `VENDEUR_*` / `vendeur*()`), avec
+leur version et le cron qui les réchauffe. Ne pas les recopier ici — c'est ce doublon qui a laissé
+trois `Cache::forget` pointer des versions mortes. TTL : **26 h** pour ce que réchauffe
+`vendeur:rebuild-potentiels` (00h45), **90 min** pour les acquéreurs (`ACQUEREURS_TTL`, driver
+`database` depuis OPT-V4, cron 30 min), **1 h / 30 min** pour le reste.
+**`getVendeursPotentiels` n'est plus caché** (lecture directe de la table indexée).
 
 ### Table `vendeur_potentiels` (OPT-V1/V2 — juin 2026)
 
-Table de stats précalculées **1 ligne par vendeur potentiel** (169 374 lignes = population `modification` 24 mois hors cédants, tous scorés). Reconstruite quotidiennement par `vendeur:rebuild-potentiels` (cron 00:45, **après** `vendeur:calculate-scores` 00:30) via un `INSERT … SELECT` server-side dans une table jumelle `_new` puis **swap atomique** (`RENAME TABLE`). Colonnes figées au rebuild : `siren` (unique), `raison_sociale`, `code_naf`, `famille` (NafService), `code_postal` (2 ch. — **`COALESCE(CP annonces modification BODACC, companies.postal_code)`** depuis juin 2026 : repli sur l'adresse de la company quand les annonces `modification` n'ont pas de CP → ~27,7k vendeurs en plus localisables sur la carte d'accueil, écart carte↔Module 28k→356), **`ville`** (août 2026 — `companies.city`, couverture 99,4 % ; migration `2026_08_13_000001`, **sans index volontairement** cf. `PATTERNS.md` §6 Technique 6), `departement_carte` (DOM-TOM), `date_naissance_dirigeant`, `age_dirigeant` (entier dérivé indexable), `nom_dirigeant`, `fonction_dirigeant`, `nb_signaux`, `dernier_signal`, `types_signaux`, `signal_direction`/`signal_capital`/`signal_siege`/`en_dissolution` (booléens), `company_id`, `health_status`, `effectifs`, `opportunity_score`/`opportunity_level`, `vendeur_score`/`vendeur_level`/`vendeur_confidence`, `valuation_median`, `has_active_listing` (toute source), `has_official_listing` (jal/greffe). Migrations `2026_06_01_000002` (table + 10 index) + `2026_06_01_000003` (index composite `(nb_signaux, siren)` pour le tri par défaut). Lue par `getStats` + `getTopVendeurs` (Dashboard — OPT-V3), `getVendeursPotentiels`, `getDistinctFamilles`, `getDistinctDepartements`, `searchVendeurs`, `getAnalyseAggregates`, `getVendeurGeographicData`. ⚠️ N'est PAS un modèle Eloquent — table de stats accédée via `DB::table`.
+Table de stats précalculées **1 ligne par vendeur potentiel** (169 374 lignes = population `modification` 24 mois hors cédants, tous scorés). Reconstruite quotidiennement par `vendeur:rebuild-potentiels` (cron 00:45, **après** `vendeur:calculate-scores` 00:30) via un `INSERT … SELECT` server-side dans une table jumelle `_new` puis **swap atomique** (`RENAME TABLE`). Colonnes figées au rebuild : `siren` (unique), `raison_sociale`, `code_naf`, `famille` (NafService), `code_postal` (2 ch. — **`COALESCE(CP annonces modification BODACC, companies.postal_code)`** depuis juin 2026 : repli sur l'adresse de la company quand les annonces `modification` n'ont pas de CP → ~27,7k vendeurs en plus localisables sur la carte d'accueil, écart carte↔Module 28k→356), **`ville`** (août 2026 — `companies.city`, couverture 99,4 % ; migration `2026_08_13_000001`, **sans index volontairement** cf. `PATTERNS.md` §6 Technique 6), `departement_carte` (DOM-TOM), `date_naissance_dirigeant`, `age_dirigeant` (entier dérivé indexable), `nom_dirigeant`, `fonction_dirigeant`, `nb_signaux`, `dernier_signal`, `types_signaux`, `signal_direction`/`signal_capital`/`signal_siege`/`en_dissolution` (booléens), `company_id`, `health_status`, `effectifs`, `opportunity_score`/`opportunity_level`, `vendeur_score`/`vendeur_level`/`vendeur_confidence`, `valuation_median`, `has_active_listing` (toute source), `has_official_listing` (jal/greffe), **`is_patrimonial`**
+(août 2026, ADR-006 — société de détention sans substance ; migration `2026_08_17_000003`, index
+composite `(is_patrimonial, nb_signaux, siren)`, **drapeau en tête** : un index mono-colonne aurait
+fait retomber le tri par défaut en filesort, cf. `PATTERNS.md` §6). Migrations `2026_06_01_000002` (table + 10 index) + `2026_06_01_000003` (index composite `(nb_signaux, siren)` pour le tri par défaut). Lue par `getStats` + `getTopVendeurs` (Dashboard — OPT-V3), `getVendeursPotentiels`, `getDistinctFamilles`, `getDistinctDepartements`, `searchVendeurs`, `getAnalyseAggregates`, `getVendeurGeographicData`. ⚠️ N'est PAS un modèle Eloquent — table de stats accédée via `DB::table`.
 
 **Phase A — enrichissement UX (2026-05-26) :**
 - `buildVendeurAggregation()` : `EXISTS (SELECT 1 FROM listings l WHERE l.siren = m.siren AND l.is_active = 1) AS has_active_listing` ajouté dans le SELECT.
@@ -527,11 +543,46 @@ Table de stats précalculées **1 ligne par vendeur potentiel** (169 374 lignes 
 - Cache **`database`** (défaut) depuis **OPT-V4** (§19) : le blob acquéreurs (9,57 Mo) tient dans `cache.value` (MEDIUMTEXT 16 Mo) et sous `max_allowed_packet` (64 Mo) — l'ancienne contrainte « driver `file` obligatoire » était **inexacte** (9,57 < 16 < 64). Le store `database` partagé scheduler↔web rend le réchauffage par cron (`vendeur:warm-acquereurs`) sûr — le driver `file` réintroduirait le piège permissions `root`/`www-data` (dette §9 Infra). Les vendeurs n'utilisent plus de cache (lecture directe de `vendeur_potentiels`).
 - `array_multisort` sur clés pré-extraites au lieu de `usort` closure : 6× plus rapide sur `nom`, 2.8× sur `derniere_acquisition` (37k lignes) — `getAcquereurs()` uniquement.
 
-Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf', withDot: true)` pour les filtres famille. Ne jamais hardcoder les familles NAF.
+Injecte `NafService` en constructeur — `buildFamilleSQL('code_naf')` pour les filtres famille. Ne jamais hardcoder les familles NAF.
 
 **⚠️ Piège DOM-TOM — extraction code département depuis `postal_code`** : `LEFT(postal_code, 2)` échoue pour les DOM (Guadeloupe=971, Martinique=972, Guyane=973, Réunion=974, Mayotte=976 — codes à 3 chiffres).
 Toujours utiliser une expression SQL portable, par exemple : `CASE WHEN SUBSTR(postal_code, 1, 2) IN ('97', '98') THEN SUBSTR(postal_code, 1, 3) ELSE SUBSTR(postal_code, 1, 2) END AS departement`
 Appliqué dans `getListings()` et `getListingsDepartements()` — à reproduire sur toute requête SQL extrayant un code département depuis `postal_code`.
+
+**Drapeau `is_patrimonial` — les 13 lectures qui le suivent (ADR-006)** : `getStats`,
+`getTopVendeurs`, `getVendeursPotentiels`, `getDistinctFamilles`, `getDistinctDepartements`,
+`getAnalyseAggregates` (× 3 requêtes), `getSignauxMensuel`, `getCarteMaxDates`,
+`getVendeurGeographicData`, `getVendeursByDeptFamille`, `getVendeurCompaniesMap`.
+
+⚠️ **`searchVendeurs` est la SEULE exception, et c'est volontaire** — une recherche explicite doit
+trouver ce qu'on lui demande. Ne pas « aligner » cette méthode : le commentaire sur place l'explique.
+
+⚠️ **Deux méthodes ont dû être JOINTES à `vendeur_potentiels` pour suivre le drapeau**, faute de le
+porter elles-mêmes :
+- `getVendeurCompaniesMap` (points individuels au zoom ≥ 8) lisait `companies` + `vendeur_scores` —
+  sans la jointure, les SCI réapparaissaient en zoomant alors que les cercles les excluent.
+  ⚠️ **Effet de bord assumé** : la jointure retire aussi **25 183 SIREN** qui ont un score mais sont
+  sortis de la fenêtre de 24 mois. Ils n'étaient dans **aucun cercle** — c'est une incohérence
+  préexistante corrigée, pas une perte.
+- `getSignauxMensuel` (courbe de la page Analyse) lit `bodacc_scan` — sans la jointure, la courbe
+  contredisait les KPI affichés au-dessus d'elle.
+  ⚠️ **Cette jointure a rendu `code_naf` AMBIGU** (les deux tables portent cette colonne) : le
+  `CASE WHEN` de `buildFamilleSQL('code_naf')` faisait renvoyer un **500** à la page filtrée par
+  famille — invisible tant qu'on ne teste que la vue par défaut, la seule que le réchauffage
+  exerce. Le filtre lit désormais **`vp.famille`**, précalculée : plus d'ambiguïté, **0,42 s →
+  0,05 s**, et surtout la même population que les KPI (2 805 annonces contre 3 032 — la famille
+  d'une ANNONCE n'est pas celle du SIREN). Fiche `OPT-V5`.
+
+⚠️ **`getStats` : `nb_scores` et `nb_tres_probable` sont JOINTS eux aussi.** `vendeur_scores` ignore
+le drapeau ET déborde de la fenêtre 24 mois (217 238 scores pour 225 936 potentiels au 18/08/2026) :
+sans la jointure, le même encart annonçait deux populations différentes — et un nombre de « très
+probables » en contradiction avec la page Analyse.
+
+⚠️ **Un compteur JOINT n'est pas encore un compteur COMPARABLE.** La jointure corrige le périmètre
+patrimonial, pas le périmètre **famille** : `getAnalyseAggregates` a gardé six mois un
+`total_scores` global face à un `total_vendeurs` filtré, si bien que le « Taux de couverture »
+affichait **1 255 %** sur `?famille=btp_construction`. Règle : **deux nombres affichés dans le même
+encart doivent porter les MÊMES filtres** — les tester ensemble, pas séparément.
 
 ### `SireneRepository` — Module « Entreprises actives »
 
@@ -592,10 +643,10 @@ et les 972 raisons sociales commençant par une ponctuation rendent les deux aut
 tête de liste. Ce n'est pas une divergence à « corriger » : le tri est un paramètre de `$filters`,
 chaque appelant choisit le sien.
 
-⚠️ **Filtre NAF : on normalise la SAISIE, jamais la colonne** (`normalizeNaf()` : `6201` → `62.01`).
-`CompanyRepository` et `VendeurRepository` testent `REPLACE(code_naf, '.', '') LIKE ?` en plus du
-LIKE direct : cette branche n'est pas indexable et sa seule présence dans le `OR` fait renoncer
-MySQL à l'index. Mesuré ici : **2 034 ms → 16 ms**.
+⚠️ **Filtre NAF : on normalise la SAISIE, jamais la colonne.** `normalizeNaf()` délègue à
+`NafService::toCanonical()` (`6201` → `62.01`) — même règle dans les trois repositories depuis la
+canonicalisation d'août 2026. Une branche `REPLACE(code_naf, '.', '') LIKE ?` dans le `OR` n'est pas
+indexable et suffit à faire renoncer MySQL à l'index : mesuré **2 034 ms → 16 ms** en la retirant.
 
 ⚠️ **Le tri par défaut n'a PAS de garde « valeurs manquantes en fin »** — contrairement aux
 trois autres repositories. C'est possible parce que `date_creation` est renseignée à **100 %**
@@ -651,13 +702,21 @@ et à la fermeture** : une lecture de la page pendant un import fige sinon des v
 partielles pour 24 h (constaté au test : 20 000 entreprises et 0 département affichés alors
 que la table en contenait 88 000 et 107).
 
+⚠️ **Une clé de cache se déclare dans `App\Support\CacheKeys`, jamais en littéral.** Le repository
+qui écrit et la commande de warm qui purge ont porté leur propre copie pendant des mois : trois
+`Cache::forget` pointaient des versions mortes (`vendeur.analyse.v1` contre `v4` en lecture,
+`vendeur.stats.v3` contre `v5`) et purgeaient des clés que plus personne ne lisait, **sans jamais
+rien signaler** — le motif exact des deux gels de cron documentés au `CLAUDE.md` racine. Un bump
+touche désormais un seul endroit, et `CacheKeysCentralisationTest` échoue si un littéral réapparaît
+(exemptés : les constantes de token OAuth des connecteurs INPI/DILA).
+
 ### `CessionsRepository` — données Module Cessions
 
 ```php
 // Page AnalyseSectorielle — cache global des 6 panels (OPT-C1, OPTIMISATION.md §14)
-getAnalyseData(array $filters): array            // Cache::remember des 5 panels (secteurs, carte, mensuel, naf_codes, age_dirigeants). Clé analyse_sectorielle.v8.{md5}, TTL 26h (ANALYSE_CACHE_TTL=93600). Lu par AnalyseSectorielleController::page() ET la commande cessions:warm-analyse.
+getAnalyseData(array $filters): array            // Cache::remember des 5 panels (secteurs, carte, mensuel, naf_codes, age_dirigeants). Clé `CacheKeys::cessionsAnalyse($filters)`, TTL 26h (ANALYSE_CACHE_TTL=93600). Lu par AnalyseSectorielleController::page() ET la commande cessions:warm-analyse.
 normalizeAnalyseFilters(array $raw): array       // Forme canonique des filtres (clés/ordre fixes) — source de vérité unique de la clé md5, partagée controller + warm. extractFilters() du controller délègue ici.
-analyseCacheKey(array $filters): string          // 'analyse_sectorielle.v8.' . md5(serialize($filters))
+analyseCacheKey(array $filters): string          // Délègue à `CacheKeys::cessionsAnalyse()` (filtres déjà normalisés)
 
 getSecteurs(array $filters): Collection
 getMensuel(array $filters, array $options): Collection
@@ -704,11 +763,11 @@ getTopAcquereursByVolume(int $year, int $top = 10): array   // SUM(prix_cession)
 
 // Pages Synthèse Marché + Comparaison — calcul+cache déplacés des contrôleurs (OPT-C2, OPTIMISATION.md §20)
 getSyntheseData(int $year): array               // Compose stats+carte+acquereurs. Lu par SyntheseController::index() + cessions:warm-marche.
-getSyntheseStats(int $year): array              // ex-SyntheseController::computeStats. Cache module_cessions_synthese_{year} (clé inchangée, partagée avec StatsController::page/vueEnsemble), TTL 26h (MARCHE_CACHE_TTL=93600). Utilise familleSqlNoDot/familleSqlJoinNoDot (withDot:false — quirk préexistant préservé pour l'identité).
-getSyntheseCarte(int $year): Collection         // Enveloppe getCarte(['year'=>…]) (non caché, ~12s/req year=0) dans Cache::remember module_cessions_synthese_carte.v1.{year}, TTL 26h.
-getComparaisonAvailableYears(): array           // Années cession_fonds distinctes. Cache module_cessions_comparaison_years.v1 (TTL 26h).
-getComparaisonAllYearsData(array $availableYears): array  // Vue globale (all_years_kpis+mensuel) INDÉPENDANTE de la paire → cache propre module_cessions_comparaison_allyears.v1 (TTL 26h), réutilisé pour toute paire.
-getComparaisonPairData(int $yearA, int $yearB): array     // Paire (kpis+mensuel_compare+secteurs_compare). Cache PAR PAIRE module_cessions_comparaison_pair.v1.{a}_{b} (TTL 26h). Lu par ComparaisonController::page() + endpoints JSON kpis()/mensuel()/secteurs(). computeKpis/Mensuel/Secteurs/AllYears*/isPartialYear déplacées ici depuis le controller (privées).
+getSyntheseStats(int $year): array              // ex-SyntheseController::computeStats. Cache `CacheKeys::cessionsSynthese($year)`, TTL 26h (MARCHE_CACHE_TTL=93600). Une seule clé pour SyntheseController ET StatsController::page().
+getSyntheseCarte(int $year): Collection         // Enveloppe getCarte(['year'=>…]) (non caché, ~12s/req year=0) dans Cache::remember `CacheKeys::cessionsSyntheseCarte($year)`, TTL 26h.
+getComparaisonAvailableYears(): array           // Années cession_fonds distinctes. Cache `CacheKeys::CESSIONS_COMPARAISON_YEARS` (TTL 26h).
+getComparaisonAllYearsData(array $availableYears): array  // Vue globale (all_years_kpis+mensuel) INDÉPENDANTE de la paire → cache propre `CacheKeys::CESSIONS_COMPARAISON_ALLYEARS` (TTL 26h), réutilisé pour toute paire.
+getComparaisonPairData(int $yearA, int $yearB): array     // Paire (kpis+mensuel_compare+secteurs_compare). Cache PAR PAIRE `CacheKeys::cessionsComparaisonPair($a, $b)` (TTL 26h). Lu par ComparaisonController::page() + endpoints JSON kpis()/mensuel()/secteurs(). computeKpis/Mensuel/Secteurs/AllYears*/isPartialYear déplacées ici depuis le controller (privées).
 
 // Fiche individuelle — signaux pré-cession sur 24 mois avant la date de cession
 getSignauxParSiren(string $siren, ?string $cessionDate): array
@@ -728,8 +787,20 @@ attachOpportunityData(Collection $rows): Collection
 attachFinancialData(Collection $rows): Collection
 ```
 
-Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf', withDot: true)` pour
+Injecte `NafService` en constructeur — utilise `buildFamilleSQL('code_naf')` pour
 générer les `CASE WHEN` SQL dynamiquement. Ne jamais hardcoder les familles NAF dans ce repository.
+
+⚠️ **Le filtre famille passe par `applyFamille()`, jamais par un `whereRaw($familleSql . ' = ?')`.**
+Ses **5 sites** (`getCarte`, `getNafCodes`, `getAgeDirigeants`, `getSignaux`, `getAcquereurs`)
+comparaient la valeur brute : un lien posé avant un éclatement porte le slug PARENT
+(`tech_numerique`), que plus aucune ligne ne porte depuis le reclassement → **0 résultat, sans rien
+signaler**. Pire, les panneaux ne tombaient pas ensemble — le graphe à barres et la courbe mensuelle
+affichaient les 191 187 cessions du marché entier pendant que la carte et le tableau NAF rendaient 0.
+Le helper délègue à `NafService::resolveFamilles()` puis pose un `IN (…)`. Mesuré :
+`tech_numerique` → 3 776 cessions (contre 0), `zzz_inconnu` → 0 (et non tout).
+
+⚠️ Une liste vide en sortie de `resolveFamilles()` signifie une saisie **vide**, pas un slug inconnu
+— celui-ci est CONSERVÉ et rend donc 0. Ne pas « corriger » l'early return en filtre bloquant.
 
 **`classifierModifBodacc` et `classifierChangementRcs` sont `public static`** — appelés directement par `VendeurRepository::getVendeursPotentiels()` sans instancier `CessionsRepository`.
 
@@ -749,4 +820,4 @@ listes figées, ces lignes deviennent **invisibles partout**, y compris dans la 
 > Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
 > les enseignements durables sont documentés en ligne, à côté de la méthode concernée.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

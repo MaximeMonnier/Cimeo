@@ -48,10 +48,13 @@ RUN apk add --no-cache \
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
 
-# Config PHP custom (memory_limit 512M, upload_max_filesize…) — sinon php.ini par défaut = 128M,
-# insuffisant pour les pages lourdes (ex: Module Vendeur, agrégation ~184k lignes ≈ 378M).
-# Le local applique ce même fichier via un volume dans docker-compose.yml ; la prod doit le COPY.
-COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/zz-uploads.ini
+# Réglages PHP — le MÊME fichier que le montage de `docker-compose.yml` en local, sans quoi la prod
+# tourne sur les défauts compilés et diverge silencieusement du développement :
+#   memory_limit        128M  → 512M — la page Acquéreurs décode en mémoire un agrégat annuel
+#                                      (32 Mo mesurés, et qui croît à chaque millésime)
+#   upload_max_filesize   2M  → 200M ⚠️ c'est CE réglage qui compte le plus : l'import CSV du
+#   post_max_size         8M  → 210M    Module Cessions refuse tout fichier de plus de 2 Mo en prod
+COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 
 # Get latest Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer

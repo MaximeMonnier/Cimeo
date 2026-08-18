@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
+import { familleLabel } from '@/utils/nafUtils';
 
 // Types
 
@@ -351,7 +352,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                                         </span>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center justify-between mb-0.5">
-                                                <span className="text-sm truncate">{s.famille}</span>
+                                                <span className="text-sm truncate">{familleLabel(s.famille)}</span>
                                                 <span className="ml-2 shrink-0 text-sm font-semibold tabular-nums">{fmt(s.count)}</span>
                                             </div>
                                             <div className="h-1.5 rounded-full bg-muted overflow-hidden">

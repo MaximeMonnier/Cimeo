@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Repository\VendeurRepository;
+use App\Support\CacheKeys;
+use App\Support\SocietePatrimoniale;
 use App\Services\NafService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -41,7 +43,14 @@ class RebuildVendeurPotentielsCommand extends Command
 
         $scanYears    = $this->modificationScanYears();
         $scanYearsStr = implode(',', $scanYears);
-        $familleSql   = $nafService->buildFamilleSQL('agg.code_naf', withDot: true);
+        $familleSql   = $nafService->buildFamilleSQL('agg.code_naf');
+
+        $patrimonialSql = SocietePatrimoniale::sqlFlag(
+            'agg.forme_juridique',
+            'agg.code_naf',
+            'agg.effectifs',
+            'agg.dernier_ca',
+        );
 
         // Expression « modifications générales » en minuscules, réutilisée pour les flags de signaux.
         $lm = "LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '$.fields.modificationsgenerales')), ''))";
@@ -75,7 +84,7 @@ class RebuildVendeurPotentielsCommand extends Command
                 company_id, health_status, effectifs,
                 opportunity_score, opportunity_level,
                 vendeur_score, vendeur_level, vendeur_confidence, valuation_median,
-                has_active_listing, has_official_listing, rebuilt_at
+                has_active_listing, has_official_listing, is_patrimonial, rebuilt_at
             )
             SELECT
                 agg.siren,
@@ -110,6 +119,7 @@ class RebuildVendeurPotentielsCommand extends Command
                 agg.valuation_median,
                 COALESCE(lst.any_active, 0),
                 COALESCE(lst.any_official, 0),
+                {$patrimonialSql},
                 NOW()
             FROM (
                 SELECT
@@ -146,7 +156,10 @@ class RebuildVendeurPotentielsCommand extends Command
                     MAX(vs.score) AS vendeur_score,
                     MAX(vs.level) AS vendeur_level,
                     MAX(vs.confidence) AS vendeur_confidence,
-                    MAX(cv.valuation_median) AS valuation_median
+                    MAX(cv.valuation_median) AS valuation_median,
+                    -- Deux entrées de `SocietePatrimoniale` : l'objet social et la substance.
+                    MAX(m.forme_juridique) AS forme_juridique,
+                    MAX(fd.dernier_ca) AS dernier_ca
                 FROM bodacc_scan AS m
                 LEFT JOIN companies AS c ON c.siren = m.siren AND c.deleted_at IS NULL
                 LEFT JOIN opportunity_scores AS os ON os.company_id = c.id
@@ -155,6 +168,12 @@ class RebuildVendeurPotentielsCommand extends Command
                     SELECT company_id, MAX(valuation_median) AS valuation_median
                     FROM company_valuations GROUP BY company_id
                 ) cv ON cv.company_id = c.id
+                -- Dérivée agrégée, pas une corrélée : une passe sur `financial_data` au lieu
+                -- d'une sous-requête par ligne sur 152 000 SIREN (PATTERNS.md §6 Technique 2).
+                LEFT JOIN (
+                    SELECT company_id, MAX(revenue) AS dernier_ca
+                    FROM financial_data GROUP BY company_id
+                ) fd ON fd.company_id = c.id
                 LEFT JOIN (
                     SELECT DISTINCT siren AS cs
                     FROM bodacc_scan
@@ -220,15 +239,15 @@ class RebuildVendeurPotentielsCommand extends Command
         $this->info('Réchauffage des caches Dashboard / Vendeurs / Analyse…');
 
         foreach ([
-            'vendeur.stats.v5',      // Dashboard (OPT-V3)
-            'vendeur.top_10.v3',     // Dashboard (OPT-V3)
-            'vendeur.familles.v2',
-            'vendeur.departements.v2',
-            'vendeur.analyse.v4.' . md5(''),
-            'vendeur.carte_geo.v3.' . md5(''),
-            'vendeur.signaux_mensuel.v2.6.' . md5(''),
-            'vendeur.signaux_mensuel.v2.12.' . md5(''),
-            'vendeur.signaux_mensuel.v2.24.' . md5(''),
+            CacheKeys::VENDEUR_STATS,        // Dashboard (OPT-V3)
+            CacheKeys::vendeurTop(10),       // Dashboard (OPT-V3)
+            CacheKeys::VENDEUR_FAMILLES,
+            CacheKeys::VENDEUR_DEPARTEMENTS,
+            CacheKeys::vendeurAnalyse(''),
+            CacheKeys::vendeurCarteGeo(''),
+            CacheKeys::vendeurSignauxMensuel(6, ''),
+            CacheKeys::vendeurSignauxMensuel(12, ''),
+            CacheKeys::vendeurSignauxMensuel(24, ''),
         ] as $key) {
             Cache::forget($key);
         }

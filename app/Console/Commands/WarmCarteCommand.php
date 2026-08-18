@@ -32,8 +32,10 @@ class WarmCarteCommand extends Command
         Cache::forget(CacheKeys::CARTE_FRESHNESS_VENDEUR);
 
         $t = microtime(true);
-        $analytics->getCarteOpportunites();      // repeuple carte.opportunites_dept_famille.v3
-        $vendeur->getVendeursByDeptFamille();    // repeuple carte.vendeurs_dept_famille.v2
+        // ⚠️ Ne pas recopier ici le numéro de version des clés : `Cache::forget` ci-dessus passe déjà
+        //    par `CacheKeys`, un commentaire versionné serait une seconde déclaration à tenir à jour.
+        $analytics->getCarteOpportunites();
+        $vendeur->getVendeursByDeptFamille();
         // Dates de fraîcheur affichées sous le filtre « Fraîcheur » (~31 ms au total, dominés par
         // le MAX(procedure_date) des reprises) — recalculées ici pour que le chargement warm de la
         // page ne touche aucune table.

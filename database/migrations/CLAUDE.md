@@ -133,6 +133,47 @@ n'est probant qu'à quelques milliers de lignes.
 
 ---
 
+## Refonte NAF (août 2026) — 2 migrations, et une note de déploiement qui compte
+
+| Migration | Ce qu'elle fait | Coût mesuré |
+|---|---|---|
+| `2026_08_17_000001_canonicalize_naf_code_format` | Format canonique **pointé** (`47.11Z`) sur `companies`, `bodacc_scan`, `vendeur_potentiels` — ~28 500 lignes | **47 s** · `down()` 19 s |
+| `2026_08_17_000002_migrate_famille_labels_to_slugs` | `famille` : libellé → slug sur `vendeur_potentiels` (223 k) et `sirene_entreprises` (4,3 M) | **~5 min** |
+
+⚠️ **La seconde RETIRE les 3 index de `sirene_entreprises.famille`, convertit, puis les recrée.**
+Sans ce retrait la migration dure **2 h 23** : chaque ligne réécrite réindexe trois fois. Mesuré sur
+50 000 lignes : **99,3 s avec les index, 1,87 s sans** (×53), plus **53 s** de reconstruction.
+
+⚠️ **La restauration lit `INDEXES_SIRENE`, jamais l'état relevé avant le DROP.** Un `finally` ne
+protège pas d'un SIGKILL : les index restaient absents, et rejouer la migration — ne trouvant rien à
+dropper — n'en recréait aucun. **Les deux migrations sont désormais rejouables** : `up()` crée sa
+table de backup **si absente** (`INSERT IGNORE` sur la PK, pour ne pas perdre les ids déjà relevés,
+sans quoi le `down()` cesserait de restaurer les lignes déjà réécrites), pose son index `code_naf`
+sous garde de présence, et `restaurerIndex()` recrée tout index déclaré et manquant puis **échoue si
+l'un manque encore**.
+
+⚠️ **`deploy.sh` migre SITE FERMÉ depuis août 2026** — nginx et le scheduler ne démarrent qu'après
+`migrate --force` + `config:cache` (étape 7b). Avant ce correctif, nginx redémarrait **avant** les
+migrations : le nouveau code interrogeait `vendeur_potentiels.is_patrimonial`, colonne créée par
+`2026_08_17_000003`, et renvoyait des **500 sur tout le Module Vendeur et la carte d'accueil**
+pendant les ~6 min de conversion. Ce n'était pas la lenteur d'index le problème, c'était le schéma.
+
+ℹ️ Migrer **dans un creux, site ouvert**, resterait possible pour `000001` et `000002` seules : le
+code accepte les deux formats (le `CASE WHEN` émet les préfixes pointés ET non pointés,
+`resolveFamille()` accepte slugs ET libellés). `000003` n'a pas cette propriété — le code lit sa
+colonne sans garde.
+
+📖 Procédure de déploiement complète (reclassement, scores, caches, retour arrière) :
+[`DEPLOY.md`](../../DEPLOY.md) § « Déploiement avec changement de classement NAF ».
+
+⚠️ `sirene_unites_stage` est **volontairement hors périmètre** : tronquée à chaque import, la migrer
+coûtait plusieurs minutes pour couvrir le seul cas d'un import à cheval sur le déploiement.
+
+⚠️ La table `naf_format_migration_backup` (~28 500 ids) **persiste après `up()`** — c'est elle qui
+rend le `down()` exact. Ne pas la supprimer tant qu'un retour arrière reste envisageable.
+
+---
+
 ## Ce que Claude NE doit PAS faire ici
 
 - Modifier une migration déjà exécutée — toujours créer une nouvelle migration
@@ -141,7 +182,16 @@ n'est probant qu'à quelques milliers de lignes.
 - Créer une colonne `opportunity_score` sur `companies` — c'est une relation (table séparée)
 - Oublier `->whereNull('deleted_at')` dans les requêtes `DB::table()` après ajout soft-delete
 - Créer une migration sans `down()` implémenté
+- Réécrire une colonne indexée sur une grande table sans retirer ses index d'abord — mesuré ×53
+  sur `sirene_entreprises.famille` (2 h 23 → 5 min)
+- Indexer seule une colonne-drapeau qui va servir de `WHERE` **devant un tri existant** — c'est
+  l'index COMPOSITE `(drapeau, colonnes_du_tri)` qu'il faut, drapeau **en tête**. Cas
+  `2026_08_17_000003` : `(is_patrimonial, nb_signaux, siren)` conserve le `Backward index scan` du
+  tri par défaut de la page Vendeurs (2 ms) ; un index sur `is_patrimonial` seul l'aurait fait
+  retomber en filesort. Toujours `EXPLAIN` avant (`PATTERNS.md` §6, Techniques 6 à 8)
 
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-17

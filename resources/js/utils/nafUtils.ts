@@ -1,9 +1,12 @@
 /**
- * Miroir frontend de `config/naf.php` + `NafService` — source de vérité TypeScript des libellés
- * par division, des familles M&A et de leurs couleurs, et de la normalisation des codes.
+ * Utilitaires NAF côté front : libellés de division, familles M&A, normalisation des codes.
  *
- * ⚠️ Synchronisation MANUELLE : toute modification des familles ou des couleurs doit être
- * reportée dans les deux fichiers.
+ * Les FAMILLES viennent de `resources/naf/familles.json`, lu aussi par `config/naf.php` — plus
+ * de synchronisation manuelle, la dérive est structurellement impossible.
+ *
+ * ⚠️ Les 88 DIVISIONS restent déclarées ici : elles ne servent qu'à l'affichage front (libellé
+ *    d'un code, options du filtre « Codes NAF ») et les mettre dans le fichier partagé
+ *    alourdirait le bundle sans rien garantir de plus — aucune valeur métier n'en dépend.
  */
 
 // Divisions (88 entrées, NAF rev.2 INSEE)
@@ -114,59 +117,15 @@ export const NAF_DIVISIONS: Record<string, string> = {
     '99': 'Activités des organisations extraterritoriales',
 };
 
-// Familles M&A et couleurs (synchronisé avec config/naf.php)
+// Familles M&A — réexportées depuis `nafData.ts`, qui lit le fichier partagé avec le backend.
+//
+// ⚠️ Le backend n'envoie que des slugs : `famille`, `sector`, les options de filtre et les valeurs
+//    d'URL. Le libellé est résolu ICI, au dernier moment. Ne jamais comparer ni stocker un
+//    libellé — il peut changer, le slug non.
 
-export const FAMILLE_COLORS: Record<string, string> = {
-    'Restauration & CHR':       '#f59e0b',  // amber
-    'Santé & Pharmacie':        '#ec4899',  // pink
-    'Commerce alimentaire':     '#0ea5e9',  // sky
-    'Commerce non alimentaire': '#6366f1',  // indigo
-    'Commerce & Distribution':  '#a855f7',  // purple
-    'Artisanat & Services':     '#8b5cf6',  // violet
-    'BTP & Construction':       '#f97316',  // orange
-    'Transport & Logistique':   '#06b6d4',  // cyan
-    'Immobilier':               '#eab308',  // yellow
-    'Tech & Numérique':         '#3b82f6',  // blue
-    'Conseil & Services B2B':   '#14b8a6',  // teal
-    'Industrie & Fabrication':  '#78716c',  // stone
-    'Finance & Assurance':      '#22c55e',  // green
-    'Services aux entreprises': '#d946ef',  // fuchsia
-    'Enseignement & Formation': '#84cc16',  // lime
-    'Arts, Sport & Loisirs':    '#f43f5e',  // rose
-    'Agriculture & Sylviculture': '#4d7c0f', // lime-800
-    'Énergie & Environnement':  '#0d9488',  // teal-600
-    'Autres / Non classé':      '#94a3b8',  // slate
-};
+export { FAMILLE_COLORS, FAMILLE_LABELS, FAMILLES, type FamilleNaf } from './nafData';
 
-/**
- * Mapping préfixe NAF → famille.
- * IMPORTANT : ordre de priorité, du plus spécifique au plus général.
- * Les préfixes à 3-4 chars (4773, 471…) doivent précéder les préfixes à 2 chars (47).
- */
-const FAMILLE_RULES: Array<{ prefixes: string[]; famille: string }> = [
-    { prefixes: ['55', '56'],                                                        famille: 'Restauration & CHR' },
-    // Commerce — spécifique avant générique
-    { prefixes: ['4773', '86', '87', '88'],                                          famille: 'Santé & Pharmacie' },
-    { prefixes: ['471', '472'],                                                      famille: 'Commerce alimentaire' },
-    { prefixes: ['47'],                                                              famille: 'Commerce non alimentaire' },
-    { prefixes: ['45', '46'],                                                        famille: 'Commerce & Distribution' },
-    { prefixes: ['81', '95', '96'],                                                  famille: 'Artisanat & Services' },
-    { prefixes: ['41', '42', '43'],                                                  famille: 'BTP & Construction' },
-    { prefixes: ['49', '50', '51', '52', '53'],                                      famille: 'Transport & Logistique' },
-    { prefixes: ['68'],                                                              famille: 'Immobilier' },
-    { prefixes: ['58', '59', '60', '61', '62', '63'],                                famille: 'Tech & Numérique' },
-    { prefixes: ['69', '70', '71', '72', '73', '74', '75'],                          famille: 'Conseil & Services B2B' },
-    { prefixes: ['10','11','12','13','14','15','16','17','18','19',
-                 '20','21','22','23','24','25','26','27','28','29',
-                 '30','31','32','33'],                                                famille: 'Industrie & Fabrication' },
-    { prefixes: ['64', '65', '66'],                                                  famille: 'Finance & Assurance' },
-    // Secteurs ajoutés (juin 2026) pour réduire "Autres / Non classé"
-    { prefixes: ['77', '78', '79', '80', '82'],                                      famille: 'Services aux entreprises' },
-    { prefixes: ['85'],                                                              famille: 'Enseignement & Formation' },
-    { prefixes: ['90', '91', '92', '93'],                                            famille: 'Arts, Sport & Loisirs' },
-    { prefixes: ['01', '02', '03'],                                                  famille: 'Agriculture & Sylviculture' },
-    { prefixes: ['35', '36', '37', '38', '39'],                                      famille: 'Énergie & Environnement' },
-];
+import { FAMILLE_COLORS, FAMILLE_LABELS, FAMILLE_LABELS_HISTORIQUES } from './nafData';
 
 // Fonctions utilitaires
 
@@ -201,26 +160,45 @@ export function nafShortLabel(code: string, maxLen = 25): string {
     return label.length > maxLen ? label.slice(0, maxLen - 1) + '…' : label;
 }
 
-/** Famille M&A d'un code NAF : "47.11Z" → "Commerce alimentaire" */
-export function nafFamille(code: string): string {
-    const normalized = nafNormalize(code);
-    for (const { prefixes, famille } of FAMILLE_RULES) {
-        if (prefixes.some(p => normalized.startsWith(p))) {
-            return famille;
-        }
-    }
-    return 'Autres / Non classé';
-}
-
-/** Couleur hex associée à une famille */
-export function familleColor(famille: string): string {
-    return FAMILLE_COLORS[famille] ?? '#94a3b8';
+/**
+ * Libellé affichable d'une famille, depuis son slug.
+ * Un slug inconnu ressort tel quel : visible à l'écran, donc diagnosticable.
+ */
+export function familleLabel(slug: string | null | undefined): string {
+    if (!slug) return '';
+    // Repli sur les familles ÉTEINTES avant le slug nu — un signet d'avant un éclatement en porte
+    // encore un, et il s'afficherait tel quel. Miroir de `NafService::familleLabel()`.
+    return FAMILLE_LABELS[slug] ?? FAMILLE_LABELS_HISTORIQUES[slug] ?? slug;
 }
 
 /**
- * Retourne le libellé d'un code NAF à 5 caractères fourni par le backend.
- * Si le libellé n'est pas fourni, fallback sur nafLabel() (division 2 chiffres).
+ * Tick d'un axe de graphique dont le `dataKey` porte le SLUG.
+ *
+ * ⚠️ Un `<YAxis dataKey="famille">` SANS `tickFormatter` affiche le slug brut (« logiciel_it ») :
+ *    c'est le motif qui a échappé à deux passes de correction successives. Toute famille rendue
+ *    dans un axe passe par ici.
+ *
+ * ⚠️ UN SEUL paramètre, délibérément. Recharts appelle `tickFormatter(value, index)` : un second
+ *    paramètre optionnel (une longueur max, par exemple) recevrait l'INDEX du tick — l'axe rendait
+ *    « … », « M… », « Autres / Non class… ». `tsc` ne le voit pas, la signature restant assignable.
+ *    Pour tronquer, envelopper à l'appel : `tickFormatter={(v) => familleAxisTick(v).slice(0, 22)}`.
  */
-export function nafCodeLabel(code: string, backendLabel?: string | null): string {
-    return backendLabel ?? nafLabel(code);
+export function familleAxisTick(slug: string): string {
+    const label = familleLabel(slug);
+
+    return label.length > MAX_TICK ? label.slice(0, MAX_TICK - 1) + '…' : label;
+}
+
+/** Au-delà, recharts rogne le libellé sur la largeur d'axe — mieux vaut une ellipse explicite. */
+const MAX_TICK = 22;
+
+/**
+ * Couleur hex d'une famille, depuis son slug.
+ *
+ * ⚠️ Le repli `#94a3b8` est EXACTEMENT la couleur d'« Autres / Non classé » : une incohérence
+ *    slug/libellé se rendrait donc en gris plausible au lieu de casser visiblement. En cas de
+ *    doute pendant une refonte, forcer temporairement une couleur criarde ici.
+ */
+export function familleColor(slug: string): string {
+    return FAMILLE_COLORS[slug] ?? '#94a3b8';
 }

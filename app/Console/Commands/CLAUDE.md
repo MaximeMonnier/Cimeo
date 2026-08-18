@@ -9,6 +9,7 @@
 | Catégorie | Commandes |
 |-----------|-----------|
 | **BODACC** | `bodacc:scan` `bodacc:scan-year` `bodacc:backfill` `bodacc:fix-naf` `bodacc:reenrich-cession-naf` `bodacc:enrich-sirene` `bodacc:enrich-inpi` |
+| **NAF** | `naf:recompute-familles` |
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` `companies:backfill-effectifs` |
 | **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
@@ -192,6 +193,46 @@ table après le test.
 - **Correctif du stock** : `--reset-errors` remet `enriched_at`/`sirene_raw` à NULL sur les lignes dont `JSON_EXTRACT(sirene_raw, '$.http_status_code')` n'est pas NULL, **par lots de 5 000** (un UPDATE unique sur 240k lignes tient le verrou trop longtemps), puis **s'arrête** (action autonome — les crons normaux reprennent le stock). Combinable avec `--dry-run` pour compter d'abord. Exécuté le 12/08/2026 sur 2022 et 2023 → 480 076 lignes remises en file, 433 672 SIREN à rejouer.
 - ⚠️ L'appel raw passe par `$this->inseeConnector->send()` **directement**, court-circuitant la gestion 429 d'`InseeService` (pause 60 s). Si des 429 réapparaissent, monter `--delay` (l'API a annoncé 30 req/min lors de l'incident, soit 2 000 ms).
 
+**`naf:recompute-familles`** — réécrit les colonnes `famille` de `sirene_entreprises` et
+`vendeur_potentiels` **à partir du code NAF**, après un changement de la règle de classement
+(éclatement d'une famille, futur millésime NAF 2025). Options : `--table=`, `--dry-run`.
+
+⚠️ **Ce n'est PAS une traduction.** Éclater une famille rend l'ancienne valeur ambiguë — une ligne
+`restauration_chr` peut être un hôtel (55) ou un restaurant (56). Seul le code NAF tranche. C'est ce
+qui distingue cette commande de la migration `2026_08_17_000002`, qui mappait 19 libellés vers
+19 slugs.
+
+⚠️ **À lancer après TOUT split**, sinon les filtres portant les nouvelles familles renvoient **0
+résultat** alors que les entreprises sont bien là : la famille est calculée une fois puis STOCKÉE
+(recalculer à chaque affichage coûterait trop cher sur 4,3 M de lignes), donc changer la règle dans
+le code ne met pas à jour ce qui est déjà écrit. Constaté : 997 846 lignes périmées après les
+5 éclatements d'août 2026, et trois filtres muets. Éclatement de la division 56 (août 2026) :
+284 796 lignes en 2 min 24.
+
+Trois précautions intégrées :
+- ne réécrit que ce qui **change** (`WHERE famille <> (nouveau calcul)`) — 799 986 lignes traitées
+  au lieu de 997 846, réécrire une valeur identique coûtant le même prix qu'une correction ;
+- **retire les 3 index** de `sirene_entreprises.famille` avant, les recrée après — mesuré
+  **2 h 23 → 1 min 52** (99,3 s / 50 000 lignes avec les index, 1,87 s sans) ;
+  ⚠️ **la restauration se fait depuis la constante `INDEXES`, jamais depuis ce qui était présent
+  avant le DROP.** Un `finally` ne protège pas d'un SIGKILL (OOM, redémarrage, SSH coupé) : les
+  index restaient alors absents, et une relance — ne trouvant rien à dropper — n'en recréait
+  aucun. La panne ne se réparait donc jamais, en silence. Depuis août 2026, **relancer la commande
+  répare l'état**, et un index encore manquant en sortie fait échouer la commande au lieu de
+  laisser la page ralentir sans rien signaler ;
+  ⚠️ **cette réparation n'a d'abord été vraie que s'il RESTAIT des lignes à reclasser** (`dbc56ed`).
+  `traiter()` sortait avant la restauration dès « 0 ligne » — c'est-à-dire exactement dans l'état
+  que laisse une coupure pendant `ADD INDEX` (~53 s, lignes déjà toutes réécrites) : retour SUCCESS,
+  trois index absents sur 4,3 M de lignes. Corrigé en `a1b47bc`, et `--dry-run` les signale
+  désormais sans rien écrire. ⚠️ Pour tester ce chemin, reproduire la panne **sans corrompre de
+  lignes** — c'est en injectant 50 lignes fausses que le premier correctif s'était cru vérifié ;
+- **purge les caches** (`ENTREPRISES_ACTIVES_FAMILLES`, `CARTE_*`, `vendeur.familles`) — sinon les
+  listes déroulantes et les cercles de la carte afficheraient l'ancien découpage jusqu'à 24 h : la
+  donnée serait juste, l'écran non.
+
+ℹ️ `vendeur_potentiels` est de toute façon reconstruite chaque nuit par `vendeur:rebuild-potentiels` ;
+la traiter ici évite seulement d'attendre 00h45.
+
 **`bodacc:sync-vendeurs`** — crée les `companies` manquantes depuis `bodacc_scan`. Utilise les données SIRENE déjà présentes dans `bodacc_scan` (enriched_at) — **aucun appel API**. INSERT IGNORE en lots de 10k. Options : **`--type=modification|cession_fonds`**, `--months=24` (fenêtre temporelle, **`0` = pas de borne de date**), `--batch=10000`, `--dry-run`.
 
 **Deux populations (`--type`, août 2026)** — réglages figés dans la constante `TYPES` :
@@ -214,6 +255,12 @@ table après le test.
 **`vendeur:calculate-scores`** — calcule les scores de probabilité de cession (`VendeurScorer`) pour tous les vendeurs potentiels (SIREN avec `type_annonce='modification'` sur 24 mois, excluant les cédants). Persiste dans `vendeur_scores`. Options : `--limit=N`, `--force` (recalcule même si le score existe). Invalide les caches `vendeur.stats.v3` + `vendeur.analyse.v1` à la fin. Cron : quotidien à 00h30.
 
 **`vendeur:rebuild-potentiels`** (OPT-V1/V2, OPTIMISATION.md §10/§11) — reconstruit la table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374 = population `modification` 24 mois hors cédants, tous scorés) qui alimente les pages **Vendeurs** et **Analyse**. Une seule requête `INSERT … SELECT` **server-side** (aucune mémoire PHP, ~39 s) construite dans une table jumelle `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE` → `_old` droppée) : aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`. Figé au rebuild : famille NafService, **`ville`** (août 2026 — `MAX(NULLIF(c.city, ''))`, `companies` étant déjà jointe pour le CP et les scores : aucune jointure supplémentaire ; couverture **99,4 %**. Sans elle, la colonne « Localisation » du tableau de la carte d'accueil affichait le code département, `code_postal` étant un `char(2)`), `code_postal`/`departement_carte` (DOM-TOM — **`COALESCE(CP modification BODACC, companies.postal_code)`** depuis juin 2026 : repli sur l'adresse de la company quand les annonces `modification` n'ont pas de CP → +~27,7k vendeurs localisables sur la carte d'accueil, écart carte↔Module réduit de 28k à ~356), `age_dirigeant` (entier dérivé), `types_signaux` + flags `signal_direction/capital/siege/en_dissolution`, `has_active_listing`/`has_official_listing`, scores + valorisation. En fin de `handle()`, réchauffe les caches des vues par défaut : **Dashboard** (`vendeur.stats.v5` + `vendeur.top_10.v3` — OPT-V3) + Vendeurs/Analyse (familles, départements, analyse, carte, signaux mensuels 6/12/24). Options : `--dry-run` (compte sans remplacer). **Cron quotidien à 00h45**, chaîné **après** `vendeur:calculate-scores` (00h30) pour figer les scores frais. MySQL-only (JSON/GROUP_CONCAT).
+- ⚠️ **`is_patrimonial` (août 2026, ADR-006)** : drapeau « société de détention » calculé ici, via
+  `App\Support\SocietePatrimoniale::sqlFlag()`. Ses deux entrées viennent de l'agrégation —
+  `MAX(m.forme_juridique)` (code juridique INSEE, **pas** un libellé) et un **`LEFT JOIN` dérivé**
+  sur `financial_data` pour le dernier CA. ⚠️ La dérivée n'est pas cosmétique : une sous-requête
+  corrélée s'exécuterait une fois par SIREN sur 152 000 lignes (`PATTERNS.md` §6 Technique 2).
+  Coût mesuré de l'ajout : **nul** (rebuild ~14 s, inchangé).
 - ⚠️ **Date stricte requise** : le calcul `age_dirigeant` n'accepte que `date_naissance_dirigeant` au format `YYYY-MM` avec année 1900–2029 et mois 01–12 (REGEXP), sinon NULL — évite l'erreur MySQL strict mode 1411 (`STR_TO_DATE` sur `0000-00`) qui ferait échouer l'`INSERT … SELECT`.
 
 ⚠️ **Pièges connus `vendeur:calculate-scores`** :
@@ -418,3 +465,5 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-18

@@ -105,7 +105,7 @@ Score total sur 100 points, calculé sur 5 critères :
 
 | Critère | Points | Logique clé |
 |---------|--------|-------------|
-| **Secteur** (NAF) | 30 | Tech/IT (62-63) = 28-30 pts ; Commerce = 18-20 pts |
+| **Secteur** (NAF) | 30 | Indexé par **préfixe**, pas par division : `5829` (édition de logiciels) = 30, `4773` (pharmacies) = 25, `58` (presse) = 16. Défaut 15 |
 | **Santé** | 25 | Redressement/Saine = 25 pts ; Liquidation = 12 pts |
 | **Taille** (effectifs) | 20 | Sweet spot 10-20 employés = 20 pts |
 | **Fraîcheur** (procédure) | 15 | < 3 mois = 15 pts ; > 3 ans = 4 pts |
@@ -155,6 +155,9 @@ proposer un pattern ou une alternative sur l'un des sujets ci-dessous.**
 | ADR-002 | Authentification multi-utilisateurs (Fortify/Breeze) | ⏳ En attente |
 | ADR-003 | BodaccScanner chunking mémoire (scans 50k+) | ✅ Décidé et implémenté |
 | ADR-004 | Wayfinder : activer ou désinstaller | ✅ Décidé et implémenté (supprimé) |
+| ADR-005 | Table `naf_ref` vs `CASE WHEN` généré pour le classement NAF | ❌ Écarté (mesuré : le JOIN est plus lent) |
+| ADR-006 | Qualification patrimoniale — drapeau réversible vs exclusion dure du scope vendeur | ✅ Décidé et implémenté |
+| ADR-007 | Enum PHP + type union TS générés pour les slugs de familles | ❌ Écarté (0 slug en dur côté front, garde-fou existant élargi) |
 
 ---
 
@@ -302,6 +305,7 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 9 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 70 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
 | [`config/CLAUDE.md`](config/CLAUDE.md) | `naf.php` (ordre familles = priorité matching), `formes_juridiques.php` (254 codes INSEE), `services.php`, alertes Fortify + SSR Inertia désactivés |
+| [`tests/CLAUDE.md`](tests/CLAUDE.md) | ⚠️ **Lancer les tests sans casser la base** — le piège `phpunit.xml`, l'état réel de la suite, le golden NAF |
 | [`resources/CLAUDE.md`](resources/CLAUDE.md) | Architecture frontend — React 19 + Inertia props, composants Shadcn/UI, Tailwind CSS v4 OKLch |
 | [`resources/js/layouts/CLAUDE.md`](resources/js/layouts/CLAUDE.md) | `app-sidebar-layout.tsx` — 4 modules, `MenuItem` interface, Ziggy `route()`, localStorage |
 | [`resources/js/pages/ModuleCessions/CLAUDE.md`](resources/js/pages/ModuleCessions/CLAUDE.md) | 8 pages Module Cessions — ✅ pattern Inertia complet (toutes pages), types locaux |
@@ -343,6 +347,11 @@ docker-compose exec app php artisan bodacc:scan              # 7 jours (--days=1
 docker-compose exec app php artisan scoring:calculate        # --limit= --force
 docker-compose exec app php artisan valuation:calculate --no-interaction
 docker-compose exec app php artisan vendeur:calculate-scores # --limit= --force
+
+# Après TOUT changement de la règle de classement (split de famille, millésime NAF)
+# ⚠️ En PROD, cette commande n'est qu'une étape sur cinq — procédure complète (sauvegarde, ordre,
+#    reprise après échec, retour arrière) : DEPLOY.md § « Déploiement avec changement de classement NAF »
+docker-compose exec app php artisan naf:recompute-familles   # --dry-run --table=
 
 # Enrichissement (gratuit)
 docker-compose exec app php artisan enrich:annuaire          # adresse, effectifs, NAF
@@ -452,7 +461,7 @@ sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
 | Métrique | Valeur |
 |----------|--------|
 | **Module Reprise** — Entreprises en procédure judiciaire | **35 254** (`is_target=true`, soft-deletes inclus) |
-| **Module Vendeur** — Entreprises avec signaux pré-cession | **177 849** scores (`vendeur_scores`) / **152 555** lignes précalculées (`vendeur_potentiels` — remesuré au rebuild du 13/08/2026 ; la table est reconstruite chaque nuit sur une fenêtre glissante de 24 mois, le total varie donc dans le temps) |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | **217 238** scores (`vendeur_scores`) / **225 936** lignes précalculées (`vendeur_potentiels` — reconstruite chaque nuit sur une fenêtre glissante de 24 mois), dont **35 583 sociétés de détention écartées du scope** (15,7 %) → **190 353** vendeurs réellement listés. Mesuré le 18/08/2026 **après rebuild** — la même table annonçait 166 830 et 21,3 % le matin même (§8.5). ⚠️ C'est l'**absolu** des patrimoniales qui est stable, pas le ratio de périmètre : voir ADR-006 |
 | Scores M&A calculés | **35 049** (99,4 % des `is_target`) |
 | Valorisations | **23 795** (67,9 % des scorées) |
 | Annonces BODACC (`bodacc_scan`) | **1 120 215** |
@@ -462,7 +471,7 @@ sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
 | Marchés publics (`public_contracts`) | 12 890 |
 | **Annonces légales** (`listings`) | 333 (149 Greffe + 100 JAL + 84 Transentreprise) / 226 SIREN résolus (Greffe 145 + JAL 81 ; Transentreprise 0) |
 | **Presse M&A** (`ma_news`) | **145 articles**, 53 SIREN résolus |
-| Familles NAF | **19** (vérifié dans `config/naf.php` — 5 ajoutées juin/août 2026 : Services aux entreprises, Enseignement & Formation, Arts/Sport/Loisirs, Agriculture & Sylviculture, Énergie & Environnement, pour réduire le « Non classé ») |
+| Familles NAF | **25** — définies dans `resources/naf/familles.json` (partagé PHP/TS). Août 2026 : 5 éclatements métier (hôtellerie/restauration, automobile sorti du gros, logiciel_it/médias, vétérinaires→santé), puis la division 56 en trois (traditionnelle 56.10A / rapide 56.10C / débits de boissons 56.30Z). Le critère est « ce qui se valorise et s'achète de la même façon », pas le rangement INSEE |
 | Formalités INPI | Import stock RNE effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
 
 **Taux de valorisation (67,9 %) expliqué :** la méthode « multiples effectifs » est la seule toujours
@@ -514,9 +523,12 @@ payload d'erreur dans `sirene_raw` **en posant `enriched_at` quand même** → l
 | Âge du dirigeant **repreneur** disponible | 84,7 % | **85,9 %** |
 | Cessions **amiables** | 99,1 % | 99,2 % (seulement 1 373 judiciaires sur 4 ans) |
 
-Concentration sectorielle 2025 : restauration (NAF 56) 26 %, commerce de détail (NAF 47) 18 % — ce
-périmètre **n'est pas représentatif de la PME française** et ne couvre que les **fonds de commerce**
-(les cessions de parts et d'actions sont absentes du BODACC).
+Concentration sectorielle : la division 56 pesait **26 % des cessions** à elle seule — au-delà du
+seuil où une famille cesse de discriminer. Éclatée en trois métiers (août 2026), la tête de
+distribution retombe à **restauration traditionnelle 11,3 % · rapide 8,0 % · débits de boissons
+6,3 %**, au niveau du commerce de détail (8,3 %). Ce périmètre **n'est pas représentatif de la PME
+française** et ne couvre que les **fonds de commerce** (les cessions de parts et d'actions sont
+absentes du BODACC).
 
 > ⚠️ Le dirigeant rattaché à une cession est celui de la société **acquéreuse** (cf. §8.3) : ces
 > 85,9 % décrivent les **repreneurs**, pas les vendeurs. Deux conséquences comptées à part :
@@ -585,14 +597,19 @@ d'écrire un filtre, un tri ou un indicateur.
 | `companies.effectifs` (haut) | Dérivé d'une **tranche INSEE** : des valeurs à 250 001 sont apparues sur des boulangeries | Garde `MAX_PLAUSIBLE_EFFECTIFS` = 10 000 |
 | Âge du dirigeant | Les stats d'âge du **Module Cessions** décrivent les **REPRENEURS** (~41 ans), pas les cédants — le SIREN d'une cession est celui de l'acheteur (§8.3) | Le repère « en âge de vendre » est `AgeDirigeantCriterion` : **zone de cession 60-70 ans**, critère le plus lourd du score vendeur (**30 pts / 100**). Seuils centralisés dans `App\Support\AgeDirigeant` (55/60/70, plausibilité 18-110) |
 | Âge du dirigeant (affichage) | Pas de badge de zone sur les **reprises** — l'entreprise est déjà en procédure, l'âge n'y prédit plus rien (`OpportunityScorer` n'a aucun critère d'âge) | Badge sur les **vendeurs seulement** |
+| `difficulty_reasons.reason` | L'enum de la colonne (9 valeurs) et `LegifranceService::DIFFICULTY_KEYWORDS` (le seul qui écrit) ne coïncident pas : `fraud` et `operational_failure` sont détectés mais **refusés par MySQL** (`1265 Data truncated`). En base : 3 valeurs seulement — `insolvency`, `liquidity_crisis`, `debt_burden` | Ne pas déduire le vocabulaire réel de l'enum ni du service — le lire en base. `CriteresVocabulaireTest` ne garde que les listes de `app/Services/Scoring/` : `DIFFICULTY_KEYWORDS` reste hors périmètre tant que l'écart n'est pas tranché (§9) |
 | `listings.secteur_raw` | NULL sur 100 % des JAL et Greffe, **recopie le titre** sur 90/107 Transentreprise | Inexploitable comme secteur — ne pas l'afficher en colonne |
 | Commune des annonces JAL | Non publiée (le champ porte « Rhône », « Hauts-de-Seine ») → position **départementale** | Marqueur `~` à l'affichage : c'est un département, pas une adresse |
 | `[ND]` / `[NON-DIFFUSIBLE]` | Valeurs INSEE littérales dans les noms et adresses ; remontent en tête d'un tri ascendant | `cleanText` à l'affichage + garde « valeurs manquantes en fin » au tri |
 | `code_postal` de `vendeur_potentiels` | `char(2)` — c'est un code **département**, pas un code postal | Ville figée au rebuild dans la colonne `ville` |
+| **Tout chiffre lu dans `vendeur_potentiels`** | La table est un **instantané**, pas une vue : elle ne reflète `bodacc_scan` que jusqu'au dernier `vendeur:rebuild-potentiels`. Mesuré le 18/08/2026 : 58 459 annonces `modification` (mars→août) étaient arrivées **après** le rebuild de la nuit → la table accusait **5 mois de retard**, 166 830 lignes contre 225 936 au recalcul (+33,7 %), et le ratio patrimonial affichait 21,3 % au lieu de 15,7 %. Le cron n'était pas en faute : la donnée est arrivée après lui | Avant de citer un chiffre, comparer `MAX(dernier_signal)` de `vendeur_potentiels` à `MAX(date_publication)` de `bodacc_scan` (`type_annonce='modification'`). Deux ADR ont publié des ratios faux faute de ce contrôle |
 | `sirene_entreprises.date_creation` | **617 dates dans le FUTUR** (max mesuré 24/07/2027). Le tri par défaut de la page « Entreprises actives » étant `date_creation DESC`, elles occupent les ~40 premières pages : le module s'ouvre sur des entreprises « créées » l'an prochain | Ne pas conclure à un bug d'affichage : une immatriculation à date d'effet future existe réellement chez l'INSEE, et **aucune ligne n'est exclue** (ce serait une décision produit). La source « Marché » de la carte d'accueil contourne le problème **par son tri**, `effectif_approx DESC` — voir la ligne ci-dessous. `/entreprises-actives` garde `date_creation DESC` |
 | `sirene_entreprises.raison_sociale` | **972 raisons sociales commencent par une ponctuation** (« - = 3D SIS = - », « - 82C », « & … »). Un tri alphabétique croissant ouvre donc sur ~65 pages avant d'atteindre « A » — le même défaut que le tri par date, pour une autre raison | Ne pas choisir `raison_sociale asc` comme tri **par défaut** d'une liste. Sur la source « Marché » de la carte d'accueil, le défaut est **`effectif_approx DESC`** : il évite les deux pièges d'un coup, répond à la question de la vue (« qui occupe ce marché » → les plus gros employeurs du périmètre), et n'exige aucune garde « valeurs manquantes en fin » (en décroissant, les 73 % de lignes à 0 se rangent d'elles-mêmes en queue) → l'index reste utilisable, 20 ms |
 | `sirene_entreprises.effectif_approx` | `0` recouvre **deux** tranches INSEE distinctes — `NN` (non employeur) et `00` (0 salarié) — soit 73,3 % de la table | Les sélectionner par la tranche « Sans salarié » (`min = max = 0`). ⚠️ En JS, `0` est falsy : tester les bornes avec `hasBound()`, jamais `\|\|` |
 | `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
+| `sirene_entreprises.categorie_juridique` | La table est importée en périmètre `commerciales` : elle ne contient **aucune société civile** (0 code `65xx`), et ne couvre que **11,5 %** des SIREN en NAF 68.20B. Y chercher les SCI ne ramène rien — sans erreur | La catégorie juridique du périmètre vendeur se lit sur **`bodacc_scan.forme_juridique`** (100 % de couverture). Élargir SIRENE à `--perimetre=morales` ajouterait 1,9 M de SCI et 1,2 M d'associations au Module « Entreprises actives » — décision produit, pas un correctif |
+| `bodacc_scan.bodacc_raw` | Colonne de type **JSON** : MySQL la collationne en binaire, donc tout `LIKE` dessus est **SENSIBLE À LA CASSE**, contrairement au reste de la base. Mesuré sur la fenêtre de `DissolutionAmiableCriterion` : `LIKE '%dissolution%'` ramène 38 082 lignes sur les 55 632 qui contiennent le mot | Comparer sur `LOWER(bodacc_raw)`, ou chercher les deux casses. Écart non corrigé (§9) |
+| `bodacc_scan.forme_juridique` | Contient le **code INSEE à 4 chiffres** (`6540`, `5710`), pas un libellé — le nom de la colonne suggère l'inverse | Traduire via `config/formes_juridiques.php` (254 codes). ⚠️ Le préfixe `65` (sociétés civiles) n'est **pas** homogène : il contient aussi des SCP de notaires (13,9 salariés de moyenne), des SCP d'avocats et des exploitations agricoles EARL/SCEA — de vraies cibles. Passer par `App\Support\SocietePatrimoniale`, jamais par un `LIKE '65%'` |
 
 **Couverture par couche** (carte d'accueil) — un filtre dont une couche n'a pas la donnée **exclut
 cette couche**, il ne la laisse pas passer non filtrée :
@@ -628,7 +645,47 @@ filtres.
 - **Pas de vérification d'autorisation** dans `CompanyEnrichmentController::show()` — n'importe quelle session peut lire les détails d'enrichissement
 
 ### Logique Métier
-- **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
+- **`CompanyQualifier` : la priorité de gravité ne joue qu'à l'intérieur d'une annonce.** Les
+  annonces SONT triées par date décroissante et la plus récente gagne — la formulation précédente
+  de cette dette était fausse. Ce qui manque : entre deux annonces, seule la date compte, si bien
+  qu'une sauvegarde récente écrase une liquidation antérieure. La constante `PRIORITY`, qui décrit
+  l'autre règle, n'est appelée **nulle part**. Comportement figé par `CompanyQualifierTest`
+  - ⚠️ Corollaire : une annonce **sans date valide** reçoit le timestamp 0, donc se range en
+    dernier — elle décide encore si elle est seule, jamais face à une annonce datée
+- **`CompanyQualifier::analyzeJsonContent()` ne sert à rien** — ses deux appelants concatènent
+  déjà `content` **brut** dans le texte cherché avant de l'appeler ; elle ne fait qu'en
+  ré-extraire des morceaux. Mesuré : la neutraliser (`return ''`) laisse **les 108 tests verts**.
+  ~45 lignes à supprimer, mais c'est une modification de service : à faire à part
+- **`LegifranceService` écrit deux raisons que l'enum refuse** (`fraud`, `operational_failure`) →
+  `1265 Data truncated`, l'`updateOrCreate` lève, la boucle s'interrompt et **les raisons restantes
+  de cette entreprise sont perdues** (l'ordre de détection place `market_loss` après
+  `operational_failure`). Mesuré : **64 enrichissements marqués `failed`** pour 49 283 réussis.
+  Deux issues, aucune neutre : élargir l'enum par migration (les raisons apparaissent → le score
+  `DifficultyCriterion` de ces entreprises baisse) ou retirer les deux clés du service (les autres
+  raisons cessent d'être perdues). **Décision produit.**
+- **Le bonus « dissolution amiable » rate 31,5 % des cas** — `DissolutionAmiableCriterion` cherche
+  `LIKE '%dissolution%'` sur une colonne JSON, donc en casse sensible (§8.5) : 17 550 lignes portant
+  « Dissolution » avec une majuscule ne déclenchent jamais les 12 points. Corriger change le score
+  de milliers de vendeurs → décision produit. Comportement figé par `ScorersGoldenTest`
+  (cas `dissolution|majuscule_jamais_matchee`)
+- **Deux défauts mineurs du scoring, figés au golden plutôt que corrigés** : `TimelineCriterion`
+  affiche un flottant brut (« il y a 24.016129032258 mois ») dans un `details` rendu à l'écran ; et
+  `OpportunityScorer::calculateConfidence()` compte les relations via `relationLoaded()`, si bien
+  que la **confiance dépend de l'eager loading de l'appelant** — `high` depuis
+  `scoring:calculate` (qui précharge), `medium` pour la même entreprise en appel direct
+- **`SecteurCessionCriterion` : 5 familles au plancher depuis toujours.** Sa liste `HIGH`/`MEDIUM`
+  contenait 9 entrées dont **5 n'ont jamais été des noms de famille** — `Commerce de détail`,
+  `Industrie manufacturière`, `Commerce de gros`, `Construction & BTP`, `Santé & Action sociale`
+  sont des libellés de **division** NAF. `in_array` strict ne lève rien : commerce, industrie, BTP
+  et santé scorent **3/10 au lieu de 10 ou 6**, soit **39 221 vendeurs (20,6 % du périmètre)**.
+  ⚠️ **Ce n'est PAS une régression du chantier NAF** — vérifié sur les 1 580 codes du golden en
+  rejouant l'ancienne règle contre la nouvelle : **0 code change de score**. Le chantier a traduit
+  en slugs les 4 entrées vivantes et préservé le comportement à l'identique. Corriger est une
+  **décision produit** (ces secteurs sont-ils vraiment à forte activité de cession ? le BODACC peut
+  le dire) qui rescorerait 39 k entreprises — à faire **hors déploiement**, seule.
+- **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
+  branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
+  (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
 
 ### Données — action en attente sur la prod
 - **Effectifs aberrants non nettoyés en prod** — le plafond `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) garde le
@@ -638,6 +695,27 @@ filtres.
 ### Infra
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
 - **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
+
+### Tests — l'environnement est réparé, la suite reste à nettoyer
+- ✅ **La suite tourne sans risque** : connexion `testing` dont le nom de base est un LITTÉRAL
+  (`laravel_testing`), donc hors de portée du `DB_DATABASE=laravel` du conteneur — qui battait
+  `.env`, `.env.testing` **et** les `<env>` non forcés de `phpunit.xml`. Garde-fou dans
+  `Tests\TestCase` : tout test `RefreshDatabase` **refuse de démarrer** si la base connectée n'est
+  pas une base de test. ⚠️ `force="true"` reste proscrit (c'est lui qui a vidé 37 tables le
+  17/08/2026), et `.env.testing` **ne marche pas ici** — mesuré. Détail : [`tests/CLAUDE.md`](tests/CLAUDE.md) §1.
+- **Reste 38 échecs sur 131** (86 passés + 38 échoués + 7 ignorés) : 21 portent sur des features Fortify **désactivées volontairement**,
+  13 sur `BodaccScanServiceTest`, 4 exigent des identifiants INPI. Dans les deux premiers cas c'est
+  le test qui est périmé, pas le code.
+- `BodaccScanServiceTest` est passé de 16 à 13 échecs : son `setUp()` mockait **`BodaccConnector`**
+  là où le service attend **`BodaccScanConnector`** — les 16 tests mouraient donc en `TypeError`
+  avant d'exécuter la moindre assertion. Les 13 restants sont des **fixtures périmées**
+  (`parseAnnonce` rend `null` sur des payloads qui ne correspondent plus à ce qu'il exige) :
+  les réécrire est un chantier à part, pas une correction de ligne.
+
+### NAF — millésime 2025
+- **`sirene:recompute-familles` reste à écrire** : basculer au millésime 2025 suppose de relire
+  `code_naf_25` et de **reclasser**. La migration d'août 2026 ne faisait que *traduire* 19 libellés
+  en slugs — autre problème. Point d'entrée : `ImportSireneUnitesLegalesCommand`. Cf. ADR-005.
 
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)
@@ -773,6 +851,14 @@ Issus du chantier « recherches enregistrées » de la carte d'accueil.
 - Le champ `is_target` est le filtre principal pour les opportunités M&A
 - `opportunity_score` est une **relation**, pas une colonne — ne jamais `SELECT companies.opportunity_score`
 - Les requêtes `DB::table('companies')` doivent explicitement ajouter `->whereNull('companies.deleted_at')` (les requêtes Eloquent l'excluent automatiquement)
+- **Le code NAF est stocké au format CANONIQUE POINTÉ** (`47.11Z`) dans les 4 tables depuis août
+  2026 — `companies.naf_code` comme `bodacc_scan.code_naf`. On normalise la **saisie**, jamais la
+  colonne : un `REPLACE(col,'.','')` dans un `OR` suffit à faire renoncer MySQL à l'index
+  (mesuré 2 034 ms → 16 ms). Passer par `NafService::toCanonical()`
+- **La famille NAF est un SLUG** (`commerce_alimentaire`), jamais un libellé. Le slug est stocké,
+  filtré et mis en URL ; le libellé ne sert qu'à l'affichage (`NafService::familleLabel()`,
+  `familleLabel()` côté TS). Les 25 familles vivent dans `resources/naf/familles.json`, lu par PHP
+  **et** TypeScript
 
 ### Commentaires et documentation
 

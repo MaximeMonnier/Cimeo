@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Services\NafService;
 use App\Support\CacheKeys;
 use App\Support\TrancheEffectif;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -36,6 +37,8 @@ use Illuminate\Support\Facades\DB;
  */
 class SireneRepository
 {
+    public function __construct(private NafService $naf) {}
+
     /** Colonnes de tri autorisées → colonne SQL réelle. */
     private const SORTABLE = [
         'raison_sociale'  => 'raison_sociale',
@@ -195,12 +198,9 @@ class SireneRepository
 
         // Codes NAF : la saisie est acceptée avec ou sans point (« 62.01 » et « 6201 »).
         //
-        // ⚠️ On normalise la SAISIE, jamais la colonne. `CompanyRepository` et
-        // `VendeurRepository` testent `REPLACE(code_naf, '.', '') LIKE ?` en plus du LIKE
-        // direct : cette branche n'est pas indexable, et sa seule présence dans le `OR`
-        // fait renoncer MySQL à l'index (`EXPLAIN` : `type=ALL`) — 2 034 ms mesurées ici.
-        // Comme `code_naf` est toujours stocké au format INSEE `DD.DDX`, remettre le point
-        // dans la saisie suffit, et le `LIKE 'préfixe%'` redevient une recherche par index.
+        // ⚠️ On normalise la SAISIE, jamais la colonne — règle commune aux trois repositories.
+        // Un `REPLACE(code_naf,'.','')` dans le `OR` n'est pas indexable et suffit à faire
+        // renoncer MySQL à l'index : mesuré ici **2 034 ms → 16 ms** en le retirant.
         if (! empty($filters['naf'])) {
             $prefixes = array_values(array_filter(array_map(
                 fn ($code) => $this->normalizeNaf((string) $code),
@@ -338,13 +338,7 @@ class SireneRepository
      */
     private function normalizeNaf(string $code): ?string
     {
-        $brut = strtoupper(str_replace('.', '', trim($code)));
-
-        if ($brut === '') {
-            return null;
-        }
-
-        return strlen($brut) <= 2 ? $brut : substr($brut, 0, 2) . '.' . substr($brut, 2);
+        return $this->naf->toCanonical(strtoupper($code));
     }
 
     /**
@@ -423,12 +417,21 @@ class SireneRepository
     /** Familles NAF présentes dans la table (dropdown de filtre). */
     public function getDistinctFamilles(): array
     {
-        return Cache::remember(CacheKeys::ENTREPRISES_ACTIVES_FAMILLES, self::CACHE_TTL, fn () => DB::table('sirene_entreprises')
-            ->select('famille')
-            ->whereNotNull('famille')
-            ->groupBy('famille')
-            ->orderBy('famille')
-            ->pluck('famille')
+        // ⚠️ Chaque valeur repasse par `resolveFamille()` : pendant la migration libellé → slug,
+        //    la table contient les DEUX formes et le dropdown afficherait 20 à 38 entrées dont des
+        //    doublons. La normalisation rend cette fenêtre inoffensive (constaté au test : 20
+        //    familles au lieu de 19, migration en cours).
+        return Cache::remember(CacheKeys::ENTREPRISES_ACTIVES_FAMILLES, self::CACHE_TTL, fn () => collect(
+            DB::table('sirene_entreprises')
+                ->select('famille')
+                ->whereNotNull('famille')
+                ->groupBy('famille')
+                ->pluck('famille')
+        )
+            ->map(fn ($f) => $this->naf->resolveFamille((string) $f) ?? $f)
+            ->unique()
+            ->sort()
+            ->values()
             ->all());
     }
 

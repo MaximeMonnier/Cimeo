@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import { getFamilleColor } from './SecteurBarChart';
+import { familleLabel } from '@/utils/nafUtils';
 
 export interface CarteData {
     departement: string;
@@ -188,7 +189,7 @@ export default function DepartementMapCessions({ data, selectedFamille, selected
                                             className="font-medium"
                                             style={{ color: getFamilleColor(d.top_famille) }}
                                         >
-                                            {d.top_famille}
+                                            {familleLabel(d.top_famille)}
                                         </span>
                                     </p>
                                 )}

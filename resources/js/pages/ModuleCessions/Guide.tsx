@@ -32,6 +32,7 @@ import {
     Zap,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { FAMILLE_LABELS, familleColor } from '@/utils/nafUtils';
 
 export default function ModuleCessionsGuide() {
     const [activeTab, setActiveTab] = useState<'fonctionnement' | 'technique'>(
@@ -690,24 +691,9 @@ export default function ModuleCessionsGuide() {
                                         volume, % du total, capital moyen (INPI) et répartition judiciaire/amiable.
                                     </p>
                                     <div className="grid grid-cols-2 gap-1 text-xs font-mono mt-1">
-                                        {[
-                                            ['Restauration & CHR', '#f59e0b'],
-                                            ['Commerce alimentaire', '#0ea5e9'],
-                                            ['Commerce non alimentaire', '#6366f1'],
-                                            ['Commerce & Distribution', '#a855f7'],
-                                            ['Artisanat & Services', '#8b5cf6'],
-                                            ['BTP & Construction', '#f97316'],
-                                            ['Santé & Pharmacie', '#ec4899'],
-                                            ['Transport & Logistique', '#06b6d4'],
-                                            ['Immobilier', '#eab308'],
-                                            ['Tech & Numérique', '#3b82f6'],
-                                            ['Conseil & Services B2B', '#14b8a6'],
-                                            ['Industrie & Fabrication', '#78716c'],
-                                            ['Finance & Assurance', '#22c55e'],
-                                            ['Autres / Non classé', '#94a3b8'],
-                                        ].map(([label, color]) => (
-                                            <div key={label} className="flex items-center gap-1.5">
-                                                <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: color }} />
+                                        {Object.entries(FAMILLE_LABELS).map(([slug, label]) => (
+                                            <div key={slug} className="flex items-center gap-1.5">
+                                                <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: familleColor(slug) }} />
                                                 <span className="text-muted-foreground truncate">{label}</span>
                                             </div>
                                         ))}

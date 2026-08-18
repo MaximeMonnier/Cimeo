@@ -149,11 +149,34 @@ Dans une closure `Cache::remember`, un crash null n'est pas immédiatement visib
 `AnalyseSectorielleController` et `SyntheseController` génèrent les `CASE WHEN` SQL via `NafService::buildFamilleSQL()` :
 ```php
 // Dans __construct() — pattern commun aux deux controllers :
-$this->familleSql     = $nafService->buildFamilleSQL('code_naf',             withDot: false); // bodacc_scan (non qualifié)
-$this->familleSqlJoin = $nafService->buildFamilleSQL('bodacc_scan.code_naf', withDot: false); // bodacc_scan (qualifié, JOIN)
-$this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code',          withDot: true);  // companies (AnalyseSectorielle uniquement)
+$this->familleSql     = $nafService->buildFamilleSQL('code_naf');             // bodacc_scan (non qualifié)
+$this->familleSqlJoin = $nafService->buildFamilleSQL('bodacc_scan.code_naf'); // bodacc_scan (qualifié, JOIN)
+$this->companyFamilleSql = $nafService->buildFamilleSQL('naf_code');          // companies (AnalyseSectorielle uniquement)
 ```
 Ne jamais hardcoder les familles NAF dans un controller — toujours passer par `NafService`.
+
+⚠️ **Une famille venue de l'URL se normalise par un helper `familleFiltre()`, jamais par un
+`(string) resolveFamille(...)`.** `resolveFamille()` rend `null` sur une valeur inconnue, et
+`(string) null` vaut `''` — donc un filtre **retiré**, donc TOUT affiché là où l'utilisateur
+demandait quelque chose de précis. Le contrat, écrit sur la méthode du service, est l'inverse :
+conserver la valeur telle quelle pour qu'elle ne matche rien. Le helper vit dans
+`VendeurController` et `AnalyseSectorielleController` (4 + 2 sites).
+
+ℹ️ **Une seule exception, `VendeurController::analyse()`** : une famille inconnue y retombe
+volontairement sur « toutes ». La valeur est réémise dans un `<select>`, et afficher « Toutes
+familles » au-dessus de zéro résultat ferait mentir l'écran. Commentée sur place.
+
+⚠️ **Mais le repli ne doit pas être SILENCIEUX** — prop `famille_scindee` (`familleScindee()`).
+Un signet sur `?famille=tech_numerique` affichait le périmètre entier avec « Tous les secteurs »
+sélectionné : « montre-moi la tech » devenait « montre-moi tout », sans rien à l'écran pour le dire.
+Le bandeau nomme le secteur disparu et propose ses filles en un clic ; il ne s'affiche ni sur un slug
+valide ni sur un slug inconnu (une faute de frappe ne s'étend qu'en elle-même). ⚠️ À inclure dans le
+`only[]` du rechargement partiel, sinon il survit au changement de secteur.
+
+⚠️ **`AnalyseSectorielleController::page()` expose `famille_slugs`** — la liste RÉSOLUE du filtre
+famille. Sans elle, la courbe mensuelle traçait un `dataKey` portant le slug parent, absent des
+données : **courbe vide sous trois panneaux corrects**. L'expansion reste côté serveur, le front
+traite les slugs comme opaques.
 
 ## `SyntheseController` + `ComparaisonController` — délégation au repository (OPT-C2, OPTIMISATION.md §20)
 
@@ -165,7 +188,7 @@ Ne jamais hardcoder les familles NAF dans un controller — toujours passer par 
 
 **`ComparaisonController`** injecte `CessionsRepository` (plus de `NafService`/`$familleSql`). `page()` délègue à `getComparaisonAvailableYears()` + `getComparaisonAllYearsData()` (vue globale, indépendante de la paire) + `getComparaisonPairData($a,$b)` (cache par paire). `resolveYearPair()`/`resolveYear()` (validation d'entrée) **restent** dans le controller. Les endpoints JSON `kpis()`/`mensuel()`/`secteurs()` délèguent à `getComparaisonPairData()` (gagnent le cache au passage). Les méthodes `computeKpis/Mensuel/Secteurs/AllYearsKpis/AllYearsMensuel/isPartialYear/getAvailableYears` ont été **déplacées dans le repo** (privées). Les endpoints de réconciliation (`stats()`/`sousTypes()`/`export()` + `buildFilteredQuery()` + `ALTARES_REF`/`FORME_MAP`/`TRANCHE_MAP`) **restent** dans le controller (interactifs, filtrés, hors chargement de page). `ApiResponds` conservé.
 
-> ⚠️ **Quirk `withDot:false` préservé.** Les deux contrôleurs construisaient leur CASE WHEN famille avec `buildFamilleSQL(..., withDot: false)` (≠ AnalyseSectorielle en `withDot: true`). Reproduit à l'identique dans le repo via `$familleSqlNoDot`/`$familleSqlJoinNoDot` pour préserver l'identité des valeurs (top_secteurs/secteurs classent une partie en « Autres »). Ne pas « corriger » sans intention explicite — changerait les répartitions affichées.
+> ✅ **Quirk `withDot:false` supprimé (août 2026).** Ces deux contrôleurs classaient une partie des codes en « Autres » parce que `withDot: false` échoue sur une colonne pointée. `buildFamilleSQL()` n'a plus de mode : chaque préfixe est émis dans ses deux formes. **10 463 cessions ont changé de famille** (Commerce non alimentaire → Commerce alimentaire / Santé & Pharmacie) — caches bumpés en `.v2`.
 
 > ⚠️ Index couvrant `(type_annonce, code_postal, code_naf)` testé sur `getCarte` → index-only (`Using index`) mais **0 gain** (CASE WHEN famille non-indexable + temporary GROUP BY sur 289k lignes) → **pas ajouté** (comme OPT-R1/R2/V4).
 
@@ -625,4 +648,4 @@ fraîcheur de la carte d'accueil.
 > un enseignement durable va dans « Ce que Claude NE doit PAS faire ici » ou dans la section
 > du controller concerné, pas dans une entrée datée.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

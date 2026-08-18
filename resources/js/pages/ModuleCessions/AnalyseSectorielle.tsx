@@ -8,7 +8,7 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
-import { familleColor } from '@/utils/nafUtils';
+import { familleColor, familleLabel } from '@/utils/nafUtils';
 
 type NafCodeRow = {
     code: string;
@@ -74,6 +74,8 @@ interface AnalyseSectoriellePage {
     age_dirigeants:  AgeDirigeants;
     /** Années sélectionnables, calculées côté serveur (0 = toutes). */
     available_years: number[];
+    /** Familles réellement visées : un slug parent en désigne plusieurs (éclatements). */
+    famille_slugs:   string[];
     filters: {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
@@ -87,7 +89,7 @@ interface AnalyseSectoriellePage {
 // serveur via la prop `available_years` (CessionsRepository::selectableYears()).
 type Year = number;
 
-export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age_dirigeants, available_years, filters: initialFilters }: AnalyseSectoriellePage) {
+export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age_dirigeants, available_years, famille_slugs, filters: initialFilters }: AnalyseSectoriellePage) {
     const [year,            setYear]           = useState<Year>((initialFilters.year as Year) ?? 0);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
     const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
@@ -114,7 +116,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         const url = '/module-cessions/analyse-sectorielle' + (qs ? '?' + qs : '');
 
         router.visit(url, {
-            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age_dirigeants', 'filters'],
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age_dirigeants', 'famille_slugs', 'filters'],
             preserveState: true,
             preserveScroll: true,
             onStart:  () => setIsLoading(true),
@@ -245,7 +247,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                 className="inline-block w-2 h-2 rounded-full"
                                 style={{ background: getFamilleColor(selectedFamille) }}
                             />
-                            {selectedFamille}
+                            {familleLabel(selectedFamille)}
                             <span className="ml-1 opacity-60">×</span>
                         </Badge>
                     )}
@@ -300,7 +302,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                             Répartition géographique
                             {selectedFamille && (
                                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                    — filtré sur {selectedFamille}
+                                    — filtré sur {familleLabel(selectedFamille)}
                                 </span>
                             )}
                             {selectedDept && (
@@ -329,7 +331,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         Évolution mensuelle
                         {selectedFamille && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                — {selectedFamille}
+                                — {familleLabel(selectedFamille)}
                             </span>
                         )}
                         {isLoading && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
@@ -339,7 +341,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     {(mensuel.data ?? []).length > 0 ? (
                         <SecteurLineChart
                             data={mensuel.data}
-                            selectedFamille={selectedFamille}
+                            // Les familles RÉSOLUES, pas `selectedFamille` : un slug parent n'existe
+                            // dans aucune ligne depuis les éclatements, la courbe s'ouvrait vide.
+                            selectedFamilles={selectedFamille ? famille_slugs : []}
                         />
                     ) : (
                         !isLoading && (
@@ -418,7 +422,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                                 style={{ background: getFamilleColor(row.famille) }}
                                                             />
                                                             <span className={isSelected ? 'font-medium' : ''}>
-                                                                {row.famille}
+                                                                {familleLabel(row.famille)}
                                                             </span>
                                                         </div>
                                                     </td>
@@ -499,7 +503,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                     <td className="py-2.5 text-right pr-4">
                                                         {row.reprise_sector_filter ? (
                                                             <a
-                                                                href={`/opportunites?naf_prefix=${row.reprise_sector_filter}`}
+                                                                href={`/opportunites?naf_search=${row.reprise_sector_filter}`}
                                                                 onClick={e => e.stopPropagation()}
                                                                 className="inline-flex items-center gap-1"
                                                             >
@@ -550,7 +554,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
                                         style={{ background: familleColor(selectedFamille) }}
                                     />
-                                    Codes NAF — {selectedFamille}
+                                    Codes NAF — {familleLabel(selectedFamille)}
                                 </>
                             ) : (
                                 'Top codes NAF (toutes familles)'
@@ -607,7 +611,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                                 className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                                 style={{ background: familleColor(row.famille) }}
                                                             />
-                                                            {row.famille}
+                                                            {familleLabel(row.famille)}
                                                         </button>
                                                     </td>
                                                 )}
@@ -661,7 +665,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                             </CardTitle>
                             <p className="text-xs text-muted-foreground mt-0.5">
                                 Dirigeant de la société ACQUÉREUSE — le BODACC publie l'annonce au nom de l'acheteur. Source : date de naissance INPI · précision ±1 an
-                                {selectedFamille && ` · ${selectedFamille}`}
+                                {selectedFamille && ` · ${familleLabel(selectedFamille)}`}
                             </p>
                         </div>
                         {age_dirigeants.couverture_pct > 0 && (
@@ -789,6 +793,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                 <YAxis
                                                     type="category"
                                                     dataKey="famille"
+                                                    tickFormatter={(v: string) => familleLabel(v)}
                                                     tick={{ fontSize: 10.5, fill: 'hsl(var(--muted-foreground))' }}
                                                     width={148}
                                                     tickLine={false}
@@ -801,7 +806,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         const r = payload[0].payload as typeof sorted[0];
                                                         return (
                                                             <div className="bg-popover border border-border rounded-md shadow-md px-3 py-2 text-xs space-y-0.5">
-                                                                <p className="font-semibold mb-1">{label}</p>
+                                                                <p className="font-semibold mb-1">{familleLabel(String(label))}</p>
                                                                 <p>Âge moyen : <strong>{r.age_moyen} ans</strong></p>
                                                                 <p>Dirigeants ≥ 55 ans : <strong className="text-orange-600">{r.pct_senior}%</strong> ({r.age_senior.toLocaleString('fr-FR')})</p>
                                                                 <p className="text-muted-foreground pt-0.5">{r.avec_age.toLocaleString('fr-FR')} dirigeants avec données</p>
@@ -839,7 +844,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                         style={{ background: familleColor(row.famille) }}
                                                     />
-                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{row.famille}</span>
+                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{familleLabel(row.famille)}</span>
                                                     <span className={`text-xs font-semibold tabular-nums flex-shrink-0 ${
                                                         row.pct_senior >= 60 ? 'text-red-600' :
                                                         row.pct_senior >= 45 ? 'text-orange-600' :

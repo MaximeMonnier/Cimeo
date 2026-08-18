@@ -41,11 +41,48 @@ const defaultFiltersForMode = (mode: ViewMode): Filters => ({
     sort_order: mode === 'opportunities' ? 'desc' : 'asc',
 });
 
+/** Query string du navigateur — vide côté serveur (garde SSR). */
+const urlParams = (): URLSearchParams =>
+    new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+
+/** Filtres textuels qu'un lien entrant peut porter — mêmes noms que les paramètres de l'API. */
+const HYDRATABLE = ['naf_search', 'level', 'health_status', 'procedure_freshness'] as const;
+
+/**
+ * Filtres d'ouverture, hydratés depuis la query string : un lien externe doit pouvoir ouvrir la
+ * page DÉJÀ filtrée (« voir les reprises de ce secteur », depuis l'Analyse Sectorielle).
+ *
+ * ⚠️ Hydratation seulement — la page ne réécrit jamais l'URL ensuite. La query string est donc un
+ *    point d'ENTRÉE, pas l'état canonique des filtres comme sur la carte d'accueil.
+ * ⚠️ À consommer dans un initialiseur PARESSEUX, jamais dans un `useEffect` : lu après le rendu,
+ *    il partirait d'abord une requête avec les filtres par défaut.
+ */
+function filtersFromUrl(mode: ViewMode): Filters {
+    const filters = defaultFiltersForMode(mode);
+    const params  = urlParams();
+
+    for (const key of HYDRATABLE) {
+        const value = params.get(key);
+
+        if (value) {
+            filters[key] = value;
+        }
+    }
+
+    const departments = params.getAll('departments[]').filter(Boolean);
+
+    if (departments.length > 0) {
+        filters.departments = departments;
+    }
+
+    return filters;
+}
+
 function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }: EntreprisesProps) {
     const [viewMode, setViewMode] = useState<ViewMode>(initial_mode);
-    const [filters, setFilters] = useState<Filters>(() => defaultFiltersForMode(initial_mode));
+    const [filters, setFilters] = useState<Filters>(() => filtersFromUrl(initial_mode));
     const [showFilters, setShowFilters] = useState(true);
-    const [searchInput, setSearchInput] = useState('');
+    const [searchInput, setSearchInput] = useState(() => urlParams().get('search') ?? '');
     const search = useDebounce(searchInput, 300);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);

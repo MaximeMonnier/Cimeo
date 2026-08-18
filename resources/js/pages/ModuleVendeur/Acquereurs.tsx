@@ -13,6 +13,7 @@ import {
 import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { route } from 'ziggy-js';
+import { familleLabel } from '@/utils/nafUtils';
 
 // Types
 
@@ -202,7 +203,7 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                 className="text-sm border rounded-md px-3 py-1.5 bg-background h-9"
                             >
                                 <option value="">Tous les secteurs</option>
-                                {familles.map(f => <option key={f} value={f}>{f}</option>)}
+                                {familles.map(f => <option key={f} value={f}>{familleLabel(f)}</option>)}
                             </select>
                         </div>
 
@@ -279,7 +280,7 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                     <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
                         <span className="text-sm font-medium">
                             Acheteurs — {currentYear}
-                            {currentFamille && <span className="text-muted-foreground font-normal"> · {currentFamille}</span>}
+                            {currentFamille && <span className="text-muted-foreground font-normal"> · {familleLabel(currentFamille)}</span>}
                             {currentTypePersonne === 'pm' && <span className="text-muted-foreground font-normal"> · Entreprises</span>}
                             {(currentTypePersonne === 'pi' || currentTypePersonne === 'pp') && <span className="text-muted-foreground font-normal"> · Particuliers</span>}
                         </span>

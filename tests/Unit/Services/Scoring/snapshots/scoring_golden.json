@@ -1,0 +1,697 @@
+{
+    "sector|55.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Hébergement (NAF 55)"
+    },
+    "sector|56.10A": {
+        "score": 12,
+        "max": 30,
+        "details": "Restauration (NAF 56)"
+    },
+    "sector|56.10C": {
+        "score": 12,
+        "max": 30,
+        "details": "Restauration (NAF 56)"
+    },
+    "sector|56.30Z": {
+        "score": 12,
+        "max": 30,
+        "details": "Restauration (NAF 56)"
+    },
+    "sector|56.00Z": {
+        "score": 12,
+        "max": 30,
+        "details": "Restauration (NAF 56)"
+    },
+    "sector|47.73Z": {
+        "score": 25,
+        "max": 30,
+        "details": "Commerce de détail (NAF 47)"
+    },
+    "sector|47.10Z": {
+        "score": 18,
+        "max": 30,
+        "details": "Commerce de détail (NAF 47)"
+    },
+    "sector|47.00Z": {
+        "score": 18,
+        "max": 30,
+        "details": "Commerce de détail (NAF 47)"
+    },
+    "sector|45.00Z": {
+        "score": 20,
+        "max": 30,
+        "details": "Commerce et réparation d… (NAF 45)"
+    },
+    "sector|46.00Z": {
+        "score": 20,
+        "max": 30,
+        "details": "Commerce de gros (NAF 46)"
+    },
+    "sector|81.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Services relatifs aux bâ… (NAF 81)"
+    },
+    "sector|41.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Construction de bâtiments (NAF 41)"
+    },
+    "sector|49.00Z": {
+        "score": 18,
+        "max": 30,
+        "details": "Transports terrestres (NAF 49)"
+    },
+    "sector|68.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Activités immobilières (NAF 68)"
+    },
+    "sector|62.00Z": {
+        "score": 30,
+        "max": 30,
+        "details": "Programmation informatiq… (NAF 62)"
+    },
+    "sector|58.00Z": {
+        "score": 16,
+        "max": 30,
+        "details": "Édition (NAF 58)"
+    },
+    "sector|69.00Z": {
+        "score": 25,
+        "max": 30,
+        "details": "Activités juridiques et … (NAF 69)"
+    },
+    "sector|10.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Industries alimentaires (NAF 10)"
+    },
+    "sector|64.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Activités des services f… (NAF 64)"
+    },
+    "sector|77.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Activités de location et… (NAF 77)"
+    },
+    "sector|85.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Enseignement (NAF 85)"
+    },
+    "sector|90.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Activités créatives, art… (NAF 90)"
+    },
+    "sector|01.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Agriculture et productio… (NAF 01)"
+    },
+    "sector|35.00Z": {
+        "score": 15,
+        "max": 30,
+        "details": "Production et distributi… (NAF 35)"
+    },
+    "sector|<null>": {
+        "score": 15,
+        "max": 30,
+        "details": "Secteur non renseigné"
+    },
+    "sector|": {
+        "score": 15,
+        "max": 30,
+        "details": "Secteur non renseigné"
+    },
+    "sector|6201Z": {
+        "score": 30,
+        "max": 30,
+        "details": "Programmation informatiq… (NAF 62)"
+    },
+    "sector|62": {
+        "score": 30,
+        "max": 30,
+        "details": "Programmation informatiq… (NAF 62)"
+    },
+    "sector|0000Z": {
+        "score": 15,
+        "max": 30,
+        "details": "NAF 00 (NAF 00)"
+    },
+    "sector| 62.01Z": {
+        "score": 30,
+        "max": 30,
+        "details": "Programmation informatiq… (NAF 62)"
+    },
+    "sector|XX.YYZ": {
+        "score": 15,
+        "max": 30,
+        "details": "NAF XX (NAF XX)"
+    },
+    "size|<null>": {
+        "score": 5,
+        "max": 20,
+        "details": "0 employés - Aucun employé"
+    },
+    "size|0": {
+        "score": 5,
+        "max": 20,
+        "details": "0 employés - Aucun employé"
+    },
+    "size|1": {
+        "score": 12,
+        "max": 20,
+        "details": "1 employés - TPE (1-5 employés)"
+    },
+    "size|5": {
+        "score": 12,
+        "max": 20,
+        "details": "5 employés - TPE (1-5 employés)"
+    },
+    "size|6": {
+        "score": 16,
+        "max": 20,
+        "details": "6 employés - Petite équipe (6-9)"
+    },
+    "size|9": {
+        "score": 16,
+        "max": 20,
+        "details": "9 employés - Petite équipe (6-9)"
+    },
+    "size|10": {
+        "score": 20,
+        "max": 20,
+        "details": "10 employés - Sweet spot (10-20) ⭐"
+    },
+    "size|20": {
+        "score": 20,
+        "max": 20,
+        "details": "20 employés - Sweet spot (10-20) ⭐"
+    },
+    "size|21": {
+        "score": 19,
+        "max": 20,
+        "details": "21 employés - PME (21-50)"
+    },
+    "size|50": {
+        "score": 19,
+        "max": 20,
+        "details": "50 employés - PME (21-50)"
+    },
+    "size|51": {
+        "score": 15,
+        "max": 20,
+        "details": "51 employés - Moyenne entreprise (51-100)"
+    },
+    "size|100": {
+        "score": 15,
+        "max": 20,
+        "details": "100 employés - Moyenne entreprise (51-100)"
+    },
+    "size|101": {
+        "score": 12,
+        "max": 20,
+        "details": "101 employés - Grande PME (101-250)"
+    },
+    "size|250": {
+        "score": 12,
+        "max": 20,
+        "details": "250 employés - Grande PME (101-250)"
+    },
+    "size|251": {
+        "score": 8,
+        "max": 20,
+        "details": "251 employés - Trop grande (250+)"
+    },
+    "size|10000": {
+        "score": 8,
+        "max": 20,
+        "details": "10000 employés - Trop grande (250+)"
+    },
+    "health|healthy": {
+        "score": 25,
+        "max": 25,
+        "details": "Entreprise saine"
+    },
+    "health|in_difficulty": {
+        "score": 18,
+        "max": 25,
+        "details": "En difficulté"
+    },
+    "health|collective_procedure": {
+        "score": 20,
+        "max": 25,
+        "details": "Procédure collective"
+    },
+    "health|judicial_recovery": {
+        "score": 25,
+        "max": 25,
+        "details": "Redressement judiciaire ⭐ (Sauvable)"
+    },
+    "health|liquidation": {
+        "score": 12,
+        "max": 25,
+        "details": "Liquidation (Actifs uniquement)"
+    },
+    "health|unknown": {
+        "score": 10,
+        "max": 25,
+        "details": "Statut inconnu"
+    },
+    "health|valeur_inconnue": {
+        "score": 10,
+        "max": 25,
+        "details": "Statut inconnu"
+    },
+    "age_dirigeant|absent": {
+        "score": 0,
+        "max": 30,
+        "details": "Âge dirigeant inconnu"
+    },
+    "age_dirigeant|format_invalide": {
+        "score": 0,
+        "max": 30,
+        "details": "Âge dirigeant inconnu"
+    },
+    "age_dirigeant|jour_en_trop": {
+        "score": 0,
+        "max": 30,
+        "details": "Âge dirigeant inconnu"
+    },
+    "age_dirigeant|age_17": {
+        "score": 0,
+        "max": 30,
+        "details": "Âge dirigeant invalide"
+    },
+    "age_dirigeant|age_18": {
+        "score": 2,
+        "max": 30,
+        "details": "Dirigeant à 18 ans — cession très peu probable"
+    },
+    "age_dirigeant|age_39": {
+        "score": 2,
+        "max": 30,
+        "details": "Dirigeant à 39 ans — cession très peu probable"
+    },
+    "age_dirigeant|age_40": {
+        "score": 5,
+        "max": 30,
+        "details": "Dirigeant à 40 ans — cession peu probable à court terme"
+    },
+    "age_dirigeant|age_49": {
+        "score": 5,
+        "max": 30,
+        "details": "Dirigeant à 49 ans — cession peu probable à court terme"
+    },
+    "age_dirigeant|age_50": {
+        "score": 10,
+        "max": 30,
+        "details": "Dirigeant à 50 ans — horizon de cession à moyen terme"
+    },
+    "age_dirigeant|age_54": {
+        "score": 10,
+        "max": 30,
+        "details": "Dirigeant à 54 ans — horizon de cession à moyen terme"
+    },
+    "age_dirigeant|age_55": {
+        "score": 20,
+        "max": 30,
+        "details": "Dirigeant à 55 ans — approche zone de cession (55-60 ans)"
+    },
+    "age_dirigeant|age_59": {
+        "score": 20,
+        "max": 30,
+        "details": "Dirigeant à 59 ans — approche zone de cession (55-60 ans)"
+    },
+    "age_dirigeant|age_60": {
+        "score": 30,
+        "max": 30,
+        "details": "Dirigeant à 60 ans — zone de cession optimale (60-70 ans)"
+    },
+    "age_dirigeant|age_65": {
+        "score": 30,
+        "max": 30,
+        "details": "Dirigeant à 65 ans — zone de cession optimale (60-70 ans)"
+    },
+    "age_dirigeant|age_70": {
+        "score": 30,
+        "max": 30,
+        "details": "Dirigeant à 70 ans — zone de cession optimale (60-70 ans)"
+    },
+    "age_dirigeant|age_71": {
+        "score": 25,
+        "max": 30,
+        "details": "Dirigeant à 71 ans — transmission probable à court terme"
+    },
+    "age_dirigeant|age_78": {
+        "score": 25,
+        "max": 30,
+        "details": "Dirigeant à 78 ans — transmission probable à court terme"
+    },
+    "age_dirigeant|age_79": {
+        "score": 20,
+        "max": 30,
+        "details": "Dirigeant à 79 ans — risque de transmission urgente"
+    },
+    "age_dirigeant|age_110": {
+        "score": 20,
+        "max": 30,
+        "details": "Dirigeant à 110 ans — risque de transmission urgente"
+    },
+    "age_dirigeant|age_111": {
+        "score": 0,
+        "max": 30,
+        "details": "Âge dirigeant invalide"
+    },
+    "anciennete|absente": {
+        "score": 5,
+        "max": 15,
+        "details": "Ancienneté inconnue — score neutre"
+    },
+    "anciennete|invalide": {
+        "score": 5,
+        "max": 15,
+        "details": "Date de création invalide — score neutre"
+    },
+    "anciennete|ans_0": {
+        "score": 2,
+        "max": 15,
+        "details": "Entreprise créée depuis 0 an(s) — très récente, cession peu probable"
+    },
+    "anciennete|ans_1": {
+        "score": 2,
+        "max": 15,
+        "details": "Entreprise créée depuis 1 an(s) — très récente, cession peu probable"
+    },
+    "anciennete|ans_2": {
+        "score": 4,
+        "max": 15,
+        "details": "Entreprise créée depuis 2 ans — jeune"
+    },
+    "anciennete|ans_4": {
+        "score": 4,
+        "max": 15,
+        "details": "Entreprise créée depuis 4 ans — jeune"
+    },
+    "anciennete|ans_5": {
+        "score": 7,
+        "max": 15,
+        "details": "Entreprise créée depuis 5 ans — en développement"
+    },
+    "anciennete|ans_9": {
+        "score": 7,
+        "max": 15,
+        "details": "Entreprise créée depuis 9 ans — en développement"
+    },
+    "anciennete|ans_10": {
+        "score": 10,
+        "max": 15,
+        "details": "Entreprise créée depuis 10 ans — établie"
+    },
+    "anciennete|ans_14": {
+        "score": 10,
+        "max": 15,
+        "details": "Entreprise créée depuis 14 ans — établie"
+    },
+    "anciennete|ans_15": {
+        "score": 12,
+        "max": 15,
+        "details": "Entreprise créée depuis 15 ans — mature"
+    },
+    "anciennete|ans_19": {
+        "score": 12,
+        "max": 15,
+        "details": "Entreprise créée depuis 19 ans — mature"
+    },
+    "anciennete|ans_20": {
+        "score": 15,
+        "max": 15,
+        "details": "Entreprise créée depuis 20 ans — très mature, cession probable"
+    },
+    "anciennete|ans_50": {
+        "score": 15,
+        "max": 15,
+        "details": "Entreprise créée depuis 50 ans — très mature, cession probable"
+    },
+    "intensite_signaux|cle_absente": {
+        "score": 0,
+        "max": 25,
+        "details": "Aucun signal BODACC détecté"
+    },
+    "intensite_signaux|zero": {
+        "score": 0,
+        "max": 25,
+        "details": "Aucun signal BODACC détecté"
+    },
+    "intensite_signaux|un": {
+        "score": 5,
+        "max": 25,
+        "details": "1 signal BODACC — signal faible"
+    },
+    "intensite_signaux|deux": {
+        "score": 10,
+        "max": 25,
+        "details": "2 signaux BODACC — activité de modification modérée"
+    },
+    "intensite_signaux|trois": {
+        "score": 15,
+        "max": 25,
+        "details": "3 signaux BODACC — activité de modification notable"
+    },
+    "intensite_signaux|quatre": {
+        "score": 20,
+        "max": 25,
+        "details": "4 signaux BODACC — forte activité de modification"
+    },
+    "intensite_signaux|cinq": {
+        "score": 25,
+        "max": 25,
+        "details": "5 signaux BODACC — activité de modification intense (≥5)"
+    },
+    "intensite_signaux|douze": {
+        "score": 25,
+        "max": 25,
+        "details": "12 signaux BODACC — activité de modification intense (≥5)"
+    },
+    "type_signaux|vide": {
+        "score": 0,
+        "max": 20,
+        "details": "Types de signaux inconnus"
+    },
+    "type_signaux|virgules": {
+        "score": 0,
+        "max": 20,
+        "details": "Types de signaux inconnus"
+    },
+    "type_signaux|direction": {
+        "score": 12,
+        "max": 20,
+        "details": "Signaux : changement de direction"
+    },
+    "type_signaux|capital": {
+        "score": 8,
+        "max": 20,
+        "details": "Signaux : modification du capital"
+    },
+    "type_signaux|siege": {
+        "score": 4,
+        "max": 20,
+        "details": "Signaux : transfert de siège"
+    },
+    "type_signaux|activite": {
+        "score": 3,
+        "max": 20,
+        "details": "Signaux : modification d'activité"
+    },
+    "type_signaux|autre": {
+        "score": 2,
+        "max": 20,
+        "details": "Signaux de type autre uniquement"
+    },
+    "type_signaux|inconnu": {
+        "score": 2,
+        "max": 20,
+        "details": "Signaux de type autre uniquement"
+    },
+    "type_signaux|doublon": {
+        "score": 12,
+        "max": 20,
+        "details": "Signaux : changement de direction"
+    },
+    "type_signaux|deux": {
+        "score": 20,
+        "max": 20,
+        "details": "Signaux : changement de direction, modification du capital"
+    },
+    "type_signaux|les_quatre": {
+        "score": 20,
+        "max": 20,
+        "details": "Signaux : changement de direction, modification du capital, transfert de siège, modification d'activité"
+    },
+    "type_signaux|avec_inconnus": {
+        "score": 12,
+        "max": 20,
+        "details": "Signaux : changement de direction"
+    },
+    "secteur_cession|55.00Z": {
+        "score": 10,
+        "max": 10,
+        "details": "Secteur Hôtellerie — forte activité de cession historique"
+    },
+    "secteur_cession|56.10A": {
+        "score": 10,
+        "max": 10,
+        "details": "Secteur Restauration traditionnelle — forte activité de cession historique"
+    },
+    "secteur_cession|56.10C": {
+        "score": 10,
+        "max": 10,
+        "details": "Secteur Restauration rapide — forte activité de cession historique"
+    },
+    "secteur_cession|56.30Z": {
+        "score": 10,
+        "max": 10,
+        "details": "Secteur Débits de boissons — forte activité de cession historique"
+    },
+    "secteur_cession|56.00Z": {
+        "score": 10,
+        "max": 10,
+        "details": "Secteur Restauration collective & traiteur — forte activité de cession historique"
+    },
+    "secteur_cession|47.73Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Commerce de détail — faible activité de cession historique"
+    },
+    "secteur_cession|47.10Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Commerce de détail — faible activité de cession historique"
+    },
+    "secteur_cession|47.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Commerce de détail — faible activité de cession historique"
+    },
+    "secteur_cession|45.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Commerce et réparation d… — faible activité de cession historique"
+    },
+    "secteur_cession|46.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Commerce de gros — faible activité de cession historique"
+    },
+    "secteur_cession|81.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Services relatifs aux bâ… — faible activité de cession historique"
+    },
+    "secteur_cession|41.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Construction de bâtiments — faible activité de cession historique"
+    },
+    "secteur_cession|49.00Z": {
+        "score": 6,
+        "max": 10,
+        "details": "Secteur Transport & Logistique — activité de cession modérée"
+    },
+    "secteur_cession|68.00Z": {
+        "score": 10,
+        "max": 10,
+        "details": "Secteur Immobilier — forte activité de cession historique"
+    },
+    "secteur_cession|62.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Programmation informatiq… — faible activité de cession historique"
+    },
+    "secteur_cession|58.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Édition — faible activité de cession historique"
+    },
+    "secteur_cession|69.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Activités juridiques et … — faible activité de cession historique"
+    },
+    "secteur_cession|10.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Industries alimentaires — faible activité de cession historique"
+    },
+    "secteur_cession|64.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Activités des services f… — faible activité de cession historique"
+    },
+    "secteur_cession|77.00Z": {
+        "score": 6,
+        "max": 10,
+        "details": "Secteur Services aux entreprises — activité de cession modérée"
+    },
+    "secteur_cession|85.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Enseignement — faible activité de cession historique"
+    },
+    "secteur_cession|90.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Activités créatives, art… — faible activité de cession historique"
+    },
+    "secteur_cession|01.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Agriculture et productio… — faible activité de cession historique"
+    },
+    "secteur_cession|35.00Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Production et distributi… — faible activité de cession historique"
+    },
+    "secteur_cession|<null>": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur NAF inconnu — score neutre"
+    },
+    "secteur_cession|": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur NAF inconnu — score neutre"
+    },
+    "secteur_cession|6201Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Programmation informatiq… — faible activité de cession historique"
+    },
+    "secteur_cession|62": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Programmation informatiq… — faible activité de cession historique"
+    },
+    "secteur_cession|0000Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur NAF 00 — faible activité de cession historique"
+    },
+    "secteur_cession| 62.01Z": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur Programmation informatiq… — faible activité de cession historique"
+    },
+    "secteur_cession|XX.YYZ": {
+        "score": 3,
+        "max": 10,
+        "details": "Secteur NAF XX — faible activité de cession historique"
+    }
+}

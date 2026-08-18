@@ -2,43 +2,198 @@
 
 namespace App\Support;
 
+/**
+ * Registre unique des clés de cache applicatives.
+ *
+ * ⚠️ Une clé se déclare ICI et nulle part ailleurs — c'est ce qui rend un bump de version
+ *    impossible à faire à moitié. Trois `Cache::forget` ont pointé des versions mortes
+ *    (`vendeur.analyse.v1` quand le repository écrivait `v4`) : une purge désalignée ne lève
+ *    rien, elle cesse simplement de purger. Garde-fou : `CacheKeysCentralisationTest`.
+ */
 final class CacheKeys
 {
-    // Clés nommées
+    // ── Dashboard (/tableau-de-bord) — réchauffé par `dashboard:warm` (OPT-R1) ────────────
 
-    const DASHBOARD_STATS             = 'dashboard.stats'; // TTL DASHBOARD_TTL — réchauffé par dashboard:warm toutes les 30 min (OPT-R1)
-    const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2'; // idem (OPT-R1)
-    const ANALYTICS_INDEX             = 'analytics.index'; // TTL ANALYTICS_TTL — réchauffé par analytics:warm toutes les 30 min (OPT-R2)
-    const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2'; // idem (OPT-R2)
-    const ANALYTICS_TIMELINE_PREFIX   = 'analytics.timeline.v1.'; // suffixé par months (6/12/24) — réchauffé par analytics:warm (OPT-R2)
-    const OPPORTUNITIES_STATS         = 'opportunities.stats';
-    const ADMIN_STATUS_AGGREGATES     = 'admin.status.aggregates'; // TTL 600s — AdminStatusService::AGGREGATES_TTL, réchauffé par admin:warm-status (OPT-A1)
+    const DASHBOARD_STATS             = 'dashboard.stats';
+    const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2';
 
-    // Carte d'accueil (/) — couches opportunités + vendeurs agrégées par (département × famille).
-    // Réchauffage optionnel via une tâche planifiée dédiée. TTL CARTE_TTL ≥ 3× l'intervalle.
-    const CARTE_OPPORTUNITES          = 'carte.opportunites_dept_famille.v3'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
-    const CARTE_VENDEURS              = 'carte.vendeurs_dept_famille.v2';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    // ── Analytics (/analytics) — réchauffé par `analytics:warm` (OPT-R2) ─────────────────
+
+    const ANALYTICS_INDEX             = 'analytics.index';
+    const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2';
+    const ANALYTICS_TOP_NAF_CODES     = 'analytics.top_naf_codes.v4';
+
+    /** Timeline BODACC, cachée par valeur de `months` (6/12/24) — les 3 vues sont réchauffées. */
+    public static function analyticsTimeline(int $months): string
+    {
+        return 'analytics.timeline.v1.' . $months;
+    }
+
+    /** Markers de la carte Analytics — payload dépendant du jeu de départements demandé. */
+    public static function analyticsCompaniesMap(array $departments, bool $includeUnscored): string
+    {
+        return 'analytics.companies_map.v2.'
+            . ($includeUnscored ? 'all.' : '')
+            . md5(implode(',', $departments));
+    }
+
+    const OPPORTUNITIES_STATS = 'opportunities.stats';
+
+    /** TTL 600 s — miroir d'`AdminStatusService::AGGREGATES_TTL`, réchauffé par `admin:warm-status` (OPT-A1). */
+    const ADMIN_STATUS_AGGREGATES = 'admin.status.aggregates';
+
+    // ── Carte d'accueil (/) — couches agrégées par (département × famille) ───────────────
+
+    const CARTE_OPPORTUNITES = 'carte.opportunites_dept_famille.v4'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
+    const CARTE_VENDEURS     = 'carte.vendeurs_dept_famille.v4';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+
     // Date de la donnée la plus récente de chaque couche — affichée sous le filtre « Fraîcheur »,
     // qui sinon ne dit pas sur quel stock il porte (les 3 couches n'avancent pas au même rythme).
-    const CARTE_FRESHNESS_REPRISES    = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
-    const CARTE_FRESHNESS_VENDEUR     = 'carte.freshness_vendeur.v1';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
+    const CARTE_FRESHNESS_REPRISES = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
+    const CARTE_FRESHNESS_VENDEUR  = 'carte.freshness_vendeur.v2';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
 
-    // Module « Entreprises actives » — table de référence SIRENE (~4,3 M de lignes).
-    // Le contenu ne change qu'à l'import mensuel du stock INSEE : ces valeurs sont
-    // stables entre deux imports, d'où un TTL long. `ENTREPRISES_ACTIVES_TOTAL` évite
-    // un COUNT(*) sur 4,3 M de lignes à chaque chargement de la vue non filtrée.
-    const ENTREPRISES_ACTIVES_TOTAL       = 'entreprises_actives.total.v1';
-    const ENTREPRISES_ACTIVES_FAMILLES    = 'entreprises_actives.familles.v1';
+    /**
+     * Compteur de la source « Marché » du tableau de la carte d'accueil.
+     * ⚠️ Ce cache n'est pas un confort : le tableau redemande ses compteurs à CHAQUE frappe
+     * débouncée, et un COUNT filtré sur 4,3 M de lignes coûte 150–350 ms (1,2 s en recherche texte).
+     */
+    public static function carteActivesCount(array $filters): string
+    {
+        return 'carte.actives_count.v1.' . md5(serialize($filters));
+    }
+
+    // ── Module « Entreprises actives » — stock SIRENE (~4,3 M lignes) ────────────────────
+    // Le contenu ne change qu'à l'import mensuel du stock INSEE, d'où un TTL de 24 h.
+
+    const ENTREPRISES_ACTIVES_TOTAL        = 'entreprises_actives.total.v1';
+    const ENTREPRISES_ACTIVES_FAMILLES     = 'entreprises_actives.familles.v2';
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
 
-    // Compteur de la source « Marché » sur le tableau de la carte d'accueil — suffixé par le md5
-    // du jeu de filtres (`CarteController::layerCount`).
-    // ⚠️ Ce cache n'est pas un confort : le tableau demande ses compteurs à CHAQUE frappe débouncée,
-    // et un COUNT filtré sur 4,3 M de lignes coûte 150–350 ms (1,2 s en recherche texte). Sans lui,
-    // la 4ᵉ source ferait payer ce prix à chaque interaction, y compris quand elle est décochée.
-    const CARTE_ACTIVES_COUNT_PREFIX      = 'carte.actives_count.v1.';
+    // ── Module Vendeur ───────────────────────────────────────────────────────────────────
+    // Les 7 premières sont purgées par `vendeur:rebuild-potentiels` (00h45) et, pour deux
+    // d'entre elles, par `vendeur:calculate-scores` (00h30) — d'où le désalignement historique.
 
-    // Ensemble à invalider après un recalcul de scores ou valorisations
+    const VENDEUR_STATS        = 'vendeur.stats.v7';
+    const VENDEUR_FAMILLES     = 'vendeur.familles.v5';
+    const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v5';
+
+    public static function vendeurTop(int $limit): string
+    {
+        return "vendeur.top_{$limit}.v5";
+    }
+
+    public static function vendeurAnalyse(string $famille): string
+    {
+        return 'vendeur.analyse.v8.' . md5($famille);
+    }
+
+    public static function vendeurCarteGeo(string $famille): string
+    {
+        return 'vendeur.carte_geo.v6.' . md5($famille);
+    }
+
+    public static function vendeurSignauxMensuel(int $months, string $famille): string
+    {
+        return 'vendeur.signaux_mensuel.v5.' . $months . '.' . md5($famille);
+    }
+
+    /** Jeu de base des acquéreurs — purgé par `vendeur:warm-acquereurs` via `warmAcquereurs()`. */
+    public static function vendeurAcquereurs(int $year, string $famille = '', ?string $cessionType = null): string
+    {
+        return "vendeur.acquereurs_all_v4_{$year}_" . md5($famille . ($cessionType ?? ''));
+    }
+
+    /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */
+    public static function vendeurCompaniesMap(array $departments): string
+    {
+        return 'vendeur.companies_map.v3.' . md5(implode(',', array_map('strval', $departments)));
+    }
+
+    const VENDEUR_LISTINGS_STATS             = 'vendeur.listings_stats.v1';
+    const VENDEUR_LISTINGS_MAP               = 'vendeur.listings_map.v3';
+    const VENDEUR_LISTINGS_MAP_ITEMS         = 'vendeur.listings_map_items.v4';
+    const VENDEUR_LISTING_ACTIVE_SIREN_COUNT = 'vendeur.listing_active_siren_count.v1';
+    const VENDEUR_PATRIMONIAL_COUNT          = 'vendeur.patrimonial_count.v1';
+    const VENDEUR_PLAN_CESSION_SIRENS        = 'vendeur.plan_cession_sirens.v1';
+    const VENDEUR_PLAN_CESSION_BY_DEPT       = 'vendeur.plan_cession_by_dept.v2';
+    const VENDEUR_ANNONCES_BASE              = 'vendeur.annonces_base.v2';
+    const MA_NEWS_STATS                      = 'ma_news.stats.v1';
+
+    // ── Module Cessions ──────────────────────────────────────────────────────────────────
+    // Les 6 premières sont purgées par `cessions:warm-marche` (11h50).
+
+    const CESSIONS_COMPARAISON_YEARS    = 'module_cessions_comparaison_years.v4';
+    const CESSIONS_COMPARAISON_ALLYEARS = 'module_cessions_comparaison_allyears.v4';
+
+    public static function cessionsSynthese(int $year): string
+    {
+        return "module_cessions_synthese.v4.{$year}";
+    }
+
+    public static function cessionsSyntheseCarte(int $year): string
+    {
+        return "module_cessions_synthese_carte.v4.{$year}";
+    }
+
+    public static function cessionsComparaisonPair(int $yearA, int $yearB): string
+    {
+        return "module_cessions_comparaison_pair.v4.{$yearA}_{$yearB}";
+    }
+
+    public static function cessionsTopAcquereursVolume(int $year, int $top): string
+    {
+        return "module_cessions_top_acquereurs_volume.v2.{$year}_{$top}";
+    }
+
+    /**
+     * Page Analyse Sectorielle — réchauffée par `cessions:warm-analyse`.
+     * ⚠️ Bumper la version dès que la STRUCTURE du tableau caché change, sinon un cache périmé
+     * fait crasher la destructuration côté appelant. Filtres déjà normalisés par
+     * `CessionsRepository::normalizeAnalyseFilters()` — sans quoi le md5 diverge du warm.
+     */
+    public static function cessionsAnalyse(array $normalizedFilters): string
+    {
+        return 'analyse_sectorielle.v11.' . md5(serialize($normalizedFilters));
+    }
+
+    public static function cessionsNafCodes(int|string $yearKey, ?string $famille, ?string $cessionType, int $top): string
+    {
+        return "naf_codes_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+    }
+
+    public static function cessionsAgeDirigeants(int|string $yearKey, ?string $famille, ?string $cessionType): string
+    {
+        return "age_dirigeants_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+    }
+
+    public static function cessionsSignaux(int|string $year, ?string $famille): string
+    {
+        return "signaux_precession_v5_{$year}_" . md5((string) $famille);
+    }
+
+    public static function cessionsAcquereurs(int|string $year, ?string $famille, ?string $cessionType, int $top): string
+    {
+        return "acquereurs_v3_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+    }
+
+    const CESSIONS_GUIDE = 'module_cessions_guide';
+
+    public static function cessionsStats(int $year): string
+    {
+        return "module_cessions_stats_{$year}";
+    }
+
+    public static function cessionsMonthly(int $year): string
+    {
+        return "module_cessions_monthly_{$year}";
+    }
+
+    public static function cessionsVueEnsemble(int $year): string
+    {
+        return "module_cessions_vue_ensemble_{$year}";
+    }
+
+    // ── Ensemble à invalider après un recalcul de scores ou valorisations ────────────────
 
     const ALL_SCORE_DEPENDENT = [
         self::DASHBOARD_STATS,
@@ -48,33 +203,25 @@ final class CacheKeys
         self::OPPORTUNITIES_STATS,
     ];
 
-    // TTL
+    // ── TTL ──────────────────────────────────────────────────────────────────────────────
+    // ⚠️ Le TTL d'un cache réchauffé doit valoir ≥ 3× l'intervalle de son cron (≥ 2× pour
+    //    `admin:warm-status`), sinon il expire entre deux passages et un utilisateur paie
+    //    le calcul à froid.
 
     const TTL_SHORT  = 1800;       // 30 min
     const TTL_MEDIUM = 3600;       // 1h
 
-    // Dashboard (/) — OPT-R1 : réchauffé hors requête HTTP par `dashboard:warm` (cron 30 min).
-    // TTL ≥ 3× l'intervalle de réchauffage (90 min ≥ 3×30 min) → survit à un cycle de warm manqué,
-    // le cold path (~1 s d'agrégation companies + scores) ne s'exécute jamais dans une requête utilisateur.
-    const DASHBOARD_TTL = 5400;    // 90 min
+    const DASHBOARD_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (agrégation companies + scores)
+    const ANALYTICS_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~2,3 s (getGeographicData ~850 ms + timeline)
+    const CARTE_TTL     = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (opportunités + vendeurs)
 
-    // Analytics (/analytics) — OPT-R2 : réchauffé hors requête HTTP par `analytics:warm` (cron 30 min).
-    // TTL ≥ 3× l'intervalle de réchauffage (90 min ≥ 3×30 min) → survit à un cycle de warm manqué,
-    // le cold path (~2,3 s : getGeographicData ~850 ms + getTopNafCodes + timeline) ne s'exécute
-    // jamais dans une requête utilisateur. Couvre ANALYTICS_INDEX + ANALYTICS_TOP_OPPORTUNITIES +
-    // les 3 vues timeline (6/12/24).
-    const ANALYTICS_TTL = 5400;    // 90 min
+    /** 26 h ≥ 2× le rebuild quotidien de `vendeur_potentiels` (00h45) — cold path jusqu'à ~96 s. */
+    const VENDEUR_REBUILD_TTL = 93600;
 
-    // Carte d'accueil (/) — OPT : réchauffage possible hors requête HTTP via tâche planifiée dédiée.
-    // TTL ≥ 3× l'intervalle (90 min ≥ 3×30 min) pour amortir un warm manqué ; cold path :
-    // agrégation opportunités ~850 ms + vendeurs GROUP BY.
-    const CARTE_TTL = 5400;        // 90 min
-
-    // Stock SIRENE — le contenu ne change qu'à l'import mensuel, d'où un TTL de 24 h.
-    // Miroir de `SireneRepository::CACHE_TTL` (qui garde le sien, ses clés lui appartenant).
+    /** Stock SIRENE — miroir de `SireneRepository::CACHE_TTL` (qui garde le sien, ses clés lui appartenant). */
     const ENTREPRISES_ACTIVES_TTL = 86400;  // 24 h
 
-    // Cookie
+    // ── Cookie ───────────────────────────────────────────────────────────────────────────
 
     const VISITOR_COOKIE_TTL_MINUTES = 129600; // 60 * 24 * 90 = 90 jours en minutes
 }

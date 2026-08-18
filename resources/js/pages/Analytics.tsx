@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
 import SectorChart from '@/components/analytics/SectorChart';
 import GeographicMap, { type GeographicMapHandle } from '@/components/analytics/GeographicMap';
-import { familleColor } from '@/utils/nafUtils';
+import { familleColor, familleLabel } from '@/utils/nafUtils';
 
 import type { AnalyticsStats, GeographicDataPoint, TimelineDataPoint } from '@/types';
 
@@ -162,7 +162,7 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
                                     className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
                                     style={{ background: familleColor(selectedFamille) }}
                                 />
-                                Codes NAF — {selectedFamille}
+                                Codes NAF — {familleLabel(selectedFamille)}
                             </>
                         ) : (
                             'Top codes NAF — Reprises M&A'
@@ -235,7 +235,7 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
                                                             className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                             style={{ background: color }}
                                                         />
-                                                        {row.famille}
+                                                        {familleLabel(row.famille)}
                                                     </button>
                                                 </td>
                                             )}
