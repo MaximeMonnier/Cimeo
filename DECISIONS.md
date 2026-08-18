@@ -373,8 +373,8 @@ rien ne le signale. L'idée était de générer un enum PHP et un type union TS 
 pour qu'un slug supprimé devienne une erreur fatale à l'exécution et une erreur au build.
 
 **Décision** : ne pas le construire. Élargir à la place le contrôle 2 de `NafSlugsReferencesTest`,
-qui n'inspectait que les constantes nommées `*_FAMILLES`, pour qu'il détecte **toute liste dont la
-majorité des valeurs sont des slugs connus**, quel que soit son nom.
+qui n'inspectait que les constantes nommées `*_FAMILLES`, pour qu'il détecte **tout tableau dont la
+majorité des valeurs sont des slugs connus**, quelle que soit sa forme syntaxique.
 
 **Ce que l'audit a mesuré**
 
@@ -403,12 +403,31 @@ refonte NAF, et il est atteint.
 2. une liste de familles sous **un autre nom** (`SECTEURS_PRIORITAIRES`) → détectée, alors qu'elle
    ne l'était par **aucun** contrôle auparavant. C'est le seul trou réel que l'enum aurait bouché.
 
-⚠️ **« Quel que soit son nom » veut dire « quelle que soit la CONSTANTE ».** La regex du contrôle 2
-est `const\s+(\w+)\s*=\s*\[` : une `private array $secteursCibles = [...]` ou une variable locale
-échappent. Vérifié en injectant deux slugs inventés (`restauration_traditionelle`,
-`commerce_alimentaires`) dans ces deux formes — **les deux contrôles passent au vert**. Le contrôle 1,
-lui, est un balayage textuel : il attrape un slug DISPARU sous n'importe quelle forme, mais ne connaît
-pas les fautes de frappe. Trou borné aujourd'hui : zéro liste de familles hors `const` en production.
+✅ **Trou refermé le 18/08/2026 — l'ancrage syntaxique a été supprimé.** Le contrôle 2 exigeait
+`const\s+(\w+)\s*=\s*\[` : une `private array $secteursCibles = [...]`, une variable locale ou un
+argument inline échappaient, si bien que « quel que soit son nom » ne valait en fait que pour les
+CONSTANTES. Il balaye désormais **tout littéral `[...]`**, le seuil de majorité restant seul juge.
+
+Mesuré en élargissant, sur `app/` + `resources/js/` :
+
+| Mesure | Valeur |
+|--------|--------|
+| Blocs `[...]` balayés | **5 326** |
+| Blocs retenus par le seuil | **2** (les deux listes de `SecteurCessionCriterion`) |
+| Faux positifs | **0** |
+
+Vérifié en le faisant échouer sur les trois formes qui échappaient — propriété privée, variable
+locale, argument inline d'`in_array` — chacune signalée avec fichier, ligne et valeur, puis retour
+au vert. Seul ajout nécessaire : retirer les **heredoc/nowdoc** avant extraction, le prompt JSON
+d'`ExtractMaEntitiesRequest` citant des secteurs entre crochets.
+
+⚠️ **Ce contrôle ne voit que ce qui EXISTE.** Une famille ajoutée à `familles.json` que personne
+n'a classée ne lui apparaît pas — il n'y a aucun littéral à inspecter. Cet oubli-là est gardé
+séparément, par l'assertion d'exhaustivité de `CriteresVocabulaireTest` (les clés du barème ===
+`config('naf.familles')`). L'enum écarté ici ne l'aurait pas couvert davantage.
+
+⚠️ Le contrôle 1, lui, reste un balayage textuel : il attrape un slug DISPARU sous n'importe quelle
+forme, mais ne connaît pas les fautes de frappe.
 
 ⚠️ Le seuil « majorité de valeurs connues » n'est pas cosmétique : une heuristique large avait
 produit **271 faux positifs** (`ca_min`, `is_pme`, `familleavis_lib`…), et un test bruyant finit
