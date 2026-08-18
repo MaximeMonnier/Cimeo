@@ -61,8 +61,8 @@ class RecomputeOpportunityLevelsCommand extends Command
             return self::SUCCESS;
         }
 
-        // ⚠️ `vendeur_potentiels.opportunity_level` alimente aussi le Dashboard vendeur — les mêmes
-        //    clés que purge `vendeur:rebuild-potentiels` après avoir écrit cette table (TTL 26 h).
+        // ⚠️ Seul `vendeurTop(10)` porte `opportunity_level` ; `VENDEUR_STATS` est purgée avec lui
+        //    parce que le rebuild qui écrit cette table les traite en paire (TTL 26 h).
         Cache::deleteMultiple(array_merge(
             CacheKeys::ALL_SCORE_DEPENDENT,
             [CacheKeys::VENDEUR_STATS, CacheKeys::vendeurTop(10)]

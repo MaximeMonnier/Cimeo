@@ -4,7 +4,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
 import {
     LEVEL_HEX,
-    SCORE_LEVELS,
     getLevelBadgeClass,
     getLevelFromScore,
     getLevelLabel,
@@ -37,6 +36,8 @@ interface GeographicMapProps {
     title?: string;
     entityLabel?: string;
     detailUrlPrefix?: string;
+    /** La légende décrit l'échelle M&A — la masquer quand la carte sert l'échelle vendeur. */
+    showLevelLegend?: boolean;
 }
 
 interface CompanyMapData {
@@ -54,41 +55,30 @@ interface CompanyMapData {
 // Helpers
 
 /**
- * Résolution UNIQUE du niveau : le serveur prime, le score sert de repli.
+ * Résolution UNIQUE du niveau, à partir du SCORE.
  *
- * ⚠️ La couleur et le badge d'un même popup doivent en sortir — l'un lisant `level` et l'autre
- * `score`, ils se contredisaient sur toute ligne dont le niveau stocké précédait un changement
- * de bornes.
- *
- * ⚠️ Cette carte sert DEUX échelles : le score M&A (`excellent`…`low`) et la probabilité de
- * cession du Module Vendeur (`tres_probable`…`faible`). Un niveau hors de l'échelle M&A est
- * IGNORÉ au profit du score — sans ce test, les quatre niveaux vendeur retombent sur le même
- * jaune (`LEVEL_COLORS.medium`) et `LEVEL_HEX` rend `undefined`.
+ * ⚠️ La couleur et le badge d'un même popup doivent en sortir : l'un lisant `level` et l'autre
+ * `score`, ils se contredisaient. Et c'est le SCORE qui tranche, pas le niveau stocké — ce
+ * dernier peut précéder un changement de bornes (mesuré : 39,7 % des lignes avant
+ * `scoring:recompute-levels`), et afficherait « Moyen » à côté d'un franc 78/100.
  */
-function resolveLevel(
-    score: number | null,
-    level: string | null,
-): ScoreLevel | null {
-    if (level !== null && (SCORE_LEVELS as readonly string[]).includes(level)) {
-        return level as ScoreLevel;
-    }
-
+function resolveLevel(score: number | null): ScoreLevel | null {
     return getLevelFromScore(score);
 }
 
-function getScoreColor(score: number | null, level: string | null): string {
-    return LEVEL_HEX[resolveLevel(score, level) ?? 'low'];
+function getScoreColor(score: number | null): string {
+    return LEVEL_HEX[resolveLevel(score) ?? 'low'];
 }
 
 function getDeptColor(avgScore: number): string {
     return LEVEL_HEX[getLevelFromScore(avgScore) ?? 'low'];
 }
 
-function getScoreBadge(
-    score: number | null,
-    level: string | null,
-): { label: string; className: string } {
-    const lvl = resolveLevel(score, level);
+function getScoreBadge(score: number | null): {
+    label: string;
+    className: string;
+} {
+    const lvl = resolveLevel(score);
     if (lvl === null)
         return { label: '—', className: 'bg-gray-100 text-gray-500' };
     return {
@@ -98,11 +88,8 @@ function getScoreBadge(
 }
 
 /** DivIcon leaflet coloré selon le score pour les markers individuels */
-function createCompanyIcon(
-    score: number | null,
-    level: string | null,
-): L.DivIcon {
-    const color = getScoreColor(score, level);
+function createCompanyIcon(score: number | null): L.DivIcon {
+    const color = getScoreColor(score);
     return L.divIcon({
         className: '',
         html: `<div style="width:12px;height:12px;border-radius:50%;background:${color};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.4);"></div>`,
@@ -203,6 +190,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(
             title = 'Carte Géographique des Reprises',
             entityLabel = 'reprises',
             detailUrlPrefix = '/entreprise/',
+            showLevelLegend = true,
         },
         ref,
     ) {
@@ -452,7 +440,6 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(
                                             ]}
                                             icon={createCompanyIcon(
                                                 company.score,
-                                                company.level,
                                             )}
                                         >
                                             <Popup>
@@ -470,7 +457,7 @@ const GeographicMap = forwardRef<GeographicMapHandle, GeographicMapProps>(
                         </MapContainer>
                     </div>
 
-                    <ScoreLevelLegend className="mt-4" />
+                    {showLevelLegend && <ScoreLevelLegend className="mt-4" />}
                 </CardContent>
             </Card>
         );
@@ -521,11 +508,11 @@ function CompanyPopup({
     company: CompanyMapData;
     detailUrlPrefix?: string;
 }) {
-    const badge = getScoreBadge(company.score, company.level);
+    const badge = getScoreBadge(company.score);
     const [useFallback, setUseFallback] = useState(false);
 
     const photoUrl = getCompanyPhotoUrl(company, useFallback);
-    const scoreColor = getScoreColor(company.score, company.level);
+    const scoreColor = getScoreColor(company.score);
 
     return (
         <div

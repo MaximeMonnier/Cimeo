@@ -12,7 +12,7 @@
 | **NAF** | `naf:recompute-familles` |
 | **Enrichissement** | `enrich:annuaire` `enrich:legifrance` `enrich:boamp` `enrich:geocode` `enrich:infogreffe` `opportunities:enrich` |
 | **Companies** | `companies:enrich-inpi` `companies:purge` `companies:backfill-effectifs` |
-| **Scoring / Valuation** | `scoring:calculate` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
+| **Scoring / Valuation** | `scoring:calculate` `scoring:recompute-levels` `valuation:calculate` `scores:recalculate-with-financials` `analyze:financial-patterns` |
 | **Module Cessions** | `cessions:classify` `bodacc:backfill-fields` `decp:import` `cessions:warm-analyse` `cessions:warm-marche` |
 | **Admin / Perf** | `admin:warm-status` `dashboard:warm` `analytics:warm` `carte:warm` |
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `listings:geocode` `ma:watch-rss` `ma:reprocess-enrichment` |
@@ -192,6 +192,30 @@ table après le test.
 - **Correctif permanent** : garde-fou `if ($rawResponse->failed()) { return; }` + contrôle de présence de `uniteLegale` — la ligne reste `enriched_at = NULL` et repassera au prochain run.
 - **Correctif du stock** : `--reset-errors` remet `enriched_at`/`sirene_raw` à NULL sur les lignes dont `JSON_EXTRACT(sirene_raw, '$.http_status_code')` n'est pas NULL, **par lots de 5 000** (un UPDATE unique sur 240k lignes tient le verrou trop longtemps), puis **s'arrête** (action autonome — les crons normaux reprennent le stock). Combinable avec `--dry-run` pour compter d'abord. Exécuté le 12/08/2026 sur 2022 et 2023 → 480 076 lignes remises en file, 433 672 SIREN à rejouer.
 - ⚠️ L'appel raw passe par `$this->inseeConnector->send()` **directement**, court-circuitant la gestion 429 d'`InseeService` (pause 60 s). Si des 429 réapparaissent, monter `--delay` (l'API a annoncé 30 req/min lors de l'incident, soit 2 000 ms).
+
+**`scoring:recompute-levels`** — réécrit le **niveau** stocké (`opportunity_scores.level` et
+`vendeur_potentiels.opportunity_level`) à partir du score, après un changement des bornes de
+`App\Support\NiveauOpportunite`. Option : `--dry-run`.
+
+⚠️ **Ce n'est PAS `scoring:calculate --force`.** Le niveau est DÉRIVÉ du score mais STOCKÉ, et tous
+les écrans lisent la colonne : déplacer une borne ne touche rien de ce qui est déjà écrit. Mesuré
+après le passage à 75/65/55 : **16 977 lignes sur 42 752 (39,7 %)** portaient un niveau faux, et le
+filtre « Faible » rendait **5** entreprises au lieu de **8 757**. Les scores, eux, restent justes —
+les recalculer coûterait 3 requêtes par entreprise (les critères `Difficulty` et `Timeline`
+interrogent la base) pour reconstruire une valeur déjà connue.
+
+⚠️ **Le `CASE` SQL est GÉNÉRÉ par `NiveauOpportunite::sqlCase()`, jamais recopié** — c'est un palier
+recopié ailleurs qui a produit le bug. `NiveauSqlParityTest` vérifie que les formes PHP et SQL
+classent pareil, et qu'aucun niveau déclaré n'est inatteignable sur l'échelle réelle du scorer
+(36-100).
+
+⚠️ Comparaison en `<=>` et non `<>` : en SQL, `NULL <> 'x'` vaut NULL, donc FAUX —
+`vendeur_potentiels.opportunity_level` étant nullable, un `<>` aurait annoncé « 0 ligne » en toute
+confiance. Purge `ALL_SCORE_DEPENDENT` **plus** `vendeurTop(10)` — seule clé vendeur à porter
+`opportunity_level` — et `VENDEUR_STATS`, que le rebuild traite en paire avec elle (TTL 26 h). Idempotente : un second run annonce 0.
+
+⏳ **Pas de cron** — c'est une passe corrective, à lancer après un changement de bornes. Action
+prod en attente : `CLAUDE.md` racine §9.
 
 **`naf:recompute-familles`** — réécrit les colonnes `famille` de `sirene_entreprises` et
 `vendeur_potentiels` **à partir du code NAF**, après un changement de la règle de classement

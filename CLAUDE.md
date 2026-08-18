@@ -677,6 +677,11 @@ filtres.
   déjà en aval (`COALESCE(…, commercant)` dans `RebuildVendeurPotentielsCommand`). Corriger
   réécrirait la colonne sur toute la table → décision produit. Comportement figé par
   `BodaccScanServiceTest`
+- ⏳ **`scoring:recompute-levels` reste à lancer en PROD.** Le cron `scoring:calculate` de 00h00
+  tourne **sans `--force`** et saute les entreprises déjà scorées : les **16 977 niveaux faux
+  (39,7 %)** ne se répareront donc pas tout seuls, et le filtre « Faible » continuera d'y rendre
+  5 entreprises au lieu de 8 757. La commande est idempotente et prend une seconde
+  (`app/Console/Commands/CLAUDE.md`)
 - ✅ **Le bonus « dissolution amiable » ratait 31,5 % des cas — corrigé (août 2026).** Le
   `LIKE '%dissolution%'` portait sur une colonne JSON, donc en casse sensible (§8.5) : 38 082 lignes
   matchées sur 55 632. Passé à `LOWER()`, dans le critère **et** dans
@@ -708,10 +713,13 @@ filtres.
 - **Les scores vendeurs ne reflètent plus les critères : 84,6 % datent du 28/05/2026.** Mesuré le
   18/08 : **183 738 des 217 238 lignes de `vendeur_scores`** n'ont pas bougé depuis, alors que
   `vendeur:calculate-scores` tourne chaque nuit (00h30). Le symptôme le plus net est
-  `services_entreprises`, qui vaut 6 pts dans l'ancienne comme dans la nouvelle version du critère
-  et dont **7 154 lignes sont stockées à 3** — les 28 recalculées depuis valent bien 6. Simulation
-  sur les 192 690 SIREN joignables à `vendeur_potentiels` : **7 327 scores secteur faux**,
-  **842 changements de niveau**, dont **67 vers « très probable »**, donc en tête de la page Vendeurs.
+  le critère secteur. ⚠️ **Le dimensionnement qui figurait ici (7 327 scores faux, 842 changements
+  de niveau) reposait sur une prémisse fausse** — il affirmait que `services_entreprises` « vaut
+  6 pts dans l'ancienne comme dans la nouvelle version », alors que le barème lui donne **3**.
+  Re-mesuré le 18/08/2026 en comparant le `secteur_cession.score` STOCKÉ dans `vendeur_scores.details`
+  au barème actuel, sur les 157 609 scores joignables à `vendeur_potentiels` (hors patrimoniales) :
+  **45 317 composantes secteur fausses (28,8 %)** — 28 521 qui gagneront des points, 16 796 qui en
+  perdront, pour un delta cumulé quasi neutre (+9 189 pts). Six fois plus que l'estimation d'origine.
   ⚠️ **Cause établie le 18/08/2026, et ce n'est pas un cron cassé.** Sans `--force`,
   `CalculateVendeurScoresCommand` pose `leftJoin('vendeur_scores')->whereNull('vs.siren')` : elle ne
   traite **que les SIREN dépourvus de score**. Le cron de 00h30 la lance sans `--force`, donc un

@@ -944,6 +944,7 @@ export default function Analyse({
                     title="Carte Géographique des Vendeurs Potentiels"
                     entityLabel="vendeurs potentiels"
                     detailUrlPrefix="/module-vendeur/vendeurs/"
+                    showLevelLegend={false}
                 />
 
                 {/* ── Score moyen par secteur (SectorChart réutilisé) ── */}
