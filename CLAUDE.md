@@ -597,6 +597,7 @@ d'écrire un filtre, un tri ou un indicateur.
 | `companies.effectifs` (haut) | Dérivé d'une **tranche INSEE** : des valeurs à 250 001 sont apparues sur des boulangeries | Garde `MAX_PLAUSIBLE_EFFECTIFS` = 10 000 |
 | Âge du dirigeant | Les stats d'âge du **Module Cessions** décrivent les **REPRENEURS** (~41 ans), pas les cédants — le SIREN d'une cession est celui de l'acheteur (§8.3) | Le repère « en âge de vendre » est `AgeDirigeantCriterion` : **zone de cession 60-70 ans**, critère le plus lourd du score vendeur (**30 pts / 100**). Seuils centralisés dans `App\Support\AgeDirigeant` (55/60/70, plausibilité 18-110) |
 | Âge du dirigeant (affichage) | Pas de badge de zone sur les **reprises** — l'entreprise est déjà en procédure, l'âge n'y prédit plus rien (`OpportunityScorer` n'a aucun critère d'âge) | Badge sur les **vendeurs seulement** |
+| `difficulty_reasons.reason` | L'enum de la colonne (9 valeurs) et `LegifranceService::DIFFICULTY_KEYWORDS` (le seul qui écrit) ne coïncident pas : `fraud` et `operational_failure` sont détectés mais **refusés par MySQL** (`1265 Data truncated`). En base : 3 valeurs seulement — `insolvency`, `liquidity_crisis`, `debt_burden` | Ne pas déduire le vocabulaire réel de l'enum ni du service — le lire en base. `CriteresVocabulaireTest` ne garde que les listes de `app/Services/Scoring/` : `DIFFICULTY_KEYWORDS` reste hors périmètre tant que l'écart n'est pas tranché (§9) |
 | `listings.secteur_raw` | NULL sur 100 % des JAL et Greffe, **recopie le titre** sur 90/107 Transentreprise | Inexploitable comme secteur — ne pas l'afficher en colonne |
 | Commune des annonces JAL | Non publiée (le champ porte « Rhône », « Hauts-de-Seine ») → position **départementale** | Marqueur `~` à l'affichage : c'est un département, pas une adresse |
 | `[ND]` / `[NON-DIFFUSIBLE]` | Valeurs INSEE littérales dans les noms et adresses ; remontent en tête d'un tri ascendant | `cleanText` à l'affichage + garde « valeurs manquantes en fin » au tri |
@@ -643,6 +644,16 @@ filtres.
 
 ### Logique Métier
 - **`CompanyQualifier`** ne garantit pas l'ordre chronologique des annonces lors du calcul de priorité (procédure plus récente doit gagner)
+- **`LegifranceService` écrit deux raisons que l'enum refuse** (`fraud`, `operational_failure`) →
+  `1265 Data truncated`, l'`updateOrCreate` lève, la boucle s'interrompt et **les raisons restantes
+  de cette entreprise sont perdues** (l'ordre de détection place `market_loss` après
+  `operational_failure`). Mesuré : **64 enrichissements marqués `failed`** pour 49 283 réussis.
+  Deux issues, aucune neutre : élargir l'enum par migration (les raisons apparaissent → le score
+  `DifficultyCriterion` de ces entreprises baisse) ou retirer les deux clés du service (les autres
+  raisons cessent d'être perdues). **Décision produit.**
+- **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
+  branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
+  (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
 
 ### Données — action en attente sur la prod
 - **Effectifs aberrants non nettoyés en prod** — le plafond `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) garde le

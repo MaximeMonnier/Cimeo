@@ -84,7 +84,7 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 ## 2. État réel de la suite
 
 La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
-**79 passés, 41 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 16 + 4 = 41,
+**86 passés, 38 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 13 + 4 = 38,
 aucun échec isolé :
 
 | Cause | Fichiers | Volume | Nature |
@@ -111,6 +111,7 @@ périmés. Ne pas « corriger » le service pour faire passer un test.
 | `CacheKeysCentralisationTest` | ✅ | Lit les sources de `app/` — échoue si une clé de cache est déclarée en littéral hors de `CacheKeys` |
 | `ValuationGoldenTest` | ✅ | `Company`/`FinancialData` synthétiques avec relations **préchargées** — chaque accès base des stratégies est gardé par `relationLoaded()`, donc aucune requête |
 | `NafSlugsReferencesTest` | ✅ | Lit les sources de `app/` et `resources/js` — échoue si du code cite un slug de famille **disparu**, ou si une **liste de familles** (détectée par son contenu, plus par son nom) contient une valeur inconnue. C'est ce test qui remplace l'enum généré écarté en ADR-007 |
+| `CriteresVocabulaireTest` | ✅ | Lit les sources de `app/Services/Scoring/` — voir §5 |
 
 C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pas besoin de la base ne
 doit pas la toucher**.
@@ -156,6 +157,37 @@ VALUATION_GOLDEN_UPDATE=1 php artisan test --filter=ValuationGoldenTest   # rég
 
 ⚠️ Le snapshot construit passe par un **aller-retour JSON** avant comparaison : `fiscal_year_end`
 est casté en Carbon et ne revient pas objet du fichier. Sans ça, les 204 cas « diffèrent » toujours.
+
+---
+
+## 5. Les tests anti-branche-morte
+
+`NafSlugsReferencesTest` et `CriteresVocabulaireTest` gardent le même risque : **une valeur métier
+citée en dur qui n'existe plus nulle part**. Ni l'une ni l'autre ne lève d'exception — un
+`in_array(…, true)` sur un slug disparu rend simplement `false`, et le score bascule au plancher
+pour des dizaines de milliers d'entreprises.
+
+`CriteresVocabulaireTest` couvre quatre couplages de `app/Services/Scoring/`, chaque vocabulaire
+étant **lu à sa source** — jamais recopié dans le test, sinon c'est lui qui divergerait :
+
+| Vocabulaire | Source de vérité |
+|---|---|
+| Familles NAF | `config('naf.familles')` |
+| `health_status`, `difficulty_reasons.reason`, `vendeur_scores.level`/`confidence` | la dernière déclaration ENUM dans `database/migrations/` — c'est le schéma qui arbitre, MySQL en mode strict refuse le reste |
+| Sources d'annonces | `ScrapeListingsCommand::$validSources` |
+| `types_signaux` | le `CASE` SQL des **trois** commandes/contrôleurs qui le produisent (reconnu par son contenu `%dirigeant%`, pas par un nom de variable) — le test échoue aussi si les trois copies divergent |
+
+Trois branches mortes trouvées à l'écriture : `safeguard` (`HealthCriterion`), `fraud` et
+`management_failure` (`DifficultyCriterion`). Supprimées — aucune ne pouvait matcher, le score de
+chaque entreprise est inchangé.
+
+⚠️ **Précision plutôt que couverture** : une liste n'est contrôlée que si **au moins une** de ses
+valeurs appartient au vocabulaire. Sans ce seuil, tout tableau de chaînes du dossier remonterait.
+C'est la même leçon que les 271 faux positifs de `NafSlugsReferencesTest` — un test bruyant finit
+désactivé.
+
+⚠️ Quand une source de vérité **disparaît** (enum introuvable, `$validSources` renommé, `CASE` SQL
+déplacé), le test **échoue** au lieu de passer à vide. Un garde qui ne garde plus rien doit crier.
 
 ---
 
