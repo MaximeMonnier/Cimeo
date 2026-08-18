@@ -461,7 +461,7 @@ sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
 | Métrique | Valeur |
 |----------|--------|
 | **Module Reprise** — Entreprises en procédure judiciaire | **35 254** (`is_target=true`, soft-deletes inclus) |
-| **Module Vendeur** — Entreprises avec signaux pré-cession | **177 849** scores (`vendeur_scores`) / **152 555** lignes précalculées (`vendeur_potentiels` — reconstruite chaque nuit sur une fenêtre glissante de 24 mois, le total varie donc dans le temps), dont **35 545 sociétés de détention écartées du scope** → **117 010** vendeurs réellement listés. Voir ADR-006 |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | **183 738** scores (`vendeur_scores`) / **166 830** lignes précalculées (`vendeur_potentiels` — reconstruite chaque nuit sur une fenêtre glissante de 24 mois, le total varie donc dans le temps), dont **35 545 sociétés de détention écartées du scope** (21,3 %) → **131 285** vendeurs réellement listés. Mesuré le 18/08/2026 ; **citer le ratio, pas l'absolu** — voir ADR-006 |
 | Scores M&A calculés | **35 049** (99,4 % des `is_target`) |
 | Valorisations | **23 795** (67,9 % des scorées) |
 | Annonces BODACC (`bodacc_scan`) | **1 120 215** |

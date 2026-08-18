@@ -290,10 +290,15 @@ Aucun des deux n'est le cas aujourd'hui : 25 familles, tout le SQL est généré
 
 **Contexte**
 
-35 545 des 152 555 vendeurs potentiels (23,3 %) sont des sociétés de détention : SCI, foncières,
+**Un cinquième du périmètre vendeur** est constitué de sociétés de détention : SCI, foncières,
 holdings. Elles publient les mêmes annonces BODACC qu'une entreprise en activité (changement de
-gérant, de siège) et scorent donc haut — **1 403 des 1 831 « très probables », soit 77 %**. Le score
-n'est pas faux : il est appliqué à des sociétés qui ne se vendent pas comme des entreprises.
+gérant, de siège) et scorent donc haut — **77 % des « très probables »**. Le score n'est pas faux :
+il est appliqué à des sociétés qui ne se vendent pas comme des entreprises.
+
+⚠️ **Les ratios sont l'énoncé de cette décision, pas les totaux.** `vendeur_potentiels` est
+reconstruite chaque nuit sur une fenêtre glissante de 24 mois : son total varie, les proportions non.
+Mesuré le **18/08/2026** en dev — 35 545 patrimoniales sur 166 830 (21,3 %), dont **1 403 des 1 831
+« très probables »**. Re-mesurer avant de citer un absolu (`CLAUDE.md` §8).
 
 **Décision**
 
@@ -317,8 +322,9 @@ Règle et listes centralisées dans `App\Support\SocietePatrimoniale` — même 
 
 **Conséquences**
 
-- Le KPI « vendeurs potentiels » passe de **152 555 à 117 010**, et les « très probables » de
-  1 831 à **428**. Tous les compteurs suivent — c'est une rupture voulue dans les séries.
+- Le KPI « vendeurs potentiels » perd **environ un cinquième** de son effectif, et les « très
+  probables » **plus des trois quarts** (1 831 → **428**). Tous les compteurs suivent — c'est une
+  rupture voulue dans les séries. Mesuré le 18/08/2026 : 166 830 → 131 285.
 - **Une seule exception au filtre : `searchVendeurs`.** Une recherche explicite doit trouver ce
   qu'on lui demande ; masquer un SIREN que l'utilisateur vient de taper ferait passer l'outil pour
   cassé. L'exception est commentée sur place pour ne pas être « alignée » de bonne foi.
@@ -358,7 +364,7 @@ majorité des valeurs sont des slugs connus**, quel que soit son nom.
 |--------|--------|
 | Slugs en dur dans tout le front (`.ts`/`.tsx`) | **0** |
 | Slugs en dur en production PHP | **9** (8 dans `SecteurCessionCriterion`, 1 repli dans `NafService`) |
-| Slugs en dur ailleurs | tests (24) et une migration (17) — qui doivent rester **figés** |
+| Slugs en dur ailleurs | tests (**26**) et une migration (**19**) — qui doivent rester **figés** |
 
 **Pourquoi l'enum n'améliore pas la garantie**
 
@@ -388,3 +394,9 @@ désactivé.
 - Des slugs qui réapparaîtraient **en dur dans le front** (aujourd'hui : zéro).
 - Un besoin de les manipuler comme un type fermé côté PHP (exhaustivité d'un `match`), que le
   contrôle textuel ne peut pas offrir.
+
+⚠️ **Ce qu'aucun des deux n'aurait attrapé, et qui est arrivé.** Le vrai coût d'un slug périmé ne
+s'est pas manifesté par une branche morte mais par un **filtre muet** : un lien portant le slug
+PARENT d'une famille éclatée (`tech_numerique`) rendait **0 résultat**, faute d'expansion. Ni un
+enum ni un test de références n'auraient rien signalé — les deux slugs existent, ils ne désignent
+simplement plus aucune ligne. Correctif : `resolveFamilles()` dans `VendeurRepository`.
