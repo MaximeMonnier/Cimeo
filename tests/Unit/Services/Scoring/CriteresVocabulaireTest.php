@@ -4,6 +4,7 @@ namespace Tests\Unit\Services\Scoring;
 
 use App\Services\Scoring\Criteria\Vendeur\VendeurCriterionInterface;
 use App\Services\Scoring\VendeurScorer;
+use Tests\Support\SchemaEnum;
 use Tests\TestCase;
 
 /**
@@ -126,8 +127,8 @@ class CriteresVocabulaireTest extends TestCase
     public function test_les_niveaux_et_confiances_vendeur_couvrent_exactement_leurs_enums(): void
     {
         $paires = [
-            'level'      => ['resolveLevel', $this->enumDeMigration('vendeur_scores', 'level')],
-            'confidence' => ['resolveConfidence', $this->enumDeMigration('vendeur_scores', 'confidence')],
+            'level'      => ['resolveLevel', SchemaEnum::values('vendeur_scores', 'level')],
+            'confidence' => ['resolveConfidence', SchemaEnum::values('vendeur_scores', 'confidence')],
         ];
 
         foreach ($paires as $colonne => [$methode, $enum]) {
@@ -191,53 +192,10 @@ class CriteresVocabulaireTest extends TestCase
 
         return [
             'famille'           => $familles,
-            'health_status'     => $this->enumDeMigration('companies', 'health_status'),
-            'difficulty_reason' => $this->enumDeMigration('difficulty_reasons', 'reason'),
+            'health_status'     => SchemaEnum::values('companies', 'health_status'),
+            'difficulty_reason' => SchemaEnum::values('difficulty_reasons', 'reason'),
             'listing_source'    => $this->sourcesDeListings(),
         ];
-    }
-
-    /**
-     * Dernière déclaration ENUM d'une colonne, forme Blueprint ou SQL brut. C'est le schéma qui
-     * arbitre : MySQL en mode strict refuse toute autre valeur.
-     *
-     * @return list<string>
-     */
-    private function enumDeMigration(string $table, string $colonne): array
-    {
-        $fichiers = glob(base_path('database/migrations/*.php'));
-        sort($fichiers);
-
-        $valeurs = null;
-        $t       = preg_quote($table, '/');
-        $c       = preg_quote($colonne, '/');
-
-        foreach ($fichiers as $fichier) {
-            $code = file_get_contents($fichier);
-
-            // Seul `up()` fait foi : le `down()` d'une migration de changement d'enum reporte
-            // l'ANCIENNE liste, et c'est elle qu'on lirait en parcourant le fichier entier.
-            if (preg_match('/function up\(\).*?(?=function down\(\)|$)/s', $code, $m)) {
-                $code = $m[0];
-            }
-
-            if (preg_match_all('/Schema::(?:create|table)\(\s*[\'"]' . $t . '[\'"].*?\n\s*\}\);/s', $code, $blocs)) {
-                foreach ($blocs[0] as $bloc) {
-                    if (preg_match('/->enum\(\s*[\'"]' . $c . '[\'"]\s*,\s*\[(.*?)\]/s', $bloc, $m)) {
-                        $valeurs = $this->litteraux($m[1]);
-                    }
-                }
-            }
-
-            if (preg_match('/ALTER TABLE\s+`?' . $t . '`?.*?MODIFY COLUMN\s+`?' . $c . '`?\s+ENUM\s*\((.*?)\)/is', $code, $m)) {
-                $valeurs = $this->litteraux($m[1]);
-            }
-        }
-
-        $this->assertNotNull($valeurs, "Aucune déclaration ENUM trouvée pour {$table}.{$colonne} — "
-            . 'la source de vérité a bougé, ce test ne garde plus rien.');
-
-        return $valeurs;
     }
 
     /** Sources réellement scrapées, déclarées par la commande qui les alimente. @return list<string> */

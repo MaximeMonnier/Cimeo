@@ -84,7 +84,7 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 ## 2. État réel de la suite
 
 La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
-**86 passés, 38 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 13 + 4 = 38,
+**91 passés, 38 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 13 + 4 = 38,
 aucun échec isolé :
 
 | Cause | Fichiers | Volume | Nature |
@@ -112,6 +112,8 @@ périmés. Ne pas « corriger » le service pour faire passer un test.
 | `ValuationGoldenTest` | ✅ | `Company`/`FinancialData` synthétiques avec relations **préchargées** — chaque accès base des stratégies est gardé par `relationLoaded()`, donc aucune requête |
 | `NafSlugsReferencesTest` | ✅ | Lit les sources de `app/` et `resources/js` — échoue si du code cite un slug de famille **disparu**, ou si une **liste de familles** (détectée par son contenu, plus par son nom) contient une valeur inconnue. C'est ce test qui remplace l'enum généré écarté en ADR-007 |
 | `CriteresVocabulaireTest` | ✅ | Lit les sources de `app/Services/Scoring/` — voir §5 |
+| `ScoringGoldenTest` | ✅ | Les 8 critères de scoring qui ne touchent pas la base — voir §4.3 |
+| `ScorersGoldenTest` | ⚠️ base de test | Les 5 critères qui REQUÊTENT MySQL + les 2 scorers de bout en bout. `RefreshDatabase` sur `laravel_testing`, sous le garde-fou du §1 |
 
 C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pas besoin de la base ne
 doit pas la toucher**.
@@ -157,6 +159,38 @@ VALUATION_GOLDEN_UPDATE=1 php artisan test --filter=ValuationGoldenTest   # rég
 
 ⚠️ Le snapshot construit passe par un **aller-retour JSON** avant comparaison : `fiscal_year_end`
 est casté en Carbon et ne revient pas objet du fichier. Sans ça, les 204 cas « diffèrent » toujours.
+
+### 4.3 Golden des scorings
+
+Deux fichiers, parce que **5 critères sur 13 requêtent MySQL dans `evaluate()`** : `Difficulty` et
+`Timeline` côté reprise (ils appellent le query builder de la relation, jamais la relation chargée),
+`RetardDepot`, `ListingDetected` et `DissolutionAmiable` côté vendeur. La technique de §4.2
+(`setRelation` + gardes `relationLoaded()`) ne s'y applique pas.
+
+| Fichier | Périmètre | Base |
+|---|---|---|
+| `ScoringGoldenTest` | 8 critères purs, 139 cas | ❌ — passe avec `DB_HOST` injoignable |
+| `ScorersGoldenTest` | 5 critères DB + `OpportunityScorer` + `VendeurScorer`, 42 cas | ✅ `RefreshDatabase` |
+
+```bash
+SCORING_GOLDEN_UPDATE=1 php artisan test --filter=ScoringGoldenTest    # régénère
+SCORERS_GOLDEN_UPDATE=1 php artisan test --filter=ScorersGoldenTest    # régénère
+```
+
+⚠️ **Aucune date figée dans le golden sans base, et ce n'est pas un oubli** : `AgeDirigeantCriterion`
+utilise `date('Y')` et `AncienneteCriterion` `new \DateTime()` — deux appels natifs que
+`Carbon::setTestNow()` **n'intercepte pas**. Les entrées datées se construisent relativement à
+aujourd'hui (`Tests\Support\DateRelative`), sinon le golden dériverait seul chaque 1er janvier.
+
+⚠️ **`RetardDepotCriterion` est hors snapshot** : son retard vaut `12 × (année − dernier exercice)
++ mois courant − 24`, donc il bouge d'un mois sur l'autre. Il est vérifié palier par palier, et le
+test **nomme les paliers inatteignables** — le dernier exercice étant annuel, les retards
+atteignables un mois donné sont congrus au mois modulo 12, si bien qu'un seul des deux paliers
+intermédiaires est exerçable à une date donnée.
+
+⚠️ Les bornes de palier sont encadrées **à un jour près** (`sous_6_mois` / `pile_6_mois`).
+Échantillonner le milieu des paliers laissait passer un seuil déplacé d'un mois — vérifié par
+mutation.
 
 ---
 

@@ -607,6 +607,7 @@ d'écrire un filtre, un tri ou un indicateur.
 | `sirene_entreprises.effectif_approx` | `0` recouvre **deux** tranches INSEE distinctes — `NN` (non employeur) et `00` (0 salarié) — soit 73,3 % de la table | Les sélectionner par la tranche « Sans salarié » (`min = max = 0`). ⚠️ En JS, `0` est falsy : tester les bornes avec `hasBound()`, jamais `\|\|` |
 | `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
 | `sirene_entreprises.categorie_juridique` | La table est importée en périmètre `commerciales` : elle ne contient **aucune société civile** (0 code `65xx`), et ne couvre que **11,5 %** des SIREN en NAF 68.20B. Y chercher les SCI ne ramène rien — sans erreur | La catégorie juridique du périmètre vendeur se lit sur **`bodacc_scan.forme_juridique`** (100 % de couverture). Élargir SIRENE à `--perimetre=morales` ajouterait 1,9 M de SCI et 1,2 M d'associations au Module « Entreprises actives » — décision produit, pas un correctif |
+| `bodacc_scan.bodacc_raw` | Colonne de type **JSON** : MySQL la collationne en binaire, donc tout `LIKE` dessus est **SENSIBLE À LA CASSE**, contrairement au reste de la base. Mesuré sur la fenêtre de `DissolutionAmiableCriterion` : `LIKE '%dissolution%'` ramène 38 082 lignes sur les 55 632 qui contiennent le mot | Comparer sur `LOWER(bodacc_raw)`, ou chercher les deux casses. Écart non corrigé (§9) |
 | `bodacc_scan.forme_juridique` | Contient le **code INSEE à 4 chiffres** (`6540`, `5710`), pas un libellé — le nom de la colonne suggère l'inverse | Traduire via `config/formes_juridiques.php` (254 codes). ⚠️ Le préfixe `65` (sociétés civiles) n'est **pas** homogène : il contient aussi des SCP de notaires (13,9 salariés de moyenne), des SCP d'avocats et des exploitations agricoles EARL/SCEA — de vraies cibles. Passer par `App\Support\SocietePatrimoniale`, jamais par un `LIKE '65%'` |
 
 **Couverture par couche** (carte d'accueil) — un filtre dont une couche n'a pas la donnée **exclut
@@ -651,6 +652,16 @@ filtres.
   Deux issues, aucune neutre : élargir l'enum par migration (les raisons apparaissent → le score
   `DifficultyCriterion` de ces entreprises baisse) ou retirer les deux clés du service (les autres
   raisons cessent d'être perdues). **Décision produit.**
+- **Le bonus « dissolution amiable » rate 31,5 % des cas** — `DissolutionAmiableCriterion` cherche
+  `LIKE '%dissolution%'` sur une colonne JSON, donc en casse sensible (§8.5) : 17 550 lignes portant
+  « Dissolution » avec une majuscule ne déclenchent jamais les 12 points. Corriger change le score
+  de milliers de vendeurs → décision produit. Comportement figé par `ScorersGoldenTest`
+  (cas `dissolution|majuscule_jamais_matchee`)
+- **Deux défauts mineurs du scoring, figés au golden plutôt que corrigés** : `TimelineCriterion`
+  affiche un flottant brut (« il y a 24.016129032258 mois ») dans un `details` rendu à l'écran ; et
+  `OpportunityScorer::calculateConfidence()` compte les relations via `relationLoaded()`, si bien
+  que la **confiance dépend de l'eager loading de l'appelant** — `high` depuis
+  `scoring:calculate` (qui précharge), `medium` pour la même entreprise en appel direct
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
