@@ -54,6 +54,7 @@ Re-vérifier le pré-vol à chaque session plutôt que supposer.
 | **URL externe injoignable** | `ECONNREFUSED` sur `localhost:8080` | Depuis le conteneur `node`, l'app est sur **`http://nginx`** (réseau `laravelnet`). `localhost:8080` n'existe que sur l'hôte |
 | **La connexion « ne marche pas »** | Après le submit, on est toujours sur `/login` | Le formulaire est **Inertia (XHR)**, pas une navigation : `waitForNavigation` se résout trop tôt. Cliquer puis **attendre** (`waitForLoadState('networkidle')` + `waitForTimeout`) |
 | **Toutes les routes sont derrière `auth`** | 302 vers `/login` | Créer un utilisateur de test dédié, **et le supprimer à la fin** (§5) |
+| **Graphe sous la ligne de flottaison** | Un axe recharts ne rend **aucun** `<text>` → toute assertion « ne contient pas X » passe **à vide**, en vert | `ResponsiveContainer` mesure 0 tant que le conteneur n'est pas visible. `await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight))` puis attendre, **avant** de lire. Et asserter d'abord que la liste est NON VIDE |
 
 ---
 
@@ -119,7 +120,15 @@ qui n'existent pas — et évite surtout de conclure « la fonctionnalité est c
 le sélecteur qui l'est.
 
 ⚠️ **Regarder les captures**, ne pas se contenter des ✅ : une page blanche passe silencieusement
-toutes les assertions « ne contient pas ». Lire le `.png` avec l'outil `Read`.
+toutes les assertions « ne contient pas ». Même piège en plus discret sur un graphe : **asserter
+d'abord que la liste lue est non vide**, sinon `ticks.filter(t => /_/.test(t)).length === 0` est vrai
+parce qu'il n'y a pas de ticks du tout. Constaté le 18/08/2026 — deux passes vertes sur un axe qui
+ne rendait rien. Lire le `.png` avec l'outil `Read`.
+
+⚠️ **Les sélecteurs recharts se lisent, ne se devinent pas.** Les ticks d'axe sont
+`.recharts-cartesian-axis-tick-value` (et non `.recharts-yAxis text`, qui ne matche rien) ; un
+libellé long est découpé en plusieurs `<tspan>`, donc `textContent` les **recolle sans espace**
+(« Commercealimentaire ») — comparer en neutralisant les espaces.
 
 ⚠️ **Dumper l'URL** après chaque étape (`decodeURIComponent(p.url())`) : c'est là qu'on voit la
 réécriture des paramètres par Laravel, invisible partout ailleurs.
