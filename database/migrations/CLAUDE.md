@@ -152,15 +152,19 @@ sans quoi le `down()` cesserait de restaurer les lignes déjà réécrites), pos
 sous garde de présence, et `restaurerIndex()` recrée tout index déclaré et manquant puis **échoue si
 l'un manque encore**.
 
-⚠️ **`deploy.sh` migre pendant que le site est EN LIGNE** (nginx redémarre avant `migrate --force`).
-Pendant les ~5 minutes de conversion, `sirene_entreprises.famille` n'a pas d'index : la page
-« Entreprises actives » et la source « Marché » de l'accueil balayent 4,3 M de lignes à chaque
-chargement. Dégradation, pas panne — mais à choisir consciemment :
+⚠️ **`deploy.sh` migre SITE FERMÉ depuis août 2026** — nginx et le scheduler ne démarrent qu'après
+`migrate --force` + `config:cache` (étape 7b). Avant ce correctif, nginx redémarrait **avant** les
+migrations : le nouveau code interrogeait `vendeur_potentiels.is_patrimonial`, colonne créée par
+`2026_08_17_000003`, et renvoyait des **500 sur tout le Module Vendeur et la carte d'accueil**
+pendant les ~6 min de conversion. Ce n'était pas la lenteur d'index le problème, c'était le schéma.
 
-| Option | Effet |
-|---|---|
-| **Déployer le code d'abord, migrer dans un creux** *(recommandé)* | Aucune coupure. Possible **parce que** le code accepte les deux formats : le `CASE WHEN` émet les préfixes pointés ET non pointés, et `resolveFamille()` accepte slugs ET libellés |
-| `php artisan down` autour de `migrate` | ~6 min d'indisponibilité franche au lieu d'une lenteur |
+ℹ️ Migrer **dans un creux, site ouvert**, resterait possible pour `000001` et `000002` seules : le
+code accepte les deux formats (le `CASE WHEN` émet les préfixes pointés ET non pointés,
+`resolveFamille()` accepte slugs ET libellés). `000003` n'a pas cette propriété — le code lit sa
+colonne sans garde.
+
+📖 Procédure de déploiement complète (reclassement, scores, caches, retour arrière) :
+[`DEPLOY.md`](../../DEPLOY.md) § « Déploiement avec changement de classement NAF ».
 
 ⚠️ `sirene_unites_stage` est **volontairement hors périmètre** : tronquée à chaque import, la migrer
 coûtait plusieurs minutes pour couvrir le seul cas d'un import à cheval sur le déploiement.

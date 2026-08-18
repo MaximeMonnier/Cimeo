@@ -349,6 +349,8 @@ docker-compose exec app php artisan valuation:calculate --no-interaction
 docker-compose exec app php artisan vendeur:calculate-scores # --limit= --force
 
 # Après TOUT changement de la règle de classement (split de famille, millésime NAF)
+# ⚠️ En PROD, cette commande n'est qu'une étape sur cinq — procédure complète (sauvegarde, ordre,
+#    reprise après échec, retour arrière) : DEPLOY.md § « Déploiement avec changement de classement NAF »
 docker-compose exec app php artisan naf:recompute-familles   # --dry-run --table=
 
 # Enrichissement (gratuit)
