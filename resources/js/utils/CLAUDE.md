@@ -39,6 +39,30 @@ sans rien garantir de plus.
 
 ---
 
+## ⚠️ Le piège du slug affiché brut — invisible autrement qu'à l'écran
+
+La règle « le libellé se résout au dernier moment » existait déjà, et elle a pourtant été violée à
+**8 endroits** avant d'être vue (août 2026) : l'utilisateur lisait `industrie_fabrication` et
+`finance_assurance` sur les graphiques du Module Cessions et le tableau de la carte d'accueil.
+
+**Rien ne pouvait le détecter en dehors d'un navigateur** : le type est `string`, donc `tsc` passe ;
+le serveur répond juste ; la donnée en base est correcte. C'est le seul défaut de cette famille qui
+ne se prouve ni par un typecheck, ni par un test, ni par une requête.
+
+Les quatre formes qu'il prend — les chercher en priorité :
+
+| Forme | Exemple réel |
+|---|---|
+| Rendu direct dans du JSX | `{row.famille}` dans une cellule de tableau |
+| Axe de graphique | `<YAxis dataKey="famille">` sans `tickFormatter` — `dataKey` porte le slug, c'est son rôle |
+| Info-bulle recharts | `{label}`, qui vaut la valeur de catégorie, donc le slug |
+| Libellé passé à un composant | `label: item.famille` au lieu de `label: familleLabel(item.famille)` |
+
+⚠️ Un import de `familleLabel` **présent mais jamais appelé** est le signe d'une correction commencée
+puis abandonnée — c'était le cas de `DepartementMapCessions`.
+
+---
+
 ## Deux formats de codes NAF à connaître
 
 | Source | Format | Exemple |
@@ -56,7 +80,10 @@ comparer une saisie utilisateur, mais les deux formats ne coexistent plus dans l
 - Hardcoder des codes NAF, des libellés ou des couleurs de famille dans les composants
 - **Comparer ou stocker un libellé de famille** — le backend n'envoie que des slugs, le libellé se
   résout au dernier moment avec `familleLabel()`
+- **Afficher `row.famille` / `row.sector` sans passer par `familleLabel()`** — voir le piège ci-dessous
 - Réintroduire un classement NAF côté front : `nafFamille()`/`FAMILLE_RULES` ont été **supprimés**
   (jamais importés). La famille vient toujours du backend
 - Recopier les familles dans un fichier TS — elles viennent du JSON partagé
 - Créer d'autres fichiers utils ici — si besoin d'une nouvelle utilitaire, évaluer si `lib/utils.ts` convient
+
+> Dernière mise à jour : 2026-08-18
