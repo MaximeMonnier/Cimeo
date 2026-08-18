@@ -6,51 +6,95 @@
 
 ---
 
-## 1. ⚠️ Ne JAMAIS rediriger la base de test via `phpunit.xml`
-
-`phpunit.xml` déclare `DB_CONNECTION=sqlite` et `DB_DATABASE=:memory:`. **Ces deux lignes sont
-sans effet** : le conteneur exporte `DB_DATABASE=laravel`, et une variable d'environnement réelle
-gagne sur un `<env>` de PHPUnit.
-
-**Ajouter `force="true"` ne corrige rien et rend la situation DANGEREUSE.** `php artisan test`
-démarre Laravel — donc résout la configuration de base de données — **avant** que PHPUnit
-n'applique les `<env>`. La connexion reste sur `laravel`, et les 12 classes de test qui utilisent
-`RefreshDatabase` y exécutent un `migrate:fresh`.
+## 1. ⚠️ La base de test, et pourquoi elle a failli coûter la base de dev
 
 **Constaté le 2026-08-17 : 37 tables vidées, ~6 M de lignes perdues** (`companies` 374 k,
 `bodacc_scan` 1,3 M, `sirene_entreprises` 4,3 M, `vendeur_potentiels` 223 k). Aucun binlog local,
-aucun dump : irrécupérable autrement que par une copie de production.
+aucun dump : irrécupérable autrement que par une copie de production. Les 14 classes qui utilisent
+`RefreshDatabase` exécutent un `migrate:fresh` — sur la base de développement, c'est une
+destruction totale, et elle ne lève rien.
 
-### Le seul mécanisme sûr
+### L'ordre de priorité, mesuré (pas déduit)
 
-Un fichier **`.env.testing`** — Laravel le charge lui-même quand `APP_ENV=testing`, **avant** de
-résoudre la configuration. C'est le seul point d'entrée qui soit en amont du problème.
+Le conteneur exporte `DB_DATABASE=laravel` (`docker-compose.yml`) mais **pas** `DB_CONNECTION`.
+D'où un comportement qui n'a rien d'intuitif :
+
+| Source | `DB_CONNECTION` | `DB_DATABASE` |
+|---|---|---|
+| `<env>` de `phpunit.xml` | ✅ s'applique (variable absente du conteneur) | ❌ ignoré |
+| Variable du conteneur | — | ✅ **gagne** |
+| `.env` / `.env.testing` | ❌ ignoré (Dotenv *immutable* n'écrase jamais) | ❌ ignoré |
+
+Conséquence longtemps invisible : la connexion basculait bien sur ce que déclarait `phpunit.xml`,
+**mais le nom de base restait `laravel`**.
+
+⚠️ **`.env.testing` ne corrige PAS ce cas** — contrairement à ce que ce fichier a affirmé.
+Vérifié en le posant dans le conteneur : la base restait `laravel`, la variable d'environnement
+réelle battant Dotenv. Ne pas re-tenter.
+
+⚠️ **`force="true"` dans `phpunit.xml` reste proscrit** : il redirige, mais rien ne le vérifie —
+c'est exactement le levier qui a détruit la base.
+
+### Le mécanisme retenu : une connexion dont le nom de base est un LITTÉRAL
+
+`config/database.php` déclare une connexion **`testing`** dont la clé `database` vaut
+`'laravel_testing'` en dur — elle ne lit jamais `DB_DATABASE`, donc la variable du conteneur n'a
+plus prise. `phpunit.xml` se contente de `DB_CONNECTION=testing`, qui, lui, s'applique.
+
+MySQL et non SQLite : 6 migrations portent du SQL brut MySQL (`MODIFY COLUMN … ENUM`, index
+composites) que SQLite refuse.
+
+```bash
+# base jumelle — automatique sur un volume neuf via DB/00-create-testing-database.sql
+docker-compose exec db mysql -uroot -proot \
+  -e "CREATE DATABASE IF NOT EXISTS laravel_testing CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+```
+
+### Le garde-fou qui rend l'incident impossible
+
+`Tests\TestCase::setUpTraits()` **refuse de démarrer** tout test utilisant `RefreshDatabase`,
+`DatabaseMigrations` ou `DatabaseTruncation` si la base connectée n'est ni `:memory:` ni un nom
+finissant par `_test` / `_testing` :
+
+```
+REFUS : DashboardTest détruirait le schéma de la base « laravel » (connexion « sqlite »).
+```
+
+C'est le seul mécanisme qui protège **quelle que soit la raison** pour laquelle la redirection a
+échoué. Le point d'accroche est `setUpTraits()` et pas `setUp()` : l'application existe déjà, mais
+`RefreshDatabase` n'a pas encore amorcé son `migrate:fresh`. Contrôler après `setUp()` serait trop
+tard. **Ne jamais le désactiver « le temps de faire tourner la suite ».**
 
 ### Le contrôle qui coûte dix secondes
 
-Avant toute exécution de la suite après un changement de configuration de test :
+Après tout changement de configuration de test :
 
 ```bash
-php artisan test --filter=UnTestQuiNExistePas   # doit créer le schéma dans la base CIBLE
-mysql -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='<base_de_test>'"
+docker-compose exec app php artisan test --filter=DashboardTest
+docker-compose exec db mysql -uroot -proot -N -e \
+  "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='laravel_testing';
+   SELECT COUNT(*) FROM laravel.companies;"
 ```
 
-**Zéro table dans la base cible = la redirection n'a pas pris.** Ne pas lancer la suite.
+Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel.companies` ne doit
+**pas** bouger.
 
 ---
 
 ## 2. État réel de la suite
 
-`php artisan test` **ne passe pas**, et ce n'est pas nouveau. Trois causes distinctes, à ne pas
-confondre :
+La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
+**77 passés, 43 échoués, 7 ignorés**. Trois causes distinctes, à ne pas confondre :
 
-| Cause | Volume | Nature |
-|---|---|---|
-| Base de test inopérante (§1) | toutes les classes `RefreshDatabase` | environnement |
-| Tests de fonctionnalités **désactivées volontairement** | ~38 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice` — ce sont des restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
-| Tests écrits contre d'anciennes versions du code | ~13 | ex. `BodaccScanServiceTest` mocke `BodaccConnector` au lieu de `BodaccScanConnector`, et ses fixtures utilisent les **libellés** BODACC (« Ventes et cessions ») là où l'API envoie des **codes** (`vente`) |
+| Cause | Fichiers | Volume | Nature |
+|---|---|---|---|
+| Fonctionnalités **désactivées volontairement** | `Feature/Auth/*`, `Feature/Settings/*` | 19 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice`, `profile.destroy` — restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
+| Tests écrits contre d'anciennes versions du code | `BodaccScanServiceTest` | 16 | `TypeError` — mocke `BodaccConnector` au lieu de `BodaccScanConnector`, et ses fixtures utilisent les **libellés** BODACC (« Ventes et cessions ») là où l'API envoie des **codes** (`vente`) |
+| Identifiants externes requis | `InpiEnrichmentServiceTest` | 6 | `InpiAuthException` — 2 exigent de vrais identifiants INPI |
 
-⚠️ **Le code de production a raison dans les deux derniers cas** — ce sont les tests qui sont
+Reste 2 échecs isolés (`ExampleTest`, `AuthenticationTest`).
+
+⚠️ **Le code de production a raison dans les deux premiers cas** — ce sont les tests qui sont
 périmés. Ne pas « corriger » le service pour faire passer un test.
 
 ---
@@ -70,8 +114,8 @@ C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pa
 doit pas la toucher**.
 
 ```bash
-php artisan test --filter=Naf          # sûr
-php artisan test                        # ⚠️ voir §1 avant
+docker-compose exec app php artisan test --filter=Naf   # sans base
+docker-compose exec app php artisan test                # sûr : §1 réglé + garde-fou
 ```
 
 ---
@@ -115,8 +159,9 @@ est casté en Carbon et ne revient pas objet du fichier. Sans ça, les 204 cas �
 
 ## Ce que Claude NE doit PAS faire ici
 
-- **Modifier `phpunit.xml` pour rediriger la base** — cf. §1, ça ne marche pas et ça détruit
-- Lancer `php artisan test` (suite complète) sans avoir vérifié la base cible
+- **Ajouter `DB_DATABASE` ou `force="true"` dans `phpunit.xml`** — cf. §1, mesuré : ça ne marche pas et ça détruit
+- **Compter sur `.env.testing`** — mesuré : la variable du conteneur gagne (§1)
+- Désactiver le garde-fou de `Tests\TestCase` pour « faire tourner la suite » (§1)
 - « Corriger » un service pour faire passer un test périmé (§2)
 - Régénérer un golden sans relire le diff (§4)
 - Réactiver une feature Fortify pour faire passer les tests Auth — elles sont désactivées

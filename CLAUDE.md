@@ -651,16 +651,16 @@ filtres.
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
 - **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
 
-### Tests — bloquant pour toute vérification globale
-- **La suite de tests ne peut pas tourner** : `phpunit.xml` déclare `DB_DATABASE=:memory:`, mais la
-  variable du conteneur (`laravel`) gagne, et `php artisan test` résout la config **avant** que
-  PHPUnit n'applique ses `<env>`. Conséquence : les 12 classes `RefreshDatabase` visent la base de
-  DÉVELOPPEMENT. ⚠️ **Ne jamais tenter de corriger ça par `force="true"`** — c'est ce qui a vidé
-  37 tables le 17/08/2026. Le seul mécanisme sûr est un `.env.testing`. Procédure et garde-fou :
-  [`tests/CLAUDE.md`](tests/CLAUDE.md).
-- Deux dettes de tests distinctes derrière : ~38 tests portent sur des features Fortify
-  **désactivées volontairement**, ~13 sont écrits contre d'anciennes versions du code. Dans les deux
-  cas c'est le test qui est périmé, pas le code.
+### Tests — l'environnement est réparé, la suite reste à nettoyer
+- ✅ **La suite tourne sans risque** : connexion `testing` dont le nom de base est un LITTÉRAL
+  (`laravel_testing`), donc hors de portée du `DB_DATABASE=laravel` du conteneur — qui battait
+  `.env`, `.env.testing` **et** les `<env>` non forcés de `phpunit.xml`. Garde-fou dans
+  `Tests\TestCase` : tout test `RefreshDatabase` **refuse de démarrer** si la base connectée n'est
+  pas une base de test. ⚠️ `force="true"` reste proscrit (c'est lui qui a vidé 37 tables le
+  17/08/2026), et `.env.testing` **ne marche pas ici** — mesuré. Détail : [`tests/CLAUDE.md`](tests/CLAUDE.md) §1.
+- **Reste 43 échecs sur 120** : 19 portent sur des features Fortify **désactivées volontairement**,
+  16 sur `BodaccScanServiceTest` écrit contre une ancienne version du code, 6 exigent des
+  identifiants INPI, 2 isolés. Dans les deux premiers cas c'est le test qui est périmé, pas le code.
 
 ### NAF — millésime 2025
 - **`sirene:recompute-familles` reste à écrire** : basculer au millésime 2025 suppose de relire
