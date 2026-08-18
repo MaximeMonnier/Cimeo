@@ -690,10 +690,18 @@ filtres.
   et dont **7 154 lignes sont stockées à 3** — les 28 recalculées depuis valent bien 6. Simulation
   sur les 192 690 SIREN joignables à `vendeur_potentiels` : **7 327 scores secteur faux**,
   **842 changements de niveau**, dont **67 vers « très probable »**, donc en tête de la page Vendeurs.
-  ⚠️ **Ne pas se contenter de lancer `--force`** : un cron vert qui ne produit rien est exactement le
-  motif des deux gels de `bodacc:scan-year` (§7). Établir d'abord pourquoi la passe nocturne ne
-  reprend pas ces lignes, sinon le trou se recreusera. Action prod en attente, à faire **seule** —
-  elle change le classement de la page Vendeurs
+  ⚠️ **Cause établie le 18/08/2026, et ce n'est pas un cron cassé.** Sans `--force`,
+  `CalculateVendeurScoresCommand` pose `leftJoin('vendeur_scores')->whereNull('vs.siren')` : elle ne
+  traite **que les SIREN dépourvus de score**. Le cron de 00h30 la lance sans `--force`, donc un
+  SIREN déjà scoré n'est **jamais** repris. Mesuré : **217 237 des 217 238 lignes ont
+  `created_at` = `calculated_at`** — une seule a été recalculée depuis sa création. La table est
+  **append-only en pratique**, et le score est un instantané pris à la découverte du SIREN.
+  ⚠️ La portée dépasse donc le critère secteur : **aucun** changement de barème, de seuil
+  (`AgeDirigeant`), de classement NAF, ni **aucune donnée arrivée depuis** (annonce `listings`
+  = +20 pts, bilan déposé, dissolution) n'atteint un score existant. La table des crons (§7) laisse
+  croire l'inverse. Décider si le score doit **suivre** sa donnée (passe `--force` périodique, ou
+  invalidation ciblée quand une source bouge) ou rester un instantané **assumé et daté à l'écran**.
+  Action prod en attente, à faire **seule** — elle change le classement de la page Vendeurs
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
