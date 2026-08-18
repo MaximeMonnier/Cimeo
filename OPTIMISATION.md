@@ -328,6 +328,7 @@ return json_decode($row, true);
 | OPT-VA | Module Vendeur — `Annonces` (BODACC) | ~10 s/req → 9 ms warm | Fiche §12 |
 | OPT-CV | Module Cessions — `Vue d'ensemble` | ~74 s → ~12 s cold | Fiche §13 · migration `2026_06_01_000001` |
 | OPT-C1 | Module Cessions — `AnalyseSectorielle` | ~97 s cold → ~2–37 ms warm | Fiche §14 · cmd `cessions:warm-analyse` (cron 11:45) |
+| OPT-C3 | Module Cessions — `AnalyseSectorielle` **filtrée par secteur** | ~26,4 s → **~7,8 s** cold (médiane, 3 passes entrelacées) · ~30 ms warm | Fiche §24 · cache partagé `CacheKeys::cessionsSecteurs()` (aucun index, aucun cron nouveau) |
 | OPT-V1 | Module Vendeur — `Vendeurs` | ~60 s cold → **26–46 ms** | Fiche §10 · table `vendeur_potentiels` (migration `2026_06_01_000002`/`000003`) |
 | OPT-V2 | Module Vendeur — `Analyse` | ~158 s cold → **~2 ms warm** | Fiche §11 · *même table* · cmd `vendeur:rebuild-potentiels` (cron 00:45) |
 | OPT-V3 | Module Vendeur — `Dashboard` | ~37 s cold → **~25 ms warm** | Fiche §18 · *même table* · réchauffé par `vendeur:rebuild-potentiels` |
@@ -1425,3 +1426,85 @@ une vue rarement filtrée — et n'aurait rien réglé du 500.
 
 **Terminé** : aucun index ajouté (aucun ne servait), aucune commande ni cron, résultats vérifiés
 identiques sur la vue par défaut (54 038 annonces, 13 points).
+
+---
+
+## 24. Fiche `OPT-C3` ✅ Traité — Analyse Sectorielle **filtrée par secteur**
+
+### Contexte
+
+`OPT-C1` a réglé la vue par DÉFAUT (~97 s → ~2–37 ms warm) via `cessions:warm-analyse`. Mais ce
+réchauffage ne couvre que les vues **sans filtre** — limite écrite en commentaire dans la commande,
+jamais chiffrée. Découvert en vérifiant le chantier NAF : la première visite d'un secteur, quel
+qu'il soit, coûtait **20 à 30 s**, une fois par (famille × année) et par fenêtre de TTL de 26 h.
+
+### Mesures (étape 1)
+
+Profilage panneau par panneau (`DB::listen`, buffer pool froid) sur `?famille=sante_pharmacie` :
+
+| Panneau | Total | Requêtes |
+|---------|------:|---------:|
+| **`secteurs`** | **30 873 ms** | 7 |
+| `age_dirigeants` | 5 726 ms | 5 |
+| `naf_codes` | 3 812 ms | 4 |
+| `carte` | 3 779 ms | 2 |
+| `mensuel` | 2 746 ms | 1 |
+| **TOTAL** | **46 936 ms** | 19 |
+
+⚠️ Les 46,9 s du profil et les 20–30 s mesurées en HTTP décrivent la même page : l'écart est le
+**buffer pool**. Ne pas comparer un profil CLI à froid avec un chronomètre HTTP.
+
+### La trouvaille : le panneau le plus lourd ne dépend pas du filtre
+
+`getSecteurs()` passe par `buildBaseQuery()`, qui lit `year`, `type_acte`, `departement`,
+`date_min`, `date_max`, `cession_type` — **jamais `famille`**. Son résultat est donc identique pour
+les 25 secteurs, vérifié par `md5` sur `logiciel_it`, `btp_construction` et l'absence de filtre :
+**IDENTIQUE**, 25 lignes, 191 364 cessions.
+
+Il était pourtant enfermé dans la clé de page, qui porte la famille : **recalculé 25 fois par
+année pour le même tableau**, soit 66 % du coût de chaque vue filtrée.
+
+### Étape 2 — INDEXER : écartée, mesures à l'appui
+
+Les 19 requêtes lentes partagent le `LEFT JOIN` de déduplication
+(`SELECT siren, prix_cession, MIN(id) … GROUP BY siren, prix_cession`). `EXPLAIN` montre
+`Using temporary` sur 406 880 lignes — tentant. **Mais la sous-requête seule ne coûte que ~1 s**
+(mesurée deux fois : 1,11 s puis 0,91 s) : le poids est dans la **jointure**, qu'un index sur la
+dérivée ne réduit pas. Aucun index ajouté — `bodacc_scan` en porte déjà 24 et absorbe le scan
+nocturne.
+
+### Étape 3 — SORTIR LE CALCUL (cache partagé)
+
+`CacheKeys::cessionsSecteurs()` retire délibérément `famille` de la clé. Conséquence gratuite :
+`cessions:warm-analyse`, qui ne calculait que les vues sans filtre, **remplit désormais aussi le
+panneau le plus lourd des vues filtrées**.
+
+⚠️ **Le piège que la vérification a levé** : le warm ne vidait que la clé de page. Il aurait donc
+servi un « Top secteurs » **périmé jusqu'à 26 h** tout en affichant « OK » chaque nuit — le motif
+exact des `Cache::forget` pointant une clé morte, déjà documenté au `CLAUDE.md` racine. Les DEUX
+clés sont maintenant purgées. Vérifié en empoisonnant volontairement le cache partagé : le warm
+l'a bien purgé.
+
+### Résultat (étape 4)
+
+Trois passes **entrelacées** (clé partagée absente / présente), même famille, même buffer pool :
+
+| Passe | Sans partage | Avec partage |
+|-------|-------------:|-------------:|
+| 1 | 38,85 s | **8,00 s** |
+| 2 | 26,35 s | **7,78 s** |
+| 3 | 22,47 s | **7,11 s** |
+
+Médiane **26,4 s → 7,8 s** (~3,4×). Warm inchangé (~30 ms).
+
+⚠️ **La cible de 300 ms n'est PAS atteinte** et ne l'est pas avec ce seul levier : les quatre
+panneaux restants coûtent ~7 s à froid, chacun repayant la jointure de déduplication. Les
+réchauffer supposerait 150 clés (6 années × 25 familles) — le warm passerait de ~167 s à des
+dizaines de minutes. Limite assumée, à rouvrir si les vues filtrées deviennent un usage courant.
+
+### Identité des résultats
+
+25 lignes, **191 364 cessions**, valeurs inchangées avant/après.
+
+⚠️ Chiffres dépendants du volume local (1,3 M lignes `bodacc_scan`) et du buffer pool de 4 Go.
+
