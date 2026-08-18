@@ -681,16 +681,20 @@ filtres.
   `OpportunityScorer::calculateConfidence()` compte les relations via `relationLoaded()`, si bien
   que la **confiance dépend de l'eager loading de l'appelant** — `high` depuis
   `scoring:calculate` (qui précharge), `medium` pour la même entreprise en appel direct
-- **`SecteurCessionCriterion` : 5 familles au plancher depuis toujours.** Sa liste `HIGH`/`MEDIUM`
-  contenait 9 entrées dont **5 n'ont jamais été des noms de famille** — `Commerce de détail`,
-  `Industrie manufacturière`, `Commerce de gros`, `Construction & BTP`, `Santé & Action sociale`
-  sont des libellés de **division** NAF. `in_array` strict ne lève rien : commerce, industrie, BTP
-  et santé scorent **3/10 au lieu de 10 ou 6**, soit **39 221 vendeurs (20,6 % du périmètre)**.
-  ⚠️ **Ce n'est PAS une régression du chantier NAF** — vérifié sur les 1 580 codes du golden en
-  rejouant l'ancienne règle contre la nouvelle : **0 code change de score**. Le chantier a traduit
-  en slugs les 4 entrées vivantes et préservé le comportement à l'identique. Corriger est une
-  **décision produit** (ces secteurs sont-ils vraiment à forte activité de cession ? le BODACC peut
-  le dire) qui rescorerait 39 k entreprises — à faire **hors déploiement**, seule.
+- ✅ **`SecteurCessionCriterion` — barème dérivé des volumes le 18/08/2026.** Les deux listes en
+  opt-in sont devenues une carte **exhaustive** des 25 familles, et `CriteresVocabulaireTest`
+  vérifie l'égalité avec `config('naf.familles')` dans les deux sens : une famille non classée fait
+  désormais échouer un test au lieu de tomber au plancher en silence.
+  ⏳ **Reste le rattrapage en prod**, à faire **seul, hors déploiement** — il change le classement
+  de la page Vendeurs. Mesuré sur les 225 996 SIRENs, ancien et nouveau barème dans la même passe :
+  **79 230 scores secteur changent (35,1 %)**, **17 864 changent de niveau (7,90 %)**, et
+  `tres_probable` passe de **2 001 à 575 (−71 %)**. `immobilier` pèse 35 769 des 79 230 affectés :
+  c'est lui, à 10/10, qui poussait les SCI en tête de liste — cohérent avec ADR-006, qui avait
+  mesuré 76,6 % de patrimoniales parmi les « très probables ».
+  ⚠️ Le chiffre de **39 221** qui figurait ici comptait les vendeurs des 4 secteurs de l'ancienne
+  hypothèse (restaurer les 5 libellés de division) : le périmètre réellement touché est **le
+  double**, parce que `immobilier`, `services_entreprises` et `transport_logistique` **perdent**
+  des points en plus des quatre qui en gagnent.
 - **Les scores vendeurs ne reflètent plus les critères : 84,6 % datent du 28/05/2026.** Mesuré le
   18/08 : **183 738 des 217 238 lignes de `vendeur_scores`** n'ont pas bougé depuis, alors que
   `vendeur:calculate-scores` tourne chaque nuit (00h30). Le symptôme le plus net est
