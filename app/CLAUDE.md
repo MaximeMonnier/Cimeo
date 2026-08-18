@@ -566,6 +566,12 @@ porter elles-mêmes :
   préexistante corrigée, pas une perte.
 - `getSignauxMensuel` (courbe de la page Analyse) lit `bodacc_scan` — sans la jointure, la courbe
   contredisait les KPI affichés au-dessus d'elle.
+  ⚠️ **Cette jointure a rendu `code_naf` AMBIGU** (les deux tables portent cette colonne) : le
+  `CASE WHEN` de `buildFamilleSQL('code_naf')` faisait renvoyer un **500** à la page filtrée par
+  famille — invisible tant qu'on ne teste que la vue par défaut, la seule que le réchauffage
+  exerce. Le filtre lit désormais **`vp.famille`**, précalculée : plus d'ambiguïté, **0,42 s →
+  0,05 s**, et surtout la même population que les KPI (2 805 annonces contre 3 032 — la famille
+  d'une ANNONCE n'est pas celle du SIREN). Fiche `OPT-V5`.
 
 ⚠️ **`getStats` : `nb_scores` et `nb_tres_probable` sont JOINTS eux aussi.** `vendeur_scores` ignore
 le drapeau ET déborde de la fenêtre 24 mois (183 738 scores pour 166 830 potentiels au 18/08/2026) :

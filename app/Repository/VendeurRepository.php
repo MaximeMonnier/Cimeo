@@ -1350,8 +1350,17 @@ class VendeurRepository
      *
      * ⚠️ Seule méthode Analyse restée sur `bodacc_scan` : la granularité mensuelle (un SIREN ↔
      * plusieurs annonces sur N mois) ne tient pas dans `vendeur_potentiels` (1 ligne/SIREN).
-     * Compensé par le réchauffage des vues par défaut ; les vues filtrées par famille gardent
-     * leur cold path (~17 s, limite assumée). Cf. OPT-V2.
+     *
+     * ⚠️ Le filtre famille se lit sur `vp.famille`, JAMAIS recalculé depuis `bodacc_scan.code_naf`.
+     * Trois raisons, dans cet ordre : (1) un `CASE WHEN` sur `code_naf` est **ambigu** depuis que
+     * `vendeur_potentiels` est jointe — les deux tables ont cette colonne, et MySQL rejetait la
+     * requête (la page filtrée renvoyait un 500) ; (2) la famille de l'ANNONCE n'est pas celle du
+     * SIREN — mesuré 2 805 annonces contre 3 032, soit 8 % d'écart avec les KPI de la même page ;
+     * (3) la colonne est précalculée et indexée — 0,42 s → 0,05 s.
+     *
+     * Cold path mesuré (cache purgé, 3 runs) : ~360 ms vue par défaut, ~455 ms filtrée avant
+     * correctif, ~50 ms après. Les vues par défaut restent réchauffées par
+     * `vendeur:rebuild-potentiels` ; les vues filtrées ne le sont pas — inutile désormais.
      */
     public function getSignauxMensuel(int $months = 12, string $famille = ''): array
     {
@@ -1377,7 +1386,7 @@ class VendeurRepository
                     ->where('type_annonce', 'modification')
                     ->whereIn('scan_year', $scanYears)
                     ->whereDate('date_publication', '>=', $startDate)
-                    ->when($famille !== '', fn ($q) => $q->whereRaw("({$this->familleSql}) = ?", [$famille]))
+                    ->when($famille !== '', fn ($q) => $q->where('vp.famille', $famille))
                     ->select(['date_publication'])
                     ->get();
 
@@ -1408,7 +1417,9 @@ class VendeurRepository
                 ->where('type_annonce', 'modification')
                 ->whereIn('scan_year', $scanYears)
                 ->whereDate('date_publication', '>=', $startDate)
-                ->when($famille !== '', fn ($q) => $q->whereRaw("({$this->familleSql}) = ?", [$famille]))
+                // Famille lue sur `vp`, PAS recalculée depuis `bodacc_scan.code_naf` : cf. le
+                // docblock. Colonne indexée contre un CASE WHEN par ligne — 0,42 s → 0,05 s.
+                ->when($famille !== '', fn ($q) => $q->where('vp.famille', $famille))
                 ->groupBy('month')
                 ->orderBy('month');
 

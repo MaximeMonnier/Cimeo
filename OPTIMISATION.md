@@ -1353,3 +1353,75 @@ Un indice figé dans la requête est fragile — index **supprimé**, filtre lai
 **Terminé** : DoD §8 cochée — aucune commande ni cron ajoutés (inutiles ici), chargement HTTP
 mesuré à **47 ms**, aucune régression fonctionnelle (mêmes totaux, le départage ne change que
 l'ordre des ex-aequo), doc + Journal + `PATTERNS.md` Technique 8 à jour.
+
+---
+
+## 23. Fiche `OPT-V5` ✅ Traité — Module Vendeur > Analyse, courbe mensuelle filtrée
+
+### Contexte
+
+Le chantier « qualification patrimoniale » (ADR-006) a ajouté une jointure sur `vendeur_potentiels`
+dans `VendeurRepository::getSignauxMensuel()`, pour que la courbe cesse de contredire les KPI
+affichés au-dessus d'elle. L'audit de pré-production a signalé un ×10 sur cette méthode.
+
+### Mesures (étape 1) — et la première leçon
+
+⚠️ **Le ×10 annoncé n'existait pas : il avait été mesuré à FROID.** Reprise en profilage MySQL,
+3 exécutions entrelacées, buffer pool chaud :
+
+| Forme | Warm |
+|-------|-----:|
+| `JOIN vendeur_potentiels` (retenue) | **0,66–0,70 s** |
+| `IN (SELECT siren …)` | 0,67–0,70 s |
+| `EXISTS (…)` | 0,82 s |
+| `STRAIGHT_JOIN` (forcer `bodacc_scan` en tête) | **1,31–1,38 s** — pire, l'optimiseur retombe sur `type_annonce` seul (511 383 lignes) |
+| Témoin sans filtre patrimonial | 0,25 s |
+
+Les trois premières formes rendent le **même plan** et le même résultat (54 038 annonces, 13 mois).
+La première mesure à froid donnait 2,12 s pour le JOIN contre 0,74 s pour le `IN` — un écart
+entièrement imputable au buffer pool. **Toujours mesurer trois fois, entrelacé.**
+
+### La vraie trouvaille : un 500, pas une lenteur
+
+Le profilage a fait apparaître ce que la mesure de la vue par défaut ne pouvait pas montrer :
+
+```
+SQLSTATE[23000]: Column 'code_naf' in where clause is ambiguous
+```
+
+`bodacc_scan` **et** `vendeur_potentiels` portent une colonne `code_naf`. Depuis que la seconde est
+jointe, le `CASE WHEN` de `buildFamilleSQL('code_naf')` est ambigu : **la page Analyse filtrée par
+famille renvoyait un 500**. Jamais vu, parce que la vue par défaut (`famille=''`) n'applique pas ce
+filtre — et c'est la seule que le réchauffage nocturne exerce.
+
+### Correctif (étape 2) — lire la famille au lieu de la recalculer
+
+Qualifier la colonne (`bodacc_scan.code_naf`) corrigeait le 500. Mais `vp` est **déjà jointe** et
+porte `famille` précalculée : la lire est meilleur sur les trois plans.
+
+| | `CASE WHEN` sur `bodacc_scan.code_naf` | `vp.famille` |
+|---|---:|---:|
+| Temps (3 runs) | 0,398 / 0,421 / 0,471 s | **0,045 / 0,056 / 0,071 s** |
+| Annonces (`btp_construction`) | 2 805 | **3 032** |
+
+⚠️ **Les 227 annonces d'écart (8 %) ne sont pas un détail** : la famille d'une ANNONCE n'est pas
+celle du SIREN (`vendeur_potentiels.famille` vient d'un `MAX(code_naf)` sur toutes ses annonces).
+La courbe mesurait donc une population différente des KPI de la même page — le même défaut que le
+taux de couverture corrigé dans le même chantier.
+
+### Résultat (étape 4)
+
+| Vue | Avant | Après |
+|-----|------:|------:|
+| `getSignauxMensuel` filtrée par famille | **500** (et ~455 ms une fois le 500 corrigé) | **35–88 ms** |
+| Page Analyse complète, filtrée, à froid | — | **384 ms** |
+| Vue par défaut (réchauffée par `vendeur:rebuild-potentiels`) | 0,70 s cold / 2 ms warm | inchangée |
+
+### Étape 3 non nécessaire
+
+Aucun réchauffage supplémentaire : à 35–88 ms, une vue filtrée n'a plus de cold path à masquer.
+Réchauffer les 25 familles × 3 fenêtres (75 clés) aurait ajouté des minutes au cron de 00h45 pour
+une vue rarement filtrée — et n'aurait rien réglé du 500.
+
+**Terminé** : aucun index ajouté (aucun ne servait), aucune commande ni cron, résultats vérifiés
+identiques sur la vue par défaut (54 038 annonces, 13 points).
