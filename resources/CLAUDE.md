@@ -324,7 +324,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 
 | Composant | Bibliothèque | Description |
 |-----------|-------------|-------------|
-| `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions) |
+| `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions). **Plafonné à 8 séries + un agrégat** (août 2026) : au-delà, la couleur cesse d'identifier — aucune palette ne sépare 25 teintes, vérifié au calcul. ⚠️ L'agrégat s'appelle « N autres secteurs », **jamais « Autres »** : `autres_non_classe` est une vraie famille NAF (2ᵉ par volume en cessions), deux « Autres » dans la même légende seraient indéchiffrables — d'où aussi un gris plus sombre (`#475569`) que le sien. ⚠️ Une famille **sélectionnée depuis le tableau** prime sur le plafond : sans cette garde, cliquer un secteur hors du top 8 affichait une courbe **vide**. |
 | `SecteurBarChart` | recharts `BarChart` | Comparaison par secteur NAF |
 | `DepartementMapCessions` | react-leaflet | Carte France cessions par département |
 | `SourcesMethodologie` | — | Panel explicatif des sources et de la méthodologie |
@@ -728,4 +728,4 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 > Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
 > un piège front durable va dans « 12. Erreurs Communes à Éviter », un composant dans son tableau.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-18

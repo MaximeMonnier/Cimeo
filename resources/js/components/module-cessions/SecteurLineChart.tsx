@@ -25,12 +25,50 @@ interface Props {
 
 const MOIS_LABELS = ['', 'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
 
+/**
+ * Au-delà de 8 séries, la couleur cesse d'identifier : aucune palette ne sépare 25 teintes
+ * (vérifié — même une palette de référence à 8 échoue sur toutes les paires). Le reste est donc
+ * AGRÉGÉ, jamais colorié d'une 26ᵉ nuance.
+ *
+ * ⚠️ La queue reste atteignable : cliquer une ligne du tableau « Détail par secteur » pose
+ *    `selectedFamille` et trace cette famille seule — y compris hors du top 8.
+ */
+const TOP_N = 8;
+
+/**
+ * Clé de la série agrégée. Volontairement PAS « autres » : `autres_non_classe` est une vraie
+ * famille NAF (2ᵉ par volume en cessions). Deux « Autres » dans la même légende seraient
+ * indéchiffrables — d'où un libellé qui dit son compte (« 17 autres secteurs ») et un gris
+ * plus sombre que celui de la famille.
+ */
+const AUTRES_KEY = '__autres_secteurs__';
+const AUTRES_COLOR = '#475569';
+
 export default function SecteurLineChart({ data, selectedFamille }: Props) {
     // Familles uniques triées par volume total (top 5 par défaut)
     const familleVolumes = [...new Set(data.map(d => d.famille))].map(f => ({
         famille: f,
         total: data.filter(d => d.famille === f).reduce((s, d) => s + d.count, 0),
     })).sort((a, b) => b.total - a.total);
+
+    const tete  = familleVolumes.slice(0, TOP_N).map(f => f.famille);
+    const queue = familleVolumes.slice(TOP_N).map(f => f.famille);
+
+    /**
+     * Séries traçables : la tête, puis l'agrégat s'il reste quelque chose.
+     *
+     * ⚠️ Une famille SÉLECTIONNÉE depuis le tableau prime, même hors du top 8 — sinon cliquer
+     *    « Agriculture & Sylviculture » (24ᵉ par volume) afficherait une courbe VIDE, la série
+     *    étant demandée mais absente de la liste tracée.
+     */
+    const series = selectedFamille
+        ? [selectedFamille]
+        : queue.length > 0 ? [...tete, AUTRES_KEY] : tete;
+
+    const serieLabel = (f: string) =>
+        f === AUTRES_KEY ? `${queue.length} autres secteurs` : familleLabel(f);
+    const serieColor = (f: string) =>
+        f === AUTRES_KEY ? AUTRES_COLOR : getFamilleColor(f);
 
     const top5 = familleVolumes.slice(0, 5).map(f => f.famille);
 
@@ -58,6 +96,8 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
         for (const f of familleVolumes.map(x => x.famille)) {
             entry[f] = data.find(d => d.famille === f && d.mois === mois)?.count ?? 0;
         }
+        // La queue est SOMMÉE, pas masquée : son volume reste lisible sur le graphe.
+        entry[AUTRES_KEY] = queue.reduce((s, f) => s + ((entry[f] as number) ?? 0), 0);
         return entry;
     });
 
@@ -66,7 +106,7 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
             {/* Légende cliquable (seulement si pas de selectedFamille) */}
             {!selectedFamille && (
                 <div className="flex flex-wrap gap-2 mb-3">
-                    {familleVolumes.map(({ famille }) => (
+                    {series.map((famille) => (
                         <button
                             key={famille}
                             onClick={() => toggleFamille(famille)}
@@ -78,9 +118,9 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
                         >
                             <span
                                 className="inline-block w-2.5 h-2.5 rounded-full"
-                                style={{ background: getFamilleColor(famille) }}
+                                style={{ background: serieColor(famille) }}
                             />
-                            {truncate(familleLabel(famille))}
+                            {truncate(serieLabel(famille))}
                         </button>
                     ))}
                 </div>
@@ -98,15 +138,15 @@ export default function SecteurLineChart({ data, selectedFamille }: Props) {
                         ]}
                         labelFormatter={(label) => `Mois : ${label}`}
                     />
-                    {familleVolumes.map(({ famille }) => (
+                    {series.map((famille) => (
                         effectiveVisibles.includes(famille) ? (
                             <Line
                                 key={famille}
                                 type="monotone"
                                 dataKey={famille}
                                 // Sans `name`, le tooltip retombe sur `dataKey` — donc le slug.
-                                name={familleLabel(famille)}
-                                stroke={getFamilleColor(famille)}
+                                name={serieLabel(famille)}
+                                stroke={serieColor(famille)}
                                 strokeWidth={2}
                                 dot={false}
                                 activeDot={{ r: 4 }}
