@@ -90,7 +90,7 @@ aucun échec isolé :
 | Cause | Fichiers | Volume | Nature |
 |---|---|---|---|
 | Fonctionnalités **désactivées volontairement** | `Feature/Auth/*`, `Feature/Settings/*` | 21 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice`, `profile.destroy` — restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
-| Tests écrits contre d'anciennes versions du code | `BodaccScanServiceTest` | 16 | `TypeError` — mocke `BodaccConnector` au lieu de `BodaccScanConnector`, et ses fixtures utilisent les **libellés** BODACC (« Ventes et cessions ») là où l'API envoie des **codes** (`vente`) |
+| Tests écrits contre d'anciennes versions du code | `BodaccScanServiceTest` | **13** (était 16) | ✅ Le `TypeError` est corrigé — le `setUp()` mockait `BodaccConnector` là où le service exige `BodaccScanConnector`, si bien que les 16 tests mouraient **avant la moindre assertion**. 3 tests restaurés, dont 2 sur `parseAnnonce`. ❌ Restent **13 fixtures périmées** : elles utilisent les **libellés** BODACC (« Ventes et cessions ») là où l'API envoie des **codes** (`vente`), donc `parseAnnonce` rend `null`. Les réécrire est un chantier à part |
 | Identifiants externes requis | `InpiEnrichmentServiceTest` | 4 | `InpiAuthException` — appels réseau réels, sans identifiants INPI en dev |
 
 ⚠️ **Compter les échecs sur `grep tests/…\.php:` surcompte** — les lignes de trace d'appel portent

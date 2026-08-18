@@ -483,6 +483,23 @@ vérifié. Un `try/catch` ne suffit pas — une réponse HTTP 4xx/5xx ne lève p
 pour récupérer `sirene_raw`, ce qui court-circuite la gestion du 429 d'`InseeService` (pause 60 s).
 Les deux appels coexistent (`InseeService::fetch()` pour le DTO + le connecteur pour le brut).
 
+### 17bis. `toCanonical()` ne borne pas la longueur — garder `truncate()` par-dessus
+
+`bodacc_scan.code_naf` est un `varchar(6)` et MySQL tourne en `STRICT_TRANS_TABLES` : une valeur
+trop longue est **rejetée**, pas tronquée. Or `NafService::toCanonical()` rend **inchangée** toute
+chaîne qui n'est pas un code NAF — `'NON RENSEIGNÉ'` ressort à 13 caractères.
+
+```php
+// ❌ Le scan de la nuit échoue sur la première valeur non-code renvoyée par le BODACC
+'code_naf' => $this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null),
+
+// ✅ La canonicalisation ne dispense pas de la borne
+'code_naf' => $this->truncate($this->naf->toCanonical(...), 6),
+```
+
+Aucune valeur de ce type en base aujourd'hui (longueurs mesurées : 5 et 6 uniquement) — c'est un
+piège armé, pas un incident. Les deux sites concernés : `parseAnnonce()` et `enrichWithSirene()`.
+
 ### 18. Un scan ciblé sur un mois ne laisse RIEN dans le job — `BodaccScanService::scanYear()`
 
 `scanYear($year, $type, $dryRun, $onProgress, $onlyMonth)` sert **deux usages qui n'ont pas la même
