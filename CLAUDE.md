@@ -617,7 +617,7 @@ d'écrire un filtre, un tri ou un indicateur.
 | `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
 | `sirene_entreprises.categorie_juridique` | La table est importée en périmètre `commerciales` : elle ne contient **aucune société civile** (0 code `65xx`), et ne couvre que **11,5 %** des SIREN en NAF 68.20B. Y chercher les SCI ne ramène rien — sans erreur | La catégorie juridique du périmètre vendeur se lit sur **`bodacc_scan.forme_juridique`** (100 % de couverture). Élargir SIRENE à `--perimetre=morales` ajouterait 1,9 M de SCI et 1,2 M d'associations au Module « Entreprises actives » — décision produit, pas un correctif |
 | `bodacc_scan.raison_sociale` | **Vide sur 99,8 % des lignes** — `parseAnnonce()` lit `denomination` / `nomprenom`, or l'API BODACC envoie **`commercant`**. Mesuré sur `scan_year=2025` : 0 payload porte `denomination`, 279 573 portent `commercant` | Le nom se lit sur `bodacc_raw.fields.commercant`, comme le fait déjà `RebuildVendeurPotentielsCommand`. Écart non corrigé (§9) |
-| `bodacc_scan.bodacc_raw` | Colonne de type **JSON** : MySQL la collationne en binaire, donc tout `LIKE` dessus est **SENSIBLE À LA CASSE**, contrairement au reste de la base. Mesuré sur la fenêtre de `DissolutionAmiableCriterion` : `LIKE '%dissolution%'` ramène 38 082 lignes sur les 55 632 qui contiennent le mot | Comparer sur `LOWER(bodacc_raw)`, ou chercher les deux casses. Écart non corrigé (§9) |
+| `bodacc_scan.bodacc_raw` | Colonne de type **JSON** : MySQL la collationne en binaire, donc tout `LIKE` dessus est **SENSIBLE À LA CASSE**, contrairement au reste de la base. Mesuré sur la fenêtre de `DissolutionAmiableCriterion` : `LIKE '%dissolution%'` ramène 38 082 lignes sur les 55 632 qui contiennent le mot | Comparer sur `LOWER(bodacc_raw)` — appliqué depuis août 2026 dans `DissolutionAmiableCriterion` et `VendeurRepository::getDissolutionDetail()`. ⚠️ `JSON_UNQUOTE(JSON_EXTRACT(...))` est **aussi** collationné en binaire : même garde requise. Mesuré sur les mots de `getSignaux()` (`administrat`, `capital`, `siège`) : 1, 2 et 0 lignes d'écart — négligeable, laissé tel quel |
 | `bodacc_scan.forme_juridique` | Contient le **code INSEE à 4 chiffres** (`6540`, `5710`), pas un libellé — le nom de la colonne suggère l'inverse | Traduire via `config/formes_juridiques.php` (254 codes). ⚠️ Le préfixe `65` (sociétés civiles) n'est **pas** homogène : il contient aussi des SCP de notaires (13,9 salariés de moyenne), des SCP d'avocats et des exploitations agricoles EARL/SCEA — de vraies cibles. Passer par `App\Support\SocietePatrimoniale`, jamais par un `LIKE '65%'` |
 
 **Couverture par couche** (carte d'accueil) — un filtre dont une couche n'a pas la donnée **exclut
@@ -677,11 +677,15 @@ filtres.
   déjà en aval (`COALESCE(…, commercant)` dans `RebuildVendeurPotentielsCommand`). Corriger
   réécrirait la colonne sur toute la table → décision produit. Comportement figé par
   `BodaccScanServiceTest`
-- **Le bonus « dissolution amiable » rate 31,5 % des cas** — `DissolutionAmiableCriterion` cherche
-  `LIKE '%dissolution%'` sur une colonne JSON, donc en casse sensible (§8.5) : 17 550 lignes portant
-  « Dissolution » avec une majuscule ne déclenchent jamais les 12 points. Corriger change le score
-  de milliers de vendeurs → décision produit. Comportement figé par `ScorersGoldenTest`
-  (cas `dissolution|majuscule_jamais_matchee`)
+- ✅ **Le bonus « dissolution amiable » ratait 31,5 % des cas — corrigé (août 2026).** Le
+  `LIKE '%dissolution%'` portait sur une colonne JSON, donc en casse sensible (§8.5) : 38 082 lignes
+  matchées sur 55 632. Passé à `LOWER()`, dans le critère **et** dans
+  `VendeurRepository::getDissolutionDetail()` — sans ce second, le score aurait accordé ses 12 points
+  pendant que la fiche n'affichait aucune dissolution. Figé par `ScorersGoldenTest`
+  (cas `dissolution|majuscule`).
+  ⏳ **Reste le rattrapage en prod** : les scores ne bougeront qu'à la passe
+  `vendeur:calculate-scores --force` du dimanche 22h. **11 569 SIREN déjà scorés** gagneront
+  12 points — le classement de la page Vendeurs en sera rebattu
 - **Deux défauts mineurs du scoring, figés au golden plutôt que corrigés** : `TimelineCriterion`
   affiche un flottant brut (« il y a 24.016129032258 mois ») dans un `details` rendu à l'écran ; et
   `OpportunityScorer::calculateConfidence()` compte les relations via `relationLoaded()`, si bien

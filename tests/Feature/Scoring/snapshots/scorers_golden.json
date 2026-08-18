@@ -154,10 +154,10 @@
         "max": 12,
         "details": "Aucune dissolution amiable déclarée au BODACC"
     },
-    "dissolution|majuscule_jamais_matchee": {
-        "score": 0,
+    "dissolution|majuscule": {
+        "score": 12,
         "max": 12,
-        "details": "Aucune dissolution amiable déclarée au BODACC"
+        "details": "Dissolution amiable publiée au BODACC le 2026-05-10 : \"Dissolution anticipée de la société\""
     },
     "dissolution|minuscule_json_imbrique": {
         "score": 12,

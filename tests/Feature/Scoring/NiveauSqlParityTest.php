@@ -15,12 +15,15 @@ use Tests\TestCase;
  * `scoring:recompute-levels` écrit un niveau que le scorer n'aurait jamais produit — et rien ne le
  * signale, puisque les écrans lisent la colonne.
  *
- * ⚠️ Tourne sur MySQL. Le test se skippe proprement si la connexion est injoignable, et ne touche
- * aucune table : le corpus est construit par `UNION ALL`.
+ * ⚠️ Tourne sur la connexion de TEST, et ne touche aucune table : le corpus est construit par
+ * `UNION ALL`. Se skippe proprement si MySQL est injoignable.
  */
 #[Group('mysql')]
 class NiveauSqlParityTest extends TestCase
 {
+    /** Score minimum que `OpportunityScorer` peut produire (`CLAUDE.md` §4.2). */
+    private const SCORE_PLANCHER = 36;
+
     /**
      * ⚠️ Le skip est posé DANS les deux tests qui interrogent MySQL, pas dans `setUp()` :
      * `test_chaque_niveau_est_atteignable` n'a besoin d'aucune base, et c'est précisément le garde
@@ -29,7 +32,7 @@ class NiveauSqlParityTest extends TestCase
     private function exigerMysql(): void
     {
         try {
-            DB::connection('mysql')->getPdo();
+            DB::connection()->getPdo();
         } catch (\Throwable $e) {
             $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : ' . $e->getMessage());
         }
@@ -48,7 +51,7 @@ class NiveauSqlParityTest extends TestCase
             $scores
         ));
 
-        $rows = DB::connection('mysql')->select(
+        $rows = DB::select(
             'SELECT score, ' . NiveauOpportunite::sqlCase('score') . " AS niveau FROM ({$union}) t"
         );
 
@@ -74,7 +77,7 @@ class NiveauSqlParityTest extends TestCase
     {
         $this->exigerMysql();
 
-        $niveau = DB::connection('mysql')->selectOne(
+        $niveau = DB::selectOne(
             'SELECT ' . NiveauOpportunite::sqlCase('score') . ' AS niveau FROM (SELECT NULL AS score) t'
         )->niveau;
 
@@ -84,9 +87,13 @@ class NiveauSqlParityTest extends TestCase
     /** Chaque niveau déclaré doit être atteignable — c'est exactement ce qui manquait à `low`. */
     public function test_chaque_niveau_est_atteignable(): void
     {
+        // ⚠️ Balayage sur l'échelle RÉELLE du scorer, pas sur 0-100. Chaque critère a un minimum
+        //    non nul sur une entreprise en procédure : le score plancher est 36. Tester depuis 0
+        //    rendrait `low` trivialement atteignable par le `default` — soit exactement l'angle
+        //    mort qui l'a laissé à 5 entreprises sur 42 752.
         $produits = array_unique(array_map(
             fn (int $s) => NiveauOpportunite::fromScore($s),
-            range(0, 100)
+            range(self::SCORE_PLANCHER, 100)
         ));
 
         sort($produits);

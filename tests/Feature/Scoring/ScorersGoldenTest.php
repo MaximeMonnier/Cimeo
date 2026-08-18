@@ -303,13 +303,11 @@ class ScorersGoldenTest extends TestCase
         $snapshot['dissolution|aucune']     = $critere->evaluate(['siren' => '400000000']);
 
         $jeux = [
-            // ⚠️ `bodacc_raw` est une colonne JSON : MySQL la collationne en binaire, donc le
-            //    `LIKE '%dissolution%'` du critère est SENSIBLE À LA CASSE. Mesuré sur la fenêtre
-            //    de 36 mois : 38 082 lignes matchées sur 55 632 qui contiennent le mot — 31,5 %
-            //    des dissolutions ne déclenchent jamais le bonus. Comportement actuel figé tel
-            //    quel, correction = décision produit (`CLAUDE.md` §9).
-            'majuscule_jamais_matchee' => ['2026-05-10', BodaccPayload::modificationsGenerales('Dissolution anticipée de la société')],
-            'minuscule_json_imbrique'  => ['2026-05-10', BodaccPayload::modificationsGenerales('dissolution anticipée de la société')],
+            // ⚠️ Majuscule : le cas qui ne matchait PAS avant le passage au `LOWER()`. `bodacc_raw`
+            //    est une colonne JSON, donc collationnée en binaire — un `LIKE` direct y est
+            //    sensible à la casse. Il ratait 31,5 % des dissolutions réelles.
+            'majuscule' => ['2026-05-10', BodaccPayload::modificationsGenerales('Dissolution anticipée de la société')],
+            'minuscule_json_imbrique' => ['2026-05-10', BodaccPayload::modificationsGenerales('dissolution anticipée de la société')],
             // ⚠️ Forme OBJET, que l'API n'envoie jamais (elle envoie la chaîne JSON ci-dessus) —
             //    seule façon d'exercer l'autre branche du critère. D'où l'écriture à la main.
             'minuscule_objet_direct'   => ['2026-05-10', ['descriptif' => 'liquidation amiable décidée']],

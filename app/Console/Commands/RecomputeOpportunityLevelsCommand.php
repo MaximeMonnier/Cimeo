@@ -61,7 +61,12 @@ class RecomputeOpportunityLevelsCommand extends Command
             return self::SUCCESS;
         }
 
-        Cache::deleteMultiple(CacheKeys::ALL_SCORE_DEPENDENT);
+        // ⚠️ `vendeur_potentiels.opportunity_level` alimente aussi le Dashboard vendeur — les mêmes
+        //    clés que purge `vendeur:rebuild-potentiels` après avoir écrit cette table (TTL 26 h).
+        Cache::deleteMultiple(array_merge(
+            CacheKeys::ALL_SCORE_DEPENDENT,
+            [CacheKeys::VENDEUR_STATS, CacheKeys::vendeurTop(10)]
+        ));
 
         $this->newLine();
         $this->info(number_format($total, 0, ',', ' ') . ' ligne(s) reclassée(s). Caches purgés.');
