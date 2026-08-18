@@ -52,8 +52,8 @@ class AnalyseSectorielleController extends Controller
             // Familles RÉELLEMENT visées par le filtre — un slug parent (`tech_numerique`) en
             // désigne plusieurs depuis les éclatements, et plus aucune ligne ne le porte.
             //
-            // ⚠️ Sans cette liste, la courbe mensuelle traçait `dataKey="tech_numerique"`, absent
-            //    du pivot : elle s'affichait VIDE sous des chiffres pourtant justes. L'expansion
+            // ⚠️ Sans cette liste, la courbe mensuelle prenait le slug PARENT comme `dataKey`,
+            //    absent du pivot : elle s'affichait VIDE sous des chiffres justes. L'expansion
             //    reste côté serveur — le front continue de traiter les slugs comme opaques.
             'famille_slugs'  => $filters['famille']
                 ? $this->naf->resolveFamilles([$filters['famille']])
