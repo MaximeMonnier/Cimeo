@@ -7,6 +7,48 @@ export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
 }
 
+/**
+ * Bornes des niveaux du score M&A — miroir de `App\Support\NiveauOpportunite` (sync manuelle).
+ *
+ * ⚠️ Le scorer produit du 36-100, jamais du 0-100 : chaque critère a un minimum non nul sur une
+ * entreprise déjà en procédure. Des bornes calées sur une note sur 100 laissent un palier bas
+ * inatteignable — c'est ce qui a maintenu `low` à 5 entreprises sur 42 752.
+ */
+export const LEVEL_THRESHOLDS = { excellent: 75, good: 65, medium: 55 } as const;
+
+/** Niveau d'un score, ou null si le score est absent (l'appelant affiche « — »). */
+export function getLevelFromScore(score?: number | null): ScoreLevel | null {
+    if (score === null || score === undefined) return null;
+    if (score >= LEVEL_THRESHOLDS.excellent) return 'excellent';
+    if (score >= LEVEL_THRESHOLDS.good) return 'good';
+    if (score >= LEVEL_THRESHOLDS.medium) return 'medium';
+    return 'low';
+}
+
+/** Plage affichable d'un niveau, ex. « 65-74 » — pour les libellés de filtre et de légende. */
+export function getLevelRange(level: ScoreLevel): string {
+    if (level === 'excellent') return `${LEVEL_THRESHOLDS.excellent}-100`;
+    if (level === 'good') return `${LEVEL_THRESHOLDS.good}-${LEVEL_THRESHOLDS.excellent - 1}`;
+    if (level === 'medium') return `${LEVEL_THRESHOLDS.medium}-${LEVEL_THRESHOLDS.good - 1}`;
+    return `< ${LEVEL_THRESHOLDS.medium}`;
+}
+
+/** Couleurs des graphiques et de la carte (recharts/leaflet veulent une couleur résolue). */
+export const LEVEL_HEX: Record<ScoreLevel, string> = {
+    excellent: '#16a34a',
+    good: '#2563eb',
+    medium: '#eab308',
+    low: '#dc2626',
+};
+
+/** Couleur de TEXTE d'un score, déclinée en sombre. */
+export const LEVEL_TEXT_CLASSES: Record<ScoreLevel, string> = {
+    excellent: 'text-green-600 dark:text-green-400',
+    good: 'text-blue-600 dark:text-blue-400',
+    medium: 'text-yellow-600 dark:text-yellow-400',
+    low: 'text-red-600 dark:text-red-400',
+};
+
 export const LEVEL_COLORS: Record<ScoreLevel, string> = {
     excellent: 'bg-green-100 text-green-800 border-green-200',
     good: 'bg-blue-100 text-blue-800 border-blue-200',

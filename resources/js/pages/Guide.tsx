@@ -735,7 +735,7 @@ export default function Guide() {
                                     <div className="grid grid-cols-2 gap-2 text-sm">
                                         <div className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full bg-green-500"></div>
-                                            <span><strong>Excellent</strong> : ≥ 75 pts (430 entreprises)</span>
+                                            <span><strong>Excellent</strong> : ≥ 75 pts (7 184 entreprises)</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="w-3 h-3 rounded-full bg-blue-500"></div>

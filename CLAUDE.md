@@ -111,7 +111,14 @@ Score total sur 100 points, calculé sur 5 critères :
 | **Fraîcheur** (procédure) | 15 | < 3 mois = 15 pts ; > 3 ans = 4 pts |
 | **Difficultés** | 10 | 0 raison = 10 pts ; pénalité si insolvabilité/fraude |
 
-Niveaux : `excellent` ≥ 75 / `good` 60-74 / `medium` 40-59 / `low` < 40
+Niveaux : `excellent` ≥ 75 / `good` 65-74 / `medium` 55-64 / `low` < 55 — bornes dans
+`App\Support\NiveauOpportunite` (miroir front : `lib/utils.ts`).
+
+⚠️ **Le scorer produit du 36-100, jamais du 0-100** : sur une entreprise déjà en procédure,
+chaque critère a un minimum non nul (santé ≥ 12, secteur ≥ 12, taille ≥ 5, fraîcheur ≥ 4,
+difficultés ≥ 3). Les bornes d'origine, écrites pour une note sur 100, laissaient `low` à
+**5 entreprises sur 42 752** — inatteignable par construction, pas par manque de données.
+Recalibré le 18/08/2026 : 16,8 / 25,6 / 37,1 / 20,5 %.
 
 **Important :** `opportunity_score` est une **relation HasOne** (table `opportunity_scores`), pas une colonne de `companies`. Toujours accéder via `company.opportunity_score?.score`.
 

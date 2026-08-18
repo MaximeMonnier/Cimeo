@@ -6,8 +6,9 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { MapContainer, Marker, Popup, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import type { Map as LeafletMap } from 'leaflet';
-import type { GeographicDataPoint } from '@/types';
+import type { GeographicDataPoint, ScoreLevel } from '@/types';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
+import { LEVEL_HEX, getLevelBadgeClass, getLevelFromScore, getLevelLabel } from '@/lib/utils';
 
 interface GeographicMapProps {
     data: GeographicDataPoint[];
@@ -31,26 +32,20 @@ interface CompanyMapData {
 
 // Helpers
 
+// Le niveau déjà calculé par le serveur prime ; le score ne sert qu'à le retrouver s'il manque.
 function getScoreColor(score: number | null, level: string | null): string {
-    if (level === 'excellent' || (score !== null && score >= 75)) return '#16a34a';
-    if (level === 'good'      || (score !== null && score >= 60)) return '#2563eb';
-    if (level === 'medium'    || (score !== null && score >= 40)) return '#eab308';
-    return '#dc2626';
+    const lvl = (level as ScoreLevel | null) ?? getLevelFromScore(score);
+    return lvl ? LEVEL_HEX[lvl] : LEVEL_HEX.low;
 }
 
 function getDeptColor(avgScore: number): string {
-    if (avgScore >= 75) return '#16a34a';
-    if (avgScore >= 60) return '#2563eb';
-    if (avgScore >= 40) return '#eab308';
-    return '#dc2626';
+    return LEVEL_HEX[getLevelFromScore(avgScore) ?? 'low'];
 }
 
 function getScoreBadge(score: number | null): { label: string; className: string } {
-    if (score === null) return { label: '—', className: 'bg-gray-100 text-gray-500' };
-    if (score >= 75) return { label: 'Excellent', className: 'bg-green-100 text-green-700' };
-    if (score >= 60) return { label: 'Bon',       className: 'bg-blue-100 text-blue-700' };
-    if (score >= 40) return { label: 'Moyen',     className: 'bg-yellow-100 text-yellow-700' };
-    return { label: 'Faible', className: 'bg-red-100 text-red-700' };
+    const lvl = getLevelFromScore(score);
+    if (lvl === null) return { label: '—', className: 'bg-gray-100 text-gray-500' };
+    return { label: getLevelLabel(lvl) ?? '—', className: getLevelBadgeClass(lvl) };
 }
 
 /** DivIcon leaflet coloré selon le score pour les markers individuels */
