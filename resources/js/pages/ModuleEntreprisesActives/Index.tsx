@@ -555,7 +555,7 @@ export default function EntreprisesActives({
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <div>{e.famille ?? '—'}</div>
+                                        <div>{familleLabel(e.famille) || '—'}</div>
                                         {e.code_naf && (
                                             <div className="text-xs text-muted-foreground">
                                                 {e.code_naf}

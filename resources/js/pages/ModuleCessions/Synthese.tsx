@@ -13,6 +13,7 @@ import {
     Layers,
     TrendingUp,
 } from 'lucide-react';
+import { familleAxisTick } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
@@ -177,6 +178,8 @@ function TopSecteursChart({ data }: { data: TopSecteur[] }) {
                             style={{ fontSize: '11px' }}
                             tickLine={false}
                             axisLine={false}
+                            // `dataKey` porte le SLUG — sans ce formateur l'axe affiche « autres_non_classe ».
+                            tickFormatter={familleAxisTick}
                         />
                         <RechartsTooltip
                             contentStyle={tooltipStyle}
@@ -361,6 +364,8 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                                     style={{ fontSize: '11px' }}
                                     tickLine={false}
                                     axisLine={false}
+                                    // `dataKey` porte le SLUG — sans ce formateur l'axe affiche « autres_non_classe ».
+                                    tickFormatter={familleAxisTick}
                                 />
                                 <RechartsTooltip
                                     contentStyle={tooltipStyle}

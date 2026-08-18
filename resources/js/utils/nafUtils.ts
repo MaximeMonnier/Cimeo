@@ -170,6 +170,27 @@ export function familleLabel(slug: string | null | undefined): string {
 }
 
 /**
+ * Tick d'un axe de graphique dont le `dataKey` porte le SLUG.
+ *
+ * ⚠️ Un `<YAxis dataKey="famille">` SANS `tickFormatter` affiche le slug brut (« logiciel_it ») :
+ *    c'est le motif qui a échappé à deux passes de correction successives. Toute famille rendue
+ *    dans un axe passe par ici.
+ *
+ * ⚠️ UN SEUL paramètre, délibérément. Recharts appelle `tickFormatter(value, index)` : un second
+ *    paramètre optionnel (une longueur max, par exemple) recevrait l'INDEX du tick — l'axe rendait
+ *    « … », « M… », « Autres / Non class… ». `tsc` ne le voit pas, la signature restant assignable.
+ *    Pour tronquer, envelopper à l'appel : `tickFormatter={(v) => familleAxisTick(v).slice(0, 22)}`.
+ */
+export function familleAxisTick(slug: string): string {
+    const label = familleLabel(slug);
+
+    return label.length > MAX_TICK ? label.slice(0, MAX_TICK - 1) + '…' : label;
+}
+
+/** Au-delà, recharts rogne le libellé sur la largeur d'axe — mieux vaut une ellipse explicite. */
+const MAX_TICK = 22;
+
+/**
  * Couleur hex d'une famille, depuis son slug.
  *
  * ⚠️ Le repli `#94a3b8` est EXACTEMENT la couleur d'« Autres / Non classé » : une incohérence
