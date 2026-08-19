@@ -11,13 +11,13 @@ use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
-use App\Http\Controllers\Concerns\SanitizesCsvOutput;
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Support\CacheKeys;
 use Inertia\Response;
 
 class OpportunitiesController extends Controller
 {
-    use HandlesVisitorCookie, SanitizesCsvOutput, ApiResponds;
+    use HandlesVisitorCookie, StreamsCsv, ApiResponds;
 
     public function __construct(
         protected CompanyRepository $repository,
@@ -135,52 +135,41 @@ class OpportunitiesController extends Controller
         ]);
         $query   = $this->repository->getOpportunitiesForExport($filters);
 
-        $filename = 'opportunites_' . date('Y-m-d_His') . '.csv';
-        $headers = [
-            'Content-Type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        $header = [
+            'SIREN',
+            'Nom',
+            'Ville',
+            'Code Postal',
+            'Secteur (NAF)',
+            'Activité',
+            'Effectifs',
+            'Statut Santé',
+            'Date Procédure',
+            'Score',
+            'Niveau',
+            'Confiance Score',
+            'Données Pappers',
+            'Valorisation Min (€)',
+            'Valorisation Médiane (€)',
+            'Valorisation Max (€)',
+            'Confiance Valorisation',
+            'Date Création',
         ];
 
-        $callback = function () use ($query) {
-            $file = fopen('php://output', 'w');
-
-            // BOM UTF-8 pour Excel
-            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
-
-            // En-têtes
-            fputcsv($file, [
-                'SIREN',
-                'Nom',
-                'Ville',
-                'Code Postal',
-                'Secteur (NAF)',
-                'Activité',
-                'Effectifs',
-                'Statut Santé',
-                'Date Procédure',
-                'Score',
-                'Niveau',
-                'Confiance Score',
-                'Données Pappers',
-                'Valorisation Min (€)',
-                'Valorisation Médiane (€)',
-                'Valorisation Max (€)',
-                'Confiance Valorisation',
-                'Date Création',
-            ], ';');
-
-            // Données par blocs de 500 pour éviter les pics mémoire
-            $query->chunk(500, function ($companies) use ($file) {
+        // `streamCsv` assainit lui-même les champs texte — plus d'appel par colonne.
+        return $this->streamCsv('opportunites', $header, function (callable $emit) use ($query) {
+            // Par blocs de 500 pour éviter les pics mémoire
+            $query->chunk(500, function ($companies) use ($emit) {
                 foreach ($companies as $company) {
-                    fputcsv($file, [
+                    $emit([
                         $company->siren,
-                        $this->sanitizeCsvField((string) ($company->name ?? '')),
-                        $this->sanitizeCsvField((string) ($company->city ?? '')),
+                        (string) ($company->name ?? ''),
+                        (string) ($company->city ?? ''),
                         $company->postal_code,
                         $company->naf_code,
-                        $this->sanitizeCsvField((string) ($company->ape_label ?? '')),
+                        (string) ($company->ape_label ?? ''),
                         $company->effectifs,
-                        $this->sanitizeCsvField((string) ($company->health_status ?? '')),
+                        (string) ($company->health_status ?? ''),
                         $company->procedure_date,
                         $company->opportunityScore->score ?? '',
                         $company->opportunityScore->level_label ?? '',
@@ -191,14 +180,10 @@ class OpportunitiesController extends Controller
                         $company->valuation->valuation_max ?? '',
                         $company->valuation->confidence ?? '',
                         $company->creation_date,
-                    ], ';');
+                    ]);
                 }
             });
-
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        });
     }
 
     /**

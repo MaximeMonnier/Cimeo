@@ -4,14 +4,15 @@ namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Models\BodaccScan;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Comparaison & Réconciliation BODACC vs Altares — multi-années.
@@ -22,6 +23,7 @@ use Inertia\Response as InertiaResponse;
 class ComparaisonController extends Controller
 {
     use ApiResponds;
+    use StreamsCsv;
 
     /** Référence Altares — cessions de fonds BODACC (source : Baromètre Altares) */
     private const ALTARES_REF = [
@@ -188,7 +190,7 @@ class ComparaisonController extends Controller
      *
      * GET /api/module-cessions/comparaison/export?year=2025
      */
-    public function export(Request $request): Response
+    public function export(Request $request): StreamedResponse
     {
         $year = $this->resolveYear($request);
         $rows = $this->buildFilteredQuery($request, $year)
@@ -201,18 +203,17 @@ class ComparaisonController extends Controller
             ->orderBy('date_publication', 'desc')
             ->get();
 
-        $filename = "reconciliation_cessions_{$year}_" . date('Y-m-d_His') . '.csv';
+        $header = [
+            'SIREN', 'Raison sociale', 'Sous-type', 'Date publication',
+            'Code NAF', 'Tranche effectif', 'Code postal', 'Forme juridique', 'Tribunal',
+            'Capital social (€)', 'Dirigeant', 'Fonction dirigeant', 'INPI enrichi',
+        ];
 
-        $callback = function () use ($rows) {
-            $file = fopen('php://output', 'w');
-            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($file, [
-                'SIREN', 'Raison sociale', 'Sous-type', 'Date publication',
-                'Code NAF', 'Tranche effectif', 'Code postal', 'Forme juridique', 'Tribunal',
-                'Capital social (€)', 'Dirigeant', 'Fonction dirigeant', 'INPI enrichi',
-            ], ';');
+        // ⚠️ Ces champs sortaient BRUTS jusqu'ici — `raison_sociale`, `nom_dirigeant` et `tribunal`
+        // ouvraient une injection de formule Excel. `streamCsv` les assainit.
+        return $this->streamCsv("reconciliation_cessions_{$year}", $header, function (callable $emit) use ($rows) {
             foreach ($rows as $row) {
-                fputcsv($file, [
+                $emit([
                     $row->siren, $row->raison_sociale, $row->sous_type,
                     $row->date_publication, $row->code_naf, $row->tranche_effectif,
                     $row->code_postal, $row->forme_juridique, $row->tribunal,
@@ -220,15 +221,9 @@ class ComparaisonController extends Controller
                     $row->nom_dirigeant ?? '',
                     $row->fonction_dirigeant ?? '',
                     ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
-                ], ';');
+                ]);
             }
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, [
-            'Content-Type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-        ]);
+        });
     }
 
     // Comparaison N vs N-1 (ex-ComparaisonAnnuelleController)
