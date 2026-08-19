@@ -1,12 +1,13 @@
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Button } from '@/components/ui/button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import { CompanyTable } from '@/components/entreprises/CompanyTable';
 import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPanel';
 import { OpportunitiesStatsBar } from '@/components/opportunites/OpportunitiesStatsBar';
 import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
 import type { Company, OpportunityStats } from '@/types';
-import { Building2, Download, Filter, Target, X } from 'lucide-react';
+import { Building2, Filter, Target, X } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
@@ -237,11 +238,11 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
         }
     };
 
-    const exportCsv = () => {
+    const exportUrl = (() => {
         if (viewMode === 'all') {
             const params = new URLSearchParams();
             if (search) params.append('search', search);
-            window.location.href = `/api/companies/export?${params}`;
+            return `/api/companies/export?${params}`;
         } else {
             const params = new URLSearchParams();
             if (search) params.append('search', search);
@@ -254,9 +255,9 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
             if (filters.plan_cession_only) params.append('plan_cession_only', 'true');
             if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
             if (filters.health_status) params.append('health_status', filters.health_status);
-            window.location.href = `/api/opportunites/export?${params}`;
+            return `/api/opportunites/export?${params}`;
         }
-    };
+    })();
 
     const resetFilters = () => {
         setSearchInput('');
@@ -295,10 +296,11 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                             <Filter className="mr-2 h-4 w-4" />
                             {showFilters ? 'Masquer' : 'Afficher'} filtres
                         </Button>
-                        <Button onClick={exportCsv}>
-                            <Download className="mr-2 h-4 w-4" />
-                            Export CSV
-                        </Button>
+                        <ExportCsvButton
+                            href={exportUrl}
+                            variant="default"
+                            size="default"
+                        />
                     </div>
                 </div>
 

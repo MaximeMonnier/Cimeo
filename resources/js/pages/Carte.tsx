@@ -1,5 +1,6 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
 import CitySearchBox from '@/components/common/CitySearchBox';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import {
     FilterMultiSelect,
     FilterSelect,
@@ -138,6 +139,12 @@ const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
  * backend est un budget de LIGNES (~3 000 par catégorie), soit 200 pages à 15 mais 30 à 100.
  */
 const PER_PAGE_OPTIONS = [15, 50, 100];
+
+/**
+ * Plafond de l'export CSV — miroir de `CarteController::EXPORT_MAX_ROWS`. Sert uniquement à
+ * prévenir quand la sélection le dépasse : c'est le serveur qui tronque.
+ */
+const EXPORT_MAX_ROWS = 10000;
 
 /**
  * Tranches du filtre « Effectifs », envoyées en `eff_min`/`eff_max` (le backend prend deux bornes
@@ -2303,6 +2310,31 @@ export default function Carte({
                 ) : (
                     <Card>
                         <CardContent className="space-y-3 pt-4">
+                            {/* Barre d'outils — l'export rend la SÉLECTION entière (plafonnée),
+                                pas la page affichée : c'est le besoin derrière « je veux tout
+                                voir ». Il réutilise `filterParams`, donc il emporte les mêmes
+                                couches, filtres et tri que le tableau, sans les redécrire. */}
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                                {(tableData?.total ?? 0) > EXPORT_MAX_ROWS && (
+                                    <span className="text-xs text-muted-foreground">
+                                        Export limité aux{' '}
+                                        {EXPORT_MAX_ROWS.toLocaleString(
+                                            'fr-FR',
+                                        )}{' '}
+                                        premières lignes
+                                    </span>
+                                )}
+                                <ExportCsvButton
+                                    href={`${route('home.export')}?${toQueryString(filterParams)}`}
+                                    disabled={
+                                        tableLoading ||
+                                        (!marketMode &&
+                                            tableLayers.length === 0) ||
+                                        (tableData?.total ?? 0) === 0
+                                    }
+                                />
+                            </div>
+
                             {/* Tableau */}
                             <div className="overflow-x-auto rounded-md border">
                                 <table className="w-full text-sm">
