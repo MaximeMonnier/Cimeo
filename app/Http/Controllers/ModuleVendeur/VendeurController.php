@@ -134,7 +134,7 @@ class VendeurController extends Controller
             'signaux_mensuel' => $this->repository->getSignauxMensuel($months, $famille),
             'months'          => $months,
             'familles'        => $validFamilles,
-            'famille_scindee' => $this->familleScindee($demande, $famille),
+            'famille_ignoree' => $this->familleIgnoree($demande, $famille),
             'filters'         => ['famille' => $famille, 'months' => $months],
             'listings_stats'  => $this->repository->getListingsStats(),
             'ma_news_stats'   => $this->maNewsRepository->getStats(),
@@ -277,16 +277,21 @@ class VendeurController extends Controller
     }
 
     /**
-     * Le secteur demandé a-t-il été ÉCLATÉ depuis ? Rend de quoi le dire à l'écran, sinon `null`.
+     * Le secteur demandé a été ABANDONNÉ au profit de « toutes familles » — dire lequel et pourquoi.
      *
-     * ⚠️ C'est la contrepartie du repli sur « toutes familles » ci-dessus. Le repli reste le bon
-     *    choix — le `<select>` est à choix UNIQUE et un parent s'étend en plusieurs filles, donc
-     *    filtrer sans pouvoir l'afficher ferait mentir l'écran dans l'autre sens. Mais le faire en
-     *    SILENCE transforme « montre-moi la tech » en « montre-moi tout » sans que rien ne l'indique.
+     * ⚠️ C'est la contrepartie du repli ci-dessus. Le repli reste le bon choix — le `<select>` est à
+     *    choix UNIQUE et un parent s'étend en plusieurs filles, donc filtrer sans pouvoir l'afficher
+     *    ferait mentir l'écran dans l'autre sens. Mais le faire en SILENCE transforme « montre-moi la
+     *    tech » en « montre-moi tout » sans que rien ne l'indique.
      *
-     * @return array{demande: string, filles: array<int, array{slug: string, label: string}>}|null
+     * ⚠️ Les DEUX causes de repli doivent parler, pas seulement l'éclatement. Un slug inconnu
+     *    (faute de frappe, secteur supprimé) ne s'étend qu'en lui-même : il n'a aucune fille à
+     *    proposer, ce qui l'avait fait sortir en `null` — donc replier en silence, le travers même
+     *    que ce bandeau existe pour signaler. Il n'a rien à proposer, il a quand même à prévenir.
+     *
+     * @return array{demande: string, raison: string, filles: array<int, array{slug: string, label: string}>}|null
      */
-    private function familleScindee(string $demande, string $retenue): ?array
+    private function familleIgnoree(string $demande, string $retenue): ?array
     {
         if ($demande === '' || $retenue !== '') {
             return null;
@@ -294,17 +299,25 @@ class VendeurController extends Controller
 
         $filles = $this->naf->expandFamille($demande);
 
-        // Un slug simplement inconnu (faute de frappe) ne s'étend qu'en lui-même : rien à annoncer.
-        if (count($filles) < 2) {
-            return null;
-        }
+        // ⚠️ TROIS cas, pas deux. `getDistinctFamilles()` lit les DONNÉES, pas `config/naf.php` :
+        //    une famille parfaitement valide mais sans aucun vendeur retombait ici et s'annonçait
+        //    « n'existe pas ». Aucune n'est dans ce cas aujourd'hui (mesuré : 0) — c'est le message
+        //    qui serait faux le jour où l'une s'y trouve.
+        $raison = match (true) {
+            count($filles) > 1                            => 'scindee',
+            $this->naf->resolveFamille($demande) !== null => 'absente',
+            default                                       => 'inconnue',
+        };
 
         return [
             'demande' => $this->naf->familleLabel($demande),
-            'filles'  => array_map(
-                fn (string $slug) => ['slug' => $slug, 'label' => $this->naf->familleLabel($slug)],
-                $filles
-            ),
+            'raison'  => $raison,
+            'filles'  => $raison === 'scindee'
+                ? array_map(
+                    fn (string $slug) => ['slug' => $slug, 'label' => $this->naf->familleLabel($slug)],
+                    $filles
+                )
+                : [],
         ];
     }
 

@@ -9,6 +9,7 @@ use App\Services\Scoring\Criteria\SectorCriterion;
 use App\Services\Scoring\Criteria\SizeCriterion;
 use App\Services\Scoring\Criteria\TimelineCriterion;
 use App\Services\Scoring\DTOs\OpportunityScore;
+use App\Support\NiveauOpportunite;
 
 class OpportunityScorer
 {
@@ -66,17 +67,10 @@ class OpportunityScorer
         );
     }
 
-    /**
-     * Détermine le niveau d'opportunité selon le score
-     */
+    /** Bornes dans `App\Support\NiveauOpportunite` — elles sont partagées avec 6 autres lecteurs. */
     protected function calculateLevel(int $score): string
     {
-        return match(true) {
-            $score >= 75 => 'excellent',
-            $score >= 60 => 'good',
-            $score >= 40 => 'medium',
-            default => 'low'
-        };
+        return NiveauOpportunite::fromScore($score);
     }
 
     /**
@@ -108,15 +102,12 @@ class OpportunityScorer
         $recommendations = [];
 
         // Recommandation selon score global
-        if ($score >= 75) {
-            $recommendations[] = "🌟 Reprise M&A excellente.";
-        } elseif ($score >= 60) {
-            $recommendations[] = "✅ Reprise intéressante qui mérite approfondissement.";
-        } elseif ($score >= 40) {
-            $recommendations[] = "⚠️ Reprise moyenne avec risques identifiés.";
-        } else {
-            $recommendations[] = "❌ Reprise faible. Risques importants.";
-        }
+        $recommendations[] = match ($this->calculateLevel($score)) {
+            'excellent' => "🌟 Reprise M&A excellente.",
+            'good'      => "✅ Reprise intéressante qui mérite approfondissement.",
+            'medium'    => "⚠️ Reprise moyenne avec risques identifiés.",
+            default     => "❌ Reprise faible. Risques importants.",
+        };
 
         // Points positifs
         $strengths = [];
@@ -157,7 +148,8 @@ class OpportunityScorer
         $hasFinancial = $company->relationLoaded('financialData')
             ? $company->financialData->isNotEmpty()
             : $company->financialData()->exists();
-        if (!$hasFinancial && $score >= 60) {
+        // Suit le palier `good` : le conseil doit s'accorder au badge affiché, pas à un nombre figé.
+        if (!$hasFinancial && $score >= NiveauOpportunite::SEUIL_GOOD) {
             $recommendations[] = "💡 Analyse financière recommandée pour confirmer viabilité.";
         }
 

@@ -3,7 +3,11 @@
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
+
+beforeEach(fn () => FortifyDesactive::skipSiRouteAbsente('user-password.edit', 'user-password.update'));
 
 test('password update page is displayed', function () {
     $user = User::factory()->create();

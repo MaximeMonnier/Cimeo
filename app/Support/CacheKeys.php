@@ -156,6 +156,23 @@ final class CacheKeys
         return 'analyse_sectorielle.v11.' . md5(serialize($normalizedFilters));
     }
 
+    /**
+     * Panneau « Top secteurs » — clé DÉLIBÉRÉMENT privée de `famille`.
+     *
+     * ⚠️ `getSecteurs()` passe par `buildBaseQuery()`, qui ne lit PAS `famille` : son résultat est
+     *    rigoureusement identique pour les 25 secteurs (vérifié par md5 sur `logiciel_it`,
+     *    `btp_construction` et l'absence de filtre). Le garder dans la clé de la page le faisait
+     *    recalculer 25 fois par année pour le même tableau — 30,9 s des 46,9 s mesurées.
+     *    Le partager fait aussi profiter les vues filtrées du réchauffage, qui ne couvre que les
+     *    vues sans filtre. Cf. `OPTIMISATION.md`.
+     */
+    public static function cessionsSecteurs(array $normalizedFilters): string
+    {
+        unset($normalizedFilters['famille']);
+
+        return 'analyse_secteurs.v1.' . md5(serialize($normalizedFilters));
+    }
+
     public static function cessionsNafCodes(int|string $yearKey, ?string $famille, ?string $cessionType, int $top): string
     {
         return "naf_codes_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";

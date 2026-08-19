@@ -160,7 +160,7 @@ CompanyQualifier       Analyse annonces → attribue health_status + is_target
 | Santé | `HealthCriterion.php` | 25 | Redressement = 25, Liquidation = 12 |
 | Taille effectifs | `SizeCriterion.php` | 20 | Sweet spot 10-20 employés = 20pts |
 | Fraîcheur | `TimelineCriterion.php` | 15 | < 3 mois = 15pts, > 3 ans = 4pts |
-| Difficultés | `DifficultyCriterion.php` | 10 | 0 raison = 10pts, pénalité insolvabilité/fraude |
+| Difficultés | `DifficultyCriterion.php` | 10 | 0 raison = 10pts, pénalité si `insolvency` (`fraud` était une branche morte, cf. CLAUDE.md §9) |
 
 **Pour ajouter un critère :** implémenter `CriterionInterface`, l'injecter dans `OpportunityScorer`.
 
@@ -715,6 +715,14 @@ touche désormais un seul endroit, et `CacheKeysCentralisationTest` échoue si u
 ```php
 // Page AnalyseSectorielle — cache global des 6 panels (OPT-C1, OPTIMISATION.md §14)
 getAnalyseData(array $filters): array            // Cache::remember des 5 panels (secteurs, carte, mensuel, naf_codes, age_dirigeants). Clé `CacheKeys::cessionsAnalyse($filters)`, TTL 26h (ANALYSE_CACHE_TTL=93600). Lu par AnalyseSectorielleController::page() ET la commande cessions:warm-analyse.
+// ⚠️ DEUX caches, pas un (OPT-C3, août 2026) : `secteurs` est enveloppé dans un `Cache::remember`
+//    IMBRIQUÉ sur `CacheKeys::cessionsSecteurs()`, dont la clé est privée de `famille`.
+//    Motif : `getSecteurs()` passe par `buildBaseQuery()`, qui ne lit PAS `famille` — son résultat
+//    est identique pour les 25 secteurs (vérifié par md5), et il pesait **30,9 s des 46,9 s** de la
+//    page. Il était recalculé 25 fois par année pour le même tableau. Partagé, le réchauffage (qui
+//    ne couvre que les vues SANS filtre) sert désormais aussi les vues filtrées. ⚠️ Toute commande
+//    de warm doit purger les DEUX clés — n'en oublier une fait servir un « Top secteurs » périmé
+//    26 h durant en disant « OK ». Mesures : fiche OPT-C3, `OPTIMISATION.md` §24.
 normalizeAnalyseFilters(array $raw): array       // Forme canonique des filtres (clés/ordre fixes) — source de vérité unique de la clé md5, partagée controller + warm. extractFilters() du controller délègue ici.
 analyseCacheKey(array $filters): string          // Délègue à `CacheKeys::cessionsAnalyse()` (filtres déjà normalisés)
 

@@ -109,9 +109,16 @@ Score total sur 100 points, calculé sur 5 critères :
 | **Santé** | 25 | Redressement/Saine = 25 pts ; Liquidation = 12 pts |
 | **Taille** (effectifs) | 20 | Sweet spot 10-20 employés = 20 pts |
 | **Fraîcheur** (procédure) | 15 | < 3 mois = 15 pts ; > 3 ans = 4 pts |
-| **Difficultés** | 10 | 0 raison = 10 pts ; pénalité si insolvabilité/fraude |
+| **Difficultés** | 10 | 0 raison = 10 pts ; pénalité si `insolvency` (seule raison grave réellement stockable — §8.5) |
 
-Niveaux : `excellent` ≥ 75 / `good` 60-74 / `medium` 40-59 / `low` < 40
+Niveaux : `excellent` ≥ 75 / `good` 65-74 / `medium` 55-64 / `low` < 55 — bornes dans
+`App\Support\NiveauOpportunite` (miroir front : `lib/utils.ts`).
+
+⚠️ **Le scorer produit du 36-100, jamais du 0-100** : sur une entreprise déjà en procédure,
+chaque critère a un minimum non nul (santé ≥ 12, secteur ≥ 12, taille ≥ 5, fraîcheur ≥ 4,
+difficultés ≥ 3). Les bornes d'origine, écrites pour une note sur 100, laissaient `low` à
+**5 entreprises sur 42 752** — inatteignable par construction, pas par manque de données.
+Recalibré le 18/08/2026 : 16,8 / 25,6 / 37,1 / 20,5 %.
 
 **Important :** `opportunity_score` est une **relation HasOne** (table `opportunity_scores`), pas une colonne de `companies`. Toujours accéder via `company.opportunity_score?.score`.
 
@@ -412,7 +419,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | Heure | Commande | Rôle |
 |-------|----------|------|
 | 00h00 | `scoring:calculate` | Score M&A 0-100 |
-| 00h30 | `vendeur:calculate-scores` | Probabilité de cession → `vendeur_scores` |
+| 00h30 | `vendeur:calculate-scores` | Probabilité de cession → `vendeur_scores`. ⚠️ **Incrémental** : sans `--force`, ne traite que les SIREN *dépourvus* de score — il n'entretient rien |
 | 00h45 | `vendeur:rebuild-potentiels` | Table précalculée `vendeur_potentiels` + réchauffage Dashboard/Vendeurs/Analyse. **Chaîné après 00h30** — OPT-V1/V2/V3 |
 | 01h00 | `valuation:calculate --only-targets --no-interaction` | Valorisations |
 | 02h00 | `bodacc:enrich-sirene --year=2025` | Enrichissement SIRENE |
@@ -439,6 +446,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 17h00 | `bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500` | Rattrapage du stock dépoisonné (§8.1) |
 | 20h00 | `monitor:cron-digest` | Récap ntfy (lit `cron_runs`). No-op si `NTFY_TOPIC` vide |
 | 21h00 | `bodacc:scan-year <année> --resume --refresh=2` | → `bodacc_scan` (**Vendeur + Cessions**). Année résolue par `date('Y')`, ré-évalué à chaque minute (`schedule:work` relance `schedule:run` en sous-processus) → bascule d'année automatique. ⚠️ `--refresh=2` obligatoire : sans lui le cron devient un no-op silencieux dès que l'année est marquée `done` |
+| 22h00 | `vendeur:calculate-scores --force` | Recalcul **complet** des scores — **hebdo, dimanche**. C'est lui qui fait suivre le score à sa donnée : sans lui, une annonce `listings` (+20 pts), un bilan déposé ou un changement de barème n'atteint jamais une ligne existante. ~15 min — trop long pour la fenêtre 00h30 → 00h45, d'où le créneau du dimanche soir |
 | 23h00 | `enrich:annuaire --missing-address --targets-only` | Reprises sans adresse — **hebdo**, dimanche. Garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS` |
 | 23h30 | `bodacc:enrich-sirene --year=<courante>` | En amont du scoring vendeur (00h30) et du rebuild (00h45) |
 | **/4 min** | `admin:warm-status` | Réchauffage `/admin` — OPT-A1 |
@@ -608,7 +616,8 @@ d'écrire un filtre, un tri ou un indicateur.
 | `sirene_entreprises.effectif_approx` | `0` recouvre **deux** tranches INSEE distinctes — `NN` (non employeur) et `00` (0 salarié) — soit 73,3 % de la table | Les sélectionner par la tranche « Sans salarié » (`min = max = 0`). ⚠️ En JS, `0` est falsy : tester les bornes avec `hasBound()`, jamais `\|\|` |
 | `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
 | `sirene_entreprises.categorie_juridique` | La table est importée en périmètre `commerciales` : elle ne contient **aucune société civile** (0 code `65xx`), et ne couvre que **11,5 %** des SIREN en NAF 68.20B. Y chercher les SCI ne ramène rien — sans erreur | La catégorie juridique du périmètre vendeur se lit sur **`bodacc_scan.forme_juridique`** (100 % de couverture). Élargir SIRENE à `--perimetre=morales` ajouterait 1,9 M de SCI et 1,2 M d'associations au Module « Entreprises actives » — décision produit, pas un correctif |
-| `bodacc_scan.bodacc_raw` | Colonne de type **JSON** : MySQL la collationne en binaire, donc tout `LIKE` dessus est **SENSIBLE À LA CASSE**, contrairement au reste de la base. Mesuré sur la fenêtre de `DissolutionAmiableCriterion` : `LIKE '%dissolution%'` ramène 38 082 lignes sur les 55 632 qui contiennent le mot | Comparer sur `LOWER(bodacc_raw)`, ou chercher les deux casses. Écart non corrigé (§9) |
+| `bodacc_scan.raison_sociale` | **Vide sur 99,8 % des lignes** — `parseAnnonce()` lit `denomination` / `nomprenom`, or l'API BODACC envoie **`commercant`**. Mesuré sur `scan_year=2025` : 0 payload porte `denomination`, 279 573 portent `commercant` | Le nom se lit sur `bodacc_raw.fields.commercant`, comme le fait déjà `RebuildVendeurPotentielsCommand`. Écart non corrigé (§9) |
+| `bodacc_scan.bodacc_raw` | Colonne de type **JSON** : MySQL la collationne en binaire, donc tout `LIKE` dessus est **SENSIBLE À LA CASSE**, contrairement au reste de la base. Mesuré sur la fenêtre de `DissolutionAmiableCriterion` : `LIKE '%dissolution%'` ramène 38 082 lignes sur les 55 632 qui contiennent le mot | Comparer sur `LOWER(bodacc_raw)` — appliqué depuis août 2026 dans `DissolutionAmiableCriterion` et `VendeurRepository::getDissolutionDetail()`. ⚠️ `JSON_UNQUOTE(JSON_EXTRACT(...))` est **aussi** collationné en binaire : même garde requise. Mesuré sur les mots de `getSignaux()` (`administrat`, `capital`, `siège`) : 1, 2 et 0 lignes d'écart — négligeable, laissé tel quel |
 | `bodacc_scan.forme_juridique` | Contient le **code INSEE à 4 chiffres** (`6540`, `5710`), pas un libellé — le nom de la colonne suggère l'inverse | Traduire via `config/formes_juridiques.php` (254 codes). ⚠️ Le préfixe `65` (sociétés civiles) n'est **pas** homogène : il contient aussi des SCP de notaires (13,9 salariés de moyenne), des SCP d'avocats et des exploitations agricoles EARL/SCEA — de vraies cibles. Passer par `App\Support\SocietePatrimoniale`, jamais par un `LIKE '65%'` |
 
 **Couverture par couche** (carte d'accueil) — un filtre dont une couche n'a pas la donnée **exclut
@@ -663,54 +672,103 @@ filtres.
   Deux issues, aucune neutre : élargir l'enum par migration (les raisons apparaissent → le score
   `DifficultyCriterion` de ces entreprises baisse) ou retirer les deux clés du service (les autres
   raisons cessent d'être perdues). **Décision produit.**
-- **Le bonus « dissolution amiable » rate 31,5 % des cas** — `DissolutionAmiableCriterion` cherche
-  `LIKE '%dissolution%'` sur une colonne JSON, donc en casse sensible (§8.5) : 17 550 lignes portant
-  « Dissolution » avec une majuscule ne déclenchent jamais les 12 points. Corriger change le score
-  de milliers de vendeurs → décision produit. Comportement figé par `ScorersGoldenTest`
-  (cas `dissolution|majuscule_jamais_matchee`)
+- **`parseAnnonce()` ne remplit jamais `raison_sociale`** — il cherche `denomination`, l'API
+  envoie `commercant` (§8.5). 99,8 % des 1,3 M de lignes sont concernées ; le contournement vit
+  déjà en aval (`COALESCE(…, commercant)` dans `RebuildVendeurPotentielsCommand`). Corriger
+  réécrirait la colonne sur toute la table → décision produit. Comportement figé par
+  `BodaccScanServiceTest`
+- ⏳ **`scoring:recompute-levels` reste à lancer en PROD.** Le cron `scoring:calculate` de 00h00
+  tourne **sans `--force`** et saute les entreprises déjà scorées : les **16 977 niveaux faux
+  (39,7 %)** ne se répareront donc pas tout seuls, et le filtre « Faible » continuera d'y rendre
+  5 entreprises au lieu de 8 757. La commande est idempotente et prend une seconde
+  (`app/Console/Commands/CLAUDE.md`)
+- ✅ **Le bonus « dissolution amiable » ratait 31,5 % des cas — corrigé (août 2026).** Le
+  `LIKE '%dissolution%'` portait sur une colonne JSON, donc en casse sensible (§8.5) : 38 082 lignes
+  matchées sur 55 632. Passé à `LOWER()`, dans le critère **et** dans
+  `VendeurRepository::getDissolutionDetail()` — sans ce second, le score aurait accordé ses 12 points
+  pendant que la fiche n'affichait aucune dissolution. Figé par `ScorersGoldenTest`
+  (cas `dissolution|majuscule`).
+  ⏳ **Reste le rattrapage en prod** : les scores ne bougeront qu'à la passe
+  `vendeur:calculate-scores --force` du dimanche 22h. **11 569 SIREN déjà scorés** gagneront
+  12 points — le classement de la page Vendeurs en sera rebattu
 - **Deux défauts mineurs du scoring, figés au golden plutôt que corrigés** : `TimelineCriterion`
   affiche un flottant brut (« il y a 24.016129032258 mois ») dans un `details` rendu à l'écran ; et
   `OpportunityScorer::calculateConfidence()` compte les relations via `relationLoaded()`, si bien
   que la **confiance dépend de l'eager loading de l'appelant** — `high` depuis
   `scoring:calculate` (qui précharge), `medium` pour la même entreprise en appel direct
-- **`SecteurCessionCriterion` : 5 familles au plancher depuis toujours.** Sa liste `HIGH`/`MEDIUM`
-  contenait 9 entrées dont **5 n'ont jamais été des noms de famille** — `Commerce de détail`,
-  `Industrie manufacturière`, `Commerce de gros`, `Construction & BTP`, `Santé & Action sociale`
-  sont des libellés de **division** NAF. `in_array` strict ne lève rien : commerce, industrie, BTP
-  et santé scorent **3/10 au lieu de 10 ou 6**, soit **39 221 vendeurs (20,6 % du périmètre)**.
-  ⚠️ **Ce n'est PAS une régression du chantier NAF** — vérifié sur les 1 580 codes du golden en
-  rejouant l'ancienne règle contre la nouvelle : **0 code change de score**. Le chantier a traduit
-  en slugs les 4 entrées vivantes et préservé le comportement à l'identique. Corriger est une
-  **décision produit** (ces secteurs sont-ils vraiment à forte activité de cession ? le BODACC peut
-  le dire) qui rescorerait 39 k entreprises — à faire **hors déploiement**, seule.
+- ✅ **`SecteurCessionCriterion` — barème dérivé des volumes le 18/08/2026.** Les deux listes en
+  opt-in sont devenues une carte **exhaustive** des 25 familles, et `CriteresVocabulaireTest`
+  vérifie l'égalité avec `config('naf.familles')` dans les deux sens : une famille non classée fait
+  désormais échouer un test au lieu de tomber au plancher en silence.
+  ⏳ **Reste le rattrapage en prod**, à faire **seul, hors déploiement** — il change le classement
+  de la page Vendeurs. Mesuré sur les 225 996 SIRENs, ancien et nouveau barème dans la même passe :
+  **79 230 scores secteur changent (35,1 %)**, **17 864 changent de niveau (7,90 %)**, et
+  `tres_probable` passe de **2 001 à 575 (−71 %)**. `immobilier` pèse 35 769 des 79 230 affectés :
+  c'est lui, à 10/10, qui poussait les SCI en tête de liste — cohérent avec ADR-006, qui avait
+  mesuré 76,6 % de patrimoniales parmi les « très probables ».
+  ⚠️ Le chiffre de **39 221** qui figurait ici comptait les vendeurs des 4 secteurs de l'ancienne
+  hypothèse (restaurer les 5 libellés de division) : le périmètre réellement touché est **le
+  double**, parce que `immobilier`, `services_entreprises` et `transport_logistique` **perdent**
+  des points en plus des quatre qui en gagnent.
+- **Les scores vendeurs ne reflètent plus les critères : 84,6 % datent du 28/05/2026.** Mesuré le
+  18/08 : **183 738 des 217 238 lignes de `vendeur_scores`** n'ont pas bougé depuis, alors que
+  `vendeur:calculate-scores` tourne chaque nuit (00h30). Le symptôme le plus net est
+  le critère secteur. ⚠️ **Le dimensionnement qui figurait ici (7 327 scores faux, 842 changements
+  de niveau) reposait sur une prémisse fausse** — il affirmait que `services_entreprises` « vaut
+  6 pts dans l'ancienne comme dans la nouvelle version », alors que le barème lui donne **3**.
+  Re-mesuré le 18/08/2026 en comparant le `secteur_cession.score` STOCKÉ dans `vendeur_scores.details`
+  au barème actuel, sur les 157 609 scores joignables à `vendeur_potentiels` (hors patrimoniales) :
+  **45 317 composantes secteur fausses (28,8 %)** — 28 521 qui gagneront des points, 16 796 qui en
+  perdront, pour un delta cumulé quasi neutre (+9 189 pts). Six fois plus que l'estimation d'origine.
+  ⚠️ **Cause établie le 18/08/2026, et ce n'est pas un cron cassé.** Sans `--force`,
+  `CalculateVendeurScoresCommand` pose `leftJoin('vendeur_scores')->whereNull('vs.siren')` : elle ne
+  traite **que les SIREN dépourvus de score**. Le cron de 00h30 la lance sans `--force`, donc un
+  SIREN déjà scoré n'est **jamais** repris. Mesuré : **217 237 des 217 238 lignes ont
+  `created_at` = `calculated_at`** — une seule a été recalculée depuis sa création. La table est
+  **append-only en pratique**, et le score est un instantané pris à la découverte du SIREN.
+  ⚠️ La portée dépasse donc le critère secteur : **aucun** changement de barème, de seuil
+  (`AgeDirigeant`), de classement NAF, ni **aucune donnée arrivée depuis** (annonce `listings`
+  = +20 pts, bilan déposé, dissolution) n'atteint un score existant. La table des crons (§7) laisse
+  croire l'inverse. Décider si le score doit **suivre** sa donnée (passe `--force` périodique, ou
+  invalidation ciblée quand une source bouge) ou rester un instantané **assumé et daté à l'écran**.
+  ✅ **Tranché et implémenté le 18/08/2026** : le score doit SUIVRE sa donnée → passe `--force`
+  **hebdomadaire, dimanche 22h** (`bootstrap/app.php`), ~15 min mesurées. Le créneau du dimanche soir
+  évite de comprimer la fenêtre 00h30 → 00h45.
+  ⏳ **Reste le rattrapage du stock en prod** — un `--force` ponctuel, à faire **seul**, hors
+  déploiement : il change le classement de la page Vendeurs. Mesuré sur 1 000 lignes réellement
+  recalculées : **13 changements de niveau, 70 de score, dont 29 seulement imputables au critère
+  secteur** — les 41 autres viennent de données arrivées depuis (âge du dirigeant, signaux, annonces,
+  bilans). ⚠️ L'estimation de 842 ci-dessus n'isolait que le critère secteur : **le volume réel est
+  plus élevé**
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
 
-### Données — action en attente sur la prod
-- **Effectifs aberrants non nettoyés en prod** — le plafond `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) garde le
-  code, mais les lignes déjà en base restent à corriger. **À rejouer en prod** :
-  `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000` (24 lignes en dev)
+> ✅ **Effectifs aberrants — nettoyés en prod le 18/08/2026.** L'`UPDATE companies SET effectifs = 0
+> WHERE effectifs > 10000` a été rejoué ; contrôle après coup : **0 ligne restante**. Le plafond
+> `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) continue de garder le code contre une réapparition — la valeur
+> vient d'une tranche INSEE, dont le maximum est 10 000.
 
 ### Infra
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
 - **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
 
-### Tests — l'environnement est réparé, la suite reste à nettoyer
+### Tests — ✅ suite verte, dette résiduelle nulle
 - ✅ **La suite tourne sans risque** : connexion `testing` dont le nom de base est un LITTÉRAL
   (`laravel_testing`), donc hors de portée du `DB_DATABASE=laravel` du conteneur — qui battait
   `.env`, `.env.testing` **et** les `<env>` non forcés de `phpunit.xml`. Garde-fou dans
   `Tests\TestCase` : tout test `RefreshDatabase` **refuse de démarrer** si la base connectée n'est
   pas une base de test. ⚠️ `force="true"` reste proscrit (c'est lui qui a vidé 37 tables le
   17/08/2026), et `.env.testing` **ne marche pas ici** — mesuré. Détail : [`tests/CLAUDE.md`](tests/CLAUDE.md) §1.
-- **Reste 38 échecs sur 131** (86 passés + 38 échoués + 7 ignorés) : 21 portent sur des features Fortify **désactivées volontairement**,
-  13 sur `BodaccScanServiceTest`, 4 exigent des identifiants INPI. Dans les deux premiers cas c'est
-  le test qui est périmé, pas le code.
-- `BodaccScanServiceTest` est passé de 16 à 13 échecs : son `setUp()` mockait **`BodaccConnector`**
-  là où le service attend **`BodaccScanConnector`** — les 16 tests mouraient donc en `TypeError`
-  avant d'exécuter la moindre assertion. Les 13 restants sont des **fixtures périmées**
-  (`parseAnnonce` rend `null` sur des payloads qui ne correspondent plus à ce qu'il exige) :
-  les réécrire est un chantier à part, pas une correction de ligne.
+- ✅ **139 tests verts, 0 échec, 28 ignorés** (départ : 79 passés / 38 échoués). Les 28 ignorés
+  portent sur des fonctionnalités Fortify **désactivées volontairement**, et leur ignorance est
+  conditionnée à l'**absence réelle** d'une route ou d'une liaison : réactiver une fonctionnalité
+  fait reprendre ses tests toute seule.
+- ⚠️ **Ce que ce chantier a appris sur la doc elle-même** : `tests/CLAUDE.md` portait DEUX
+  diagnostics faux, qui concluaient tous deux « ces tests sont périmés, laissez-les rouges ». Les
+  13 échecs `BodaccScanServiceTest` avaient **quatre** causes, pas une ; les 4 échecs INPI ne
+  tenaient pas à des identifiants manquants mais à un `Http::fake()` posé sur un connecteur Saloon.
+  Un test rouge ancien n'a pas une cause — lire les messages un par un avant de résumer.
 
 ### NAF — millésime 2025
 - **`sirene:recompute-familles` reste à écrire** : basculer au millésime 2025 suppose de relire

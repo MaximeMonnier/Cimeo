@@ -154,10 +154,10 @@
         "max": 12,
         "details": "Aucune dissolution amiable déclarée au BODACC"
     },
-    "dissolution|majuscule_jamais_matchee": {
-        "score": 0,
+    "dissolution|majuscule": {
+        "score": 12,
         "max": 12,
-        "details": "Aucune dissolution amiable déclarée au BODACC"
+        "details": "Dissolution amiable publiée au BODACC le 2026-05-10 : \"Dissolution anticipée de la société\""
     },
     "dissolution|minuscule_json_imbrique": {
         "score": 12,
@@ -176,7 +176,7 @@
     },
     "opportunity|liquidation_tpe": {
         "score": 63,
-        "level": "good",
+        "level": "medium",
         "confidence": "high",
         "criteria": {
             "Attractivité du secteur": {
@@ -205,7 +205,7 @@
                 "details": "1 raison(s) - 1 raison identifiée dont 1 grave(s)"
             }
         },
-        "recommendation": "✅ Reprise intéressante qui mérite approfondissement. Points forts : fraîcheur de la procédure. Liquidation : reprise d'actifs uniquement. Valoriser le fonds de commerce et les immobilisations. 💡 Analyse financière recommandée pour confirmer viabilité."
+        "recommendation": "⚠️ Reprise moyenne avec risques identifiés. Points forts : fraîcheur de la procédure. Liquidation : reprise d'actifs uniquement. Valoriser le fonds de commerce et les immobilisations."
     },
     "opportunity|redressement_sweet": {
         "score": 96,
@@ -242,7 +242,7 @@
     },
     "opportunity|sans_donnee": {
         "score": 45,
-        "level": "medium",
+        "level": "low",
         "confidence": "low",
         "criteria": {
             "Attractivité du secteur": {
@@ -271,7 +271,7 @@
                 "details": "0 raison(s) - Aucune raison identifiée"
             }
         },
-        "recommendation": "⚠️ Reprise moyenne avec risques identifiés. Points forts : gravité des difficultés. Points d'attention : taille de l'entreprise, fraîcheur de la procédure."
+        "recommendation": "❌ Reprise faible. Risques importants. Points forts : gravité des difficultés. Points d'attention : taille de l'entreprise, fraîcheur de la procédure."
     },
     "opportunity|sans_eager_loading": {
         "score": 96,

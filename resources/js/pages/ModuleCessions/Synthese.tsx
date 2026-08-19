@@ -13,7 +13,7 @@ import {
     Layers,
     TrendingUp,
 } from 'lucide-react';
-import { familleAxisTick } from '@/utils/nafUtils';
+import { familleAxisTick, familleLabel } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
@@ -183,6 +183,8 @@ function TopSecteursChart({ data }: { data: TopSecteur[] }) {
                         />
                         <RechartsTooltip
                             contentStyle={tooltipStyle}
+                            // Le TITRE de l'infobulle est la valeur de l'axe catégoriel, donc le slug.
+                            labelFormatter={familleLabel}
                             formatter={(value: number, _: string, entry) => [
                                 `${value.toLocaleString('fr-FR')} cessions (${entry.payload.pct}%)`,
                                 'Volume',
@@ -369,6 +371,8 @@ function ValeurMarcheSection({ stats }: { stats: SyntheseStats }) {
                                 />
                                 <RechartsTooltip
                                     contentStyle={tooltipStyle}
+                                    // Le TITRE de l'infobulle est la valeur de l'axe catégoriel, donc le slug.
+                                    labelFormatter={familleLabel}
                                     formatter={(value: number, _: string, entry) => [
                                         `${formatValeur(value)} (${entry.payload.nb_entreprises} entreprises)`,
                                         'Valeur médiane',

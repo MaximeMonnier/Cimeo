@@ -86,6 +86,13 @@ l'a pas — le même raisonnement que la mention « Annonces exclues » de la ca
 **Compteur `listing_count`** — affiché à côté du label "Annonces officielles" dans le toggle `has_listing` : `{listing_count > 0 && <span className="text-xs text-muted-foreground">({listing_count})</span>}`. Représente le nombre d'entreprises ayant une annonce de cession officielle résolue (JAL ou Greffe).
 
 ### `Analyse.tsx`
+
+⚠️ **`famille_ignoree` — le seul écran où une famille inconnue retombe sur « toutes »**, et il doit
+le DIRE. Le `<select>` étant à choix unique et un slug parent s'étendant en plusieurs filles, le
+repli est délibéré (cf. `app/Http/Controllers/CLAUDE.md`). La prop porte un champ **`raison`** :
+`scindee` propose les filles en un clic, `inconnue` se contente de prévenir. ⚠️ La seconde manquait
+jusqu'au 18/08/2026 — un slug inconnu ne s'étendant qu'en lui-même, il sortait en `null` et repliait
+donc en silence, le travers exact que ce bandeau existe pour signaler.
 ```typescript
 interface ListingsStats {
     total: number;
@@ -290,7 +297,7 @@ Le nombre de signaux (`nb_signaux`) est le COUNT des annonces de modification po
 |------|-------------|---------|
 | Vendeurs | Tout filtre/pagination/tri | `['vendeurs', 'filters']` |
 | Acquereurs | Tout filtre/pagination/tri | `['acquereurs', 'filters', 'year']` |
-| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'avec_annonce_officielle', 'en_dissolution', 'filters', 'months']` |
+| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'avec_annonce_officielle', 'en_dissolution', **'famille_ignoree'**, 'filters', 'months']` — ⚠️ `famille_ignoree` est **obligatoire** dans cette liste : sans elle le bandeau « secteur abandonné » survit au changement de secteur |
 | Analyse | Sélecteur mois (6/12/24) | `['signaux_mensuel', 'months', 'filters']` |
 
 Toujours passer `preserveState: true`.

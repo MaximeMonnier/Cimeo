@@ -76,7 +76,15 @@ class CessionsRepository
     public function getAnalyseData(array $filters): array
     {
         return Cache::remember($this->analyseCacheKey($filters), self::ANALYSE_CACHE_TTL, fn () => [
-            'secteurs'       => $this->getSecteurs($filters),
+            // ⚠️ Cache PROPRE, sans la famille : ce panneau ne dépend pas d'elle (`buildBaseQuery()`
+            //    ne lit pas `famille`) et pesait à lui seul 30,9 s des 46,9 s de la page. Il était
+            //    recalculé pour chacun des 25 secteurs, à résultat identique. Partagé, il est déjà
+            //    chaud pour une vue filtrée dès que `cessions:warm-analyse` a passé l'année.
+            'secteurs'       => Cache::remember(
+                CacheKeys::cessionsSecteurs($filters),
+                self::ANALYSE_CACHE_TTL,
+                fn () => $this->getSecteurs($filters),
+            ),
             'carte'          => $this->getCarte($filters),
             'mensuel'        => $this->getMensuel($filters, []),
             'naf_codes'      => $this->getNafCodes(array_merge($filters, ['top' => 30])),

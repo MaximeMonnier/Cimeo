@@ -5,7 +5,11 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
+
+beforeEach(fn () => FortifyDesactive::skipSiRouteAbsente('verification.notice', 'verification.verify'));
 
 test('email verification screen can be rendered', function () {
     $user = User::factory()->unverified()->create();

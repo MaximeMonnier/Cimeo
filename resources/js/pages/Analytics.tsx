@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import TimelineChart from '@/components/analytics/TimelineChart';
 import SectorChart from '@/components/analytics/SectorChart';
 import GeographicMap, { type GeographicMapHandle } from '@/components/analytics/GeographicMap';
+import { LEVEL_TEXT_CLASSES, getLevelFromScore, getLevelLabel, getLevelRange } from '@/lib/utils';
 import { familleColor, familleLabel } from '@/utils/nafUtils';
 
 import type { AnalyticsStats, GeographicDataPoint, TimelineDataPoint } from '@/types';
@@ -210,11 +211,7 @@ function NafCodesTable({ rows }: { rows: NafCodeRow[] }) {
                                 {displayed.map((row) => {
                                     const color = familleColor(row.famille);
                                     const barWidth = Math.min(100, (row.count / maxCount) * 100);
-                                    const scoreColor =
-                                        row.avg_score >= 75 ? 'text-green-600 dark:text-green-400' :
-                                        row.avg_score >= 60 ? 'text-blue-600 dark:text-blue-400' :
-                                        row.avg_score >= 40 ? 'text-yellow-600 dark:text-yellow-400' :
-                                                              'text-red-600 dark:text-red-400';
+                                    const scoreColor = LEVEL_TEXT_CLASSES[getLevelFromScore(row.avg_score) ?? 'low'];
                                     return (
                                         <tr key={row.code} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
                                             <td className="py-2 pr-3">
@@ -300,21 +297,6 @@ function Analytics({
     const flyToDept = (dept: string) => {
         mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         setTimeout(() => geoMapRef.current?.flyToDepartment(dept), 400);
-    };
-
-    const getLevelColor = (level: string) => {
-        switch (level) {
-            case 'excellent':
-                return 'bg-green-500';
-            case 'good':
-                return 'bg-blue-500';
-            case 'medium':
-                return 'bg-yellow-500';
-            case 'low':
-                return 'bg-red-500';
-            default:
-                return 'bg-gray-500';
-        }
     };
 
     return (
@@ -456,7 +438,7 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        Excellent (75-100)
+                                        {getLevelLabel('excellent')} ({getLevelRange('excellent')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.excellent_count} (
@@ -481,7 +463,7 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        Good (60-74)
+                                        {getLevelLabel('good')} ({getLevelRange('good')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.good_count} (
@@ -506,7 +488,7 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        Medium (40-59)
+                                        {getLevelLabel('medium')} ({getLevelRange('medium')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.medium_count} (
@@ -531,7 +513,7 @@ function Analytics({
                             <div>
                                 <div className="mb-2 flex items-center justify-between">
                                     <span className="text-sm font-medium">
-                                        Low (0-39)
+                                        {getLevelLabel('low')} ({getLevelRange('low')})
                                     </span>
                                     <span className="text-sm text-muted-foreground">
                                         {stats.low_count} (

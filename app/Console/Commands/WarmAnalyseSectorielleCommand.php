@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Repository\CessionsRepository;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -31,8 +32,13 @@ class WarmAnalyseSectorielleCommand extends Command
         foreach (CessionsRepository::warmYears() as $year) {
             $filters = $repository->normalizeAnalyseFilters(['year' => $year]);
 
-            // Force le recalcul : on vide la clé page avant de la repeupler.
+            // Force le recalcul : on vide les clés avant de les repeupler.
+            // ⚠️ LES DEUX. Le panneau « Top secteurs » a son propre cache, partagé par les 25
+            //    familles (il ne dépend pas d'elles). N'oublier que celui-là ferait servir un
+            //    « Top secteurs » périmé jusqu'à l'expiration du TTL — 26 h — pendant que le
+            //    reste de la page serait frais, et le réchauffage dirait « OK » chaque nuit.
             Cache::forget($repository->analyseCacheKey($filters));
+            Cache::forget(CacheKeys::cessionsSecteurs($filters));
 
             $t = microtime(true);
             $repository->getAnalyseData($filters);

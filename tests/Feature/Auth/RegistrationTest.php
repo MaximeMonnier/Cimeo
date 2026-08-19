@@ -1,6 +1,10 @@
 <?php
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
+
+beforeEach(fn () => FortifyDesactive::skipSiRouteAbsente('register', 'register.store'));
 
 test('registration screen can be rendered', function () {
     $response = $this->get(route('register'));

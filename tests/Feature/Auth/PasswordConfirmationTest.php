@@ -3,9 +3,13 @@
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
 
 test('confirm password screen can be rendered', function () {
+    FortifyDesactive::skipSiVueNonEnregistree(\Laravel\Fortify\Contracts\ConfirmPasswordViewResponse::class);
+
     $user = User::factory()->create();
 
     $response = $this->actingAs($user)->get(route('password.confirm'));

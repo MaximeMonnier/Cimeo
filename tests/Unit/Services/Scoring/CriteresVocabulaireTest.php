@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Services\Scoring;
 
+use App\Services\Scoring\Criteria\Vendeur\SecteurCessionCriterion;
 use App\Services\Scoring\Criteria\Vendeur\VendeurCriterionInterface;
 use App\Services\Scoring\VendeurScorer;
 use Tests\Support\SchemaEnum;
@@ -144,6 +145,31 @@ class CriteresVocabulaireTest extends TestCase
                 $methode, $colonne, implode(', ', $enum), implode(', ', $produits)
             ));
         }
+    }
+
+    /**
+     * `SecteurCessionCriterion` doit classer les 25 familles, ni plus ni moins.
+     *
+     * ⚠️ C'est le seul contrôle qui attrape une famille OUBLIÉE. `NafSlugsReferencesTest` détecte
+     * un slug qui n'existe pas ; il ne peut rien dire d'une famille ajoutée à `familles.json` que
+     * personne n'a classée — elle tomberait au plancher sans qu'aucun test ne bronche. C'est
+     * précisément ce que l'enum d'ADR-007 n'aurait pas couvert non plus.
+     */
+    public function test_le_bareme_secteur_couvre_exactement_les_familles_naf(): void
+    {
+        $classees = SecteurCessionCriterion::famillesClassees();
+        $connues  = array_keys(config('naf.familles', []));
+
+        sort($classees);
+        sort($connues);
+
+        $this->assertSame($connues, $classees, sprintf(
+            "Le barème de SecteurCessionCriterion a divergé de config('naf.familles').\n"
+            . "Non classées (tomberaient au plancher en silence) : %s\n"
+            . "Classées mais inexistantes (branches mortes)      : %s",
+            implode(', ', array_diff($connues, $classees)) ?: '—',
+            implode(', ', array_diff($classees, $connues)) ?: '—'
+        ));
     }
 
     /**

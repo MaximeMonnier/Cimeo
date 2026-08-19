@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LEVEL_TEXT_CLASSES, getLevelFromScore } from '@/lib/utils';
 import {
     Award,
     TrendingUp,
@@ -39,7 +40,9 @@ const getLevelColor = (level: string) => {
     }
 };
 
-const getLevelLabel = (level: string) => {
+// Libellés plus longs que ceux de `LEVEL_LABELS`, adaptés à la fiche détail — nom distinct
+// pour ne pas masquer `getLevelLabel` de `lib/utils`.
+const getRepriseLabel = (level: string) => {
     switch (level) {
         case 'excellent': return 'Reprise Excellente';
         case 'good':      return 'Bonne Reprise';
@@ -49,12 +52,7 @@ const getLevelLabel = (level: string) => {
     }
 };
 
-const getScoreColor = (score: number) => {
-    if (score >= 75) return 'text-green-600';
-    if (score >= 60) return 'text-blue-600';
-    if (score >= 40) return 'text-yellow-600';
-    return 'text-red-600';
-};
+const getScoreColor = (score: number) => LEVEL_TEXT_CLASSES[getLevelFromScore(score) ?? 'low'];
 
 const getBarColor = (pct: number) => {
     if (pct >= 80) return 'bg-green-500';
@@ -117,7 +115,7 @@ export function OpportunityScoreCard({ score }: OpportunityScoreCardProps) {
                             <span className="text-xl text-muted-foreground">/100</span>
                         </div>
                         <div className={`rounded-full border px-2.5 py-0.5 text-xs font-medium text-center ${getLevelColor(score.level)}`}>
-                            {getLevelLabel(score.level)}
+                            {getRepriseLabel(score.level)}
                         </div>
                         <div className="text-center">
                             <p className="text-xs text-muted-foreground">Confiance</p>

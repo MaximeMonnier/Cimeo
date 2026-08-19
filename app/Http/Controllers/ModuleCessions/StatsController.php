@@ -207,10 +207,10 @@ class StatsController extends Controller
                 SELECT
                     COUNT(*)                     AS total,
                     ROUND(AVG(score), 1)         AS avg_score,
-                    SUM(score >= 75)             AS excellent,
-                    SUM(score BETWEEN 60 AND 74) AS good,
-                    SUM(score BETWEEN 40 AND 59) AS medium,
-                    SUM(score < 40)              AS low
+                    SUM(level = 'excellent')     AS excellent,
+                    SUM(level = 'good')          AS good,
+                    SUM(level = 'medium')        AS medium,
+                    SUM(level = 'low')           AS low
                 FROM opportunity_scores
             ");
 
