@@ -68,9 +68,23 @@ return $this->apiError('Message erreur', 404);
 
 | Trait | Usage | Utilisé dans |
 |-------|-------|-------------|
-| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
+| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | CarteController (refus d'export en 422), OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
 | `HandlesVisitorCookie` | Cookie visiteur `ma_visitor_id` (90j) pour les favoris (sans auth) | OpportunitiesController, MesDonneesController |
-| `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection CSV sur export | OpportunitiesController |
+| `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection de formule Excel (`=`, `+`, `-`, `@`, TAB, CR) | consommé par `StreamsCsv`, plus appelé directement |
+| `StreamsCsv` | `streamCsv($basename, $header, $writer)` — enveloppe commune des exports : nom horodaté, en-têtes HTTP, BOM UTF-8, séparateur `;`, assainissement automatique des champs **texte**. Le `$writer` reçoit un `emit(array $row)` et produit au fil de l'eau (mémoire plate) | CarteController, OpportunitiesController, ModuleCessions/{Entreprises,Comparaison}Controller |
+
+⚠️ **`streamCsv` n'assainit que les `string`** — un nombre passe intact, donc `-42` reste `-42`.
+Passer un montant en `(string)` le ferait préfixer d'une apostrophe. Les colonnes numériques
+s'émettent **brutes**.
+
+⚠️ **L'échappement est explicitement VIDE** (`fputcsv(..., ';', '"', '')`) : c'est le CSV de la
+RFC 4180 — un `"` se double, rien ne s'échappe par `\`. Le défaut historique de PHP est l'antislash,
+déprécié en 8.4, et il fait ressortir des `\"` que le tableur affiche tels quels.
+
+⚠️ **Deux des trois exports migrés font un `->get()` sans chunk ni limite**
+(`ModuleCessions/EntreprisesController::export` et `ComparaisonController::export`) : exporter toute
+l'année 2025 épuise la mémoire — constaté en test. `OpportunitiesController` chunke par 500,
+`CarteController` par 1 000. Dette préexistante, non traitée.
 
 ⚠️ **`HandlesVisitorCookie`** : système temporaire en attendant l'auth multi-utilisateurs (Phase 3). Ne pas étendre ce système — migrer vers `Auth::user()` quand Breeze sera activé.
 
@@ -306,7 +320,7 @@ Mesuré (fusion des 3 couches, 217 283 lignes) : page 1 ~620–780 ms, **derniè
 
 ⚠️ **Piège de vérification** : ne pas dédupliquer sur `(layer, siren, name)` pour tester la pagination. Les annonces Transentreprise n'ont pas de SIREN et leurs titres se répètent (« SALON DE COIFFURE MIXTE » ×3, communes et dates différentes) → **faux doublons**, qui font croire à une régression du merge. Utiliser `url`, qui identifie réellement la ligne.
 
-**Filtre effectifs (`eff_min` / `eff_max`, août 2026)** — deux bornes libres (le front propose des tranches, le contrôleur n'en dépend pas), validées par `positiveIntOrNull()` : non numérique, vide, `0` ou négatif → **pas de borne** (et non « borne à 0 », qui ne renverrait plus rien) ; plafonnées à `MAX_PLAUSIBLE_EFFECTIFS`. Propagées à `opportunitesTable` (→ `CompanyRepository`, filtres `effectifs_min`/`max` déjà supportés) et `vendeursTable` (→ `VendeurRepository`, filtres **ajoutés**), ainsi qu'au comptage dédié `countOpportunities()`.
+**Filtre effectifs (`eff_min` / `eff_max`, août 2026)** — deux bornes libres (le front propose des tranches, le contrôleur n'en dépend pas), validées par `positiveIntOrNull()` : non numérique, vide, `0` ou négatif → **pas de borne** (et non « borne à 0 », qui ne renverrait plus rien) ; plafonnées à `TrancheEffectif::maxPlausible()`. Propagées à `opportunitesTable` (→ `CompanyRepository`, filtres `effectifs_min`/`max` déjà supportés) et `vendeursTable` (→ `VendeurRepository`, filtres **ajoutés**), ainsi qu'au comptage dédié `countOpportunities()`.
 
 ⚠️ **`effectifs = 0` signifie « non renseigné », pas « aucun salarié »** — 19 351 reprises (55 %) et 71 % des vendeurs. Les tranches du front partent donc toutes de 1 ; `VendeurRepository` ajoute en plus une garde `> 0` sur un filtre qui ne poserait qu'un maximum. Couverture réelle : **reprises 45,1 %, vendeurs 29,0 %, annonces 4,2 %** — d'où l'exclusion des annonces (le filtre rejoint `$sectorFiltered`, même règle que secteur/NAF : pas de mélange entre lignes filtrées et non filtrées) et l'avertissement affiché côté front.
 
@@ -365,6 +379,93 @@ d'affichage transformée en choix de l'utilisateur.
 d'affichage porté par l'URL pour que `Carte.tsx` rouvre la bonne vue. Il est dans `ALLOWED_PARAMS`
 de `SavedSearchRequest` : sans lui, une recherche enregistrée depuis la carte se rouvrait dans le
 tableau.
+
+### Export CSV de la sélection — `GET /export.csv` (name `home.export`, août 2026)
+
+`exportCsv()` rend la **sélection entière** du tableau, pas la page affichée : mêmes couches cochées,
+mêmes filtres, même tri. Sous `throttle:10,1` — la route `/` n'en a pas, mais un export vaut jusqu'à
+80 requêtes SQL.
+
+⚠️ **`tableOptions()` est la SOURCE UNIQUE de lecture des filtres**, extraite de `buildTableData()` et
+partagée avec lui. Miroir de `filterParams` côté front, qui joue le même rôle. Ne pas relire les
+paramètres HTTP ailleurs : c'est exactement le doublon qui a fait diverger `excludesAnnonces()`.
+
+⚠️ **Les couches sont écrites l'une APRÈS l'autre, pas entrelacées comme à l'écran.** Reproduire le
+k-way merge imposerait de tenir `EXPORT_MAX_ROWS × nb_couches` lignes en mémoire, alors que php-fpm
+tourne à **128 Mo en prod** (dette §9 Infra du `CLAUDE.md` racine). La colonne « Catégorie » rend le
+groupement lisible, et un CSV se retrie dans le tableur. Conséquence assumée : le fichier n'est pas
+ligne-à-ligne identique à l'écran en vue fusionnée.
+
+⚠️ **`EXPORT_CHUNK = 1000` arbitre entre mémoire et `OFFSET` profonds, et les deux comptent.**
+Mesuré sur 10 000 lignes : un lot de **500** met le Marché à **15,3 s** (offsets cumulés = 95 000
+lignes lues) ; un lot de **2 000** fait grimper les reprises à **48 Mo** (modèles Eloquent hydratés).
+1 000 tient les deux — Marché 2,5 s, reprises +26 Mo. Ne pas « arrondir » cette valeur sans re-mesurer
+les deux côtés.
+
+`EXPORT_MAX_ROWS = 25000` est un plafond **global, toutes couches confondues** — distinct de
+`MERGE_MAX_ROWS` (profondeur de fusion, par couche).
+
+⚠️ **C'est une borne de TEMPS, pas de mémoire.** Le streaming tient 45 Mo quel que soit le volume ;
+c'est l'`OFFSET` profond qui coûte, et il croît plus vite que le volume. Mesuré sur le Marché :
+**10 000 → 4,2 s · 25 000 → 10,7 s · 50 000 → 30,6 s**. Relever le plafond suppose de traiter la
+pagination profonde d'abord, sinon on échange un refus explicite contre un timeout php-fpm/nginx —
+c'est-à-dire une erreur serveur à la place d'un fichier.
+
+⚠️ **Au-delà du plafond l'export est REFUSÉ, il n'est plus tronqué** (`422` + `apiError`). Le total
+est donc compté **avant** de streamer : une fois les en-têtes HTTP partis, on ne peut plus refuser,
+le navigateur aurait déjà un fichier tronqué en main. Le coût (~1 requête par couche) est assumé —
+l'export est une action ponctuelle et explicite, contrairement aux compteurs de la vue Tableau que
+`skipsCount()` protège de la frappe au clavier.
+
+⚠️ **Le garde-fou `$written >= EXPORT_MAX_ROWS` de la boucle tronque encore en SILENCE** — il ne
+sert que si le comptage préalable sous-estime, ce qui n'est atteignable que par le cache 24 h du
+compteur Marché (le stock SIRENE ne bouge qu'à l'import mensuel, donc l'écart est borné et rare).
+Le retirer exposerait à un export non borné ; le rendre bavard supposerait de pouvoir refuser après
+le premier octet, ce que HTTP ne permet pas. Laissé tel quel, en connaissance de cause.
+
+⚠️ **Le plafond a été choisi sur les chiffres du MARCHÉ ; les reprises coûtent deux fois plus.**
+Mesuré à 25 000 lignes, la limite exactement : **reprises 18,9 s · Marché 10,7 s · vendeurs 1,9 s**
+(mémoire plate, 67 Mo). Les reprises hydratent des modèles Eloquent avec leurs relations là où les
+deux autres lisent des lignes plates. 18,9 s passe sous le `max_execution_time` par défaut de
+php-fpm (30 s), mais sans marge confortable : **re-mesurer les reprises** avant tout relèvement du
+plafond, pas seulement le Marché.
+
+⚠️ **Le plafond n'est PAS annoncé passivement à l'écran.** Une mention « Export limité aux 10 000
+premières lignes » a existé quelques heures puis a été retirée : elle s'affichait en permanence sur
+la source Marché (613 617 lignes sur le seul département 75), pour un cas qui ne concerne pas la
+recherche ciblée que l'export sert. C'est le refus au clic qui informe, pas une étiquette. Ne pas
+la réintroduire sans demander.
+
+⚠️ **`with_market=1` AJOUTE le Marché aux couches cochées — c'est la seule entorse à son
+exclusivité, et elle ne vaut QUE pour l'export.** Elle est possible parce que l'export écrit les
+couches l'une après l'autre : il n'y a ni fusion ni tri commun où son volume (23× les autres
+réunies) et sa date de création fausseraient l'ordre. `MARKET_LAYER` reste hors de `LAYERS`, donc le
+tableau, `mergedRows()` et les agrégats de la carte ne peuvent toujours pas le voir. Le paramètre
+respecte `excludesActives()` : un filtre d'âge écarte le Marché même si la case est cochée.
+
+⚠️ **Le Marché n'est pas enrichi ici non plus** — même raison qu'à l'écran. Ses colonnes Dirigeant,
+Âge, CA et Exercice sortent donc vides, et c'est correct : SIRENE ne porte aucun dirigeant.
+
+⚠️ **La colonne « Fiche Pappers » est CALCULÉE, pas stockée** — `App\Support\PappersUrl::forSiren()`.
+La fiche publique Pappers est indexée par **SIREN** (9 chiffres), jamais par SIRET (qui désigne un
+établissement) : `/entreprise/305147498` répond 301 vers `/entreprise/acecor-cotep-305147498` puis
+200, donc le slug n'a pas à être calculé. Rien à voir avec `PappersConnector` (API payante jamais
+activée, §11) — c'est le site public, gratuit et sans clé. Vide quand le SIREN manque : mesuré
+**1 314 annonces sur 1 645** (Transentreprise n'en résout aucun), contre 0 sur les reprises.
+
+⚠️ **Téléphone et Email sont deux colonnes RÉSERVÉES, vides partout.** Aucune source branchée ne
+publie de coordonnées de contact — vérifié sur les 70 migrations et les 23 modèles. Elles existent
+pour que le gabarit de colonnes ne bouge pas le jour où une source arrivera. Ne pas les retirer en
+croyant à un oubli.
+
+⚠️ **`postal_code` a dû être ajouté au payload de deux couches seulement.** `opportunitesTable()`
+n'exposait que `dept` (dérivé), et `activesTable()` ne mappait pas la colonne pourtant SELECTionnée
+par `SireneRepository`. Les deux autres couches n'ont PAS de code postal :
+`vendeur_potentiels.code_postal` est un code **département** (`char(2)`, §8.5) et `listings` n'a
+qu'un `departement`. D'où **deux colonnes distinctes** dans l'export, `Code postal` et `Département`.
+
+Mesuré (10 000 lignes, plafond atteint) : vendeurs 0,75 s / 44 requêtes · Marché 2,5 s / 22 requêtes ·
+reprises 8 s / 88 requêtes (modèles Eloquent). Sélection étroite (dept 25 + secteur) : 84 ms.
 
 ### Source « Marché » — le stock SIRENE dans le tableau (août 2026)
 
@@ -466,7 +567,9 @@ Mesuré : 24 combinaisons de tri (3 couches × colonnes × 2 sens) toutes **< ~3
 
 ⚠️ **Le drill-down d'un cercle Annonces n'envoie jamais `familles`** ([Carte.tsx](../../resources/js/pages/Carte.tsx)) : les cercles Annonces de la carte ne sont pas filtrés par secteur (leur agrégat n'a pas de dimension famille), donc la liste du popup doit correspondre au cercle cliqué — et les envoyer ferait retirer la couche côté serveur, ouvrant un popup vide sur un cercle pourtant cliquable (le cercle est grisé quand un secteur est filtré, mais reste actif). Même conditionnement que `naf`, déjà restreint aux reprises.
 
-**Plafond d'effectifs `MAX_PLAUSIBLE_EFFECTIFS = 10000` (août 2026)** : l'effectif n'est jamais un décompte réel, il est dérivé de la **tranche INSEE** (`AnnuaireEntreprisesService::mapEffectifTranche()`), dont la valeur maximale est 10 000. Toute valeur au-dessus est corrompue — mesuré : **24 reprises portaient `250 001`** (une boulangerie, un éco-lodge, un cabinet de conseil ; l'une déclare 2 salariés dans ses comptes) et occupaient la première page du tri par effectif décroissant. Helper `plausibleEffectifs()` appliqué au mapping des 3 couches + nettoyage en base (`UPDATE companies SET effectifs = 0 WHERE effectifs > 10000` — ⚠️ **à rejouer en prod**). `0` et non `NULL` : la colonne est `NOT NULL DEFAULT 0`, et sur elle `0` **est** la valeur « non renseigné » (d'où la garde `IS NULL OR = 0` des tris).
+**Plafond d'effectifs — `App\Support\TrancheEffectif::maxPlausible()`** : l'effectif n'est jamais un décompte réel, il est dérivé de la **tranche INSEE**, dont la valeur maximale est 10 000. Toute valeur au-dessus est corrompue — mesuré : **24 reprises portaient `250 001`** (une boulangerie, un éco-lodge, un cabinet de conseil ; l'une déclare 2 salariés dans ses comptes). Helper `plausibleEffectifs()` appliqué au mapping des 3 couches. `0` et non `NULL` : la colonne est `NOT NULL DEFAULT 0`, et sur elle `0` **est** la valeur « non renseigné » (d'où la garde `IS NULL OR = 0` des tris).
+
+⚠️ **Le plafond ne suffit pas au seul affichage** (août 2026). Tant qu'il n'était lu que par `plausibleEffectifs()`, le SQL continuait de classer et de filtrer sur la valeur brute : le tri par effectif décroissant ouvrait sur **15 lignes de « — »** (24 au total, soit une page et demie), et la tranche haute du sélecteur — **ouverte** (`250+` → `eff_min=250`, sans maximum) — ramenait la boulangerie dans une liste où son effectif n'était pas affichable. La constante a donc quitté ce contrôleur pour `TrancheEffectif`, lue désormais par les **trois** bouts : affichage, tri (`CompanyRepository`, dans la garde existante à côté de `NULL` et `0`) et filtre (exclusion dès qu'une borne est posée, même sémantique que pour l'âge du dirigeant). Le nettoyage en base (`UPDATE companies SET effectifs = 0 WHERE effectifs > 10000`) reste une opération ponctuelle ; l'écrivain fautif (`datainfogreffe:import-chiffres-cles --update-companies`, champ libre `Effectif 1`) est garde depuis.
 
 **Prop `freshness` (août 2026)** : date de la donnée la plus récente de chaque couche (`AnalyticsRepository::getCarteOpportunitesMaxDate()` + `VendeurRepository::getCarteMaxDates()`), affichée sous le filtre « Fraîcheur ». Les trois couches n'avancent pas au même rythme — annonces scrapées quotidiennement, reprises tributaires du scan BODACC, vendeurs reconstruits chaque nuit par `vendeur:rebuild-potentiels` — si bien qu'un « 30 derniers jours » peut légitimement ne renvoyer aucune reprise. Sans cette date, impossible de distinguer « rien de récent » de « données en retard ». Caché (`CacheKeys::CARTE_FRESHNESS_REPRISES` + `CARTE_FRESHNESS_VENDEUR`, TTL `CARTE_TTL`) et réchauffé par `carte:warm` → **0 requête au chargement warm** (~31 ms à froid, dominés par le `MAX(procedure_date)` non indexé).
 
@@ -592,6 +695,7 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 - Passer `source=transentreprise` à `VendeurController::annonces()` — la valeur acceptée est désormais `annonces-legales` (JAL + Transentreprise combinés). `transentreprise` retourne la source `bodacc` par défaut (fallback).
 - Compter des résultats via `getPaginatedOpportunities(perPage: 1)` — utiliser `CompanyRepository::countOpportunities()`, qui compte sans tri ni pagination (**327 ms → 26 ms**)
+- Relire les paramètres du tableau de la carte d'accueil ailleurs que dans **`tableOptions()`** — l'affichage et l'export lisent la même méthode, et c'est ce qui garantit qu'un export correspond à ce qui est à l'écran
 - Réécrire la règle d'exclusion d'une catégorie (`CarteController`) ailleurs que dans **`excludedLayers()`** (qui compose `excludesAnnonces()` et `excludesActives()`) — elle a déjà existé en double dans `buildTableData()` et `layerCounts()`, les deux copies ont divergé et un compteur annonçait 488 résultats sur une catégorie retirée de la liste
 - Ajouter `MARKET_LAYER` à `LAYERS` (`CarteController`) — c'est ce qui garantit **structurellement** que le stock SIRENE (4,3 M de lignes) n'entre jamais dans la fusion multi-couches ni dans les agrégats de la carte
 - Envoyer un filtre à une couche du drill-down mais pas à une autre — drill-down et tableau doivent recevoir **les mêmes filtres**, sinon le popup et le tableau donnent deux nombres différents pour le même département
@@ -651,4 +755,4 @@ fraîcheur de la carte d'accueil.
 > un enseignement durable va dans « Ce que Claude NE doit PAS faire ici » ou dans la section
 > du controller concerné, pas dans une entrée datée.
 
-> Dernière mise à jour : 2026-08-18
+> Dernière mise à jour : 2026-08-19

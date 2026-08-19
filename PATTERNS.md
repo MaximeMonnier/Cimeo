@@ -301,6 +301,11 @@ return $this->apiSuccess([], 'Synchronisation lancée');
 Les réponses de pages Inertia (`Inertia::render()`) n'utilisent pas le trait —
 elles ne sont pas des réponses JSON.
 
+Les exports CSV passent par le trait **`Concerns\StreamsCsv`** (`streamCsv()`), qui porte
+l'enveloppe commune : nom horodaté, en-têtes HTTP, BOM UTF-8, séparateur `;`, assainissement des
+champs texte. Ne pas réécrire un `response()->stream()` + `fputcsv` à la main — les ~25 lignes
+avaient déjà été recopiées dans 3 contrôleurs, et l'une des copies avait perdu l'assainissement.
+
 `OpportunitiesController::list()` et `CompanyController::index()` retournent
 `response()->json($paginator)` (paginator brut) — exception intentionnelle : le hook frontend
 `usePaginatedFetch` attend le shape natif Laravel `{ data, current_page, last_page, per_page, total }`
@@ -391,6 +396,7 @@ const fetchStats = useCallback(async (year: number) => {
 | `CsvImport.tsx` | Polling progression job toutes les 2s | Pas d'équivalent Inertia pour du polling continu |
 | `Guide.tsx` | Widget stats sidebar autonome | Impact négligeable, pas de state complexe |
 | `EntrepriseDetails.tsx` | Données d'enrichissement chargées à la demande | Documenté dans CLAUDE.md racine — `/api/companies/{id}/enrichment` |
+| `ExportCsvButton.tsx` | Téléchargement d'un fichier, avec erreur serveur à restituer | La réponse est un CSV, pas une page — Inertia attendrait une réponse qu'il ne recevra jamais. `fetch` plutôt qu'une navigation `window.location.href` parce qu'un export peut être **refusé** (plafond de lignes) : la navigation afficherait une page d'erreur brute, le `fetch` permet d'inspecter le type de réponse et d'afficher un toast |
 | `GeographicMap.tsx` / `HomeMap.tsx` | Markers individuels au zoom ≥ 8 (`/api/analytics/companies-map`, `/api/module-vendeur/companies-map`) | Donnée dépendante du viewport (recalculée au déplacement/zoom) — non transposable en prop Inertia. `HomeMap` filtre par cadre visible (bounds → `MapBounds`, `whereBetween` lat/lng, plafond 1000, non caché) ; `GeographicMap` filtre par département (cache 1h, plafond 300). Debounce 400 ms, lazy zoom ≥ 8 |
 
 Tout autre usage de `fetch()` requiert un nouvel ADR dans DECISIONS.md avant implémentation.

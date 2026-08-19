@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Card, CardContent } from '@/components/ui/card';
 import {
     Pagination,
@@ -33,7 +34,6 @@ import {
     Building2,
     ChevronDown,
     ChevronUp,
-    Download,
     FileText,
     Filter,
     Fingerprint,
@@ -481,10 +481,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                         </p>
                     </div>
                     <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => window.location.href = exportUrl}>
-                            <Download className="h-4 w-4 mr-1.5" />
-                            Exporter CSV
-                        </Button>
+                        <ExportCsvButton href={exportUrl} label="Exporter CSV" />
                         <Button
                             variant="outline"
                             size="sm"

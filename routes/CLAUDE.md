@@ -6,7 +6,7 @@
 
 | Fichier | Contenu |
 |---------|---------|
-| `web.php` | Carte d'accueil (`/` → `CarteController@index`, name `home`, rend `Carte`), **recherches enregistrées** (`POST`/`PATCH`/`DELETE /recherches-sauvegardees[/{savedSearch}]`, names `saved-searches.*`), Dashboard (`/tableau-de-bord` → `DashboardController@index`, name `dashboard`), Analytics, Opportunités, MesDonnées, Admin, Settings |
+| `web.php` | Carte d'accueil (`/` → `CarteController@index`, name `home`, rend `Carte`), **export CSV du tableau** (`GET /export.csv` → `CarteController@exportCsv`, name `home.export`, `throttle:10,1` — jusqu'à 80 requêtes SQL par appel, là où `/` sert des caches chauds), **recherches enregistrées** (`POST`/`PATCH`/`DELETE /recherches-sauvegardees[/{savedSearch}]`, names `saved-searches.*`), Dashboard (`/tableau-de-bord` → `DashboardController@index`, name `dashboard`), Analytics, Opportunités, MesDonnées, Admin, Settings |
 | `company.php` | `/entreprise`, `/api/companies`, `/api/lookup` |
 | `module_cessions.php` | Pages Inertia + API JSON du Module Cessions |
 | `module_vendeur.php` | Pages Inertia du Module Vendeur (dashboard, vendeurs, acquereurs, **analyse**, **annonces**, **presse-ma**, guide) + fiches détail vendeur/acheteur + 2 endpoints JSON lecture (`GET /api/module-vendeur/search` throttle:60,1, `GET /api/module-vendeur/companies-map` throttle:60,1) + 6 endpoints API enrichissement (Annuaire+INPI pour vendeurs et acquereurs + Infogreffe vendeurs throttle:20,1 + recalcul score vendeur throttle:10,1) — routes nommées `module-vendeur.*` |

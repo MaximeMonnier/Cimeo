@@ -291,6 +291,9 @@ export interface CarteTableRow {
     lat?: number | null; // coordonnées géocodées → clic = zoom sur l'emplacement précis
     lng?: number | null;
     dept?: string | null; // code département (fallback localisation préfecture si non géocodé)
+    // Code postal réel — reprises et Marché seulement : `vendeur_potentiels.code_postal` est un
+    // code DÉPARTEMENT (char(2)) et `listings` n'a pas de CP. Sert à l'export CSV, pas à l'affichage.
+    postal_code?: string | null;
     // Enrichissement optionnel selon la couche (déjà chargé côté back, aucune requête en plus) :
     valuation?: number | null; // reprises + vendeurs : valorisation médiane (€)
     effectifs?: number | null; // reprises + vendeurs

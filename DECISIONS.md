@@ -36,6 +36,7 @@
 - `Guide.tsx` — widget stats sidebar : impact négligeable, pas de state complexe
 - `Admin.tsx` — page dev uniquement, chargement initial + refresh manuel du statut des services (`GET /api/admin/status`) : données volatiles non incluses dans les props Inertia pour ne pas bloquer le rendu de la page
 - Actions de mutation ponctuelles (favoris, enrichissement à la demande, untrack) — `POST`/`DELETE` déclenchés par l'utilisateur, hors scope ADR-001 (l'ADR vise le chargement de données de page, pas les mutations)
+- `ExportCsvButton.tsx` — téléchargement CSV (`GET /export.csv` et les 3 exports historiques) : la réponse est un FICHIER, pas une page Inertia. `fetch` + blob plutôt que la navigation `window.location.href` d'origine, parce que le serveur peut **refuser** l'export (plafond de 25 000 lignes, sélection vide) : une navigation afficherait une page d'erreur brute à la place du tableau, là où le `fetch` distingue `text/csv` de `application/json` et transforme le refus en notification. Aucune donnée de page n'est chargée par ce chemin.
 - `HomeMap.tsx` — géocodage BAN dans `localizeRow` : appel tiers vers `api-adresse.data.gouv.fr` déclenché par l'utilisateur au clic sur une ligne, pas de chargement de page. L'URL est externe (hors Inertia/Laravel), un proxy backend serait disproportionné pour ce cas d'usage ponctuel.
 - `GeographicMap.tsx` **et** `HomeMap.tsx` — markers individuels au zoom ≥ 8 (`GET /api/analytics/companies-map`, `GET /api/module-vendeur/companies-map`) : la donnée dépend du **viewport courant** (départements visibles, recalculés à chaque déplacement/zoom) — non transposable en prop Inertia chargée au rendu de la page. `HomeMap` filtre par le **cadre visible** (params `north/south/east/west` → `App\Support\MapBounds`, `whereBetween` lat/lng) pour ne renvoyer que les points réellement en vue — couverture locale complète, plafond 1000, **non cachés** (clés par viewport infinies). `GeographicMap` (Analytics) garde le filtre département + cache 1h + plafond 300. Fetch debouncé (400 ms), lazy (uniquement au zoom ≥ 8). `HomeMap` réutilise les mêmes endpoints que les cartes des modules (couche Reprises avec `include_unscored=1` pour rester cohérente avec ses cercles exhaustifs).
 
@@ -452,3 +453,62 @@ une cause, trouvés en trois passes successives — le défaut n'est pas la diff
 c'est d'avoir corrigé **par symptôme au lieu de par inventaire**. L'expansion vit désormais dans les
 repositories (`CessionsRepository::applyFamille`, `VendeurRepository`), qui voient tous les appelants
 (commits `5f33929`, `4999165`, `98efe95`).
+
+---
+
+## ADR-008 · Expansion d'un filtre secteur — slug disparu seulement, ou tout slug éclaté
+
+**Date** : 2026-08-19
+**Statut** : ✅ Décidé et implémenté
+
+**Contexte**
+
+`NafService::resolveFamilles()` appliquait `expandFamille()` à **toute** valeur reçue. Deux besoins
+opposés arrivent pourtant par la même query string, et rien ne les distingue à la lecture :
+
+- un **signet posé avant un éclatement** doit garder son sens large (« Restauration » signifiait la
+  division 56 entière) ;
+- un **clic d'aujourd'hui** dans la liste déroulante doit valoir exactement ce que dit le libellé.
+
+Deux familles ont survécu à leur propre éclatement avec un sens rétréci : `restauration` (devenue
+« Restauration collective & traiteur », 56.21 et 56.29) et `commerce_distribution` (la division 45
+en est sortie vers `automobile`). Les étendre revenait à servir la famille mère à qui demandait la
+fille.
+
+**Ce que l'écart a produit** (mesuré le 19/08/2026 sur le tableau de la carte d'accueil, en base de DÉVELOPPEMENT — les volumes de reprises y diffèrent de la prod documentée au `CLAUDE.md` §8 ; ce sont les RATIOS qui portent la décision)
+
+| Filtre coché | Rendu | Attendu |
+|---|---|---|
+| Restauration collective & traiteur — vendeurs | 8 585 | **548** |
+| Restauration collective & traiteur — reprises | 5 805 | ~170 |
+| Commerce & distribution — vendeurs | 10 133 dont 29 lignes `automobile` sur les 100 premières | 10 133 − automobile |
+
+Symptôme observable sans connaître la cause : la colonne « Secteur » affichait « Restauration
+rapide » et « Débits de boissons » sous un filtre qui ne les nommait pas, et **la somme des 25
+compteurs par famille dépassait le total** — 50 286 contre 42 916 reprises, 202 387 contre 190 415
+vendeurs, 4 787 k contre 4 318 k sur le marché.
+
+**Décision** : `expandFamille()` n'étend qu'un slug **absent de `config('naf.familles')`**. Un slug
+encore déclaré vaut exactement lui-même. La filiation complète reste lisible via
+`descendantsDe()`, qui ne sert qu'à réécrire de la donnée stockée.
+
+La compatibilité des signets se règle donc **à la source** : `saved-searches:expand-familles
+--before=<date de déploiement>` traduit une fois pour toutes les recherches enregistrées avant le
+changement. `--before` est obligatoire — rejouée sans coupure, la commande rouvrirait des recherches
+que l'utilisateur a voulues étroites.
+
+**Alternative écartée** : un marqueur explicite dans la query string (`familles_legacy[]=…`) émis
+par les seules recherches enregistrées. Il évite la passe de migration, mais fait vivre **deux
+vocabulaires en parallèle** dans une URL qui est déjà l'état canonique de la page (`CLAUDE.md` §12) :
+chaque nouveau consommateur du filtre devrait connaître les deux, et l'oubli se traduirait à nouveau
+par un compteur faux plutôt que par une erreur.
+
+**Ce que ça coûte**
+
+Un signet antérieur au déploiement et **non migré** rétrécit en silence — c'est le défaut que
+l'expansion cherchait à éviter, déplacé de la lecture vers une passe unique et vérifiable
+(`--dry-run` affiche chaque réécriture). Le compromis est assumé : un filtre qui ment à chaque
+lecture est plus coûteux qu'une passe qu'on peut relire.
+
+⚠️ Ne s'applique **qu'aux filtres**. Une LIGNE stockée reste ambiguë après un éclatement et se
+recalcule depuis le code NAF (`naf:recompute-familles`) — cette règle-là n'a pas changé.

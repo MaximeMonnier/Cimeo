@@ -206,10 +206,25 @@ docker exec laravel-inertia-app-prod php artisan vendeur:rebuild-potentiels
 entreprises déjà scorées gardent **définitivement** leur ancien score sectoriel. Tout changement de
 `config/naf.php` → clé `scores` reste alors sans effet sur le stock.
 
-**Pas de `vendeur:calculate-scores --force`** — et ce n'est pas une intuition. En rejouant l'ANCIENNE
-règle (familles + listes d'avant le chantier) contre la nouvelle sur les **1 580 codes du golden** :
-**0 code change de score vendeur**. Le chantier a traduit en slugs les seules entrées de
-`SecteurCessionCriterion` qui étaient vivantes, donc le comportement est préservé à l'identique.
+### `vendeur:calculate-scores --force` — **conditionnel, jamais systématique**
+
+⚠️ **Ne PAS l'inclure dans la procédure de déploiement par défaut** : mesuré en production le
+19/08/2026, **1 h 07 pour 226 155 SIREN** (~56 SIREN/s). Et il est déjà planifié — cron hebdomadaire
+du **dimanche 22h**, qui rattrape seul toute dérive.
+
+Une seule question à se poser : **ce déploiement change-t-il une règle de scoring vendeur ?**
+(barème de `SecteurCessionCriterion`, seuils d'`AgeDirigeant`, ajout ou correctif d'un critère.)
+
+- **Non** → ne rien lancer. C'est le cas de la plupart des déploiements.
+- **Oui, et l'écart peut attendre dimanche** → ne rien lancer non plus.
+- **Oui, et il faut que ce soit visible tout de suite** → le lancer, mais **seul et hors
+  déploiement** : il rebat le classement de la page Vendeurs, et doit être suivi de
+  `vendeur:rebuild-potentiels` (sinon la table garde les anciens scores jusqu'à 00h45).
+
+⚠️ **Le chantier NAF d'août 2026 relevait du premier cas**, et c'est ce qui avait été écrit ici :
+en rejouant l'ancienne règle contre la nouvelle sur les **1 580 codes du golden**, **0 code changeait
+de score vendeur**. Ne pas lire cette mesure comme une règle générale — elle valait pour ce
+déploiement-là.
 
 ⚠️ Il l'a préservé **y compris dans son défaut** : 5 des 9 entrées de ce critère n'ont jamais
 correspondu à une famille (c'étaient des libellés de *division*), si bien que commerce, industrie,

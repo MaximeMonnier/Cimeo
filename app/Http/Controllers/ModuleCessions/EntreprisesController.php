@@ -4,7 +4,7 @@ namespace App\Http\Controllers\ModuleCessions;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
-use App\Http\Controllers\Concerns\SanitizesCsvOutput;
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Http\Requests\CessionEntreprisesRequest;
 use App\Repository\CessionsRepository;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +15,7 @@ use Inertia\Response;
 
 class EntreprisesController extends Controller
 {
-    use ApiResponds, SanitizesCsvOutput;
+    use ApiResponds, StreamsCsv;
 
     public function __construct(private CessionsRepository $repository)
     {
@@ -162,55 +162,45 @@ class EntreprisesController extends Controller
         $rows = $this->repository->attachOpportunityData($rows);
         $rows = $this->repository->attachFinancialData($rows);
 
-        $filename = 'entreprises_cessions_' . date('Y-m-d_His') . '.csv';
-        $headers  = [
-            'Content-Type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        $header = [
+            'SIREN', 'Raison sociale', 'Type signal', 'Sous-type', 'Type cession',
+            'Date', 'Code NAF', 'Tranche effectif', 'Code postal',
+            'Forme juridique', 'SIRENE enrichi', 'Source',
+            'Capital social (€)', 'Dirigeant', 'Fonction dirigeant',
+            'Nb établissements', 'Bilans PDF INPI', 'INPI enrichi',
+            'Score M&A', 'Niveau M&A',
+            'CA dernier exercice (€)', 'Résultat dernier exercice (€)', 'Année exercice',
         ];
 
-        $callback = function () use ($rows) {
-            $file = fopen('php://output', 'w');
-            // BOM UTF-8 pour Excel
-            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($file, [
-                'SIREN', 'Raison sociale', 'Type signal', 'Sous-type', 'Type cession',
-                'Date', 'Code NAF', 'Tranche effectif', 'Code postal',
-                'Forme juridique', 'SIRENE enrichi', 'Source',
-                'Capital social (€)', 'Dirigeant', 'Fonction dirigeant',
-                'Nb établissements', 'Bilans PDF INPI', 'INPI enrichi',
-                'Score M&A', 'Niveau M&A',
-                'CA dernier exercice (€)', 'Résultat dernier exercice (€)', 'Année exercice',
-            ], ';');
+        // `streamCsv` assainit lui-même les champs texte — plus d'appel par colonne.
+        return $this->streamCsv('entreprises_cessions', $header, function (callable $emit) use ($rows) {
             foreach ($rows as $row) {
-                fputcsv($file, [
+                $emit([
                     $row->siren,
-                    $this->sanitizeCsvField((string) ($row->raison_sociale ?? '')),
-                    $this->sanitizeCsvField((string) ($row->type_signal ?? '')),
-                    $this->sanitizeCsvField((string) ($row->sous_type ?? '')),
-                    $this->sanitizeCsvField((string) ($row->cession_type ?? '')),
+                    (string) ($row->raison_sociale ?? ''),
+                    (string) ($row->type_signal ?? ''),
+                    (string) ($row->sous_type ?? ''),
+                    (string) ($row->cession_type ?? ''),
                     $row->date_signal,
                     $row->code_naf,
                     $row->tranche_effectif,
                     $row->code_postal,
-                    $this->sanitizeCsvField((string) ($row->forme_juridique ?? '')),
+                    (string) ($row->forme_juridique ?? ''),
                     $row->is_enriched ? 'Oui' : 'Non',
                     $row->source,
-                    $this->sanitizeCsvField((string) ($row->capital_social ?? '')),
-                    $this->sanitizeCsvField((string) ($row->nom_dirigeant ?? '')),
-                    $this->sanitizeCsvField((string) ($row->fonction_dirigeant ?? '')),
+                    (string) ($row->capital_social ?? ''),
+                    (string) ($row->nom_dirigeant ?? ''),
+                    (string) ($row->fonction_dirigeant ?? ''),
                     $row->nb_etablissements ?? '',
                     ($row->inpi_has_bilans_pdf ?? 0) ? 'Oui' : 'Non',
                     ($row->is_inpi_enriched ?? 0) ? 'Oui' : 'Non',
                     $row->opportunity_score ?? '',
-                    $this->sanitizeCsvField((string) ($row->opportunity_level ?? '')),
+                    (string) ($row->opportunity_level ?? ''),
                     $row->latest_revenue ?? '',
                     $row->latest_profit ?? '',
                     $row->latest_fiscal_year ?? '',
-                ], ';');
+                ]);
             }
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        });
     }
 }
