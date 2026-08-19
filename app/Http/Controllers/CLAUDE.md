@@ -417,6 +417,19 @@ le navigateur aurait déjà un fichier tronqué en main. Le coût (~1 requête p
 l'export est une action ponctuelle et explicite, contrairement aux compteurs de la vue Tableau que
 `skipsCount()` protège de la frappe au clavier.
 
+⚠️ **Le garde-fou `$written >= EXPORT_MAX_ROWS` de la boucle tronque encore en SILENCE** — il ne
+sert que si le comptage préalable sous-estime, ce qui n'est atteignable que par le cache 24 h du
+compteur Marché (le stock SIRENE ne bouge qu'à l'import mensuel, donc l'écart est borné et rare).
+Le retirer exposerait à un export non borné ; le rendre bavard supposerait de pouvoir refuser après
+le premier octet, ce que HTTP ne permet pas. Laissé tel quel, en connaissance de cause.
+
+⚠️ **Le plafond a été choisi sur les chiffres du MARCHÉ ; les reprises coûtent deux fois plus.**
+Mesuré à 25 000 lignes, la limite exactement : **reprises 18,9 s · Marché 10,7 s · vendeurs 1,9 s**
+(mémoire plate, 67 Mo). Les reprises hydratent des modèles Eloquent avec leurs relations là où les
+deux autres lisent des lignes plates. 18,9 s passe sous le `max_execution_time` par défaut de
+php-fpm (30 s), mais sans marge confortable : **re-mesurer les reprises** avant tout relèvement du
+plafond, pas seulement le Marché.
+
 ⚠️ **Le plafond n'est PAS annoncé passivement à l'écran.** Une mention « Export limité aux 10 000
 premières lignes » a existé quelques heures puis a été retirée : elle s'affichait en permanence sur
 la source Marché (613 617 lignes sur le seul département 75), pour un cas qui ne concerne pas la

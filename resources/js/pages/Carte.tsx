@@ -6,7 +6,6 @@ import {
     FilterSelect,
     type FilterOption,
 } from '@/components/common/FilterSelect';
-import { SegmentedControl } from '@/components/common/SegmentedControl';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import {
@@ -16,6 +15,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
@@ -1893,28 +1893,33 @@ export default function Carte({
 
                         {/* Toggle Tableau / Carte — action en haut à droite */}
                         <CardAction>
-                            <SegmentedControl
-                                ariaLabel="Mode d’affichage"
-                                value={viewMode}
-                                onChange={(v) => {
-                                    // Le drill-down décrit un département de la CARTE : le garder
-                                    // en passant au tableau afficherait un détail sans son cercle.
-                                    if (v === 'tableau') setDrill(null);
-                                    setViewMode(v);
-                                }}
-                                options={[
-                                    {
-                                        id: 'tableau',
-                                        label: 'Tableau',
-                                        icon: Table2,
-                                    },
-                                    {
-                                        id: 'carte',
-                                        label: 'Carte',
-                                        icon: MapIcon,
-                                    },
-                                ]}
-                            />
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                <button
+                                    onClick={() => {
+                                        setDrill(null);
+                                        setViewMode('tableau');
+                                    }}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'tableau'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <Table2 className="h-4 w-4" /> Tableau
+                                </button>
+                                <button
+                                    onClick={() => setViewMode('carte')}
+                                    className={cn(
+                                        'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                                        viewMode === 'carte'
+                                            ? 'bg-primary text-primary-foreground'
+                                            : 'text-muted-foreground hover:bg-accent',
+                                    )}
+                                >
+                                    <MapIcon className="h-4 w-4" /> Carte
+                                </button>
+                            </div>
                         </CardAction>
                     </CardHeader>
 
@@ -1955,15 +1960,23 @@ export default function Carte({
                             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                                 <Clock className="h-3.5 w-3.5" /> Fraîcheur
                             </span>
-                            <SegmentedControl
-                                ariaLabel="Fraîcheur des données"
-                                value={period}
-                                onChange={setPeriod}
-                                options={PERIOD_OPTIONS.map((opt) => ({
-                                    id: opt.id,
-                                    label: opt.label,
-                                }))}
-                            />
+                            <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                {PERIOD_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        onClick={() => setPeriod(opt.id)}
+                                        aria-pressed={period === opt.id}
+                                        className={cn(
+                                            'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                                            period === opt.id
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'text-muted-foreground hover:bg-accent',
+                                        )}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
 
                         {/* Ce que le tableau liste : mes opportunités, ou le marché actif.
@@ -1975,29 +1988,56 @@ export default function Carte({
                                     <Table2 className="h-3.5 w-3.5" /> Je
                                     regarde
                                 </span>
-                                <SegmentedControl
-                                    ariaLabel="Source du tableau"
-                                    value={tableSource}
-                                    onChange={setTableSource}
-                                    options={[
-                                        {
-                                            id: 'opportunites',
-                                            label: 'Opportunités',
-                                        },
-                                        {
-                                            id: 'marche',
-                                            label: 'Le marché',
-                                            // `null` quand le compteur est absent : le backend
-                                            // le saute sous recherche texte (COUNT LIKE sur
-                                            // 4,3 M de lignes), il ne vaut mieux rien afficher
-                                            // qu'un zéro faux.
-                                            count:
-                                                tableData?.counts?.[
-                                                    MARKET_SOURCE
-                                                ] ?? null,
-                                        },
-                                    ]}
-                                />
+                                <div className="flex items-center rounded-lg border bg-background p-0.5">
+                                    {(
+                                        [
+                                            {
+                                                id: 'opportunites' as const,
+                                                label: 'Opportunités',
+                                            },
+                                            {
+                                                id: 'marche' as const,
+                                                label: 'Le marché',
+                                            },
+                                        ] satisfies {
+                                            id: 'opportunites' | 'marche';
+                                            label: string;
+                                        }[]
+                                    ).map((opt) => {
+                                        const active = tableSource === opt.id;
+                                        const count =
+                                            opt.id === 'marche'
+                                                ? (tableData?.counts?.[
+                                                      MARKET_SOURCE
+                                                  ] ?? null)
+                                                : null;
+
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                onClick={() =>
+                                                    setTableSource(opt.id)
+                                                }
+                                                aria-pressed={active}
+                                                className={cn(
+                                                    'rounded-md px-3 py-1 text-sm font-medium transition-colors',
+                                                    active
+                                                        ? 'bg-primary text-primary-foreground'
+                                                        : 'text-muted-foreground hover:bg-accent',
+                                                )}
+                                            >
+                                                {opt.label}
+                                                {count !== null && (
+                                                    <span className="ml-1.5 tabular-nums opacity-70">
+                                                        {count.toLocaleString(
+                                                            'fr-FR',
+                                                        )}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         )}
 
@@ -2193,48 +2233,43 @@ export default function Carte({
                                 page affichée. Il vit avec les filtres parce que c'est eux qu'il
                                 emporte : il réutilise `filterParams`, donc ajouter un 6ᵉ filtre
                                 demain ne le touchera pas. */}
-                            <div className="flex flex-wrap items-center gap-2">
-                                {/* Périmètre de l'export. Le Marché s'AJOUTE ici alors qu'il
-                                    REMPLACE les autres sources dans le tableau : l'export écrit
-                                    les couches l'une après l'autre, sans fusion ni tri commun,
-                                    donc son volume et sa date de création ne faussent rien.
-                                    L'exclusivité du tableau, elle, ne bouge pas.
-                                    ⚠️ Un sélecteur VISIBLE, pas une case discrète ni un menu
-                                    replié : c'est un choix qui change le contenu du fichier, il
-                                    doit se lire sans avoir à le chercher. Même motif que « Je
-                                    regarde » juste au-dessus. */}
+                            <div className="flex flex-wrap items-center gap-3">
+                                {/* Le Marché s'AJOUTE ici alors qu'il REMPLACE les autres sources
+                                    dans le tableau : l'export écrit les couches l'une après
+                                    l'autre, sans fusion ni tri commun, donc son volume et sa date
+                                    de création ne faussent rien. L'exclusivité du tableau, elle,
+                                    ne bouge pas. */}
                                 {!marketMode && (
-                                    <>
-                                        <span className="text-xs font-medium text-muted-foreground">
-                                            Exporter
-                                        </span>
-                                        <SegmentedControl
-                                            size="sm"
-                                            ariaLabel="Périmètre de l’export"
-                                            value={
+                                    <label
+                                        // Contour + pleine hauteur : la case se lisait comme une
+                                        // note de bas de page (`text-xs` gris) alors qu'elle
+                                        // change le CONTENU du fichier exporté. Teintée quand elle
+                                        // est active, pour que l'état se voie sans être relu.
+                                        className={cn(
+                                            'flex h-8 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors',
+                                            marketExcluded
+                                                ? 'cursor-not-allowed border-dashed text-muted-foreground/60'
+                                                : withMarket
+                                                  ? 'cursor-pointer border-primary bg-primary/10 text-foreground'
+                                                  : 'cursor-pointer bg-background text-foreground hover:bg-accent',
+                                        )}
+                                        title={
+                                            marketExcluded
+                                                ? 'L’INSEE ne publie pas les dirigeants : filtrer par âge écarte le marché.'
+                                                : undefined
+                                        }
+                                    >
+                                        <Checkbox
+                                            checked={
                                                 withMarket && !marketExcluded
-                                                    ? 'marche'
-                                                    : 'selection'
                                             }
-                                            onChange={(v) =>
-                                                setWithMarket(v === 'marche')
+                                            disabled={marketExcluded}
+                                            onCheckedChange={(v) =>
+                                                setWithMarket(v === true)
                                             }
-                                            options={[
-                                                {
-                                                    id: 'selection',
-                                                    label: 'Ma sélection',
-                                                },
-                                                {
-                                                    id: 'marche',
-                                                    label: '+ Le marché',
-                                                    disabled: marketExcluded,
-                                                    title: marketExcluded
-                                                        ? 'L’INSEE ne publie pas les dirigeants : filtrer par âge écarte le marché.'
-                                                        : 'Ajoute les entreprises actives (SIRENE) aux catégories cochées.',
-                                                },
-                                            ]}
                                         />
-                                    </>
+                                        Inclure le marché
+                                    </label>
                                 )}
 
                                 <ExportCsvButton

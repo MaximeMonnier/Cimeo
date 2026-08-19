@@ -66,8 +66,15 @@ export function ExportCsvButton({
             const a = document.createElement('a');
             a.href = url;
             a.download = filenameFrom(res.headers.get('content-disposition'));
+
+            // ⚠️ Ancre INSÉRÉE dans le document, et URL révoquée en différé. Chromium tolère une
+            // ancre détachée et une révocation immédiate — pas les autres moteurs : Safari
+            // n'enclenche pas le téléchargement, Firefox peut l'annuler si l'objet disparaît avant
+            // qu'il ait fini de le lire. Un test qui ne tourne que sous Chromium ne voit rien.
+            document.body.appendChild(a);
             a.click();
-            URL.revokeObjectURL(url);
+            a.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
         } catch {
             toast({
                 title: 'Export impossible',
