@@ -12,6 +12,7 @@ use App\Repository\VendeurRepository;
 use App\Services\NafService;
 use App\Support\AgeDirigeant;
 use App\Support\CacheKeys;
+use App\Support\PappersUrl;
 use App\Support\RoleDirigeant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -63,7 +64,7 @@ class CarteController extends Controller
     private const EXPORT_HEADER = [
         'Catégorie', 'SIREN', 'Nom', 'Code postal', 'Département', 'Ville', 'Code NAF', 'Secteur',
         'Effectifs', 'Dirigeant', 'Fonction dirigeant', 'Âge dirigeant', 'Téléphone', 'Email',
-        'Date', 'CA (€)', 'Exercice', 'Score', 'Lien fiche',
+        'Date', 'CA (€)', 'Exercice', 'Score', 'Lien fiche', 'Fiche Pappers',
     ];
 
     /**
@@ -357,6 +358,9 @@ class CarteController extends Controller
             $row['fiscal_year'] ?? '',
             $row['score'] ?? '',
             $row['url'] ?? '',
+            // Vide sur les annonces sans SIREN résolu (Transentreprise : 0 %) — il n'y a rien à
+            // pointer, et un lien mort vaut moins qu'une case vide.
+            PappersUrl::forSiren($row['siren'] ?? null) ?? '',
         ];
     }
 

@@ -414,6 +414,13 @@ réintroduire sans demander.
 ⚠️ **Le Marché n'est pas enrichi ici non plus** — même raison qu'à l'écran. Ses colonnes Dirigeant,
 Âge, CA et Exercice sortent donc vides, et c'est correct : SIRENE ne porte aucun dirigeant.
 
+⚠️ **La colonne « Fiche Pappers » est CALCULÉE, pas stockée** — `App\Support\PappersUrl::forSiren()`.
+La fiche publique Pappers est indexée par **SIREN** (9 chiffres), jamais par SIRET (qui désigne un
+établissement) : `/entreprise/305147498` répond 301 vers `/entreprise/acecor-cotep-305147498` puis
+200, donc le slug n'a pas à être calculé. Rien à voir avec `PappersConnector` (API payante jamais
+activée, §11) — c'est le site public, gratuit et sans clé. Vide quand le SIREN manque : mesuré
+**1 314 annonces sur 1 645** (Transentreprise n'en résout aucun), contre 0 sur les reprises.
+
 ⚠️ **Téléphone et Email sont deux colonnes RÉSERVÉES, vides partout.** Aucune source branchée ne
 publie de coordonnées de contact — vérifié sur les 70 migrations et les 23 modèles. Elles existent
 pour que le gabarit de colonnes ne bouge pas le jour où une source arrivera. Ne pas les retirer en
