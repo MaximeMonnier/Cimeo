@@ -133,35 +133,66 @@ class NafServiceTest extends TestCase
     }
 
     /**
-     * Un filtre déjà en circulation doit survivre à un éclatement d'éclatement.
+     * Un filtre sur un slug DISPARU doit survivre à un éclatement d'éclatement.
      *
      * ⚠️ Une LIGNE stockée est ambiguë après un split et se recalcule depuis le code NAF
-     *    (`naf:recompute-familles`) ; un FILTRE, lui, se traduit — il porte plusieurs familles.
+     *    (`naf:recompute-familles`) ; un FILTRE sur un slug que plus aucune ligne ne porte, lui,
+     *    se traduit — il rendrait 0 sans rien signaler.
      *
      * @test
      */
     public function test_un_filtre_s_etend_jusqu_aux_familles_du_second_split(): void
     {
-        $division56 = ['restauration', 'restauration_traditionnelle', 'restauration_rapide', 'debits_boissons'];
-
-        // Le slug SURVIT avec un sens rétréci : il reste dans sa propre expansion.
-        $this->assertEqualsCanonicalizing($division56, $this->service->expandFamille('restauration'));
-
         // Slug DISPARU, éclaté AVANT la division 56 : la chaîne doit être remontée jusqu'aux
         // feuilles, sinon un signet « Restauration & CHR » perd les trois familles les plus
         // nombreuses sans la moindre erreur.
-        $chr = array_merge(['hotellerie'], $division56);
+        $chr = ['restauration', 'hotellerie', 'restauration_traditionnelle', 'restauration_rapide', 'debits_boissons'];
         $this->assertEqualsCanonicalizing($chr, $this->service->expandFamille('restauration_chr'));
 
         // Un signet ancien porte le LIBELLÉ, pas le slug — les deux doivent rendre la même chose.
         $this->assertEqualsCanonicalizing($chr, $this->service->resolveFamilles(['Restauration & CHR']));
-        $this->assertEqualsCanonicalizing($division56, $this->service->resolveFamilles(['Restauration']));
+    }
+
+    /**
+     * ADR-008 — un slug qui EXISTE ENCORE vaut exactement ce qu'il dit, même si son sens a rétréci.
+     *
+     * ⚠️ Le test qui manquait. Étendre `restauration` faisait rendre la division 56 entière à qui
+     *    cochait « Restauration collective & traiteur » dans la liste déroulante (8 585 vendeurs
+     *    pour 548), colonne Secteur affichant « Restauration rapide ». Un signet posé avant
+     *    l'éclatement est traduit une fois pour toutes par `saved-searches:expand-familles`, pas
+     *    réinterprété à chaque lecture.
+     *
+     * @test
+     */
+    public function test_un_slug_survivant_ne_s_etend_pas(): void
+    {
+        $this->assertSame(['restauration'], $this->service->expandFamille('restauration'));
+        $this->assertSame(['commerce_distribution'], $this->service->expandFamille('commerce_distribution'));
+
+        $this->assertSame(['restauration'], $this->service->resolveFamilles(['Restauration collective & traiteur']));
+    }
+
+    /**
+     * `descendantsDe()` garde la filiation COMPLÈTE — c'est ce que réécrit la commande de migration.
+     *
+     * @test
+     */
+    public function test_la_filiation_complete_reste_lisible_pour_la_migration(): void
+    {
+        $division56 = ['restauration', 'restauration_traditionnelle', 'restauration_rapide', 'debits_boissons'];
+
+        $this->assertEqualsCanonicalizing($division56, $this->service->descendantsDe('restauration'));
+        $this->assertEqualsCanonicalizing(
+            ['commerce_distribution', 'automobile'],
+            $this->service->descendantsDe('commerce_distribution'),
+        );
     }
 
     /** Une famille jamais éclatée s'étend à elle-même, et à rien d'autre. */
     public function test_une_famille_intacte_ne_s_etend_pas(): void
     {
         $this->assertSame(['immobilier'], $this->service->expandFamille('immobilier'));
+        $this->assertSame(['immobilier'], $this->service->descendantsDe('immobilier'));
     }
 
     /** @test */

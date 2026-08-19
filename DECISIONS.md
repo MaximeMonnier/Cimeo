@@ -453,3 +453,62 @@ une cause, trouvés en trois passes successives — le défaut n'est pas la diff
 c'est d'avoir corrigé **par symptôme au lieu de par inventaire**. L'expansion vit désormais dans les
 repositories (`CessionsRepository::applyFamille`, `VendeurRepository`), qui voient tous les appelants
 (commits `5f33929`, `4999165`, `98efe95`).
+
+---
+
+## ADR-008 · Expansion d'un filtre secteur — slug disparu seulement, ou tout slug éclaté
+
+**Date** : 2026-08-19
+**Statut** : ✅ Décidé et implémenté
+
+**Contexte**
+
+`NafService::resolveFamilles()` appliquait `expandFamille()` à **toute** valeur reçue. Deux besoins
+opposés arrivent pourtant par la même query string, et rien ne les distingue à la lecture :
+
+- un **signet posé avant un éclatement** doit garder son sens large (« Restauration » signifiait la
+  division 56 entière) ;
+- un **clic d'aujourd'hui** dans la liste déroulante doit valoir exactement ce que dit le libellé.
+
+Deux familles ont survécu à leur propre éclatement avec un sens rétréci : `restauration` (devenue
+« Restauration collective & traiteur », 56.21 et 56.29) et `commerce_distribution` (la division 45
+en est sortie vers `automobile`). Les étendre revenait à servir la famille mère à qui demandait la
+fille.
+
+**Ce que l'écart a produit** (mesuré le 19/08/2026, tableau de la carte d'accueil)
+
+| Filtre coché | Rendu | Attendu |
+|---|---|---|
+| Restauration collective & traiteur — vendeurs | 8 585 | **548** |
+| Restauration collective & traiteur — reprises | 5 805 | ~170 |
+| Commerce & distribution — vendeurs | 10 133 dont 29 lignes `automobile` sur les 100 premières | 10 133 − automobile |
+
+Symptôme observable sans connaître la cause : la colonne « Secteur » affichait « Restauration
+rapide » et « Débits de boissons » sous un filtre qui ne les nommait pas, et **la somme des 25
+compteurs par famille dépassait le total** — 50 286 contre 42 916 reprises, 202 387 contre 190 415
+vendeurs, 4 787 k contre 4 318 k sur le marché.
+
+**Décision** : `expandFamille()` n'étend qu'un slug **absent de `config('naf.familles')`**. Un slug
+encore déclaré vaut exactement lui-même. La filiation complète reste lisible via
+`descendantsDe()`, qui ne sert qu'à réécrire de la donnée stockée.
+
+La compatibilité des signets se règle donc **à la source** : `saved-searches:expand-familles
+--before=<date de déploiement>` traduit une fois pour toutes les recherches enregistrées avant le
+changement. `--before` est obligatoire — rejouée sans coupure, la commande rouvrirait des recherches
+que l'utilisateur a voulues étroites.
+
+**Alternative écartée** : un marqueur explicite dans la query string (`familles_legacy[]=…`) émis
+par les seules recherches enregistrées. Il évite la passe de migration, mais fait vivre **deux
+vocabulaires en parallèle** dans une URL qui est déjà l'état canonique de la page (`CLAUDE.md` §12) :
+chaque nouveau consommateur du filtre devrait connaître les deux, et l'oubli se traduirait à nouveau
+par un compteur faux plutôt que par une erreur.
+
+**Ce que ça coûte**
+
+Un signet antérieur au déploiement et **non migré** rétrécit en silence — c'est le défaut que
+l'expansion cherchait à éviter, déplacé de la lecture vers une passe unique et vérifiable
+(`--dry-run` affiche chaque réécriture). Le compromis est assumé : un filtre qui ment à chaque
+lecture est plus coûteux qu'une passe qu'on peut relire.
+
+⚠️ Ne s'applique **qu'aux filtres**. Une LIGNE stockée reste ambiguë après un éclatement et se
+recalcule depuis le code NAF (`naf:recompute-familles`) — cette règle-là n'a pas changé.
