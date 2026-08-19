@@ -165,6 +165,7 @@ proposer un pattern ou une alternative sur l'un des sujets ci-dessous.**
 | ADR-005 | Table `naf_ref` vs `CASE WHEN` généré pour le classement NAF | ❌ Écarté (mesuré : le JOIN est plus lent) |
 | ADR-006 | Qualification patrimoniale — drapeau réversible vs exclusion dure du scope vendeur | ✅ Décidé et implémenté |
 | ADR-007 | Enum PHP + type union TS générés pour les slugs de familles | ❌ Écarté (0 slug en dur côté front, garde-fou existant élargi) |
+| ADR-008 | Expansion d'un filtre secteur : slug disparu seulement, ou tout slug éclaté | ✅ Décidé et implémenté |
 
 ---
 
@@ -307,7 +308,7 @@ publicContracts()     → HasMany PublicContract       // Marchés publics DECP 
 | [`app/Http/Controllers/CLAUDE.md`](app/Http/Controllers/CLAUDE.md) | 27 contrôleurs (24 hors Settings/Auth) — `Inertia::render()` vs `ApiResponds`, cookie visiteur, cache `CacheKeys` |
 | [`app/Http/Integrations/CLAUDE.md`](app/Http/Integrations/CLAUDE.md) | 11 connecteurs Saloon — 3 schémas d'auth, `defaultConfig()` obligatoire, pas de rate-limit dans les connecteurs |
 | [`app/Models/CLAUDE.md`](app/Models/CLAUDE.md) | 23 modèles — `opportunityScore` est une relation, soft-delete partiel intentionnel, `upsertFromDto()` avec restore |
-| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 46 commandes Artisan — `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php`, **procédure d'import SIRENE + ses pièges** |
+| [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md) | 49 commandes Artisan — `set_time_limit(0)`, `--resume` Pappers, circuit-breaker `bodacc:enrich-inpi`, crons dans `bootstrap/app.php`, **procédure d'import SIRENE + ses pièges** |
 | [`app/Jobs/CLAUDE.md`](app/Jobs/CLAUDE.md) | 3 jobs queue — `ProcessCsvImportJob` streaming CSV, timeout illimité, `$tries = 1` |
 | [`routes/CLAUDE.md`](routes/CLAUDE.md) | 9 fichiers de routes — throttle, regex `{siren}`, middleware auth, proxies debug sans throttle |
 | [`database/migrations/CLAUDE.md`](database/migrations/CLAUDE.md) | 70 migrations — `bodacc_scan` multi-année (mar 2026), `valuation_inputs` supprimée, UTF8MB4, `bodacc_sync_queue` (avr 2026) |
@@ -343,7 +344,7 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 
 ## 7. Commandes Artisan
 
-> **Référence complète des 46 commandes** (options, pièges, procédures d'import pas à pas) :
+> **Référence complète des 49 commandes** (options, pièges, procédures d'import pas à pas) :
 > [`app/Console/Commands/CLAUDE.md`](app/Console/Commands/CLAUDE.md). Ci-dessous, l'usage courant seulement.
 
 ```bash
@@ -602,7 +603,7 @@ d'écrire un filtre, un tri ou un indicateur.
 | Champ | Le piège | Règle |
 |-------|----------|-------|
 | `companies.effectifs` | `0` **ne veut pas dire « aucun salarié »** mais « non renseigné » — 55 % des reprises, 71 % des vendeurs | Ne jamais filtrer `>= 0` ; les tranches partent de **1**. Masquer « 0 sal. » à l'affichage |
-| `companies.effectifs` (haut) | Dérivé d'une **tranche INSEE** : des valeurs à 250 001 sont apparues sur des boulangeries | Garde `MAX_PLAUSIBLE_EFFECTIFS` = 10 000 |
+| `companies.effectifs` (haut) | Dérivé d'une **tranche INSEE**, dont le maximum est 10 000 : des valeurs à 250 001 sont apparues sur des boulangeries | `TrancheEffectif::maxPlausible()`, lu par l'**affichage, le tri ET le filtre** — un plafond connu du seul affichage laissait la page 1 du tri décroissant entièrement vide, et la tranche ouverte « 250+ » ramenait une boulangerie à 250 001 salariés |
 | Âge du dirigeant | Les stats d'âge du **Module Cessions** décrivent les **REPRENEURS** (~41 ans), pas les cédants — le SIREN d'une cession est celui de l'acheteur (§8.3) | Le repère « en âge de vendre » est `AgeDirigeantCriterion` : **zone de cession 60-70 ans**, critère le plus lourd du score vendeur (**30 pts / 100**). Seuils centralisés dans `App\Support\AgeDirigeant` (55/60/70, plausibilité 18-110) |
 | Âge du dirigeant (affichage) | Pas de badge de zone sur les **reprises** — l'entreprise est déjà en procédure, l'âge n'y prédit plus rien (`OpportunityScorer` n'a aucun critère d'âge) | Badge sur les **vendeurs seulement** |
 | `difficulty_reasons.reason` | L'enum de la colonne (9 valeurs) et `LegifranceService::DIFFICULTY_KEYWORDS` (le seul qui écrit) ne coïncident pas : `fraud` et `operational_failure` sont détectés mais **refusés par MySQL** (`1265 Data truncated`). En base : 3 valeurs seulement — `insolvency`, `liquidity_crisis`, `debt_burden` | Ne pas déduire le vocabulaire réel de l'enum ni du service — le lire en base. `CriteresVocabulaireTest` ne garde que les listes de `app/Services/Scoring/` : `DIFFICULTY_KEYWORDS` reste hors périmètre tant que l'écart n'est pas tranché (§9) |
@@ -612,6 +613,7 @@ d'écrire un filtre, un tri ou un indicateur.
 | `code_postal` de `vendeur_potentiels` | `char(2)` — c'est un code **département**, pas un code postal | Ville figée au rebuild dans la colonne `ville` |
 | **Tout chiffre lu dans `vendeur_potentiels`** | La table est un **instantané**, pas une vue : elle ne reflète `bodacc_scan` que jusqu'au dernier `vendeur:rebuild-potentiels`. Mesuré le 18/08/2026 : 58 459 annonces `modification` (mars→août) étaient arrivées **après** le rebuild de la nuit → la table accusait **5 mois de retard**, 166 830 lignes contre 225 936 au recalcul (+33,7 %), et le ratio patrimonial affichait 21,3 % au lieu de 15,7 %. Le cron n'était pas en faute : la donnée est arrivée après lui | Avant de citer un chiffre, comparer `MAX(dernier_signal)` de `vendeur_potentiels` à `MAX(date_publication)` de `bodacc_scan` (`type_annonce='modification'`). Deux ADR ont publié des ratios faux faute de ce contrôle |
 | `sirene_entreprises.date_creation` | **617 dates dans le FUTUR** (max mesuré 24/07/2027). Le tri par défaut de la page « Entreprises actives » étant `date_creation DESC`, elles occupent les ~40 premières pages : le module s'ouvre sur des entreprises « créées » l'an prochain | Ne pas conclure à un bug d'affichage : une immatriculation à date d'effet future existe réellement chez l'INSEE, et **aucune ligne n'est exclue** (ce serait une décision produit). La source « Marché » de la carte d'accueil contourne le problème **par son tri**, `effectif_approx DESC` — voir la ligne ci-dessous. `/entreprises-actives` garde `date_creation DESC` |
+| `sirene_entreprises.date_creation` | **4 dates nulles** sur 4,3 M — assez pour occuper la tête d'un tri croissant, pas assez pour justifier la garde « valeurs manquantes en fin » : posée en tête d'`ORDER BY`, elle rendrait l'index inutilisable sur toute la table (`PATTERNS.md` §6 Technique 6) | Arbitrage **délibéré** : `date_creation` reste hors de `SireneRepository::NEEDS_MISSING_LAST`. 4 lignes « — » en tête du tri croissant sont le prix de l'index — ne pas « corriger » sans remesurer les deux |
 | `sirene_entreprises.raison_sociale` | **972 raisons sociales commencent par une ponctuation** (« - = 3D SIS = - », « - 82C », « & … »). Un tri alphabétique croissant ouvre donc sur ~65 pages avant d'atteindre « A » — le même défaut que le tri par date, pour une autre raison | Ne pas choisir `raison_sociale asc` comme tri **par défaut** d'une liste. Sur la source « Marché » de la carte d'accueil, le défaut est **`effectif_approx DESC`** : il évite les deux pièges d'un coup, répond à la question de la vue (« qui occupe ce marché » → les plus gros employeurs du périmètre), et n'exige aucune garde « valeurs manquantes en fin » (en décroissant, les 73 % de lignes à 0 se rangent d'elles-mêmes en queue) → l'index reste utilisable, 20 ms |
 | `sirene_entreprises.effectif_approx` | `0` recouvre **deux** tranches INSEE distinctes — `NN` (non employeur) et `00` (0 salarié) — soit 73,3 % de la table | Les sélectionner par la tranche « Sans salarié » (`min = max = 0`). ⚠️ En JS, `0` est falsy : tester les bornes avec `hasBound()`, jamais `\|\|` |
 | `sirene_entreprises.categorie_entreprise` | NULL sur **37,9 %**, très inégalement : 32 % des SAS, 42 % des SARL, **74 % des SA** | Filtrer sur PME/ETI/GE **exclut** ces lignes. Option « Non renseignée » (sentinelle `NC` → `IS NULL`) + avertissement de couverture affiché |
@@ -746,8 +748,9 @@ filtres.
 
 > ✅ **Effectifs aberrants — nettoyés en prod le 18/08/2026.** L'`UPDATE companies SET effectifs = 0
 > WHERE effectifs > 10000` a été rejoué ; contrôle après coup : **0 ligne restante**. Le plafond
-> `MAX_PLAUSIBLE_EFFECTIFS` (§8.5) continue de garder le code contre une réapparition — la valeur
-> vient d'une tranche INSEE, dont le maximum est 10 000.
+> `TrancheEffectif::maxPlausible()` (§8.5) garde le code contre une réapparition, et depuis le
+> 19/08/2026 **l'écrivain aussi** : `datainfogreffe:import-chiffres-cles --update-companies` lisait
+> `Effectif 1`, un champ libre du CSV, sans aucune borne — c'est l'origine mesurée des 24 lignes.
 
 ### Infra
 - **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
@@ -919,6 +922,10 @@ Issus du chantier « recherches enregistrées » de la carte d'accueil.
   2026 — `companies.naf_code` comme `bodacc_scan.code_naf`. On normalise la **saisie**, jamais la
   colonne : un `REPLACE(col,'.','')` dans un `OR` suffit à faire renoncer MySQL à l'index
   (mesuré 2 034 ms → 16 ms). Passer par `NafService::toCanonical()`
+- **Un filtre secteur ne s'étend QUE si son slug a disparu** (ADR-008). `restauration` et
+  `commerce_distribution` ont survécu à leur propre éclatement avec un sens rétréci : les étendre
+  servait la famille mère à qui demandait la fille. Un signet antérieur se traduit une fois pour
+  toutes par `saved-searches:expand-familles`, jamais à chaque lecture
 - **La famille NAF est un SLUG** (`commerce_alimentaire`), jamais un libellé. Le slug est stocké,
   filtré et mis en URL ; le libellé ne sert qu'à l'affichage (`NafService::familleLabel()`,
   `familleLabel()` côté TS). Les 25 familles vivent dans `resources/naf/familles.json`, lu par PHP

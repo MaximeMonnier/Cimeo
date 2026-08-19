@@ -475,7 +475,7 @@ Deux familles ont survécu à leur propre éclatement avec un sens rétréci : `
 en est sortie vers `automobile`). Les étendre revenait à servir la famille mère à qui demandait la
 fille.
 
-**Ce que l'écart a produit** (mesuré le 19/08/2026, tableau de la carte d'accueil)
+**Ce que l'écart a produit** (mesuré le 19/08/2026 sur le tableau de la carte d'accueil, en base de DÉVELOPPEMENT — les volumes de reprises y diffèrent de la prod documentée au `CLAUDE.md` §8 ; ce sont les RATIOS qui portent la décision)
 
 | Filtre coché | Rendu | Attendu |
 |---|---|---|

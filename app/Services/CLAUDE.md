@@ -181,7 +181,16 @@ l'application. Elle est désormais dans `App\Support\TrancheEffectif` ; le servi
 TrancheEffectif::approxHeadcount('12');  // 35  — pour TRIER et FILTRER
 TrancheEffectif::label('12');            // '20 à 49 salariés' — pour AFFICHER
 TrancheEffectif::hasDeclaredStaff('NN'); // false
+TrancheEffectif::maxPlausible();         // 10000 — plafond DÉRIVÉ de la tranche la plus haute
 ```
+
+⚠️ **`maxPlausible()` doit être lu par les TROIS bouts d'une donnée : l'affichage, le tri et le
+filtre.** Il n'était connu que de l'affichage (`CarteController::plausibleEffectifs()`) : les
+24 reprises à 250 001 salariés — dont une boulangerie — trustaient la première page du tri
+décroissant, toutes rendues « — », et la tranche ouverte « 250 et plus » les ramenait dans une liste
+où leur effectif n'était pas affichable. Ce qui est invisible ne doit ni classer ni filtrer.
+Écrivain à garder aussi : `datainfogreffe:import-chiffres-cles --update-companies` lit `Effectif 1`,
+un champ **libre** du CSV — c'est l'origine mesurée des 24 lignes.
 
 ⚠️ **Le code de tranche n'est PAS un nombre de salariés.** « 12 » signifie « 20 à 49 ».
 `App\DTO\Insee\InseeDto` fait encore le cast brut (`(int) $u['trancheEffectifsUniteLegale']`),
@@ -250,11 +259,18 @@ la retirer ferait passer un écran de 0 résultat à TOUS.
 ⚠️ Les préfixes sont indexés par **millésime** de nomenclature (`'2008'` aujourd'hui) — la NAF 2025
 renumérote les codes, pas nos familles.
 
-⚠️ **`expandFamille()` est TRANSITIF** (août 2026, éclatement de la division 56 sous `restauration`,
-elle-même née de `restauration_chr`). Une famille déclare donc son parent **direct** dans
-`expands_from`, jamais toute sa lignée : l'oubli d'un grand-parent ne lèverait rien et rétrécirait un
-filtre déjà enregistré. Ne vaut que pour les FILTRES — une ligne stockée se recalcule depuis son
-code NAF (`naf:recompute-familles`).
+⚠️ **`expandFamille()` n'étend qu'un slug DISPARU** (ADR-008). Un slug encore déclaré vaut exactement
+ce qu'il dit : étendre `restauration`, qui a survécu à son éclatement sous le sens rétréci
+« collective & traiteur », servait la division 56 entière à qui cochait cette case — 8 585 vendeurs
+pour 548. Un signet posé avant l'éclatement est traduit une fois pour toutes par
+`saved-searches:expand-familles`, pas réinterprété à chaque lecture.
+
+⚠️ **`descendantsDe()` porte la filiation COMPLÈTE** — c'est elle que lit la commande de migration,
+jamais un filtre. Elle est TRANSITIVE : une famille déclare son parent **direct** dans
+`expands_from`, jamais toute sa lignée (`restauration_chr` → `restauration` → `restauration_rapide`
+remonte jusqu'aux feuilles en une passe, à travers un maillon vivant qui n'est pas lui-même un point
+d'entrée). Ne vaut que pour les FILTRES et les valeurs stockées **de filtre** — une LIGNE se
+recalcule depuis son code NAF (`naf:recompute-familles`).
 
 ---
 
@@ -564,4 +580,4 @@ php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-18
+> Dernière mise à jour : 2026-08-19

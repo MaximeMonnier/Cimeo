@@ -1,6 +1,6 @@
 # CLAUDE.md — `app/Console/Commands/` : Commandes Artisan
 
-> 46 commandes réparties en 12 catégories. Point d'entrée des pipelines de données.
+> 49 commandes réparties en 14 catégories. Point d'entrée des pipelines de données.
 > **Ce fichier est la référence complète** (options, pièges, procédures d'import). Le `CLAUDE.md`
 > racine §7 ne garde que l'usage courant et le tableau des crons.
 
@@ -18,6 +18,7 @@
 | **Module Vendeur** | `vendeur:calculate-scores` `vendeur:rebuild-potentiels` `vendeur:warm-acquereurs` `bodacc:sync-vendeurs` `listings:scrape` `listings:resolve-sirens` `listings:cleanup` `listings:geocode` `ma:watch-rss` `ma:reprocess-enrichment` |
 | **INPI Open Data** | `inpi:import-comptes` `inpi:import-formalites` |
 | **DataInfogreffe** | `datainfogreffe:import-chiffres-cles` |
+| **Carte d'accueil** | `saved-searches:expand-familles` |
 | **SIRENE (Module Entreprises actives)** | `sirene:import-etablissements` `sirene:import-unites-legales` |
 | **Logs** | `logs:purge` |
 | **Monitoring** | `monitor:cron-digest` |
@@ -80,7 +81,7 @@ Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sess
 
 ⚠️ **Quota INPI = 10 000 appels/jour**. Chaque SIREN = 2 appels (`/api/companies/{siren}` + `/attachments`). Max **5 000 SIRENs/jour**. Ne jamais passer `--limit` > 5000 sans second compte INPI.
 
-**`datainfogreffe:import-chiffres-cles`** — importe les Chiffres Clés DataInfogreffe (CSV) dans `financial_data`. Source : fichiers CSV téléchargés sur opendata.datainfogreffe.fr (Chiffres Clés 2020–2024), placés dans `storage/app/datainfogreffe/`. Lit 3 millesimes par ligne (CA 1/2/3, Résultat 1/2/3, Effectif 1/2/3). Ignore les valeurs "Confidentiel". Normalise le code NAF DataInfogreffe ("6420Z" → "64.20Z" format SIRENE). SIREN HashMap en mémoire pour lookup O(1). Batch flush 500 (financial_data) + 1000 (companies). Options : `--dir=` (défaut `storage/app/datainfogreffe`), `--dry-run`, `--limit=N`, `--force`, `--update-companies` (met aussi à jour `naf_code` et `effectifs` dans `companies`). Après import : supprimer les fichiers CSV du serveur. Différent de `inpi:import-comptes` (JSON INPI) — les deux commandes coexistent, sources complémentaires.
+**`datainfogreffe:import-chiffres-cles`** — importe les Chiffres Clés DataInfogreffe (CSV) dans `financial_data`. Source : fichiers CSV téléchargés sur opendata.datainfogreffe.fr (Chiffres Clés 2020–2024), placés dans `storage/app/datainfogreffe/`. Lit 3 millesimes par ligne (CA 1/2/3, Résultat 1/2/3, Effectif 1/2/3). Ignore les valeurs "Confidentiel". Normalise le code NAF DataInfogreffe ("6420Z" → "64.20Z" format SIRENE). SIREN HashMap en mémoire pour lookup O(1). Batch flush 500 (financial_data) + 1000 (companies). Options : `--dir=` (défaut `storage/app/datainfogreffe`), `--dry-run`, `--limit=N`, `--force`, `--update-companies` (met aussi à jour `naf_code` et `effectifs` dans `companies`). ⚠️ **`Effectif 1` est un champ LIBRE du CSV, pas une tranche INSEE** : sans garde, il a écrit 250 001 salariés sur 24 sociétés, dont une boulangerie — la seule origine mesurée de ces valeurs. Au-dessus de `TrancheEffectif::maxPlausible()` la commande n'écrit plus rien, plutôt qu'une valeur que l'affichage devra masquer (`CLAUDE.md` §8.5). Après import : supprimer les fichiers CSV du serveur. Différent de `inpi:import-comptes` (JSON INPI) — les deux commandes coexistent, sources complémentaires.
 
 ⚠️ **Contrainte unique `financial_data` — comportement réel** : la clé unique est sur `(company_id, fiscal_year_end)`, **pas** sur `(company_id, fiscal_year, source)`. Conséquence : si un enregistrement INPI existe déjà pour le même `fiscal_year_end`, le `ON DUPLICATE KEY UPDATE` de DataInfogreffe met à jour `revenue`, `profit`, `employees` — mais `source` reste `'inpi'` et `total_assets`/`equity` (non fournis par DataInfogreffe) sont préservés. En pratique : 8 131 nouveaux records créés + ~41 000 records INPI mis à jour lors du re-import avr 2026. Les records Pappers ne sont pas écrasés car la contrainte PHP-level vérifie la source existante avant upsert.
 
@@ -386,6 +387,14 @@ Appliquer ce pattern à **toute commande batch** qui expose `--limit` et utilise
 
 ---
 
+**`saved-searches:expand-familles`** — traduit le filtre secteur des recherches enregistrées de la carte d'accueil vers les familles nées d'un éclatement. Contrepartie **obligatoire** d'ADR-008 : `NafService::expandFamille()` n'étend plus un slug encore déclaré, donc une recherche « Restauration » d'avant l'éclatement de la division 56 cesserait de rendre la restauration rapide. La passe réécrit `saved_searches.query` (une query string, jamais une URL) en substituant à chaque slug sa filiation complète (`descendantsDe()`), les autres paramètres et leur ordre étant conservés.
+
+Options : `--before=YYYY-MM-DD` (**obligatoire**, aucune valeur par défaut), `--dry-run`.
+
+⚠️ **`--before` vaut la date du DÉPLOIEMENT.** Après elle, cocher « Restauration collective & traiteur » est un choix délibéré : rejouée sans coupure, la commande rouvrirait des recherches que l'utilisateur a voulues étroites. La passe est idempotente à coupure constante (figé par `SavedSearchFamillesMigrationTest`), mais l'idempotence ne protège pas d'une coupure trop récente.
+
+⚠️ **À lancer une fois, au déploiement d'ADR-008**, avant de rendre la main aux utilisateurs. `--dry-run` affiche chaque réécriture, avant/après.
+
 ## Module « Entreprises actives » — import du stock SIRENE
 
 Deux commandes, **à lancer dans cet ordre**, qui construisent la table de référence
@@ -506,4 +515,4 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-18
+> Dernière mise à jour : 2026-08-19
