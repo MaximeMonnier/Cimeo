@@ -36,6 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
         //    Le verrou survit au process : trop long, il gèle la commande sans qu'elle apparaisse
         //    jamais en échec. Mesuré le 19/08/2026 : `3600` = 60 h, enrich:annuaire gelée 2 jours.
         //    Régler > durée réelle du run, et < intervalle entre deux passages.
+        //    `withoutOverlapping()` nu vaut 1440 min : accepté sur les tâches QUOTIDIENNES
+        //    (un gel y coûte exactement un passage), jamais sur les tâches plus fréquentes.
 
         // ========================
         // SCORING M&A — 00:00
@@ -222,7 +224,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('admin:warm-status')
             ->everyFourMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(5)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 admin:warm-status FAILED at ' . now()));
 
@@ -237,7 +239,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('dashboard:warm')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 dashboard:warm FAILED at ' . now()));
 
@@ -252,7 +254,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('analytics:warm')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 analytics:warm FAILED at ' . now()));
 
@@ -268,7 +270,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('vendeur:warm-acquereurs')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
 
@@ -283,7 +285,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('carte:warm')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 carte:warm FAILED at ' . now()));
 

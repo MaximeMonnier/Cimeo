@@ -46,7 +46,9 @@ class EnrichBodaccInpiCommand extends Command
         $limit        = max(1, (int) $this->option('limit'));
         $force        = (bool) $this->option('force');
         $dryRun       = (bool) $this->option('dry-run');
-        $sessionSize  = max(50, (int) $this->option('session-size'));
+        // Plancher à 5 et non 50 : le seuil de blocage INPI est tombé à 45 SIREN (19/08/2026),
+        // un plancher au-dessus rendrait toute cadence sûre inexprimable.
+        $sessionSize  = max(5, (int) $this->option('session-size'));
         $sessionPause = max(0, (int) $this->option('session-pause'));
 
         if ($dryRun) {

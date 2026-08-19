@@ -72,19 +72,14 @@ docker builder prune -f --keep-storage=5gb
 log_info "Nettoyage terminé"
 echo ""
 
-# 3. Démarrer app, db, scheduler, phpmyadmin — nginx démarré après la synchro des assets
+# 3. Démarrer app, db, phpmyadmin — nginx après la synchro des assets, scheduler en dernier
 # (évite que nginx serve les anciens assets pendant le déploiement)
-echo "Démarrage des services (hors nginx)..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db scheduler phpmyadmin
-log_info "Services app/db/scheduler démarrés"
-echo ""
-
-# 3a. Normaliser la propriété du volume de logs
-# Le volume storage/logs est partagé entre `app` (root) et `scheduler` (www-data).
-# Un `docker exec ... php artisan` lancé à la main crée le fichier en root, et le
-# scheduler ne peut plus y écrire. Ce chown remet tout d'aplomb à chaque déploiement.
-docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/logs
-log_info "Propriété des logs normalisée (www-data)"
+# Le scheduler est volontairement EXCLU ici : il démarre en dernier (étape 7b), une fois
+# les verrous libérés et les logs remis à www-data. Le lancer maintenant ferait tourner
+# des tâches pendant le déploiement, que le schedule:clear-cache libérerait à chaud.
+echo "Démarrage des services (hors nginx et scheduler)..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
+log_info "Services app/db démarrés"
 echo ""
 
 # 3b. Synchroniser TOUT le dossier public/ depuis la nouvelle image vers le volume
@@ -160,13 +155,23 @@ docker exec laravel-inertia-app-prod php artisan view:cache
 log_info "Application optimisée"
 echo ""
 
-# 7b. Libérer les verrous du scheduler
-# `down` (étape 1) tue les tâches en cours sans qu'elles relâchent leur verrou
-# withoutOverlapping. Un verrou orphelin empêche la commande de redémarrer, en
-# silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
+# 7b. Verrous, logs, puis démarrage du scheduler — l'ordre compte
+# 1. `down` (étape 1) tue les tâches en cours sans qu'elles relâchent leur verrou
+#    withoutOverlapping. Un verrou orphelin empêche la commande de redémarrer, en
+#    silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
+#    À faire scheduler ARRÊTÉ : sinon on libère le verrou d'une tâche vivante et le
+#    tick suivant en lance une seconde en parallèle.
+# 2. Le volume storage/logs est partagé entre `app` (root) et `scheduler` (www-data).
+#    Le chown vient APRÈS les artisan des étapes 5-7, qui tournent en root et créent
+#    sinon un laravel.log que le scheduler ne pourra plus ouvrir.
 echo "Libération des verrous du scheduler..."
 docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
-log_info "Verrous libérés"
+docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/logs
+log_info "Verrous libérés, propriété des logs normalisée (www-data)"
+
+echo "Démarrage du scheduler..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate scheduler
+log_info "Scheduler démarré"
 echo ""
 
 # 8. Statut
