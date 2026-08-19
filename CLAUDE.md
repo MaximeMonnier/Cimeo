@@ -791,10 +791,16 @@ filtres.
 > Historique des features réalisées → `git log`
 
 ### Court terme
-- [ ] **Export CSV du tableau de la carte d'accueil** — le vrai besoin derrière « je veux tout voir ».
-      ⚠️ Un mode « charger plus » a été **écarté après analyse** : en vue fusionnée il n'existe pas de
-      « suite » — produire la tranche N impose de redemander à chaque couche ses `N × 30` premières
-      lignes et de refaire la fusion (dix clics = 1 650 lignes lues, le dernier étant le plus lent)
+- [x] **Export CSV du tableau de la carte d'accueil** — fait (août 2026), `GET /export.csv`.
+      ⚠️ Un mode « charger plus » avait été **écarté après analyse** : en vue fusionnée il n'existe pas
+      de « suite » — produire la tranche N impose de redemander à chaque couche ses `N × 30` premières
+      lignes et de refaire la fusion (dix clics = 1 650 lignes lues, le dernier étant le plus lent).
+      L'export règle le besoin autrement : il rend la sélection entière, plafonnée à 10 000 lignes
+      — voir `app/Http/Controllers/CLAUDE.md`
+- [ ] **Contacts d'entreprise (téléphone, email)** — les deux colonnes de l'export existent mais sont
+      **vides** : aucune des sources branchées (BODACC, SIRENE, INPI, Annuaire, DECP, DataInfogreffe)
+      ne publie de coordonnées. Vérifié sur les 70 migrations et les 23 modèles. Brancher une source
+      est une décision produit (Pappers payant, annuaires pro, scraping)
 - [ ] **Watchlist/Favoris** — table `companies_watchlist` + bouton par entreprise (skeleton dans OpportunitiesController déjà présent)
 - [ ] **Enrichissement Pappers** des top 500 opportunités (~50€, budget dispo)
 - [ ] **Filtres financiers** sur page Opportunités (CA, profitabilité — données Pappers)

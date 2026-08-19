@@ -301,6 +301,11 @@ return $this->apiSuccess([], 'Synchronisation lancée');
 Les réponses de pages Inertia (`Inertia::render()`) n'utilisent pas le trait —
 elles ne sont pas des réponses JSON.
 
+Les exports CSV passent par le trait **`Concerns\StreamsCsv`** (`streamCsv()`), qui porte
+l'enveloppe commune : nom horodaté, en-têtes HTTP, BOM UTF-8, séparateur `;`, assainissement des
+champs texte. Ne pas réécrire un `response()->stream()` + `fputcsv` à la main — les ~25 lignes
+avaient déjà été recopiées dans 3 contrôleurs, et l'une des copies avait perdu l'assainissement.
+
 `OpportunitiesController::list()` et `CompanyController::index()` retournent
 `response()->json($paginator)` (paginator brut) — exception intentionnelle : le hook frontend
 `usePaginatedFetch` attend le shape natif Laravel `{ data, current_page, last_page, per_page, total }`

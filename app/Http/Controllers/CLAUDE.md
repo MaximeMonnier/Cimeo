@@ -70,7 +70,21 @@ return $this->apiError('Message erreur', 404);
 |-------|-------|-------------|
 | `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
 | `HandlesVisitorCookie` | Cookie visiteur `ma_visitor_id` (90j) pour les favoris (sans auth) | OpportunitiesController, MesDonneesController |
-| `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection CSV sur export | OpportunitiesController |
+| `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection de formule Excel (`=`, `+`, `-`, `@`, TAB, CR) | consommé par `StreamsCsv`, plus appelé directement |
+| `StreamsCsv` | `streamCsv($basename, $header, $writer)` — enveloppe commune des exports : nom horodaté, en-têtes HTTP, BOM UTF-8, séparateur `;`, assainissement automatique des champs **texte**. Le `$writer` reçoit un `emit(array $row)` et produit au fil de l'eau (mémoire plate) | CarteController, OpportunitiesController, ModuleCessions/{Entreprises,Comparaison}Controller |
+
+⚠️ **`streamCsv` n'assainit que les `string`** — un nombre passe intact, donc `-42` reste `-42`.
+Passer un montant en `(string)` le ferait préfixer d'une apostrophe. Les colonnes numériques
+s'émettent **brutes**.
+
+⚠️ **L'échappement est explicitement VIDE** (`fputcsv(..., ';', '"', '')`) : c'est le CSV de la
+RFC 4180 — un `"` se double, rien ne s'échappe par `\`. Le défaut historique de PHP est l'antislash,
+déprécié en 8.4, et il fait ressortir des `\"` que le tableur affiche tels quels.
+
+⚠️ **Deux des trois exports migrés font un `->get()` sans chunk ni limite**
+(`ModuleCessions/EntreprisesController::export` et `ComparaisonController::export`) : exporter toute
+l'année 2025 épuise la mémoire — constaté en test. `OpportunitiesController` chunke par 500,
+`CarteController` par 1 000. Dette préexistante, non traitée.
 
 ⚠️ **`HandlesVisitorCookie`** : système temporaire en attendant l'auth multi-utilisateurs (Phase 3). Ne pas étendre ce système — migrer vers `Auth::user()` quand Breeze sera activé.
 
@@ -366,6 +380,48 @@ d'affichage porté par l'URL pour que `Carte.tsx` rouvre la bonne vue. Il est da
 de `SavedSearchRequest` : sans lui, une recherche enregistrée depuis la carte se rouvrait dans le
 tableau.
 
+### Export CSV de la sélection — `GET /export.csv` (name `home.export`, août 2026)
+
+`exportCsv()` rend la **sélection entière** du tableau, pas la page affichée : mêmes couches cochées,
+mêmes filtres, même tri. Sous `throttle:10,1` — la route `/` n'en a pas, mais un export vaut jusqu'à
+80 requêtes SQL.
+
+⚠️ **`tableOptions()` est la SOURCE UNIQUE de lecture des filtres**, extraite de `buildTableData()` et
+partagée avec lui. Miroir de `filterParams` côté front, qui joue le même rôle. Ne pas relire les
+paramètres HTTP ailleurs : c'est exactement le doublon qui a fait diverger `excludesAnnonces()`.
+
+⚠️ **Les couches sont écrites l'une APRÈS l'autre, pas entrelacées comme à l'écran.** Reproduire le
+k-way merge imposerait de tenir `EXPORT_MAX_ROWS × nb_couches` lignes en mémoire, alors que php-fpm
+tourne à **128 Mo en prod** (dette §9 Infra du `CLAUDE.md` racine). La colonne « Catégorie » rend le
+groupement lisible, et un CSV se retrie dans le tableur. Conséquence assumée : le fichier n'est pas
+ligne-à-ligne identique à l'écran en vue fusionnée.
+
+⚠️ **`EXPORT_CHUNK = 1000` arbitre entre mémoire et `OFFSET` profonds, et les deux comptent.**
+Mesuré sur 10 000 lignes : un lot de **500** met le Marché à **15,3 s** (offsets cumulés = 95 000
+lignes lues) ; un lot de **2 000** fait grimper les reprises à **48 Mo** (modèles Eloquent hydratés).
+1 000 tient les deux — Marché 2,5 s, reprises +26 Mo. Ne pas « arrondir » cette valeur sans re-mesurer
+les deux côtés.
+
+`EXPORT_MAX_ROWS = 10000` est un plafond **global, toutes couches confondues** — distinct de
+`MERGE_MAX_ROWS` (profondeur de fusion, par couche). Le front l'affiche quand la sélection le dépasse.
+
+⚠️ **Le Marché n'est pas enrichi ici non plus** — même raison qu'à l'écran. Ses colonnes Dirigeant,
+Âge, CA et Exercice sortent donc vides, et c'est correct : SIRENE ne porte aucun dirigeant.
+
+⚠️ **Téléphone et Email sont deux colonnes RÉSERVÉES, vides partout.** Aucune source branchée ne
+publie de coordonnées de contact — vérifié sur les 70 migrations et les 23 modèles. Elles existent
+pour que le gabarit de colonnes ne bouge pas le jour où une source arrivera. Ne pas les retirer en
+croyant à un oubli.
+
+⚠️ **`postal_code` a dû être ajouté au payload de deux couches seulement.** `opportunitesTable()`
+n'exposait que `dept` (dérivé), et `activesTable()` ne mappait pas la colonne pourtant SELECTionnée
+par `SireneRepository`. Les deux autres couches n'ont PAS de code postal :
+`vendeur_potentiels.code_postal` est un code **département** (`char(2)`, §8.5) et `listings` n'a
+qu'un `departement`. D'où **deux colonnes distinctes** dans l'export, `Code postal` et `Département`.
+
+Mesuré (10 000 lignes, plafond atteint) : vendeurs 0,75 s / 44 requêtes · Marché 2,5 s / 22 requêtes ·
+reprises 8 s / 88 requêtes (modèles Eloquent). Sélection étroite (dept 25 + secteur) : 84 ms.
+
 ### Source « Marché » — le stock SIRENE dans le tableau (août 2026)
 
 Quatrième source **du tableau seulement** : `sirene_entreprises` (4,3 M de sociétés actives), servie
@@ -592,6 +648,7 @@ Les deux services ont des méthodes dédiées : `enrichWithSirene()` (BodaccScan
 - Accéder à `$company->opportunityScore->score` sans `?->` dans une closure `Cache::remember`
 - Passer `source=transentreprise` à `VendeurController::annonces()` — la valeur acceptée est désormais `annonces-legales` (JAL + Transentreprise combinés). `transentreprise` retourne la source `bodacc` par défaut (fallback).
 - Compter des résultats via `getPaginatedOpportunities(perPage: 1)` — utiliser `CompanyRepository::countOpportunities()`, qui compte sans tri ni pagination (**327 ms → 26 ms**)
+- Relire les paramètres du tableau de la carte d'accueil ailleurs que dans **`tableOptions()`** — l'affichage et l'export lisent la même méthode, et c'est ce qui garantit qu'un export correspond à ce qui est à l'écran
 - Réécrire la règle d'exclusion d'une catégorie (`CarteController`) ailleurs que dans **`excludedLayers()`** (qui compose `excludesAnnonces()` et `excludesActives()`) — elle a déjà existé en double dans `buildTableData()` et `layerCounts()`, les deux copies ont divergé et un compteur annonçait 488 résultats sur une catégorie retirée de la liste
 - Ajouter `MARKET_LAYER` à `LAYERS` (`CarteController`) — c'est ce qui garantit **structurellement** que le stock SIRENE (4,3 M de lignes) n'entre jamais dans la fusion multi-couches ni dans les agrégats de la carte
 - Envoyer un filtre à une couche du drill-down mais pas à une autre — drill-down et tableau doivent recevoir **les mêmes filtres**, sinon le popup et le tableau donnent deux nombres différents pour le même département
@@ -651,4 +708,4 @@ fraîcheur de la carte d'accueil.
 > un enseignement durable va dans « Ce que Claude NE doit PAS faire ici » ou dans la section
 > du controller concerné, pas dans une entrée datée.
 
-> Dernière mise à jour : 2026-08-18
+> Dernière mise à jour : 2026-08-19

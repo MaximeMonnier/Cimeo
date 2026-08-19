@@ -62,7 +62,7 @@ interface CarteAnnoncePoint     // extends CarteFreshnessCounts + { department, 
 interface CarteListingItem      // ligne d'une annonce officielle (source JAL/Greffe/Transentreprise, lien externe)
 interface CompanyMapItem        // point géocodé d'une entreprise (markers zoom ≥ 8 Reprises/Vendeurs) — réponse des endpoints /api/analytics/companies-map + /api/module-vendeur/companies-map. +`postal_code` (août 2026) : repli de localisation quand `city` est absente
 type CarteSortColumn          = 'name' | 'location' | 'sector' | 'staff' | 'value' | 'signals' | 'date' | 'score'  // miroir de CarteController::SORTABLE (table PAR COUCHE : une clé n'est pas triable partout)
-interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels : valuation/effectifs/health_status/signals/age/price/motif, sector/naf_code, revenue/fiscal_year (CA, non triable), legal_form, signal_types, dirigeant(_role), en_dissolution, has_listing, ca_min/ca_max, listing_url, et `date` = date de référence DE LA COUCHE (procédure / dernier signal / publication)
+interface CarteTableRow         // ligne du tableau (vue Tableau) pour la couche active — + champs d'enrichissement optionnels : valuation/effectifs/health_status/signals/age/price/motif, sector/naf_code, revenue/fiscal_year (CA, non triable), legal_form, signal_types, dirigeant(_role), en_dissolution, has_listing, ca_min/ca_max, listing_url, et `date` = date de référence DE LA COUCHE (procédure / dernier signal / publication). ⚠️ **`postal_code` (août 2026) : reprises et Marché SEULEMENT** — `vendeur_potentiels.code_postal` est un code DÉPARTEMENT (`char(2)`) et `listings` n'a pas de CP. Sert à l'export CSV, jamais à l'affichage (la localisation passe par `rowLocation`)
 interface CarteTableData        // payload `tableData` (Inertia::optional) — `tabs` (catégories incluses : une seule → colonnes propres à la couche, plusieurs → liste FUSIONNÉE, chaque ligne portant son `layer`) + lignes + `sort`/`dir` (tri appliqué ; `null` = défaut de la couche) + `depth_capped` (pagination bornée en fusion)
 interface SavedSearch           // recherche enregistrée — { id, name, query, updated_at }. `query` est une QUERY STRING (`tabs[]=…&familles[]=…`), jamais une URL : rejouée en `route('home') + '?' + query`
 interface CartePageProps        // props Inertia de Carte.tsx (layers, familles, tableData?, savedSearches?)
@@ -199,4 +199,4 @@ besoin de qualification relève d'un autre module.
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-17
+> Dernière mise à jour : 2026-08-19
