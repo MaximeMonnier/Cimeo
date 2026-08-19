@@ -283,13 +283,13 @@ la traiter ici évite seulement d'attendre 00h45.
 | Cron | Commande | Effet réel |
 |------|----------|-----------|
 | quotidien 00h30 | `vendeur:calculate-scores` | **incrémental** — `whereNull('vs.siren')` : ne traite QUE les SIREN dépourvus de score. **N'entretient rien.** |
-| hebdo dimanche 22h | `vendeur:calculate-scores --force` | recalcul **complet**, ~15 min (250 SIREN/s mesurés) |
+| hebdo dimanche 22h | `vendeur:calculate-scores --force` | recalcul **complet**, **~1 h 07 en prod** (226 155 SIREN, ~56/s le 19/08/2026). ⚠️ Le « ~15 min / 250 SIREN/s » qui figurait ici venait d'une mesure locale — la prod est 4,5× plus lente |
 
 ⚠️ Sans la passe hebdomadaire, un SIREN déjà scoré n'est **jamais** repris — aucun changement de
 barème, de seuil, de classement NAF, ni aucune donnée arrivée depuis (une annonce `listings` vaut
 +20 pts via `ListingDetectedCriterion`, un bilan déposé, une dissolution) n'atteint un score
 existant. Ampleur mesurée et action prod en attente : `CLAUDE.md` racine §9.
-Le créneau du dimanche soir n'est pas arbitraire : les ~15 min ne tiennent pas dans la fenêtre
+Le créneau du dimanche soir n'est pas arbitraire : l'heure et des poussières ne tient pas dans la fenêtre
 00h30 → 00h45 du rebuild.
 
 **`vendeur:rebuild-potentiels`** (OPT-V1/V2, OPTIMISATION.md §10/§11) — reconstruit la table de stats précalculées `vendeur_potentiels` (1 ligne/SIREN, 169 374 = population `modification` 24 mois hors cédants, tous scorés) qui alimente les pages **Vendeurs** et **Analyse**. Une seule requête `INSERT … SELECT` **server-side** (aucune mémoire PHP, ~39 s) construite dans une table jumelle `vendeur_potentiels_new` puis **swap atomique** (`RENAME TABLE` → `_old` droppée) : aucune fenêtre de table vide. `set_time_limit(0)`, `SET group_concat_max_len/sort_buffer_size`. Figé au rebuild : famille NafService, **`ville`** (août 2026 — `MAX(NULLIF(c.city, ''))`, `companies` étant déjà jointe pour le CP et les scores : aucune jointure supplémentaire ; couverture **99,4 %**. Sans elle, la colonne « Localisation » du tableau de la carte d'accueil affichait le code département, `code_postal` étant un `char(2)`), `code_postal`/`departement_carte` (DOM-TOM — **`COALESCE(CP modification BODACC, companies.postal_code)`** depuis juin 2026 : repli sur l'adresse de la company quand les annonces `modification` n'ont pas de CP → +~27,7k vendeurs localisables sur la carte d'accueil, écart carte↔Module réduit de 28k à ~356), `age_dirigeant` (entier dérivé), `types_signaux` + flags `signal_direction/capital/siege/en_dissolution`, `has_active_listing`/`has_official_listing`, scores + valorisation. En fin de `handle()`, réchauffe les caches des vues par défaut : **Dashboard** (`vendeur.stats.v5` + `vendeur.top_10.v3` — OPT-V3) + Vendeurs/Analyse (familles, départements, analyse, carte, signaux mensuels 6/12/24). Options : `--dry-run` (compte sans remplacer). **Cron quotidien à 00h45**, chaîné **après** `vendeur:calculate-scores` (00h30) pour figer les scores frais. MySQL-only (JSON/GROUP_CONCAT).
