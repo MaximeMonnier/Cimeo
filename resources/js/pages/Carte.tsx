@@ -1993,7 +1993,7 @@ export default function Carte({
                                         [
                                             {
                                                 id: 'opportunites' as const,
-                                                label: 'Mes opportunités',
+                                                label: 'Opportunités',
                                             },
                                             {
                                                 id: 'marche' as const,
@@ -2133,24 +2133,6 @@ export default function Carte({
                                 );
                             })}
                         </div>
-
-                        {/* Ce que la couche Vendeurs ne montre pas. Sans cette ligne, chercher une
-                            SCI qu'on sait exister fait conclure que la plateforme ne l'a pas.
-                            ⚠️ Pas de bascule ici, contrairement au Module Vendeur : les cercles sont
-                            un agrégat précalculé (dept × famille × 4 tranches de fraîcheur) — la
-                            rendre optionnelle imposerait de doubler ce cube, et les compteurs de
-                            période deviendraient ambigus. La carte découvre, le Module prospecte. */}
-                        {!marketMode && activeLayers.includes('vendeurs') && (
-                            <p className="text-xs text-muted-foreground">
-                                Vendeurs potentiels : les sociétés de détention
-                                (SCI, foncières, holdings sans salarié) sont
-                                écartées — un patrimoine détenu, pas une
-                                entreprise à céder. Elles restent consultables
-                                depuis le Module Vendeur.
-                            </p>
-                        )}
-
-                        {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             {/* Secteurs (familles) — multi */}
                             <FilterMultiSelect
