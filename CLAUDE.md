@@ -511,6 +511,15 @@ docker-compose logs -f                                   # Logs Docker
 - ✅ **Cron en `root` vs web en `www-data` — corrigé (19/08/2026).** Le `scheduler` tourne en `www-data` (`docker-compose.prod.yml`), et `deploy.sh` normalise la propriété du volume de logs à chaque déploiement — le conteneur `app` reste en `root` pour php-fpm, donc un `docker exec … php artisan` lancé à la main recréerait sinon le problème en sens inverse.
 - ✅ **Logs de prod effacés à chaque déploiement — corrigé (19/08/2026).** `storage/logs` vivait dans le conteneur : le `docker compose down` de `deploy.sh` le recréait à vide. Volume `app_logs` partagé `app` ↔ `scheduler`. ⚠️ Les tâches tournent en `runInBackground()`, donc leur sortie part dans `/dev/null` : **`docker logs` ne montrera jamais l'erreur d'un cron**, seul `storage/logs/laravel.log` l'a.
 - ⚠️ **`withoutOverlapping()` compte en MINUTES** (Laravel : `expiresAt * 60`), et le verrou survit au process. Les 13 valeurs de `bootstrap/app.php` étaient écrites comme des secondes : `3600` valait **60 h**, `18000` 12,5 jours. Un run tué (déploiement, OOM) gelait donc sa commande pendant des jours — **sans jamais apparaître en échec**, puisqu'elle ne démarrait pas. Mesuré le 19/08/2026 : `enrich:annuaire` et `bodacc:reenrich-cession-naf` gelées depuis le 17/08, invisibles dans `cron_runs`. Corrigé ; le symptôme se repère par `schedule:list | grep Mutex` (cf. `DEPLOY.md`).
+  Les tâches **plus fréquentes que quotidiennes** portent désormais une valeur explicite
+  (5 min pour `admin:warm-status`, 10 min pour les 4 réchauffages `*/30`) : le défaut nu de
+  1440 min y gèlerait 24 h une tâche qui tourne toutes les 4 minutes. Il reste accepté sur
+  les tâches quotidiennes, où un gel coûte exactement un passage.
+- ⏳ **`map-accueil` réintroduira le gel à la fusion.** La branche ajoute 3 tâches absentes de
+  `main`, toujours en valeurs-secondes : `bodacc:scan-year` à `withoutOverlapping(10800)` =
+  **7,5 jours** (sur le scan quotidien, celui-là même qui a déjà gelé deux fois — §7),
+  `vendeur:calculate-scores --force` et `bodacc:enrich-sirene --year=courante` à `3600` = 60 h.
+  À convertir en minutes **avant** de fusionner : 180 / 180 / 120.
 
 ### Code Quality
 - **TODO non résolus** dans `CompanyEnrichmentController` (lignes `court_name`, `case_number` → null)

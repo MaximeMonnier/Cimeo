@@ -196,9 +196,12 @@ docker exec laravel-inertia-scheduler-prod ps aux | grep artisan   # un run vit-
 docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
 ```
 
-⚠️ Ne libérer le verrou qu'après avoir vérifié qu'aucun process ne tourne — sinon deux
-instances de la même commande enrichissent en parallèle. `deploy.sh` le fait
-automatiquement à chaque déploiement (étape 7b).
+⚠️ Ne libérer le verrou qu'après avoir vérifié qu'aucun process ne tourne — sinon on
+libère celui d'une tâche vivante, et le tick suivant en lance une seconde en parallèle.
+
+`deploy.sh` s'en charge à chaque déploiement, et c'est pour ça que le **scheduler démarre
+en dernier** (étape 7b) : verrous libérés et logs remis à `www-data` alors qu'aucune tâche
+ne tourne, puis seulement `up -d scheduler`. Ne pas remettre son démarrage à l'étape 3.
 
 ### Retrouver les erreurs d'un cron
 
