@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
 use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Models\SavedSearch;
@@ -14,6 +15,7 @@ use App\Support\AgeDirigeant;
 use App\Support\CacheKeys;
 use App\Support\PappersUrl;
 use App\Support\RoleDirigeant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
@@ -32,6 +34,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class CarteController extends Controller
 {
+    use ApiResponds;
     use HandlesVisitorCookie;
     use StreamsCsv;
 
@@ -40,8 +43,13 @@ class CarteController extends Controller
     /**
      * Plafond de l'export CSV — toutes couches confondues. Le tableau, lui, est borné par
      * `MERGE_MAX_ROWS` (profondeur de fusion) : ce sont deux limites distinctes.
+     *
+     * ⚠️ C'est une borne de TEMPS, pas de mémoire (le streaming garde 45 Mo quel que soit le
+     * volume). Mesuré sur le Marché : 10 000 → 4,2 s · 25 000 → 10,7 s · 50 000 → 30,6 s — le coût
+     * croît plus vite que le volume (`OFFSET` profonds), et 30 s frôle les délais php-fpm/nginx.
+     * Le relever suppose de traiter la pagination profonde d'abord.
      */
-    private const EXPORT_MAX_ROWS = 10000;
+    private const EXPORT_MAX_ROWS = 25000;
 
     /**
      * Lot de streaming — la mémoire reste plate quel que soit le plafond (php-fpm prod : 128 Mo).
@@ -282,9 +290,41 @@ class CarteController extends Controller
      * php-fpm tourne à 128 Mo en prod (CLAUDE.md §9 Infra). La colonne « Catégorie » rend le
      * groupement lisible, et un CSV se retrie dans le tableur.
      */
-    public function exportCsv(Request $request): StreamedResponse
+    public function exportCsv(Request $request): StreamedResponse|JsonResponse
     {
         ['tabs' => $tabs, 'filters' => $filters, 'sortCol' => $sortCol, 'asc' => $asc] = $this->tableOptions($request);
+
+        // Le Marché s'AJOUTE aux couches cochées ici, alors qu'il les remplace dans le tableau.
+        // C'est possible parce que l'export écrit les couches l'une après l'autre : il n'y a ni
+        // fusion ni tri commun où son volume et sa date de création fausseraient tout (cf.
+        // MARKET_LAYER). L'exclusivité du TABLEAU, elle, ne bouge pas.
+        if ($request->boolean('with_market')
+            && ! in_array(self::MARKET_LAYER, $tabs, true)
+            && ! $this->excludesActives($filters)) {
+            $tabs[] = self::MARKET_LAYER;
+        }
+
+        // Comptage AVANT de streamer : une fois les en-têtes HTTP partis, on ne peut plus refuser
+        // — le navigateur aurait déjà un fichier tronqué en main. Le coût (~1 requête par couche)
+        // est acceptable ici, l'export étant une action ponctuelle et explicite.
+        $total = 0;
+        foreach ($tabs as $tab) {
+            $total += $this->layerCount($tab, $filters);
+        }
+
+        if ($total > self::EXPORT_MAX_ROWS) {
+            // ⚠️ Le message ne répète pas « Export impossible » : le front l'affiche déjà en titre
+            // de la notification, et le lire deux fois donne l'impression d'un bug.
+            return $this->apiError(sprintf(
+                'Votre sélection compte %s lignes, pour un maximum de %s. Affinez les filtres (secteur, département, fraîcheur) ou décochez une catégorie.',
+                number_format($total, 0, ',', ' '),
+                number_format(self::EXPORT_MAX_ROWS, 0, ',', ' '),
+            ), 422);
+        }
+
+        if ($total === 0) {
+            return $this->apiError('Aucune ligne à exporter : la sélection est vide.', 422);
+        }
 
         return $this->streamCsv('recherche_cimeo', self::EXPORT_HEADER, function (callable $emit) use ($tabs, $filters, $sortCol, $asc) {
             $written = 0;

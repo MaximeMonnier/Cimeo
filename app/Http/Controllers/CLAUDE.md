@@ -68,7 +68,7 @@ return $this->apiError('Message erreur', 404);
 
 | Trait | Usage | Utilisé dans |
 |-------|-------|-------------|
-| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
+| `ApiResponds` | `apiSuccess()` / `apiError()` — format JSON standardisé | CarteController (refus d'export en 422), OpportunitiesController, CompanyEnrichmentController, InseeController, ComparaisonController, StatsController, SyntheseController, MesDonneesController, VendeurController, ModuleCessions/* |
 | `HandlesVisitorCookie` | Cookie visiteur `ma_visitor_id` (90j) pour les favoris (sans auth) | OpportunitiesController, MesDonneesController |
 | `SanitizesCsvOutput` | `sanitizeCsvField()` — prévient l'injection de formule Excel (`=`, `+`, `-`, `@`, TAB, CR) | consommé par `StreamsCsv`, plus appelé directement |
 | `StreamsCsv` | `streamCsv($basename, $header, $writer)` — enveloppe commune des exports : nom horodaté, en-têtes HTTP, BOM UTF-8, séparateur `;`, assainissement automatique des champs **texte**. Le `$writer` reçoit un `emit(array $row)` et produit au fil de l'eau (mémoire plate) | CarteController, OpportunitiesController, ModuleCessions/{Entreprises,Comparaison}Controller |
@@ -402,14 +402,33 @@ lignes lues) ; un lot de **2 000** fait grimper les reprises à **48 Mo** (modè
 1 000 tient les deux — Marché 2,5 s, reprises +26 Mo. Ne pas « arrondir » cette valeur sans re-mesurer
 les deux côtés.
 
-`EXPORT_MAX_ROWS = 10000` est un plafond **global, toutes couches confondues** — distinct de
+`EXPORT_MAX_ROWS = 25000` est un plafond **global, toutes couches confondues** — distinct de
 `MERGE_MAX_ROWS` (profondeur de fusion, par couche).
 
-⚠️ **Le plafond n'est PAS annoncé à l'écran, c'est une décision produit.** Une mention « Export
-limité aux 10 000 premières lignes » a existé quelques heures puis a été retirée : elle s'affichait
-sur la source Marché dès qu'on ouvrait la vue (613 617 lignes sur le seul département 75), donc en
-permanence, pour un cas qui ne concerne pas la recherche ciblée que l'export sert. Ne pas la
-réintroduire sans demander.
+⚠️ **C'est une borne de TEMPS, pas de mémoire.** Le streaming tient 45 Mo quel que soit le volume ;
+c'est l'`OFFSET` profond qui coûte, et il croît plus vite que le volume. Mesuré sur le Marché :
+**10 000 → 4,2 s · 25 000 → 10,7 s · 50 000 → 30,6 s**. Relever le plafond suppose de traiter la
+pagination profonde d'abord, sinon on échange un refus explicite contre un timeout php-fpm/nginx —
+c'est-à-dire une erreur serveur à la place d'un fichier.
+
+⚠️ **Au-delà du plafond l'export est REFUSÉ, il n'est plus tronqué** (`422` + `apiError`). Le total
+est donc compté **avant** de streamer : une fois les en-têtes HTTP partis, on ne peut plus refuser,
+le navigateur aurait déjà un fichier tronqué en main. Le coût (~1 requête par couche) est assumé —
+l'export est une action ponctuelle et explicite, contrairement aux compteurs de la vue Tableau que
+`skipsCount()` protège de la frappe au clavier.
+
+⚠️ **Le plafond n'est PAS annoncé passivement à l'écran.** Une mention « Export limité aux 10 000
+premières lignes » a existé quelques heures puis a été retirée : elle s'affichait en permanence sur
+la source Marché (613 617 lignes sur le seul département 75), pour un cas qui ne concerne pas la
+recherche ciblée que l'export sert. C'est le refus au clic qui informe, pas une étiquette. Ne pas
+la réintroduire sans demander.
+
+⚠️ **`with_market=1` AJOUTE le Marché aux couches cochées — c'est la seule entorse à son
+exclusivité, et elle ne vaut QUE pour l'export.** Elle est possible parce que l'export écrit les
+couches l'une après l'autre : il n'y a ni fusion ni tri commun où son volume (23× les autres
+réunies) et sa date de création fausseraient l'ordre. `MARKET_LAYER` reste hors de `LAYERS`, donc le
+tableau, `mergedRows()` et les agrégats de la carte ne peuvent toujours pas le voir. Le paramètre
+respecte `excludesActives()` : un filtre d'âge écarte le Marché même si la case est cochée.
 
 ⚠️ **Le Marché n'est pas enrichi ici non plus** — même raison qu'à l'écran. Ses colonnes Dirigeant,
 Âge, CA et Exercice sortent donc vides, et c'est correct : SIRENE ne porte aucun dirigeant.

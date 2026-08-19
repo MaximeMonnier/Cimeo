@@ -15,6 +15,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
@@ -1175,6 +1176,9 @@ export default function Carte({
     const [perPage, setPerPage] = useState<number>(initialFilters.perPage);
     const [tableSearch, setTableSearch] = useState(initialFilters.search);
     const [tableLoading, setTableLoading] = useState(false);
+    // Réglage de l'EXPORT seul (case « Inclure le marché ») — ni un filtre, ni un état de page :
+    // hors URL et hors recherches enregistrées, cf. `exportParams`.
+    const [withMarket, setWithMarket] = useState(false);
     // Tri du tableau — null = tri par défaut de la couche (score / nb signaux / date).
     const [sort, setSort] = useState<{
         col: CarteSortColumn;
@@ -1308,6 +1312,14 @@ export default function Carte({
             (nafApplies && nafCodes.length > 0) ||
             effRange !== null ||
             ageRange !== null);
+
+    /**
+     * Le marché est-il hors d'atteinte des filtres courants ? Miroir de
+     * `CarteController::excludesActives()` : SIRENE ne contient AUCUN dirigeant, donc un filtre
+     * d'âge l'écarte. La case « Inclure le marché » se désactive alors plutôt que de promettre
+     * des lignes que le serveur ne rendra pas.
+     */
+    const marketExcluded = ageRange !== null;
 
     /** Catégories réellement listées par le tableau. Plusieurs → liste fusionnée. */
     const tableLayers = useMemo(
@@ -1583,6 +1595,22 @@ export default function Carte({
             perPage,
             effectiveSort,
         ],
+    );
+
+    /**
+     * Paramètres de l'EXPORT — les filtres courants, plus le marché si la case est cochée.
+     *
+     * ⚠️ Volontairement séparé de `filterParams` et absent de l'URL : « inclure le marché » décrit
+     * ce qu'on emporte, pas ce qu'on regarde. L'y mettre le ferait entrer dans les recherches
+     * enregistrées et dans le rechargement du tableau, où il n'a aucun sens (le marché y est
+     * exclusif des autres sources).
+     */
+    const exportParams = useMemo(
+        () =>
+            withMarket && !marketExcluded && !marketMode
+                ? { ...filterParams, with_market: 1 }
+                : filterParams,
+        [filterParams, withMarket, marketExcluded, marketMode],
     );
 
     /**
@@ -2223,15 +2251,49 @@ export default function Carte({
                                 page affichée. Il vit avec les filtres parce que c'est eux qu'il
                                 emporte : il réutilise `filterParams`, donc ajouter un 6ᵉ filtre
                                 demain ne le touchera pas. */}
-                            <ExportCsvButton
-                                href={`${route('home.export')}?${toQueryString(filterParams)}`}
-                                disabled={
-                                    tableLoading ||
-                                    (!marketMode && tableLayers.length === 0) ||
-                                    (viewMode === 'tableau' &&
-                                        (tableData?.total ?? 0) === 0)
-                                }
-                            />
+                            <div className="flex flex-wrap items-center gap-3">
+                                {/* Le Marché s'AJOUTE ici alors qu'il REMPLACE les autres sources
+                                    dans le tableau : l'export écrit les couches l'une après
+                                    l'autre, sans fusion ni tri commun, donc son volume et sa date
+                                    de création ne faussent rien. L'exclusivité du tableau, elle,
+                                    ne bouge pas. */}
+                                {!marketMode && (
+                                    <label
+                                        className={cn(
+                                            'flex items-center gap-2 text-xs',
+                                            marketExcluded
+                                                ? 'cursor-not-allowed text-muted-foreground/60'
+                                                : 'cursor-pointer text-muted-foreground',
+                                        )}
+                                        title={
+                                            marketExcluded
+                                                ? 'L’INSEE ne publie pas les dirigeants : filtrer par âge écarte le marché.'
+                                                : undefined
+                                        }
+                                    >
+                                        <Checkbox
+                                            checked={
+                                                withMarket && !marketExcluded
+                                            }
+                                            disabled={marketExcluded}
+                                            onCheckedChange={(v) =>
+                                                setWithMarket(v === true)
+                                            }
+                                        />
+                                        Inclure le marché
+                                    </label>
+                                )}
+
+                                <ExportCsvButton
+                                    href={`${route('home.export')}?${toQueryString(exportParams)}`}
+                                    disabled={
+                                        tableLoading ||
+                                        (!marketMode &&
+                                            tableLayers.length === 0 &&
+                                            !withMarket)
+                                    }
+                                />
+                            </div>
                         </div>
 
                         {/* Indices contextuels sur la portée des filtres */}
