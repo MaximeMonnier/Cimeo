@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Models\SavedSearch;
 use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Carte d'accueil (`/`) — vue géographique unifiée des 3 couches : reprises (Module Reprise),
@@ -30,8 +32,39 @@ use Inertia\Response;
 class CarteController extends Controller
 {
     use HandlesVisitorCookie;
+    use StreamsCsv;
 
     private const TABLE_PER_PAGE = 15;
+
+    /**
+     * Plafond de l'export CSV — toutes couches confondues. Le tableau, lui, est borné par
+     * `MERGE_MAX_ROWS` (profondeur de fusion) : ce sont deux limites distinctes.
+     */
+    private const EXPORT_MAX_ROWS = 10000;
+
+    /**
+     * Lot de streaming — la mémoire reste plate quel que soit le plafond (php-fpm prod : 128 Mo).
+     *
+     * ⚠️ La taille du lot arbitre entre mémoire et `OFFSET` profonds, et les deux comptent :
+     * mesuré sur 10 000 lignes, un lot de 500 met le Marché à **15,3 s** (offsets cumulés
+     * 95 000 lignes) et un lot de 2 000 fait grimper les reprises à **48 Mo** (modèles Eloquent).
+     * 1 000 tient les deux : Marché 2,5 s, reprises +26 Mo.
+     */
+    private const EXPORT_CHUNK = 1000;
+
+    private const EXPORT_LAYER_LABELS = [
+        'opportunites'     => 'Reprise',
+        'vendeurs'         => 'Vendeur potentiel',
+        'annonces'         => 'Annonce',
+        self::MARKET_LAYER => 'Marché',
+    ];
+
+    /** Colonnes de l'export — l'ordre fait foi, `exportRow()` le suit. */
+    private const EXPORT_HEADER = [
+        'Catégorie', 'SIREN', 'Nom', 'Code postal', 'Département', 'Ville', 'Code NAF', 'Secteur',
+        'Effectifs', 'Dirigeant', 'Fonction dirigeant', 'Âge dirigeant', 'Téléphone', 'Email',
+        'Date', 'CA (€)', 'Exercice', 'Score', 'Lien fiche',
+    ];
 
     /**
      * Tailles de page proposées par le sélecteur du tableau. Whitelist stricte — la valeur finit
@@ -240,18 +273,101 @@ class CarteController extends Controller
     }
 
     /**
-     * Liste paginée de la couche active pour le toggle « Tableau ». Réutilise les méthodes repo
-     * existantes (filtrées par les mêmes critères que la carte) et normalise les lignes en une
-     * shape uniforme {siren, name, location, dept, score, level, url, external?, badge?, lat, lng}
-     * + champs d'enrichissement optionnels selon la couche (déjà chargés, aucune requête en plus) :
-     *   – reprises : valuation, effectifs, health_status ;
-     *   – vendeurs : valuation, effectifs, signals (nb_signaux), age (dirigeant) ;
-     *   – annonces : price (prix_demande), date (date_publication), motif (motif_cession).
+     * Export CSV de la sélection courante du tableau — mêmes couches, mêmes filtres, même tri que
+     * l'écran (`tableOptions()` est la source commune).
      *
-     * `dirigeant` / `dirigeant_role` / `age` sont complétés pour les lignes qui n'en portent pas
-     * (reprises) par `attachDirigeants()` — une requête par page.
+     * ⚠️ Les couches sont écrites l'une APRÈS l'autre, pas entrelacées comme à l'écran : reproduire
+     * le k-way merge imposerait de tenir `EXPORT_MAX_ROWS × nb_couches` lignes en mémoire, alors que
+     * php-fpm tourne à 128 Mo en prod (CLAUDE.md §9 Infra). La colonne « Catégorie » rend le
+     * groupement lisible, et un CSV se retrie dans le tableur.
      */
-    private function buildTableData(Request $request): array
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        ['tabs' => $tabs, 'filters' => $filters, 'sortCol' => $sortCol, 'asc' => $asc] = $this->tableOptions($request);
+
+        return $this->streamCsv('recherche_cimeo', self::EXPORT_HEADER, function (callable $emit) use ($tabs, $filters, $sortCol, $asc) {
+            $written = 0;
+
+            foreach ($tabs as $tab) {
+                $sortKey = self::SORTABLE[$tab][$sortCol] ?? null;
+                $sortDir = $sortKey !== null && $asc ? 'asc' : 'desc';
+                $page    = 1;
+
+                do {
+                    $data = $this->layerRows($tab, $filters + [
+                        'page'    => $page,
+                        'perPage' => self::EXPORT_CHUNK,
+                        'sortKey' => $sortKey,
+                        'sortDir' => $sortDir,
+                    ]);
+
+                    // Le Marché n'est pas enrichi — même raison qu'à l'écran (SIRENE ne porte aucun
+                    // dirigeant, 5,3 % de ses SIREN existent dans `companies`).
+                    $rows = $tab === self::MARKET_LAYER
+                        ? $data['rows']
+                        : $this->enrichRows($data['rows'], $filters);
+
+                    foreach ($rows as $row) {
+                        if ($written >= self::EXPORT_MAX_ROWS) {
+                            return;
+                        }
+                        $emit($this->exportRow($row, $tab));
+                        $written++;
+                    }
+
+                    $page++;
+                } while (! empty($data['rows']) && $page <= $data['last_page']);
+            }
+        });
+    }
+
+    /**
+     * Une ligne de tableau → les colonnes de `EXPORT_HEADER`.
+     *
+     * ⚠️ `effectifs = 0` signifie « non renseigné » (§8.5) : exporté vide, jamais `0`.
+     * Téléphone et email sont vides partout — aucune source branchée n'en publie (colonnes
+     * réservées pour le jour où l'une le fera).
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<int, string|int|float|null>
+     */
+    private function exportRow(array $row, string $layer): array
+    {
+        $effectifs = $row['effectifs'] ?? null;
+        $sector    = $row['sector'] ?? null;
+
+        return [
+            self::EXPORT_LAYER_LABELS[$layer] ?? $layer,
+            $row['siren'] ?? '',
+            $row['name'] ?? '',
+            $row['postal_code'] ?? '',
+            $row['dept'] ?? '',
+            $row['location'] ?? '',
+            $row['naf_code'] ?? '',
+            // Les annonces portent un secteur en TEXTE LIBRE (`secteur_raw`), pas un slug de famille.
+            $sector !== null && $layer !== 'annonces' ? $this->nafService->familleLabel((string) $sector) : ($sector ?? ''),
+            $effectifs > 0 ? (int) $effectifs : '',
+            $row['dirigeant'] ?? '',
+            $row['dirigeant_role'] ?? '',
+            $row['age'] ?? '',
+            '',   // Téléphone — réservée
+            '',   // Email — réservée
+            $row['date'] ?? '',
+            $row['revenue'] ?? '',
+            $row['fiscal_year'] ?? '',
+            $row['score'] ?? '',
+            $row['url'] ?? '',
+        ];
+    }
+
+    /**
+     * Lecture des paramètres du tableau — vocabulaire des filtres écrit UNE SEULE FOIS, partagé par
+     * l'affichage (`buildTableData`) et l'export CSV (`exportCsv`). Miroir de `filterParams` côté
+     * front, qui joue le même rôle de source unique.
+     *
+     * @return array{tabs: string[], filters: array<string, mixed>, page: int, perPage: int, sortCol: string, asc: bool}
+     */
+    private function tableOptions(Request $request): array
     {
         $requested = $this->cleanArray($request->get('tabs', $request->get('tab', [])));
 
@@ -290,12 +406,34 @@ class CarteController extends Controller
         $ageMin       = $this->ageBoundOrNull($request->get('age_min'));
         $ageMax       = $this->ageBoundOrNull($request->get('age_max'));
 
-        $sortCol = (string) $request->get('sort', '');
-        $asc     = $request->get('dir') === 'asc';
-
         $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax', 'ageMin', 'ageMax');
 
-        $tabs = array_values(array_diff($tabs, $this->excludedLayers($filters)));
+        return [
+            'tabs'    => array_values(array_diff($tabs, $this->excludedLayers($filters))),
+            'filters' => $filters,
+            'page'    => $page,
+            'perPage' => $perPage,
+            'sortCol' => (string) $request->get('sort', ''),
+            'asc'     => $request->get('dir') === 'asc',
+        ];
+    }
+
+    /**
+     * Liste paginée de la couche active pour le toggle « Tableau ». Réutilise les méthodes repo
+     * existantes (filtrées par les mêmes critères que la carte) et normalise les lignes en une
+     * shape uniforme {siren, name, location, dept, score, level, url, external?, badge?, lat, lng}
+     * + champs d'enrichissement optionnels selon la couche (déjà chargés, aucune requête en plus) :
+     *   – reprises : valuation, effectifs, health_status ;
+     *   – vendeurs : valuation, effectifs, signals (nb_signaux), age (dirigeant) ;
+     *   – annonces : price (prix_demande), date (date_publication), motif (motif_cession).
+     *
+     * `dirigeant` / `dirigeant_role` / `age` sont complétés pour les lignes qui n'en portent pas
+     * (reprises) par `attachDirigeants()` — une requête par page.
+     */
+    private function buildTableData(Request $request): array
+    {
+        ['tabs' => $tabs, 'filters' => $filters, 'page' => $page, 'perPage' => $perPage,
+            'sortCol' => $sortCol, 'asc' => $asc] = $this->tableOptions($request);
 
         // Aucune case cochée : rien à lister, mais les compteurs restent calculés (voir plus bas).
         if (empty($tabs)) {
@@ -700,6 +838,7 @@ class CarteController extends Controller
             'siren'         => $c->siren,
             'name'          => $c->name,
             'location'      => $c->city,
+            'postal_code'   => $c->postal_code,
             'dept'          => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
             'score'         => $c->opportunityScore?->score,
             'level'         => $c->opportunityScore?->level,
@@ -884,6 +1023,7 @@ class CarteController extends Controller
             'siren'    => $r['siren'],
             'name'     => $r['raison_sociale'],
             'location' => $r['ville'],
+            'postal_code' => $r['code_postal'],
             'dept'     => $this->canonicalDept($r['departement']),
             'url'      => "/entreprises-actives/{$r['siren']}",
             'sector'   => $r['famille'],

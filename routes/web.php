@@ -17,6 +17,12 @@ Route::middleware('auth')->group(function () {
     // Carte d'accueil — vue géographique unifiée des 3 couches (opportunités / vendeurs / annonces)
     Route::get('/', [CarteController::class, 'index'])->name('home');
 
+    // Export CSV de la sélection du tableau — jusqu'à 80 requêtes SQL par appel, d'où le throttle
+    // (la route `/` elle-même n'en a pas : elle sert des caches chauds).
+    Route::middleware('throttle:10,1')->group(function () {
+        Route::get('/export.csv', [CarteController::class, 'exportCsv'])->name('home.export');
+    });
+
     // Recherches sauvegardées de la carte d'accueil — écritures Inertia (redirect `back()`),
     // pas des endpoints JSON : la prop `savedSearches` de `/` est rafraîchie par la réponse.
     Route::post('/recherches-sauvegardees', [SavedSearchController::class, 'store'])->name('saved-searches.store');
