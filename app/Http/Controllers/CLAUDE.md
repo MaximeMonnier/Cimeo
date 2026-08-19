@@ -403,7 +403,13 @@ lignes lues) ; un lot de **2 000** fait grimper les reprises à **48 Mo** (modè
 les deux côtés.
 
 `EXPORT_MAX_ROWS = 10000` est un plafond **global, toutes couches confondues** — distinct de
-`MERGE_MAX_ROWS` (profondeur de fusion, par couche). Le front l'affiche quand la sélection le dépasse.
+`MERGE_MAX_ROWS` (profondeur de fusion, par couche).
+
+⚠️ **Le plafond n'est PAS annoncé à l'écran, c'est une décision produit.** Une mention « Export
+limité aux 10 000 premières lignes » a existé quelques heures puis a été retirée : elle s'affichait
+sur la source Marché dès qu'on ouvrait la vue (613 617 lignes sur le seul département 75), donc en
+permanence, pour un cas qui ne concerne pas la recherche ciblée que l'export sert. Ne pas la
+réintroduire sans demander.
 
 ⚠️ **Le Marché n'est pas enrichi ici non plus** — même raison qu'à l'écran. Ses colonnes Dirigeant,
 Âge, CA et Exercice sortent donc vides, et c'est correct : SIRENE ne porte aucun dirigeant.

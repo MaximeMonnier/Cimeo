@@ -141,12 +141,6 @@ const PERIOD_FIELD: Record<CartePeriod, keyof CarteFreshnessCounts> = {
 const PER_PAGE_OPTIONS = [15, 50, 100];
 
 /**
- * Plafond de l'export CSV — miroir de `CarteController::EXPORT_MAX_ROWS`. Sert uniquement à
- * prévenir quand la sélection le dépasse : c'est le serveur qui tronque.
- */
-const EXPORT_MAX_ROWS = 10000;
-
-/**
  * Tranches du filtre « Effectifs », envoyées en `eff_min`/`eff_max` (le backend prend deux bornes
  * libres et n'impose aucune tranche).
  *
@@ -2216,13 +2210,29 @@ export default function Carte({
 
                         {/* Enregistrer / rejouer un jeu de filtres. Le composant ne reçoit que la
                             query string : ajouter un 6ᵉ filtre ne le touchera pas. */}
-                        <SavedSearches
-                            searches={savedSearches ?? []}
-                            currentQuery={currentQuery}
-                            hasActiveFilters={hasActiveFilters}
-                            suggestedName={suggestedName}
-                            className="flex-wrap"
-                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <SavedSearches
+                                searches={savedSearches ?? []}
+                                currentQuery={currentQuery}
+                                hasActiveFilters={hasActiveFilters}
+                                suggestedName={suggestedName}
+                                className="flex-wrap"
+                            />
+
+                            {/* L'export rend la SÉLECTION entière (plafonnée côté serveur), pas la
+                                page affichée. Il vit avec les filtres parce que c'est eux qu'il
+                                emporte : il réutilise `filterParams`, donc ajouter un 6ᵉ filtre
+                                demain ne le touchera pas. */}
+                            <ExportCsvButton
+                                href={`${route('home.export')}?${toQueryString(filterParams)}`}
+                                disabled={
+                                    tableLoading ||
+                                    (!marketMode && tableLayers.length === 0) ||
+                                    (viewMode === 'tableau' &&
+                                        (tableData?.total ?? 0) === 0)
+                                }
+                            />
+                        </div>
 
                         {/* Indices contextuels sur la portée des filtres */}
                         {viewMode === 'carte' && offMapFilters.length > 0 && (
@@ -2310,31 +2320,6 @@ export default function Carte({
                 ) : (
                     <Card>
                         <CardContent className="space-y-3 pt-4">
-                            {/* Barre d'outils — l'export rend la SÉLECTION entière (plafonnée),
-                                pas la page affichée : c'est le besoin derrière « je veux tout
-                                voir ». Il réutilise `filterParams`, donc il emporte les mêmes
-                                couches, filtres et tri que le tableau, sans les redécrire. */}
-                            <div className="flex flex-wrap items-center justify-end gap-2">
-                                {(tableData?.total ?? 0) > EXPORT_MAX_ROWS && (
-                                    <span className="text-xs text-muted-foreground">
-                                        Export limité aux{' '}
-                                        {EXPORT_MAX_ROWS.toLocaleString(
-                                            'fr-FR',
-                                        )}{' '}
-                                        premières lignes
-                                    </span>
-                                )}
-                                <ExportCsvButton
-                                    href={`${route('home.export')}?${toQueryString(filterParams)}`}
-                                    disabled={
-                                        tableLoading ||
-                                        (!marketMode &&
-                                            tableLayers.length === 0) ||
-                                        (tableData?.total ?? 0) === 0
-                                    }
-                                />
-                            </div>
-
                             {/* Tableau */}
                             <div className="overflow-x-auto rounded-md border">
                                 <table className="w-full text-sm">
