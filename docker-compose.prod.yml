@@ -33,6 +33,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - app_public:/var/www/public
+      - app_logs:/var/www/storage/logs
     depends_on:
       - db
 
@@ -41,6 +42,9 @@ services:
     container_name: laravel-inertia-scheduler-prod
     restart: unless-stopped
     working_dir: /var/www
+    # Le scheduler ecrit dans storage/ ; en root il y laissait des fichiers que le web
+    # (www-data) ne pouvait plus ouvrir — laravel.log figé, cache fichier inaccessible.
+    user: www-data
     command: php artisan schedule:work
     networks:
       - laravelnet
@@ -62,6 +66,8 @@ services:
       NTFY_URL: ${NTFY_URL:-https://ntfy.sh}
       NTFY_TOPIC: ${NTFY_TOPIC:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - app_logs:/var/www/storage/logs
     depends_on:
       - app
       - db
@@ -123,4 +129,9 @@ volumes:
   dbdata:
     driver: local
   app_public:
+    driver: local
+  # Sans ce volume, storage/logs vit dans le conteneur : chaque deploiement le recree
+  # et l'historique des erreurs disparait. Constate le 19/08/2026 — 7 jours d'echecs
+  # INPI effaces une heure avant qu'on les cherche.
+  app_logs:
     driver: local

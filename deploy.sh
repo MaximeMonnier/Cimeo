@@ -79,6 +79,14 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate
 log_info "Services app/db/scheduler démarrés"
 echo ""
 
+# 3a. Normaliser la propriété du volume de logs
+# Le volume storage/logs est partagé entre `app` (root) et `scheduler` (www-data).
+# Un `docker exec ... php artisan` lancé à la main crée le fichier en root, et le
+# scheduler ne peut plus y écrire. Ce chown remet tout d'aplomb à chaque déploiement.
+docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/logs
+log_info "Propriété des logs normalisée (www-data)"
+echo ""
+
 # 3b. Synchroniser TOUT le dossier public/ depuis la nouvelle image vers le volume
 # Le named volume Docker "app_public" persiste entre les déploiements et masque les nouveaux fichiers.
 # On copie l'intégralité de public/ (favicon, logo, build/, etc.) — pas seulement public/build/.
@@ -150,6 +158,15 @@ docker exec laravel-inertia-app-prod php artisan config:cache
 docker exec laravel-inertia-app-prod php artisan route:cache
 docker exec laravel-inertia-app-prod php artisan view:cache
 log_info "Application optimisée"
+echo ""
+
+# 7b. Libérer les verrous du scheduler
+# `down` (étape 1) tue les tâches en cours sans qu'elles relâchent leur verrou
+# withoutOverlapping. Un verrou orphelin empêche la commande de redémarrer, en
+# silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
+echo "Libération des verrous du scheduler..."
+docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
+log_info "Verrous libérés"
 echo ""
 
 # 8. Statut

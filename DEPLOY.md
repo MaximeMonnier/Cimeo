@@ -184,6 +184,33 @@ docker compose -f docker-compose.prod.yml logs scheduler
 docker exec laravel-inertia-app-prod php artisan schedule:list
 ```
 
+### Une commande planifiée ne démarre plus (sans jamais échouer)
+
+Symptôme : la commande n'apparaît **ni en succès ni en échec** dans `cron_runs`, et
+`schedule:list` affiche **`Has Mutex ›`** sur sa ligne. Son verrou `withoutOverlapping`
+est resté pris — typiquement un run tué par un `docker compose down`.
+
+```bash
+docker exec laravel-inertia-app-prod php artisan schedule:list | grep Mutex
+docker exec laravel-inertia-scheduler-prod ps aux | grep artisan   # un run vit-il encore ?
+docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
+```
+
+⚠️ Ne libérer le verrou qu'après avoir vérifié qu'aucun process ne tourne — sinon deux
+instances de la même commande enrichissent en parallèle. `deploy.sh` le fait
+automatiquement à chaque déploiement (étape 7b).
+
+### Retrouver les erreurs d'un cron
+
+Les tâches tournent en `runInBackground()` : leur sortie part dans `/dev/null` et
+**n'apparaît jamais** dans `docker logs`. Tout passe par le fichier de log, conservé
+entre les déploiements dans le volume `app_logs` :
+
+```bash
+docker exec laravel-inertia-scheduler-prod sh -c 'tail -100 storage/logs/laravel.log'
+docker exec laravel-inertia-scheduler-prod sh -c 'grep -i "INPI" storage/logs/laravel.log | tail -20'
+```
+
 ---
 
 ## Architecture des fichiers
