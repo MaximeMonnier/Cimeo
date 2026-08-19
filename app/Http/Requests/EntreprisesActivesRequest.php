@@ -14,6 +14,32 @@ class EntreprisesActivesRequest extends FormRequest
         return true; // auth gérée par le middleware de route
     }
 
+    /**
+     * Accepte la forme SCALAIRE d'un filtre multi-valeurs (`?famille=x` autant que `?famille[]=x`).
+     *
+     * ⚠️ Sans ça, la règle `array` rejetait `?famille=x` : l'utilisateur n'obtenait ni 0 résultat ni
+     *    la liste entière mais un **302 vers la page précédente**, éjecté de l'écran. Les cinq autres
+     *    pages qui filtrent par secteur acceptent le scalaire — un lien partagé ou un signet ancien
+     *    ne marchait que sur celle-ci. `cleanArray()` castait déjà en tableau, seule la validation
+     *    faisait obstacle.
+     */
+    protected function prepareForValidation(): void
+    {
+        $scalaires = [];
+
+        foreach (['famille', 'departement', 'naf', 'categorie_entreprise'] as $cle) {
+            $valeur = $this->input($cle);
+
+            if ($valeur !== null && ! is_array($valeur)) {
+                $scalaires[$cle] = [$valeur];
+            }
+        }
+
+        if ($scalaires !== []) {
+            $this->merge($scalaires);
+        }
+    }
+
     public function rules(): array
     {
         return [

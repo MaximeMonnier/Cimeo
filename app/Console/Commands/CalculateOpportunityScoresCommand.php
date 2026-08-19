@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Company;
 use App\Services\Scoring\OpportunityScorer;
 use App\Support\CacheKeys;
+use App\Support\NiveauOpportunite;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -143,10 +144,10 @@ class CalculateOpportunityScoresCommand extends Command
                 ['Entreprises traitées', $stats['processed']],
                 ['Erreurs', $stats['errors']],
                 ['', ''],
-                ['🌟 Excellent (75+)', $stats['excellent'] . ' (' . $this->percentage($stats['excellent'], $stats['processed']) . ')'],
-                ['✅ Good (60-74)', $stats['good'] . ' (' . $this->percentage($stats['good'], $stats['processed']) . ')'],
-                ['⚠️  Medium (40-59)', $stats['medium'] . ' (' . $this->percentage($stats['medium'], $stats['processed']) . ')'],
-                ['❌ Low (0-39)', $stats['low'] . ' (' . $this->percentage($stats['low'], $stats['processed']) . ')'],
+                ['🌟 Excellent (' . NiveauOpportunite::plage('excellent') . ')', $stats['excellent'] . ' (' . $this->percentage($stats['excellent'], $stats['processed']) . ')'],
+                ['✅ Good (' . NiveauOpportunite::plage('good') . ')', $stats['good'] . ' (' . $this->percentage($stats['good'], $stats['processed']) . ')'],
+                ['⚠️  Medium (' . NiveauOpportunite::plage('medium') . ')', $stats['medium'] . ' (' . $this->percentage($stats['medium'], $stats['processed']) . ')'],
+                ['❌ Low (' . NiveauOpportunite::plage('low') . ')', $stats['low'] . ' (' . $this->percentage($stats['low'], $stats['processed']) . ')'],
                 ['', ''],
                 ['Confiance élevée', $stats['high_confidence'] . ' (' . $this->percentage($stats['high_confidence'], $stats['processed']) . ')'],
                 ['Confiance moyenne', $stats['medium_confidence'] . ' (' . $this->percentage($stats['medium_confidence'], $stats['processed']) . ')'],

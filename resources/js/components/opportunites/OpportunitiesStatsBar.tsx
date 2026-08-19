@@ -1,16 +1,17 @@
 import type { OpportunityStats } from '@/types';
 import { BarChart3, Clock, Database, Euro, Star, TrendingUp } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn, getLevelLabel } from '@/lib/utils';
 
 interface Props {
     stats: OpportunityStats;
 }
 
+// Libellés depuis `LEVEL_LABELS` (source unique) — cette tuile en portait un 3ᵉ jeu, en anglais.
 const LEVEL_CONFIG = {
-    excellent: { label: 'Excellent', color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-200' },
-    good:      { label: 'Good',      color: 'text-blue-600',  bg: 'bg-blue-50',  border: 'border-blue-200' },
-    medium:    { label: 'Medium',    color: 'text-yellow-600',bg: 'bg-yellow-50',border: 'border-yellow-200' },
-    low:       { label: 'Low',       color: 'text-red-600',   bg: 'bg-red-50',   border: 'border-red-200' },
+    excellent: { color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-200', bar: 'bg-green-500' },
+    good:      { color: 'text-blue-600',  bg: 'bg-blue-50',  border: 'border-blue-200',  bar: 'bg-blue-500' },
+    medium:    { color: 'text-yellow-600',bg: 'bg-yellow-50',border: 'border-yellow-200',bar: 'bg-yellow-500' },
+    low:       { color: 'text-red-600',   bg: 'bg-red-50',   border: 'border-red-200',   bar: 'bg-red-500' },
 } as const;
 
 export function OpportunitiesStatsBar({ stats }: Props) {
@@ -94,7 +95,7 @@ export function OpportunitiesStatsBar({ stats }: Props) {
                                 className={cn('rounded-md border px-2 py-1.5 text-center', cfg.bg, cfg.border)}
                             >
                                 <p className={cn('text-lg font-bold', cfg.color)}>{count.toLocaleString('fr-FR')}</p>
-                                <p className={cn('text-xs font-medium', cfg.color)}>{cfg.label}</p>
+                                <p className={cn('text-xs font-medium', cfg.color)}>{getLevelLabel(lvl)}</p>
                                 <p className="text-[10px] text-muted-foreground">{pct}%</p>
                             </div>
                         );
@@ -106,18 +107,12 @@ export function OpportunitiesStatsBar({ stats }: Props) {
                     {(Object.keys(LEVEL_CONFIG) as (keyof typeof LEVEL_CONFIG)[]).map((lvl) => {
                         const pct = (stats.by_level[lvl] / total) * 100;
                         if (pct === 0) return null;
-                        const barColor: Record<string, string> = {
-                            excellent: 'bg-green-500',
-                            good: 'bg-blue-500',
-                            medium: 'bg-yellow-500',
-                            low: 'bg-red-500',
-                        };
                         return (
                             <div
                                 key={lvl}
-                                className={cn('h-full transition-all', barColor[lvl])}
+                                className={cn('h-full transition-all', LEVEL_CONFIG[lvl].bar)}
                                 style={{ width: `${pct}%` }}
-                                title={`${LEVEL_CONFIG[lvl].label}: ${stats.by_level[lvl]}`}
+                                title={`${getLevelLabel(lvl)}: ${stats.by_level[lvl]}`}
                             />
                         );
                     })}

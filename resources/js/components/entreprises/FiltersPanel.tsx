@@ -2,9 +2,14 @@ import { FilterMultiSelect } from '@/components/common/FilterSelect';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { getLevelLabel, getLevelRange } from '@/lib/utils';
+import type { ScoreLevel } from '@/types';
 import { Filter, Search, X } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
+
+/** Du meilleur au moins bon — ordre d'affichage du filtre. */
+const LEVELS: ScoreLevel[] = ['excellent', 'good', 'medium', 'low'];
 
 export interface Filters {
     score_range: [number, number];
@@ -116,10 +121,11 @@ export function FiltersPanel({
                                 className={selectClassName}
                             >
                                 <option value="">Tous les niveaux</option>
-                                <option value="excellent">Excellent (75-100)</option>
-                                <option value="good">Good (60-74)</option>
-                                <option value="medium">Medium (40-59)</option>
-                                <option value="low">Low (0-39)</option>
+                                {LEVELS.map((lvl) => (
+                                    <option key={lvl} value={lvl}>
+                                        {getLevelLabel(lvl)} ({getLevelRange(lvl)})
+                                    </option>
+                                ))}
                             </select>
                         </div>
                     )}

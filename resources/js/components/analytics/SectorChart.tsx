@@ -1,4 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { LEVEL_HEX, getLevelFromScore } from '@/lib/utils';
 import { nafShortLabel } from '@/utils/nafUtils';
 import {
     BarChart,
@@ -66,10 +67,7 @@ export default function SectorChart({ data }: SectorChartProps) {
     }));
 
     const getBarColor = (avgScore: number) => {
-        if (avgScore >= 75) return 'hsl(142 76% 36%)'; // green
-        if (avgScore >= 60) return 'hsl(221 83% 53%)'; // blue
-        if (avgScore >= 40) return 'hsl(48 96% 53%)';  // yellow
-        return 'hsl(0 84% 60%)';                        // red
+        return LEVEL_HEX[getLevelFromScore(avgScore) ?? 'low'];
     };
 
     return (

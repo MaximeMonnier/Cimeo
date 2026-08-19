@@ -2,21 +2,29 @@
 
 namespace Tests\Unit\Services;
 
+use App\DTO\Insee\InseeDto;
 use App\Http\Integrations\Bodacc\BodaccScanConnector;
-use App\Http\Integrations\Bodacc\GetBodaccScanPage;
 use App\Http\Integrations\Insee\InseeConnector;
 use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
 use App\Services\BodaccScanService;
 use App\Services\Insee\InseeService;
-use App\DTO\Insee\InseeDto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Mockery;
 use Mockery\MockInterface;
-use Saloon\Http\Faking\MockClient;
-use Saloon\Http\Faking\MockResponse;
+use Tests\Support\BodaccPayload;
 use Tests\TestCase;
 
+/**
+ * `BodaccScanService` remplit `bodacc_scan` (1,3 M de lignes), donc les Modules Vendeur et
+ * Cessions. Ses trois incidents connus — enrichissement figé sur un 429, `--resume` devenu
+ * no-op, `--refresh` qui rembobinait le checkpoint — sont décrits dans
+ * `app/Services/CLAUDE.md` §17 et §18 ; ce fichier les fige.
+ *
+ * ⚠️ Les payloads viennent de `Tests\Support\BodaccPayload`, calqué sur la donnée réelle. Des
+ * fixtures inventées ont rendu ce fichier inutile pendant des mois — voir `tests/CLAUDE.md` §2.
+ */
 class BodaccScanServiceTest extends TestCase
 {
     use RefreshDatabase;
@@ -51,367 +59,393 @@ class BodaccScanServiceTest extends TestCase
     }
 
     // =========================================================================
+    // Garde sur les fixtures elles-mêmes
+    // =========================================================================
+
+    /**
+     * Le `familleavis` des payloads doit être une clé RÉELLE de `FAMILLE_TO_ENUM`.
+     *
+     * ⚠️ C'est ce contrôle qui manquait : les anciennes fixtures posaient le libellé
+     * (« Ventes et cessions ») là où l'API envoie le code (`vente`), donc `parseAnnonce()`
+     * rendait `null` et les assertions tombaient sans que la cause soit lisible.
+     */
+    public function test_les_fixtures_utilisent_les_codes_familleavis_reels(): void
+    {
+        $codes = array_keys(BodaccScanService::FAMILLE_TO_ENUM);
+
+        foreach ([BodaccPayload::champsCession(), BodaccPayload::champsModification(), BodaccPayload::champsRadiation()] as $champs) {
+            $this->assertContains($champs['familleavis'], $codes, sprintf(
+                'La fixture pose familleavis=« %s », inconnu de FAMILLE_TO_ENUM (%s).',
+                $champs['familleavis'],
+                implode(', ', $codes)
+            ));
+        }
+
+        $this->assertSame(
+            array_values(BodaccScanService::SCAN_TYPES),
+            $codes,
+            'SCAN_TYPES et FAMILLE_TO_ENUM ont divergé — un type scanné qui ne se traduit pas est perdu en silence.'
+        );
+    }
+
+    // =========================================================================
     // parseAnnonce
     // =========================================================================
 
-    /** @test */
-    public function test_parse_annonce_bodacc_a_retourne_cession_fonds(): void
+    public function test_parse_annonce_vente_retourne_cession_fonds(): void
     {
-        $raw = $this->makeRecord([
-            'registre'         => 'RCS PARIS 123456789',
-            'denomination'     => 'ACME SARL',
-            'familleavis'      => 'Ventes et cessions',
-            'typeavis'         => 'Cession de fonds',
-            'dateparution'     => '2025-01-15',
-            'publicationavis'  => 'BXX20250001',
-            'tribunal'         => 'TC Paris',
-            'cp'               => '75001',
-            'ville'            => 'Paris',
-        ]);
-
-        $result = $this->service->parseAnnonce($raw);
+        $result = $this->service->parseAnnonce(BodaccPayload::cession());
 
         $this->assertNotNull($result);
-        $this->assertSame('123456789', $result['siren']);
         $this->assertSame('cession_fonds', $result['type_annonce']);
-        $this->assertSame('Cession de fonds', $result['sous_type']);
-        $this->assertSame('2025-01-15', $result['date_publication']);
-        $this->assertSame('75001', $result['code_postal']);
-        $this->assertSame('TC Paris', $result['tribunal']);
-        $this->assertSame('ACME SARL', $result['raison_sociale']);
-        $this->assertSame('bodacc_2025', $result['source']);
-        $this->assertSame($raw, $result['bodacc_raw']);
+        $this->assertSame('2025-12-31', $result['date_publication']);
+        $this->assertSame('20000', $result['code_postal']);
+        $this->assertSame("Greffe du Tribunal de Commerce d'Ajaccio", $result['tribunal']);
+        // ⚠️ Le SIREN d'une cession est celui de l'ACHETEUR : `registre` le place en tête
+        //    (`CLAUDE.md` §8.3).
+        $this->assertSame('442896270', $result['siren']);
     }
 
-    /** @test */
-    public function test_parse_annonce_bodacc_b_modif_retourne_modification(): void
+    public function test_parse_annonce_extrait_le_prix_et_l_acquereur_de_la_cession(): void
     {
-        $raw = $this->makeRecord([
-            'registre'     => 'RCS LYON 987654321',
-            'denomination' => 'TECH SAS',
-            'familleavis'  => 'Créations et modifications diverses',
-            'typeavis'     => 'Changement de gérant',
-            'dateparution' => '2025-03-20',
-            'tribunal'     => 'TC Lyon',
-        ]);
+        $result = $this->service->parseAnnonce(BodaccPayload::cession());
 
-        $result = $this->service->parseAnnonce($raw);
-
-        $this->assertNotNull($result);
-        $this->assertSame('987654321', $result['siren']);
-        $this->assertSame('modification', $result['type_annonce']);
-        $this->assertSame('Changement de gérant', $result['sous_type']);
+        $this->assertSame(80000, $result['prix_cession']);
+        $this->assertSame('442896270', $result['siren_acheteur']);
+        $this->assertSame('PAQUEBOT', $result['nom_acheteur']);
+        $this->assertSame("Achat d'un fonds par une personne morale (insertion provisoire)", $result['categorie_vente']);
     }
 
-    /** @test */
-    public function test_parse_annonce_bodacc_b_radiation_retourne_radiation(): void
+    public function test_parse_annonce_modification_et_radiation(): void
     {
-        $raw = $this->makeRecord([
-            'registre'     => 'RCS MARSEILLE 111222333',
-            'denomination' => 'BOUTIQUE SNC',
-            'familleavis'  => 'Radiations',
-            'typeavis'     => 'Radiation',
-            'dateparution' => '2025-06-01',
-        ]);
+        $modification = $this->service->parseAnnonce(BodaccPayload::modification());
+        $this->assertSame('modification', $modification['type_annonce']);
+        $this->assertSame('518018734', $modification['siren']);
 
-        $result = $this->service->parseAnnonce($raw);
-
-        $this->assertNotNull($result);
-        $this->assertSame('111222333', $result['siren']);
-        $this->assertSame('radiation', $result['type_annonce']);
+        $radiation = $this->service->parseAnnonce(BodaccPayload::radiation());
+        $this->assertSame('radiation', $radiation['type_annonce']);
+        $this->assertSame('983260696', $radiation['siren']);
     }
 
-    /** @test */
+    /**
+     * ⚠️ DÉFAUT FIGÉ, non corrigé — `parseAnnonce()` lit `denomination` / `nomprenom`, or l'API
+     * envoie `commercant`. Mesuré sur `scan_year = 2025` : 0 payload porte `denomination`,
+     * 279 573 portent `commercant`, et **99,8 % des lignes ont une `raison_sociale` vide**.
+     * `RebuildVendeurPotentielsCommand` compense déjà en aval (`CLAUDE.md` §8.5).
+     */
+    public function test_la_raison_sociale_reste_vide_sur_un_payload_reel(): void
+    {
+        $result = $this->service->parseAnnonce(BodaccPayload::cession());
+
+        $this->assertNull($result['raison_sociale']);
+    }
+
+    /** L'adresse se réduit au code postal et à la ville : les clés de voie n'existent pas au premier niveau. */
+    public function test_l_adresse_se_reduit_au_code_postal_et_a_la_ville(): void
+    {
+        $result = $this->service->parseAnnonce(BodaccPayload::cession());
+
+        $this->assertSame('20000 Ajaccio', $result['adresse_siege']);
+    }
+
     public function test_parse_annonce_sans_siren_retourne_null(): void
     {
-        $raw = $this->makeRecord([
-            'denomination' => 'SANS SIREN',
-            'familleavis'  => 'Ventes et cessions',
-            'dateparution' => '2025-01-01',
-        ]);
-
-        $result = $this->service->parseAnnonce($raw);
-
-        $this->assertNull($result);
+        $this->assertNull($this->service->parseAnnonce(
+            BodaccPayload::cession(['registre' => ''])
+        ));
     }
 
-    /** @test */
-    public function test_parse_annonce_famille_inconnue_retourne_null(): void
+    public function test_parse_annonce_famille_hors_perimetre_retourne_null(): void
     {
-        $raw = $this->makeRecord([
-            'registre'     => 'RCS PARIS 444555666',
-            'familleavis'  => 'Procédures collectives', // Hors périmètre
-            'dateparution' => '2025-01-01',
-        ]);
-
-        $result = $this->service->parseAnnonce($raw);
-
-        $this->assertNull($result);
+        // Les procédures collectives sont servies par `bodacc:scan`, pas par ce scan.
+        $this->assertNull($this->service->parseAnnonce(
+            BodaccPayload::cession(['familleavis' => 'procedure_collective'])
+        ));
     }
 
-    /** @test */
-    public function test_parse_annonce_tronque_denomination_trop_longue(): void
+    public function test_parse_annonce_sans_date_retourne_null(): void
     {
-        $raw = $this->makeRecord([
-            'registre'     => 'RCS PARIS 123456789',
-            'denomination' => str_repeat('X', 300), // > 255 caractères
-            'familleavis'  => 'Ventes et cessions',
-            'dateparution' => '2025-01-01',
-        ]);
+        $champs = BodaccPayload::champsCession();
+        unset($champs['dateparution']);
 
-        $result = $this->service->parseAnnonce($raw);
+        $this->assertNull($this->service->parseAnnonce(BodaccPayload::record($champs)));
+    }
 
-        $this->assertNotNull($result);
-        $this->assertSame(255, strlen($result['raison_sociale']));
+    /**
+     * ⚠️ `code_naf` est un `varchar(6)` et MySQL tourne en mode strict : une valeur trop longue
+     * est REJETÉE, pas tronquée. `toCanonical()` rend inchangée toute chaîne qui n'est pas un
+     * code — d'où le `truncate()` par-dessus (`app/Services/CLAUDE.md` §17bis).
+     */
+    public function test_un_code_naf_non_conforme_est_tronque_a_six_caracteres(): void
+    {
+        $result = $this->service->parseAnnonce(BodaccPayload::cession([
+            'activiteprincipaleetablissement' => 'NON RENSEIGNÉ',
+        ]));
+
+        $this->assertSame(6, mb_strlen($result['code_naf']));
+    }
+
+    public function test_un_code_naf_reel_est_canonicalise(): void
+    {
+        $result = $this->service->parseAnnonce(BodaccPayload::cession([
+            'activiteprincipaleetablissement' => '6201Z',
+        ]));
+
+        $this->assertSame('62.01Z', $result['code_naf']);
     }
 
     // =========================================================================
     // upsertAnnonce
     // =========================================================================
 
-    /** @test */
-    public function test_upsert_annonce_cree_enregistrement(): void
+    public function test_upsert_annonce_cree_l_enregistrement(): void
     {
-        $parsed = $this->makeParsed('123456789', 'cession_fonds', '2025-01-15');
+        $this->service->upsertAnnonce($this->parsed('123456789', 'cession_fonds', '2025-01-15'));
 
-        $this->service->upsertAnnonce($parsed);
-
-        $this->assertDatabaseHas('bodacc_scan_2025', [
+        $this->assertDatabaseHas('bodacc_scan', [
             'siren'            => '123456789',
             'type_annonce'     => 'cession_fonds',
             'date_publication' => '2025-01-15',
-            'raison_sociale'   => 'TEST SARL',
         ]);
     }
 
-    /** @test */
+    /** La clé unique est `(siren, type_annonce, date_publication, scan_year)`. */
     public function test_upsert_annonce_ne_cree_pas_de_doublon(): void
     {
-        $parsed = $this->makeParsed('999888777', 'modification', '2025-02-10');
+        $parsed = $this->parsed('999888777', 'modification', '2025-02-10');
 
-        // Insérer deux fois la même clé unique
         $this->service->upsertAnnonce($parsed);
         $this->service->upsertAnnonce($parsed);
 
-        $this->assertDatabaseCount('bodacc_scan_2025', 1);
+        $this->assertDatabaseCount('bodacc_scan', 1);
     }
 
-    /** @test */
-    public function test_upsert_annonce_cles_differentes_cree_plusieurs_lignes(): void
+    public function test_upsert_annonce_distingue_les_types_pour_un_meme_siren(): void
     {
-        // Même SIREN, types différents
-        $this->service->upsertAnnonce($this->makeParsed('111111111', 'cession_fonds', '2025-01-01'));
-        $this->service->upsertAnnonce($this->makeParsed('111111111', 'modification', '2025-01-01'));
+        $this->service->upsertAnnonce($this->parsed('111111111', 'cession_fonds', '2025-01-01'));
+        $this->service->upsertAnnonce($this->parsed('111111111', 'modification', '2025-01-01'));
 
-        $this->assertDatabaseCount('bodacc_scan_2025', 2);
+        $this->assertDatabaseCount('bodacc_scan', 2);
     }
 
     // =========================================================================
-    // resumeFrom / saveCheckpoint
+    // resumeFrom / saveCheckpoint — encodage `month * 1000 + page`
     // =========================================================================
 
-    /** @test */
-    public function test_resume_from_retourne_1_sans_checkpoint(): void
+    /**
+     * ⚠️ C'est ce décodage qui décide de ce que le cron scanne. Le gel du 14/08/2026 vient de là :
+     * `--resume` sautait les jobs `done` et scannait ZÉRO page en affichant « success ».
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('checkpoints')]
+    public function test_le_checkpoint_se_decode_en_mois_et_page(int $encode, int $mois, int $page): void
     {
-        // Forcer l'année courante via reflection
         $this->setCurrentYear(2025);
+        $this->job('bodacc_a', 'running', $encode);
 
-        $page = $this->service->resumeFrom('bodacc_a');
-
-        $this->assertSame(1, $page);
+        $this->assertSame(['month' => $mois, 'page' => $page], $this->service->resumeFrom('bodacc_a'));
     }
 
-    /** @test */
-    public function test_resume_from_retourne_page_suivante_apres_checkpoint(): void
+    /** @return array<string, array{0: int, 1: int, 2: int}> */
+    public static function checkpoints(): array
     {
-        $this->setCurrentYear(2025);
-
-        BodaccScanJob::create([
-            'scan_year'           => 2025,
-            'type_annonce'        => 'bodacc_a',
-            'status'              => 'running',
-            'last_page_processed' => 5,
-        ]);
-
-        $page = $this->service->resumeFrom('bodacc_a');
-
-        $this->assertSame(6, $page);
+        return [
+            'rien de fait'          => [0, 1, 1],
+            'mois 1 page 5 traitee' => [1005, 1, 6],
+            'mois 2 a demarrer'     => [2000, 2, 1],
+            'mois 12 page 3'        => [12003, 12, 4],
+        ];
     }
 
-    /** @test */
-    public function test_resume_from_ignore_les_jobs_done(): void
+    public function test_resume_from_repart_de_zero_sans_job(): void
     {
         $this->setCurrentYear(2025);
 
-        BodaccScanJob::create([
-            'scan_year'           => 2025,
-            'type_annonce'        => 'bodacc_b_rad',
-            'status'              => 'done',
-            'last_page_processed' => 42,
-        ]);
-
-        // Un job 'done' ne doit pas être repris → retourne 1 (nouveau scan)
-        $page = $this->service->resumeFrom('bodacc_b_rad');
-
-        $this->assertSame(1, $page);
+        $this->assertSame(['month' => 1, 'page' => 1], $this->service->resumeFrom('bodacc_a'));
     }
 
-    /** @test */
-    public function test_save_checkpoint_met_a_jour_last_page(): void
+    /**
+     * ⚠️ Un job `done` n'est PAS repris — c'est voulu, et c'est exactement ce qui rendait le cron
+     * quotidien silencieusement inutile une fois l'année terminée. Le correctif vit ailleurs
+     * (`--refresh=2`), pas ici : ce test fige la règle pour qu'on la voie.
+     */
+    public function test_un_job_done_n_est_pas_repris(): void
     {
         $this->setCurrentYear(2025);
+        $this->job('bodacc_b_rad', 'done', 42);
 
-        BodaccScanJob::create([
-            'scan_year'           => 2025,
-            'type_annonce'        => 'bodacc_b_modif',
-            'status'              => 'running',
-            'last_page_processed' => 0,
-        ]);
+        $this->assertSame(['month' => 1, 'page' => 1], $this->service->resumeFrom('bodacc_b_rad'));
+    }
 
-        $this->service->saveCheckpoint('bodacc_b_modif', 7);
+    public function test_save_checkpoint_encode_le_mois_et_la_page(): void
+    {
+        $this->setCurrentYear(2025);
+        $this->job('bodacc_b_modif', 'running', 0);
+
+        $this->service->saveCheckpoint('bodacc_b_modif', 7, 3);
 
         $this->assertDatabaseHas('bodacc_scan_jobs', [
             'scan_year'           => 2025,
             'type_annonce'        => 'bodacc_b_modif',
-            'last_page_processed' => 7,
+            'last_page_processed' => 7003,
         ]);
     }
 
     // =========================================================================
-    // enrichWithSirene
+    // enrichWithSirene — le garde-fou des 480 076 lignes
     // =========================================================================
 
-    /** @test */
-    public function test_enrich_with_sirene_ne_rappelle_pas_si_enriched_at_present(): void
+    public function test_enrich_with_sirene_ne_rappelle_pas_si_deja_enrichi(): void
     {
-        BodaccScan2025::create($this->makeParsed('555666777', 'cession_fonds', '2025-01-01') + [
-            'enriched_at' => now(),
-        ]);
+        BodaccScan2025::create($this->parsed('555666777', 'cession_fonds', '2025-01-01') + ['enriched_at' => now()]);
 
-        // InseeService ne doit PAS être appelé
         $this->inseeService->shouldNotReceive('fetch');
         $this->inseeConnector->shouldNotReceive('send');
 
         $this->service->enrichWithSirene('555666777');
 
-        // Pas d'exception → test passe
-        $this->assertTrue(true);
+        $this->assertTrue(true, 'Aucun appel réseau ne doit partir pour une ligne déjà enrichie.');
     }
 
-    /** @test */
-    public function test_enrich_with_sirene_met_a_jour_les_champs_et_enriched_at(): void
+    public function test_enrich_with_sirene_remplit_les_champs_et_pose_enriched_at(): void
     {
-        BodaccScan2025::create($this->makeParsed('123456789', 'cession_fonds', '2025-02-01'));
+        BodaccScan2025::create($this->parsed('123456789', 'cession_fonds', '2025-02-01'));
 
-        $dto = new InseeDto(
-            siren:        '123456789',
-            name:         'TEST SA',
-            activity:     '62.01Z',
-            effectifs:    5,
-            categorie:    'PME',
-            creationDate: '2020-06-15',
-            address:      null,
-            status:       'O',
-            apeLabel:     'Programmation informatique',
-        );
-
-        $rawData = [
-            'uniteLegale' => [
-                'siren'                        => '123456789',
-                'trancheEffectifsUniteLegale'  => '11',
-                'dateCreationUniteLegale'      => '2020-06-15',
-                'periodesUniteLegale'          => [
-                    [
-                        'activitePrincipaleUniteLegale'   => '62.01Z',
-                        'categorieJuridiqueUniteLegale'   => '5710',
-                    ],
-                ],
-            ],
-        ];
-
-        $mockSaloonResponse = Mockery::mock(\Saloon\Http\Response::class);
-        $mockSaloonResponse->shouldReceive('json')->andReturn($rawData);
-
-        $this->inseeService->shouldReceive('fetch')
-            ->once()
-            ->with('123456789')
-            ->andReturn($dto);
-
-        $this->inseeConnector->shouldReceive('send')
-            ->once()
-            ->andReturn($mockSaloonResponse);
+        $this->attendUnAppelSirene('123456789', 200);
 
         $this->service->enrichWithSirene('123456789');
 
         $record = BodaccScan2025::where('siren', '123456789')->first();
 
         $this->assertNotNull($record->enriched_at);
-        $this->assertSame('62.01Z', $record->code_naf);
-        $this->assertSame('11', $record->tranche_effectif);
-        $this->assertSame('5710', $record->forme_juridique);
-        $this->assertSame('2020-06-15', $record->date_creation_entreprise?->format('Y-m-d'));
+        $this->assertSame('47.11Z', $record->code_naf);
+        $this->assertSame('21', $record->tranche_effectif);
+        $this->assertSame('5499', $record->forme_juridique);
+        $this->assertSame('2018-01-01', $record->date_creation_entreprise?->format('Y-m-d'));
         $this->assertNotNull($record->sirene_raw);
     }
 
-    /** @test */
-    public function test_enrich_with_sirene_enrichit_toutes_les_lignes_du_siren(): void
+    /**
+     * ⚠️ LE test de ce fichier. `bodacc:enrich-sirene` ne retraite QUE `whereNull('enriched_at')` :
+     * une ligne marquée sur un 429 est figée à jamais sans NAF. C'est ce qui a poissonné
+     * **480 076 lignes** de 2022-2023 (`app/Services/CLAUDE.md` §17).
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('statutsTransitoires')]
+    public function test_une_reponse_transitoire_ne_marque_jamais_la_ligne(int $statut): void
     {
-        // Même SIREN, deux types d'annonces différents
-        BodaccScan2025::create($this->makeParsed('777888999', 'cession_fonds', '2025-01-10'));
-        BodaccScan2025::create($this->makeParsed('777888999', 'modification', '2025-02-20'));
+        BodaccScan2025::create($this->parsed('222333444', 'modification', '2025-03-01'));
 
-        $dto             = $this->makeFakeInseeDto('777888999');
-        $mockResponse    = $this->makeFakeSaloonResponse();
+        $this->attendUnAppelSirene('222333444', $statut);
 
-        $this->inseeService->shouldReceive('fetch')->once()->andReturn($dto);
-        $this->inseeConnector->shouldReceive('send')->once()->andReturn($mockResponse);
+        $this->service->enrichWithSirene('222333444');
+
+        $record = BodaccScan2025::where('siren', '222333444')->first();
+
+        $this->assertNull($record->enriched_at, "HTTP {$statut} : la ligne doit rester retentable.");
+        $this->assertNull($record->sirene_raw, "HTTP {$statut} : aucun payload d'erreur ne doit être stocké.");
+    }
+
+    /** @return array<string, array{0: int}> */
+    public static function statutsTransitoires(): array
+    {
+        return ['rate limit' => [429], 'erreur serveur' => [500], 'passerelle' => [502]];
+    }
+
+    /** À l'inverse, un 404 est définitif : le SIREN n'existe pas, inutile de le retenter. */
+    public function test_un_404_est_une_reponse_finale(): void
+    {
+        BodaccScan2025::create($this->parsed('333444555', 'modification', '2025-03-01'));
+
+        $this->attendUnAppelSirene('333444555', 404);
+
+        $this->service->enrichWithSirene('333444555');
+
+        $this->assertNotNull(BodaccScan2025::where('siren', '333444555')->first()->enriched_at);
+    }
+
+    public function test_enrich_with_sirene_traite_toutes_les_lignes_du_siren(): void
+    {
+        BodaccScan2025::create($this->parsed('777888999', 'cession_fonds', '2025-01-10'));
+        BodaccScan2025::create($this->parsed('777888999', 'modification', '2025-02-20'));
+
+        $this->attendUnAppelSirene('777888999', 200);
 
         $this->service->enrichWithSirene('777888999');
 
-        $enriched = BodaccScan2025::where('siren', '777888999')
-            ->whereNotNull('enriched_at')
-            ->count();
+        $this->assertSame(2, BodaccScan2025::where('siren', '777888999')->whereNotNull('enriched_at')->count());
+    }
 
-        $this->assertSame(2, $enriched);
+    /**
+     * L'enrichissement est scopé à l'année : une ligne d'une autre année n'est pas touchée.
+     *
+     * ⚠️ Lu en direct, pas via `BodaccScan2025` : ce modèle porte un global scope
+     * `where('scan_year', 2025)` qui masque silencieusement les autres années — une assertion
+     * passée par lui « prouverait » l'absence d'une ligne qui existe.
+     */
+    public function test_enrich_with_sirene_reste_dans_son_annee(): void
+    {
+        DB::table('bodacc_scan')->insert([
+            $this->parsed('888999000', 'modification', '2025-04-01'),
+            $this->parsed('888999000', 'modification', '2024-04-01', 2024),
+        ]);
+
+        $this->attendUnAppelSirene('888999000', 200);
+
+        $this->service->enrichWithSirene('888999000', 2025);
+
+        $lignes = DB::table('bodacc_scan')->where('siren', '888999000')->pluck('enriched_at', 'scan_year');
+
+        $this->assertNotNull($lignes[2025]);
+        $this->assertNull($lignes[2024], "L'année demandée seule doit être enrichie.");
     }
 
     // =========================================================================
     // Helpers
     // =========================================================================
 
-    private function makeRecord(array $fields): array
+    /** @return array<string, mixed> */
+    private function parsed(string $siren, string $typeAnnonce, string $datePublication, int $scanYear = 2025): array
     {
         return [
-            'recordid'  => 'test-' . uniqid(),
-            'fields'    => $fields,
-            'datasetid' => 'annonces-commerciales',
+            'siren'            => $siren,
+            'type_annonce'     => $typeAnnonce,
+            'date_publication' => $datePublication,
+            'scan_year'        => $scanYear,
+            'source'           => 'bodacc_' . $scanYear,
         ];
     }
 
-    private function makeParsed(string $siren, string $typeAnnonce, string $datePublication): array
+    private function job(string $type, string $status, int $lastPage): void
     {
-        return [
-            'siren'                    => $siren,
-            'raison_sociale'           => 'TEST SARL',
-            'type_annonce'             => $typeAnnonce,
-            'sous_type'                => null,
-            'date_publication'         => $datePublication,
-            'numero_annonce'           => null,
-            'tribunal'                 => null,
-            'code_naf'                 => null,
-            'tranche_effectif'         => null,
-            'adresse_siege'            => null,
-            'code_postal'              => null,
-            'forme_juridique'          => null,
-            'date_creation_entreprise' => null,
-            'bodacc_raw'               => null,
-            'source'                   => 'bodacc_2025',
-        ];
+        BodaccScanJob::create([
+            'scan_year'           => 2025,
+            'type_annonce'        => $type,
+            'status'              => $status,
+            'last_page_processed' => $lastPage,
+        ]);
     }
 
-    private function makeFakeInseeDto(string $siren): InseeDto
+    /**
+     * ⚠️ `status()` doit être stubé : c'est sur lui que porte le garde-fou. Un mock qui ne rend
+     * que `json()` fait sortir le service avant tout write — c'est ce qui faisait échouer les
+     * anciens tests, à cause du correctif et non d'une régression.
+     */
+    private function attendUnAppelSirene(string $siren, int $statut): void
     {
-        return new InseeDto(
+        $response = Mockery::mock(\Saloon\Http\Response::class);
+        $response->shouldReceive('status')->andReturn($statut);
+        $response->shouldReceive('json')->andReturn($statut === 200 ? [
+            'uniteLegale' => [
+                'siren'                       => $siren,
+                'trancheEffectifsUniteLegale' => '21',
+                'dateCreationUniteLegale'     => '2018-01-01',
+                'periodesUniteLegale'         => [[
+                    'activitePrincipaleUniteLegale' => '47.11Z',
+                    'categorieJuridiqueUniteLegale' => '5499',
+                ]],
+            ],
+        ] : ['message' => 'erreur', 'http_status_code' => $statut]);
+
+        $this->inseeService->shouldReceive('fetch')->once()->with($siren)->andReturn(new InseeDto(
             siren:        $siren,
             name:         'FAKE SA',
             activity:     '47.11Z',
@@ -421,27 +455,12 @@ class BodaccScanServiceTest extends TestCase
             address:      null,
             status:       'O',
             apeLabel:     null,
-        );
+        ));
+
+        $this->inseeConnector->shouldReceive('send')->once()->andReturn($response);
     }
 
-    private function makeFakeSaloonResponse(): MockInterface
-    {
-        $response = Mockery::mock(\Saloon\Http\Response::class);
-        $response->shouldReceive('json')->andReturn([
-            'uniteLegale' => [
-                'siren'                       => 'dummy',
-                'trancheEffectifsUniteLegale' => '21',
-                'dateCreationUniteLegale'     => '2018-01-01',
-                'periodesUniteLegale'         => [[
-                    'activitePrincipaleUniteLegale' => '47.11Z',
-                    'categorieJuridiqueUniteLegale' => '5499',
-                ]],
-            ],
-        ]);
-        return $response;
-    }
-
-    /** Injecte currentYear via reflection (propriété privée) */
+    /** `currentYear` est privée — le service la pose lui-même pendant un scan. */
     private function setCurrentYear(int $year): void
     {
         $ref = new \ReflectionProperty(BodaccScanService::class, 'currentYear');

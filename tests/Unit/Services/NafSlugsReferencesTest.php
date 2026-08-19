@@ -69,19 +69,23 @@ class NafSlugsReferencesTest extends TestCase
     }
 
     /**
-     * Contrôle 2 — toute LISTE de familles ne contient que des slugs réels, quel que soit son nom.
+     * Contrôle 2 — tout TABLEAU de familles ne contient que des slugs réels, quelle que soit sa forme.
      *
      * Cible le motif qui a produit le bug : une liste de familles en dur, comparée par
      * `in_array(..., true)`, dont un élément ne désigne plus rien.
      *
-     * ⚠️ La détection porte sur le CONTENU, plus sur le nom de la constante. La première version
-     *    n'inspectait que `const *_FAMILLES` : une liste de familles baptisée autrement passait au
-     *    travers, et c'est précisément ce que l'enum généré devait rattraper (cf. ADR-007 — il a
-     *    été écarté au profit de ce contrôle, qui garantit la même chose sans fichier généré).
+     * ⚠️ La détection ne s'ancre sur AUCUNE syntaxe. Elle a longtemps exigé `const X = […];`,
+     *    si bien qu'une `private array $secteurs`, une variable locale ou un argument inline
+     *    passaient au travers — ADR-007 annonçait « quel que soit son nom », ce qui n'était vrai
+     *    que des CONSTANTES. Tout littéral `[...]` est désormais examiné.
      *
-     * ⚠️ Une constante n'est retenue que si la MAJORITÉ de ses valeurs sont des slugs connus.
-     *    Sans ce seuil, l'heuristique large avait produit 271 faux positifs (`ca_min`, `is_pme`…) —
-     *    un test bruyant finit désactivé.
+     * ⚠️ C'est le seuil de MAJORITÉ, pas l'ancrage syntaxique, qui tient les faux positifs à
+     *    distance — vérifié en élargissant : 5 326 blocs balayés, 2 retenus, 0 faux positif.
+     *    Sans ce seuil, une heuristique large avait produit 271 faux positifs (`ca_min`,
+     *    `is_pme`…), et un test bruyant finit désactivé.
+     *
+     * ⚠️ Il ne voit que ce qui EXISTE. Une famille jamais citée ne peut pas lui apparaître :
+     *    l'oubli se garde ailleurs, par l'exhaustivité vérifiée dans `CriteresVocabulaireTest`.
      *
      * @test
      */
@@ -93,15 +97,17 @@ class NafSlugsReferencesTest extends TestCase
         foreach ($this->fichiers() as $chemin) {
             $contenu = file_get_contents($chemin);
 
-            if (! preg_match_all('/const\s+(\w+)\s*=\s*\[(.*?)\];/s', $contenu, $blocs, PREG_OFFSET_CAPTURE)) {
+            // ⚠️ Commentaires ET heredoc/nowdoc retirés AVANT d'extraire. Les commentaires, parce
+            //    qu'une apostrophe française (« est déjà ») se lit sinon comme un littéral. Les heredoc,
+            //    parce que le prompt JSON d'`ExtractMaEntitiesRequest` cite des secteurs entre crochets :
+            //    c'est le seul faux positif que le balayage élargi pourrait produire.
+            $code = preg_replace('~//[^\n]*|/\*.*?\*/|<<<[\'"]?(\w+)[\'"]?.*?\n\s*\1~s', '', $contenu);
+
+            if (! preg_match_all('/\[(.*?)\]/s', $code, $blocs, PREG_OFFSET_CAPTURE)) {
                 continue;
             }
 
-            foreach ($blocs[2] as $i => [$corps, $offsetBloc]) {
-                // ⚠️ Retirer les commentaires AVANT d'extraire : une apostrophe française dans un
-                //    commentaire (« est déjà ») se lit sinon comme un littéral.
-                $corps = preg_replace('~//[^\n]*|/\*.*?\*/~s', '', $corps);
-
+            foreach ($blocs[1] as $i => [$corps, $offsetBloc]) {
                 preg_match_all("/['\"]([^'\"]+)['\"]/", $corps, $valeurs);
                 $valeurs = $valeurs[1];
 
@@ -113,13 +119,14 @@ class NafSlugsReferencesTest extends TestCase
                 $inconnus = array_values(array_diff($valeurs, $connus));
 
                 // Seuil : c'est une liste de familles si la majorité de ses valeurs en sont.
+                // C'est LUI le rempart contre les faux positifs, pas l'ancrage syntaxique.
                 if (count($reels) <= count($valeurs) / 2) {
                     continue;
                 }
 
                 foreach ($inconnus as $valeur) {
-                    $ligne     = substr_count(substr($contenu, 0, $offsetBloc), "\n") + 1;
-                    $fautifs[] = sprintf('%s:~%d  const %s → %s', $this->relatif($chemin), $ligne, $blocs[1][$i][0], $valeur);
+                    $ligne     = substr_count(substr($code, 0, $blocs[0][$i][1]), "\n") + 1;
+                    $fautifs[] = sprintf('%s:~%d → %s', $this->relatif($chemin), $ligne, $valeur);
                 }
             }
         }

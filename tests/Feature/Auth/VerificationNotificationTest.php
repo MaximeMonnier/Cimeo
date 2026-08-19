@@ -4,7 +4,11 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
 
+use Tests\Support\FortifyDesactive;
+
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
+
+beforeEach(fn () => FortifyDesactive::skipSiRouteAbsente('verification.send'));
 
 test('sends verification notification', function () {
     Notification::fake();

@@ -8,6 +8,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use App\Http\Integrations\Inpi\Requests\CheckBilansRequest;
+use App\Http\Integrations\Inpi\Requests\GetCompanyRequest;
+use Saloon\Http\Faking\MockClient;
+use Saloon\Http\Faking\MockResponse;
 use Tests\TestCase;
 
 class InpiEnrichmentServiceTest extends TestCase
@@ -147,9 +151,10 @@ class InpiEnrichmentServiceTest extends TestCase
     public function test_getCompanyData_retourne_null_si_404(): void
     {
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
-        Http::fake([
-            '*/api/companies/123456789' => Http::response([], 404),
-        ]);
+
+        // ⚠️ `Http::fake()` n'intercepte PAS Saloon : les endpoints de données passent par
+        //    `InpiConnector` (`PATTERNS.md` §3), seul `getToken()` utilise `Http::`.
+        MockClient::global([GetCompanyRequest::class => MockResponse::make([], 404)]);
 
         $result = $this->service->getCompanyData('123456789');
 
@@ -160,10 +165,8 @@ class InpiEnrichmentServiceTest extends TestCase
     {
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
 
-        $payload = ['siren' => '123456789', 'formality' => ['formeJuridique' => '5499']];
-        Http::fake([
-            '*/api/companies/123456789' => Http::response($payload, 200),
-        ]);
+        $payload = ['siren' => '123456789', 'formality' => ['content' => ['natureCreation' => ['formeJuridique' => '5499']]]];
+        MockClient::global([GetCompanyRequest::class => MockResponse::make($payload, 200)]);
 
         $result = $this->service->getCompanyData('123456789');
 
@@ -189,9 +192,9 @@ class InpiEnrichmentServiceTest extends TestCase
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
 
         $payload = $this->buildPayloadPersonneMorale(capital: 5000, nomDirigeant: 'DURAND', prenoms: ['Paul'], roleCode: '30');
-        Http::fake([
-            '*/api/companies/123456789'             => Http::response($payload, 200),
-            '*/api/companies/123456789/attachments' => Http::response(['bilans' => []], 200),
+        MockClient::global([
+            GetCompanyRequest::class => MockResponse::make($payload, 200),
+            CheckBilansRequest::class => MockResponse::make(['bilans' => []], 200),
         ]);
 
         $result = $this->service->enrichSiren('123456789', false, true);
@@ -244,8 +247,11 @@ class InpiEnrichmentServiceTest extends TestCase
             'nombreEtablissementsOuverts' => $nbEtablissements,
             'nombreRepresentantsActifs'   => $nbRepresentants,
             'formality' => [
-                'formeJuridique' => $formeJuridique,
                 'content' => [
+                    // ⚠️ `parseCompanyData()` lit `content.natureCreation.formeJuridique` (payload
+                    //    INPI v4). La fixture la posait à la racine de `formality` — elle décrivait
+                    //    une structure que l'API n'envoie pas.
+                    'natureCreation' => ['formeJuridique' => $formeJuridique],
                     'personneMorale' => [
                         'identite' => [
                             'description' => [

@@ -83,21 +83,72 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 
 ## 2. État réel de la suite
 
-La suite **tourne** depuis que §1 est réglé — elle ne passe pas encore. Mesuré :
-**108 passés, 38 échoués, 7 ignorés**. Trois causes, et trois seulement — 21 + 13 + 4 = 38,
-aucun échec isolé :
+**La suite passe : 139 tests verts, 0 échec, 28 ignorés.** (Point de départ du chantier de
+couverture : 79 passés, 38 échoués.)
 
-| Cause | Fichiers | Volume | Nature |
-|---|---|---|---|
-| Fonctionnalités **désactivées volontairement** | `Feature/Auth/*`, `Feature/Settings/*` | 21 | `RouteNotFoundException` sur `register`, `password.request`, `verification.notice`, `profile.destroy` — restes du starter Breeze, alors que `config/fortify.php` désactive ces features |
-| Tests écrits contre d'anciennes versions du code | `BodaccScanServiceTest` | **13** (était 16) | ✅ Le `TypeError` est corrigé — le `setUp()` mockait `BodaccConnector` là où le service exige `BodaccScanConnector`, si bien que les 16 tests mouraient **avant la moindre assertion**. 3 tests restaurés, dont 2 sur `parseAnnonce`. ❌ Restent **13 fixtures périmées** : elles utilisent les **libellés** BODACC (« Ventes et cessions ») là où l'API envoie des **codes** (`vente`), donc `parseAnnonce` rend `null`. Les réécrire est un chantier à part |
-| Identifiants externes requis | `InpiEnrichmentServiceTest` | 4 | `InpiAuthException` — appels réseau réels, sans identifiants INPI en dev |
+Les 28 ignorés portent tous leur raison à l'exécution, et **la condition de l'ignorance est
+l'absence RÉELLE** — route non déclarée, liaison de vue non enregistrée — jamais une liste de noms
+en dur (`Tests\Support\FortifyDesactive`) :
+
+| Ignorés | Fichiers | Pourquoi |
+|---|---|---|
+| 21 | `Feature/Auth/*`, `Feature/Settings/*` | Fonctionnalités Fortify **désactivées volontairement** (`config/fortify.php` n'active aucune feature, `FortifyServiceProvider` ne déclare que `loginView`). Restes du starter Breeze, conservés pour la Phase 3 |
+| 7 | 2FA (`AuthenticationTest`, `TwoFactorChallengeTest`, `Settings/TwoFactorAuthenticationTest`) | Déjà ignorés avant le chantier |
+
+⚠️ **Réactiver une fonctionnalité fait reprendre ses tests toute seule** — c'est pourquoi la garde
+teste l'absence plutôt qu'un nom.
 
 ⚠️ **Compter les échecs sur `grep tests/…\.php:` surcompte** — les lignes de trace d'appel portent
 le même motif. Compter les lignes `FAILED` (`grep -cE "^   FAILED"`).
 
-⚠️ **Le code de production a raison dans les deux premiers cas** — ce sont les tests qui sont
-périmés. Ne pas « corriger » le service pour faire passer un test.
+⚠️ **Le code de production a raison** — quand un test échoue sur du code ancien, c'est le test qui
+est périmé. Ne pas « corriger » un service pour le faire passer.
+
+### Deux diagnostics de ce fichier étaient FAUX
+
+Ils disaient tous deux « ces tests sont périmés, laissez-les rouges », et ils se trompaient de
+cause. Les quatre échecs `InpiEnrichmentServiceTest` n'avaient rien à voir avec des identifiants
+manquants :
+
+| Ce qui était écrit | Ce que c'était réellement |
+|---|---|
+| « 4 × `InpiAuthException`, appels réseau réels sans identifiants INPI » | 3 tests faisaient `Http::fake()` sur des endpoints servis par un connecteur **Saloon**, que ce fake n'intercepte pas (`PATTERNS.md` §3). Bascule sur `MockClient` → verts, sans réseau. Le 4ᵉ posait `formeJuridique` au mauvais niveau du payload |
+
+⚠️ **Un test rouge ancien n'a pas une cause, il en a plusieurs.** Lire les messages d'erreur un par
+un avant de résumer — sinon le résumé devient la version officielle d'un diagnostic faux. C'est
+arrivé deux fois dans ce fichier.
+
+### Ce que la réécriture de `BodaccScanServiceTest` a appris
+
+Ses 13 échecs étaient attribués à une seule cause (« fixtures périmées : libellés au lieu de
+codes »). Il y en avait **quatre**, et une seule correspondait :
+
+| Cause | Tests | Ce qui s'était réellement passé |
+|---|---|---|
+| Fixtures `familleavis` | 4 | `'Ventes et cessions'` au lieu du code `vente` |
+| **Table renommée** | 3 | Les `assertDatabaseHas` visaient `bodacc_scan_2025`, renommée `bodacc_scan` par la migration `2026_03_04_100001`. Le modèle avait suivi, pas les chaînes |
+| **API du checkpoint changée** | 4 | `resumeFrom()` rend `['month','page']` et `saveCheckpoint()` prend 3 arguments depuis le scan mensuel |
+| **Mock Saloon incomplet** | 2 | Le mock ne stubait pas `status()`. Ces tests échouaient **à cause du garde-fou** posé après l'incident des 480 076 lignes — pas d'une régression |
+
+⚠️ **Leçon générale : un test rouge ancien n'a pas une cause, il en a plusieurs.** Lire les
+messages d'erreur un par un avant de résumer, sinon le résumé devient la version officielle
+d'un diagnostic faux.
+
+---
+
+## 2bis. Helpers partagés (`tests/Support/`)
+
+| Helper | Rôle |
+|---|---|
+| `SchemaEnum` | Valeurs d'une colonne ENUM, lues dans les migrations — le schéma arbitre, MySQL en mode strict refuse le reste |
+| `BodaccPayload` | Payloads BODACC calqués sur la donnée réelle (§2, leçon des fixtures inventées) |
+| `DateRelative` | Entrées datées relatives à aujourd'hui, pour les critères qui utilisent `date()` natif (§4.3) |
+| `FortifyDesactive` | Ignorance conditionnée à l'absence réelle d'une route ou d'une liaison (§2) |
+| `NafCorpus` | Corpus de codes NAF partagé par les tests de parité et de golden |
+
+⚠️ **Un helper de test se factorise dès le 2ᵉ usage.** Trois fichiers fabriquaient chacun leur
+propre payload BODACC avant `BodaccPayload` — et c'est un payload inventé qui a rendu
+`BodaccScanServiceTest` inutile pendant des mois.
 
 ---
 
@@ -108,6 +159,7 @@ périmés. Ne pas « corriger » le service pour faire passer un test.
 | `NafServiceTest`, `NafGoldenTest` | ✅ | Ne touchent pas la base — pure logique + config |
 | `NafSqlParityTest` | ✅ | Ouvre **explicitement** la connexion `mysql` et construit ses données par `UNION ALL` : aucune table réelle requise |
 | `MaNewsExtractorTest`, `BodaccDataParserTest` | ✅ | Pas de base |
+| `BodaccScanServiceTest` | ⚠️ base de test | 29 cas. Payloads issus de `Tests\Support\BodaccPayload` (donnée réelle). Fige les 3 incidents du service : garde-fou 429, encodage du checkpoint, job `done` non repris |
 | `CacheKeysCentralisationTest` | ✅ | Lit les sources de `app/` — échoue si une clé de cache est déclarée en littéral hors de `CacheKeys` |
 | `ValuationGoldenTest` | ✅ | `Company`/`FinancialData` synthétiques avec relations **préchargées** — chaque accès base des stratégies est gardé par `relationLoaded()`, donc aucune requête |
 | `NafSlugsReferencesTest` | ✅ | Lit les sources de `app/` et `resources/js` — échoue si du code cite un slug de famille **disparu**, ou si une **liste de familles** (détectée par son contenu, plus par son nom) contient une valeur inconnue. C'est ce test qui remplace l'enum généré écarté en ADR-007 |

@@ -502,14 +502,14 @@ function Documentation() {
                                             approfondie.
                                         </p>
                                         <p className="mt-2 text-xs text-green-700">
-                                            <strong>Statistiques:</strong> 447
-                                            entreprises (9.8% du total)
+                                            <strong>Statistiques:</strong> 7 184
+                                            entreprises (16,8 % du total)
                                         </p>
                                     </div>
 
                                     <div className="rounded-md border-l-4 border-blue-500 bg-blue-500/10 p-4">
                                         <h4 className="mb-1 font-semibold text-blue-700">
-                                            Bon (60-74 points)
+                                            Bon (65-74 points)
                                         </h4>
                                         <p className="text-sm text-blue-700">
                                             Reprise intéressante qui mérite
@@ -518,14 +518,14 @@ function Documentation() {
                                             vérifier.
                                         </p>
                                         <p className="mt-2 text-xs text-blue-700">
-                                            <strong>Statistiques:</strong> 1,526
-                                            entreprises (33.3% du total)
+                                            <strong>Statistiques:</strong> 10 930
+                                            entreprises (25,6 % du total)
                                         </p>
                                     </div>
 
                                     <div className="rounded-md border-l-4 border-yellow-500 bg-yellow-500/10 p-4">
                                         <h4 className="mb-1 font-semibold text-yellow-700">
-                                            Moyen (40-59 points)
+                                            Moyen (55-64 points)
                                         </h4>
                                         <p className="text-sm text-yellow-700">
                                             Reprise moyenne avec risques
@@ -534,14 +534,14 @@ function Documentation() {
                                             de restructuration profonde.
                                         </p>
                                         <p className="mt-2 text-xs text-yellow-700">
-                                            <strong>Statistiques:</strong> 2,604
-                                            entreprises (56.9% du total)
+                                            <strong>Statistiques:</strong> 15 881
+                                            entreprises (37,1 % du total)
                                         </p>
                                     </div>
 
                                     <div className="rounded-md border-l-4 border-red-500 bg-red-500/10 p-4">
                                         <h4 className="mb-1 font-semibold text-red-700">
-                                            Faible (0-39 points)
+                                            Faible (moins de 55 points)
                                         </h4>
                                         <p className="text-sm text-red-700">
                                             Reprise faible avec risques
@@ -551,8 +551,8 @@ function Documentation() {
                                             très spécifique.
                                         </p>
                                         <p className="mt-2 text-xs text-red-700">
-                                            <strong>Statistiques:</strong> 1
-                                            entreprise (0% du total)
+                                            <strong>Statistiques:</strong> 8 757
+                                            entreprises (20,5 % du total)
                                         </p>
                                     </div>
                                 </div>

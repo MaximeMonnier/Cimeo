@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Company;
 use App\Models\OpportunityScore;
 use App\Support\CacheKeys;
+use App\Support\NiveauOpportunite;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -175,9 +176,6 @@ class RecalculateScoresWithFinancials extends Command
 
     protected function getLevel(int $score): string
     {
-        if ($score >= 75) return 'excellent';
-        if ($score >= 60) return 'good';
-        if ($score >= 40) return 'medium';
-        return 'low';
+        return NiveauOpportunite::fromScore($score);
     }
 }
