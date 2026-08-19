@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\NafService;
+use App\Support\TrancheEffectif;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -209,7 +210,13 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             // Mise à jour companies (optionnelle)
             if ($updateCompanies) {
                 $nafCode   = $this->normalizeNafCode($data['Code APE'] ?? '');
+                // ⚠️ `Effectif 1` est un champ libre du CSV, pas une tranche INSEE : il a déjà
+                //    écrit 250 001 salariés sur 24 sociétés, dont une boulangerie. Au-dessus du
+                //    plafond, on n'écrit RIEN plutôt qu'une valeur que l'affichage devra masquer.
                 $effectifs = $this->parseAmount($data['Effectif 1'] ?? '');
+                if ($effectifs !== null && $effectifs > TrancheEffectif::maxPlausible()) {
+                    $effectifs = null;
+                }
 
                 if ($nafCode !== null || $effectifs !== null) {
                     $companyUpdates[$companyId] = array_filter([

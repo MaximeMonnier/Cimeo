@@ -15,6 +15,7 @@ use App\Support\AgeDirigeant;
 use App\Support\CacheKeys;
 use App\Support\PappersUrl;
 use App\Support\RoleDirigeant;
+use App\Support\TrancheEffectif;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -112,15 +113,6 @@ class CarteController extends Controller
 
     /** Toutes les catégories que le tableau sait compter — les 3 fusionnables + le marché. */
     private const TABLE_SOURCES = ['opportunites', 'vendeurs', 'annonces', self::MARKET_LAYER];
-
-    /**
-     * Plafond de plausibilité d'un effectif. L'effectif n'est jamais un décompte réel : il dérive
-     * de la TRANCHE INSEE, dont la valeur la plus haute est 10 000. Au-dessus, la valeur est
-     * corrompue — 24 reprises portaient `250 001` (dont une boulangerie) et occupaient la première
-     * page du tri décroissant. ⚠️ À rejouer en prod :
-     * `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000`.
-     */
-    private const MAX_PLAUSIBLE_EFFECTIFS = 10000;
 
     /**
      * Profondeur maximale de la vue fusionnée, en LIGNES remontées par couche (cf. `mergedRows`).
@@ -809,8 +801,10 @@ class CarteController extends Controller
      *
      * ⚠️ INVARIANT dont dépend toute la fusion : les TROIS repositories poussent les valeurs
      * manquantes EN FIN dans les deux sens (garde `(col IS NULL …) asc` en tête d'ORDER BY).
-     * Valeur absente, chaîne vide, non diffusible (`[ND]`) et effectif `0` sont traités pareil —
-     * ce que cette fonction reproduit en PHP.
+     * Valeur absente, chaîne vide et non diffusible (`[ND]`) sont traités pareil — ce que cette
+     * fonction reproduit en PHP. L'effectif `0`, lui, ne l'est PAS : `staff` est absent de
+     * `MERGED_SORTABLE`, donc aucune fusion ne trie dessus. L'y ajouter demanderait de reproduire
+     * ici les deux bornes de la garde SQL (`= 0` et le plafond de plausibilité).
      *
      * Une branche de tri qui repasserait à `COALESCE(col, -1)` (manquant en TÊTE du tri croissant)
      * désynchroniserait la fusion et ferait réapparaître des doublons entre pages.
@@ -1205,7 +1199,7 @@ class CarteController extends Controller
 
     /**
      * Entier strictement positif, ou null. Utilisé pour les bornes d'effectifs : une borne à 0 n'a
-     * pas de sens ici (`effectifs = 0` signifie « non renseigné », cf. MAX_PLAUSIBLE_EFFECTIFS) et
+     * pas de sens ici (`effectifs = 0` signifie « non renseigné ») et
      * une valeur non numérique doit valoir « pas de borne », pas « borne à 0 » — qui ne renverrait
      * plus rien.
      */
@@ -1217,7 +1211,7 @@ class CarteController extends Controller
 
         $n = (int) $value;
 
-        return $n > 0 ? min($n, self::MAX_PLAUSIBLE_EFFECTIFS) : null;
+        return $n > 0 ? min($n, TrancheEffectif::maxPlausible()) : null;
     }
 
     /**
@@ -1413,8 +1407,8 @@ class CarteController extends Controller
 
     /**
      * Effectif affichable, ou null si la valeur est absente ou aberrante (cf.
-     * `MAX_PLAUSIBLE_EFFECTIFS`). Le front rend « — » dans les deux cas : une donnée manifestement
-     * fausse n'apprend rien, contrairement à l'aveu qu'on ne la connaît pas.
+     * `TrancheEffectif::maxPlausible()`). Le front rend « — » dans les deux cas : une donnée
+     * manifestement fausse n'apprend rien, contrairement à l'aveu qu'on ne la connaît pas.
      *
      * ⚠️ `0` est conservé tel quel : le front le traite déjà comme « non renseigné » et le tri SQL
      *    le pousse en fin au même titre que NULL — le transformer ici masquerait cette convention.
@@ -1427,7 +1421,7 @@ class CarteController extends Controller
 
         $effectifs = (int) $value;
 
-        return $effectifs > self::MAX_PLAUSIBLE_EFFECTIFS ? null : $effectifs;
+        return $effectifs > TrancheEffectif::maxPlausible() ? null : $effectifs;
     }
 
     /**
