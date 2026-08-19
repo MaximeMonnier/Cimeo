@@ -75,15 +75,19 @@ calibré sur l'édition de LOGICIELS, ce qui notait la presse au même niveau ; 
 du 18 du commerce de détail. Mapping **creux** : 21 préfixes explicites, tout le reste à 15.
 
 ⚠️ **`expands_from` et `familles_historiques`** portent la mémoire des éclatements. Une LIGNE
-stockée est ambiguë après un split et doit être recalculée (`naf:recompute-familles`) ; un FILTRE,
-lui, est traduisible — il porte plusieurs familles. Le cas piégeux est le slug qui SURVIT avec un
-sens rétréci (`commerce_distribution` a perdu la division 45, `restauration` ne garde que traiteurs
-et collective) : il s'étend vers `{lui-même, ses filles}`, sans quoi une recherche enregistrée
-renverrait silencieusement moins de résultats.
+stockée est ambiguë après un split et doit être recalculée (`naf:recompute-familles`) ; un FILTRE
+sur un slug DISPARU, lui, est traduisible — il porte plusieurs familles.
 
-⚠️ **Ne déclarer que le parent DIRECT dans `expands_from`.** `NafService::expandFamille()` ferme
-l'index sur lui-même : `restauration_chr` → `restauration` → `restauration_rapide` remonte jusqu'aux
-feuilles en une passe. Lister les grands-parents à la main marcherait aussi — jusqu'au premier oubli,
+⚠️ **Un slug qui SURVIT ne s'étend PAS** (ADR-008). `commerce_distribution` a perdu la division 45,
+`restauration` ne garde que traiteurs et collective : les étendre vers `{lui-même, ses filles}`
+servait la famille mère à qui cochait la fille — 8 585 vendeurs affichés pour 548, colonne Secteur
+portant « Restauration rapide » sous un filtre qui ne la nommait pas. Un signet antérieur au split
+est traduit une fois pour toutes par `saved-searches:expand-familles`, pas réinterprété à chaque
+lecture : `expandFamille()` porte la règle des filtres, `descendantsDe()` la filiation complète.
+
+⚠️ **Ne déclarer que le parent DIRECT dans `expands_from`.** L'index de filiation ferme sur
+lui-même : `restauration_chr` → `restauration` → `restauration_rapide` remonte jusqu'aux feuilles en
+une passe — y compris à travers un maillon vivant, qui n'est pas lui-même un point d'entrée. Lister les grands-parents à la main marcherait aussi — jusqu'au premier oubli,
 qui ne lèverait rien et rétrécirait un filtre déjà en circulation.
 
 ⚠️ **Le découpage suit la DISTRIBUTION, pas la nomenclature.** Une famille qui dépasse ~15-20 % d'un

@@ -62,6 +62,18 @@ final class TrancheEffectif
     ];
 
     /**
+     * Plafond de plausibilité d'un effectif STOCKÉ, dérivé de la tranche la plus haute.
+     *
+     * Au-dessus, la valeur n'est pas « très grande » mais corrompue : 24 reprises portaient
+     * 250 001, dont une boulangerie. Lu par l'affichage ET par le tri SQL — les deux doivent
+     * s'accorder, sinon la première page d'un tri décroissant n'est faite que de « — ».
+     */
+    public static function maxPlausible(): int
+    {
+        return max(self::HEADCOUNTS);
+    }
+
+    /**
      * Nombre de salariés approché — pour trier et filtrer.
      * Retourne 0 pour un code inconnu ou vide (= « non renseigné »).
      */

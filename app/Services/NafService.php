@@ -264,28 +264,49 @@ class NafService
     }
 
     /**
-     * Étend un slug HISTORIQUE vers les familles qui en sont issues.
+     * Étend un slug DISPARU vers les familles qui en sont issues. Un slug encore déclaré vaut
+     * exactement ce qu'il dit, et ne s'étend donc pas (ADR-008).
      *
      * ⚠️ C'est la différence entre une LIGNE et un FILTRE. Une ligne stockée `restauration_chr`
      *    est ambiguë (55 ou 56 ?) et doit être reclassée depuis son code NAF. Un filtre, lui, est
      *    parfaitement traduisible : il peut porter plusieurs familles.
      *
-     * ⚠️ Le cas qui n'a l'air de rien : `commerce_distribution` EXISTE toujours, mais son sens a
-     *    rétréci (la division 45 en est sortie). Une recherche enregistrée continuerait de
-     *    fonctionner sans erreur en renvoyant moins d'entreprises qu'avant — `legacy_labels` ne se
-     *    déclenche pas puisque le slug n'a pas disparu. D'où l'expansion vers `{lui-même, automobile}`.
+     * ⚠️ La condition de SURVIE est le cœur de la règle. Étendre `restauration` — qui existe
+     *    toujours, sous le sens rétréci « collective & traiteur » — faisait rendre la division 56
+     *    ENTIÈRE à qui cochait cette case dans la liste déroulante : 8 585 vendeurs pour 548, avec
+     *    « Restauration rapide » affiché dans la colonne Secteur. Un signet et un clic arrivent par
+     *    la même query string, rien ne les distingue à la lecture — la désambiguïsation se fait
+     *    donc à la SOURCE, par `saved-searches:expand-familles`, pas ici.
      *
      * @return string[] au minimum `[$slug]`
      */
     public function expandFamille(string $slug): array
     {
-        $index = $this->expansionIndex();
+        if (isset(config('naf.familles', [])[$slug])) {
+            return [$slug];
+        }
 
-        return $index[$slug] ?? [$slug];
+        return $this->descendantsDe($slug);
     }
 
     /**
-     * Index slug historique → familles issues, obtenu en INVERSANT les `expands_from`.
+     * Filiation COMPLÈTE d'un slug — lui-même s'il existe encore, plus toutes les familles nées de
+     * ses éclatements successifs, qu'il ait survécu ou non.
+     *
+     * ⚠️ Ne PAS l'utiliser pour filtrer : c'est `expandFamille()` qui porte la règle des filtres.
+     *    Celle-ci sert à réécrire une valeur déjà STOCKÉE — une recherche enregistrée avant un
+     *    éclatement, que `saved-searches:expand-familles` traduit une fois pour toutes.
+     *
+     * @return string[] au minimum `[$slug]`
+     */
+    public function descendantsDe(string $slug): array
+    {
+        return $this->expansionIndex()[$slug] ?? [$slug];
+    }
+
+    /**
+     * Index slug → familles issues, obtenu en INVERSANT les `expands_from`. Décrit la FILIATION,
+     * pas la règle de filtrage : `expandFamille()` n'en retient que les slugs disparus (ADR-008).
      *
      * Déclarer la filiation sur la fille (et non dans une table centrale) fait qu'un futur split
      * se décrit au même endroit que la famille qu'il crée.

@@ -69,6 +69,13 @@ final class CacheKeys
     const ENTREPRISES_ACTIVES_FAMILLES     = 'entreprises_actives.familles.v2';
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
 
+    // ⚠️ Bump collectif du 19/08/2026 (ADR-008) : les clés ci-dessous portent le slug de famille
+    //    BRUT, l'expansion ayant lieu à l'intérieur de la méthode cachée. `restauration` et
+    //    `commerce_distribution` ne s'étendent plus — même clé, valeur différente, TTL jusqu'à 26 h.
+    //    Concernées : les 8 clés qui embarquent un `md5($famille)`, plus `cessionsAnalyse`.
+    //    Pas `carteActivesCount` ni `cessionsSecteurs` : la première reçoit la liste DÉJÀ résolue
+    //    (son md5 change seul), la seconde ignore délibérément la famille.
+
     // ── Module Vendeur ───────────────────────────────────────────────────────────────────
     // Les 7 premières sont purgées par `vendeur:rebuild-potentiels` (00h45) et, pour deux
     // d'entre elles, par `vendeur:calculate-scores` (00h30) — d'où le désalignement historique.
@@ -84,23 +91,23 @@ final class CacheKeys
 
     public static function vendeurAnalyse(string $famille): string
     {
-        return 'vendeur.analyse.v8.' . md5($famille);
+        return 'vendeur.analyse.v9.' . md5($famille);
     }
 
     public static function vendeurCarteGeo(string $famille): string
     {
-        return 'vendeur.carte_geo.v6.' . md5($famille);
+        return 'vendeur.carte_geo.v7.' . md5($famille);
     }
 
     public static function vendeurSignauxMensuel(int $months, string $famille): string
     {
-        return 'vendeur.signaux_mensuel.v5.' . $months . '.' . md5($famille);
+        return 'vendeur.signaux_mensuel.v6.' . $months . '.' . md5($famille);
     }
 
     /** Jeu de base des acquéreurs — purgé par `vendeur:warm-acquereurs` via `warmAcquereurs()`. */
     public static function vendeurAcquereurs(int $year, string $famille = '', ?string $cessionType = null): string
     {
-        return "vendeur.acquereurs_all_v4_{$year}_" . md5($famille . ($cessionType ?? ''));
+        return "vendeur.acquereurs_all_v5_{$year}_" . md5($famille . ($cessionType ?? ''));
     }
 
     /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */
@@ -153,7 +160,7 @@ final class CacheKeys
      */
     public static function cessionsAnalyse(array $normalizedFilters): string
     {
-        return 'analyse_sectorielle.v11.' . md5(serialize($normalizedFilters));
+        return 'analyse_sectorielle.v12.' . md5(serialize($normalizedFilters));
     }
 
     /**
@@ -175,22 +182,22 @@ final class CacheKeys
 
     public static function cessionsNafCodes(int|string $yearKey, ?string $famille, ?string $cessionType, int $top): string
     {
-        return "naf_codes_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        return "naf_codes_v3_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
     }
 
     public static function cessionsAgeDirigeants(int|string $yearKey, ?string $famille, ?string $cessionType): string
     {
-        return "age_dirigeants_v2_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+        return "age_dirigeants_v3_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
     }
 
     public static function cessionsSignaux(int|string $year, ?string $famille): string
     {
-        return "signaux_precession_v5_{$year}_" . md5((string) $famille);
+        return "signaux_precession_v6_{$year}_" . md5((string) $famille);
     }
 
     public static function cessionsAcquereurs(int|string $year, ?string $famille, ?string $cessionType, int $top): string
     {
-        return "acquereurs_v3_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        return "acquereurs_v4_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
     }
 
     const CESSIONS_GUIDE = 'module_cessions_guide';

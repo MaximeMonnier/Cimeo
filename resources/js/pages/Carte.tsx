@@ -1,5 +1,6 @@
 import HomeMap, { type LayerDeptPoint } from '@/components/carte/HomeMap';
 import CitySearchBox from '@/components/common/CitySearchBox';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import {
     FilterMultiSelect,
     FilterSelect,
@@ -14,6 +15,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useDebounce } from '@/hooks/use-debounce';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { departmentCoordinates } from '@/lib/departmentCoordinates';
@@ -1174,6 +1176,9 @@ export default function Carte({
     const [perPage, setPerPage] = useState<number>(initialFilters.perPage);
     const [tableSearch, setTableSearch] = useState(initialFilters.search);
     const [tableLoading, setTableLoading] = useState(false);
+    // Réglage de l'EXPORT seul (case « Inclure le marché ») — ni un filtre, ni un état de page :
+    // hors URL et hors recherches enregistrées, cf. `exportParams`.
+    const [withMarket, setWithMarket] = useState(false);
     // Tri du tableau — null = tri par défaut de la couche (score / nb signaux / date).
     const [sort, setSort] = useState<{
         col: CarteSortColumn;
@@ -1307,6 +1312,14 @@ export default function Carte({
             (nafApplies && nafCodes.length > 0) ||
             effRange !== null ||
             ageRange !== null);
+
+    /**
+     * Le marché est-il hors d'atteinte des filtres courants ? Miroir de
+     * `CarteController::excludesActives()` : SIRENE ne contient AUCUN dirigeant, donc un filtre
+     * d'âge l'écarte. La case « Inclure le marché » se désactive alors plutôt que de promettre
+     * des lignes que le serveur ne rendra pas.
+     */
+    const marketExcluded = ageRange !== null;
 
     /** Catégories réellement listées par le tableau. Plusieurs → liste fusionnée. */
     const tableLayers = useMemo(
@@ -1582,6 +1595,22 @@ export default function Carte({
             perPage,
             effectiveSort,
         ],
+    );
+
+    /**
+     * Paramètres de l'EXPORT — les filtres courants, plus le marché si la case est cochée.
+     *
+     * ⚠️ Volontairement séparé de `filterParams` et absent de l'URL : « inclure le marché » décrit
+     * ce qu'on emporte, pas ce qu'on regarde. L'y mettre le ferait entrer dans les recherches
+     * enregistrées et dans le rechargement du tableau, où il n'a aucun sens (le marché y est
+     * exclusif des autres sources).
+     */
+    const exportParams = useMemo(
+        () =>
+            withMarket && !marketExcluded && !marketMode
+                ? { ...filterParams, with_market: 1 }
+                : filterParams,
+        [filterParams, withMarket, marketExcluded, marketMode],
     );
 
     /**
@@ -1964,7 +1993,7 @@ export default function Carte({
                                         [
                                             {
                                                 id: 'opportunites' as const,
-                                                label: 'Mes opportunités',
+                                                label: 'Opportunités',
                                             },
                                             {
                                                 id: 'marche' as const,
@@ -2104,24 +2133,6 @@ export default function Carte({
                                 );
                             })}
                         </div>
-
-                        {/* Ce que la couche Vendeurs ne montre pas. Sans cette ligne, chercher une
-                            SCI qu'on sait exister fait conclure que la plateforme ne l'a pas.
-                            ⚠️ Pas de bascule ici, contrairement au Module Vendeur : les cercles sont
-                            un agrégat précalculé (dept × famille × 4 tranches de fraîcheur) — la
-                            rendre optionnelle imposerait de doubler ce cube, et les compteurs de
-                            période deviendraient ambigus. La carte découvre, le Module prospecte. */}
-                        {!marketMode && activeLayers.includes('vendeurs') && (
-                            <p className="text-xs text-muted-foreground">
-                                Vendeurs potentiels : les sociétés de détention
-                                (SCI, foncières, holdings sans salarié) sont
-                                écartées — un patrimoine détenu, pas une
-                                entreprise à céder. Elles restent consultables
-                                depuis le Module Vendeur.
-                            </p>
-                        )}
-
-                        {/* Filtres multi-sélection — plusieurs secteurs / codes NAF / départements */}
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             {/* Secteurs (familles) — multi */}
                             <FilterMultiSelect
@@ -2209,13 +2220,69 @@ export default function Carte({
 
                         {/* Enregistrer / rejouer un jeu de filtres. Le composant ne reçoit que la
                             query string : ajouter un 6ᵉ filtre ne le touchera pas. */}
-                        <SavedSearches
-                            searches={savedSearches ?? []}
-                            currentQuery={currentQuery}
-                            hasActiveFilters={hasActiveFilters}
-                            suggestedName={suggestedName}
-                            className="flex-wrap"
-                        />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <SavedSearches
+                                searches={savedSearches ?? []}
+                                currentQuery={currentQuery}
+                                hasActiveFilters={hasActiveFilters}
+                                suggestedName={suggestedName}
+                                className="flex-wrap"
+                            />
+
+                            {/* L'export rend la SÉLECTION entière (plafonnée côté serveur), pas la
+                                page affichée. Il vit avec les filtres parce que c'est eux qu'il
+                                emporte : il réutilise `filterParams`, donc ajouter un 6ᵉ filtre
+                                demain ne le touchera pas. */}
+                            <div className="flex flex-wrap items-center gap-3">
+                                {/* Le Marché s'AJOUTE ici alors qu'il REMPLACE les autres sources
+                                    dans le tableau : l'export écrit les couches l'une après
+                                    l'autre, sans fusion ni tri commun, donc son volume et sa date
+                                    de création ne faussent rien. L'exclusivité du tableau, elle,
+                                    ne bouge pas. */}
+                                {!marketMode && (
+                                    <label
+                                        // Contour + pleine hauteur : la case se lisait comme une
+                                        // note de bas de page (`text-xs` gris) alors qu'elle
+                                        // change le CONTENU du fichier exporté. Teintée quand elle
+                                        // est active, pour que l'état se voie sans être relu.
+                                        className={cn(
+                                            'flex h-8 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors',
+                                            marketExcluded
+                                                ? 'cursor-not-allowed border-dashed text-muted-foreground/60'
+                                                : withMarket
+                                                  ? 'cursor-pointer border-primary bg-primary/10 text-foreground'
+                                                  : 'cursor-pointer bg-background text-foreground hover:bg-accent',
+                                        )}
+                                        title={
+                                            marketExcluded
+                                                ? 'L’INSEE ne publie pas les dirigeants : filtrer par âge écarte le marché.'
+                                                : undefined
+                                        }
+                                    >
+                                        <Checkbox
+                                            checked={
+                                                withMarket && !marketExcluded
+                                            }
+                                            disabled={marketExcluded}
+                                            onCheckedChange={(v) =>
+                                                setWithMarket(v === true)
+                                            }
+                                        />
+                                        Inclure le marché
+                                    </label>
+                                )}
+
+                                <ExportCsvButton
+                                    href={`${route('home.export')}?${toQueryString(exportParams)}`}
+                                    disabled={
+                                        tableLoading ||
+                                        (!marketMode &&
+                                            tableLayers.length === 0 &&
+                                            !withMarket)
+                                    }
+                                />
+                            </div>
+                        </div>
 
                         {/* Indices contextuels sur la portée des filtres */}
                         {viewMode === 'carte' && offMapFilters.length > 0 && (

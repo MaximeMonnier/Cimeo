@@ -9,6 +9,7 @@ use App\Models\ScanHistory;
 use App\Services\Company\CompanyQualifier;
 use App\Services\NafService;
 use App\Support\CacheKeys;
+use App\Support\TrancheEffectif;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -319,6 +320,16 @@ class CompanyRepository
             $query->where('effectifs', '<=', $filters['effectifs_max']);
         }
 
+        // ⚠️ Plafond de plausibilité : une borne posée exclut aussi les valeurs corrompues, au même
+        //    titre que les inconnues (`0`). La tranche haute du front est OUVERTE (« 250 et plus »,
+        //    aucun maximum) — sans cette garde elle ramenait une boulangerie à 250 001 salariés,
+        //    affichée « — » par `plausibleEffectifs()`. Filtre et affichage doivent lire la donnée
+        //    de la même façon.
+        if ($this->hasValidNumericFilter($filters, 'effectifs_min')
+            || $this->hasValidNumericFilter($filters, 'effectifs_max')) {
+            $query->where('effectifs', '<=', TrancheEffectif::maxPlausible());
+        }
+
         // Tranche d'âge du dirigeant (carte d'accueil) — opt-in, source `company_officers.birth_date`
         // (import INPI RNE, couverture 89 % des reprises).
         //
@@ -457,7 +468,15 @@ class CompanyRepository
             // `0` vaut « non renseigné » sur ce stock (19 327 / 35 253) au même titre que NULL — le
             // front affiche « — » dans les deux cas. Les deux sont donc poussés en fin dans les DEUX
             // sens. Même convention que `VendeurRepository::applyVendeurSort` (branche `effectifs`).
-            $query->orderByRaw('(companies.effectifs IS NULL OR companies.effectifs = 0) asc')
+            //
+            // ⚠️ Le PLAFOND de plausibilité entre dans la même garde. `plausibleEffectifs()` rend
+            //    « — » au-dessus de la tranche INSEE la plus haute : sans lui ici, les 24 reprises
+            //    à 250 001 salariés (dont une boulangerie) trustaient la première page du tri
+            //    décroissant, toutes affichées vides. Ce qui est invisible ne classe pas.
+            $query->orderByRaw(
+                '(companies.effectifs IS NULL OR companies.effectifs = 0 OR companies.effectifs > ?) asc',
+                [TrancheEffectif::maxPlausible()]
+            )
                   ->orderBy('companies.effectifs', $sortOrder)
                   ->orderBy('companies.siren');
         } elseif ($sortBy === 'famille') {

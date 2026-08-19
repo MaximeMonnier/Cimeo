@@ -1,6 +1,7 @@
 import '../css/app.css';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { ToastProvider } from '@/components/ui/toast';
 import { ThemeProvider } from '@/hooks/use-theme';
 import { createInertiaApp } from '@inertiajs/react';
 import { StrictMode } from 'react';
@@ -44,7 +45,11 @@ createInertiaApp({
             <StrictMode>
                 <ErrorBoundary>
                     <ThemeProvider>
-                        <App {...props} />
+                        {/* Monté à la RACINE, pas dans un layout : une page qui ne passe pas par
+                            `app-sidebar-layout` doit pouvoir notifier elle aussi. */}
+                        <ToastProvider>
+                            <App {...props} />
+                        </ToastProvider>
                     </ThemeProvider>
                 </ErrorBoundary>
             </StrictMode>,

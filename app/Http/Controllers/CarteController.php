@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Controllers\Concerns\HandlesVisitorCookie;
+use App\Http\Controllers\Concerns\StreamsCsv;
 use App\Models\SavedSearch;
 use App\Repository\AnalyticsRepository;
 use App\Repository\CompanyRepository;
@@ -11,11 +13,15 @@ use App\Repository\VendeurRepository;
 use App\Services\NafService;
 use App\Support\AgeDirigeant;
 use App\Support\CacheKeys;
+use App\Support\PappersUrl;
 use App\Support\RoleDirigeant;
+use App\Support\TrancheEffectif;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Carte d'accueil (`/`) — vue géographique unifiée des 3 couches : reprises (Module Reprise),
@@ -29,9 +35,46 @@ use Inertia\Response;
  */
 class CarteController extends Controller
 {
+    use ApiResponds;
     use HandlesVisitorCookie;
+    use StreamsCsv;
 
     private const TABLE_PER_PAGE = 15;
+
+    /**
+     * Plafond de l'export CSV — toutes couches confondues. Le tableau, lui, est borné par
+     * `MERGE_MAX_ROWS` (profondeur de fusion) : ce sont deux limites distinctes.
+     *
+     * ⚠️ C'est une borne de TEMPS, pas de mémoire (le streaming garde 45 Mo quel que soit le
+     * volume). Mesuré sur le Marché : 10 000 → 4,2 s · 25 000 → 10,7 s · 50 000 → 30,6 s — le coût
+     * croît plus vite que le volume (`OFFSET` profonds), et 30 s frôle les délais php-fpm/nginx.
+     * Le relever suppose de traiter la pagination profonde d'abord.
+     */
+    private const EXPORT_MAX_ROWS = 25000;
+
+    /**
+     * Lot de streaming — la mémoire reste plate quel que soit le plafond (php-fpm prod : 128 Mo).
+     *
+     * ⚠️ La taille du lot arbitre entre mémoire et `OFFSET` profonds, et les deux comptent :
+     * mesuré sur 10 000 lignes, un lot de 500 met le Marché à **15,3 s** (offsets cumulés
+     * 95 000 lignes) et un lot de 2 000 fait grimper les reprises à **48 Mo** (modèles Eloquent).
+     * 1 000 tient les deux : Marché 2,5 s, reprises +26 Mo.
+     */
+    private const EXPORT_CHUNK = 1000;
+
+    private const EXPORT_LAYER_LABELS = [
+        'opportunites'     => 'Reprise',
+        'vendeurs'         => 'Vendeur potentiel',
+        'annonces'         => 'Annonce',
+        self::MARKET_LAYER => 'Marché',
+    ];
+
+    /** Colonnes de l'export — l'ordre fait foi, `exportRow()` le suit. */
+    private const EXPORT_HEADER = [
+        'Catégorie', 'SIREN', 'Nom', 'Code postal', 'Département', 'Ville', 'Code NAF', 'Secteur',
+        'Effectifs', 'Dirigeant', 'Fonction dirigeant', 'Âge dirigeant', 'Téléphone', 'Email',
+        'Date', 'CA (€)', 'Exercice', 'Score', 'Lien fiche', 'Fiche Pappers',
+    ];
 
     /**
      * Tailles de page proposées par le sélecteur du tableau. Whitelist stricte — la valeur finit
@@ -70,15 +113,6 @@ class CarteController extends Controller
 
     /** Toutes les catégories que le tableau sait compter — les 3 fusionnables + le marché. */
     private const TABLE_SOURCES = ['opportunites', 'vendeurs', 'annonces', self::MARKET_LAYER];
-
-    /**
-     * Plafond de plausibilité d'un effectif. L'effectif n'est jamais un décompte réel : il dérive
-     * de la TRANCHE INSEE, dont la valeur la plus haute est 10 000. Au-dessus, la valeur est
-     * corrompue — 24 reprises portaient `250 001` (dont une boulangerie) et occupaient la première
-     * page du tri décroissant. ⚠️ À rejouer en prod :
-     * `UPDATE companies SET effectifs = 0 WHERE effectifs > 10000`.
-     */
-    private const MAX_PLAUSIBLE_EFFECTIFS = 10000;
 
     /**
      * Profondeur maximale de la vue fusionnée, en LIGNES remontées par couche (cf. `mergedRows`).
@@ -240,18 +274,136 @@ class CarteController extends Controller
     }
 
     /**
-     * Liste paginée de la couche active pour le toggle « Tableau ». Réutilise les méthodes repo
-     * existantes (filtrées par les mêmes critères que la carte) et normalise les lignes en une
-     * shape uniforme {siren, name, location, dept, score, level, url, external?, badge?, lat, lng}
-     * + champs d'enrichissement optionnels selon la couche (déjà chargés, aucune requête en plus) :
-     *   – reprises : valuation, effectifs, health_status ;
-     *   – vendeurs : valuation, effectifs, signals (nb_signaux), age (dirigeant) ;
-     *   – annonces : price (prix_demande), date (date_publication), motif (motif_cession).
+     * Export CSV de la sélection courante du tableau — mêmes couches, mêmes filtres, même tri que
+     * l'écran (`tableOptions()` est la source commune).
      *
-     * `dirigeant` / `dirigeant_role` / `age` sont complétés pour les lignes qui n'en portent pas
-     * (reprises) par `attachDirigeants()` — une requête par page.
+     * ⚠️ Les couches sont écrites l'une APRÈS l'autre, pas entrelacées comme à l'écran : reproduire
+     * le k-way merge imposerait de tenir `EXPORT_MAX_ROWS × nb_couches` lignes en mémoire, alors que
+     * php-fpm tourne à 128 Mo en prod (CLAUDE.md §9 Infra). La colonne « Catégorie » rend le
+     * groupement lisible, et un CSV se retrie dans le tableur.
      */
-    private function buildTableData(Request $request): array
+    public function exportCsv(Request $request): StreamedResponse|JsonResponse
+    {
+        ['tabs' => $tabs, 'filters' => $filters, 'sortCol' => $sortCol, 'asc' => $asc] = $this->tableOptions($request);
+
+        // Le Marché s'AJOUTE aux couches cochées ici, alors qu'il les remplace dans le tableau.
+        // C'est possible parce que l'export écrit les couches l'une après l'autre : il n'y a ni
+        // fusion ni tri commun où son volume et sa date de création fausseraient tout (cf.
+        // MARKET_LAYER). L'exclusivité du TABLEAU, elle, ne bouge pas.
+        if ($request->boolean('with_market')
+            && ! in_array(self::MARKET_LAYER, $tabs, true)
+            && ! $this->excludesActives($filters)) {
+            $tabs[] = self::MARKET_LAYER;
+        }
+
+        // Comptage AVANT de streamer : une fois les en-têtes HTTP partis, on ne peut plus refuser
+        // — le navigateur aurait déjà un fichier tronqué en main. Le coût (~1 requête par couche)
+        // est acceptable ici, l'export étant une action ponctuelle et explicite.
+        $total = 0;
+        foreach ($tabs as $tab) {
+            $total += $this->layerCount($tab, $filters);
+        }
+
+        if ($total > self::EXPORT_MAX_ROWS) {
+            // ⚠️ Le message ne répète pas « Export impossible » : le front l'affiche déjà en titre
+            // de la notification, et le lire deux fois donne l'impression d'un bug.
+            return $this->apiError(sprintf(
+                'Votre sélection compte %s lignes, pour un maximum de %s. Affinez les filtres (secteur, département, fraîcheur) ou décochez une catégorie.',
+                number_format($total, 0, ',', ' '),
+                number_format(self::EXPORT_MAX_ROWS, 0, ',', ' '),
+            ), 422);
+        }
+
+        if ($total === 0) {
+            return $this->apiError('Aucune ligne à exporter : la sélection est vide.', 422);
+        }
+
+        return $this->streamCsv('recherche_cimeo', self::EXPORT_HEADER, function (callable $emit) use ($tabs, $filters, $sortCol, $asc) {
+            $written = 0;
+
+            foreach ($tabs as $tab) {
+                $sortKey = self::SORTABLE[$tab][$sortCol] ?? null;
+                $sortDir = $sortKey !== null && $asc ? 'asc' : 'desc';
+                $page    = 1;
+
+                do {
+                    $data = $this->layerRows($tab, $filters + [
+                        'page'    => $page,
+                        'perPage' => self::EXPORT_CHUNK,
+                        'sortKey' => $sortKey,
+                        'sortDir' => $sortDir,
+                    ]);
+
+                    // Le Marché n'est pas enrichi — même raison qu'à l'écran (SIRENE ne porte aucun
+                    // dirigeant, 5,3 % de ses SIREN existent dans `companies`).
+                    $rows = $tab === self::MARKET_LAYER
+                        ? $data['rows']
+                        : $this->enrichRows($data['rows'], $filters);
+
+                    foreach ($rows as $row) {
+                        if ($written >= self::EXPORT_MAX_ROWS) {
+                            return;
+                        }
+                        $emit($this->exportRow($row, $tab));
+                        $written++;
+                    }
+
+                    $page++;
+                } while (! empty($data['rows']) && $page <= $data['last_page']);
+            }
+        });
+    }
+
+    /**
+     * Une ligne de tableau → les colonnes de `EXPORT_HEADER`.
+     *
+     * ⚠️ `effectifs = 0` signifie « non renseigné » (§8.5) : exporté vide, jamais `0`.
+     * Téléphone et email sont vides partout — aucune source branchée n'en publie (colonnes
+     * réservées pour le jour où l'une le fera).
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<int, string|int|float|null>
+     */
+    private function exportRow(array $row, string $layer): array
+    {
+        $effectifs = $row['effectifs'] ?? null;
+        $sector    = $row['sector'] ?? null;
+
+        return [
+            self::EXPORT_LAYER_LABELS[$layer] ?? $layer,
+            $row['siren'] ?? '',
+            $row['name'] ?? '',
+            $row['postal_code'] ?? '',
+            $row['dept'] ?? '',
+            $row['location'] ?? '',
+            $row['naf_code'] ?? '',
+            // Les annonces portent un secteur en TEXTE LIBRE (`secteur_raw`), pas un slug de famille.
+            $sector !== null && $layer !== 'annonces' ? $this->nafService->familleLabel((string) $sector) : ($sector ?? ''),
+            $effectifs > 0 ? (int) $effectifs : '',
+            $row['dirigeant'] ?? '',
+            $row['dirigeant_role'] ?? '',
+            $row['age'] ?? '',
+            '',   // Téléphone — réservée
+            '',   // Email — réservée
+            $row['date'] ?? '',
+            $row['revenue'] ?? '',
+            $row['fiscal_year'] ?? '',
+            $row['score'] ?? '',
+            $row['url'] ?? '',
+            // Vide sur les annonces sans SIREN résolu (Transentreprise : 0 %) — il n'y a rien à
+            // pointer, et un lien mort vaut moins qu'une case vide.
+            PappersUrl::forSiren($row['siren'] ?? null) ?? '',
+        ];
+    }
+
+    /**
+     * Lecture des paramètres du tableau — vocabulaire des filtres écrit UNE SEULE FOIS, partagé par
+     * l'affichage (`buildTableData`) et l'export CSV (`exportCsv`). Miroir de `filterParams` côté
+     * front, qui joue le même rôle de source unique.
+     *
+     * @return array{tabs: string[], filters: array<string, mixed>, page: int, perPage: int, sortCol: string, asc: bool}
+     */
+    private function tableOptions(Request $request): array
     {
         $requested = $this->cleanArray($request->get('tabs', $request->get('tab', [])));
 
@@ -290,12 +442,34 @@ class CarteController extends Controller
         $ageMin       = $this->ageBoundOrNull($request->get('age_min'));
         $ageMax       = $this->ageBoundOrNull($request->get('age_max'));
 
-        $sortCol = (string) $request->get('sort', '');
-        $asc     = $request->get('dir') === 'asc';
-
         $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax', 'ageMin', 'ageMax');
 
-        $tabs = array_values(array_diff($tabs, $this->excludedLayers($filters)));
+        return [
+            'tabs'    => array_values(array_diff($tabs, $this->excludedLayers($filters))),
+            'filters' => $filters,
+            'page'    => $page,
+            'perPage' => $perPage,
+            'sortCol' => (string) $request->get('sort', ''),
+            'asc'     => $request->get('dir') === 'asc',
+        ];
+    }
+
+    /**
+     * Liste paginée de la couche active pour le toggle « Tableau ». Réutilise les méthodes repo
+     * existantes (filtrées par les mêmes critères que la carte) et normalise les lignes en une
+     * shape uniforme {siren, name, location, dept, score, level, url, external?, badge?, lat, lng}
+     * + champs d'enrichissement optionnels selon la couche (déjà chargés, aucune requête en plus) :
+     *   – reprises : valuation, effectifs, health_status ;
+     *   – vendeurs : valuation, effectifs, signals (nb_signaux), age (dirigeant) ;
+     *   – annonces : price (prix_demande), date (date_publication), motif (motif_cession).
+     *
+     * `dirigeant` / `dirigeant_role` / `age` sont complétés pour les lignes qui n'en portent pas
+     * (reprises) par `attachDirigeants()` — une requête par page.
+     */
+    private function buildTableData(Request $request): array
+    {
+        ['tabs' => $tabs, 'filters' => $filters, 'page' => $page, 'perPage' => $perPage,
+            'sortCol' => $sortCol, 'asc' => $asc] = $this->tableOptions($request);
 
         // Aucune case cochée : rien à lister, mais les compteurs restent calculés (voir plus bas).
         if (empty($tabs)) {
@@ -627,8 +801,10 @@ class CarteController extends Controller
      *
      * ⚠️ INVARIANT dont dépend toute la fusion : les TROIS repositories poussent les valeurs
      * manquantes EN FIN dans les deux sens (garde `(col IS NULL …) asc` en tête d'ORDER BY).
-     * Valeur absente, chaîne vide, non diffusible (`[ND]`) et effectif `0` sont traités pareil —
-     * ce que cette fonction reproduit en PHP.
+     * Valeur absente, chaîne vide et non diffusible (`[ND]`) sont traités pareil — ce que cette
+     * fonction reproduit en PHP. L'effectif `0`, lui, ne l'est PAS : `staff` est absent de
+     * `MERGED_SORTABLE`, donc aucune fusion ne trie dessus. L'y ajouter demanderait de reproduire
+     * ici les deux bornes de la garde SQL (`= 0` et le plafond de plausibilité).
      *
      * Une branche de tri qui repasserait à `COALESCE(col, -1)` (manquant en TÊTE du tri croissant)
      * désynchroniserait la fusion et ferait réapparaître des doublons entre pages.
@@ -700,6 +876,7 @@ class CarteController extends Controller
             'siren'         => $c->siren,
             'name'          => $c->name,
             'location'      => $c->city,
+            'postal_code'   => $c->postal_code,
             'dept'          => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
             'score'         => $c->opportunityScore?->score,
             'level'         => $c->opportunityScore?->level,
@@ -884,6 +1061,7 @@ class CarteController extends Controller
             'siren'    => $r['siren'],
             'name'     => $r['raison_sociale'],
             'location' => $r['ville'],
+            'postal_code' => $r['code_postal'],
             'dept'     => $this->canonicalDept($r['departement']),
             'url'      => "/entreprises-actives/{$r['siren']}",
             'sector'   => $r['famille'],
@@ -1021,7 +1199,7 @@ class CarteController extends Controller
 
     /**
      * Entier strictement positif, ou null. Utilisé pour les bornes d'effectifs : une borne à 0 n'a
-     * pas de sens ici (`effectifs = 0` signifie « non renseigné », cf. MAX_PLAUSIBLE_EFFECTIFS) et
+     * pas de sens ici (`effectifs = 0` signifie « non renseigné ») et
      * une valeur non numérique doit valoir « pas de borne », pas « borne à 0 » — qui ne renverrait
      * plus rien.
      */
@@ -1033,7 +1211,7 @@ class CarteController extends Controller
 
         $n = (int) $value;
 
-        return $n > 0 ? min($n, self::MAX_PLAUSIBLE_EFFECTIFS) : null;
+        return $n > 0 ? min($n, TrancheEffectif::maxPlausible()) : null;
     }
 
     /**
@@ -1229,8 +1407,8 @@ class CarteController extends Controller
 
     /**
      * Effectif affichable, ou null si la valeur est absente ou aberrante (cf.
-     * `MAX_PLAUSIBLE_EFFECTIFS`). Le front rend « — » dans les deux cas : une donnée manifestement
-     * fausse n'apprend rien, contrairement à l'aveu qu'on ne la connaît pas.
+     * `TrancheEffectif::maxPlausible()`). Le front rend « — » dans les deux cas : une donnée
+     * manifestement fausse n'apprend rien, contrairement à l'aveu qu'on ne la connaît pas.
      *
      * ⚠️ `0` est conservé tel quel : le front le traite déjà comme « non renseigné » et le tri SQL
      *    le pousse en fin au même titre que NULL — le transformer ici masquerait cette convention.
@@ -1243,7 +1421,7 @@ class CarteController extends Controller
 
         $effectifs = (int) $value;
 
-        return $effectifs > self::MAX_PLAUSIBLE_EFFECTIFS ? null : $effectifs;
+        return $effectifs > TrancheEffectif::maxPlausible() ? null : $effectifs;
     }
 
     /**
