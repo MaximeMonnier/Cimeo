@@ -116,7 +116,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // ENRICHISSEMENT SIRENE BODACC 2025 — 02:00
         // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300')
+        // `--delay=2000` : même débit mesuré que le cron de 23:30 (voir son commentaire). Ces deux
+        // crons sont des no-op tant que 2024-2025 sont enrichies à 100 %, mais `--reset-errors` est
+        // la procédure de reprise documentée — à 300 ms ils repartiraient à 13× la limite INSEE.
+        $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=2000')
             ->dailyAt('02:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(3600)
@@ -127,7 +130,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // ENRICHISSEMENT SIRENE BODACC 2024 — 03:00
         // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300')
+        $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=2000')
             ->dailyAt('03:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(3600)
@@ -251,8 +254,18 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
         // lignes fraîchement scannées, avant le scoring vendeur de 00:30 et le rebuild de 00:45.
+        //
+        // ⚠️ `--delay=2000`, et la valeur est MESURÉE, pas déduite. `enrichWithSirene()` fait deux
+        //    appels INSEE par SIREN, dont le second est le plus souvent servi par le cache 24 h de
+        //    `InseeService` — d'où un débit réel proche d'un appel par SIREN. Calibré le 20/08/2026
+        //    sur des lots réels :
+        //      delay=500  → 300 SIREN : 239 rejets 429, 92 succès (1 926/h, 69 % de gaspillage)
+        //      delay=2000 → 150 SIREN :   0 rejet,      150 succès (1 677/h, 0 %)
+        //      delay=4500 → 100 SIREN :   4 rejets,      96 succès (  726/h)
+        //    2000 garde 87 % du débit de 500 sans rejeter un seul appel. 500 martelait l'API pour
+        //    un gain marginal, en exposant l'IP à un blocage — déjà subi sur l'API INPI.
         // ========================
-        $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=500')
+        $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=2000')
             ->dailyAt('23:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(3600)
