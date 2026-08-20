@@ -68,13 +68,15 @@ class ImportDecpContractsCommand extends Command
         $force    = (bool) $this->option('force');
 
         // Téléchargement si pas de fichier local
-        $tmpFile = false;
         if (! $filePath) {
             $filePath = $this->downloadCsv();
             if (! $filePath) {
                 return self::FAILURE;
             }
-            $tmpFile = true;
+            // Le CSV pèse ~2,5 Go et trois sorties le laissaient sur le disque : colonnes non
+            // reconnues, `fopen` en échec, et toute exception de l'upsert. Un `finally` ne
+            // couvrirait pas le dépassement mémoire, qui est justement le mode de panne observé.
+            register_shutdown_function(static fn () => @unlink($filePath));
         }
 
         if (! file_exists($filePath)) {
@@ -208,10 +210,6 @@ class ImportDecpContractsCommand extends Command
                 // Même logique que ci-dessus : non-insérées = conflits de contraintes uniques.
                 $stats['skipped'] += count($batch) - $inserted;
             }
-        }
-
-        if ($tmpFile) {
-            @unlink($filePath);
         }
 
         $this->newLine();
