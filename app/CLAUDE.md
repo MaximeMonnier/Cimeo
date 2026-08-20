@@ -181,14 +181,26 @@ stratégies** — lus via `NafService::prixParEmploye()` / `multipleCa()` / `qua
 extraient la division par `divisionCode()` (donc normalisée). Toute modification est couverte par
 `ValuationGoldenTest` : 204 cas figés, régénération explicite.
 
-**Bonus marchés publics** — `computePublicContractsBonus()` appliqué en post-calcul si des contrats DECP actifs existent (table `public_contracts`, `date_fin_estimee >= today`, FK via `siren`) :
+**Bonus marchés publics** — `computePublicContractsBonus()` appliqué en post-calcul si des contrats DECP actifs existent (table `public_contracts`, `modification_id = 0`, `date_fin_estimee` nulle ou `>= today`, FK via `siren`) :
 
 | Montant contrats actifs | Multiplicateur |
 |------------------------|---------------|
-| < 100k€ | ×1.05 |
-| 100k–500k€ | ×1.10 |
-| 500k–2M€ | ×1.20 |
-| > 2M€ | ×1.30 |
+| ≥ 1 000 000 € | ×1.30 |
+| ≥ 500 000 € | ×1.20 |
+| ≥ 100 000 € | ×1.10 |
+| > 0 € | ×1.05 |
+
+⚠️ **Ce barème a été FAUX ici pendant des mois** (« 500k–2M ×1.20 », « > 2M ×1.30 ») : une doc qui
+contredit le code sur un calcul de prix. Le seuil du palier maximum est **1 M€**, pas 2 M€. Relire
+`ValuationCalculator::computePublicContractsBonus()` avant de citer ces chiffres.
+
+⚠️ **Une valorisation n'intègre ce bonus que si elle est RECALCULÉE.** `valuation:calculate`
+tournait sans `--force`, donc sous `doesntHave('valuation')` : 652 cibles portaient une valorisation
+antérieure à leurs marchés publics, dont 303 au palier ×1,30. Corrigé le 20/08/2026 — le cron
+quotidien de 01:00 passe désormais `--force` (1 min 40 pour 42 944 cibles).
+
+⚠️ **`date_fin_estimee IS NULL` compte comme ACTIF.** La colonne est nulle quand `duree_mois` manque :
+3 775 des 155 860 contrats actifs sont dans ce cas et le resteront indéfiniment.
 
 Guards de sécurité : `MAX_VALUATION = 500M€`, `MAX_EMPLOYEES = 10 000`.
 
@@ -834,4 +846,4 @@ listes figées, ces lignes deviennent **invisibles partout**, y compris dans la 
 > Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
 > les enseignements durables sont documentés en ligne, à côté de la méthode concernée.
 
-> Dernière mise à jour : 2026-08-19
+> Dernière mise à jour : 2026-08-20

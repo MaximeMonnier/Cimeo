@@ -31,6 +31,11 @@ services:
     command: php artisan schedule:work
     volumes:
       - ./:/var/www
+      # Mêmes réglages PHP que `app` — sans ce montage le scheduler tourne au défaut 128M et
+      # diverge de la prod, où `Dockerfile.prod` copie ce fichier dans l'image. Mesuré le
+      # 20/08/2026 : `vendeur:warm-acquereurs` échouait 48 fois par jour en local (dépassement
+      # mémoire) alors qu'il passe en 18 s en production.
+      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
     networks:
       - laravelnet
     environment:

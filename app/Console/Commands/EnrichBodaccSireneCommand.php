@@ -26,6 +26,7 @@ class EnrichBodaccSireneCommand extends Command
                             {--limit=       : Nombre maximum de SIREN à enrichir (défaut : tous)}
                             {--delay=200    : Délai entre chaque appel INSEE en millisecondes}
                             {--siren=       : SIREN spécifique à enrichir}
+                            {--priority     : Restreint aux SIREN réellement affichés (vendeurs potentiels + cessions)}
                             {--reset-errors : Remet à NULL enriched_at/sirene_raw des lignes contenant une réponse d\'erreur API, puis s\'arrête}
                             {--dry-run      : Avec --reset-errors : compte les lignes sans rien modifier}';
 
@@ -63,6 +64,20 @@ class EnrichBodaccSireneCommand extends Command
 
         if ($year !== null) {
             $query->where('scan_year', $year);
+        }
+
+        // L'ordre naturel est alphabétique : sur un backfill d'année entière, les SIREN qui
+        // alimentent réellement un écran arrivent au hasard. `--priority` les traite d'abord —
+        // le débit étant plafonné par l'INSEE, c'est le seul levier disponible.
+        // Mesuré le 20/08/2026 sur 2026 : 103 577 SIREN prioritaires sur 179 830 non enrichis.
+        if ($this->option('priority')) {
+            $query->where(function ($q) {
+                $q->where('type_annonce', 'cession_fonds')
+                  ->orWhereExists(fn ($sub) => $sub->selectRaw('1')
+                      ->from('vendeur_potentiels as vp')
+                      ->whereColumn('vp.siren', 'bodacc_scan.siren'));
+            });
+            $this->info('🎯 Périmètre prioritaire : cessions + vendeurs potentiels');
         }
 
         $available = $query->count();

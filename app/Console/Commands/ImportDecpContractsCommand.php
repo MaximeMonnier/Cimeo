@@ -18,6 +18,9 @@ class ImportDecpContractsCommand extends Command
 
     private const CSV_URL = 'https://www.data.gouv.fr/api/1/datasets/r/22847056-61df-452d-837d-8b8ceadbfc52';
 
+    /** Longueur de `public_contracts.uid` — au-delà, l'identifiant est corrompu à la source. */
+    private const UID_MAX_LENGTH = 100;
+
     // Mapping des noms de colonnes DECP (format varie selon l'année et la source)
     private const COL_ALIASES = [
         // Titulaire — toutes variantes connues
@@ -65,13 +68,15 @@ class ImportDecpContractsCommand extends Command
         $force    = (bool) $this->option('force');
 
         // Téléchargement si pas de fichier local
-        $tmpFile = false;
         if (! $filePath) {
             $filePath = $this->downloadCsv();
             if (! $filePath) {
                 return self::FAILURE;
             }
-            $tmpFile = true;
+            // Le CSV pèse ~2,5 Go et trois sorties le laissaient sur le disque : colonnes non
+            // reconnues, `fopen` en échec, et toute exception de l'upsert. Un `finally` ne
+            // couvrirait pas le dépassement mémoire, qui est justement le mode de panne observé.
+            register_shutdown_function(static fn () => @unlink($filePath));
         }
 
         if (! file_exists($filePath)) {
@@ -105,7 +110,7 @@ class ImportDecpContractsCommand extends Command
         $headers  = null;
         $colMap   = [];
         $batch    = [];
-        $stats    = ['read' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
+        $stats    = ['read' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0, 'uid_invalide' => 0];
         $bar      = null;
 
         while (($row = fgetcsv($fh, 0, $sep)) !== false) {
@@ -146,6 +151,15 @@ class ImportDecpContractsCommand extends Command
             $stats['matched']++;
 
             $uid = trim($data[$colMap['uid'] ?? ''] ?? '') ?: null;
+
+            // La source publie une poignée d'identifiants corrompus : `1.7976931348623157`
+            // (DBL_MAX) déroulé en entier, jusqu'à 332 caractères pour une colonne en 100.
+            // Mesuré le 20/08/2026 : 20 lignes sur 3 240 022, la première à 83 % du fichier —
+            // l'upsert levait donc, et les 17 % restants n'étaient jamais lus.
+            if ($uid !== null && mb_strlen($uid) > self::UID_MAX_LENGTH) {
+                $stats['uid_invalide']++;
+                continue;
+            }
 
             $montant          = $this->parseAmount($data[$colMap['montant'] ?? ''] ?? '');
             $dureeMois        = $this->parseInt($data[$colMap['duree_mois'] ?? ''] ?? '');
@@ -198,10 +212,6 @@ class ImportDecpContractsCommand extends Command
             }
         }
 
-        if ($tmpFile) {
-            @unlink($filePath);
-        }
-
         $this->newLine();
         $this->table(
             ['Métrique', 'Valeur'],
@@ -210,6 +220,7 @@ class ImportDecpContractsCommand extends Command
                 ['Matchées (SIREN connu)',     number_format($stats['matched'])],
                 ['Insérées / mises à jour',    '<fg=green>' . number_format($stats['inserted']) . '</>'],
                 ['Ignorées (conflits uniques)', number_format($stats['skipped'])],
+                ['Écartées (uid corrompu)',    $stats['uid_invalide'] > 0 ? '<fg=yellow>' . $stats['uid_invalide'] . '</>' : '0'],
                 ['Erreurs',                    $stats['errors'] > 0 ? '<fg=red>' . $stats['errors'] . '</>' : '0'],
             ]
         );
