@@ -186,7 +186,19 @@ table après le test.
 
 > Jusqu'en août 2026, `bodacc:scan-year` n'était **planifié nulle part** — il fallait le lancer à la main pour chaque année. Conséquence : `bodacc_scan` s'était figée au **31/12/2025** (l'année 2026 n'avait jamais été scannée), gelant la couche Vendeurs de la carte d'accueil et l'intégralité du Module Cessions, pendant que le Module Reprise restait à jour. Le cron utilise `date('Y')`, ré-évalué à chaque minute (cf. ci-dessus) : le passage à l'année suivante est automatique, sans redémarrage de conteneur.
 
-**`bodacc:enrich-sirene`** — enrichit `bodacc_scan` via l'API SIRENE. Options : `--year=`, `--all-years`, `--offset=`, `--limit=`, `--delay=`, `--siren=`, **`--reset-errors`**, **`--dry-run`**.
+**`bodacc:enrich-sirene`** — enrichit `bodacc_scan` via l'API SIRENE. Options : `--year=`, `--all-years`, `--offset=`, `--limit=`, `--delay=`, `--siren=`, **`--priority`**, **`--reset-errors`**, **`--dry-run`**.
+
+⚠️ **`--delay=2000`, et c'est une valeur MESURÉE.** `enrichWithSirene()` fait deux appels INSEE par SIREN, mais le second est le plus souvent servi par le cache 24 h d'`InseeService` : le débit réel est proche d'un appel par SIREN, soit 30/min à 2 000 ms. Calibré le 20/08/2026 sur des lots réels :
+
+| `--delay` | Échantillon | Rejets 429 | Succès | Débit utile |
+|---|---|---|---|---|
+| 500 | 300 SIREN / 172 s | **239** | 92 | 1 926/h — **69 % gaspillés** |
+| **2 000** | 150 SIREN / 322 s | **0** | 150 | **1 677/h — 0 %** |
+| 4 500 | 100 SIREN / 476 s | 4 | 96 | 726/h |
+
+2 000 garde 87 % du débit du réglage agressif sans rejeter un seul appel. ⚠️ **4 500 (la valeur de `bodacc:reenrich-cession-naf`) divise le débit par 2,6 sans rien gagner ici** — cette commande-là ne bénéficie pas du cache, elle reset puis ré-enrichit. ⚠️ Descendre sous 2 000 consomme 8× les appels pour 15 % de débit en plus, et expose l'IP à un blocage (déjà subi sur l'API INPI).
+
+⚠️ **`--priority` RESTREINT, il ne réordonne pas.** Il limite la sélection aux SIREN qui alimentent réellement un écran — `type_annonce='cession_fonds'` **ou** présence dans `vendeur_potentiels`. L'ordre naturel de la commande étant `orderBy('siren')` (alphabétique), sur un backfill d'année entière les SIREN utiles arrivent au hasard ; le débit étant plafonné par l'INSEE, la priorisation est le seul levier disponible. Mesuré sur 2026 : **111 176 prioritaires sur 188 751** non enrichis. À réserver aux rattrapages manuels — le laisser dans un cron laisserait les 40 % restants non enrichis indéfiniment. Figé par `EnrichSirenePriorityTest`.
 
 ⚠️ **Piège corrigé (août 2026) — réponses d'erreur stockées comme des succès.** `BodaccScanService::enrichWithSirene()` écrivait `$rawResponse->json()` dans `sirene_raw` **sans vérifier le statut HTTP**, et posait `enriched_at` quand même. Sur un 429 (`{"message":"Rate limit exceeded! You reached the limit of 30 requests per 1 minutes","http_status_code":429}`), la ligne était donc marquée « enrichie » sans données — et n'était **jamais retentée**. Résultat : **480 076 lignes** empoisonnées sur 2022-2023 (85 % des deux années), d'où un NAF à 16,6 % malgré 100 % d'`enriched_at`.
 
@@ -273,6 +285,8 @@ la traiter ici évite seulement d'attendre 00h45.
 >
 > ⚠️ `health_status = 'unknown'` et non `'healthy'` : on ignore l'état d'un acquéreur, l'affirmer fausserait les stats. La `source` distincte rend la passe identifiable et réversible (`DELETE FROM companies WHERE source = 'bodacc_sync_cession'`).
 >
+> ⚠️ **Ce n'était vrai qu'à partir du 20/08/2026.** L'ENUM valait `enum('bodacc','manual')` et refusait les deux valeurs de `TYPES` : sous `INSERT IGNORE`, MySQL rangeait la **valeur d'erreur `''`**, et toute comparaison à un littéral hors énumération la matchait — `source='xxxxx'` rendait les mêmes lignes que `source='bodacc_sync_cession'`. Le `DELETE` ci-dessus aurait donc supprimé les deux passes indistinctement. Migration `2026_08_20_000001`, garde-fou `CompaniesSourceEnumTest`, piège documenté au `CLAUDE.md` racine §8.5.
+>
 > ⚠️ Le scoring vendeur est **désactivé** pour `cession_fonds` : ces SIREN sont explicitement exclus du périmètre vendeur (`VendeurRepository` les retire via `LEFT JOIN IS NULL`) — les scorer produirait des lignes `vendeur_scores` orphelines. *(À noter : cette exclusion historique retire en réalité des acquéreurs, pas des cédants — comportement préexistant, non modifié.)* Après exécution, lancer `enrich:annuaire` pour combler les noms manquants. ⚠️ Pagination sans OFFSET — le filtre `c.siren IS NULL` sert de pagination naturelle : ne jamais ajouter OFFSET dans la requête principale (les SIRENs insérés disparaissent du résultat au tour suivant, OFFSET ferait sauter des lots).
 
 **Auto-scoring après sync (2026-05-26) :** à la fin de `handle()`, tous les SIRENs nouvellement créés sont collectés dans `$newSirens`, puis `recalculateVendeurScores(array_slice($newSirens, 0, 500), $vendeurScorer)` est appelé — max 500 recalculs/run pour éviter un timeout sur un gros backfill. Les SIRENs au-delà de 500 seront couverts par le cron `vendeur:calculate-scores` (00h30). Implémentation : `handle(VendeurScorer $vendeurScorer): int` (méthode injection Laravel). `recalculateVendeurScores()` privée : même pattern que `ResolveListingSirensCommand` — requête `bodacc_scan LEFT JOIN companies`, filtre `scan_year IN [Y, Y-1, Y-2]` + 24 mois, `VendeurScorer::score()`, `updateOrInsert` sur `vendeur_scores`.
@@ -329,7 +343,13 @@ Le créneau du dimanche soir n'est pas arbitraire : l'heure et des poussières n
 - **Résolution SIREN** : si `is_relevant=true` et `cible` non null → `SirenResolverService::resolve()` — persiste si confiance ≥ 70
 - ⚠️ **Google News RSS** : `<link>` = URL de redirection Google (stable pour `external_id = md5($link)`). `<description>` HTML à strip_tags. `<source>` tag = nom de la publication (fallback `resume`)
 
-**`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Source : fichiers CSV DECP téléchargés et placés dans `storage/app/decp/`. Clé d'unicité : `uid` (identifiant marché). Jointure avec `companies` via `siren`. Données stockées : uid, montant, duree_mois, date_notification, date_fin_estimee, objet, acheteur_siret, modification_id. Après import : les marchés sont accessibles via `PublicContractsCard.tsx` sur la fiche entreprise.
+**`decp:import`** — importe les marchés publics DECP (Données Essentielles de la Commande Publique) dans la table `public_contracts`. Sans `--file`, télécharge le CSV consolidé de data.gouv.fr (**2,5 Go, 3 240 022 lignes**). Clé d'unicité : `uid`. Jointure avec `companies` via `siren`. Options : `--file=`, `--limit=N`, `--dry-run`, `--force`. Cron hebdomadaire lundi 07h30. Après import : les marchés alimentent le bonus de valorisation et `PublicContractsCard.tsx`.
+
+⚠️ **L'import ne garde que les titulaires DÉJÀ présents dans `companies`** — son rendement dépend donc de ce qui a été synchronisé avant lui. Mesuré le 20/08/2026 : 3 240 020 lignes lues → **406 674 matchées**, 487 899 contrats en base.
+
+⚠️ **20 identifiants corrompus arrêtaient l'import à 83 % du fichier.** La source publie des `uid` où `1.7976931348623157` (`DBL_MAX`) est déroulé en entier, jusqu'à 332 caractères pour un `varchar(100)` : l'upsert levait `SQLSTATE[22001] 1406 Data too long` et les ~547 000 lignes restantes n'étaient jamais lues. La colonne **n'a pas été élargie** — ce ne sont pas des identifiants longs, ce sont des identifiants cassés : la ligne est écartée et comptée (`UID_MAX_LENGTH`), comme le sont déjà les lignes malformées. Figé par `DecpImportUidGuardTest`. ⚠️ Le bilan annonce **2** écartées et non 20 : la garde est en aval du filtre SIREN, les 18 autres portaient un titulaire absent de `companies`.
+
+⚠️ **Le CSV temporaire est supprimé par `register_shutdown_function`, pas par un `finally`.** Trois sorties le laissaient sur le disque (colonnes non reconnues, `fopen` en échec, exception de l'upsert) — 2,5 Go abandonnés à chaque échec. Un `finally` ne suffirait pas : le mode de panne observé sur ce projet est le dépassement mémoire, et un fatal PHP ne déroule pas les blocs `finally`. ⚠️ Un fichier passé par `--file` n'est **jamais** supprimé (la fonction n'est enregistrée que sur le chemin de téléchargement).
 
 **`admin:warm-status`** (OPT-A1, OPTIMISATION.md §15) — réchauffe le cache des stats `/admin` hors requête HTTP. `Cache::forget(CacheKeys::ADMIN_STATUS_AGGREGATES)` + `AdminStatusService::getStatus()` (repeuple le cache via le `Cache::remember` interne). ~8,8 s en CLI. **Cron toutes les 4 min** (`everyFourMinutes()`) — le TTL des agrégats est porté à 600 s (`AdminStatusService::AGGREGATES_TTL`, ≥ 2× l'intervalle) pour que le cold path (~9,5 s d'agrégation) ne s'exécute jamais dans une requête utilisateur. Aucune option. Ne change aucune valeur affichée (fingerprint identique) — déplace seulement le moment du calcul.
 
@@ -348,6 +368,9 @@ Le créneau du dimanche soir n'est pas arbitraire : l'heure et des poussières n
 **`cessions:warm-marche`** (OPT-C2, OPTIMISATION.md §20) — réchauffe les caches des pages **Synthèse Marché** + **Comparaison** hors requête HTTP. `Cache::forget` + recalcul de `CessionsRepository::getSyntheseData()` (`year=0` + `2022..2025` : stats + carte + acquéreurs) + `getComparaisonAllYearsData()`/`getComparaisonPairData()` (vue globale + paire des 2 années récentes). ~71 s en CLI. **Cron quotidien à 11h50** (après `cessions:warm-analyse` 11:45, `bodacc:scan` 11:00, `valuation` 01:00) — TTL caches porté à 26 h (`CessionsRepository::MARCHE_CACHE_TTL`). Le calcul + `Cache::remember` ont été déplacés des contrôleurs `SyntheseController`/`ComparaisonController` vers le repo (PATTERNS.md §1/§2). `getCarte` (non caché, ~12 s/req pour year=0) enveloppé dans `getSyntheseCarte` ; Comparaison était entièrement non cachée (~13 s/req). Aucune option. Ne change aucune valeur affichée (fingerprint byte-identique). Synthèse cold ~26 s → ~4–80 ms warm ; Comparaison ~13 s/req → ~2 ms warm.
 
 **`enrich:legifrance`** et **`enrich:boamp`** — aucun appel API externe. Source = `bodacc_announcements` en base. Rapides et sans coût.
+
+**`valuation:calculate` — `--force` obligatoire dans le cron.** Sans lui, la commande applique `doesntHave('valuation')` : elle ne valorise que les cibles NEUVES, et une entreprise déjà valorisée n'est **jamais** reprise. Ni un marché public importé, ni un bilan déposé, ni un changement de barème ne l'atteignait. Mesuré le 20/08/2026 : **652 cibles** portaient une valorisation privée du bonus marchés publics, dont 303 au palier ×1,30 — vérifié en recalculant six d'entre elles, le rapport stocké/recalculé valait **1,3000 exactement**. Le cron de 01:00 passe désormais `--force` : **1 min 40** pour 42 944 cibles, il tient dans le créneau quotidien.
+⚠️ **Ne pas dimensionner cette passe au `--dry-run`** : 6,5 s pour 10 000 entreprises contre 1 min 40 pour 42 944 réelles — le dry-run saute les écritures, qui sont l'essentiel du coût. Même famille de défaut que `vendeur:calculate-scores` : `CLAUDE.md` racine §9.
 
 **`valuation:calculate`** — contient un `$this->confirm('Continuer ?', true)` qui retourne `false` en mode non-interactif (`--no-interaction`), annulant silencieusement la commande. Contourné avec :
 ```php
@@ -515,4 +538,4 @@ Dans **ce projet**, tous les crons sont définis dans **`bootstrap/app.php`** vi
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-19
+> Dernière mise à jour : 2026-08-20

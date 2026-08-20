@@ -83,7 +83,7 @@ Le schéma doit apparaître dans **`laravel_testing`**, et le compte de `laravel
 
 ## 2. État réel de la suite
 
-**La suite passe : 139 tests verts, 0 échec, 28 ignorés.** (Point de départ du chantier de
+**La suite passe : 157 tests verts, 0 échec, 28 ignorés.** (Point de départ du chantier de
 couverture : 79 passés, 38 échoués.)
 
 Les 28 ignorés portent tous leur raison à l'exécution, et **la condition de l'ignorance est
@@ -167,6 +167,9 @@ propre payload BODACC avant `BodaccPayload` — et c'est un payload inventé qui
 | `ScoringGoldenTest` | ✅ | Les 8 critères de scoring qui ne touchent pas la base — voir §4.3 |
 | `CompanyQualifierTest` | ✅ | `qualifyFromBodacc` / `qualifyAnnouncement` — DTOs construits à la main, aucune requête. Fige les deux dettes du §9 racine plutôt que de les corriger |
 | `ScorersGoldenTest` | ⚠️ base de test | Les 5 critères qui REQUÊTENT MySQL + les 2 scorers de bout en bout. `RefreshDatabase` sur `laravel_testing`, sous le garde-fou du §1 |
+| `CompaniesSourceEnumTest` | ⚠️ base de test | Garde l'écart entre l'ENUM `companies.source` et ce que `bodacc:sync-vendeurs` y écrit — les valeurs sont lues à leur source (`SchemaEnum` d'un côté, la constante `TYPES` de la commande de l'autre), jamais recopiées. Vérifie aussi qu'un littéral inconnu ne matche plus rien (§8.5 racine) |
+| `DecpImportUidGuardTest` | ⚠️ base de test | Un `uid` de plus de 100 caractères est écarté et l'import va jusqu'au bout. ⚠️ **Vérifié par mutation** : garde désactivée, le test reproduit l'erreur exacte de production (`1406 Data too long for column 'uid'`) |
+| `EnrichSirenePriorityTest` | ⚠️ base de test | Le périmètre `--priority` retient cessions + `vendeur_potentiels` et rien d'autre, et exclut les lignes déjà enrichies |
 
 C'est le modèle à suivre tant que §1 n'est pas réglé : **un test qui n'a pas besoin de la base ne
 doit pas la toucher**.
@@ -292,4 +295,4 @@ déplacé), le test **échoue** au lieu de passer à vide. Un garde qui ne garde
 
 > Historique des modifications : voir `git log`.
 
-> Dernière mise à jour : 2026-08-18
+> Dernière mise à jour : 2026-08-20

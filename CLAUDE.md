@@ -353,7 +353,7 @@ docker-compose up -d                                         # lancer l'app
 # Pipeline quotidien (tourne en cron, voir plus bas)
 docker-compose exec app php artisan bodacc:scan              # 7 jours (--days=14, --deep=30j)
 docker-compose exec app php artisan scoring:calculate        # --limit= --force
-docker-compose exec app php artisan valuation:calculate --no-interaction
+docker-compose exec app php artisan valuation:calculate --force --no-interaction
 docker-compose exec app php artisan vendeur:calculate-scores # --limit= --force
 
 # Après TOUT changement de la règle de classement (split de famille, millésime NAF)
@@ -422,9 +422,9 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 00h00 | `scoring:calculate` | Score M&A 0-100 |
 | 00h30 | `vendeur:calculate-scores` | Probabilité de cession → `vendeur_scores`. ⚠️ **Incrémental** : sans `--force`, ne traite que les SIREN *dépourvus* de score — il n'entretient rien |
 | 00h45 | `vendeur:rebuild-potentiels` | Table précalculée `vendeur_potentiels` + réchauffage Dashboard/Vendeurs/Analyse. **Chaîné après 00h30** — OPT-V1/V2/V3 |
-| 01h00 | `valuation:calculate --only-targets --no-interaction` | Valorisations |
-| 02h00 | `bodacc:enrich-sirene --year=2025` | Enrichissement SIRENE |
-| 03h00 | `bodacc:enrich-sirene --year=2024` | Enrichissement SIRENE |
+| 01h00 | `valuation:calculate --only-targets --force --no-interaction` | Valorisations. ⚠️ **`--force` obligatoire** : sans lui, `doesntHave('valuation')` ne valorise que les cibles neuves — ni un marché public importé, ni un bilan déposé n'atteignait une valorisation existante. **1 min 40** pour 42 944 cibles |
+| 02h00 | `bodacc:enrich-sirene --year=2025 --limit=10000 --delay=2000` | Enrichissement SIRENE |
+| 03h00 | `bodacc:enrich-sirene --year=2024 --limit=10000 --delay=2000` | Enrichissement SIRENE |
 | 03h30 | `companies:purge --days=90` | Purge soft-deletes — **mensuel**, le 1er |
 | 04h00 | `enrich:geocode --limit=500` | Géocodage adresses (BAN) |
 | 04h30 | `logs:purge --days=30 --execute` | Purge logs — **hebdo**, dimanche |
@@ -442,14 +442,12 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 12h00 | `enrich:annuaire` | Adresse, effectifs, NAF |
 | 13h00 | `enrich:boamp` | Timeline procédures (BODACC local) |
 | 14h00 | `enrich:legifrance` | Raisons de difficulté (lecture locale, aucun appel API) |
-| 15h00 | `bodacc:enrich-sirene --year=2023 --limit=10000 --delay=500` | Rattrapage du stock dépoisonné (§8.1) |
 | 16h00 | `bodacc:reenrich-cession-naf --limit=3000 --delay=4500` | Cessions sans `code_naf`. `delay=4500` = 2 appels INSEE/SIREN sous la limite 30 req/min |
-| 17h00 | `bodacc:enrich-sirene --year=2022 --limit=10000 --delay=500` | Rattrapage du stock dépoisonné (§8.1) |
 | 20h00 | `monitor:cron-digest` | Récap ntfy (lit `cron_runs`). No-op si `NTFY_TOPIC` vide |
 | 21h00 | `bodacc:scan-year <année> --resume --refresh=2` | → `bodacc_scan` (**Vendeur + Cessions**). Année résolue par `date('Y')`, ré-évalué à chaque minute (`schedule:work` relance `schedule:run` en sous-processus) → bascule d'année automatique. ⚠️ `--refresh=2` obligatoire : sans lui le cron devient un no-op silencieux dès que l'année est marquée `done` |
 | 22h00 | `vendeur:calculate-scores --force` | Recalcul **complet** des scores — **hebdo, dimanche**. C'est lui qui fait suivre le score à sa donnée : sans lui, une annonce `listings` (+20 pts), un bilan déposé ou un changement de barème n'atteint jamais une ligne existante. **~1 h 07 mesurées en prod** (226 155 SIREN, ~56/s) — très au-delà de la fenêtre 00h30 → 00h45, d'où le créneau du dimanche soir. ⚠️ Démarré à 22h, il finit vers **23h07** et chevauche donc le cron de 23h00, lui aussi dominical |
 | 23h00 | `enrich:annuaire --missing-address --targets-only` | Reprises sans adresse — **hebdo**, dimanche. Garde `SCHEDULE_ENABLE_ANNUAIRE_TASKS` |
-| 23h30 | `bodacc:enrich-sirene --year=<courante>` | En amont du scoring vendeur (00h30) et du rebuild (00h45) |
+| 23h30 | `bodacc:enrich-sirene --year=<courante> --limit=10000 --delay=2000` | En amont du scoring vendeur (00h30) et du rebuild (00h45). `--delay` **mesuré**, voir §11 |
 | **/4 min** | `admin:warm-status` | Réchauffage `/admin` — OPT-A1 |
 | **/30 min** | `dashboard:warm` · `analytics:warm` · `vendeur:warm-acquereurs` · `carte:warm` | Réchauffages — OPT-R1 / R2 / V4 / Stratégie A |
 
@@ -461,25 +459,26 @@ sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
 
 ---
 
-## 8. État Actuel (mesuré en base le 12 août 2026 — snapshot du 8 juin 2026)
+## 8. État Actuel (mesuré en base le 20 août 2026)
 
 > ⚠️ **Les chiffres ci-dessous sont issus de requêtes SQL directes**, pas d'une estimation.
-> Les valeurs précédentes (47 119 `is_target`, 184 583 vendeurs, 482 enrichissements Pappers) étaient
-> périmées ou jamais vérifiées — voir « Écarts corrigés » plus bas. **Re-mesurer avant de citer.**
+> **Re-mesurer avant de citer** — ce tableau a été périmé sur presque toutes ses lignes en huit jours.
+> Les valeurs du 12/08 (374 058 `companies`, 35 254 `is_target`, 12 890 marchés publics) ne décrivaient
+> déjà plus la base le 20/08.
 
 | Métrique | Valeur |
 |----------|--------|
-| **Module Reprise** — Entreprises en procédure judiciaire | **35 254** (`is_target=true`, soft-deletes inclus) |
-| **Module Vendeur** — Entreprises avec signaux pré-cession | **217 238** scores (`vendeur_scores`) / **225 936** lignes précalculées (`vendeur_potentiels` — reconstruite chaque nuit sur une fenêtre glissante de 24 mois), dont **35 583 sociétés de détention écartées du scope** (15,7 %) → **190 353** vendeurs réellement listés. Mesuré le 18/08/2026 **après rebuild** — la même table annonçait 166 830 et 21,3 % le matin même (§8.5). ⚠️ C'est l'**absolu** des patrimoniales qui est stable, pas le ratio de périmètre : voir ADR-006 |
-| Scores M&A calculés | **35 049** (99,4 % des `is_target`) |
-| Valorisations | **23 795** (67,9 % des scorées) |
-| Annonces BODACC (`bodacc_scan`) | **1 120 215** |
-| Entreprises (`companies`) | **374 058** (dont 144 062 acquéreurs de fonds créés le 12/08/2026 — voir §8.3) |
-| Données financières (`financial_data`) | **90 780 sociétés** (24,3 % de `companies`) · 333 663 lignes — INPI + DataInfogreffe · **0 ligne Pappers** |
-| Dirigeants (`company_officers`) | 409 077 |
-| Marchés publics (`public_contracts`) | 12 890 |
-| **Annonces légales** (`listings`) | 333 (149 Greffe + 100 JAL + 84 Transentreprise) / 226 SIREN résolus (Greffe 145 + JAL 81 ; Transentreprise 0) |
-| **Presse M&A** (`ma_news`) | **145 articles**, 53 SIREN résolus |
+| **Module Reprise** — Entreprises en procédure judiciaire | **42 944** (`is_target=true`, soft-deletes inclus) |
+| **Module Vendeur** — Entreprises avec signaux pré-cession | **243 359** scores (`vendeur_scores`) / **227 832** lignes précalculées (`vendeur_potentiels` — reconstruite chaque nuit sur une fenêtre glissante de 24 mois), dont **35 608 sociétés de détention écartées du scope** (15,6 %) → **192 224** vendeurs réellement listés. ⚠️ C'est l'**absolu** des patrimoniales qui est stable, pas le ratio de périmètre : voir ADR-006 |
+| Scores M&A calculés | **42 916** (99,9 % des `is_target`) |
+| Valorisations | **28 438** (66,2 % des scorées) |
+| Annonces BODACC (`bodacc_scan`) | **1 312 614** — dont **192 562 pour 2026, enrichies à 3,1 % seulement** (§8.1) |
+| Entreprises (`companies`) | **237 925** — 182 267 `bodacc_sync` (passe vendeur du 26/05) + 55 658 `bodacc` |
+| Données financières (`financial_data`) | **13 987 sociétés** (5,9 % de `companies`) · 52 840 lignes — INPI 44 709 + DataInfogreffe 8 131 · **0 ligne Pappers** |
+| Dirigeants (`company_officers`) | 420 353 |
+| Marchés publics (`public_contracts`) | **487 899** (155 860 actifs sur 7 118 SIREN) |
+| **Annonces légales** (`listings`) | **1 702** (1 295 Transentreprise + 212 JAL + 195 Greffe) / 348 SIREN résolus (Greffe 188 + JAL 156 ; Transentreprise 4) |
+| **Presse M&A** (`ma_news`) | **1 039 articles**, 30 SIREN résolus (2,9 % — la résolution n'a pas suivi le volume) |
 | Familles NAF | **25** — définies dans `resources/naf/familles.json` (partagé PHP/TS). Août 2026 : 5 éclatements métier (hôtellerie/restauration, automobile sorti du gros, logiciel_it/médias, vétérinaires→santé), puis la division 56 en trois (traditionnelle 56.10A / rapide 56.10C / débits de boissons 56.30Z). Le critère est « ce qui se valorise et s'achète de la même façon », pas le rangement INSEE |
 | Formalités INPI | Import stock RNE effectué (avr 2026) : date_naissance_dirigeant + capital → bodacc_scan + companies + company_officers |
 
@@ -492,12 +491,25 @@ voir le trou de jointure ci-dessous.
 `bodacc_scan` n'est **pas homogène dans le temps**. Le backfill historique 2022-2023 n'a jamais reçu
 l'enrichissement SIRENE, contrairement à 2024-2025 :
 
-| Année | NAF | Effectifs | Date création | Capital |
-|-------|-----|-----------|---------------|---------|
-| 2025 | **100 %** | 93,5 % | 100 % | 93,5 % |
-| 2024 | **100 %** | 100 % | 100 % | 92,9 % |
-| 2023 | **16,6 %** | 14,9 % | 14,9 % | 93,2 % |
-| 2022 | **16,6 %** | 14,9 % | 14,9 % | 92,9 % |
+| Année | NAF | Effectifs | Date création | Capital | Enrichi |
+|-------|-----|-----------|---------------|---------|---------|
+| **2026** | **3,1 %** | 1,4 % | 1,4 % | 0,5 % | **3,1 %** |
+| 2025 | 99,9 % | 98,8 % | 99,7 % | 76,3 % | 100 % |
+| 2024 | 99,9 % | 99,9 % | 99,8 % | 78,9 % | 100 % |
+| 2023 | 40,7 % | 27,5 % | 27,5 % | 80,1 % | 100 % |
+| 2022 | 42,3 % | 27,7 % | 27,7 % | 79,0 % | 100 % |
+
+> ⚠️ **2026 est le trou du moment, et il est neuf.** L'année n'a été scannée que les 17–19/08/2026
+> (189 k lignes d'un coup) ; le cron d'enrichissement de 23h30 ne peut absorber qu'environ
+> 1 700 SIREN/h (§11). Conséquences mesurées le 20/08 : **93,9 %** des vendeurs dont le dernier
+> signal est en 2026 tombent en `autres_non_classe` (contre 0,5 % en 2024-2025), et **64,6 %** des
+> cessions 2026 n'ont pas de code NAF. Tout filtre secteur exclut donc 2026 en pratique.
+> Rattrapage : `bodacc:enrich-sirene --year=2026 --priority --delay=2000`, en continu hors cron —
+> 111 176 SIREN prioritaires sur 188 751.
+>
+> ℹ️ 2022-2023 progressent (16,6 % → ~41 % de NAF au 20/08) mais leur `enriched_at` est à 100 % :
+> les lignes restantes ont reçu une réponse SIRENE sans `uniteLegale` exploitable, elles ne
+> repasseront pas d'elles-mêmes.
 
 > **Conséquence : toute analyse pluriannuelle par secteur, effectif ou âge d'entreprise est invalide
 > tant que le rattrapage n'est pas terminé** — l'effondrement apparent de 2024 vers 2023 est un
@@ -568,15 +580,22 @@ pas de volume.
 **Correction appliquée**, sans aucun achat de données :
 
 1. `bodacc:sync-vendeurs --type=cession_fonds --months=0` → **144 062 companies créées**
-   (`health_status='unknown'`, `source='bodacc_sync_cession'` — passe identifiable et réversible)
+   (`health_status='unknown'`, `source='bodacc_sync_cession'` — identifiable et réversible
+   **depuis le 20/08/2026 seulement** : l'ENUM refusait cette valeur, cf. §8.5)
 2. `datainfogreffe:import-chiffres-cles` relancé → **663 359 exercices importés** (les CSV
    `storage/app/datainfogreffe/` étaient toujours sur le disque)
 
-| Métrique | Avant | Après |
-|----------|-------|-------|
-| `companies` | 229 996 | **374 058** |
-| Sociétés avec financiers | 13 987 (6,1 %) | **90 780 (24,3 %)** |
-| **Acquéreurs avec CA** | **528 (0,3 %)** | **33 581 (21,6 %)** |
+| Métrique | Avant | Après (12/08) | **Aujourd'hui (20/08)** |
+|----------|-------|---------------|-------------------------|
+| `companies` | 229 996 | 374 058 | **237 925** |
+| Sociétés avec financiers | 13 987 (6,1 %) | 90 780 (24,3 %) | **13 987 (5,9 %)** |
+| **Acquéreurs avec CA** | 528 (0,3 %) | 33 581 (21,6 %) | **jointure retombée à 7,4 %** |
+
+> 🔴 **Ce correctif n'est PLUS en base — vérifié en local ET en prod le 20/08/2026.** La jointure
+> acquéreurs → `companies` est revenue à **7,4 %** (13 332 / 178 982 en prod) et `financial_data`
+> source `datainfogreffe` à **8 131 lignes** au lieu de 663 359. La colonne « Après » ci-dessus
+> décrit un état atteint puis perdu, pas l'état courant. Les CSV sont toujours sur le disque : la
+> passe est rejouable telle quelle — voir §9, « Actions PROD en attente ».
 
 > ⚠️ **L'ordre est obligatoire** : `datainfogreffe:import-chiffres-cles` construit sa table de
 > correspondance SIREN → `company_id` **depuis `companies`** et ignore les SIREN absents. Importer
@@ -602,6 +621,8 @@ d'écrire un filtre, un tri ou un indicateur.
 
 | Champ | Le piège | Règle |
 |-------|----------|-------|
+| `public_contracts.uid` (source DECP) | La source publie une poignée d'identifiants où `1.7976931348623157` (`DBL_MAX`) est déroulé en entier, jusqu'à **332 caractères** pour une colonne en `varchar(100)`. Mesuré le 20/08/2026 : **20 lignes sur 3 240 022**, la première à **83,11 %** du fichier — l'upsert levait `1406 Data too long` et les 17 % restants n'étaient jamais lus | Ne pas élargir la colonne : ce ne sont pas des identifiants longs, ce sont des identifiants cassés. `decp:import` les écarte et les compte. ⚠️ Le bilan annonce **2** écartées, pas 20 : la garde est en aval du filtre SIREN |
+| `companies.source` | ENUM à 4 valeurs. **Toute comparaison à un littéral ABSENT de l'énumération matche la valeur d'erreur `''`** — MySQL convertit le littéral inconnu en index 0. Jusqu'au 20/08/2026 la colonne valait `enum('bodacc','manual')` alors que `bodacc:sync-vendeurs` y écrivait `bodacc_sync` / `bodacc_sync_cession` via `INSERT IGNORE` : 182 267 lignes portaient `''`, et `source='xxxxx'` rendait **exactement le même compte** que `source='bodacc_sync_cession'`. C'est ce piège qui a rendu faux un contrôle de production lors du check du 20/08 | Après un `1265 Data truncated` silencieux, **compter aussi une valeur bidon** : si elle rend le même nombre, la colonne stocke la valeur d'erreur. `CompaniesSourceEnumTest` garde l'écart entre l'ENUM et ce que la commande écrit |
 | `companies.effectifs` | `0` **ne veut pas dire « aucun salarié »** mais « non renseigné » — 55 % des reprises, 71 % des vendeurs | Ne jamais filtrer `>= 0` ; les tranches partent de **1**. Masquer « 0 sal. » à l'affichage |
 | `companies.effectifs` (haut) | Dérivé d'une **tranche INSEE**, dont le maximum est 10 000 : des valeurs à 250 001 sont apparues sur des boulangeries | `TrancheEffectif::maxPlausible()`, lu par l'**affichage, le tri ET le filtre** — un plafond connu du seul affichage laissait la page 1 du tri décroissant entièrement vide, et la tranche ouverte « 250+ » ramenait une boulangerie à 250 001 salariés |
 | Âge du dirigeant | Les stats d'âge du **Module Cessions** décrivent les **REPRENEURS** (~41 ans), pas les cédants — le SIREN d'une cession est celui de l'acheteur (§8.3) | Le repère « en âge de vendre » est `AgeDirigeantCriterion` : **zone de cession 60-70 ans**, critère le plus lourd du score vendeur (**30 pts / 100**). Seuils centralisés dans `App\Support\AgeDirigeant` (55/60/70, plausibilité 18-110) |
@@ -679,11 +700,10 @@ filtres.
   déjà en aval (`COALESCE(…, commercant)` dans `RebuildVendeurPotentielsCommand`). Corriger
   réécrirait la colonne sur toute la table → décision produit. Comportement figé par
   `BodaccScanServiceTest`
-- ⏳ **`scoring:recompute-levels` reste à lancer en PROD.** Le cron `scoring:calculate` de 00h00
-  tourne **sans `--force`** et saute les entreprises déjà scorées : les **16 977 niveaux faux
-  (39,7 %)** ne se répareront donc pas tout seuls, et le filtre « Faible » continuera d'y rendre
-  5 entreprises au lieu de 8 757. La commande est idempotente et prend une seconde
-  (`app/Console/Commands/CLAUDE.md`)
+- ✅ **`scoring:recompute-levels` a été passé.** Contrôlé le 20/08/2026 : les quatre niveaux sont
+  peuplés (`low` **8 801**, `medium` 15 969, `good` 10 951, `excellent` 7 195) — le filtre « Faible »
+  rendait 5 entreprises avant la passe. À relancer après tout déplacement de borne dans
+  `App\Support\NiveauOpportunite`, le niveau étant DÉRIVÉ du score mais STOCKÉ
 - ✅ **Le bonus « dissolution amiable » ratait 31,5 % des cas — corrigé (août 2026).** Le
   `LIKE '%dissolution%'` portait sur une colonne JSON, donc en casse sensible (§8.5) : 38 082 lignes
   matchées sur 55 632. Passé à `LOWER()`, dans le critère **et** dans
@@ -742,6 +762,22 @@ filtres.
   secteur** — les 41 autres viennent de données arrivées depuis (âge du dirigeant, signaux, annonces,
   bilans). ⚠️ L'estimation de 842 ci-dessus n'isolait que le critère secteur : **le volume réel est
   plus élevé**
+- ⚠️ **Le défaut est de FAMILLE, pas propre au score vendeur : un calcul périodique écrit en
+  `doesntHave(...)` / `whereNull(...)` ne suit jamais sa donnée.** Il ne traite que les entités
+  *dépourvues* de résultat, si bien qu'un changement de barème, de seuil ou de source n'atteint
+  jamais une ligne déjà écrite — et la table des crons (§7) laisse croire l'inverse, puisqu'elle
+  tourne « avec succès » chaque nuit. Trois occurrences trouvées, toutes tranchées :
+
+  | Calcul | Sélection | Décision |
+  |---|---|---|
+  | `vendeur:calculate-scores` | `leftJoin` + `whereNull('vs.siren')` | passe `--force` **hebdomadaire** (1 h 07) |
+  | `valuation:calculate` | `doesntHave('valuation')` | passe `--force` **quotidienne** (1 min 40) — 652 valorisations privées du bonus marchés publics, dont 303 au palier ×1,30 |
+  | `scoring:calculate` | saute les entreprises déjà scorées | assumé : le score est juste, seul le **niveau** dérivait → `scoring:recompute-levels` |
+
+  **Règle** : avant d'ajouter un calcul périodique, décider explicitement s'il doit suivre sa donnée
+  (passe `--force` dimensionnée et planifiée) ou rester un instantané — et, dans ce second cas, le
+  **dater à l'écran**. Le coût réel se mesure sur une passe qui ÉCRIT : `--dry-run` saute les
+  écritures et sous-estime d'un facteur 15 (mesuré sur `valuation:calculate`)
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
@@ -752,8 +788,42 @@ filtres.
 > 19/08/2026 **l'écrivain aussi** : `datainfogreffe:import-chiffres-cles --update-companies` lisait
 > `Effectif 1`, un champ libre du CSV, sans aucune borne — c'est l'origine mesurée des 24 lignes.
 
+### ⏳ Actions PROD en attente (check du 20/08/2026)
+
+Le code est déployable ; ces trois opérations touchent la **donnée** et se font une par une, hors
+déploiement. Ordre imposé — chacune conditionne le rendement de la suivante.
+
+| # | Opération | Attendu |
+|---|-----------|---------|
+| ① | `bodacc:sync-vendeurs --type=cession_fonds --months=0` **puis** `datainfogreffe:import-chiffres-cles --update-companies` | La jointure acquéreurs → `companies` passe de **7,4 %** (13 332 / 178 982, mesuré en prod) à ~21,6 %, et `financial_data` source `datainfogreffe` de **8 131** à ~663 000 lignes (§8.3). ⚠️ Vérifier d'abord que les 3,4 Go de CSV sont sur le VPS |
+| ② | `decp:import --force` | Dépend de ① — l'import ne garde que les titulaires présents dans `companies`. En local après correctif : 3 240 020 lignes lues, **487 899** contrats |
+| ③ | `bodacc:enrich-sirene --year=2026 --priority --delay=2000`, en continu (`nohup`), hors cron | Dépoisonne 2026 : **111 176 SIREN prioritaires** sur 188 751. La fenêtre nocturne de 1 h 30 ne peut structurellement pas absorber 180 000 SIREN à 1 700/h |
+
+Le rattrapage `valuation:calculate --only-targets --force` n'est **plus** une action manuelle : le
+cron quotidien de 01:00 le fait désormais (§7). Joué en local après ② : 657 valorisations privées du
+bonus → **0**.
+
 ### Infra
-- **`memory_limit` PHP non appliqué en prod** — `docker/php/uploads.ini` (qui fixe `memory_limit = 512M`) n'est monté **qu'en local** via un volume dans `docker-compose.yml`. La prod ne le charge **ni** par `docker-compose.prod.yml` **ni** par `Dockerfile.prod` → php-fpm prod tourne au défaut `128M`. Conséquence observée (1er juin 2026) : la page **Module Vendeur > Vendeurs** (`getVendeursPotentiels()` charge ~378M) renvoyait un **500** (fatal mémoire). Hotfix appliqué à chaud (drop-in `conf.d/zz-memory.ini` + restart) ; correctif durable = copier `docker/php/uploads.ini` dans `conf.d` au build du `Dockerfile.prod`.
+- ✅ **`memory_limit` — résolu en prod, l'était moins en local.** `docker/Dockerfile.prod:57` **copie**
+  `docker/php/uploads.ini` dans l'image, et `app` comme `scheduler` tournent sur cette même image :
+  vérifié en ligne le 20/08/2026, **512M des deux côtés**, `uploads.ini` bien présent dans
+  `conf.d/` (donc dans l'image, pas un drop-in à chaud perdu au prochain `up`).
+  ⚠️ **C'est le LOCAL qui divergeait** : `docker-compose.yml` ne montait le fichier que sur `app`,
+  et `docker/Dockerfile` (local) ne le copie toujours pas. Le scheduler local tournait à 128M —
+  `vendeur:warm-acquereurs` y échouait **48 fois par jour** alors qu'il passe en 18 s en prod.
+  Corrigé le 20/08 par un montage sur le service `scheduler`.
+  ⚠️ **Leçon** : trois « bugs de production » de ce check n'existaient qu'en local. Un
+  environnement local qui diverge de la prod ne fait pas que rater des bugs — il en **invente**.
+- ⚠️ **16 crons gardent un `withoutOverlapping()` sans borne, donc un verrou de 24 h.** Une passe
+  tuée en cours (OOM, redémarrage, SSH coupé) laisse alors le cron en **no-op silencieux** jusqu'à
+  l'expiration, en remontant « success » à chaque tour. Constaté le 20/08/2026 :
+  `bodacc:reenrich-cession-naf` bloqué **14 jours** par un verrou orphelin. Le contrôle qui le révèle
+  tient en une requête — `SELECT \`key\`, FROM_UNIXTIME(expiration) FROM cache_locks` — et devrait
+  être dans `monitor:cron-digest`, qui ne sait aujourd'hui distinguer « n'a rien fait » de « a
+  réussi ». Concernés : `scoring:calculate`, `vendeur:calculate-scores`, `bodacc:scan`,
+  `enrich:geocode`, `enrich:legifrance`, `ma:watch-rss`, les 3 `listings:*`, les 5 réchauffages,
+  `companies:purge`, `logs:purge`. Borner chacun à ~6× sa durée mesurée — fait pour
+  `valuation:calculate` (10 min pour 1 min 40)
 - **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
 
 ### Tests — ✅ suite verte, dette résiduelle nulle
@@ -842,7 +912,19 @@ filtres.
 | Google News RSS | Agrégateur presse française gratuit (Les Échos, Le Figaro, L'Informé…) — 2 flux : M&A général + OPA/Bourse. Aucune clé API requise. | Gratuit | ✅ Production |
 
 **Rate limits à respecter :**
-- SIRENE : 500ms entre appels (géré automatiquement, pause 60s si 429)
+- SIRENE : **2 000 ms entre SIREN**, pas 500. `enrichWithSirene()` fait **deux** appels par SIREN,
+  dont le second est le plus souvent servi par le cache 24 h d'`InseeService` — le débit réel est
+  donc proche d'un appel par SIREN, soit 30/min à 2 000 ms. Calibré le 20/08/2026 sur des lots réels :
+
+  | `--delay` | Échantillon | Rejets 429 | Succès | Débit utile |
+  |---|---|---|---|---|
+  | 500 | 300 SIREN / 172 s | **239** | 92 | 1 926/h — **69 % gaspillés** |
+  | **2 000** | 150 SIREN / 322 s | **0** | 150 | **1 677/h — 0 %** |
+  | 4 500 | 100 SIREN / 476 s | 4 | 96 | 726/h |
+
+  2 000 garde 87 % du débit du réglage agressif sans rejeter un seul appel. ⚠️ Descendre sous
+  2 000 ne fait pas gagner de temps : cela consomme 8× les appels pour 15 % de débit en plus, et
+  expose l'IP à un blocage — déjà subi sur l'API INPI
 - Annuaire Entreprises : 300ms entre appels
 - Autres : 1s entre appels
 
