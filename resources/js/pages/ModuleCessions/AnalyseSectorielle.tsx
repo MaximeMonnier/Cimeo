@@ -8,7 +8,7 @@ import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import SecteurBarChart, { SecteurData, getFamilleColor } from '@/components/module-cessions/SecteurBarChart';
 import SecteurLineChart, { MensuelData } from '@/components/module-cessions/SecteurLineChart';
 import DepartementMapCessions, { CarteData } from '@/components/module-cessions/DepartementMapCessions';
-import { familleColor } from '@/utils/nafUtils';
+import { familleAxisTick, familleColor, familleLabel } from '@/utils/nafUtils';
 
 type NafCodeRow = {
     code: string;
@@ -18,14 +18,26 @@ type NafCodeRow = {
     pct: number;
 };
 
-type TypeActe = '' | 'vente' | 'location_gerance' | 'apport';
+// « apport » retiré : les apports de fonds (fonds apporté au capital contre des parts)
+// ne sont pas des ventes — ils sont désormais exclus du périmètre côté repository.
+// « indetermine » ajouté : la catégorie BODACC « Autre achat, apport, attribution » ne
+// tranche pas (≈ 13 600 annonces/an) ; la ranger en « vente » serait faux, la masquer
+// serait malhonnête.
+type TypeActe = '' | 'vente' | 'location_gerance' | 'indetermine';
 
 const TYPE_ACTE_OPTIONS: { value: TypeActe; label: string; title?: string }[] = [
-    { value: '',               label: 'Tous types' },
-    { value: 'vente',         label: 'Vente / achat' },
-    { value: 'location_gerance', label: 'Location gérance', title: 'Achat par locataire-gérant' },
-    { value: 'apport',        label: 'Apport de fonds' },
+    { value: '',                 label: 'Tous types' },
+    { value: 'vente',            label: 'Vente / achat' },
+    { value: 'location_gerance', label: 'Location gérance', title: 'Achat par le locataire-gérant' },
+    { value: 'indetermine',      label: 'Non déterminé',    title: 'Catégorie BODACC « Autre achat, apport, attribution » — la source ne précise pas la nature de l’opération' },
 ];
+
+/** Formate un montant en € / k€ / M€ (compact, pour cellules de tableau). */
+function formatPrix(value: number): string {
+    if (value >= 1_000_000) return (value / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€';
+    if (value >= 1_000)     return Math.round(value / 1_000).toLocaleString('fr-FR') + ' k€';
+    return value.toLocaleString('fr-FR') + ' €';
+}
 
 function VariationBadge({ value }: { value: number | null }) {
     if (value === null) return <span className="text-muted-foreground text-xs">—</span>;
@@ -37,9 +49,7 @@ function VariationBadge({ value }: { value: number | null }) {
     );
 }
 
-// ─── Types locaux ─────────────────────────────────────────────────────────────
-
-type AgeBucket = { bucket: number; label: string; count: number };
+// Types locaux
 
 type AgeDirigeants = {
     global: {
@@ -54,15 +64,18 @@ type AgeDirigeants = {
     couverture_pct: number;
 };
 
-// ─── Types page ──────────────────────────────────────────────────────────────
+// Types page
 
 interface AnalyseSectoriellePage {
     secteurs:        { data: SecteurData[] };
     mensuel:         { data: MensuelData[] };
     carte:           { data: CarteData[] };
     naf_codes:       { data: NafCodeRow[] };
-    age:             { data: AgeBucket[] };
     age_dirigeants:  AgeDirigeants;
+    /** Années sélectionnables, calculées côté serveur (0 = toutes). */
+    available_years: number[];
+    /** Familles réellement visées : un slug parent en désigne plusieurs (éclatements). */
+    famille_slugs:   string[];
     filters: {
         year: number; type_acte: TypeActe;
         famille: string | null; departement: string | null;
@@ -71,27 +84,25 @@ interface AnalyseSectoriellePage {
     };
 }
 
-const YEARS = [0, 2022, 2023, 2024, 2025] as const;
-type Year = typeof YEARS[number];
+// ⚠️ Pas de liste d'années figée ici : le cron `bodacc:scan-year <année courante>` alimente
+// l'année en cours, qu'une constante `[2022…2025]` rendrait invisible. La liste arrive du
+// serveur via la prop `available_years` (CessionsRepository::selectableYears()).
+type Year = number;
 
-export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age, age_dirigeants, filters: initialFilters }: AnalyseSectoriellePage) {
+export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes, age_dirigeants, available_years, famille_slugs, filters: initialFilters }: AnalyseSectoriellePage) {
     const [year,            setYear]           = useState<Year>((initialFilters.year as Year) ?? 0);
     const [typeActe,        setTypeActe]       = useState<TypeActe>(initialFilters.type_acte);
     const [cessionType,     setCessionType]    = useState<'judiciaire' | 'amiable' | ''>((initialFilters.cession_type as 'judiciaire' | 'amiable') ?? '');
     const [selectedFamille, setSelectedFamille] = useState<string | null>(initialFilters.famille);
     const [selectedDept,    setSelectedDept]   = useState<string | null>(initialFilters.departement);
-    const [dateMin,         setDateMin]        = useState(initialFilters.date_min ?? '');
-    const [dateMax,         setDateMax]        = useState(initialFilters.date_max ?? '');
     const [isLoading,       setIsLoading]      = useState(false);
 
-    const doVisit = (updates?: { year?: Year; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null; dateMin?: string; dateMax?: string }) => {
+    const doVisit = (updates?: { year?: Year; typeActe?: TypeActe; cessionType?: 'judiciaire' | 'amiable' | ''; famille?: string | null; dept?: string | null }) => {
         const y    = updates?.year        !== undefined ? updates.year : year;
         const ta   = updates?.typeActe    ?? typeActe;
         const ct   = updates?.cessionType !== undefined ? updates.cessionType : cessionType;
         const fam  = updates?.famille     !== undefined ? updates.famille : selectedFamille;
         const dept = updates?.dept        !== undefined ? updates.dept    : selectedDept;
-        const dMin = updates?.dateMin     ?? dateMin;
-        const dMax = updates?.dateMax     ?? dateMax;
 
         const params = new URLSearchParams();
         // year=0 signifie "toutes les années" — pas besoin de le passer (défaut serveur)
@@ -100,14 +111,12 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         if (ct)   params.set('cession_type', ct);
         if (fam)  params.set('famille',      fam);
         if (dept) params.set('departement',  dept);
-        if (dMin) params.set('date_min',     dMin);
-        if (dMax) params.set('date_max',     dMax);
 
         const qs  = params.toString();
         const url = '/module-cessions/analyse-sectorielle' + (qs ? '?' + qs : '');
 
         router.visit(url, {
-            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age', 'age_dirigeants', 'filters'],
+            only: ['secteurs', 'mensuel', 'carte', 'naf_codes', 'age_dirigeants', 'famille_slugs', 'filters'],
             preserveState: true,
             preserveScroll: true,
             onStart:  () => setIsLoading(true),
@@ -115,7 +124,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
         });
     };
 
-    // ── Handlers ──────────────────────────────────────────────────────────
+    // Handlers
     const handleSelectFamille = (famille: string | null) => {
         const newDept = famille !== selectedFamille ? null : selectedDept;
         setSelectedFamille(famille);
@@ -130,6 +139,14 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
 
     const total = (secteurs.data ?? []).reduce((s, d) => s + d.count, 0);
 
+    // ⚠️ `secteurs` décrit TOUJOURS le marché entier : c'est lui qui alimente le graphe à barres,
+    //    lequel sert de SÉLECTEUR de secteur — le filtrer supprimerait les barres sur lesquelles on
+    //    clique. Annoncer « Total : 191 364 » sous un filtre actif faisait mentir l'écran face à une
+    //    carte à 3 782. Le total du secteur se DÉRIVE des mêmes lignes, sans requête ni prop en plus.
+    const totalFiltre = famille_slugs.length
+        ? (secteurs.data ?? []).filter(d => famille_slugs.includes(d.famille)).reduce((s, d) => s + d.count, 0)
+        : null;
+
     return (
         <AppSidebarLayout>
             <div className="flex flex-col gap-0 p-6">
@@ -140,7 +157,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         Module Cessions &rsaquo; Analyse Sectorielle
                     </p>
                     <h1 className="text-2xl font-bold">
-                        Analyse Sectorielle — {year === 0 ? '2022–2025' : year}
+                        Analyse Sectorielle — {year === 0 ? `${available_years[1]}–${available_years[available_years.length - 1]}` : year}
                     </h1>
                     <p className="text-sm text-muted-foreground mt-0.5">
                         Répartition des cessions de fonds par secteur NAF
@@ -149,7 +166,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
 
                 {/* Sélecteur d'année */}
                 <div className="flex rounded-lg border overflow-hidden ml-auto">
-                    {([0, 2022, 2023, 2024, 2025] as const).map(y => (
+                    {available_years.map(y => (
                         <button
                             key={y}
                             onClick={() => { setYear(y); setSelectedFamille(null); setSelectedDept(null); doVisit({ year: y, famille: null, dept: null }); }}
@@ -219,33 +236,10 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     ))}
                 </div>
 
-                {/* Filtres date */}
-                <div className="flex items-center gap-2">
-                    <label className="text-xs text-muted-foreground">Période :</label>
-                    <input
-                        type="month"
-                        value={dateMin}
-                        onChange={e => { setDateMin(e.target.value); doVisit({ dateMin: e.target.value }); }}
-                        className="text-xs border rounded px-2 py-1 bg-background h-8"
-                        placeholder="Début"
-                    />
-                    <span className="text-muted-foreground text-xs">→</span>
-                    <input
-                        type="month"
-                        value={dateMax}
-                        onChange={e => { setDateMax(e.target.value); doVisit({ dateMax: e.target.value }); }}
-                        className="text-xs border rounded px-2 py-1 bg-background h-8"
-                        placeholder="Fin"
-                    />
-                    {(dateMin || dateMax) && (
-                        <button
-                            onClick={() => { setDateMin(''); setDateMax(''); doVisit({ dateMin: '', dateMax: '' }); }}
-                            className="text-xs text-muted-foreground hover:text-foreground underline"
-                        >
-                            Effacer
-                        </button>
-                    )}
-                </div>
+                {/* Filtres « Période (de → à) » retirés (juin 2026) : ils faisaient doublon
+                    avec le sélecteur d'année ET sortaient du cache préchauffé par
+                    `cessions:warm-analyse` (toute plage libre = clé de cache inédite →
+                    chemin froid ~97 s). L'analyse se fait par année. */}
             </div>
 
             {/* Active filters */}
@@ -261,7 +255,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                 className="inline-block w-2 h-2 rounded-full"
                                 style={{ background: getFamilleColor(selectedFamille) }}
                             />
-                            {selectedFamille}
+                            {familleLabel(selectedFamille)}
                             <span className="ml-1 opacity-60">×</span>
                         </Badge>
                     )}
@@ -316,7 +310,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                             Répartition géographique
                             {selectedFamille && (
                                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                    — filtré sur {selectedFamille}
+                                    — filtré sur {familleLabel(selectedFamille)}
                                 </span>
                             )}
                             {selectedDept && (
@@ -345,7 +339,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         Évolution mensuelle
                         {selectedFamille && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                — {selectedFamille}
+                                — {familleLabel(selectedFamille)}
                             </span>
                         )}
                         {isLoading && <span className="ml-2 text-xs text-muted-foreground font-normal">Chargement…</span>}
@@ -355,7 +349,9 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     {(mensuel.data ?? []).length > 0 ? (
                         <SecteurLineChart
                             data={mensuel.data}
-                            selectedFamille={selectedFamille}
+                            // Les familles RÉSOLUES, pas `selectedFamille` : un slug parent n'existe
+                            // dans aucune ligne depuis les éclatements, la courbe s'ouvrait vide.
+                            selectedFamilles={selectedFamille ? famille_slugs : []}
                         />
                     ) : (
                         !isLoading && (
@@ -376,7 +372,14 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                         </CardTitle>
                         {total > 0 && (
                             <span className="text-xs text-muted-foreground">
-                                Total : {total.toLocaleString('fr-FR')} cessions
+                                {totalFiltre === null ? (
+                                    <>Total : {total.toLocaleString('fr-FR')} cessions</>
+                                ) : (
+                                    <>
+                                        Secteur : <strong>{totalFiltre.toLocaleString('fr-FR')}</strong> cessions
+                                        {' · '}marché entier : {total.toLocaleString('fr-FR')}
+                                    </>
+                                )}
                             </span>
                         )}
                     </div>
@@ -391,10 +394,20 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                     <tr className="border-b text-left">
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Secteur</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Volume</th>
-                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">% total</th>
+                                        <th
+                                            className="pb-2 font-medium text-muted-foreground text-right pr-4"
+                                            title="Part du marché entier — le tableau reste la répartition de tous les secteurs, même sous un filtre."
+                                        >
+                                            % marché
+                                        </th>
                                         <th className="pb-2 font-medium text-muted-foreground pr-4">Top département</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Capital moy.</th>
-                                        <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Prix moy.</th>
+                                        <th
+                                            className="pb-2 font-medium text-muted-foreground text-right pr-4"
+                                            title="Prix de cession médian : la moitié des cessions du secteur se font en dessous. Préféré à la moyenne, écrasée par quelques opérations à plusieurs dizaines de M€."
+                                        >
+                                            Prix médian
+                                        </th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">INPI %</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Opp. Reprise</th>
                                         <th className="pb-2 font-medium text-muted-foreground text-right pr-4">Score moy.</th>
@@ -429,7 +442,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                                 style={{ background: getFamilleColor(row.famille) }}
                                                             />
                                                             <span className={isSelected ? 'font-medium' : ''}>
-                                                                {row.famille}
+                                                                {familleLabel(row.famille)}
                                                             </span>
                                                         </div>
                                                     </td>
@@ -472,14 +485,20 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         {capitalStr}
                                                     </td>
                                                     <td className="py-2.5 text-right pr-4 tabular-nums text-xs">
-                                                        {row.prix_moyen != null ? (
-                                                            <span className="text-green-700 dark:text-green-400 font-medium">
-                                                                {row.prix_moyen >= 1_000_000
-                                                                    ? (row.prix_moyen / 1_000_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M€'
-                                                                    : row.prix_moyen >= 1_000
-                                                                        ? Math.round(row.prix_moyen / 1_000).toLocaleString('fr-FR') + ' k€'
-                                                                        : row.prix_moyen.toLocaleString('fr-FR') + ' €'}
-                                                            </span>
+                                                        {row.prix_median != null ? (
+                                                            <>
+                                                                <span className="text-green-700 dark:text-green-400 font-medium">
+                                                                    {formatPrix(row.prix_median)}
+                                                                </span>
+                                                                {row.prix_moyen != null && (
+                                                                    <div
+                                                                        className="text-[10px] text-muted-foreground/70"
+                                                                        title="Prix moyen — sensible aux valeurs extrêmes ; un écart fort avec la médiane signale des cessions atypiques."
+                                                                    >
+                                                                        moy. {formatPrix(row.prix_moyen)}
+                                                                    </div>
+                                                                )}
+                                                            </>
                                                         ) : (
                                                             <span className="text-muted-foreground/40">—</span>
                                                         )}
@@ -504,7 +523,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                     <td className="py-2.5 text-right pr-4">
                                                         {row.reprise_sector_filter ? (
                                                             <a
-                                                                href={`/opportunites?naf_prefix=${row.reprise_sector_filter}`}
+                                                                href={`/opportunites?naf_search=${row.reprise_sector_filter}`}
                                                                 onClick={e => e.stopPropagation()}
                                                                 className="inline-flex items-center gap-1"
                                                             >
@@ -555,7 +574,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                         className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
                                         style={{ background: familleColor(selectedFamille) }}
                                     />
-                                    Codes NAF — {selectedFamille}
+                                    Codes NAF — {familleLabel(selectedFamille)}
                                 </>
                             ) : (
                                 'Top codes NAF (toutes familles)'
@@ -612,7 +631,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                                 className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                                 style={{ background: familleColor(row.famille) }}
                                                             />
-                                                            {row.famille}
+                                                            {familleLabel(row.famille)}
                                                         </button>
                                                     </td>
                                                 )}
@@ -645,57 +664,14 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                 </CardContent>
             </Card>
 
-            {/* ── Row 5 : Âge à la cession ──────────────────────────────── */}
-            <Card className="mt-4">
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        Âge de l'entreprise au moment de la cession
-                        {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
-                    </CardTitle>
-                    <p className="text-xs text-muted-foreground">
-                        Durée entre la création (SIRENE) et la date de cession publiée au BODACC
-                        {selectedFamille && ` · ${selectedFamille}`}
-                    </p>
-                </CardHeader>
-                <CardContent className="pt-0">
-                    {(age.data ?? []).length === 0 && !isLoading ? (
-                        <div className="py-6 text-center text-sm text-muted-foreground">Aucune donnée</div>
-                    ) : (
-                        <>
-                            <ResponsiveContainer width="100%" height={220}>
-                                <BarChart data={age.data ?? []} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
-                                    <XAxis
-                                        dataKey="label"
-                                        tick={{ fontSize: 11 }}
-                                        interval={0}
-                                        angle={-35}
-                                        textAnchor="end"
-                                        height={52}
-                                    />
-                                    <YAxis tick={{ fontSize: 11 }} width={40} />
-                                    <Tooltip
-                                        formatter={(value: number) => [value.toLocaleString('fr-FR'), 'Cessions']}
-                                        labelFormatter={(label) => `Tranche : ${label}`}
-                                    />
-                                    <Bar dataKey="count" radius={[3, 3, 0, 0]}>
-                                        {(age.data ?? []).map((entry) => (
-                                            <Cell
-                                                key={entry.bucket}
-                                                fill={entry.bucket <= 4 ? '#3b82f6' : entry.bucket <= 14 ? '#6366f1' : '#94a3b8'}
-                                            />
-                                        ))}
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
-                            {(age.data ?? []).length > 0 && (
-                                <p className="text-xs text-muted-foreground mt-2 text-center">
-                                    La tranche 0–4 ans concentre généralement la majorité des cessions — beaucoup d'entreprises créées pour être revendues rapidement.
-                                </p>
-                            )}
-                        </>
-                    )}
-                </CardContent>
-            </Card>
+            {/* Panneau « Âge de l'entreprise au moment de la cession » RETIRÉ (juin 2026).
+                Il calculait `date_publication - dateCreationUniteLegale` sur le SIREN de la
+                ligne — or ce SIREN est celui de l'ACQUÉREUR (siren_acheteur = siren sur 100 %
+                des annonces où l'acheteur est renseigné), et cette société est le plus souvent
+                créée POUR l'opération (« Mise en activité d'une société suite à achat »,
+                « immatriculation »). L'écrasante tranche 0–4 ans était donc un artefact du mode
+                de publication BODACC, pas une réalité de marché — l'indicateur ne mesurait ni
+                l'âge du fonds vendu ni l'ancienneté du cédant. */}
 
             {/* ── Row 6 : Âge des dirigeants ────────────────────────────── */}
             {age_dirigeants && (
@@ -704,12 +680,12 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                     <div className="flex items-start justify-between flex-wrap gap-2">
                         <div>
                             <CardTitle className="text-sm font-medium flex items-center gap-2">
-                                Profil d'âge des dirigeants cédants
+                                Profil d'âge des repreneurs
                                 {isLoading && <span className="text-xs text-muted-foreground font-normal">Chargement…</span>}
                             </CardTitle>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                                Source : date de naissance INPI · précision ±1 an
-                                {selectedFamille && ` · ${selectedFamille}`}
+                                Dirigeant de la société ACQUÉREUSE — le BODACC publie l'annonce au nom de l'acheteur. Source : date de naissance INPI · précision ±1 an
+                                {selectedFamille && ` · ${familleLabel(selectedFamille)}`}
                             </p>
                         </div>
                         {age_dirigeants.couverture_pct > 0 && (
@@ -837,6 +813,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                 <YAxis
                                                     type="category"
                                                     dataKey="famille"
+                                                    tickFormatter={familleAxisTick}
                                                     tick={{ fontSize: 10.5, fill: 'hsl(var(--muted-foreground))' }}
                                                     width={148}
                                                     tickLine={false}
@@ -849,7 +826,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         const r = payload[0].payload as typeof sorted[0];
                                                         return (
                                                             <div className="bg-popover border border-border rounded-md shadow-md px-3 py-2 text-xs space-y-0.5">
-                                                                <p className="font-semibold mb-1">{label}</p>
+                                                                <p className="font-semibold mb-1">{familleLabel(String(label))}</p>
                                                                 <p>Âge moyen : <strong>{r.age_moyen} ans</strong></p>
                                                                 <p>Dirigeants ≥ 55 ans : <strong className="text-orange-600">{r.pct_senior}%</strong> ({r.age_senior.toLocaleString('fr-FR')})</p>
                                                                 <p className="text-muted-foreground pt-0.5">{r.avec_age.toLocaleString('fr-FR')} dirigeants avec données</p>
@@ -887,7 +864,7 @@ export default function AnalyseSectorielle({ secteurs, mensuel, carte, naf_codes
                                                         className="inline-block w-2 h-2 rounded-full flex-shrink-0"
                                                         style={{ background: familleColor(row.famille) }}
                                                     />
-                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{row.famille}</span>
+                                                    <span className="text-xs text-muted-foreground truncate flex-1 min-w-0">{familleLabel(row.famille)}</span>
                                                     <span className={`text-xs font-semibold tabular-nums flex-shrink-0 ${
                                                         row.pct_senior >= 60 ? 'text-red-600' :
                                                         row.pct_senior >= 45 ? 'text-orange-600' :

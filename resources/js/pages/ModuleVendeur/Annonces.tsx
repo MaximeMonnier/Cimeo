@@ -2,7 +2,7 @@ import ListingsMap, { type DeptPoint, type ListingMapItem } from '@/components/m
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { getLevelBadgeClass } from '@/lib/utils';
-import { nafLabel } from '@/utils/nafUtils';
+import { familleLabel, nafLabel } from '@/utils/nafUtils';
 import { router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import { route } from 'ziggy-js';
@@ -20,7 +20,7 @@ import {
     Users,
 } from 'lucide-react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AnnonceRow {
     id: number;
@@ -83,7 +83,7 @@ interface PageProps {
     familles: string[];
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(date: string | null): string {
     if (!date) return '—';
@@ -113,7 +113,7 @@ const CATEGORY_LABEL: Record<string, string> = {
     other:               'Autre',
 };
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function Annonces({ annonces, listings, listings_map, listings_map_items, filters, departements, familles }: PageProps) {
     const [search, setSearch]    = useState(filters.search);
@@ -123,7 +123,7 @@ export default function Annonces({ annonces, listings, listings_map, listings_ma
     const source    = filters.source === 'annonces-legales' ? 'annonces-legales' : 'bodacc';
     const subSource = filters.sub_source ?? 'all';
 
-    // ── Filtrage carte côté client (pas d'appel serveur) ──────────────────────
+    // Filtrage carte côté client (pas d'appel serveur)
     const filteredMapItems = useMemo<ListingMapItem[]>(() => {
         const q = search.trim().toLowerCase();
         if (!q) return listings_map_items;
@@ -337,7 +337,7 @@ export default function Annonces({ annonces, listings, listings_map, listings_ma
                             >
                                 <option value="">Tous les secteurs</option>
                                 {familles.map(f => (
-                                    <option key={f} value={f}>{f}</option>
+                                    <option key={f} value={f}>{familleLabel(f)}</option>
                                 ))}
                             </select>
                         )}
@@ -422,7 +422,7 @@ export default function Annonces({ annonces, listings, listings_map, listings_ma
     );
 }
 
-// ─── Carte BODACC ─────────────────────────────────────────────────────────────
+// Carte BODACC
 
 const CATEGORY_ACCENT: Record<string, string> = {
     liquidation:         'bg-red-500',
@@ -502,7 +502,7 @@ function AnnonceCard({ row }: { row: AnnonceRow }) {
     );
 }
 
-// ─── Carte Annonces légales (JAL + Transentreprise) ──────────────────────────
+// Carte Annonces légales (JAL + Transentreprise)
 
 const SOURCE_BADGE: Record<string, { bar: string; border: string; bg: string; text: string; label: string }> = {
     jal:              { bar: 'bg-blue-500',    border: 'border-blue-200',    bg: 'bg-blue-50',    text: 'text-blue-700',    label: 'JAL' },

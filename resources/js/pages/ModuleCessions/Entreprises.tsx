@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { Card, CardContent } from '@/components/ui/card';
 import {
     Pagination,
@@ -33,7 +34,6 @@ import {
     Building2,
     ChevronDown,
     ChevronUp,
-    Download,
     FileText,
     Filter,
     Fingerprint,
@@ -45,7 +45,7 @@ import {
 import { router } from '@inertiajs/react';
 import { useCallback, useRef, useState } from 'react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface EntrepriseRow {
     siren: string;
@@ -83,7 +83,6 @@ interface EntrepriseRow {
     latest_fiscal_year: number | null;
 }
 
-
 interface Filters {
     scan_year: number;
     search: string;
@@ -104,7 +103,7 @@ interface Filters {
     per_page: number;
 }
 
-// ─── Constantes ───────────────────────────────────────────────────────────────
+// Constantes
 
 const TYPE_OPTIONS = [
     { value: 'cession_fonds', label: 'Cession de fonds' },
@@ -166,14 +165,15 @@ const DEFAULT_FILTERS: Filters = {
     per_page: 25,
 };
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function parseInitialFilters(): Filters {
     const params = new URLSearchParams(window.location.search);
     const year = parseInt(params.get('scan_year') ?? '2025', 10);
     const ct = params.get('cession_type') ?? '';
     return {
-        scan_year:        [0, 2022, 2023, 2024, 2025].includes(year) ? year : 2025,
+        // Borne haute dynamique : l'année courante est alimentée par le cron `bodacc:scan-year`.
+        scan_year:        (year === 0 || (year >= 2022 && year <= new Date().getFullYear())) ? year : 2025,
         search:           params.get('search') ?? '',
         type_annonce:     params.getAll('type_annonce[]'),
         sous_type:        params.getAll('sous_type[]'),
@@ -323,7 +323,7 @@ function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortD
         : <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-primary" />;
 }
 
-// ─── Types page ──────────────────────────────────────────────────────────────
+// Types page
 
 interface EntreprisesPageProps {
     entreprises: {
@@ -335,7 +335,7 @@ interface EntreprisesPageProps {
     };
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function EntreprisesDetectees({ entreprises }: EntreprisesPageProps) {
     const [filters,     setFilters]     = useState<Filters>(parseInitialFilters);
@@ -462,7 +462,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
         );
     };
 
-    // ─── Render ───────────────────────────────────────────────────────────────
+    // Render
     return (
         <AppSidebarLayout>
             <div className="flex flex-col gap-4 p-6">
@@ -481,10 +481,7 @@ export default function EntreprisesDetectees({ entreprises }: EntreprisesPagePro
                         </p>
                     </div>
                     <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => window.location.href = exportUrl}>
-                            <Download className="h-4 w-4 mr-1.5" />
-                            Exporter CSV
-                        </Button>
+                        <ExportCsvButton href={exportUrl} label="Exporter CSV" />
                         <Button
                             variant="outline"
                             size="sm"

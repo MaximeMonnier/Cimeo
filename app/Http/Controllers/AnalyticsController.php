@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Models\Favorite;
 use App\Repository\AnalyticsRepository;
+use App\Support\CacheKeys;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -88,11 +89,9 @@ class AnalyticsController extends Controller
             ]);
         }
 
-        $cacheKey = 'analytics.companies_map.'
-            . ($includeUnscored ? 'all.' : '')
-            . md5(implode(',', $departments));
+        $cacheKey = CacheKeys::analyticsCompaniesMap($departments, $includeUnscored);
 
-        $companies = Cache::remember($cacheKey, 3600, function () use ($departments, $includeUnscored) {
+        $companies = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($departments, $includeUnscored) {
             return $this->analyticsRepository->getCompaniesMap($departments, $includeUnscored);
         });
 

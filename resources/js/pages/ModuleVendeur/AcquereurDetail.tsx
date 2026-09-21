@@ -1,13 +1,13 @@
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { nafLabel } from '@/utils/nafUtils';
+import { familleLabel, nafLabel } from '@/utils/nafUtils';
 import { useCsrfToken } from '@/hooks/useCsrfToken';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { ArrowLeft, Building2, CheckCircle2, Fingerprint, Globe2, Loader2, MapPin, ShoppingCart, TrendingUp, User } from 'lucide-react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AcquisitionItem {
     date_publication: string | null;
@@ -48,7 +48,7 @@ interface PageProps {
     acquereur: AcquereurDetailData;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(date: string | null): string {
     if (!date) return '—';
@@ -73,7 +73,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
     );
 }
 
-// ─── Enrichment button ────────────────────────────────────────────────────────
+// Enrichment button
 
 type EnrichType = 'annuaire' | 'inpi';
 
@@ -137,7 +137,7 @@ function EnrichButton({
     );
 }
 
-// ─── Composant principal ──────────────────────────────────────────────────────
+// Composant principal
 
 export default function AcquereurDetail({ acquereur }: PageProps) {
     const { identity, stats, acquisitions } = acquereur;
@@ -333,7 +333,7 @@ export default function AcquereurDetail({ acquereur }: PageProps) {
                                         return (
                                             <div key={i}>
                                                 <div className="flex items-center justify-between mb-1">
-                                                    <span className="text-xs text-muted-foreground truncate max-w-[200px]">{secteur}</span>
+                                                    <span className="text-xs text-muted-foreground truncate max-w-[200px]">{familleLabel(secteur)}</span>
                                                     <span className="text-xs font-medium tabular-nums ml-2">{count} ({pct}%)</span>
                                                 </div>
                                                 <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
@@ -450,7 +450,7 @@ export default function AcquereurDetail({ acquereur }: PageProps) {
                                                 <td className="py-3 px-4">
                                                     {a.naf_famille ? (
                                                         <Badge variant="outline" className="text-xs font-normal">
-                                                            {a.naf_famille}
+                                                            {familleLabel(a.naf_famille)}
                                                         </Badge>
                                                     ) : a.code_naf ? (
                                                         <span className="text-xs font-mono text-muted-foreground">

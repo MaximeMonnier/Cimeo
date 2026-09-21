@@ -9,6 +9,7 @@ use App\Models\ScanHistory;
 use App\Services\Company\CompanyQualifier;
 use App\Services\NafService;
 use App\Support\CacheKeys;
+use App\Support\TrancheEffectif;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,7 +36,7 @@ class CompanyRepository
             ->get();
     }
 
-    // ─── Dashboard (/) — OPT-R1 ───────────────────────────────────────────────
+    // Dashboard (/) — OPT-R1
     // Le calcul (~1 s : agrégation companies + scores) est sorti de la requête HTTP.
     // Réchauffé hors requête par la commande `dashboard:warm` (cron 30 min, TTL 90 min)
     // → l'utilisateur ne tombe jamais sur un cache vide. Voir OPTIMISATION.md §16.
@@ -125,10 +126,13 @@ class CompanyRepository
 
     public function getDistinctSectors(bool $onlyScoredCompanies = false): \Illuminate\Support\Collection
     {
-        return collect(config('naf.familles', []))
-            ->reject(fn($prefixes) => empty($prefixes)) // exclure le catch-all sans préfixes
-            ->keys()
-            ->map(fn($famille) => ['value' => $famille, 'label' => $famille])
+        // `value` = slug (ce qui part en filtre), `label` = ce qui s'affiche. Le catch-all est
+        // exclu : ce n'est pas un secteur qu'on choisit, c'est le repli.
+        $catchAll = $this->nafService->catchAll();
+
+        return collect($this->nafService->allFamilles())
+            ->reject(fn ($label, $slug) => $slug === $catchAll)
+            ->map(fn ($label, $slug) => ['value' => $slug, 'label' => $label])
             ->values();
     }
 
@@ -146,7 +150,7 @@ class CompanyRepository
             ->values();
     }
 
-    // ─── Liste générale d'entreprises ────────────────────────────────────────
+    // Liste générale d'entreprises
 
     /**
      * Liste paginée de toutes les entreprises (vue "Toutes les entreprises").
@@ -179,12 +183,14 @@ class CompanyRepository
             $query->where('is_target', $filters['is_target'] === 'true' || $filters['is_target'] === '1');
         }
 
+        // ⚠️ On normalise la SAISIE, jamais la colonne : un `REPLACE(naf_code,…)` dans le OR
+        // suffit à faire renoncer MySQL à l'index. Cf. PATTERNS.md §6 Technique 5.
         if (!empty($filters['naf_search'])) {
-            $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['naf_search']));
-            $query->where(function ($q) use ($naf) {
-                $q->where('naf_code', 'LIKE', $naf . '%')
-                  ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
-            });
+            $naf = $this->nafService->toCanonical($filters['naf_search']);
+
+            if ($naf !== null) {
+                $query->where('naf_code', 'LIKE', addcslashes($naf, '\\%_') . '%');
+            }
         }
 
         if (!empty($filters['departments'])) {
@@ -219,7 +225,7 @@ class CompanyRepository
         return $query->orderBy($sortBy, $sortOrder)->paginate($perPage);
     }
 
-    // ─── Opportunités ─────────────────────────────────────────────────────────
+    // Opportunités
 
     /**
      * Vérifie si un filtre numérique est présent et non vide.
@@ -267,13 +273,15 @@ class CompanyRepository
 
         if (!empty($filters['naf_search'])) {
             // Accepte un code unique (string) OU plusieurs codes (array) — OR de LIKE pour chaque code.
-            $nafs = array_filter(array_map('trim', (array) $filters['naf_search']), fn ($n) => $n !== '');
+            $nafs = array_filter(array_map(
+                fn ($n) => $this->nafService->toCanonical($n),
+                (array) $filters['naf_search']
+            ));
+
             if (!empty($nafs)) {
                 $query->where(function ($q) use ($nafs) {
-                    foreach ($nafs as $raw) {
-                        $naf = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $raw);
-                        $q->orWhere('naf_code', 'LIKE', $naf . '%')
-                          ->orWhereRaw("REPLACE(naf_code, '.', '') LIKE ?", [$naf . '%']);
+                    foreach ($nafs as $naf) {
+                        $q->orWhere('naf_code', 'LIKE', addcslashes($naf, '\\%_') . '%');
                     }
                 });
             }
@@ -283,7 +291,7 @@ class CompanyRepository
         // (NafService::buildFamilleSQL) → la table reste cohérente avec les cercles de la carte.
         // Accepte une famille unique (string) OU plusieurs familles (array) → IN().
         if (!empty($filters['famille'])) {
-            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', withDot: true);
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code');
             $familles   = array_values((array) $filters['famille']);
             $ph         = implode(',', array_fill(0, count($familles), '?'));
             $query->whereRaw("({$familleSql}) IN ({$ph})", $familles);
@@ -310,6 +318,48 @@ class CompanyRepository
 
         if ($this->hasValidNumericFilter($filters, 'effectifs_max')) {
             $query->where('effectifs', '<=', $filters['effectifs_max']);
+        }
+
+        // ⚠️ Plafond de plausibilité : une borne posée exclut aussi les valeurs corrompues, au même
+        //    titre que les inconnues (`0`). La tranche haute du front est OUVERTE (« 250 et plus »,
+        //    aucun maximum) — sans cette garde elle ramenait une boulangerie à 250 001 salariés,
+        //    affichée « — » par `plausibleEffectifs()`. Filtre et affichage doivent lire la donnée
+        //    de la même façon.
+        if ($this->hasValidNumericFilter($filters, 'effectifs_min')
+            || $this->hasValidNumericFilter($filters, 'effectifs_max')) {
+            $query->where('effectifs', '<=', TrancheEffectif::maxPlausible());
+        }
+
+        // Tranche d'âge du dirigeant (carte d'accueil) — opt-in, source `company_officers.birth_date`
+        // (import INPI RNE, couverture 89 % des reprises).
+        //
+        // ⚠️ Le filtre porte sur la colonne `birth_date` convertie en fenêtre de dates, jamais sur
+        //    une expression `YEAR(CURDATE()) - YEAR(birth_date)` : l'index couvrant
+        //    `co_company_birth_active_idx` ne serait plus utilisable (PATTERNS.md §6 Technique 5).
+        //    Mesuré sur la tranche 60-70 : 313 ms sans index → 116 ms avec, EXPLAIN `Using index`.
+        //
+        // ⚠️ Sémantique d'absence, identique à `VendeurRepository` : un dirigeant sans date de
+        //    naissance est EXCLU dès qu'une borne d'âge est posée. C'est la même règle que le filtre
+        //    effectifs — on ne mélange pas des lignes conformes au filtre et des lignes inconnues.
+        [$bornBefore, $bornAfter] = \App\Support\AgeDirigeant::birthDateWindow(
+            $this->hasValidNumericFilter($filters, 'age_min') ? (int) $filters['age_min'] : null,
+            $this->hasValidNumericFilter($filters, 'age_max') ? (int) $filters['age_max'] : null,
+        );
+
+        if ($bornBefore !== null || $bornAfter !== null) {
+            $query->whereExists(function ($q) use ($bornBefore, $bornAfter) {
+                $q->from('company_officers')
+                    ->whereColumn('company_officers.company_id', 'companies.id')
+                    ->where('company_officers.is_active', true)
+                    ->whereNotNull('company_officers.birth_date');
+
+                if ($bornBefore !== null) {
+                    $q->where('company_officers.birth_date', '<=', $bornBefore);
+                }
+                if ($bornAfter !== null) {
+                    $q->where('company_officers.birth_date', '>', $bornAfter);
+                }
+            });
         }
 
         if (!empty($filters['health_status'])) {
@@ -381,6 +431,11 @@ class CompanyRepository
     {
         $query = $this->buildOpportunityQuery($filters);
 
+        // ⚠️ Chaque branche se termine par un tie-break `companies.siren` : sans lui, MySQL rend les
+        //    ex-aequo dans un ordre non garanti, qui peut changer d'une taille de page à l'autre —
+        //    la même entreprise apparaît alors sur deux pages consécutives et une autre disparaît.
+        //    Visible dès qu'un critère a beaucoup d'ex-aequo (tri par valorisation : ~15 700 reprises
+        //    sans valorisation) et indispensable à la fusion multi-couches de la carte d'accueil.
         // Avec `include_unscored` (carte d'accueil), les reprises non scorées doivent rester dans
         // la liste : tri `score` via LEFT JOIN (vs INNER JOIN par défaut) + NULLs poussés en fin.
         $includeUnscored = ! empty($filters['include_unscored']);
@@ -390,18 +445,67 @@ class CompanyRepository
                 $query->leftJoin('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                       ->orderByRaw('opportunity_scores.score IS NULL') // non scorées toujours en fin
                       ->orderBy('opportunity_scores.score', $sortOrder)
+                      ->orderBy('companies.siren')
                       ->select('companies.*');
             } else {
                 $query->join('opportunity_scores', 'companies.id', '=', 'opportunity_scores.company_id')
                       ->orderBy('opportunity_scores.score', $sortOrder)
+                      ->orderBy('companies.siren')
                       ->select('companies.*');
             }
         } elseif ($sortBy === 'valuation') {
+            // Valorisation absente sur ~44 % des reprises (15 671 / 35 253) : poussée en fin dans
+            // les DEUX sens, sinon un tri croissant ouvre sur une page entière de « — ».
+            // ⚠️ Cette convention est un INVARIANT de la fusion multi-couches de la carte d'accueil
+            //    (`CarteController::sortValue`) : y déroger — un `COALESCE(…, -1)` par exemple —
+            //    désynchronise le k-way merge et fait réapparaître des doublons entre les pages.
             $query->leftJoin('company_valuations', 'companies.id', '=', 'company_valuations.company_id')
+                  ->orderByRaw('company_valuations.valuation_median IS NULL asc')
                   ->orderBy('company_valuations.valuation_median', $sortOrder)
+                  ->orderBy('companies.siren')
                   ->select('companies.*');
+        } elseif ($sortBy === 'effectifs') {
+            // `0` vaut « non renseigné » sur ce stock (19 327 / 35 253) au même titre que NULL — le
+            // front affiche « — » dans les deux cas. Les deux sont donc poussés en fin dans les DEUX
+            // sens. Même convention que `VendeurRepository::applyVendeurSort` (branche `effectifs`).
+            //
+            // ⚠️ Le PLAFOND de plausibilité entre dans la même garde. `plausibleEffectifs()` rend
+            //    « — » au-dessus de la tranche INSEE la plus haute : sans lui ici, les 24 reprises
+            //    à 250 001 salariés (dont une boulangerie) trustaient la première page du tri
+            //    décroissant, toutes affichées vides. Ce qui est invisible ne classe pas.
+            $query->orderByRaw(
+                '(companies.effectifs IS NULL OR companies.effectifs = 0 OR companies.effectifs > ?) asc',
+                [TrancheEffectif::maxPlausible()]
+            )
+                  ->orderBy('companies.effectifs', $sortOrder)
+                  ->orderBy('companies.siren');
+        } elseif ($sortBy === 'famille') {
+            // Tri sur la FAMILLE NAF (libellé affiché), pas sur le code : trier sur `naf_code`
+            // classerait « 01.11Z » avant « 62.01Z » sans rapport avec l'ordre alphabétique des
+            // libellés, donc sans rapport avec ce que l'utilisateur voit dans la colonne.
+            // ⚠️ Expression non indexable (filesort ~35k lignes) — acceptable car déclenchée
+            //    par un clic explicite sur l'en-tête. Cf. PATTERNS.md §6 Technique 6.
+            // ⚠️ Seule branche de cette méthode à interpoler la direction dans du SQL brut : les
+            //    autres passent par orderBy(), que Laravel valide. On normalise donc ici plutôt que
+            //    de dépendre de la validation de chaque appelant (aujourd'hui correcte, mais un
+            //    futur appelant qui l'oublierait ouvrirait une injection).
+            $dir        = strtolower($sortOrder) === 'asc' ? 'asc' : 'desc';
+            // `emit: 'label'` — le tri porte sur le libellé AFFICHÉ. Trier sur le slug
+            // classerait « commerce_alimentaire » avant « commerce_distribution », alors que
+            // l'utilisateur lit « Commerce & Distribution » puis « Commerce alimentaire ».
+            $familleSql = $this->nafService->buildFamilleSQL('companies.naf_code', 'label');
+            $query->orderByRaw("({$familleSql}) {$dir}")
+                  ->orderBy('companies.siren');
+        } elseif (in_array($sortBy, ['name', 'city'], true)) {
+            // Colonnes texte : valeurs inexploitables TOUJOURS en fin, quel que soit le sens —
+            // vides ET non diffusibles ([ND], [NON-DIFFUSIBLE]…). Sinon un tri ascendant ouvre sur
+            // une page de « — » ([ précède A en ASCII). Même convention que `getPaginatedCompanies()`.
+            $query->orderByRaw("(companies.{$sortBy} IS NULL OR companies.{$sortBy} = '' OR companies.{$sortBy} LIKE '[%') asc")
+                  ->orderBy($sortBy, $sortOrder)
+                  ->orderBy('companies.siren');
         } else {
-            $query->orderBy($sortBy, $sortOrder);
+            $query->orderBy($sortBy, $sortOrder)
+                  ->orderBy('companies.siren');
         }
 
         $companies = $query->paginate($perPage);
@@ -490,7 +594,7 @@ class CompanyRepository
         ];
     }
 
-    // ─── Pipeline BODACC ──────────────────────────────────────────────────────
+    // Pipeline BODACC
 
     public function upsertFromDto(CompanyDto $dto): Company
     {
@@ -573,5 +677,134 @@ class CompanyRepository
             ->whereNotNull('longitude')
             ->get(['siren', 'latitude', 'longitude'])
             ->keyBy('siren');
+    }
+
+    /**
+     * Nombre d'opportunités correspondant aux filtres, sans pagination ni tri.
+     *
+     * ⚠️ Ne PAS compter via `getPaginatedOpportunities(perPage: 1)` : cela paierait le tri complet
+     * (LEFT JOIN `opportunity_scores` + filesort sur 35 000 lignes) pour un simple total —
+     * mesuré 327 ms contre 26 ms ici.
+     */
+    public function countOpportunities(array $filters): int
+    {
+        return $this->buildOpportunityQuery($filters)->count();
+    }
+
+    /**
+     * Dirigeants actifs (nom, fonction, date de naissance) indexés par SIREN — une requête pour
+     * toute une page. Source : `company_officers` (import INPI RNE), couverture 89 % des reprises.
+     *
+     * ⚠️ Renvoie TOUS les dirigeants datés d'un SIREN, pas un seul : le choix de celui à afficher
+     *    dépend de la tranche d'âge filtrée, il appartient donc à l'appelant
+     *    (`CarteController::attachDirigeants`).
+     * ⚠️ Attaché APRÈS la pagination → colonne non triable, absente de `CarteController::SORTABLE`.
+     *
+     * @return \Illuminate\Support\Collection<string, \Illuminate\Support\Collection>
+     */
+    public function getActiveOfficersBySirens(array $sirens): \Illuminate\Support\Collection
+    {
+        if (empty($sirens)) {
+            return collect();
+        }
+
+        return DB::table('companies')
+            ->join('company_officers', 'company_officers.company_id', '=', 'companies.id')
+            ->whereIn('companies.siren', $sirens)
+            ->whereNull('companies.deleted_at')
+            ->where('company_officers.is_active', true)
+            ->whereNotNull('company_officers.birth_date')
+            ->get([
+                'companies.siren',
+                'company_officers.name',
+                'company_officers.role',
+                'company_officers.birth_date',
+            ])
+            ->groupBy('siren');
+    }
+
+    /**
+     * Dernier exercice comptable connu (CA + année) par SIREN, indexé par SIREN. Seules les
+     * lignes avec un `revenue` renseigné sont retournées.
+     *
+     * ⚠️ `financial_data` porte un exercice par ligne, sans garantie d'ordre : le `fiscal_year`
+     * max est retenu côté PHP — un `MAX()` SQL ne permettrait pas de rapporter l'année ET le CA
+     * du MÊME exercice.
+     *
+     * @param  string[]  $sirens
+     * @return \Illuminate\Support\Collection<string, object>
+     */
+    public function getLatestFinancialsBySirens(array $sirens): \Illuminate\Support\Collection
+    {
+        if (empty($sirens)) {
+            return collect();
+        }
+
+        return DB::table('companies')
+            ->join('financial_data', 'financial_data.company_id', '=', 'companies.id')
+            ->whereIn('companies.siren', $sirens)
+            ->whereNull('companies.deleted_at')
+            ->whereNotNull('financial_data.revenue')
+            ->get([
+                'companies.siren',
+                'financial_data.revenue',
+                'financial_data.fiscal_year',
+            ])
+            ->groupBy('siren')
+            ->map(fn ($rows) => $rows->sortByDesc('fiscal_year')->first());
+    }
+
+    /**
+     * Ce SIREN est-il déjà connu de la plateforme, et à quel titre ?
+     *
+     * Alimente la seule passerelle du Module « Entreprises actives » vers les modules qui
+     * qualifient. Renvoie des BOOLÉENS et un nom, jamais un score ni un niveau : la fiche
+     * du marché actif dit qu'une qualification existe ailleurs, elle ne la reproduit pas.
+     *
+     * ⚠️ Le lien qui en découle ne doit JAMAIS être affiché « au cas où ». `CompanyController::show()`
+     * synchronise via l'API SIRENE tout SIREN absent de `companies` : un lien inconditionnel depuis
+     * les 4,3 M de lignes de `sirene_entreprises` ferait de la fiche une machine à créer des lignes
+     * `companies` et à saturer le quota INSEE (30 req/min). D'où `is_known` — l'appelant n'affiche
+     * la passerelle que sur présence avérée.
+     *
+     * Trois sondes, chacune sur une clé unique ou indexée. Pas de cache : une clé par SIREN sur
+     * 4,3 M de valeurs coûterait plus qu'elle ne rapporte.
+     *
+     * ⚠️ `health_status` n'est délibérément PAS remonté : ce serait une couleur de santé sur une
+     * fiche qui n'en porte pas. La nature de la procédure se lit sur la fiche Reprise, au bout
+     * du lien.
+     *
+     * ⚠️ `in_companies` est distinct d'`is_known` : un SIREN peut n'être connu que par une annonce
+     * de cession ou par `vendeur_potentiels`, sans ligne `companies`. C'est ce booléen — et lui
+     * seul — qui autorise un lien vers `/entreprise/{siren}` ; `is_known` ne suffit pas, sinon on
+     * retomberait dans l'auto-synchronisation décrite plus haut.
+     *
+     * @return array{is_known: bool, in_companies: bool, name: ?string, is_target: bool,
+     *               is_vendeur: bool, has_active_listing: bool}
+     */
+    public function getPlatformPresence(string $siren): array
+    {
+        $row = DB::table('companies')
+            ->where('companies.siren', $siren)
+            ->whereNull('companies.deleted_at')
+            ->selectRaw('companies.name, companies.is_target')
+            ->first();
+
+        $isVendeur = DB::table('vendeur_potentiels')->where('siren', $siren)->exists();
+        $hasListing = DB::table('listings')
+            ->where('siren', $siren)
+            ->where('is_active', true)
+            ->exists();
+
+        return [
+            // Un vendeur potentiel n'a pas toujours de ligne `companies` : la présence est vraie
+            // dès qu'UNE des trois sondes répond.
+            'is_known'           => $row !== null || $isVendeur || $hasListing,
+            'in_companies'       => $row !== null,
+            'name'               => $row->name ?? null,
+            'is_target'          => (bool) ($row->is_target ?? false),
+            'is_vendeur'         => $isVendeur,
+            'has_active_listing' => $hasListing,
+        ];
     }
 }

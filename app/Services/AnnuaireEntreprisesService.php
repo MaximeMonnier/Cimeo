@@ -9,6 +9,7 @@ use App\Models\CompanyOfficer;
 use App\Services\Traits\EnrichesCompaniesBatch;
 use App\Services\Traits\HandlesNetworkErrors;
 use App\Services\Traits\LogsEnrichment;
+use App\Support\TrancheEffectif;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -281,28 +282,15 @@ class AnnuaireEntreprisesService
     }
 
     /**
-     * Convertit la tranche d'effectifs INSEE en nombre approximatif de salariés
+     * Convertit la tranche d'effectifs INSEE en nombre approximatif de salariés.
+     *
+     * La table de correspondance vit désormais dans `App\Support\TrancheEffectif`
+     * (elle était `protected` ici, donc inaccessible au reste de l'application —
+     * le Module « Entreprises actives » en a besoin pour la même donnée).
+     * Valeurs inchangées : aucun impact sur `companies.effectifs`.
      */
     protected function mapEffectifTranche(string $tranche): int
     {
-        return match ($tranche) {
-            'NN' => 0,    // Non employeur
-            '00' => 0,    // 0 salarié
-            '01' => 1,    // 1-2
-            '02' => 5,    // 3-5
-            '03' => 7,    // 6-9
-            '11' => 12,   // 10-19
-            '12' => 35,   // 20-49
-            '21' => 75,   // 50-99
-            '22' => 150,  // 100-199
-            '31' => 300,  // 200-249
-            '32' => 375,  // 250-499
-            '41' => 750,  // 500-999
-            '42' => 1500, // 1 000-1 999
-            '51' => 3500, // 2 000-4 999
-            '52' => 7500, // 5 000-9 999
-            '53' => 10000, // 10 000+
-            default => 0,
-        };
+        return TrancheEffectif::approxHeadcount($tranche);
     }
 }

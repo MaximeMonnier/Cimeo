@@ -2,6 +2,16 @@
 
 namespace App\Services\Scoring\Criteria\Vendeur;
 
+use App\Support\AgeDirigeant;
+
+/**
+ * Critère le plus lourd du score vendeur (30 pts sur 100) : l'âge du dirigeant est le meilleur
+ * prédicteur de transmission dont dispose la plateforme.
+ *
+ * Les seuils structurants (approche / zone / tardif) vivent dans `App\Support\AgeDirigeant`, qui
+ * les partage avec le filtre et l'affichage de la carte d'accueil. Les paliers intermédiaires
+ * (78, 50, 40 ans) restent locaux : ils relèvent de la granularité du barème, pas de la lecture.
+ */
 class AgeDirigeantCriterion implements VendeurCriterionInterface
 {
     use IsBaseCriterion;
@@ -25,16 +35,16 @@ class AgeDirigeantCriterion implements VendeurCriterionInterface
             $age--;
         }
 
-        if ($age < 18 || $age > 110) {
+        if ($age < AgeDirigeant::MIN_PLAUSIBLE || $age > AgeDirigeant::MAX_PLAUSIBLE) {
             return ['score' => 0, 'max' => 30, 'details' => 'Âge dirigeant invalide'];
         }
 
         // Zone de cession maximale : 60–70 ans
-        if ($age >= 60 && $age <= 70) {
+        if ($age >= AgeDirigeant::SEUIL_ZONE && $age <= AgeDirigeant::SEUIL_TARDIF) {
             return ['score' => 30, 'max' => 30, 'details' => "Dirigeant à {$age} ans — zone de cession optimale (60-70 ans)"];
         }
 
-        if ($age > 70 && $age <= 78) {
+        if ($age > AgeDirigeant::SEUIL_TARDIF && $age <= 78) {
             return ['score' => 25, 'max' => 30, 'details' => "Dirigeant à {$age} ans — transmission probable à court terme"];
         }
 
@@ -42,11 +52,11 @@ class AgeDirigeantCriterion implements VendeurCriterionInterface
             return ['score' => 20, 'max' => 30, 'details' => "Dirigeant à {$age} ans — risque de transmission urgente"];
         }
 
-        if ($age >= 55 && $age < 60) {
+        if ($age >= AgeDirigeant::SEUIL_APPROCHE && $age < AgeDirigeant::SEUIL_ZONE) {
             return ['score' => 20, 'max' => 30, 'details' => "Dirigeant à {$age} ans — approche zone de cession (55-60 ans)"];
         }
 
-        if ($age >= 50 && $age < 55) {
+        if ($age >= 50 && $age < AgeDirigeant::SEUIL_APPROCHE) {
             return ['score' => 10, 'max' => 30, 'details' => "Dirigeant à {$age} ans — horizon de cession à moyen terme"];
         }
 

@@ -9,19 +9,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache de la carte d'accueil (/) — OPT-Carte.
+ * Réchauffage du cache de la carte d'accueil — Stratégie A (OPTIMISATION.md §3).
+ * Recalcule hors requête HTTP les 2 couches lourdes : opportunités (~357 ms, probes PK
+ * `postal_code` non indexables) et vendeurs (~133 ms, GROUP BY sur `vendeur_potentiels`).
+ * La couche annonces (~9 ms) n'est pas réchauffée, son cold path est négligeable.
  *
- * Les 2 couches lourdes de la carte (opportunités ~357 ms — probes PK postal_code non indexables ;
- * vendeurs ~133 ms — GROUP BY sur vendeur_potentiels) sont déjà cachées (CARTE_OPPORTUNITES /
- * CARTE_VENDEURS) mais s'exécuteraient dans la requête HTTP au premier chargement / à l'expiration.
- * Cette commande les recalcule hors requête (CLI/cron) pour que l'utilisateur ne tombe jamais sur
- * un cache vide.
- *
- * La couche annonces (getCarteAnnonces, ~9 ms) n'est pas réchauffée — son cold path est négligeable.
- *
- * Stratégie A (réchauffage de cache) — OPTIMISATION.md §3. TTL des caches porté à
- * CacheKeys::CARTE_TTL (90 min ≥ 3× l'intervalle du cron de 30 min) pour que le cold path ne
- * réapparaisse jamais entre deux warms, même si un cycle est manqué.
+ * ⚠️ TTL `CacheKeys::CARTE_TTL` = 90 min, soit ≥ 3× l'intervalle du cron — sinon le cache
+ * expire entre deux passages et un utilisateur paie le calcul à froid.
  */
 class WarmCarteCommand extends Command
 {
@@ -34,10 +28,19 @@ class WarmCarteCommand extends Command
 
         Cache::forget(CacheKeys::CARTE_OPPORTUNITES);
         Cache::forget(CacheKeys::CARTE_VENDEURS);
+        Cache::forget(CacheKeys::CARTE_FRESHNESS_REPRISES);
+        Cache::forget(CacheKeys::CARTE_FRESHNESS_VENDEUR);
 
         $t = microtime(true);
-        $analytics->getCarteOpportunites();      // repeuple carte.opportunites_dept_famille.v1
-        $vendeur->getVendeursByDeptFamille();    // repeuple carte.vendeurs_dept_famille.v1
+        // ⚠️ Ne pas recopier ici le numéro de version des clés : `Cache::forget` ci-dessus passe déjà
+        //    par `CacheKeys`, un commentaire versionné serait une seconde déclaration à tenir à jour.
+        $analytics->getCarteOpportunites();
+        $vendeur->getVendeursByDeptFamille();
+        // Dates de fraîcheur affichées sous le filtre « Fraîcheur » (~31 ms au total, dominés par
+        // le MAX(procedure_date) des reprises) — recalculées ici pour que le chargement warm de la
+        // page ne touche aucune table.
+        $analytics->getCarteOpportunitesMaxDate();
+        $vendeur->getCarteMaxDates();
         $this->info(sprintf('carte:warm OK en %.1f s', microtime(true) - $t));
 
         return self::SUCCESS;

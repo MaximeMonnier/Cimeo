@@ -13,34 +13,18 @@ use App\Services\Insee\InseeService;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service de scan BODACC par année — BODACC A et B uniquement.
+ * Scan BODACC par année — BODACC A (ventes et cessions) et B (modifications, radiations).
  *
- * Périmètre :
- *   BODACC A  → "Ventes et cessions" (cession_fonds, vente_fonds, location_gerance, apport_fonds)
- *   BODACC B  → "Créations et modifications diverses" (changements de dirigeants, capital...)
- *   BODACC B  → "Radiations" (dissolution, radiation)
+ * ⚠️ Les procédures collectives sont HORS périmètre : elles sont traitées par `BodaccScanner`.
  *
- * Hors périmètre :
- *   Procédures collectives (redressement, liquidation, sauvegarde) → traités par BodaccScanner existant.
- *
- * Ce service COMPOSE BodaccScanConnector (sans cache) et InseeService — il ne les modifie pas.
+ * Ce service compose `BodaccScanConnector` (sans cache) et `InseeService` — il ne les modifie pas.
  */
 class BodaccScanService
 {
-    // -------------------------------------------------------------------------
-    // Constantes de types de scan → familleavis API BODACC
-    // -------------------------------------------------------------------------
-
     /**
-     * Types de scan disponibles → code exact du champ familleavis dans l'API BODACC.
-     *
-     * Valeurs réelles de l'API (codes courts minuscules, pas les labels affichés) :
-     *   vente        → Ventes et cessions de fonds (BODACC A)
-     *   modification → Créations et modifications diverses (BODACC B)
-     *   radiation    → Radiations (BODACC B)
-     *   creation     → Créations (hors périmètre)
-     *   collective   → Procédures collectives (géré par BodaccScanner)
-     *   dpc          → Dépôt des comptes (hors périmètre)
+     * Types de scan → code exact du champ `familleavis` de l'API BODACC (codes courts
+     * minuscules, PAS les labels affichés). `creation` et `dpc` sont hors périmètre,
+     * `collective` est géré par `BodaccScanner`.
      */
     public const SCAN_TYPES = [
         'bodacc_a'       => 'vente',
@@ -61,21 +45,20 @@ class BodaccScanService
         protected BodaccScanConnector $bodaccConnector,
         protected InseeService        $inseeService,
         protected InseeConnector      $inseeConnector,
+        protected NafService          $naf,
         protected int                 $rowsPerPage = 100
     ) {}
 
-    // =========================================================================
     // API publique
-    // =========================================================================
 
     /**
      * Point d'entrée : scan d'une année complète, mois par mois.
      *
-     * L'API BODACC (ODS v1) limite à 10 000 résultats par requête (start + rows ≤ 10 000).
-     * En scannant mois par mois on reste sous ~100 pages/mois, bien en-dessous de la limite.
+     * ⚠️ Le découpage mensuel n'est pas cosmétique : l'API BODACC (ODS v1) plafonne à
+     * 10 000 résultats par requête (`start + rows ≤ 10 000`). Mois par mois, on reste sous
+     * ~100 pages, loin de la limite.
      *
-     * Checkpoint encodé : month * 1000 + page_dans_le_mois
-     *   Exemples : 1001 = janvier p.1 | 2005 = février p.5 | 3000 = mars terminé (début avril)
+     * Checkpoint encodé `month * 1000 + page` (1001 = janvier p.1, 3000 = mars terminé).
      *
      * @param  callable|null $onProgress  fn(string $type, int $page, int $totalPages, int $processed, int $errors, int $month, int $created, int $updated)
      * @param  int|null      $onlyMonth   Si défini (1-12), ne scanne que ce mois (ignore le checkpoint de départ)
@@ -107,6 +90,22 @@ class BodaccScanService
                 }
                 continue;
             }
+
+            // ⚠️ Un scan ciblé sur un mois ne doit RIEN laisser derrière lui dans le job : ni
+            // statut, ni checkpoint, ni compteurs cumulés. Sans cette photo restaurée en
+            // `finally`, repasser sur août rembobinerait le checkpoint de l'année à septembre
+            // (`saveCheckpoint`) et laisserait le job en `running`. C'est ce qui permet au cron
+            // quotidien de rafraîchir les derniers mois d'une année déjà `done` sans détruire son
+            // état de reprise — voir `BodaccScanYearCommand`, option `--refresh`.
+            $snapshot = $onlyMonth === null ? null : [
+                'status'              => $job->status,
+                'last_page_processed' => $job->last_page_processed,
+                'total_pages'         => $job->total_pages,
+                'total_records_found' => $job->total_records_found,
+                'started_at'          => $job->started_at,
+                'completed_at'        => $job->completed_at,
+                'error_message'       => $job->error_message,
+            ];
 
             ['month' => $startMonth, 'page' => $startPage] = $this->resumeFrom($scanType);
 
@@ -205,13 +204,28 @@ class BodaccScanService
                 }
 
             } catch (\Throwable $e) {
-                $job->update([
-                    'status'        => 'failed',
-                    'error_message' => $e->getMessage(),
-                ]);
+                // Un mois ciblé qui échoue ne fait pas échouer l'ANNÉE : le job décrit l'avancement
+                // du scan intégral, pas celui d'une passe de rafraîchissement. L'erreur est loggée.
+                if ($onlyMonth === null) {
+                    $job->update([
+                        'status'        => 'failed',
+                        'error_message' => $e->getMessage(),
+                    ]);
+                }
                 Log::error("BodaccScan: scan échoué pour {$scanType}/{$year}", [
                     'error' => $e->getMessage(),
+                    'month' => $onlyMonth,
                 ]);
+            } finally {
+                // ⚠️ Restauration par le QUERY BUILDER, pas par `$job->update()`. `saveCheckpoint()`
+                // écrit `last_page_processed` en base sans passer par le modèle : l'attribut de
+                // `$job` vaut donc toujours l'ancienne valeur, et Eloquent, ne voyant aucun
+                // changement, n'émettrait AUCUN UPDATE sur cette colonne. Le statut, lui, était
+                // bien restauré (il transite par le modèle) — d'où une restauration à moitié
+                // silencieuse : job `done` mais checkpoint rembobiné.
+                if ($snapshot !== null) {
+                    BodaccScanJob::whereKey($job->getKey())->update($snapshot);
+                }
             }
         }
 
@@ -347,7 +361,13 @@ class BodaccScanService
             'date_publication'         => $datePublication,
             'numero_annonce'           => $this->truncate($fields['publicationavis'] ?? $fields['numeroannonce'] ?? null, 50),
             'tribunal'                 => $this->truncate($fields['tribunal'] ?? $fields['nomgreffe'] ?? null, 150),
-            'code_naf'                 => $this->truncate($fields['activiteprincipaleetablissement'] ?? null, 6),
+            // Format canonique pointé, comme partout ailleurs — ce scan tourne chaque nuit,
+            // c'est lui qui ferait réapparaître le format mixte.
+            // ⚠️ `truncate` conservé PAR-DESSUS : `code_naf` est un `varchar(6)` et le mode strict
+            //    rejette (ne tronque pas) une valeur plus longue. `toCanonical()` rend inchangée
+            //    toute chaîne qui n'est pas un code — un « NON RENSEIGNÉ » venu du BODACC ferait
+            //    donc échouer le scan de la nuit au lieu d'être stocké tronqué.
+            'code_naf'                 => $this->truncate($this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null), 6),
             'tranche_effectif'         => $this->truncate($fields['trancheeffectif'] ?? null, 10),
             'adresse_siege'            => $this->truncate($this->buildAdresse($fields), 500),
             'code_postal'              => $this->extractCodePostal($fields),
@@ -385,15 +405,10 @@ class BodaccScanService
     }
 
     /**
-     * Enrichit tous les enregistrements bodacc_scan pour un SIREN donné
-     * via le SireneService existant (INSEE).
+     * Enrichit les enregistrements `bodacc_scan` d'un SIREN via l'API INSEE (SIRENE).
+     * Idempotent : aucun appel API si `enriched_at` est déjà renseigné.
      *
-     * Idempotent : aucun appel API si enriched_at est déjà renseigné pour ce SIREN.
-     */
-    /**
-     * Enrichit les enregistrements bodacc_scan d'un SIREN via l'API INSEE (SIRENE).
-     *
-     * @param int|null $year  Année à cibler. null = toutes les années.
+     * @param int $year Année à cibler, ignorée si $allYears.
      */
     public function enrichWithSirene(string $siren, int $year = 0, bool $allYears = false): void
     {
@@ -450,10 +465,11 @@ class BodaccScanService
                 'raison_sociale'           => \Illuminate\Support\Facades\DB::raw(
                     'COALESCE(raison_sociale, ' . \Illuminate\Support\Facades\DB::connection()->getPdo()->quote($denomination ?? '') . ')'
                 ),
-                'code_naf'                 => $this->truncate(
-                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity,
-                    6
-                ),
+                // `truncate` conservé par-dessus `toCanonical()` — cf. `parseAnnonce()` : varchar(6)
+                // + mode strict, une valeur non-code plus longue ferait échouer l'enrichissement.
+                'code_naf'                 => $this->truncate($this->naf->toCanonical(
+                    $periode['activitePrincipaleUniteLegale'] ?? $dto->activity
+                ), 6),
                 'tranche_effectif'         => $uniteLegale['trancheEffectifsUniteLegale']
                                               ?? ($dto->effectifs !== null ? (string) $dto->effectifs : null),
                 'forme_juridique'          => $this->truncate(
@@ -473,14 +489,11 @@ class BodaccScanService
     }
 
     /**
-     * Persiste le checkpoint dans bodacc_scan_jobs.
+     * Persiste le checkpoint dans `bodacc_scan_jobs` — encodage `month * 1000 + page`
+     * (2005 = février p.5 en cours ; 3000 = mars à démarrer depuis p.1).
      *
-     * Encodage : month * 1000 + page_dans_le_mois
-     *   saveCheckpoint(type, 2, 5) → stocke 2005  (en cours : février p.5)
-     *   saveCheckpoint(type, 3, 0) → stocke 3000  (mars à démarrer depuis p.1)
-     *
-     * @param int $month  Mois courant (1-12), ou mois suivant si page=0 (mois terminé)
-     * @param int $page   Page traitée dans ce mois (0 = démarrage du mois)
+     * @param int $month Mois courant (1-12), ou mois suivant si $page = 0 (mois terminé)
+     * @param int $page  Page traitée dans ce mois (0 = démarrage du mois)
      */
     public function saveCheckpoint(string $type, int $month, int $page): void
     {
@@ -490,13 +503,8 @@ class BodaccScanService
     }
 
     /**
-     * Décode le checkpoint et retourne le mois + page de reprise.
-     *
-     * Encodage : month * 1000 + page
-     *   0    → départ : mois 1, page 1
-     *   1005 → reprendre mois 1 à la page suivante : mois 1, page 6
-     *   2000 → mois 2 à démarrer : mois 2, page 1
-     *   13000+ → tous les mois terminés (ne devrait pas se produire si job est 'done')
+     * Décode le checkpoint (`month * 1000 + page`) en mois + page de reprise.
+     * 0 → mois 1 p.1 ; 1005 → mois 1 p.6 ; 2000 → mois 2 p.1 ; ≥ 13000 → année terminée.
      *
      * @return array{month: int, page: int}
      */
@@ -543,9 +551,7 @@ class BodaccScanService
         return true;
     }
 
-    // =========================================================================
     // Méthodes privées
-    // =========================================================================
 
     private function ensureJobRecord(string $scanType): BodaccScanJob
     {
@@ -620,7 +626,7 @@ class BodaccScanService
         $nomAcheteur     = null;
         $categorieVente  = null;
 
-        // ── Catégorie de vente depuis acte.vente ──────────────────────────────
+        // Catégorie de vente depuis acte.vente
         $acte = $fields['acte'] ?? null;
         if (is_string($acte)) {
             $acte = json_decode($acte, true);
@@ -632,7 +638,7 @@ class BodaccScanService
             }
         }
 
-        // ── Prix depuis listeetablissements.origineFonds ──────────────────────
+        // Prix depuis listeetablissements.origineFonds
         $etabs = $fields['listeetablissements'] ?? null;
         if (is_string($etabs)) {
             $etabs = json_decode($etabs, true);
@@ -661,7 +667,7 @@ class BodaccScanService
             }
         }
 
-        // ── Acquéreur depuis listepersonnes ───────────────────────────────────
+        // Acquéreur depuis listepersonnes
         $lp = $fields['listepersonnes'] ?? null;
         if (is_string($lp)) {
             $lp = json_decode($lp, true);

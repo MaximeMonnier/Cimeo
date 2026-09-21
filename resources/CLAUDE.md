@@ -20,6 +20,13 @@ resources/
     │   └── vite-env.d.ts               # Types Vite
     ├── lib/
     │   ├── utils.ts                     # cn(), getLevelBadgeClass(), LEVEL_COLORS, formatEuro() (€ compact 1,2 M€/450 k€), formatDateShort() (JJ/MM/AAAA)
+    │   │                                # + (août 2026) SCORE_LEVELS (ordre d'affichage, miroir de NiveauOpportunite::NIVEAUX) / getLevelRange() (plage affichable, ex. « 65-74 » — le SEUL endroit où une borne s'écrit)
+    │   │                                # + (août 2026) LEVEL_LABELS / getLevelLabel() — libellés FR des DEUX échelles (score M&A `excellent…low` ET probabilité de cession `tres_probable…faible`), source unique : ne plus redéfinir de table de libellés en local
+    │   │                                # + cleanText() — neutralise les valeurs non diffusibles INSEE (`[ND]`, `[NON-DIFFUSIBLE]`) et les chaînes vides
+│   │                                # + getAgeZone() / type AgeZone (août 2026) — zone de cession d'un dirigeant selon son âge (> 70 rouge « Transmission tardive », ≥ 60 orange « Zone de cession », ≥ 55 ambre « Approche », sinon neutre). Miroir de `App\Support\AgeDirigeant` (seuils 55/60/70), partagés avec `AgeDirigeantCriterion`. ⚠️ **À n'appliquer QU'AUX vendeurs potentiels** : sur une reprise la vente est déjà déclenchée par la procédure, l'âge n'y prédit rien (l'appelant affiche alors l'âge sans coloration). ⚠️ Ne PAS caler ces seuils sur le panneau « Profil d'âge des repreneurs » du Module Cessions — il mesure les ACHETEURS (41 ans en restauration). Supprime 2 copies de la règle « ≥ 55 = orange » (ModuleVendeur Vendeurs.tsx + Dashboard.tsx)
+    │   │                                # + rowCity() / rowLocation() — localisation d'une ligne de la carte d'accueil (« Ville (dept) », à défaut le nom du département). rowCity écarte les valeurs non géocodables : ⚠️ la couche Vendeurs a longtemps eu un code département dans `location`, l'envoyer à la BAN renvoyait un point arbitraire
+    │   │                                # + deptFromPostalCode() — code postal → code département (miroir de CarteController::extractDept : DOM 97x/98x sur 3 car., null si non numérique)
+    │   │                                # + isDeptLevelLocation() — la position de la ligne vaut-elle pour un DÉPARTEMENT plutôt qu'une commune ? (la « commune » d'une annonce JAL porte le nom du département : « Rhône », « Hauts-de-Seine ») → l'appelant affiche « ~ » + info-bulle. Comparaison insensible à la casse (les portails écrivent « Hauts-de-seine »)
     │   └── departmentCoordinates.ts     # Coordonnées des préfectures des départements 01-95 + Corse "20" + DOM 971-976 — factorisé depuis GeographicMap (qui l'importe désormais)
     ├── hooks/
     │   ├── use-debounce.ts              # Debounce générique
@@ -30,13 +37,16 @@ resources/
     ├── layouts/
     │   └── app-sidebar-layout.tsx       # Layout principal (sidebar dual-module)
     ├── utils/
-    │   └── nafUtils.ts                  # Miroir frontend de config/naf.php (19 familles, divisions, couleurs)
+    │   ├── nafUtils.ts                  # Fonctions NAF (divisions, libellés, couleurs) + réexports de nafData
+    │   └── nafData.ts                   # Lit resources/naf/familles.json — fichier PARTAGÉ avec config/naf.php.
+    │                                    # ⚠️ Plus de synchro manuelle : la dérive PHP/TS est impossible par construction.
+    │                                    # Le backend n'envoie que des SLUGS ; le libellé se résout via familleLabel()
     ├── components/
-    │   ├── ui/                          # 14 composants Shadcn/UI (button, card, input, badge…)
+    │   ├── ui/                          # 15 composants Shadcn/UI (button, card, input, badge…, toast)
     │   ├── ErrorBoundary.tsx            # Error Boundary React global (racine de components/)
     │   ├── BodaccAnnouncementDisplay.tsx # Affichage formaté d'une annonce BODACC (racine de components/)
-    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, CimeoLogo, ThemeSelector, CitySearchBox
-    │   ├── carte/                       # HomeMap (carte d'accueil multi-couches react-leaflet)
+    │   ├── common/                      # SearchBar, StatsCard, StatusBadge, LoadingSpinner, CimeoLogo, ThemeSelector, CitySearchBox, SortIcon, FilterSelect, ScoreLevelLegend, ExportCsvButton
+    │   ├── carte/                       # HomeMap (carte multi-couches react-leaflet) + SavedSearches (recherches enregistrées)
     │   ├── analytics/                   # TimelineChart, SectorChart, GeographicMap
     │   ├── company/                     # OpportunityScoreCard, ValuationCard
     │   ├── dashboard/                   # StatsCardsGrid, RecentScansList, CompanySearchWidget
@@ -46,6 +56,12 @@ resources/
     │   ├── module-cessions/             # SecteurLineChart, SecteurBarChart, DepartementMapCessions, SourcesMethodologie
 │   └── module-vendeur/              # VendeurSearchWidget (recherche SIREN/nom avec suggestions live + résultats après submit) · VendeurScoreCard (probabilité de cession — niveaux tres_probable/probable/possible/faible) · ListingsMap (carte Leaflet annonces légales — cercles par dept colorés par source dominante, flyTo, popups cliquables, SSR guard)
     └── pages/
+        ├── ModuleEntreprisesActives/   # Module « Entreprises actives » (2 pages) — marché INSEE
+        │   ├── Index.tsx               # Liste filtrable des sociétés commerciales actives — aucun score, aucune couleur de santé.
+        │   │                           # Pagination via `CompanyPagination`, bornée à `MAX_PAGE` (2 000) — miroir de la règle `page` de EntreprisesActivesRequest
+        │   │                           # Lignes cliquables → Detail.tsx (le nom porte un vrai `<Link>`, le reste de la ligne un handler qui s'efface si la cible est déjà un lien)
+        │   └── Detail.tsx              # Fiche d'une entreprise active — 6 sections (identité, statut légal, activité, effectif, création, siège) + source/fraîcheur.
+        │                               # 100 % `sirene_entreprises` : ni CA, ni dirigeants, ni capital (SIRENE est un registre d'identité). Passerelle vers les modules qui qualifient
         ├── Carte.tsx                   # Page d'accueil cartographique (route `/`) — carte multi-couches + toggle Carte/Tableau
         ├── Dashboard.tsx               # Route `/tableau-de-bord` (déplacé de `/` le 2026-06-02)
         ├── Entreprises.tsx              # Page duale — toggle "Toutes les entreprises" / "Opportunités". Mode par défaut : opportunités. Props : sectors, departments, stats?, initial_mode?
@@ -93,9 +109,9 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 
 | Page | Fichier | Props Inertia | Description |
 |------|---------|--------------|-------------|
-| Carte d'accueil | `Carte.tsx` | `layers`, `familles`, `tableData?` | **Route `/` (page d'accueil cross-module)**. Carte interactive multi-couches (`HomeMap`) : reprises (scorées + non scorées) + vendeurs potentiels + annonces officielles, superposées en cercles par département (qui éclatent en **points individuels groupés** au zoom ≥ 8, pour les 3 couches). **Barre de filtres « héro »** (habillage du widget « Rechercher une entreprise ») : toggle Carte/Tableau, recherche de ville centrale (`CitySearchBox size="lg"`), couches en **cases à cocher**, filtres **multi-sélection** `react-select` (secteurs + départements) + `react-select/creatable` (codes NAF). **Drill-down carte** : clic sur un cercle → liste détaillée des entités du département (popup, via `tableData`) ; clic sur une ligne → **localisation** sur la carte (précis si géocodé, sinon préfecture du dept) + **carte entreprise** (photo Street View) ; Ctrl/Cmd+clic → fiche en nouvel onglet. Toggle Carte/Tableau : le tableau liste les entités de la couche active, filtrées par les mêmes critères, avec une **colonne « Valorisation »/« Prix demandé »** (libellé dynamique) + une **ligne secondaire contextuelle** par couche (`rowSubtitle` : reprises → effectifs + `StatusBadge` santé ; vendeurs → nb signaux + âge dirigeant ; annonces → date + motif). Le drill-down (`DrillRow`) et la carte entreprise (`LocatedCard`) affichent aussi valorisation/prix + 1 métrique. Réutilise `StatusBadge`, `formatEuro`, `formatDateShort`. `tableData` chargé via `router.reload({ only: ['tableData'], data: {...} })` (pattern ADR-001, pas de fetch ; `Inertia::optional` côté backend `CarteController`). `layers` agrégées par dept×famille, filtrage couches/secteurs/départements 100 % client. |
+| Carte d'accueil | `Carte.tsx` | `layers`, `familles`, `tableData?` | **Route `/` (page d'accueil cross-module)**. **Sélecteur « Je regarde : Mes opportunités \| Le marché » (août 2026)** — rendu en vue **Tableau uniquement**, il bascule le tableau sur le stock SIRENE (4,3 M de sociétés actives). ⚠️ Un sélecteur à part, PAS une 4ᵉ case à cocher : les cases pilotent la carte ET le tableau (« ce qui est coché s'affiche dans les deux vues »), or le marché n'a pas de cercles — une 4ᵉ case apparaîtrait en vue Carte sans rien y représenter. ⚠️ État `tableSource` **séparé** d'`activeLayers` : passer sur le marché puis revenir retrouve les cases exactement comme on les avait laissées. La source voyage dans le paramètre **`tabs` existant** (`tabs[]=actives`) — donc mémorisée par une recherche enregistrée sans aucune règle à ajouter, ni ici ni dans `SavedSearchRequest`. Colonnes propres (Entreprise · SIREN · Localisation · Secteur · Effectif · Forme · Catégorie · Créée le), **sans score ni valorisation** ; filtre Âge du dirigeant neutralisé (« Non publié par l'INSEE ») ; mentions de couverture affichées (78 % de sièges rattachés, 27 % d'effectifs, fraîcheur = date de **création**). Carte interactive multi-couches (`HomeMap`) : reprises (scorées + non scorées) + vendeurs potentiels + annonces officielles, superposées en cercles par département (qui éclatent en **points individuels groupés** au zoom ≥ 8, pour les 3 couches). **Barre de filtres « héro »** (habillage du widget « Rechercher une entreprise ») : toggle **Tableau/Carte** (le **Tableau est la vue par défaut** depuis août 2026 — `viewMode` initialisé à `'tableau'`, et c'est le premier bouton), recherche de ville centrale (`CitySearchBox size="lg"`), couches en **cases à cocher**, et **4 filtres** : secteurs + départements (`react-select` `isMulti`), codes NAF (`react-select/creatable` **alimenté par les 88 divisions INSEE** de `utils/nafUtils.ts` — cherchable par libellé, saisie libre conservée pour un code précis), effectifs (`EFFECTIFS_OPTIONS`, 6 tranches, tranche unique), **âge du dirigeant** (`AGE_OPTIONS`, 5 tranches : −50 / 50-54 / 55-59 « approche » / 60-70 « zone de cession » / 70+, tranche unique, envoyé en `age_min`/`age_max`). **Drill-down carte** : clic sur un cercle → liste détaillée des entités du département (popup, via `tableData`) ; clic sur une ligne → **localisation** sur la carte (précis si géocodé, sinon préfecture du dept) + **carte entreprise** (photo Street View) ; Ctrl/Cmd+clic → fiche en nouvel onglet. Le tableau liste les entités des catégories cochées, filtrées par les mêmes critères, avec une **pagination numérotée** (composant partagé `CompanyPagination`, slot `summary` pour le compteur maison + `disabled` pendant le chargement) et un **sélecteur de taille de page 15/50/100**, une **colonne SIREN**, des **en-têtes cliquables** (composant local `SortableTh` + `SORTABLE_COLS`, miroir de `CarteController::SORTABLE` — les colonnes non triables pour la couche rendent un en-tête inerte ; `aria-sort` porté par le `<th>`, pas par le bouton), un **en-tête de score contextuel** (`SCORE_HEADER` : Score M&A / Prob. cession / Score vendeur — trois échelles différentes), des **niveaux traduits** (`getLevelLabel`), une **localisation lisible** (`rowLocation` : « PARIS (75) », plus jamais « 75 » ni `[ND]`), un **total toujours affiché** (même sur une seule page), les **annonces exclues et le disant** dès qu'un filtre Secteurs, NAF ou Effectifs est actif (elles ne portent ni activité codifiée ni effectif exploitable — les garder mélangerait lignes filtrées et non filtrées), et une **colonne « Valorisation »/« Prix demandé »** (libellé dynamique) + une **ligne secondaire contextuelle** par couche (`rowSubtitle` : reprises → effectifs + `StatusBadge` santé ; vendeurs → nb signaux + âge dirigeant ; annonces → date + motif). Le drill-down (`DrillRow`) et la carte entreprise (`LocatedCard`) affichent aussi valorisation/prix + 1 métrique. Réutilise `StatusBadge`, `formatEuro`, `formatDateShort`. **Export CSV** (`ExportCsvButton`, août 2026) : posé en bas à droite de la carte de filtres, sur la même ligne que « Enregistrer cette recherche », précédé de la case **« Inclure le marché »**. ⚠️ Cette case n'est PAS un filtre : elle ne part ni dans l'URL ni dans une recherche enregistrée (état local `withMarket` → `exportParams`), parce qu'elle décrit ce qu'on emporte, pas ce qu'on regarde. Elle se désactive sous filtre d'âge (`marketExcluded`, miroir d'`excludesActives()` : SIRENE ne contient aucun dirigeant). Au-delà de 25 000 lignes le serveur REFUSE et le bouton affiche un toast — il n'y a plus d'étiquette passive annonçant le plafond. ⚠️ **Sa place n'est pas décorative** — il vit avec les filtres parce que c'est eux qu'il emporte (il construit son URL depuis `filterParams`, la source unique), et il reste donc utilisable **dans les deux vues**, pas seulement dans le Tableau. Il rend la sélection ENTIÈRE, plafonnée côté serveur — pas la page affichée. Désactivé pendant un chargement, quand aucune couche n'est cochée, et (vue Tableau seulement, où le total est connu) quand la sélection est vide. **Sociétés de détention (ADR-006)** : la couche Vendeurs les écarte, et une mention sous les cases le dit quand elle est cochée. ⚠️ **Pas de bascule ici**, contrairement au Module Vendeur : les cercles sont un agrégat précalculé `dept × famille × 4 tranches de fraîcheur` — la rendre optionnelle doublerait ce cube et rendrait les compteurs de période ambigus. La carte découvre, le Module Vendeur prospecte. `tableData` chargé via `router.reload({ only: ['tableData'], data: {...} })` (pattern ADR-001, pas de fetch ; `Inertia::optional` côté backend `CarteController`). `layers` agrégées par dept×famille, filtrage couches/secteurs/départements 100 % client. |
 | Dashboard | `Dashboard.tsx` | `stats`, `topOpportunities` | KPIs globaux + top 10 — **route `/tableau-de-bord`** (déplacé de `/` le 2026-06-02) |
-| Entreprises | `Entreprises.tsx` | `sectors`, `departments`, `stats?`, `initial_mode?` | Page duale — les deux routes (`/entreprise` et `/opportunites`) passent `initial_mode='opportunities'` (mode par défaut). Toggle `viewMode: 'all' \| 'opportunities'` : mode `all` → `/api/companies` (tri nom), mode `opportunities` → `/api/opportunites` (tri score, filtres M&A complets, stats bar, favoris, export). Filtres communs incluent `has_public_contracts` (marchés DECP). |
+| Entreprises | `Entreprises.tsx` | `sectors`, `departments`, `stats?`, `initial_mode?` | Page duale — les deux routes (`/entreprise` et `/opportunites`) passent `initial_mode='opportunities'` (mode par défaut). Toggle `viewMode: 'all' \| 'opportunities'` : mode `all` → `/api/companies` (tri nom), mode `opportunities` → `/api/opportunites` (tri score, filtres M&A complets, stats bar, favoris, export). Filtres communs incluent `has_public_contracts` (marchés DECP). **Hydratation depuis la query string (août 2026)** : `naf_search`, `level`, `health_status`, `procedure_freshness`, `departments[]` et `search` sont relus **au montage**, par un initialiseur paresseux — un lien entrant ouvre donc la page déjà filtrée (c'est ce qui rend enfin actif le lien « voir les reprises du secteur » de l'Analyse Sectorielle, inerte jusque-là). ⚠️ **Jamais dans un `useEffect`** : lu après le rendu, il partirait d'abord une requête avec les filtres par défaut (même piège que `Carte.tsx`, cf. §12). ⚠️ **Hydratation SEULEMENT** — la page ne réécrit pas l'URL ensuite : la query string y est un point d'**entrée**, pas l'état canonique des filtres comme sur `/` (cf. « État d'une page dans l'URL », `CLAUDE.md` racine). |
 | Fiche Entreprise | `EntrepriseDetails.tsx` | `company` | Détail + enrichissement async |
 | Analytics | `Analytics.tsx` | `stats`, `scoreDistribution`, `topSectors`, `geographicData`, `timelineData`, `timeline_months`, `topNafCodes` | Carte + charts + tableau Top codes NAF. `timeline_months` (6/12/24) envoyé via `router.visit()` → `only: ['timelineData', 'timeline_months']`. `topNafCodes` : top 30 codes NAF des entreprises-cibles scorées (code, label, famille, count, pct, avg_score, excellent_cnt, good_cnt) — tableau filtrable par famille. ⚠️ prop `topOpportunities` et card "Top 10 Meilleures Opportunités" supprimées (mai 2026). |
 | Mes Données | `MesDonnees.tsx` | `suivies`, `favoris` | Entreprises suivies + favoris + recherches récentes |
@@ -111,7 +127,7 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `Dashboard.tsx` | Vue d'ensemble — KPIs cross-module (Module Reprise + Module Cessions), Synthèse Marché fusionnée (top secteurs, carte, signaux récents), sélecteur d'année, monitoring scans (auto-refresh 30s) |
 | `Entreprises.tsx` | Table entreprises cessions avec filtres |
 | `Comparaison.tsx` | Comparaison annuelle (avec références de marché Altares/METI/Bpifrance) |
-| `AnalyseSectorielle.tsx` | Analyse sectorielle — 7 panels : bar chart familles, carte, évolution mensuelle, tableau détail (capital_moyen inclus), drilldown codes NAF, histogramme âge entreprise à la cession, **âge des dirigeants** (KPI moyen, tranches, bar chart par famille) |
+| `AnalyseSectorielle.tsx` | Analyse sectorielle — **5 panels** : bar chart familles, carte, évolution mensuelle, tableau détail (**prix médian** + capital moyen — la moyenne est affichée en valeur secondaire, écrasée par des outliers à 400 M€), drilldown codes NAF, **profil d'âge des repreneurs** (KPI moyen, tranches, bar chart par famille). ⚠️ Panneau « âge de l'entreprise à la cession » **retiré** (août 2026) : mesurait l'âge de la société acquéreuse. Filtres : année, type d'acte (`vente`/`location_gerance`/`indetermine` — plus d'`apport`), judiciaire/amiable. Filtres « Période (de → à) » retirés (doublon sélecteur d'année + sortie du cache chaud). |
 | `Synthese.tsx` | Synthèse Marché — page Inertia avec props `stats`, `carte`, `year`. Changement d'année via `router.visit()` + `only: ['stats', 'carte', 'year']` |
 | `CsvImport.tsx` | Import CSV RCS |
 | `Guide.tsx` | Documentation module Cessions |
@@ -127,6 +143,54 @@ resolve: (name) => pages[`./pages/${name}.{tsx,jsx}`]
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | `acquereur` | Fiche détail acheteur — identité, stats, historique acquisitions, boutons enrichissement + "Voir fiche reprise" |
 | `Analyse.tsx` | `/module-vendeur/analyse` | `distribution`, `score_by_famille`, `age_dirigeant`, `top_departements`, `signaux_mensuel`, `carte_data`, `total_scores`, `total_vendeurs`, `avg_score`, `confidence`, `signal_types`, `months`, `familles`, `filters`, `avec_annonce_officielle`, `en_dissolution`, `listings_stats`, `ma_news_stats` | Analytics scoring vendeur — 6 KPIs (dont avec_annonce_officielle + en_dissolution filtrés par famille), distribution niveaux, types signaux, évolution mensuelle (TimelineChart), carte géographique (GeographicMap), score secteur (SectorChart), âge dirigeants, top 10 depts + Card "Annonces de cession" + Card "Presse M&A". |
 | `Guide.tsx` | `/module-vendeur/guide` | _(aucune)_ | Documentation module Vendeur |
+
+### Module Entreprises actives (`pages/ModuleEntreprisesActives/`)
+
+| Page | Route | Props Inertia | Description |
+|------|-------|--------------|-------------|
+| `Index.tsx` | `/entreprises-actives` | `entreprises`, `filters`, `familles`, `departements`, `derniere_maj` | Liste filtrable du marché actif INSEE. Lignes cliquables → fiche |
+| `Detail.tsx` | `/entreprises-actives/{siren}` | `entreprise`, `presence`, `back_url` | Fiche d'une entreprise active — identité, statut légal, activité, effectif, création, siège, source/fraîcheur |
+
+⚠️ **Ce module ne qualifie rien** : ni score, ni niveau, ni `health_status`, ni couleur de santé —
+sur aucune des deux pages. Ne pas y importer `StatusBadge` ni `getLevelBadgeClass`.
+
+**Filtres de `Index.tsx` — deux pièges de couverture, corrigés en août 2026 :**
+
+⚠️ **La tranche « Sans salarié » (`min = max = 0`) est indispensable, pas décorative.**
+`effectif_approx = 0` porte **73,3 % de la table** (tranches INSEE `NN` non employeur + `00`).
+Sans elle, choisir « 1 à 9 » faisait disparaître 3,16 M d'entreprises sans le dire. Les 5 tranches
+forment une **partition exacte** de la table — ne pas en ajouter une qui chevauche.
+
+⚠️ **`hasBound()` et non `!!` / `||` sur les bornes d'effectif : `0` est falsy en JS.** Un
+`initialFilters.effectif_min || undefined` effaçait la tranche « Sans salarié » dès qu'un AUTRE
+filtre changeait, et masquait le bouton « Réinitialiser ». Même piège que `hasValidNumericFilter`
+côté backend (`CompanyRepository`).
+
+⚠️ **L'option catégorie « Non renseignée » (`NC`) se traduit en `IS NULL` côté serveur.**
+`categorie_entreprise` manque sur **37,9 %** de la table, très inégalement selon la forme juridique
+(32 % des SAS, 74 % des SA) : cocher « PME » retirait 1,6 M d'entreprises. La page affiche
+l'avertissement de couverture (`categorieAmpute`) dès que le filtre est actif sans `NC` — même
+principe que la mention « Annonces exclues » de la carte d'accueil. Miroir de
+`SireneRepository::CATEGORIE_NON_RENSEIGNEE`.
+
+**Retour à la liste (`?back=`)** — `Index.tsx` accroche `window.location.search` au lien de chaque
+ligne ; `Detail.tsx` rend le `back_url` que le serveur en a reconstruit. C'est la query string qui
+porte l'état de la liste (tout passe par `router.visit({ data })`), donc rien à recopier à la main.
+Retenu plutôt que l'historique du navigateur : marche aussi sur un lien partagé, un onglet ouvert
+par Ctrl+clic ou un rechargement. ⚠️ Côté serveur, `back` n'est **jamais** rejoué tel quel —
+cf. `EntreprisesActivesController::backUrl()` (redirection ouverte).
+
+**Ligne cliquable** — le nom porte un vrai `<Link>` (focus clavier, Ctrl/⌘+clic et clic milieu
+natifs) ; le `<tr>` ne fait que rattraper le clic sur le reste de la ligne, et **s'efface quand la
+cible est déjà un lien** (`event.target.closest('a')`), sinon la navigation partirait deux fois.
+
+⚠️ **La passerelle vers les autres modules ne s'affiche que sur `presence.in_companies`** pour le
+lien `/entreprise/{siren}` — pas sur `is_known`. Cette route synchronise via l'API SIRENE tout SIREN
+absent de `companies` : un SIREN connu par la seule annonce de cession n'a pas de ligne `companies`,
+et le lien la ferait créer.
+
+⚠️ **Le libellé NAF affiché est celui de la DIVISION** (`NAF_DIVISIONS[nafDivision(code)]`), signalé
+comme tel. SIRENE ne publie pas le libellé du code exact — l'inventer serait pire que de s'en passer.
 
 ---
 
@@ -206,6 +270,36 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `ErrorBoundary.tsx` | Error Boundary React global — entoure toute l'app |
 | `BodaccAnnouncementDisplay.tsx` | Affichage formaté d'une annonce BODACC |
 
+### Notifications (`components/ui/toast.tsx`)
+
+`ToastProvider` + `useToast()` — notifications transitoires en bas à droite.
+
+```tsx
+const toast = useToast();
+toast({ title: 'Export impossible', description: '…', variant: 'destructive' });
+```
+
+Monté **à la racine** (`app.tsx`, dans `ThemeProvider`) et non dans un layout : une page qui ne
+passe pas par `app-sidebar-layout` doit pouvoir notifier elle aussi.
+
+⚠️ **Écrit à la main, et c'est délibéré.** Ni Radix ni Headless UI ne fournissent de toast dans ce
+projet : `@radix-ui/react-toast` n'est PAS dans les 16 paquets Radix installés, et Headless UI n'a
+pas ce composant. Un toast n'ayant besoin d'aucune primitive (pas de focus à piéger, pas de portail
+obligatoire), la règle du projet s'applique — un wrapper dans `components/ui/`, pas une dépendance
+de plus. **Ne pas installer `sonner`** sans ADR.
+
+⚠️ `role="alert"` sur `destructive`, `role="status"` sinon : une erreur qui bloque une action
+justifie d'interrompre un lecteur d'écran, pas une simple information.
+
+⚠️ `useToast()` hors provider renvoie un **no-op** au lieu de lever — un bouton d'export ne doit pas
+faire tomber la page parce que sa notification n'a nulle part où s'afficher.
+
+⚠️ L'identifiant vient d'un compteur en `ref` incrémenté **dans le handler** : une clé tirée pendant
+le rendu (`Date.now()`, `Math.random()`) est proscrite côté front (§12).
+
+⚠️ `z-[2000]` : les contrôles Leaflet montent à 1000, un toast au-dessus de la carte d'accueil
+passerait dessous avec un z-index plus bas.
+
 ### Common (`components/common/`)
 
 | Composant | Props clés | Usage |
@@ -216,6 +310,11 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | `LoadingSpinner` | — | État de chargement |
 | `CimeoLogo` | — | Logo SVG de la plateforme |
 | `ThemeSelector` | — | Sélecteur de thème clair/sombre |
+| `ScoreLevelLegend` | `layout?: 'row' \| 'grid'`, `className?` | Légende des niveaux de score, **bornes dérivées** de `LEVEL_THRESHOLDS` via `getLevelRange()`. ⚠️ Trois écrans recopiaient ces bornes en dur et **deux affichaient encore 60-74 / 40-59** après le passage à 75/65/55 : la carte peignait un département en jaune sous une légende qui annonçait autre chose. Ne jamais réécrire une plage de score dans une page. ⚠️ `GeographicMap` la rend derrière `showLevelLegend` — la même carte sert AUSSI l'échelle vendeur (`tres_probable`…`faible`), à laquelle cette légende ne s'applique pas. `Documentation.tsx` garde volontairement sa propre forme (cartes avec description) : même information, mise en page différente — pas de sur-factorisation |
+| `CompanyPagination` (`components/entreprises/`) | `pagination: PaginationState`, `onPageChange`, `itemNoun?`, `searchQuery?`, **`summary?: ReactNode`**, **`disabled?: boolean`** | Pagination numérotée (ellipses, Préc./Suiv.) — **le composant de pagination du projet**, à réutiliser plutôt que de recâbler les primitives `ui/pagination`. Fonctionne aussi bien avec `usePaginatedFetch` qu'avec une pagination pilotée par Inertia (`ModuleVendeur/Annonces.tsx`, `Carte.tsx`). **`summary`** (août 2026) remplace la phrase « Affichage de la page X sur Y » par un compteur maison quand la page a des précisions que cette phrase ne porte pas — et le compteur reste alors affiché **même sur une seule page** (seule la nav disparaît ; sans `summary`, le composant rend `null` comme avant). **`disabled`** neutralise la nav pendant un chargement. ⚠️ `generatePageNumbers` est encore réimplémentée dans `ModuleVendeur/Vendeurs.tsx` et `ModuleCessions/Entreprises.tsx` (3 copies) — à factoriser sur ce composant |
+| `FilterSelect` / `FilterMultiSelect` (`components/common/FilterSelect.tsx`) | `options`, `value`/`values`, `onChange`, `label?`, `icon?`, `placeholder?`, `emptyMessage?`, `disabled?`, `className?` ; multi seul : `creatable?`, `createLabel?`, `labelFor?` | **Le composant de filtre déroulant du projet** — habillage `react-select` unique (août 2026). `FilterSelect` = choix unique, **générique** sur l'option (les tranches d'effectif/âge portent leurs bornes et reviennent typées à `onChange`, sans cast) ; `FilterMultiSelect` = multi, **exposant des `string[]`** et non des options (les 3 appelants refaisaient tous le même aller-retour `options.filter(...)` / `opts.map(o => o.value)`). ⚠️ **Ne jamais réintroduire de `styles={...}` local** : l'objet était recopié **3 fois** — `Carte.tsx` et `ModuleEntreprisesActives/Index.tsx` identiques au caractère près, `FiltersPanel.tsx` divergent (40 px, pas de `backgroundColor`, `menu` z-index 100 au lieu d'un portail) **et recréé à chaque rendu**. Le menu passe systématiquement par un **portail** (`document.body`, garde SSR) : sans lui il est rogné par le conteneur Leaflet de la carte d'accueil, et un `z-index` ne protège pas d'un `overflow: hidden`. Le libellé est **associé au champ** (`htmlFor`/`inputId` via `useId`) — aucun des 3 appelants ne le faisait. ⚠️ Pourquoi pas `ui/select` (Shadcn/Radix) : il ne fait ni la recherche à la frappe ni le multi |
+| `ExportCsvButton` | `href`, `label?`, `disabled?`, `variant?`, `size?`, `className?` | **Le bouton de téléchargement CSV du projet** — `Button` Shadcn + icône `Download`, état occupé (`Loader2`), et **`fetch` + blob** plutôt qu'une navigation. ⚠️ **Le téléchargement insère l'ancre dans le document et diffère `revokeObjectURL`.** Chromium tolère une ancre détachée et une révocation immédiate ; Safari n'enclenche alors pas le téléchargement et Firefox peut l'annuler. Un test qui ne tourne que sous Chromium ne voit rien — ne pas « simplifier » ces deux lignes. ⚠️ **Pourquoi `fetch` et non `window.location.href`** (l'idiome d'origine) : un export peut être REFUSÉ par le serveur (plafond de lignes, sélection vide) et une navigation afficherait alors une page d'erreur brute à la place du tableau. La réponse est donc inspectée — `text/csv` se télécharge via un blob, `application/json` devient un toast. Corrige au passage le bouton mort de `Entreprises.tsx` (route inexistante) : il affiche un message au lieu d'un 404 plein écran. ⚠️ Toujours pas Inertia : la réponse est un FICHIER, pas une page — un `router.visit()` attendrait une réponse Inertia qui n'arrivera jamais. Exception assumée à ADR-001. Factorisé en août 2026 depuis **4 copies** du même bloc (`Opportunites`, `Entreprises`, `ModuleCessions/Entreprises`, + la carte d'accueil). `variant`/`size` existent uniquement pour que les 3 appelants historiques gardent leur apparence — ne pas en ajouter d'autres sans raison visuelle |
+| `SortIcon` | `col`, `sortBy`, `sortDir` | Indicateur de tri d'un en-tête de tableau. Factorisé depuis `ModuleVendeur/Vendeurs.tsx` et `ModuleVendeur/Acquereurs.tsx`, qui en portaient **deux copies identiques**. ⚠️ `ModuleCessions/Entreprises.tsx` garde sa propre variante (autre jeu d'icônes) — la fusionner changerait son apparence, c'est une décision visuelle et non un nettoyage |
 | `CitySearchBox` | `onSelect(lat, lng, label)`, `size?: 'default' \| 'lg'` | Recherche de ville avec autocomplete via l'API Adresse (`api-adresse.data.gouv.fr`, gratuit, sans clé), debounce 300ms. Prop `size='lg'` = variante « héro » (input/bouton/icône agrandis) — non-breaking, défaut compact. Factorisé depuis `GeographicMap`, qui l'**utilise désormais** (retrofit fait en review PR — plus de duplication). Réutilisé par `Carte.tsx` (barre de filtres, taille `lg`) |
 
 ### Company (`components/company/`)
@@ -258,7 +357,7 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 
 | Composant | Bibliothèque | Description |
 |-----------|-------------|-------------|
-| `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions) |
+| `SecteurLineChart` | recharts `LineChart` | Évolution par secteur (Module Cessions). **Plafonné à 8 séries + un agrégat** (août 2026) : au-delà, la couleur cesse d'identifier — aucune palette ne sépare 25 teintes, vérifié au calcul. ⚠️ L'agrégat s'appelle « N autres secteurs », **jamais « Autres »** : `autres_non_classe` est une vraie famille NAF (2ᵉ par volume en cessions), deux « Autres » dans la même légende seraient indéchiffrables — d'où aussi un gris plus sombre (`#475569`) que le sien. ⚠️ Une famille **sélectionnée depuis le tableau** prime sur le plafond : sans cette garde, cliquer un secteur hors du top 8 affichait une courbe **vide**. ⚠️ L'état local mémorise ce qui est **MASQUÉ**, pas ce qui est visible : le visible reste ainsi **dérivé** des séries à chaque rendu. Deux bugs viennent de là — un défaut resté à `top5` alors que la légende en proposait 9 (le graphe s'ouvrait amputé, agrégat compris), et un `useState` qui ne se réinitialise pas au changement d'année (une famille entrée dans le top 8 restait invisible). |
 | `SecteurBarChart` | recharts `BarChart` | Comparaison par secteur NAF |
 | `DepartementMapCessions` | react-leaflet | Carte France cessions par département |
 | `SourcesMethodologie` | — | Panel explicatif des sources et de la méthodologie |
@@ -268,6 +367,8 @@ Composants de base, ne pas modifier. Utiliser tel quel :
 | Composant | Bibliothèque | Description |
 |-----------|-------------|-------------|
 | `HomeMap` | react-leaflet | Carte de la page d'accueil (`Carte.tsx`) — 3 couches superposées de `CircleMarker` par département (reprises / vendeurs / annonces). **Markers individuels au zoom ≥ 8 — toutes les couches (juin 2026)** : chaque couche éclate en points individuels groupés (`MarkerClusterGroup`) ; Reprises/Vendeurs chargés en `fetch` par viewport (`/api/analytics/companies-map` avec `include_unscored=1` + `/api/module-vendeur/companies-map`, départements visibles, debounce 400 ms — même pattern que `GeographicMap`), Annonces via la prop `annonceItems`. `MapWatcher` (ex-`ZoomWatcher`) émet zoom **+ bounds** ; `markersShownFor(layer)` masque les cercles d'une couche dès que ses markers individuels sont affichés ; helpers d'icônes génériques `layerMarkerIcon(color)`/`layerClusterIcon(color)` (Reprises/Vendeurs prennent la couleur de leur couche) ; `companyToRow()` mappe `CompanyMapItem` → `LocatedCard`. **Couche Annonces colorée par source** : markers individuels via `ANNONCE_SOURCE_META` (JAL vert `#059669` / Greffe violet `#7c3aed` / Transentreprise orange `#ea580c` — palette distincte du rouge Reprises et du bleu Vendeurs, ≠ palette de `ListingsMap`) ; les **bulles de cluster prennent la couleur de la source dominante** de leurs enfants (`annonceClusterIcon`, source stockée sur les options d'icône) ; une **sous-légende des sources** s'affiche sous la carte quand la couche Annonces est active. Rayon **normalisé par couche**, léger offset pour distinguer les cercles superposés. Recherche de ville pilotée par la page via la prop `focusCoords` (flyTo). **Drill-down (juin 2026)** : clic sur un cercle → `onDrill(layer, dept)` + zoom (`zoomToDept` place le dept dans le bas du cadre pour ne pas couper le popup) ; popup → liste détaillée (`DrillRow`) ; clic sur une ligne → `localizeRow` (lat/lng précis → BAN commune → **préfecture du dept** via `departmentCoordinates`) + **carte entreprise** `LocatedCard` (photo Street View si `VITE_GOOGLE_MAPS_API_KEY` + géocodage précis, sinon `picsum` ; nom/score/lien fiche), Ctrl/Cmd+clic → fiche nouvel onglet. Couche **Annonces grisée + avertissement** quand un secteur est filtré (`sectorFilterActive` — listings sans NAF). `DrillRow` reçoit une prop `layer` et affiche une **ligne de détail compacte** (valeur monétaire `formatEuro` + 1 métrique selon la couche : signaux / date / effectifs) ; `LocatedCard` affiche la **valorisation/prix demandé**. Props : `layers`, `activeLayers`, `focusCoords?`, `sectorFilterActive?`, `drill?`/`drillRows?`/`drillTotal?`/`drillLoading?`, `onDrill?`, `onOpenInTable?`, `annonceItems?`, `onZoomChange?`, `planCessionByDept?`. |
+
+| `SavedSearches` | — | Recherches enregistrées de la carte d'accueil : enregistrer, rejouer, **renommer et supprimer**. Props : `searches`, `currentQuery`, `hasActiveFilters`, `suggestedName`. ⚠️ **Ne connaît AUCUN filtre** — il reçoit une query string et la rejoue (`route('home') + '?' + query`) : ajouter un 6ᵉ filtre à `Carte.tsx` ne le touche pas. Ne pas « améliorer » en lui passant les critères un par un. ⚠️ **Renommer/supprimer vivent dans un PANNEAU, pas dans le menu** : un `menuitem` ne doit pas contenir de boutons imbriqués (le clavier ne sait plus quoi cibler), et une suppression définitive n'a pas sa place derrière un survol — le menu applique, le panneau gère. Suppression **en deux temps** (un clic arme, le second confirme). ⚠️ L'avertissement d'écrasement compare les noms **sans tenir compte de la casse** : la colonne est en `utf8mb4_unicode_ci`, donc `updateOrCreate` l'est aussi — un test sensible à la casse ne préviendrait pas du cas le plus courant. Écritures via `router`/`useForm`, jamais `fetch` (ADR-001) : le backend répond `back()`, la prop `savedSearches` est rafraîchie, et Inertia porte le CSRF (pas de 419 à gérer) |
 
 **HomeMap — Attention SSR :** comme `GeographicMap`, ne monte qu'après hydratation client (state `mounted`). Toujours respecter ce garde.
 
@@ -598,6 +699,20 @@ Convention fichier : `PascalCase.tsx`, export default nommé.
 | Classes Tailwind en conflit | Toujours utiliser `cn()` de `lib/utils` |
 | État form sans debounce sur la recherche | Toujours `useDebounce(query, 300)` |
 | Passer un array sans le gérer dans `usePaginatedFetch` | Le hook gère les arrays automatiquement |
+| Importer `react-select` directement | Passer par `components/common/FilterSelect.tsx` (`FilterSelect` / `FilterMultiSelect`) |
+| `Object.entries()` sur un dictionnaire à clés numériques, sans tri | Toujours trier — JS énumère « 10 », « 11 »… **avant** « 01 », « 02 » |
+| Réinitialiser la pagination dans un `useEffect` | L'ajuster **pendant le rendu** (voir ci-dessous) |
+
+⚠️ **Réinitialiser une page dans un `useEffect` tire une requête de trop.** `setTablePage(1)` posé
+dans un effet s'exécute **après** le rendu — donc après que l'effet de chargement a déjà tiré une
+requête avec l'**ancienne** page. Tout changement de filtre depuis une page > 1 partait deux fois.
+Invisible à l'écran (Inertia annule la requête en vol : `interruptible`, `maxConcurrent: 1`), mais le
+serveur exécutait pour rien une pagination fusionnée de 0,5 à 1,4 s. Correctif : clé de filtres
+dérivée + `setTablePage(1)` appelé **pendant le rendu**.
+
+⚠️ **`tsc` ne rattrape pas les accès par index.** Sans `noUncheckedIndexedAccess`, `layers[0]` est
+typé `CarteLayer` et non `CarteLayer | undefined` — un tableau vide passe la compilation et casse à
+l'exécution. Garder les `?? valeurDefaut` explicites sur ces accès.
 
 ---
 
@@ -637,36 +752,13 @@ Untrack : si `is_target=true` → rétrograde vers `'bodacc'` ; sinon → suppri
 |-------------|--------|-------|
 | recharts | `import { LineChart, BarChart, ... } from 'recharts'` | Graphiques Analytics + ModuleCessions |
 | react-leaflet | `import { MapContainer, TileLayer, CircleMarker } from 'react-leaflet'` | Carte géographique |
-| react-select | `import Select from 'react-select'` | Multi-select filtres secteurs/départements |
+| react-select | ⚠️ **jamais en direct** — via `@/components/common/FilterSelect` | Filtres cherchables / multi-sélection (encapsulé : styles + tokens dark) |
 | rc-slider | `import Slider from 'rc-slider'` | Slider plage de score (0-100) |
 | lucide-react | `import { Icon } from 'lucide-react'` | Toutes les icônes |
 | clsx + twMerge | Via `cn()` de `@/lib/utils` | Combinaison classes Tailwind |
-
-> Dernière mise à jour : 2026-06-08 — **Carte d'accueil : markers individuels TOUTES couches (zoom ≥ 8)**. §3/§5 `Carte.tsx`/`HomeMap` : les couches **Reprises** (rouge) et **Vendeurs** (bleu) éclatent désormais en markers individuels groupés au zoom ≥ 8 (avant : seules les **Annonces**) — la carte d'accueil affiche enfin les mêmes points que les cartes des modules. Reprises/Vendeurs chargés en `fetch` par viewport sur `/api/analytics/companies-map` (`include_unscored=1`) + `/api/module-vendeur/companies-map` (départements visibles, debounce 400 ms — pattern `GeographicMap`) ; Annonces via la prop `annoncesItems`. `ZoomWatcher`→`MapWatcher` (émet zoom **+ bounds**) ; icônes génériques `layerMarkerIcon(color)`/`layerClusterIcon(color)` (suppression du doublon annonces) ; `markersShownFor(layer)` (masque les cercles d'une couche dès que ses markers sont affichés) ; `companyToRow()`. Nouveau type partagé `CompanyMapItem`. Exception ADR-001 (fetch dépendant du viewport) documentée.
->
-> 2026-06-07 — **Carte : markers d'annonces (zoom ≥ 8) + plan de cession**. §3/§5 `Carte.tsx`/`HomeMap` : la couche **Annonces** passe en **markers individuels groupés** (`MarkerClusterGroup` de `react-leaflet-cluster`) au zoom ≥ 8 (cercles dept en dessous) ; popup = `LocatedCard` réutilisé ; position = coords précises (commune géocodée via `listings:geocode`) sinon préfecture + jitter. `annoncesItems` chargé en `Inertia::optional` (lazy au 1er zoom ≥ 8, `router.reload({only:['annoncesItems']})`). Badge ⚖️ **« Plan de cession »** (icône `Gavel`) : `HomeMap` (drill `DrillRow` + popup dept « dont X »), `FiltersPanel`/`CompanyTable` (filtre « Plan de cession ouvert » + badge liste), `Entreprises.tsx` (param + export), `EntrepriseDetails` (badge en-tête).
->
-> 2026-06-06 — **Carte d'accueil : filtre de fraîcheur**. §3 `Carte.tsx` : segmented control « Fraîcheur » (Tout / 7j / 30j / 90j / 1an, icône `Clock`) dans la barre héro — state `period` (défaut `'all'`), constantes `PERIOD_OPTIONS`/`PERIOD_DAYS`/`PERIOD_FIELD`. S'applique à la carte (`mapLayers.aggregate` choisit le compteur par tranche pré-calculé `count_7d/30d/90d/365d`) ET au tableau/drill (les 2 `useEffect` envoient `since_days`). `HomeMap` inchangé (reçoit `layers` déjà dimensionnés). Types : `CarteFreshnessCounts` + `CartePeriod` (cf. `types/CLAUDE.md`). Back : `App\Support\Freshness` (source unique des tranches).
->
-> 2026-06-05 (v2) — **Carte d'accueil : enrichissement des données affichées**. §1 `lib/utils.ts` : +`formatEuro()` (€ compact) + `formatDateShort()` (helpers partagés). §3 `Carte.tsx` : colonne « Valorisation »/« Prix demandé » (libellé dynamique) + ligne secondaire contextuelle par couche (`rowSubtitle`) + `StatusBadge` santé pour les reprises (réutilise `StatusBadge`/`formatEuro`/`formatDateShort`). §5 `HomeMap` : `DrillRow` reçoit `layer` + ligne de détail compacte (valeur + 1 métrique) ; `LocatedCard` affiche la valorisation/prix. Champs alimentés par `CarteController` (déjà chargés, 0 requête). Type `CarteTableRow` étendu (8 champs optionnels : valuation/effectifs/health_status/signals/age/price/date/motif).
->
-> 2026-06-05 — **Carte d'accueil : barre héro + multi-filtres + drill-down**. §3 `Carte.tsx` : barre de filtres « héro » (recherche ville centrale `CitySearchBox size="lg"`, couches en cases à cocher, filtres multi-sélection `react-select` secteurs/départements + `creatable` codes NAF), drill-down (clic cercle → liste, clic ligne → localisation + carte entreprise Street View, Ctrl/Cmd+clic → fiche). §5 `HomeMap` : drill-down complet (`onDrill`/`drill*`, `DrillRow`, `localizeRow` précis→BAN→préfecture, `LocatedCard` Street View), `focusCoords`, `sectorFilterActive` (grise les annonces), `zoomToDept` ; mention « pas de drill-down v1 » retirée. §5 `CitySearchBox` : prop `size`. Type `CarteTableRow` étendu (`lat`/`lng`/`dept`).
->
-> 2026-06-02 — Nouvelle page d'accueil cartographique. §1 : ajout `pages/Carte.tsx`, `components/carte/HomeMap.tsx`, `components/common/CitySearchBox.tsx`, `lib/departmentCoordinates.ts`. §3 : ligne `Carte` (route `/`, props `layers`/`familles`/`tableData?`) ; Dashboard déplacé sur `/tableau-de-bord`. §5 : `HomeMap` (`components/carte/`) + `CitySearchBox` (`components/common/`) documentés. Review PR : prop `annoncesItems` retirée (inutilisée) ; `GeographicMap` retrofité pour utiliser `CitySearchBox` (plus de duplication).
->
-> 2026-05-28 (v6) — Pattern 5 ajouté : Export PDF (`window.print()` + `document.title` + `afterprint` restore + classes `print:hidden`/`print:flex`). Implémenté sur `EntrepriseDetails.tsx`, `CessionDetail.tsx`, `VendeurDetail.tsx`.
->
-> 2026-05-22 (v5) — `ModuleVendeur/` : compteur 5→7 pages (VendeurDetail.tsx + AcquereurDetail.tsx ajoutés dans le listing). `Analyse.tsx` : props corrigées (`score_by_famille`, `age_dirigeant`, `top_departements`) + props manquantes ajoutées (`carte_data`, `total_vendeurs`, `signal_types`, `familles`, `filters`) + description enrichie (sélecteur famille NAF, carte géographique, taux couverture, types signaux).
->
-> 2026-05-21 (v4) — `ModuleVendeur/Analyse.tsx` ajoutée (5ème page — analytics scoring vendeur). `VendeurScoreCard` documenté dans `module-vendeur/`. `Analytics.tsx` : prop `topNafCodes` ajoutée, card "Top 10" supprimée, `topOpportunities` retirée. Section 3 : tableau Module Vendeur pages ajouté.
->
-> 2026-05-21 (v3) — `Entreprises.tsx` : mode par défaut passé à `'opportunities'` — les deux routes (`/entreprise` et `/opportunites`) ouvrent en mode opportunités. Sidebar : item "Entreprises" renommé "Opportunités" (icône `Target`). Item sidebar "Opportunités M&A" supprimé.
->
-> 2026-05-21 (v2) — `Entreprises.tsx` : toggle `viewMode` restauré avec prop `initial_mode` — `CompanyController` et `OpportunitiesController` passent tous deux `'opportunities'`. `Opportunites.tsx` rendue obsolète (aucun contrôleur ne la rend). `FiltersPanel` : `sectors: string[]` → `naf_search: string`. Filtre `has_public_contracts` ajouté (marchés DECP).
->
-> 2026-05-21 — `FiltersPanel` (`components/entreprises/`) : interface `Filters` — `sectors: string[]` remplacé par `naf_search: string` (input texte libre, ex: "47.11Z" ou "4711"). Prop `sectors` supprimée du composant. Pages `Entreprises.tsx` et `Opportunites.tsx` mises à jour : `defaultFilters` + `fetchParams` + appel FiltersPanel. `CompanyRepository` : filtre NAF dual LIKE (format avec et sans point).
->
-> 2026-05-02 (v2) — `EntrepriseDetails.tsx` : Pattern 3b ajouté — fetch POST enrichissement avec `Accept: application/json` + `res.text()`+`JSON.parse()` + cas 419 explicite + `enrichedTypes` Set state pour checkmark immédiat. `inpiDone` basé sur `company.inpi_enriched_at` (prop Inertia) + `enrichedTypes.has('inpi')`.
 ---
 
-> Historique des modifications : voir `git log`.
+> Historique des modifications : voir `git log`. Aucun changelog dans ce fichier —
+> un piège front durable va dans « 12. Erreurs Communes à Éviter », un composant dans son tableau.
+
+> Dernière mise à jour : 2026-08-19

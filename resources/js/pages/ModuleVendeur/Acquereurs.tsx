@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import {
     Pagination,
@@ -10,10 +10,12 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from '@/components/ui/pagination';
+import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { route } from 'ziggy-js';
+import { familleLabel } from '@/utils/nafUtils';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface AcquereurRow {
     nom: string;
@@ -52,21 +54,14 @@ interface PageProps {
     year: number;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 function formatDate(d: string | null): string {
     if (!d) return '—';
     return new Date(d).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' });
 }
 
-function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
-    if (sortBy !== col) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40 ml-1 inline-block" />;
-    return sortDir === 'asc'
-        ? <ChevronUp className="h-3.5 w-3.5 ml-1 inline-block text-primary" />
-        : <ChevronDown className="h-3.5 w-3.5 ml-1 inline-block text-primary" />;
-}
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Acquereurs({ acquereurs, filters: initialFilters, familles, year: initialYear }: PageProps) {
     const [isLoading, setIsLoading] = useState(false);
@@ -208,7 +203,7 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                                 className="text-sm border rounded-md px-3 py-1.5 bg-background h-9"
                             >
                                 <option value="">Tous les secteurs</option>
-                                {familles.map(f => <option key={f} value={f}>{f}</option>)}
+                                {familles.map(f => <option key={f} value={f}>{familleLabel(f)}</option>)}
                             </select>
                         </div>
 
@@ -285,7 +280,7 @@ export default function Acquereurs({ acquereurs, filters: initialFilters, famill
                     <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/20">
                         <span className="text-sm font-medium">
                             Acheteurs — {currentYear}
-                            {currentFamille && <span className="text-muted-foreground font-normal"> · {currentFamille}</span>}
+                            {currentFamille && <span className="text-muted-foreground font-normal"> · {familleLabel(currentFamille)}</span>}
                             {currentTypePersonne === 'pm' && <span className="text-muted-foreground font-normal"> · Entreprises</span>}
                             {(currentTypePersonne === 'pi' || currentTypePersonne === 'pp') && <span className="text-muted-foreground font-normal"> · Particuliers</span>}
                         </span>

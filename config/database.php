@@ -31,6 +31,29 @@ return [
 
     'connections' => [
 
+        // ⚠️ Connexion de TEST — son nom de base est un LITTÉRAL, jamais `env('DB_DATABASE')`.
+        //    C'est le seul point qui échappe à la variable `DB_DATABASE=laravel` du conteneur :
+        //    elle bat `.env`, `.env.testing` (Dotenv immutable) et tout `<env>` non forcé de
+        //    PHPUnit. Mesuré — cf. `tests/CLAUDE.md` §1. Sélectionnée par `DB_CONNECTION=testing`
+        //    dans `phpunit.xml` (`DB_CONNECTION`, lui, n'est pas exporté par le conteneur).
+        // ⚠️ MySQL et non SQLite : les migrations portent du SQL brut MySQL (`MODIFY COLUMN … ENUM`,
+        //    index composites), que SQLite refuse. Une base JUMELLE, jamais `laravel`.
+        'testing' => [
+            'driver' => 'mysql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '3306'),
+            'database' => 'laravel_testing',
+            'username' => env('DB_USERNAME', 'root'),
+            'password' => env('DB_PASSWORD', ''),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+        ],
+
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),

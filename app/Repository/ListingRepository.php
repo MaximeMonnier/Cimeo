@@ -156,7 +156,7 @@ class ListingRepository
             ->get();
     }
 
-    // ─── Private ──────────────────────────────────────────────────────────────
+    // Private
 
     private function updateCompanyListing(ScrapedListingDto $dto, string $siren): void
     {

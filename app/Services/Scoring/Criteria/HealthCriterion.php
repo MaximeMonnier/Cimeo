@@ -9,11 +9,14 @@ class HealthCriterion implements CriterionInterface
     /**
      * Scores par statut de santé
      * Plus le score est élevé, plus l'opportunité est intéressante
+     *
+     * ⚠️ Les clés doivent toutes exister dans l'enum `companies.health_status` — une clé absente
+     * est une branche morte silencieuse. `safeguard` en était une : la sauvegarde est qualifiée
+     * `collective_procedure` par `CompanyQualifier`, qui vaut les mêmes 20 points.
      */
     protected const HEALTH_SCORES = [
         'judicial_recovery' => 25,       // Redressement = entreprise sauvable, meilleure opportunité
-        'collective_procedure' => 20,    // Procédure collective générique
-        'safeguard' => 20,              // Sauvegarde = entreprise encore viable
+        'collective_procedure' => 20,    // Procédure collective générique (dont sauvegarde)
         'in_difficulty' => 18,          // En difficulté mais pas encore en procédure
         'liquidation' => 12,            // Liquidation = seulement actifs, moins attractif
         'healthy' => 25,                // Saine = excellent (cas rare ici)
@@ -44,7 +47,6 @@ class HealthCriterion implements CriterionInterface
         return match($status) {
             'judicial_recovery' => 'Redressement judiciaire ⭐ (Sauvable)',
             'collective_procedure' => 'Procédure collective',
-            'safeguard' => 'Sauvegarde (Viable)',
             'in_difficulty' => 'En difficulté',
             'liquidation' => 'Liquidation (Actifs uniquement)',
             'healthy' => 'Entreprise saine',

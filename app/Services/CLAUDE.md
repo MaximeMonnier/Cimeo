@@ -57,7 +57,7 @@ interface CriterionInterface {
 ```
 Pour ajouter un critère : implémenter l'interface, injecter dans `OpportunityScorer`.
 
-⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection).
+⚠️ **Inconsistance DI** : `SectorCriterion` est injecté dans `OpportunityScorer` (car il a besoin de `NafService`), mais les 4 autres critères sont instanciés avec `new` directement. Si un futur critère a des dépendances, aligner avec SectorCriterion (injection). Les 3 stratégies de valorisation suivent désormais ce modèle : `ValuationCalculator` reçoit `NafService` du conteneur et le passe à chacune.
 
 ### 10. `VendeurScorer` — Probabilité de cession
 
@@ -71,12 +71,12 @@ Situé dans `Services/Scoring/VendeurScorer.php`. Différent de `OpportunityScor
 
 | Critère | Fichier | Points max | Catégorie | Logique |
 |---------|---------|------------|-----------|---------|
-| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) |
+| Âge dirigeant | `AgeDirigeantCriterion.php` | 30 | Base | 60-70 ans = 30pts (zone optimale) — **seuils dans `App\Support\AgeDirigeant`** |
 | Intensité signaux | `IntensiteSignauxCriterion.php` | 25 | Base | ≥5 signaux = 25pts |
 | Types signaux | `TypeSignauxCriterion.php` | 20 | Base | direction=12, capital=8, siège=4, activité=3 |
 | Ancienneté | `AncienneteCriterion.php` | 15 | Base | ≥20 ans = 15pts |
 | Retard dépôt comptable | `RetardDepotCriterion.php` | 15 | Base | retard ≥24 mois=15pts / ≥18=10pts / ≥12=5pts |
-| Secteur cession | `SecteurCessionCriterion.php` | 10 | Base | Commerce/CHR/Industrie = 10pts |
+| Secteur cession | `SecteurCessionCriterion.php` | 10 | Base | Taux de cession du parc : ≥ 2× la moyenne = 10 · ≥ 1× = 6 · en dessous = 3. Carte **exhaustive** des 25 familles |
 | Annonce de cession officielle | `ListingDetectedCriterion.php` | 20 | **Bonus** | SIREN présent dans table `listings` (JAL/Greffe) = 20pts |
 | Dissolution amiable déclarée | `DissolutionAmiableCriterion.php` | 12 | **Bonus** | annonce BODACC `type_annonce='modification'` avec `modificationsgenerales` contenant "dissolution" = 12pts |
 
@@ -90,6 +90,23 @@ Pourquoi des bonus ? Listing et dissolution sont des événements rares (~500 en
 Niveaux : `tres_probable` ≥70 / `probable` 50-69 / `possible` 30-49 / `faible` <30.
 Persisté dans table `vendeur_scores` via `vendeur:calculate-scores` (cron 00h30).
 
+⚠️ **Le barème secteur est DÉRIVÉ, pas choisi** : 175 854 cessions 2022-2025 (`bodacc_scan`,
+`sous_type='annonce'`) rapportées au parc `sirene_entreprises`, soit 40,7 cessions / 1 000
+entreprises en moyenne. Les coupures sont des multiples de cette moyenne — elles se re-dérivent.
+⚠️ Le dénominateur d'`immobilier` est **tronqué** (SIRENE est importée en périmètre `commerciales`,
+sans sociétés civiles) : son taux réel est plus bas encore que les 27,0 mesurés.
+
+⚠️ **La carte `CESSIBILITE` est exhaustive et `CriteresVocabulaireTest` le vérifie dans les deux
+sens.** Une famille ajoutée à `familles.json` sans classement fait échouer le test au lieu de tomber
+au plancher en silence — c'est le seul contrôle qui attrape un OUBLI, là où `NafSlugsReferencesTest`
+n'attrape qu'un slug inexistant.
+
+⚠️ **Modifier un critère ne change AUCUN score tant que `vendeur:calculate-scores --force` n'a pas
+tourné** — et le cron nocturne ne suffit pas à le garantir : mesuré le 18/08/2026, la majorité des
+lignes de `vendeur_scores` datait encore de mai et contredisait le barème du code. Un critère se
+vérifie donc **sur `details` en base**, jamais sur sa seule lecture. Ampleur et action en attente :
+`CLAUDE.md` racine §9.
+
 ⚠️ **3 critères font des requêtes SQL** :
 - `RetardDepotCriterion` : `MAX(fiscal_year)` sur `financial_data` via `company_id`
 - `ListingDetectedCriterion` : recherche d'annonce active dans `listings` par SIREN
@@ -100,7 +117,15 @@ Les 5 autres critères travaillent purement sur le tableau `$data` passé en arg
 
 ⚠️ **`DissolutionAmiableCriterion`** analyse le champ `bodacc_raw` (JSON) : cherche `modificationsgenerales.descriptif` contenant "dissolution" ou "dissout". Double-décodage JSON requis (voir `VendeurRepository::getDissolutionDetail()`).
 
-**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents.
+⚠️ **`AgeDirigeantCriterion` — seuils partagés (août 2026)** : les bornes structurantes (approche **55**, zone de cession **60**, tardif **70**, plausibilité **18-110**) vivent dans **`App\Support\AgeDirigeant`**, qui les partage avec le filtre et l'affichage de la carte d'accueil. Le barème est **inchangé** — seules les valeurs littérales ont été remplacées par les constantes. Les paliers intermédiaires (78, 50, 40 ans) restent locaux : ils relèvent de la granularité du barème, pas de la lecture.
+
+⚠️ **Ne pas caler ces seuils sur `CessionsRepository::getAgeDirigeants()`** (panneau « Profil d'âge des repreneurs », Module Cessions) : il mesure l'âge des **ACHETEURS** — le SIREN d'une annonce `cession_fonds` est celui de l'acquéreur (100 % des lignes, cf. CLAUDE.md racine §8.3). Mesuré : **41 ans de moyenne en restauration, 43 en commerce de détail** — c'est l'âge auquel on ACHÈTE un fonds. `AgeDirigeantCriterion` est le seul modèle du projet qui décrit un **cédant**.
+
+⚠️ **`InpiEnrichmentService::mapRoleCode()` délègue désormais à `App\Support\RoleDirigeant::fromCode()`** (août 2026). La table code → libellé était enfermée dans ce service, qui **construit un connecteur Saloon vers l'API INPI dans son constructeur** : la carte d'accueil, qui n'en a besoin que pour un affichage, devait donc injecter un service d'enrichissement complet. ⚠️ Le motif est le **couplage**, pas la performance (mesuré : 0,004 ms par instanciation). La méthode publique et son contrat (**jamais `null`**, valeur persistée dans `bodacc_scan.fonction_dirigeant` par `parseCompanyData()`) sont inchangés. Même mouvement que `TrancheEffectif`, sorti d'`AnnuaireEntreprisesService`. `RoleDirigeant::label()` ajoute la règle d'**affichage** (code inconnu → `null` plutôt que le fourre-tout « Dirigeant »), volontairement absente de `fromCode()`.
+
+ℹ️ Format de `date_naissance_dirigeant` : **`YYYY-MM` sur 100 % des 1 009 782 lignes** de `bodacc_scan` (vérifié août 2026) — le `preg_match('/^\d{4}-\d{2}$/')` strict du critère ne perd donc rien.
+
+**Ne pas confondre** `VendeurScorer` et `OpportunityScorer` — ils ont des interfaces, des critères, des niveaux et des cas d'usage totalement différents. En particulier, **`OpportunityScorer` n'a aucun critère d'âge** : sur une entreprise en procédure judiciaire la vente est déjà déclenchée, l'âge du dirigeant ne prédit plus rien.
 
 ### 2. Stratégie de valorisation — `ValuationStrategy`
 ```php
@@ -111,6 +136,8 @@ interface ValuationStrategy {
 }
 ```
 `ValuationCalculator` n'appelle `calculate()` que si `isApplicable()` retourne `true`.
+Il reçoit `NafService` en constructeur et le passe aux 3 stratégies — leurs barèmes sectoriels
+sont dans `config/naf.php` (§7).
 
 ### 3. Trait d'enrichissement batch — `EnrichesCompaniesBatch`
 Tout service qui enrichit en lot doit utiliser ce trait :
@@ -143,6 +170,40 @@ foreach ($query->cursor() as $annonce) {   // ← PAS ->get() : itération lazy 
 
 **Règle** : `->get()` sans `->select()` sur une relation `HasMany` est interdit si la collection peut dépasser ~50 enregistrements. Utiliser `->select()` quand on n'a besoin que de certaines colonnes, `->cursor()` quand on n'itère qu'une fois.
 
+### 4bis. Tranches d'effectif INSEE — `App\Support\TrancheEffectif`
+
+La correspondance « code de tranche INSEE → nombre de salariés » vivait en `protected` dans
+`AnnuaireEntreprisesService::mapEffectifTranche()`, donc inaccessible au reste de
+l'application. Elle est désormais dans `App\Support\TrancheEffectif` ; le service l'appelle,
+**valeurs inchangées** (aucun impact sur `companies.effectifs`).
+
+```php
+TrancheEffectif::approxHeadcount('12');  // 35  — pour TRIER et FILTRER
+TrancheEffectif::label('12');            // '20 à 49 salariés' — pour AFFICHER
+TrancheEffectif::hasDeclaredStaff('NN'); // false
+TrancheEffectif::maxPlausible();         // 10000 — plafond DÉRIVÉ de la tranche la plus haute
+```
+
+⚠️ **`maxPlausible()` doit être lu par les TROIS bouts d'une donnée : l'affichage, le tri et le
+filtre.** Il n'était connu que de l'affichage (`CarteController::plausibleEffectifs()`) : les
+24 reprises à 250 001 salariés — dont une boulangerie — trustaient la première page du tri
+décroissant, toutes rendues « — », et la tranche ouverte « 250 et plus » les ramenait dans une liste
+où leur effectif n'était pas affichable. Ce qui est invisible ne doit ni classer ni filtrer.
+Écrivain à garder aussi : `datainfogreffe:import-chiffres-cles --update-companies` lit `Effectif 1`,
+un champ **libre** du CSV — c'est l'origine mesurée des 24 lignes.
+
+⚠️ **Le code de tranche n'est PAS un nombre de salariés.** « 12 » signifie « 20 à 49 ».
+`App\DTO\Insee\InseeDto` fait encore le cast brut (`(int) $u['trancheEffectifsUniteLegale']`),
+ce qui écrit un code de tranche dans `companies.effectifs` via `CompanyDto::from()` —
+**240 lignes concernées**, mesurées. Correctif volontairement laissé de côté : il relève d'un
+autre passage (il touche le scoring et la valorisation, qui lisent cette colonne).
+
+⚠️ Les valeurs de `approxHeadcount()` ne sont pas toutes le centre exact de leur tranche
+(le code 31 = « 200 à 249 » renvoie 300), mais la suite reste **strictement croissante** :
+l'ordre de tri est correct. Ne pas les « corriger » sans mesurer l'impact sur
+`OpportunityScorer` (critère taille) et `ValuationCalculator` (méthode multiples d'effectifs),
+qui lisent tous deux `companies.effectifs`.
+
 ### 5. Timeout per-request Saloon — `AnnuaireEntreprisesService`
 
 `getFirstResultBySiren()` surcharge le timeout du connecteur pour cet appel unique (8s au lieu du défaut) via l'API de config Saloon :
@@ -168,11 +229,48 @@ $latestFinancial = $company->relationLoaded('financialData')
 Pattern à appliquer dès qu'un Service accède à une relation qui peut déjà être eager-loadée par le caller. Évite une requête SQL inutile sans forcer le caller à toujours charger la relation.
 
 ### 7. NafService — Singleton
-Enregistré comme singleton dans `AppServiceProvider`. Accepte les deux formats NAF :
-- `"47.11Z"` (table `companies.naf_code`, source SIRENE)
-- `"4711Z"` (table `bodacc_scan.code_naf`)
 
-**Ne jamais dupliquer la logique NAF ailleurs.** Toujours passer par `NafService`.
+Enregistré comme singleton dans `AppServiceProvider`. **Ne jamais dupliquer la logique NAF
+ailleurs** — familles, libellés, scores, **barèmes de valorisation** et normalisation passent tous
+par lui.
+
+⚠️ Les 3 stratégies de `Valuation/` extrayaient leur division avec un `substr($naf, 0, 2)` et
+portaient chacune sa propre table sectorielle en constante de classe. Elles reçoivent désormais
+`NafService` en constructeur (`ValuationCalculator` le leur passe) et lisent
+`prixParEmploye()` / `multipleCa()` / `qualiteActifs()`. Un `substr` non normalisé renvoyait le
+barème par défaut dès qu'un espace précédait le code — 0 ligne concernée en base, mais le piège
+était armé.
+
+Trois notions à ne pas confondre :
+
+| Méthode | Rend | Sert à |
+|---|---|---|
+| `familleSlug($code)` | `commerce_alimentaire` | stocker, filtrer, mettre en URL |
+| `familleLabel($slug)` | `Commerce alimentaire` | afficher, et **rien d'autre** |
+| `resolveFamille($valeur)` | slug ou `null` | normaliser ce qui vient de l'extérieur (URL, recherche enregistrée) |
+
+⚠️ **Le format des codes est CANONIQUE POINTÉ partout en base** (`47.11Z`) depuis août 2026 —
+`companies.naf_code` comme `bodacc_scan.code_naf`. `normalize()` (qui retire le point) reste utile
+pour comparer une saisie ; `toCanonical()` est la forme qui se stocke et s'affiche.
+
+⚠️ **Une valeur de famille non résolue se CONSERVE telle quelle**, jamais ne se retire du filtre :
+la retirer ferait passer un écran de 0 résultat à TOUS.
+
+⚠️ Les préfixes sont indexés par **millésime** de nomenclature (`'2008'` aujourd'hui) — la NAF 2025
+renumérote les codes, pas nos familles.
+
+⚠️ **`expandFamille()` n'étend qu'un slug DISPARU** (ADR-008). Un slug encore déclaré vaut exactement
+ce qu'il dit : étendre `restauration`, qui a survécu à son éclatement sous le sens rétréci
+« collective & traiteur », servait la division 56 entière à qui cochait cette case — 8 585 vendeurs
+pour 548. Un signet posé avant l'éclatement est traduit une fois pour toutes par
+`saved-searches:expand-familles`, pas réinterprété à chaque lecture.
+
+⚠️ **`descendantsDe()` porte la filiation COMPLÈTE** — c'est elle que lit la commande de migration,
+jamais un filtre. Elle est TRANSITIVE : une famille déclare son parent **direct** dans
+`expands_from`, jamais toute sa lignée (`restauration_chr` → `restauration` → `restauration_rapide`
+remonte jusqu'aux feuilles en une passe, à travers un maillon vivant qui n'est pas lui-même un point
+d'entrée). Ne vaut que pour les FILTRES et les valeurs stockées **de filtre** — une LIGNE se
+recalcule depuis son code NAF (`naf:recompute-familles`).
 
 ---
 
@@ -383,6 +481,81 @@ Types operation valides : `acquisition|fusion|cession|rachat|prise_participation
 - Utilise `SearchByNameRequest` (nouveau dans `AnnuaireEntreprises` integration)
 - ⚠️ **Limitation Transentreprise** : le titre RSS contient le secteur + région, pas le nom de l'entreprise → résolution SIREN 0%. Fonctionne correctement sur les sources JAL (nom réel + commune disponibles)
 
+### 17. ⚠️ Ne jamais persister une réponse API en échec — `BodaccScanService::enrichWithSirene()`
+
+Un enrichissement doit distinguer **« appelé »** de **« réussi »**. Écrire le corps d'une réponse
+sans vérifier son statut, puis poser le marqueur `enriched_at`, rend l'échec **définitif** : la ligne
+est considérée comme traitée et ne sera plus jamais reprise.
+
+```php
+// ❌ Ce qui a cassé 2022-2023 — le payload d'erreur était écrit et enriched_at posé
+$rawResponse = $this->inseeConnector->send(new GetInseeSirene($siren));
+$raw         = $rawResponse->json();          // {"message":"Rate limit exceeded!","http_status_code":429}
+$updateQuery->update([... 'sirene_raw' => json_encode($raw), 'enriched_at' => now()]);
+
+// ✅ Garde-fou — sortir AVANT tout write, la ligne reste retentable
+if ($rawResponse->failed()) {
+    Log::warning("… réponse INSEE en échec pour {$siren}", ['status' => $rawResponse->status()]);
+    return;
+}
+$raw = $rawResponse->json();
+if (! is_array($raw) || ! isset($raw['uniteLegale'])) {   // 200 avec corps d'erreur
+    return;
+}
+```
+
+**Impact mesuré** : 480 076 lignes (85 % de 2022 et 2023) marquées enrichies sans données →
+NAF à 16,6 % sur ces années contre 100 % en 2024-2025, invalidant toute analyse pluriannuelle.
+Correction du stock via `bodacc:enrich-sirene --reset-errors`.
+
+**Règle générale** : dans tout service d'enrichissement, le marqueur de traitement
+(`enriched_at`, `claude_processed`, `siren_resolved_at`…) ne doit être posé **que** sur un succès
+vérifié. Un `try/catch` ne suffit pas — une réponse HTTP 4xx/5xx ne lève pas d'exception avec Saloon.
+
+⚠️ Piège associé : `enrichWithSirene()` appelle `$this->inseeConnector->send()` **directement**
+pour récupérer `sirene_raw`, ce qui court-circuite la gestion du 429 d'`InseeService` (pause 60 s).
+Les deux appels coexistent (`InseeService::fetch()` pour le DTO + le connecteur pour le brut).
+
+### 17bis. `toCanonical()` ne borne pas la longueur — garder `truncate()` par-dessus
+
+`bodacc_scan.code_naf` est un `varchar(6)` et MySQL tourne en `STRICT_TRANS_TABLES` : une valeur
+trop longue est **rejetée**, pas tronquée. Or `NafService::toCanonical()` rend **inchangée** toute
+chaîne qui n'est pas un code NAF — `'NON RENSEIGNÉ'` ressort à 13 caractères.
+
+```php
+// ❌ Le scan de la nuit échoue sur la première valeur non-code renvoyée par le BODACC
+'code_naf' => $this->naf->toCanonical($fields['activiteprincipaleetablissement'] ?? null),
+
+// ✅ La canonicalisation ne dispense pas de la borne
+'code_naf' => $this->truncate($this->naf->toCanonical(...), 6),
+```
+
+Aucune valeur de ce type en base aujourd'hui (longueurs mesurées : 5 et 6 uniquement) — c'est un
+piège armé, pas un incident. Les deux sites concernés : `parseAnnonce()` et `enrichWithSirene()`.
+
+### 18. Un scan ciblé sur un mois ne laisse RIEN dans le job — `BodaccScanService::scanYear()`
+
+`scanYear($year, $type, $dryRun, $onProgress, $onlyMonth)` sert **deux usages qui n'ont pas la même
+autorité sur `bodacc_scan_jobs`** :
+
+| Appel | Rôle du job | Écrit dans le job ? |
+|-------|-------------|---------------------|
+| `$onlyMonth === null` | décrit l'avancement du scan **intégral** de l'année | oui : `running` → `done`, checkpoints, compteurs |
+| `$onlyMonth !== null` | passe **ciblée** (`--month` / `--refresh`) | **non** — état photographié puis restauré en `finally` |
+
+Sans cette séparation, rafraîchir août rembobinait le checkpoint de l'ANNÉE à septembre
+(`saveCheckpoint()` écrit `mois+1` en fin de mois) et laissait le job en `running`. Mesuré :
+`done`/13000 → `running`/9000. C'est ce qui permet au cron quotidien de repasser sur les derniers
+mois d'une année déjà `done` sans détruire son état de reprise — voir
+[`app/Console/Commands/CLAUDE.md`](../Console/Commands/CLAUDE.md), option `--refresh`.
+
+Corollaires appliqués dans la même méthode :
+
+- **Un mois ciblé qui échoue ne fait pas passer l'ANNÉE en `failed`** — l'erreur est loggée avec son
+  mois. Le job décrit le scan intégral, pas une passe de rafraîchissement.
+- **La restauration passe par le QUERY BUILDER**, jamais par `$job->update()` — voir le piège
+  générique dans [`app/Models/CLAUDE.md`](../Models/CLAUDE.md) (« Pièges critiques », n°6).
+
 ---
 
 ## Commandes associées
@@ -406,3 +579,5 @@ php artisan ma:watch-rss --dry-run --skip-claude  # Test sans BDD ni Claude
 ---
 
 > Historique des modifications : voir `git log`.
+
+> Dernière mise à jour : 2026-08-19

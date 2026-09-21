@@ -3,23 +3,34 @@
 /**
  * config/naf.php — Source de vérité unique pour les codes NAF (INSEE rev.2)
  *
- * Ce fichier remplace config/naf_familles.php et centralise :
- *   - 'divisions'          : labels humains par code à 2 chiffres (88 entrées)
- *   - 'familles'           : regroupements M&A (Module Cessions)
- *   - 'couleurs'           : couleurs hex associées aux familles
- *   - 'scores'             : attractivité M&A par division (Module Reprise / scoring)
- *   - 'famille_naf_filter' : préfixe NAF de lien vers /opportunites
+ * Trois clés :
+ *   - 'divisions' : libellés par code à 2 chiffres (88 entrées)
+ *   - 'familles'  : regroupements M&A, indexés par SLUG — label, color, naf_filter, prefixes
+ *   - 'scores'    : attractivité M&A par division (Module Reprise / scoring)
  *
- * Utilisé par : NafService, SectorCriterion, AnalyseSectorielleController,
- *               AnalyticsController, nafUtils.ts (miroir frontend).
+ * ⚠️ Les familles viennent de `resources/naf/familles.json`, lu AUSSI par le front
+ *    (`resources/js/utils/nafData.ts`). C'est la fin de la synchronisation manuelle : une seule
+ *    source, la dérive PHP/TS devient structurellement impossible.
+ *
+ * ⚠️ `config:cache` sérialise le RÉSULTAT — aucun accès disque en production, mais toute édition
+ *    du JSON exige `php artisan config:clear` (déjà dans `deploy.sh`).
+ *
+ * Tout passe par `NafService` — ne jamais lire ces clés directement.
  */
+
+// `dirname(__DIR__)`, pas `base_path()` : les fichiers de config sont chargés avant que le
+// conteneur ne soit disponible.
+$familles = json_decode(
+    file_get_contents(dirname(__DIR__) . '/resources/naf/familles.json'),
+    true,
+    512,
+    JSON_THROW_ON_ERROR   // ⚠️ Sans ça, un JSON cassé donnerait `familles => []` en silence,
+);                        //    donc TOUTE la base classée « Autres / Non classé », sans erreur.
 
 return [
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Labels par division (2 chiffres) — 88 divisions NAF rev.2
     // Source : INSEE, Nomenclature des Activités Françaises révision 2
-    // ─────────────────────────────────────────────────────────────────────────
     'divisions' => [
         // Section A — Agriculture, sylviculture et pêche
         '01' => 'Agriculture et production animale',
@@ -152,132 +163,209 @@ return [
         '99' => 'Activités des organisations extraterritoriales',
     ],
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Familles M&A — regroupements sectoriels pour le Module Cessions
+    // Familles M&A — définies dans `resources/naf/familles.json` (partagé avec le front).
     //
-    // Priorité d'évaluation : ordre du tableau, premier match gagne.
-    // Chaque clé = libellé famille, valeur = liste de préfixes NAF (sans point).
-    //   - 2 chars → match sur LEFT(code, 2)
-    //   - 3 chars → match sur LEFT(code_sans_point, 3)
-    //   - 4 chars → match sur LEFT(code_sans_point, 4)
-    // IMPORTANT : les préfixes spécifiques (4773, 471…) doivent précéder les
-    // préfixes généraux (47) pour que le premier match gagne correctement.
-    // 'Autres / Non classé' avec [] = catch-all (toujours en dernier).
-    // ─────────────────────────────────────────────────────────────────────────
-    'familles' => [
-        'Restauration & CHR'       => ['55', '56'],
+    // Le PRÉFIXE LE PLUS LONG gagne : 4773 (pharmacies) l'emporte sur 47, quel que soit l'ordre
+    // du fichier. L'ordre ne sert qu'à l'affichage des listes déroulantes.
+    //
+    // ⚠️ Un préfixe ne peut appartenir qu'à UNE famille — seul invariant du classement.
+    // ⚠️ Un slug ne se renomme JAMAIS : éditer `label` et pousser l'ancien dans `legacy_labels`.
+    'familles' => array_combine(
+        array_column($familles['familles'], 'slug'),
+        array_map(fn ($f) => [
+            'label'         => $f['label'],
+            'color'         => $f['color'],
+            'naf_filter'    => $f['naf_filter'],
+            'prefixes'      => $f['prefixes'],   // indexés par millésime : ['2008' => [...]]
+            'legacy_labels' => $f['legacy_labels'] ?? [],
+            'expands_from'  => $f['expands_from'] ?? [],
+        ], $familles['familles'])
+    ),
 
-        // Commerce — du plus spécifique au plus général (ordre obligatoire)
-        'Santé & Pharmacie'        => ['4773', '86', '87', '88'],   // 4773 avant 47 !
-        'Commerce alimentaire'     => ['471', '472'],               // 471x avant 47
-        'Commerce non alimentaire' => ['47'],                       // catch-all 47
-        'Commerce & Distribution'  => ['45', '46'],                 // auto + gros
+    // Millésime de nomenclature utilisé par défaut. La NAF 2025 devient la référence INSEE en
+    // 2027 : elle renumérote les CODES, pas nos familles — d'où des préfixes par millésime et
+    // des familles inchangées.
+    'millesime_defaut' => $familles['millesime_defaut'],
 
-        'Artisanat & Services'     => ['81', '95', '96'],
-        'BTP & Construction'       => ['41', '42', '43'],
-        'Transport & Logistique'   => ['49', '50', '51', '52', '53'],
-        'Immobilier'               => ['68'],
+    // Slug disparu (éclaté) → son ancien libellé. Sert uniquement à la résolution des filtres
+    // déjà en circulation : un signet portant le libellé doit s'étendre comme celui portant le slug.
+    'familles_historiques' => $familles['familles_historiques'] ?? [],
 
-        // Secteurs ajoutés pour réduire "Autres / Non classé"
-        'Tech & Numérique'         => ['58', '59', '60', '61', '62', '63'],
-        'Conseil & Services B2B'   => ['69', '70', '71', '72', '73', '74', '75'],
-        'Industrie & Fabrication'  => [
-            '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
-            '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
-            '30', '31', '32', '33',
-        ],
-        'Finance & Assurance'      => ['64', '65', '66'],
-
-        // Secteurs ajoutés (juin 2026) pour réduire "Autres / Non classé"
-        'Services aux entreprises' => ['77', '78', '79', '80', '82'],  // location, emploi, voyage, sécurité, soutien admin (81 reste dans Artisanat)
-        'Enseignement & Formation' => ['85'],
-        'Arts, Sport & Loisirs'    => ['90', '91', '92', '93'],
-        'Agriculture & Sylviculture' => ['01', '02', '03'],
-        'Énergie & Environnement'  => ['35', '36', '37', '38', '39'],  // électricité/gaz, eau, déchets, dépollution
-
-        'Autres / Non classé'      => [],  // catch-all + NULL
-    ],
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Couleurs hex par famille (graphiques frontend)
-    // ─────────────────────────────────────────────────────────────────────────
-    'couleurs' => [
-        'Restauration & CHR'       => '#f59e0b',  // amber
-        'Santé & Pharmacie'        => '#ec4899',  // pink
-        'Commerce alimentaire'     => '#0ea5e9',  // sky
-        'Commerce non alimentaire' => '#6366f1',  // indigo
-        'Commerce & Distribution'  => '#a855f7',  // purple
-        'Artisanat & Services'     => '#8b5cf6',  // violet
-        'BTP & Construction'       => '#f97316',  // orange
-        'Transport & Logistique'   => '#06b6d4',  // cyan
-        'Immobilier'               => '#eab308',  // yellow
-        'Tech & Numérique'         => '#3b82f6',  // blue
-        'Conseil & Services B2B'   => '#14b8a6',  // teal
-        'Industrie & Fabrication'  => '#78716c',  // stone
-        'Finance & Assurance'      => '#22c55e',  // green
-        'Services aux entreprises' => '#d946ef',  // fuchsia
-        'Enseignement & Formation' => '#84cc16',  // lime
-        'Arts, Sport & Loisirs'    => '#f43f5e',  // rose
-        'Agriculture & Sylviculture' => '#4d7c0f',  // lime-800
-        'Énergie & Environnement'  => '#0d9488',  // teal-600
-        'Autres / Non classé'      => '#94a3b8',  // slate
-    ],
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Scores M&A par division (utilisé par SectorCriterion — 30 pts max)
-    // ─────────────────────────────────────────────────────────────────────────
+    // Scores M&A d'attractivité sectorielle (0-30) — critère `SectorCriterion`, 30 pts du score.
+    //
+    // ⚠️ Indexés par PRÉFIXE, comme les familles, et résolus par la MÊME règle : le préfixe le
+    //    plus long gagne. Un mapping par division ne pouvait pas suivre un classement à 4
+    //    chiffres — « 58 » valait 28, calibré sur l'édition de LOGICIELS, ce qui notait la presse
+    //    au même niveau ; et une pharmacie héritait du 18 du commerce de détail.
+    //
+    // Tout ce qui n'est pas listé vaut 15 (défaut).
     'scores' => [
-        // Tech & Digital
+        // Sous-classes — elles l'emportent sur leur division
+        '5829' => 30,  // Édition de logiciels        ← se valorise comme du logiciel, pas de l'édition
+        '5821' => 30,  // Édition de jeux électroniques
+        '4773' => 25,  // Pharmacies                  ← ne vaut pas un magasin de vêtements (47 = 18)
+
+        // Tech
         '62' => 30,  // Programmation informatique, conseil
         '63' => 30,  // Services d'information
-        '58' => 28,  // Édition (dont édition de logiciels)
+        '58' => 16,  // Édition (livre, presse) — hors logiciels, sortis ci-dessus
 
-        // Services B2B attractifs
+        // Services B2B
+        '69' => 25,  // Activités juridiques et comptables
         '70' => 25,  // Conseil de gestion
         '71' => 25,  // Architecture, ingénierie
-        '69' => 25,  // Activités juridiques et comptables
+        '75' => 25,  // Activités vétérinaires        ← marché de roll-up actif
         '73' => 23,  // Publicité et études de marché
         '74' => 22,  // Autres activités spécialisées
 
         // Commerce
+        '45' => 20,  // Commerce et réparation automobile
         '46' => 20,  // Commerce de gros
         '47' => 18,  // Commerce de détail
-        '45' => 20,  // Commerce et réparation automobile
 
         // Industrie
-        '25' => 20,  // Fabrication de produits métalliques
         '28' => 22,  // Fabrication de machines
         '27' => 21,  // Fabrication d'équipements électriques
+        '25' => 20,  // Fabrication de produits métalliques
 
-        // Services moins attractifs
-        '56' => 12,  // Restauration
-        '55' => 15,  // Hébergement
+        // Moins attractifs
         '49' => 18,  // Transports terrestres
+        '55' => 15,  // Hébergement
+        '56' => 12,  // Restauration
     ],
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Lien famille → préfixe NAF pour filtrage sur /opportunites
-    // ─────────────────────────────────────────────────────────────────────────
-    'famille_naf_filter' => [
-        'Restauration & CHR'       => '55',
-        'Santé & Pharmacie'        => '86',
-        'Commerce alimentaire'     => '47',
-        'Commerce non alimentaire' => '47',
-        'Commerce & Distribution'  => '45',
-        'Artisanat & Services'     => '81',
-        'BTP & Construction'       => '41',
-        'Transport & Logistique'   => '49',
-        'Immobilier'               => '68',
-        'Tech & Numérique'         => '62',
-        'Conseil & Services B2B'   => '70',
-        'Industrie & Fabrication'  => '25',
-        'Finance & Assurance'      => '64',
-        'Services aux entreprises' => '82',
-        'Enseignement & Formation' => '85',
-        'Arts, Sport & Loisirs'    => '93',
-        'Agriculture & Sylviculture' => '01',
-        'Énergie & Environnement'  => '35',
-        'Autres / Non classé'      => '',
+    // Tables sectorielles de VALORISATION (Module Reprise) — indexées par DIVISION (2 chiffres).
+    //
+    // ⚠️ Elles vivaient en constantes de classe dans les 3 stratégies, hors de toute source NAF
+    //    commune — alors que la règle du projet est de ne jamais hardcoder un barème sectoriel
+    //    ailleurs qu'ici. Lues par `NafService::prixParEmploye()` / `multipleCa()` /
+    //    `qualiteActifs()`, jamais en direct. Golden : `ValuationGoldenTest`.
+    //
+    // ⚠️ Indexées par DIVISION et non par préfixe, contrairement à `scores` : ces barèmes n'ont
+    //    jamais été calibrés plus finement, et les affiner est une décision métier, pas un
+    //    refactor. La clé `defaut` s'applique à tout ce qui n'est pas listé.
+    'valorisation' => [
+
+        // Prix par employé, en euros (méthode « multiples d'effectifs »)
+        'prix_par_employe' => [
+            // Tech & services informatiques
+            '62' => 100000,  // Programmation, conseil informatique
+            '63' => 90000,   // Services d'information
+
+            // Conseil & services B2B
+            '70' => 80000,   // Conseil en gestion
+            '71' => 75000,   // Architecture, ingénierie
+            '73' => 70000,   // Publicité et études de marché
+            '74' => 70000,   // Design, photographie
+
+            // Commerce de gros
+            '46' => 65000,
+
+            // Industrie & production
+            '10' => 90000,   // Industries alimentaires
+            '20' => 95000,   // Industrie chimique
+            '25' => 100000,  // Fabrication de produits métalliques
+            '26' => 110000,  // Fabrication de produits informatiques
+            '27' => 105000,  // Fabrication d'équipements électriques
+            '28' => 100000,  // Fabrication de machines
+
+            // Commerce de détail
+            '47' => 50000,
+
+            // Restauration
+            '56' => 40000,
+
+            // Construction
+            '41' => 70000,
+            '42' => 75000,
+            '43' => 65000,
+
+            // Transport
+            '49' => 60000,
+            '50' => 65000,
+            '51' => 70000,
+
+            // Hébergement
+            '55' => 45000,
+
+            'defaut' => 60000,
+        ],
+
+        // Multiples de chiffre d'affaires — moyennes de marché M&A pour PME françaises
+        'multiple_ca' => [
+            // Tech & services informatiques
+            '62' => 1.5,  // Programmation, conseil informatique
+            '63' => 1.3,  // Services d'information
+
+            // Conseil & services B2B
+            '70' => 1.2,  // Conseil en gestion
+            '71' => 1.0,  // Architecture, ingénierie
+            '73' => 1.1,  // Publicité et études de marché
+            '74' => 0.9,  // Design, photographie
+
+            // Commerce de gros
+            '46' => 0.4,  // Marges faibles, volumes élevés
+
+            // Industrie & production
+            '10' => 0.6,  // Industries alimentaires
+            '20' => 0.8,  // Industrie chimique
+            '25' => 0.7,  // Fabrication de produits métalliques
+            '26' => 1.2,  // Fabrication de produits informatiques
+            '27' => 0.9,  // Fabrication d'équipements électriques
+            '28' => 0.8,  // Fabrication de machines
+
+            // Commerce de détail
+            '47' => 0.3,  // Marges très faibles
+
+            // Restauration
+            '56' => 0.5,  // Marges moyennes, actifs limités
+
+            // Construction
+            '41' => 0.6,
+            '42' => 0.7,
+            '43' => 0.5,
+
+            // Transport
+            '49' => 0.5,
+            '50' => 0.6,
+            '51' => 0.7,
+
+            // Hébergement
+            '55' => 0.8,  // Hôtellerie — actifs immobiliers
+
+            'defaut' => 0.6,
+        ],
+
+        // Qualité des actifs (méthode patrimoniale) — facilité de réalisation en cas de cession
+        'qualite_actifs' => [
+            // Actifs facilement réalisables
+            '68' => 1.10,  // Activités immobilières
+            '46' => 1.05,  // Commerce de gros (stocks facilement vendables)
+
+            // Actifs moyennement réalisables
+            '41' => 1.00,  // Construction
+            '42' => 1.00,
+            '43' => 1.00,
+            '47' => 1.00,  // Commerce de détail
+            '55' => 1.05,  // Hébergement (immobilier)
+
+            // Actifs difficilement réalisables
+            '62' => 0.85,  // Informatique (actifs immatériels)
+            '63' => 0.85,
+            '70' => 0.80,  // Conseil (peu d'actifs corporels)
+            '73' => 0.80,
+            '74' => 0.80,
+
+            // Industrie — variable selon les machines
+            '10' => 0.90,
+            '20' => 0.95,
+            '25' => 0.95,
+            '26' => 0.90,
+            '27' => 0.95,
+            '28' => 0.95,
+
+            'defaut' => 0.90,
+        ],
     ],
 
 ];

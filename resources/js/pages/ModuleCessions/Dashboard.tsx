@@ -17,10 +17,9 @@ import {
 } from 'lucide-react';
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
+import { familleLabel } from '@/utils/nafUtils';
 
-// =============================================================================
 // Types
-// =============================================================================
 
 interface VueEnsembleData {
     module_reprise: {
@@ -84,9 +83,7 @@ interface SyntheseData {
     evolution_procedures: number | null;
 }
 
-// =============================================================================
 // Constantes & helpers
-// =============================================================================
 
 const AVAILABLE_YEARS = [0, 2025, 2024, 2023, 2022];
 
@@ -111,9 +108,7 @@ function formatValeur(val: number): string {
     return `${val.toFixed(0)} €`;
 }
 
-// =============================================================================
 // Sous-composants
-// =============================================================================
 
 function YearSelector({ selected, onChange }: { selected: number; onChange: (y: number) => void }) {
     return (
@@ -148,9 +143,7 @@ function EvolutionBadge({ value, prevYear }: { value: number | null; prevYear: n
     );
 }
 
-// =============================================================================
 // Page principale
-// =============================================================================
 
 interface DashboardPageProps {
     vue_ensemble: VueEnsembleData;
@@ -359,7 +352,7 @@ export default function ModuleCessionsDashboard({ vue_ensemble, synthese, year: 
                                         </span>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center justify-between mb-0.5">
-                                                <span className="text-sm truncate">{s.famille}</span>
+                                                <span className="text-sm truncate">{familleLabel(s.famille)}</span>
                                                 <span className="ml-2 shrink-0 text-sm font-semibold tabular-nums">{fmt(s.count)}</span>
                                             </div>
                                             <div className="h-1.5 rounded-full bg-muted overflow-hidden">

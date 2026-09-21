@@ -14,9 +14,7 @@
 
 return [
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section A — Agriculture, sylviculture et pêche
-    // ─────────────────────────────────────────────────────────────────────────
     '0111Z' => 'Céréales (hors riz), légumineuses, graines oléagineuses',
     '0112Z' => 'Culture du riz',
     '0113Z' => 'Légumes, melons, racines et tubercules',
@@ -57,9 +55,7 @@ return [
     '0321Z' => 'Aquaculture en mer',
     '0322Z' => 'Aquaculture en eau douce',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section C — Industrie manufacturière (extraits les plus courants en PME)
-    // ─────────────────────────────────────────────────────────────────────────
     '1011Z' => 'Transformation et conservation de la viande de boucherie',
     '1012Z' => 'Transformation et conservation de la viande de volaille',
     '1013A' => 'Préparation industrielle de produits à base de viande',
@@ -317,9 +313,7 @@ return [
     '3320C' => 'Conception d\'ensemble et assemblage sur site industriel d\'équipements de contrôle',
     '3320D' => 'Installation d\'équipements électriques et électroniques industriels',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section F — Construction (le plus important pour les cessions)
-    // ─────────────────────────────────────────────────────────────────────────
     '4110A' => 'Promotion immobilière de logements',
     '4110B' => 'Promotion immobilière de bureaux',
     '4110C' => 'Promotion immobilière d\'autres bâtiments',
@@ -359,9 +353,7 @@ return [
     '4399D' => 'Autres travaux spécialisés de construction',
     '4399E' => 'Location avec opérateur de matériel de construction',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section G — Commerce (le plus fréquent dans les cessions de fonds)
-    // ─────────────────────────────────────────────────────────────────────────
     '4511Z' => 'Commerce de voitures et de véhicules automobiles légers',
     '4519Z' => 'Commerce d\'autres véhicules automobiles',
     '4520A' => 'Entretien et réparation de véhicules automobiles légers',
@@ -479,9 +471,7 @@ return [
     '4799A' => 'Vente à domicile',
     '4799B' => 'Vente par automates et autres commerces hors magasin n.c.a.',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section H — Transports et entreposage
-    // ─────────────────────────────────────────────────────────────────────────
     '4910Z' => 'Transport ferroviaire interurbain de voyageurs',
     '4920Z' => 'Transport de fret ferroviaire',
     '4931Z' => 'Transport en commun de voyageurs',
@@ -512,9 +502,7 @@ return [
     '5310Z' => 'Activités de poste dans le cadre d\'une obligation de service universel',
     '5320Z' => 'Autres activités de poste et de courrier',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section I — Hébergement et restauration
-    // ─────────────────────────────────────────────────────────────────────────
     '5510Z' => 'Hôtels et hébergement similaire',
     '5520Z' => 'Hébergement touristique et autre hébergement de courte durée',
     '5530Z' => 'Terrains de camping et parcs pour caravanes ou véhicules de loisirs',
@@ -527,9 +515,7 @@ return [
     '5629B' => 'Autres services de restauration n.c.a.',
     '5630Z' => 'Débits de boissons',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section J — Information et communication
-    // ─────────────────────────────────────────────────────────────────────────
     '5811Z' => 'Édition de livres',
     '5812Z' => 'Édition de répertoires et de fichiers d\'adresses',
     '5813Z' => 'Édition de journaux',
@@ -564,9 +550,7 @@ return [
     '6391Z' => 'Activités des agences de presse',
     '6399Z' => 'Autres services d\'information n.c.a.',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section K — Activités financières et d'assurance
-    // ─────────────────────────────────────────────────────────────────────────
     '6411Z' => 'Activités de banque centrale',
     '6419Z' => 'Autres intermédiations monétaires',
     '6420Z' => 'Activités des sociétés holding',
@@ -587,9 +571,7 @@ return [
     '6629Z' => 'Autres activités auxiliaires d\'assurance et de caisses de retraite',
     '6630Z' => 'Gestion de fonds',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section L — Activités immobilières
-    // ─────────────────────────────────────────────────────────────────────────
     '6810Z' => 'Activités des marchands de biens immobiliers',
     '6820A' => 'Location de logements',
     '6820B' => 'Location de terrains et d\'autres biens immobiliers',
@@ -597,9 +579,7 @@ return [
     '6832A' => 'Administration d\'immeubles et autres biens immobiliers',
     '6832B' => 'Supports juridiques de gestion de patrimoine immobilier',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section M — Activités spécialisées, scientifiques et techniques
-    // ─────────────────────────────────────────────────────────────────────────
     '6910Z' => 'Activités juridiques',
     '6920Z' => 'Activités comptables',
     '7010Z' => 'Activités des sièges sociaux',
@@ -623,9 +603,7 @@ return [
     '7490B' => 'Activités spécialisées, scientifiques et techniques diverses',
     '7500Z' => 'Activités vétérinaires',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section N — Activités de services administratifs et de soutien
-    // ─────────────────────────────────────────────────────────────────────────
     '7711A' => 'Location de courte durée de voitures et de véhicules automobiles légers',
     '7711B' => 'Location de longue durée de voitures et de véhicules automobiles légers',
     '7712Z' => 'Location et location-bail de camions',
@@ -664,9 +642,7 @@ return [
     '8292Z' => 'Conditionnement',
     '8299Z' => 'Autres activités de soutien aux entreprises n.c.a.',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section O — Administration publique
-    // ─────────────────────────────────────────────────────────────────────────
     '8411Z' => 'Administration publique générale',
     '8412Z' => 'Tutelle des activités économiques',
     '8413Z' => 'Tutelle des activités sociales',
@@ -679,9 +655,7 @@ return [
     '8430B' => 'Gestion des retraites complémentaires',
     '8430C' => 'Distribution sociale de revenus',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section P — Enseignement
-    // ─────────────────────────────────────────────────────────────────────────
     '8510Z' => 'Enseignement pré-primaire',
     '8520Z' => 'Enseignement primaire',
     '8531Z' => 'Enseignement secondaire général',
@@ -695,9 +669,7 @@ return [
     '8559B' => 'Autres enseignements',
     '8560Z' => 'Activités de soutien à l\'enseignement',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section Q — Santé humaine et action sociale
-    // ─────────────────────────────────────────────────────────────────────────
     '8610Z' => 'Activités hospitalières',
     '8621Z' => 'Activité des médecins généralistes',
     '8622A' => 'Activités de radiodiagnostic et radiothérapie',
@@ -728,9 +700,7 @@ return [
     '8899A' => 'Autre accueil ou accompagnement sans hébergement d\'adultes handicapés',
     '8899B' => 'Action sociale sans hébergement n.c.a.',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section R — Arts, spectacles et activités récréatives
-    // ─────────────────────────────────────────────────────────────────────────
     '9001Z' => 'Arts du spectacle vivant',
     '9002Z' => 'Activités de soutien au spectacle vivant',
     '9003A' => 'Création artistique relevant des arts plastiques',
@@ -748,9 +718,7 @@ return [
     '9321Z' => 'Activités des parcs d\'attractions et parcs à thèmes',
     '9329Z' => 'Autres activités récréatives et de loisirs',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section S — Autres activités de services
-    // ─────────────────────────────────────────────────────────────────────────
     '9411Z' => 'Activités des organisations patronales et consulaires',
     '9412Z' => 'Activités des organisations professionnelles',
     '9420Z' => 'Activités des syndicats de salariés',
@@ -773,16 +741,12 @@ return [
     '9604Z' => 'Entretien corporel',
     '9609Z' => 'Autres services personnels n.c.a.',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section T — Ménages employeurs / activités indifférenciées
-    // ─────────────────────────────────────────────────────────────────────────
     '9700Z' => 'Activités des ménages en tant qu\'employeurs',
     '9810Z' => 'Activités indifférenciées des ménages en tant que producteurs de biens',
     '9820Z' => 'Activités indifférenciées des ménages en tant que producteurs de services',
 
-    // ─────────────────────────────────────────────────────────────────────────
     // Section U — Activités extra-territoriales
-    // ─────────────────────────────────────────────────────────────────────────
     '9900Z' => 'Activités des organisations et organismes extraterritoriaux',
 
 ];

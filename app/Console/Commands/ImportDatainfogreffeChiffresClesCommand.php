@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\NafService;
+use App\Support\TrancheEffectif;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -41,7 +43,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         }
         sort($files);
 
-        // ── HashMap SIREN → company_id ────────────────────────────────────────
+        // HashMap SIREN → company_id
         $this->info('Chargement des SIRENs depuis companies...');
         $sirenMap = DB::table('companies')
             ->whereNull('deleted_at')
@@ -50,7 +52,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             ->all();
         $this->info(number_format(count($sirenMap)) . ' SIRENs chargés.');
 
-        // ── Protection Pappers ────────────────────────────────────────────────
+        // Protection Pappers
         $pappersKeys = DB::table('financial_data')
             ->where('source', 'pappers')
             ->select(['company_id', 'fiscal_year'])
@@ -59,7 +61,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             ->all();
         $this->info(number_format(count($pappersKeys)) . ' exercices Pappers protégés.');
 
-        // ── Traitement des fichiers ───────────────────────────────────────────
+        // Traitement des fichiers
         $totalStats = ['files' => 0, 'rows' => 0, 'matched' => 0, 'inserted' => 0, 'skipped' => 0, 'errors' => 0];
 
         foreach ($files as $filePath) {
@@ -87,7 +89,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             DB::reconnect();
         }
 
-        // ── Résumé ────────────────────────────────────────────────────────────
+        // Résumé
         $this->newLine();
         $this->table(
             ['Métrique', 'Valeur'],
@@ -107,8 +109,6 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
 
         return self::SUCCESS;
     }
-
-    // =========================================================================
 
     private function processFile(
         string $filePath,
@@ -166,7 +166,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
             $companyId = $sirenMap[$siren];
             $stats['matched']++;
 
-            // ── 3 millesimes par ligne ────────────────────────────────────────
+            // 3 millesimes par ligne
             foreach ([1, 2, 3] as $n) {
                 $millesime = trim($data["Millesime {$n}"] ?? '');
                 if (! $millesime || ! ctype_digit($millesime)) {
@@ -207,10 +207,16 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
                 ];
             }
 
-            // ── Mise à jour companies (optionnelle) ───────────────────────────
+            // Mise à jour companies (optionnelle)
             if ($updateCompanies) {
                 $nafCode   = $this->normalizeNafCode($data['Code APE'] ?? '');
+                // ⚠️ `Effectif 1` est un champ libre du CSV, pas une tranche INSEE : il a déjà
+                //    écrit 250 001 salariés sur 24 sociétés, dont une boulangerie. Au-dessus du
+                //    plafond, on n'écrit RIEN plutôt qu'une valeur que l'affichage devra masquer.
                 $effectifs = $this->parseAmount($data['Effectif 1'] ?? '');
+                if ($effectifs !== null && $effectifs > TrancheEffectif::maxPlausible()) {
+                    $effectifs = null;
+                }
 
                 if ($nafCode !== null || $effectifs !== null) {
                     $companyUpdates[$companyId] = array_filter([
@@ -277,7 +283,7 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
         }
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // Helpers
 
     /**
      * Convertit "Confidentiel" ou vide en null, sinon retourne l'entier.
@@ -301,22 +307,6 @@ class ImportDatainfogreffeChiffresClesCommand extends Command
      */
     private function normalizeNafCode(string $code): ?string
     {
-        $code = trim($code);
-
-        if ($code === '') {
-            return null;
-        }
-
-        // Déjà au bon format
-        if (str_contains($code, '.')) {
-            return $code;
-        }
-
-        // Format 5 chars sans point : "6420Z" → "64.20Z"
-        if (strlen($code) === 5) {
-            return substr($code, 0, 2) . '.' . substr($code, 2);
-        }
-
-        return $code;
+        return app(NafService::class)->toCanonical($code);
     }
 }

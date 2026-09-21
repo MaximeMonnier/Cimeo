@@ -44,7 +44,7 @@ class ScanBodaccCommand extends Command
         ]);
 
         try {
-            // ── Phase 1 : scan BODACC → staging table (mémoire constante) ──────
+            // Phase 1 : scan BODACC → staging table (mémoire constante)
             $this->info('📡 Phase 1 — Scan BODACC en cours...');
 
             $uniqueSirens = $scanner->scanAndQueue($days, $scanHistory->id);
@@ -62,7 +62,7 @@ class ScanBodaccCommand extends Command
                 return Command::SUCCESS;
             }
 
-            // ── Phase 2 : synchronisation depuis la staging table ────────────
+            // Phase 2 : synchronisation depuis la staging table
             $this->info('🔄 Phase 2 — Synchronisation des entreprises...');
 
             $query = BodaccSyncQueue::forScan($scanHistory->id)->pending();
@@ -210,7 +210,7 @@ class ScanBodaccCommand extends Command
             return Command::FAILURE;
         }
 
-        // ── Résultats ────────────────────────────────────────────────────────
+        // Résultats
         $this->info('═══════════════════════════════════════════════');
         $this->info('📊 RÉSULTATS DU SCAN');
         $this->info('═══════════════════════════════════════════════');

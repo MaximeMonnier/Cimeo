@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
 use App\Http\Requests\CessionAnalyseRequest;
 use App\Repository\CessionsRepository;
+use App\Services\NafService;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -22,9 +23,10 @@ class AnalyseSectorielleController extends Controller
 {
     use ApiResponds;
 
-    public function __construct(private CessionsRepository $repository) {}
-
-    // ─────────────────────────────────────────────────────────────────────────
+    public function __construct(
+        private CessionsRepository $repository,
+        private NafService $naf,
+    ) {}
 
     /**
      * Page Inertia de l'analyse sectorielle — charge les 6 panels en une passe.
@@ -45,9 +47,20 @@ class AnalyseSectorielleController extends Controller
             'mensuel'        => ['data' => $data['mensuel']],
             'carte'          => ['data' => $data['carte']],
             'naf_codes'      => ['data' => $data['naf_codes']],
-            'age'            => ['data' => $data['age']],
             'age_dirigeants' => $data['age_dirigeants'],
             'filters'        => $filters,
+            // Familles RÉELLEMENT visées par le filtre — un slug parent (`tech_numerique`) en
+            // désigne plusieurs depuis les éclatements, et plus aucune ligne ne le porte.
+            //
+            // ⚠️ Sans cette liste, la courbe mensuelle prenait le slug PARENT comme `dataKey`,
+            //    absent du pivot : elle s'affichait VIDE sous des chiffres justes. L'expansion
+            //    reste côté serveur — le front continue de traiter les slugs comme opaques.
+            'famille_slugs'  => $filters['famille']
+                ? $this->naf->resolveFamilles([$filters['famille']])
+                : [],
+            // Années sélectionnables calculées côté serveur (0 = toutes) — évite une liste
+            // figée côté React qui masquerait l'année courante alimentée par `bodacc:scan-year`.
+            'available_years' => CessionsRepository::selectableYears(),
         ]);
     }
 
@@ -71,7 +84,7 @@ class AnalyseSectorielleController extends Controller
      */
     public function mensuel(CessionAnalyseRequest $request): JsonResponse
     {
-        $familles = (array) $request->input('familles', []);
+        $familles = $this->naf->resolveFamilles((array) $request->input('familles', []));
         $result   = $this->repository->getMensuel($this->extractFilters($request), $familles);
         return $this->apiSuccess(['data' => $result]);
     }
@@ -84,8 +97,8 @@ class AnalyseSectorielleController extends Controller
      */
     public function carte(CessionAnalyseRequest $request): JsonResponse
     {
-        $filters           = $this->extractFilters($request);
-        $filters['famille'] = $request->get('famille');
+        $filters            = $this->extractFilters($request);
+        $filters['famille'] = $this->familleFiltre($request);
         $result = $this->repository->getCarte($filters);
         return $this->apiSuccess(['data' => $result]);
     }
@@ -104,21 +117,21 @@ class AnalyseSectorielleController extends Controller
         return $this->apiSuccess(['data' => $result]);
     }
 
-    /**
-     * Distribution de l'âge des entreprises au moment de la cession.
-     *
-     * GET /api/module-cessions/analyse/age-distribution
-     * Params : year (2024|2025), famille (optionnel)
-     */
-    public function ageDistribution(CessionAnalyseRequest $request): JsonResponse
-    {
-        $result = $this->repository->getAgeDistribution($this->extractFilters($request));
-        return $this->apiSuccess(['data' => $result]);
-    }
-
-    // =========================================================================
     // Private
-    // =========================================================================
+
+    /**
+     * Famille demandée, normalisée en slug — libellé courant ou historique accepté.
+     *
+     * ⚠️ Une valeur non résolue est CONSERVÉE : elle ne matchera aucun slug, donc l'écran rend
+     *    0 résultat. Un `(string) null` retirait le filtre et affichait TOUT — l'inverse du
+     *    contrat de `resolveFamille()`, et le contraire de ce que l'utilisateur a demandé.
+     */
+    private function familleFiltre(CessionAnalyseRequest $request): string
+    {
+        $demande = trim((string) $request->get('famille', ''));
+
+        return $demande === '' ? '' : ($this->naf->resolveFamille($demande) ?? $demande);
+    }
 
     /**
      * Extrait les filtres communs depuis le FormRequest vers un tableau typé.
@@ -131,7 +144,7 @@ class AnalyseSectorielleController extends Controller
         return $this->repository->normalizeAnalyseFilters([
             'year'         => $request->get('year', 0),
             'type_acte'    => $request->get('type_acte'),
-            'famille'      => $request->get('famille', ''),
+            'famille'      => $this->familleFiltre($request),
             'departement'  => $request->get('departement'),
             'date_min'     => $request->get('date_min'),
             'date_max'     => $request->get('date_max'),

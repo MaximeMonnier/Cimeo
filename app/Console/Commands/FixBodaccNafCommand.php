@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Http\Integrations\AnnuaireEntreprises\AnnuaireEntreprisesConnector;
 use App\Http\Integrations\AnnuaireEntreprises\Requests\GetCompanyRequest;
+use App\Services\NafService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -11,17 +12,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * Corrige les codes NAF manquants dans bodacc_scan en 4 passes ordonnées :
  *
- * Pass A — bodacc_raw.fields.activiteprincipaleetablissement  (0 appels API)
- * Pass B — sirene_raw.uniteLegale.periodesUniteLegale[0..9]   (0 appels API, tous les périodes)
- * Pass C — inpi_raw.activitePrincipale                        (0 appels API)
- * Pass D — API Annuaire Entreprises (data.gouv.fr, gratuit, 300ms/req)
- *
- * Usage :
- *   php artisan bodacc:fix-naf
- *   php artisan bodacc:fix-naf --year=2024
- *   php artisan bodacc:fix-naf --dry-run           (stats sans écriture)
- *   php artisan bodacc:fix-naf --skip-api          (passes A/B/C uniquement)
- *   php artisan bodacc:fix-naf --api-limit=5000
+ * Pass A — bodacc_raw.fields.activiteprincipaleetablissement  (0 appel API)
+ * Pass B — sirene_raw.uniteLegale.periodesUniteLegale[0..9]   (0 appel API, toutes les périodes)
+ * Pass C — inpi_raw.activitePrincipale                        (0 appel API)
+ * Pass D — API Annuaire Entreprises (gratuite, 300 ms/req) — désactivable par `--skip-api`
  */
 class FixBodaccNafCommand extends Command
 {
@@ -32,6 +26,11 @@ class FixBodaccNafCommand extends Command
                             {--api-limit=2000 : Nombre max de SIREN distincts via API (Pass D)}';
 
     protected $description = 'Corrige les codes NAF manquants dans bodacc_scan (JSON stockés + API Annuaire gratuite)';
+
+    public function __construct(private NafService $naf)
+    {
+        parent::__construct();
+    }
 
     public function handle(): int
     {
@@ -55,22 +54,22 @@ class FixBodaccNafCommand extends Command
             return self::SUCCESS;
         }
 
-        // ── Pass A : bodacc_raw ───────────────────────────────────────────────
+        // Pass A : bodacc_raw
         $fixedA = $this->fixFromBodaccRaw($year, $dryRun);
         $afterA = $this->countMissing($year);
         $this->line("  Pass A (bodacc_raw)   : <fg=green>+{$fixedA}</> corrigés → {$afterA} restants");
 
-        // ── Pass B : sirene_raw (toutes périodes) ─────────────────────────────
+        // Pass B : sirene_raw (toutes périodes)
         $fixedB = $this->fixFromSireneRaw($year, $dryRun);
         $afterB = $this->countMissing($year);
         $this->line("  Pass B (sirene_raw)   : <fg=green>+{$fixedB}</> corrigés → {$afterB} restants");
 
-        // ── Pass C : inpi_raw ─────────────────────────────────────────────────
+        // Pass C : inpi_raw
         $fixedC = $this->fixFromInpiRaw($year, $dryRun);
         $afterC = $this->countMissing($year);
         $this->line("  Pass C (inpi_raw)     : <fg=green>+{$fixedC}</> corrigés → {$afterC} restants");
 
-        // ── Pass D : API Annuaire Entreprises ─────────────────────────────────
+        // Pass D : API Annuaire Entreprises
         $fixedD = 0;
         if (!$skipApi && $afterC > 0) {
             $this->newLine();
@@ -82,7 +81,7 @@ class FixBodaccNafCommand extends Command
 
         $after = $this->countMissing($year);
 
-        // ── Récapitulatif ─────────────────────────────────────────────────────
+        // Récapitulatif
         $this->newLine();
         $this->table(
             ['Métrique', 'Valeur'],
@@ -106,9 +105,7 @@ class FixBodaccNafCommand extends Command
         return self::SUCCESS;
     }
 
-    // =========================================================================
     // Passes privées
-    // =========================================================================
 
     private function countMissing(?int $year): int
     {
@@ -137,16 +134,16 @@ class FixBodaccNafCommand extends Command
         }
 
         return $base->update([
-            'code_naf' => DB::raw(
-                "LEFT(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '{$path}')), '.', ''), 6)"
-            ),
+            'code_naf' => DB::raw($this->naf->buildNormalizeSQL(
+                "JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '{$path}'))"
+            )),
         ]);
     }
 
     /**
      * Pass B : extrait le NAF depuis sirene_raw en parcourant toutes les périodes
      * (periodesUniteLegale[0] à [9]) via COALESCE.
-     * Le format SIRENE est "47.11Z" (avec point) → on supprime le point.
+     * Le format SIRENE est déjà canonique ("47.11Z").
      */
     private function fixFromSireneRaw(?int $year, bool $dryRun): int
     {
@@ -168,13 +165,13 @@ class FixBodaccNafCommand extends Command
         }
 
         return $base->update([
-            'code_naf' => DB::raw("LEFT(REPLACE({$coalesce}, '.', ''), 6)"),
+            'code_naf' => DB::raw($this->naf->buildNormalizeSQL($coalesce)),
         ]);
     }
 
     /**
      * Pass C : extrait le NAF depuis inpi_raw.activitePrincipale
-     * Le format INPI est "47.11Z" (avec point).
+     * Le format INPI est déjà canonique ("47.11Z").
      */
     private function fixFromInpiRaw(?int $year, bool $dryRun): int
     {
@@ -192,9 +189,9 @@ class FixBodaccNafCommand extends Command
         }
 
         return $base->update([
-            'code_naf' => DB::raw(
-                "LEFT(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(inpi_raw, '{$path}')), '.', ''), 6)"
-            ),
+            'code_naf' => DB::raw($this->naf->buildNormalizeSQL(
+                "JSON_UNQUOTE(JSON_EXTRACT(inpi_raw, '{$path}'))"
+            )),
         ]);
     }
 
@@ -246,7 +243,7 @@ class FixBodaccNafCommand extends Command
                     $naf = $data['results'][0]['activite_principale'] ?? null;
 
                     if (!empty($naf)) {
-                        $naf = substr(str_replace('.', '', $naf), 0, 6);
+                        $naf = $this->naf->toCanonical($naf);
 
                         if (!$dryRun) {
                             DB::table('bodacc_scan')

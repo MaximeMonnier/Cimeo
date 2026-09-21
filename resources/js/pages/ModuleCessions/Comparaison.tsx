@@ -15,8 +15,9 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import { familleAxisTick, familleLabel } from '@/utils/nafUtils';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface YearKpi {
     year: number;
@@ -65,7 +66,7 @@ interface ComparaisonPageProps {
     all_years_mensuel: MensuelRow[];
 }
 
-// ─── Constantes & helpers ─────────────────────────────────────────────────────
+// Constantes & helpers
 
 const MONTH_LABELS: Record<string, string> = {
     '01': 'Jan', '02': 'Fév', '03': 'Mar', '04': 'Avr',
@@ -100,7 +101,7 @@ function EvoBadge({ value }: { value: number | null }) {
     return <Badge className={`${cls} font-mono text-xs`}>{sign}{value}%</Badge>;
 }
 
-// ─── Sélecteur d'années ───────────────────────────────────────────────────────
+// Sélecteur d'années
 
 function YearSelect({
     label,
@@ -132,7 +133,7 @@ function YearSelect({
     );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+// Page
 
 export default function Comparaison({
     kpis,
@@ -489,8 +490,19 @@ export default function Comparaison({
                                         <BarChart data={secteurs_compare ?? []} layout="vertical" margin={{ left: 120, right: 30, top: 4, bottom: 4 }}>
                                             <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                                             <XAxis type="number" tick={{ fontSize: 11 }} />
-                                            <YAxis type="category" dataKey="famille" tick={{ fontSize: 11 }} width={120} />
-                                            <Tooltip formatter={(v: number, n: string) => [fmtN(v), `Cessions ${n}`]} />
+                                            <YAxis
+                                                type="category"
+                                                dataKey="famille"
+                                                tick={{ fontSize: 11 }}
+                                                width={120}
+                                                // `dataKey` porte le SLUG — sans ce formateur l'axe affiche « logiciel_it ».
+                                                tickFormatter={familleAxisTick}
+                                            />
+                                            <Tooltip
+                                                formatter={(v: number, n: string) => [fmtN(v), `Cessions ${n}`]}
+                                                // Le TITRE de l'infobulle est la valeur de l'axe catégoriel, donc le slug.
+                                                labelFormatter={familleLabel}
+                                            />
                                             <Legend />
                                             <Bar dataKey={year_a} name={String(year_a)} fill={COLOR_A} radius={[0, 2, 2, 0]} />
                                             <Bar dataKey={year_b} name={String(year_b)} fill={COLOR_B} radius={[0, 2, 2, 0]} />
@@ -509,7 +521,7 @@ export default function Comparaison({
                                             <tbody>
                                                 {(secteurs_compare ?? []).map(row => (
                                                     <tr key={row.famille} className="border-b last:border-0 hover:bg-muted/40">
-                                                        <td className="py-2 pr-4 font-medium">{row.famille}</td>
+                                                        <td className="py-2 pr-4 font-medium">{familleLabel(row.famille)}</td>
                                                         <td className="py-2 pr-4 text-right tabular-nums text-slate-500">{fmtN((row[year_a] as number) ?? 0)}</td>
                                                         <td className="py-2 pr-4 text-right tabular-nums font-semibold text-blue-600">{fmtN((row[year_b] as number) ?? 0)}</td>
                                                         <td className="py-2 text-right"><EvoBadge value={row.variation} /></td>

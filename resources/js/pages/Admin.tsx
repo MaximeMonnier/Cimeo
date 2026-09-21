@@ -18,9 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-// =============================================================================
 // Types
-// =============================================================================
 
 interface EnvStatus {
     [key: string]: boolean;
@@ -143,9 +141,7 @@ interface AdminStatus {
     crons: Cron[];
 }
 
-// =============================================================================
 // Helpers
-// =============================================================================
 
 const SCAN_TYPE_LABELS: Record<string, string> = {
     bodacc_a: 'BODACC A — Cessions',
@@ -221,9 +217,7 @@ function ScanProgress({ job }: { job: ScanJob }) {
     );
 }
 
-// =============================================================================
 // Page
-// =============================================================================
 
 export default function Admin() {
     const [data, setData] = useState<AdminStatus | null>(null);

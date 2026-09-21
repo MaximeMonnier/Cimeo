@@ -51,7 +51,19 @@ return Application::configure(basePath: dirname(__DIR__))
             ->onSuccess(fn() => \Log::info('✅ scoring:calculate COMPLETED at ' . now()));
 
         // ========================
-        // SCORING VENDEUR — 00:30
+        // SCORING VENDEUR — 00:30 (incrémental) + dimanche 22:00 (complet)
+        //
+        // ⚠️ Sans `--force`, la commande pose `whereNull('vs.siren')` : elle ne traite QUE les SIREN
+        //    dépourvus de score. Un SIREN déjà scoré n'est donc JAMAIS repris — mesuré le 18/08/2026,
+        //    217 237 des 217 238 lignes avaient `created_at` = `calculated_at`. Le score était un
+        //    instantané pris à la découverte du SIREN, et aucun changement de barème, de seuil, de
+        //    classement NAF, ni aucune donnée arrivée depuis n'y parvenait — `ListingDetectedCriterion`
+        //    (+20 pts) ne pouvait pas se déclencher une seule fois. Détail : CLAUDE.md §9.
+        //
+        // La passe complète coûte **1 h 07 en prod** (226 155 SIREN, ~56/s le 19/08/2026) : elle ne
+        // tient donc pas dans les 15 minutes qui séparent 00:30 du rebuild de 00:45. D'où un créneau
+        // propre le dimanche soir — le rebuild de la nuit suivante fige des scores frais sans rien
+        // réordonner. ⚠️ Le « ~15 min / 250 SIREN/s » qui figurait ici était une mesure LOCALE.
         // ========================
         $schedule->command('vendeur:calculate-scores')
             ->dailyAt('00:30')
@@ -60,6 +72,15 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
+
+        // Recalcul COMPLET hebdomadaire — c'est lui qui fait suivre le score à sa donnée.
+        $schedule->command('vendeur:calculate-scores --force')
+            ->weeklyOn(0, '22:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(180) // 3 h de verrou pour ~1 h 07 mesurées en prod
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores --force FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores --force COMPLETED at ' . now()));
 
         // ========================
         // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45
@@ -77,11 +98,24 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // ========================
         // VALORISATION — 01:00
+        // `--force` obligatoire : sans lui la commande applique `doesntHave('valuation')` et ne
+        // valorise que les cibles NEUVES. Une entreprise déjà valorisée n'était jamais reprise,
+        // donc ni un marché public importé, ni un bilan déposé, ni un changement de barème ne
+        // l'atteignait — mesuré le 20/08/2026 : 652 cibles portaient une valorisation privée du
+        // bonus marchés publics, dont 303 au palier ×1,30. Même défaut que la passe vendeur
+        // ci-dessus (CLAUDE.md §9), mais ici le recalcul complet coûte **1 min 40** pour les
+        // 42 944 cibles : il tient dans le créneau quotidien, pas besoin d'un second cron
+        // hebdomadaire. ⚠️ Ne pas dimensionner cette passe au `--dry-run` (6,5 s / 10 000) —
+        // il saute les écritures, qui sont l'essentiel du coût.
         // ========================
-        $schedule->command('valuation:calculate --only-targets --no-interaction')
+        $schedule->command('valuation:calculate --only-targets --force --no-interaction')
             ->dailyAt('01:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            // Verrou borné à 10 min (6× la durée mesurée). Le défaut de `withoutOverlapping()`
+            // est de 24 h : une passe tuée en cours laisse alors le cron en no-op SILENCIEUX
+            // jusqu'à l'expiration — constaté le 20/08/2026 sur `bodacc:reenrich-cession-naf`,
+            // bloqué 14 jours par un verrou orphelin, statut « success » chaque nuit.
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 valuation:calculate FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ valuation:calculate COMPLETED at ' . now()));
@@ -89,10 +123,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // ENRICHISSEMENT SIRENE BODACC 2025 — 02:00
         // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=300')
+        // `--delay=2000` : même débit mesuré que le cron de 23:30 (voir son commentaire). Ces deux
+        // crons sont des no-op tant que 2024-2025 sont enrichies à 100 %, mais `--reset-errors` est
+        // la procédure de reprise documentée — à 300 ms ils repartiraient à 13× la limite INSEE.
+        $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=2000')
             ->dailyAt('02:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(180)
+            ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2025 FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2025 COMPLETED at ' . now()));
@@ -100,10 +137,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // ========================
         // ENRICHISSEMENT SIRENE BODACC 2024 — 03:00
         // ========================
-        $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=300')
+        $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=2000')
             ->dailyAt('03:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(180)
+            ->withoutOverlapping(480)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2024 FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
@@ -185,6 +222,63 @@ return Application::configure(basePath: dirname(__DIR__))
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:scan FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
+
+        // ========================
+        // SCAN BODACC ANNÉE COURANTE (table bodacc_scan) — 21:00
+        // ========================
+        // ⚠️ `bodacc:scan` (11:00) et `bodacc:scan-year` alimentent DEUX tables différentes :
+        //     - bodacc:scan       → companies + bodacc_announcements  (Module Reprise)
+        //     - bodacc:scan-year  → bodacc_scan                        (Modules Vendeur + Cessions)
+        // Faute de cron sur la seconde, `bodacc_scan` s'était figée au 31/12/2025 : l'année 2026
+        // n'avait jamais été scannée, gelant la couche Vendeurs de la carte et tout le Module
+        // Cessions. Voir CLAUDE.md §8.1.
+        // `--resume` reprend sur les checkpoints `bodacc_scan_jobs` → un run interrompu repart
+        // où il s'était arrêté ; une année déjà complète se termine en quelques secondes.
+        // Placé à 21:00 pour alimenter la chaîne vendeur de 00:30 (scores) / 00:45 (rebuild).
+        //
+        // ⚠️ `--refresh=2` n'est PAS un réglage de confort : sans lui ce cron devient un no-op
+        // silencieux dès que l'année en cours est marquée `done` une première fois. `--resume`
+        // saute tout job `done` (BodaccScanService, garde `status === 'done'`), et seul `--force`
+        // les rouvre — mais il remet le checkpoint à zéro, donc rescanne l'année entière (~44 h).
+        // Constaté le 17/08/2026 : les jobs 2026 sont passés `done` le 14/08 à 10h31, et les runs
+        // des nuits suivantes sont remontés « success » en ayant scanné ZÉRO page — `bodacc_scan`
+        // figée au 13/08, couche Vendeurs de la carte et Module Cessions gelés avec elle. Même
+        // panne que le gel au 31/12/2025 décrit plus haut, un cran plus bas.
+        // `--refresh=2` repasse sur le mois courant et le précédent (le précédent pour rattraper
+        // les publications tardives après un changement de mois), sans toucher au checkpoint de
+        // l'année. Mesuré : 23 pages / 21 s pour bodacc_a sur un mois.
+        // ========================
+        $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume --refresh=2')
+            ->dailyAt('21:00')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(180) // 3 h de verrou pour 11 min 32 s mesurées (app/Console/Commands/CLAUDE.md)
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:scan-year FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:scan-year COMPLETED at ' . now()));
+
+        // ========================
+        // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
+        // ========================
+        // Après le scan de 21:00 : donne un NAF / des effectifs / une date de création aux
+        // lignes fraîchement scannées, avant le scoring vendeur de 00:30 et le rebuild de 00:45.
+        //
+        // ⚠️ `--delay=2000`, et la valeur est MESURÉE, pas déduite. `enrichWithSirene()` fait deux
+        //    appels INSEE par SIREN, dont le second est le plus souvent servi par le cache 24 h de
+        //    `InseeService` — d'où un débit réel proche d'un appel par SIREN. Calibré le 20/08/2026
+        //    sur des lots réels :
+        //      delay=500  → 300 SIREN : 239 rejets 429, 92 succès (1 926/h, 69 % de gaspillage)
+        //      delay=2000 → 150 SIREN :   0 rejet,      150 succès (1 677/h, 0 %)
+        //      delay=4500 → 100 SIREN :   4 rejets,      96 succès (  726/h)
+        //    2000 garde 87 % du débit de 500 sans rejeter un seul appel. 500 martelait l'API pour
+        //    un gain marginal, en exposant l'IP à un blocage — déjà subi sur l'API INPI.
+        // ========================
+        $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=2000')
+            ->dailyAt('23:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
+            ->runInBackground()
+            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at ' . now()))
+            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at ' . now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45

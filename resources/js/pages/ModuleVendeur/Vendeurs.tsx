@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ArrowUpDown, ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -11,12 +11,13 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from '@/components/ui/pagination';
+import SortIcon from '@/components/common/SortIcon';
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
-import { getLevelBadgeClass } from '@/lib/utils';
-import { nafLabel } from '@/utils/nafUtils';
+import { getAgeZone, getLevelBadgeClass, getLevelLabel } from '@/lib/utils';
+import { familleLabel, nafLabel } from '@/utils/nafUtils';
 import { route } from 'ziggy-js';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface VendeurRow {
     siren: string;
@@ -49,6 +50,7 @@ interface Filters {
     nb_signaux_min: number | null;
     has_score: boolean;
     has_listing: boolean;
+    include_patrimonial: boolean;
     search: string;
     page: number;
     sort_by: string;
@@ -68,9 +70,11 @@ interface PageProps {
     familles: string[];
     departements: string[];
     listing_count: number;
+    /** Lignes écartées par défaut — affiché en permanence, cf. la case « sociétés de détention ». */
+    patrimonial_count: number;
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 const SIGNAL_BADGE: Record<string, string> = {
     direction: 'bg-blue-100 text-blue-700 border-blue-200',
@@ -113,13 +117,6 @@ const VENDEUR_LEVEL_BADGE: Record<string, string> = {
     faible:        'bg-gray-100 text-gray-600 border-gray-200',
 };
 
-const VENDEUR_LEVEL_LABEL: Record<string, string> = {
-    tres_probable: 'Très probable',
-    probable:      'Probable',
-    possible:      'Possible',
-    faible:        'Faible',
-};
-
 function calcAge(dateStr: string | null): number | null {
     if (!dateStr) return null;
     try {
@@ -147,18 +144,11 @@ function formatValuation(v: number | null): string | null {
     return `${v} €`;
 }
 
-// ─── Composant SortIcon ───────────────────────────────────────────────────────
+// Composant SortIcon
 
-function SortIcon({ col, sortBy, sortDir }: { col: string; sortBy: string; sortDir: string }) {
-    if (sortBy !== col) return <ArrowUpDown className="h-3.5 w-3.5 opacity-40 ml-1 inline-block" />;
-    return sortDir === 'asc'
-        ? <ChevronUp className="h-3.5 w-3.5 ml-1 inline-block text-primary" />
-        : <ChevronDown className="h-3.5 w-3.5 ml-1 inline-block text-primary" />;
-}
+// Page
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
-export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements, listing_count }: PageProps) {
+export default function Vendeurs({ vendeurs, filters: initialFilters, familles, departements, listing_count, patrimonial_count }: PageProps) {
     const [famille,     setFamille]     = useState(initialFilters.famille ?? '');
     const [departement, setDepartement] = useState(initialFilters.departement ?? '');
     const [ageMin,      setAgeMin]      = useState<string>(initialFilters.age_min?.toString() ?? '');
@@ -166,6 +156,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
     const [nbSignaux,   setNbSignaux]   = useState<string>(initialFilters.nb_signaux_min?.toString() ?? '');
     const [hasScore,    setHasScore]    = useState(initialFilters.has_score ?? false);
     const [hasListing,  setHasListing]  = useState(initialFilters.has_listing ?? false);
+    const [inclPatrimonial, setInclPatrimonial] = useState(initialFilters.include_patrimonial ?? false);
     const [searchInput, setSearchInput] = useState(initialFilters.search ?? '');
     const [isLoading,   setIsLoading]   = useState(false);
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,7 +167,8 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
 
     const doVisit = (updates: Partial<{
         famille: string; departement: string; age_min: string; age_max: string;
-        nb_signaux_min: string; has_score: boolean; has_listing: boolean; search: string; page: number;
+        nb_signaux_min: string; has_score: boolean; has_listing: boolean;
+        include_patrimonial: boolean; search: string; page: number;
         sort_by: string; sort_dir: 'asc' | 'desc'; per_page: number;
     }> = {}) => {
         const params: Record<string, string | number | boolean> = {};
@@ -187,6 +179,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         const ns  = updates.nb_signaux_min !== undefined ? updates.nb_signaux_min : nbSignaux;
         const hs  = updates.has_score      !== undefined ? updates.has_score      : hasScore;
         const hl  = updates.has_listing    !== undefined ? updates.has_listing    : hasListing;
+        const ip  = updates.include_patrimonial !== undefined ? updates.include_patrimonial : inclPatrimonial;
         const s   = updates.search         !== undefined ? updates.search         : searchInput;
         const pg  = updates.page           !== undefined ? updates.page           : 1;
         const sb  = updates.sort_by        !== undefined ? updates.sort_by        : currentSortBy;
@@ -200,6 +193,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         if (ns)     params.nb_signaux_min = ns;
         if (hs)     params.has_score      = '1';
         if (hl)     params.has_listing    = '1';
+        if (ip)     params.include_patrimonial = '1';
         if (s)      params.search         = s;
         if (pg > 1) params.page           = pg;
         params.sort_by  = sb;
@@ -227,7 +221,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
         doVisit({ sort_by: col, sort_dir: newDir, page: 1 });
     };
 
-    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || hasListing || searchInput;
+    const hasActiveFilters = famille || departement || ageMin || ageMax || nbSignaux || hasScore || hasListing || inclPatrimonial || searchInput;
 
     const SortTh = ({ col, label, className = '' }: { col: string; label: string; className?: string }) => {
         const ariaSort = currentSortBy === col ? (currentSortDir === 'asc' ? 'ascending' : 'descending') : 'none';
@@ -312,7 +306,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                 className="text-sm border rounded-md px-3 py-1.5 bg-background h-9"
                             >
                                 <option value="">Tous les secteurs</option>
-                                {familles.map(f => <option key={f} value={f}>{f}</option>)}
+                                {familles.map(f => <option key={f} value={f}>{familleLabel(f)}</option>)}
                             </select>
                         </div>
 
@@ -395,12 +389,33 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                             )}
                         </label>
 
+                        {/* Sociétés de détention (SCI, holdings) — écartées par défaut, rappelables.
+                            Le nombre est affiché en permanence : c'est ce que la liste NE montre pas,
+                            et l'ignorer fait conclure que la plateforme n'a pas la société cherchée. */}
+                        <label className="flex items-center gap-2 text-sm cursor-pointer h-9 pb-0.5">
+                            <input
+                                type="checkbox"
+                                checked={inclPatrimonial}
+                                onChange={e => { setInclPatrimonial(e.target.checked); doVisit({ include_patrimonial: e.target.checked }); }}
+                                className="rounded"
+                            />
+                            <span title="SCI, sociétés foncières et holdings sans salarié ni chiffre d'affaires : un patrimoine détenu, pas une entreprise à céder.">
+                                Inclure les sociétés de détention
+                            </span>
+                            {patrimonial_count > 0 && (
+                                <span className="text-xs text-muted-foreground">
+                                    ({patrimonial_count.toLocaleString('fr-FR')})
+                                </span>
+                            )}
+                        </label>
+
                         {hasActiveFilters && (
                             <button
                                 onClick={() => {
                                     setFamille(''); setDepartement(''); setAgeMin(''); setAgeMax('');
                                     setNbSignaux(''); setHasScore(false); setHasListing(false); setSearchInput('');
-                                    doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, has_listing: false, search: '' });
+                                    setInclPatrimonial(false);
+                                    doVisit({ famille: '', departement: '', age_min: '', age_max: '', nb_signaux_min: '', has_score: false, has_listing: false, include_patrimonial: false, search: '' });
                                 }}
                                 className="text-xs text-muted-foreground hover:text-foreground underline h-9 flex items-center"
                             >
@@ -523,7 +538,10 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                     <div className="text-xs text-muted-foreground">{row.fonction_dirigeant}</div>
                                                                 )}
                                                                 {age !== null && (
-                                                                    <span className={`inline-block text-xs tabular-nums px-1.5 py-0.5 rounded border mt-0.5 ${age >= 55 ? 'text-orange-600 bg-orange-50 border-orange-200' : 'text-muted-foreground border-transparent'}`}>
+                                                                    <span
+                                                                        title={getAgeZone(age)?.label || undefined}
+                                                                        className={`inline-block text-xs tabular-nums px-1.5 py-0.5 rounded border mt-0.5 ${getAgeZone(age)?.className}`}
+                                                                    >
                                                                         {age} ans
                                                                     </span>
                                                                 )}
@@ -589,7 +607,7 @@ export default function Vendeurs({ vendeurs, filters: initialFilters, familles, 
                                                                     variant="outline"
                                                                     className={`text-xs px-1.5 py-0 ${VENDEUR_LEVEL_BADGE[row.vendeur_level] ?? VENDEUR_LEVEL_BADGE.faible}`}
                                                                 >
-                                                                    {VENDEUR_LEVEL_LABEL[row.vendeur_level] ?? row.vendeur_level}
+                                                                    {getLevelLabel(row.vendeur_level)}
                                                                 </Badge>
                                                                 <span className="text-[10px] tabular-nums text-muted-foreground">{row.vendeur_score}/100</span>
                                                             </div>

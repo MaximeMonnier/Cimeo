@@ -3,22 +3,18 @@
 namespace App\Console\Commands;
 
 use App\Repository\CessionsRepository;
+use App\Support\CacheKeys;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage des caches des pages Synthèse Marché + Comparaison (Module Cessions).
+ * Réchauffage des caches Synthèse Marché + Comparaison — Stratégie A (OPTIMISATION.md §3), OPT-C2.
+ * Les deux pages agrègent des centaines de milliers de lignes `bodacc_scan` : Synthèse ~26 s à
+ * froid, Comparaison ~13 s. Couvre la vue par défaut (year=0) + chaque année + la paire des deux
+ * années les plus récentes.
  *
- * Les deux pages agrègent à la volée des centaines de milliers de lignes `bodacc_scan`
- * (cession_fonds) : Synthèse ~26 s à froid (computeStats + getCarte non caché ~12 s),
- * Comparaison ~13 s à froid (computeSecteurs + computeAllYearsMensuel, tout non caché).
- * Ce calcul ne doit jamais s'exécuter dans une requête HTTP (OPTIMISATION.md §1).
- *
- * Stratégie A (réchauffage de cache) — OPTIMISATION.md §3 / §20 (OPT-C2).
- * Couvre la vue par défaut Synthèse (year=0) + chaque année + la vue Comparaison par
- * défaut (mode global + paire des deux années les plus récentes). Les vues filtrées
- * interactivement (Synthèse autre année déjà couverte ; Comparaison autre paire) gardent
- * leur cold path résiduel (limite assumée, cf. OPT-C1/V4).
+ * ⚠️ Les vues filtrées interactivement (autre paire de comparaison) gardent leur cold path —
+ * limite assumée, comme OPT-C1/V4.
  */
 class WarmMarcheCommand extends Command
 {
@@ -31,25 +27,25 @@ class WarmMarcheCommand extends Command
 
         $start = microtime(true);
 
-        // ── Synthèse Marché : year=0 (défaut) + chaque année ──────────────────
-        foreach (CessionsRepository::MARCHE_WARM_YEARS as $year) {
-            Cache::forget("module_cessions_synthese_{$year}");
-            Cache::forget("module_cessions_synthese_carte.v1.{$year}");
-            Cache::forget("top_acquereurs_volume_{$year}_10");
+        // Synthèse Marché : year=0 (défaut) + chaque année
+        foreach (CessionsRepository::warmYears() as $year) {
+            Cache::forget(CacheKeys::cessionsSynthese($year));
+            Cache::forget(CacheKeys::cessionsSyntheseCarte($year));
+            Cache::forget(CacheKeys::cessionsTopAcquereursVolume($year, 10));
 
             $t = microtime(true);
             $repository->getSyntheseData($year);
             $this->info(sprintf('  synthese  year=%-4s réchauffé en %6.1f s', $year, microtime(true) - $t));
         }
 
-        // ── Comparaison : vue globale + paire par défaut (2 années récentes) ──
-        Cache::forget('module_cessions_comparaison_years.v1');
-        Cache::forget('module_cessions_comparaison_allyears.v1');
+        // Comparaison : vue globale + paire par défaut (2 années récentes)
+        Cache::forget(CacheKeys::CESSIONS_COMPARAISON_YEARS);
+        Cache::forget(CacheKeys::CESSIONS_COMPARAISON_ALLYEARS);
 
         $availableYears = $repository->getComparaisonAvailableYears();
         $yearB = $availableYears[0] ?? (int) date('Y');
         $yearA = $availableYears[1] ?? $yearB;
-        Cache::forget("module_cessions_comparaison_pair.v1.{$yearA}_{$yearB}");
+        Cache::forget(CacheKeys::cessionsComparaisonPair($yearA, $yearB));
 
         $t = microtime(true);
         $repository->getComparaisonAllYearsData($availableYears);

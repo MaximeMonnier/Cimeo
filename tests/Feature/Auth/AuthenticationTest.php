@@ -21,7 +21,9 @@ test('users can authenticate using the login screen', function () {
     ]);
 
     $this->assertAuthenticated();
-    $response->assertRedirect(route('dashboard', absolute: false));
+    // Fortify redirige vers `home` (config/fortify.php), et `home` c'est `/` — la carte d'accueil.
+    // Le Dashboard a démenagé sur `/tableau-de-bord` : le test visait l'ancienne destination.
+    $response->assertRedirect(route('home', absolute: false));
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {

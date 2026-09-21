@@ -8,7 +8,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
-import { FAMILLE_COLORS, familleColor } from '@/utils/nafUtils';
+import { familleAxisTick, familleColor, familleLabel } from '@/utils/nafUtils';
 
 export interface SecteurData {
     famille: string;
@@ -18,6 +18,9 @@ export interface SecteurData {
     variation_mensuelle: number | null;
     inpi_pct?: number;
     capital_moyen?: number | null;
+    /** Prix de cession MÉDIAN — indicateur de référence (la moyenne est écrasée par les outliers). */
+    prix_median?: number | null;
+    /** Prix moyen — conservé en valeur secondaire, utile pour repérer les outliers. */
     prix_moyen?: number | null;
     reprise_count?: number;
     reprise_avg_score?: number | null;
@@ -26,8 +29,6 @@ export interface SecteurData {
     amiable_cnt?: number;
 }
 
-// Ré-exportés pour compatibilité avec les composants qui les importent depuis ici
-export { FAMILLE_COLORS };
 export function getFamilleColor(famille: string): string {
     return familleColor(famille);
 }
@@ -43,7 +44,7 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payl
     const d = payload[0].payload;
     return (
         <div className="bg-popover border rounded-lg shadow-lg px-3 py-2 text-sm">
-            <p className="font-semibold mb-1">{d.famille}</p>
+            <p className="font-semibold mb-1">{familleLabel(d.famille)}</p>
             <p>{d.count.toLocaleString('fr-FR')} cessions</p>
             <p className="text-muted-foreground">{d.pct}% du total</p>
             {d.top_departement && (
@@ -75,7 +76,9 @@ export default function SecteurBarChart({ data, selectedFamille, onSelect }: Pro
                     dataKey="famille"
                     width={160}
                     tick={{ fontSize: 11 }}
-                    tickFormatter={v => v.length > 22 ? v.slice(0, 21) + '…' : v}
+                    // ⚠️ `dataKey` porte le SLUG (identité de la série) : le tick doit être résolu
+                    //    en libellé avant d'être tronqué, sinon l'axe affiche « logiciel_it ».
+                    tickFormatter={familleAxisTick}
                 />
                 <Tooltip content={<CustomTooltip />} />
                 <Bar

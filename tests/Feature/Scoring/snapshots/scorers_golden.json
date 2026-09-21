@@ -1,0 +1,477 @@
+{
+    "difficulty|aucune": {
+        "score": 10,
+        "max": 10,
+        "details": "0 raison(s) - Aucune raison identifiée"
+    },
+    "difficulty|une_non_grave": {
+        "score": 9,
+        "max": 10,
+        "details": "1 raison(s) - 1 raison identifiée"
+    },
+    "difficulty|une_grave": {
+        "score": 7,
+        "max": 10,
+        "details": "1 raison(s) - 1 raison identifiée dont 1 grave(s)"
+    },
+    "difficulty|deux_dont_grave": {
+        "score": 5,
+        "max": 10,
+        "details": "2 raison(s) - 2 raisons identifiées dont 1 grave(s)"
+    },
+    "difficulty|trois": {
+        "score": 5,
+        "max": 10,
+        "details": "3 raison(s) - 3 raisons identifiées ⚠️"
+    },
+    "difficulty|six": {
+        "score": 2,
+        "max": 10,
+        "details": "6 raison(s) - 6+ raisons ⚠️⚠️⚠️ (Très complexe)"
+    },
+    "timeline|sans_rien": {
+        "score": 5,
+        "max": 15,
+        "details": "Aucune timeline disponible"
+    },
+    "timeline|procedure_date_seule": {
+        "score": 15,
+        "max": 15,
+        "details": "Dernier événement il y a 2.0161290322581 mois - Très récente (< 3 mois) ⭐"
+    },
+    "timeline|sous_3_mois": {
+        "score": 15,
+        "max": 15,
+        "details": "Dernier événement il y a 2.9838709677419 mois - Très récente (< 3 mois) ⭐"
+    },
+    "timeline|pile_3_mois": {
+        "score": 14,
+        "max": 15,
+        "details": "Dernier événement il y a 3.0161290322581 mois - Récente (< 6 mois)"
+    },
+    "timeline|sous_6_mois": {
+        "score": 14,
+        "max": 15,
+        "details": "Dernier événement il y a 5.9838709677419 mois - Récente (< 6 mois)"
+    },
+    "timeline|pile_6_mois": {
+        "score": 12,
+        "max": 15,
+        "details": "Dernier événement il y a 6.0161290322581 mois - Moins d'un an"
+    },
+    "timeline|sous_12_mois": {
+        "score": 12,
+        "max": 15,
+        "details": "Dernier événement il y a 11.983870967742 mois - Moins d'un an"
+    },
+    "timeline|pile_12_mois": {
+        "score": 10,
+        "max": 15,
+        "details": "Dernier événement il y a 12.016129032258 mois - 1-1.5 ans"
+    },
+    "timeline|sous_18_mois": {
+        "score": 10,
+        "max": 15,
+        "details": "Dernier événement il y a 17.983870967742 mois - 1-1.5 ans"
+    },
+    "timeline|pile_18_mois": {
+        "score": 8,
+        "max": 15,
+        "details": "Dernier événement il y a 18.016129032258 mois - 1.5-2 ans"
+    },
+    "timeline|sous_24_mois": {
+        "score": 8,
+        "max": 15,
+        "details": "Dernier événement il y a 23.983870967742 mois - 1.5-2 ans"
+    },
+    "timeline|pile_24_mois": {
+        "score": 6,
+        "max": 15,
+        "details": "Dernier événement il y a 24.016129032258 mois - 2-3 ans"
+    },
+    "timeline|sous_36_mois": {
+        "score": 6,
+        "max": 15,
+        "details": "Dernier événement il y a 35.983870967742 mois - 2-3 ans"
+    },
+    "timeline|pile_36_mois": {
+        "score": 4,
+        "max": 15,
+        "details": "Dernier événement il y a 36.016129032258 mois - Ancienne (3+ ans)"
+    },
+    "timeline|plusieurs_evenements": {
+        "score": 15,
+        "max": 15,
+        "details": "Dernier événement il y a 0.56451612903226 mois - Très récente (< 3 mois) ⭐"
+    },
+    "listing|sans_siren": {
+        "score": 0,
+        "max": 20,
+        "details": "SIREN indisponible"
+    },
+    "listing|aucune": {
+        "score": 0,
+        "max": 20,
+        "details": "Aucune annonce de cession officielle trouvée"
+    },
+    "listing|greffe_confiance_100": {
+        "score": 20,
+        "max": 20,
+        "details": "Annonce de cession publiée dans Greffe du tribunal de commerce (publiée le 2026-07-01) — Prix demandé : 150 000 €"
+    },
+    "listing|jal_confiance_70": {
+        "score": 20,
+        "max": 20,
+        "details": "Annonce de cession publiée dans JAL (Journal d'Annonces Légales) (publiée le 2026-07-01) — Prix demandé : 150 000 €"
+    },
+    "listing|jal_confiance_50": {
+        "score": 10,
+        "max": 20,
+        "details": "Annonce de cession détectée (source : JAL (Journal d'Annonces Légales), confiance 50%) (publiée le 2026-07-01)"
+    },
+    "listing|transentreprise": {
+        "score": 10,
+        "max": 20,
+        "details": "Annonce de cession détectée (source : Transentreprise, confiance 100%) (publiée le 2026-07-01)"
+    },
+    "listing|inactive": {
+        "score": 0,
+        "max": 20,
+        "details": "Aucune annonce de cession officielle trouvée"
+    },
+    "listing|jal_puis_greffe": {
+        "score": 20,
+        "max": 20,
+        "details": "Annonce de cession publiée dans Greffe du tribunal de commerce (publiée le 2026-07-01) — Prix demandé : 150 000 €"
+    },
+    "dissolution|sans_siren": {
+        "score": 0,
+        "max": 12,
+        "details": "SIREN indisponible"
+    },
+    "dissolution|aucune": {
+        "score": 0,
+        "max": 12,
+        "details": "Aucune dissolution amiable déclarée au BODACC"
+    },
+    "dissolution|majuscule": {
+        "score": 12,
+        "max": 12,
+        "details": "Dissolution amiable publiée au BODACC le 2026-05-10 : \"Dissolution anticipée de la société\""
+    },
+    "dissolution|minuscule_json_imbrique": {
+        "score": 12,
+        "max": 12,
+        "details": "Dissolution amiable publiée au BODACC le 2026-05-10 : \"dissolution anticipée de la société\""
+    },
+    "dissolution|minuscule_objet_direct": {
+        "score": 12,
+        "max": 12,
+        "details": "Dissolution amiable publiée au BODACC le 2026-05-10 : \"liquidation amiable décidée\""
+    },
+    "dissolution|hors_fenetre_36_mois": {
+        "score": 0,
+        "max": 12,
+        "details": "Aucune dissolution amiable déclarée au BODACC"
+    },
+    "opportunity|liquidation_tpe": {
+        "score": 63,
+        "level": "medium",
+        "confidence": "high",
+        "criteria": {
+            "Attractivité du secteur": {
+                "score": 18,
+                "max": 30,
+                "details": "Commerce de détail (NAF 47)"
+            },
+            "Taille de l'entreprise": {
+                "score": 12,
+                "max": 20,
+                "details": "3 employés - TPE (1-5 employés)"
+            },
+            "Statut de santé": {
+                "score": 12,
+                "max": 25,
+                "details": "Liquidation (Actifs uniquement)"
+            },
+            "Fraîcheur de la procédure": {
+                "score": 14,
+                "max": 15,
+                "details": "Dernier événement il y a 3.0161290322581 mois - Récente (< 6 mois)"
+            },
+            "Gravité des difficultés": {
+                "score": 7,
+                "max": 10,
+                "details": "1 raison(s) - 1 raison identifiée dont 1 grave(s)"
+            }
+        },
+        "recommendation": "⚠️ Reprise moyenne avec risques identifiés. Points forts : fraîcheur de la procédure. Liquidation : reprise d'actifs uniquement. Valoriser le fonds de commerce et les immobilisations."
+    },
+    "opportunity|redressement_sweet": {
+        "score": 96,
+        "level": "excellent",
+        "confidence": "high",
+        "criteria": {
+            "Attractivité du secteur": {
+                "score": 30,
+                "max": 30,
+                "details": "Programmation informatiq… (NAF 62)"
+            },
+            "Taille de l'entreprise": {
+                "score": 20,
+                "max": 20,
+                "details": "15 employés - Sweet spot (10-20) ⭐"
+            },
+            "Statut de santé": {
+                "score": 25,
+                "max": 25,
+                "details": "Redressement judiciaire ⭐ (Sauvable)"
+            },
+            "Fraîcheur de la procédure": {
+                "score": 14,
+                "max": 15,
+                "details": "Dernier événement il y a 3.0161290322581 mois - Récente (< 6 mois)"
+            },
+            "Gravité des difficultés": {
+                "score": 7,
+                "max": 10,
+                "details": "1 raison(s) - 1 raison identifiée dont 1 grave(s)"
+            }
+        },
+        "recommendation": "🌟 Reprise M&A excellente. Points forts : attractivité du secteur, taille de l'entreprise, statut de santé, fraîcheur de la procédure. Entreprise en redressement : potentiel de retournement si restructuration réussie. 💡 Analyse financière recommandée pour confirmer viabilité."
+    },
+    "opportunity|sans_donnee": {
+        "score": 45,
+        "level": "low",
+        "confidence": "low",
+        "criteria": {
+            "Attractivité du secteur": {
+                "score": 15,
+                "max": 30,
+                "details": "Secteur non renseigné"
+            },
+            "Taille de l'entreprise": {
+                "score": 5,
+                "max": 20,
+                "details": "0 employés - Aucun employé"
+            },
+            "Statut de santé": {
+                "score": 10,
+                "max": 25,
+                "details": "Statut inconnu"
+            },
+            "Fraîcheur de la procédure": {
+                "score": 5,
+                "max": 15,
+                "details": "Aucune timeline disponible"
+            },
+            "Gravité des difficultés": {
+                "score": 10,
+                "max": 10,
+                "details": "0 raison(s) - Aucune raison identifiée"
+            }
+        },
+        "recommendation": "❌ Reprise faible. Risques importants. Points forts : gravité des difficultés. Points d'attention : taille de l'entreprise, fraîcheur de la procédure."
+    },
+    "opportunity|sans_eager_loading": {
+        "score": 96,
+        "level": "excellent",
+        "confidence": "medium",
+        "criteria": {
+            "Attractivité du secteur": {
+                "score": 30,
+                "max": 30,
+                "details": "Programmation informatiq… (NAF 62)"
+            },
+            "Taille de l'entreprise": {
+                "score": 20,
+                "max": 20,
+                "details": "15 employés - Sweet spot (10-20) ⭐"
+            },
+            "Statut de santé": {
+                "score": 25,
+                "max": 25,
+                "details": "Redressement judiciaire ⭐ (Sauvable)"
+            },
+            "Fraîcheur de la procédure": {
+                "score": 14,
+                "max": 15,
+                "details": "Dernier événement il y a 3.0161290322581 mois - Récente (< 6 mois)"
+            },
+            "Gravité des difficultés": {
+                "score": 7,
+                "max": 10,
+                "details": "1 raison(s) - 1 raison identifiée dont 1 grave(s)"
+            }
+        },
+        "recommendation": "🌟 Reprise M&A excellente. Points forts : attractivité du secteur, taille de l'entreprise, statut de santé, fraîcheur de la procédure. Entreprise en redressement : potentiel de retournement si restructuration réussie. 💡 Analyse financière recommandée pour confirmer viabilité."
+    },
+    "vendeur|fort": {
+        "score": 87,
+        "level": "tres_probable",
+        "confidence": "high",
+        "criteria": {
+            "age_dirigeant": {
+                "score": 30,
+                "max": 30,
+                "label": "Âge du dirigeant",
+                "details": "Dirigeant à 65 ans — zone de cession optimale (60-70 ans)"
+            },
+            "intensite_signaux": {
+                "score": 25,
+                "max": 25,
+                "label": "Intensité des signaux",
+                "details": "6 signaux BODACC — activité de modification intense (≥5)"
+            },
+            "type_signaux": {
+                "score": 20,
+                "max": 20,
+                "label": "Types de signaux",
+                "details": "Signaux : changement de direction, modification du capital"
+            },
+            "anciennete": {
+                "score": 15,
+                "max": 15,
+                "label": "Ancienneté entreprise",
+                "details": "Entreprise créée depuis 25 ans — très mature, cession probable"
+            },
+            "secteur_cession": {
+                "score": 10,
+                "max": 10,
+                "label": "Secteur & activité de cession",
+                "details": "Secteur Restauration traditionnelle — forte activité de cession historique"
+            },
+            "retard_depot": {
+                "score": 0,
+                "max": 15,
+                "label": "Retard de dépôt comptable",
+                "details": "Données comptables indisponibles (entreprise non identifiée)"
+            },
+            "listing_detected": {
+                "score": 0,
+                "max": 20,
+                "label": "Annonce de cession officielle",
+                "details": "Aucune annonce de cession officielle trouvée"
+            },
+            "dissolution_amiable": {
+                "score": 0,
+                "max": 12,
+                "label": "Dissolution amiable déclarée",
+                "details": "Aucune dissolution amiable déclarée au BODACC"
+            }
+        },
+        "recommendation": "VENDEUR FORT présente de forts signaux de cession imminente. Plusieurs indicateurs convergent (âge dirigeant, signaux BODACC). Contacter rapidement."
+    },
+    "vendeur|faible": {
+        "score": 12,
+        "level": "faible",
+        "confidence": "high",
+        "criteria": {
+            "age_dirigeant": {
+                "score": 2,
+                "max": 30,
+                "label": "Âge du dirigeant",
+                "details": "Dirigeant à 35 ans — cession très peu probable"
+            },
+            "intensite_signaux": {
+                "score": 5,
+                "max": 25,
+                "label": "Intensité des signaux",
+                "details": "1 signal BODACC — signal faible"
+            },
+            "type_signaux": {
+                "score": 2,
+                "max": 20,
+                "label": "Types de signaux",
+                "details": "Signaux de type autre uniquement"
+            },
+            "anciennete": {
+                "score": 2,
+                "max": 15,
+                "label": "Ancienneté entreprise",
+                "details": "Entreprise créée depuis 1 an(s) — très récente, cession peu probable"
+            },
+            "secteur_cession": {
+                "score": 3,
+                "max": 10,
+                "label": "Secteur & activité de cession",
+                "details": "Secteur Programmation informatiq… — faible activité de cession historique"
+            },
+            "retard_depot": {
+                "score": 0,
+                "max": 15,
+                "label": "Retard de dépôt comptable",
+                "details": "Données comptables indisponibles (entreprise non identifiée)"
+            },
+            "listing_detected": {
+                "score": 0,
+                "max": 20,
+                "label": "Annonce de cession officielle",
+                "details": "Aucune annonce de cession officielle trouvée"
+            },
+            "dissolution_amiable": {
+                "score": 0,
+                "max": 12,
+                "label": "Dissolution amiable déclarée",
+                "details": "Aucune dissolution amiable déclarée au BODACC"
+            }
+        },
+        "recommendation": "VENDEUR FAIBLE ne présente pas de signaux forts de cession imminente. À surveiller dans le temps."
+    },
+    "vendeur|vide": {
+        "score": 7,
+        "level": "faible",
+        "confidence": "low",
+        "criteria": {
+            "age_dirigeant": {
+                "score": 0,
+                "max": 30,
+                "label": "Âge du dirigeant",
+                "details": "Âge dirigeant inconnu"
+            },
+            "intensite_signaux": {
+                "score": 0,
+                "max": 25,
+                "label": "Intensité des signaux",
+                "details": "Aucun signal BODACC détecté"
+            },
+            "type_signaux": {
+                "score": 0,
+                "max": 20,
+                "label": "Types de signaux",
+                "details": "Types de signaux inconnus"
+            },
+            "anciennete": {
+                "score": 5,
+                "max": 15,
+                "label": "Ancienneté entreprise",
+                "details": "Ancienneté inconnue — score neutre"
+            },
+            "secteur_cession": {
+                "score": 3,
+                "max": 10,
+                "label": "Secteur & activité de cession",
+                "details": "Secteur NAF inconnu — score neutre"
+            },
+            "retard_depot": {
+                "score": 0,
+                "max": 15,
+                "label": "Retard de dépôt comptable",
+                "details": "Données comptables indisponibles (entreprise non identifiée)"
+            },
+            "listing_detected": {
+                "score": 0,
+                "max": 20,
+                "label": "Annonce de cession officielle",
+                "details": "Aucune annonce de cession officielle trouvée"
+            },
+            "dissolution_amiable": {
+                "score": 0,
+                "max": 12,
+                "label": "Dissolution amiable déclarée",
+                "details": "Aucune dissolution amiable déclarée au BODACC"
+            }
+        },
+        "recommendation": "600000003 ne présente pas de signaux forts de cession imminente. À surveiller dans le temps."
+    }
+}

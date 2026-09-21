@@ -1,12 +1,13 @@
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Button } from '@/components/ui/button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import { CompanyTable } from '@/components/entreprises/CompanyTable';
 import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPanel';
 import { OpportunitiesStatsBar } from '@/components/opportunites/OpportunitiesStatsBar';
 import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
 import type { Company, OpportunityStats } from '@/types';
-import { Building2, Download, Filter, Target, X } from 'lucide-react';
+import { Building2, Filter, Target, X } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
@@ -41,11 +42,48 @@ const defaultFiltersForMode = (mode: ViewMode): Filters => ({
     sort_order: mode === 'opportunities' ? 'desc' : 'asc',
 });
 
+/** Query string du navigateur — vide côté serveur (garde SSR). */
+const urlParams = (): URLSearchParams =>
+    new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+
+/** Filtres textuels qu'un lien entrant peut porter — mêmes noms que les paramètres de l'API. */
+const HYDRATABLE = ['naf_search', 'level', 'health_status', 'procedure_freshness'] as const;
+
+/**
+ * Filtres d'ouverture, hydratés depuis la query string : un lien externe doit pouvoir ouvrir la
+ * page DÉJÀ filtrée (« voir les reprises de ce secteur », depuis l'Analyse Sectorielle).
+ *
+ * ⚠️ Hydratation seulement — la page ne réécrit jamais l'URL ensuite. La query string est donc un
+ *    point d'ENTRÉE, pas l'état canonique des filtres comme sur la carte d'accueil.
+ * ⚠️ À consommer dans un initialiseur PARESSEUX, jamais dans un `useEffect` : lu après le rendu,
+ *    il partirait d'abord une requête avec les filtres par défaut.
+ */
+function filtersFromUrl(mode: ViewMode): Filters {
+    const filters = defaultFiltersForMode(mode);
+    const params  = urlParams();
+
+    for (const key of HYDRATABLE) {
+        const value = params.get(key);
+
+        if (value) {
+            filters[key] = value;
+        }
+    }
+
+    const departments = params.getAll('departments[]').filter(Boolean);
+
+    if (departments.length > 0) {
+        filters.departments = departments;
+    }
+
+    return filters;
+}
+
 function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }: EntreprisesProps) {
     const [viewMode, setViewMode] = useState<ViewMode>(initial_mode);
-    const [filters, setFilters] = useState<Filters>(() => defaultFiltersForMode(initial_mode));
+    const [filters, setFilters] = useState<Filters>(() => filtersFromUrl(initial_mode));
     const [showFilters, setShowFilters] = useState(true);
-    const [searchInput, setSearchInput] = useState('');
+    const [searchInput, setSearchInput] = useState(() => urlParams().get('search') ?? '');
     const search = useDebounce(searchInput, 300);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -200,11 +238,11 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
         }
     };
 
-    const exportCsv = () => {
+    const exportUrl = (() => {
         if (viewMode === 'all') {
             const params = new URLSearchParams();
             if (search) params.append('search', search);
-            window.location.href = `/api/companies/export?${params}`;
+            return `/api/companies/export?${params}`;
         } else {
             const params = new URLSearchParams();
             if (search) params.append('search', search);
@@ -217,9 +255,9 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
             if (filters.plan_cession_only) params.append('plan_cession_only', 'true');
             if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
             if (filters.health_status) params.append('health_status', filters.health_status);
-            window.location.href = `/api/opportunites/export?${params}`;
+            return `/api/opportunites/export?${params}`;
         }
-    };
+    })();
 
     const resetFilters = () => {
         setSearchInput('');
@@ -258,10 +296,11 @@ function Entreprises({ departments = [], stats, initial_mode = 'opportunities' }
                             <Filter className="mr-2 h-4 w-4" />
                             {showFilters ? 'Masquer' : 'Afficher'} filtres
                         </Button>
-                        <Button onClick={exportCsv}>
-                            <Download className="mr-2 h-4 w-4" />
-                            Export CSV
-                        </Button>
+                        <ExportCsvButton
+                            href={exportUrl}
+                            variant="default"
+                            size="default"
+                        />
                     </div>
                 </div>
 

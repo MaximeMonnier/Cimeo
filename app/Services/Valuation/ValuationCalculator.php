@@ -3,6 +3,7 @@
 namespace App\Services\Valuation;
 
 use App\Models\Company;
+use App\Services\NafService;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\ValuationResult;
 use App\Services\Valuation\Strategies\EmployeeMultipleMethod;
@@ -21,14 +22,14 @@ class ValuationCalculator
      */
     protected array $strategies;
 
-    public function __construct()
+    public function __construct(NafService $naf)
     {
         // Enregistrer toutes les stratégies disponibles
         // L'ordre détermine la priorité en cas de conflit
         $this->strategies = [
-            new RevenueMultipleMethod(),    // Priorité 1: Multiple de CA (si données financières)
-            new PatrimonialMethod(),         // Priorité 2: Actif net (si bilan complet)
-            new EmployeeMultipleMethod(),    // Priorité 3: Effectifs (toujours applicable)
+            new RevenueMultipleMethod($naf),    // Priorité 1: Multiple de CA (si données financières)
+            new PatrimonialMethod($naf),         // Priorité 2: Actif net (si bilan complet)
+            new EmployeeMultipleMethod($naf),    // Priorité 3: Effectifs (toujours applicable)
         ];
     }
 

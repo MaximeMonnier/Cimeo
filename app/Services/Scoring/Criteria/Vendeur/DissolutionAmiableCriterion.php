@@ -51,9 +51,13 @@ class DissolutionAmiableCriterion implements VendeurCriterionInterface
             ->where('siren', $siren)
             ->where('type_annonce', 'modification')
             ->where('date_publication', '>=', $cutoff)
+            // ⚠️ `bodacc_raw` est une colonne JSON : MySQL la collationne en BINAIRE, donc un
+            //    `LIKE` direct y est sensible à la casse, contrairement au reste de la base.
+            //    Mesuré avant correctif : 38 082 lignes matchées sur les 55 632 qui contiennent le
+            //    mot — 31,5 % des dissolutions ne déclenchaient jamais leurs 12 points.
             ->where(function ($q) {
-                $q->where('bodacc_raw', 'LIKE', '%dissolution%')
-                  ->orWhere('bodacc_raw', 'LIKE', '%liquidation amiable%');
+                $q->whereRaw('LOWER(bodacc_raw) LIKE ?', ['%dissolution%'])
+                  ->orWhereRaw('LOWER(bodacc_raw) LIKE ?', ['%liquidation amiable%']);
             })
             ->orderByDesc('date_publication')
             ->select(['date_publication', 'bodacc_raw'])

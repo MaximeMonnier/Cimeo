@@ -14,17 +14,12 @@ use Illuminate\Support\Facades\DB;
  * (qui ne retraite que `enriched_at IS NULL`). Le bug est corrigé dans
  * BodaccScanService::enrichWithSirene() — cette commande rattrape le stock.
  *
- * Conçue AUTO-BORNÉE et SANS CONTENTION avec les crons SIRENE de nuit :
- *   - traite un lot limité par run (--limit) ;
- *   - pour chaque SIREN : reset `enriched_at` PUIS re-enrichit immédiatement,
- *     si bien que les lignes ne restent jamais exposées en masse (whereNull)
- *     aux crons `bodacc:enrich-sirene --year=...` de 02h/03h ;
- *   - pacing strict (--delay) : enrichWithSirene fait 2 appels INSEE par SIREN
- *     (structuré + raw), donc delay ≥ 4000ms pour rester sous 30 req/min.
- *
- * Usage :
- *   php artisan bodacc:reenrich-cession-naf --dry-run
- *   php artisan bodacc:reenrich-cession-naf --limit=3000 --delay=4500
+ * Auto-bornée et sans contention avec les crons SIRENE de nuit :
+ *   – lot limité par run (`--limit`) ;
+ *   – pour chaque SIREN, reset `enriched_at` PUIS ré-enrichissement immédiat, si bien que les
+ *     lignes ne restent jamais exposées en masse aux crons `bodacc:enrich-sirene` de 02h/03h ;
+ *   – ⚠️ pacing strict : `enrichWithSirene` fait 2 appels INSEE par SIREN, donc `--delay` ≥ 4000 ms
+ *     pour rester sous la limite de 30 req/min.
  */
 class ReenrichCessionNafCommand extends Command
 {

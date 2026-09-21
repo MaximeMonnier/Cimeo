@@ -18,7 +18,7 @@ import {
     X,
 } from 'lucide-react';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+// Types
 
 interface OpportunityScore {
     score: number;
@@ -59,7 +59,7 @@ interface Props {
     favoris: FavoriCompany[];
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// Helpers
 
 const HEALTH_LABELS: Record<string, string> = {
     liquidation: 'Liquidation',
@@ -85,7 +85,7 @@ function formatEuros(value: number): string {
     return `${value}€`;
 }
 
-// ─── Tab: Favoris ──────────────────────────────────────────────────────────
+// Tab: Favoris
 
 function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
     const csrfToken = useCsrfToken();
@@ -226,7 +226,7 @@ function TabFavoris({ favoris }: { favoris: FavoriCompany[] }) {
     );
 }
 
-// ─── Tab: Recherches récentes ──────────────────────────────────────────────
+// Tab: Recherches récentes
 
 function TabRecherches() {
     const [searches, setSearches] = useState<RecentSearch[]>([]);
@@ -347,7 +347,7 @@ function TabRecherches() {
     );
 }
 
-// ─── Page principale ───────────────────────────────────────────────────────
+// Page principale
 
 type Tab = 'favoris' | 'recherches';
 

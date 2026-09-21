@@ -1,12 +1,13 @@
 import AppSidebarLayout from '@/layouts/app-sidebar-layout';
 import { Button } from '@/components/ui/button';
+import { ExportCsvButton } from '@/components/common/ExportCsvButton';
 import { CompanyPagination } from '@/components/entreprises/CompanyPagination';
 import { CompanyTable } from '@/components/entreprises/CompanyTable';
 import { FiltersPanel, type Filters } from '@/components/entreprises/FiltersPanel';
 import { OpportunitiesStatsBar } from '@/components/opportunites/OpportunitiesStatsBar';
 import { FavoriteNoteModal } from '@/components/opportunites/FavoriteNoteModal';
 import type { Company, OpportunityStats } from '@/types';
-import { Download, Filter, Target } from 'lucide-react';
+import { Filter, Target } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import { useDebounce } from '@/hooks/use-debounce';
 import { usePaginatedFetch } from '@/hooks/use-paginated-fetch';
@@ -159,7 +160,7 @@ export default function Opportunites({ departments = [], stats }: Props) {
         }
     };
 
-    const exportCsv = () => {
+    const exportUrl = (() => {
         const params = new URLSearchParams();
         if (search) params.append('search', search);
         if (filters.score_range[0] > 0) params.append('score_min', filters.score_range[0].toString());
@@ -171,8 +172,8 @@ export default function Opportunites({ departments = [], stats }: Props) {
         if (filters.plan_cession_only) params.append('plan_cession_only', 'true');
         if (filters.procedure_freshness) params.append('procedure_freshness', filters.procedure_freshness);
         if (filters.health_status) params.append('health_status', filters.health_status);
-        window.location.href = `/api/opportunites/export?${params}`;
-    };
+        return `/api/opportunites/export?${params}`;
+    })();
 
     const resetFilters = () => {
         setSearchInput('');
@@ -205,10 +206,11 @@ export default function Opportunites({ departments = [], stats }: Props) {
                             <Filter className="mr-2 h-4 w-4" />
                             {showFilters ? 'Masquer' : 'Afficher'} filtres
                         </Button>
-                        <Button onClick={exportCsv}>
-                            <Download className="mr-2 h-4 w-4" />
-                            Export CSV
-                        </Button>
+                        <ExportCsvButton
+                            href={exportUrl}
+                            variant="default"
+                            size="default"
+                        />
                     </div>
                 </div>
 

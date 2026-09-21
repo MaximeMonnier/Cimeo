@@ -10,6 +10,7 @@ use App\Models\BodaccScanJob;
 use App\Models\RcsChange2025;
 use App\Models\ScanHistory;
 use App\Repository\CessionsRepository;
+use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -29,9 +30,9 @@ class StatsController extends Controller
     public function index(Request $request): JsonResponse
     {
         $year     = (int) $request->get('year', 2025);
-        $cacheKey = "module_cessions_stats_{$year}";
+        $cacheKey = CacheKeys::cessionsStats($year);
 
-        $data = Cache::remember($cacheKey, 3600, function () use ($year) {
+        $data = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($year) {
             // Une seule requête agrégée au lieu de COUNTs séparés
             $row = BodaccScan::selectRaw("
                 COUNT(*) AS bodacc_total,
@@ -81,9 +82,9 @@ class StatsController extends Controller
     public function monthly(Request $request): JsonResponse
     {
         $year     = (int) $request->get('year', 2025);
-        $cacheKey = "module_cessions_monthly_{$year}";
+        $cacheKey = CacheKeys::cessionsMonthly($year);
 
-        $result = Cache::remember($cacheKey, 3600, function () use ($year) {
+        $result = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($year) {
             $rows = BodaccScan::selectRaw(
                 'MONTH(date_publication) AS mois, type_annonce, COUNT(*) AS cnt'
             )
@@ -134,7 +135,7 @@ class StatsController extends Controller
      */
     public function guide(): JsonResponse
     {
-        $data = Cache::remember('module_cessions_guide', 300, function () {
+        $data = Cache::remember(CacheKeys::CESSIONS_GUIDE, 300, function () {
             $total       = BodaccScan2025::count();
             $cessions    = BodaccScan2025::where('type_annonce', 'cession_fonds')->count();
             $enriched    = BodaccScan2025::whereNotNull('enriched_at')->count();
@@ -161,7 +162,7 @@ class StatsController extends Controller
      */
     public function page(Request $request, CessionsRepository $repository): Response
     {
-        $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
+        $year = in_array((int) $request->get('year', 0), CessionsRepository::selectableYears(), true)
             ? (int) $request->get('year', 0) : 0;
 
         return Inertia::render('ModuleCessions/Dashboard', [
@@ -180,18 +181,18 @@ class StatsController extends Controller
      */
     public function vueEnsemble(Request $request): JsonResponse
     {
-        $year = in_array((int) $request->get('year', 0), [0, 2022, 2023, 2024, 2025])
+        $year = in_array((int) $request->get('year', 0), CessionsRepository::selectableYears(), true)
             ? (int) $request->get('year', 0) : 0;
         return $this->apiSuccess($this->buildVueEnsembleData($year));
     }
 
     private function buildVueEnsembleData(int $year = 0): array
     {
-        return Cache::remember("module_cessions_vue_ensemble_{$year}", 600, function () use ($year) {
+        return Cache::remember(CacheKeys::cessionsVueEnsemble($year), 600, function () use ($year) {
             $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
             $allYears     = $year === 0;
 
-            // --- 1. Companies : agrégation conditionnelle (inchangée, scope global) ---
+            // 1. Companies : agrégation conditionnelle (inchangée, scope global)
             $c = DB::selectOne("
                 SELECT
                     SUM(deleted_at IS NULL)                                              AS total,
@@ -201,21 +202,21 @@ class StatsController extends Controller
                 FROM companies
             ", [$sevenDaysAgo]);
 
-            // --- 2. Opportunity scores (inchangé, scope global) ---
+            // 2. Opportunity scores (inchangé, scope global)
             $s = DB::selectOne("
                 SELECT
                     COUNT(*)                     AS total,
                     ROUND(AVG(score), 1)         AS avg_score,
-                    SUM(score >= 75)             AS excellent,
-                    SUM(score BETWEEN 60 AND 74) AS good,
-                    SUM(score BETWEEN 40 AND 59) AS medium,
-                    SUM(score < 40)              AS low
+                    SUM(level = 'excellent')     AS excellent,
+                    SUM(level = 'good')          AS good,
+                    SUM(level = 'medium')        AS medium,
+                    SUM(level = 'low')           AS low
                 FROM opportunity_scores
             ");
 
             $valorisees = DB::table('company_valuations')->count();
 
-            // --- 3a. BodaccScan counts ---
+            // 3a. BodaccScan counts
             if (!$allYears) {
                 // Index-optimisé : WHERE scan_year=? AND type_annonce=? → index ref (~10ms/type)
                 $bRows = DB::select("
@@ -258,7 +259,7 @@ class StatsController extends Controller
 
             $cessionsTotal = $bCounts['cession_fonds'] ?? 0;
 
-            // --- 4. Intersection ---
+            // 4. Intersection
             $intersectionQuery = DB::table('bodacc_scan as bs')
                 ->join('companies as c', 'c.siren', '=', 'bs.siren')
                 ->where('bs.type_annonce', 'cession_fonds')
@@ -271,7 +272,7 @@ class StatsController extends Controller
                 ? $intersectionQuery->distinct()->count('c.id')
                 : $intersectionQuery->count();
 
-            // --- 5. Scan history & status ---
+            // 5. Scan history & status
             $lastScanDate = ScanHistory::latest()->value('created_at');
             $statusQuery  = BodaccScanJob::orderByDesc('scan_year')->orderBy('type_annonce');
             if (!$allYears) {

@@ -1,0 +1,400 @@
+{
+    "_comment": "Source de vérité PARTAGÉE PHP/TypeScript des familles M&A. Lue par config/naf.php et resources/js/utils/nafData.ts. L ordre est celui des listes déroulantes. Ne jamais renommer un slug — éditer label et pousser l ancien dans legacy_labels. Les préfixes sont indexés par MILLÉSIME de nomenclature : la NAF 2025 renumérote les codes, pas nos familles. `expands_from` : slug HISTORIQUE dont cette famille est issue — un filtre enregistre sur l ancien slug s etend vers toutes ses filles. `familles_historiques` : slug disparu → son ancien libelle, pour que le libelle et le slug d un signet ancien s etendent identiquement. `hue_group` : FILIATION, pas garantie de teinte. Les filles d un split partagent la teinte du parent quand la lisibilite le permet (chr, tech, commerce) ; ailleurs c est une etiquette semantique sans realite chromatique. ⚠️ La SEPARATION l emporte sur la parente : « Restauration collective & traiteur » a quitte l ambre du groupe chr parce que cinq chauds voisins etaient indistinguables. ⚠️ Couleurs validees par calcul (skill dataviz, six controles) et non a l oeil — les 25 tiennent la bande de clarte, mais AUCUNE palette de 25 ne peut separer toutes les paires : c est pourquoi il ne faut JAMAIS afficher les 25 series sur un support dense (cercles, camembert, courbe). Top 6-8 par volume, le reste agrege en « Autres ». Seul `autres_non_classe` est gris, volontairement.",
+    "familles": [
+        {
+            "slug": "hotellerie",
+            "label": "Hôtellerie",
+            "color": "#b45309",
+            "naf_filter": "55",
+            "prefixes": {
+                "2008": [
+                    "55"
+                ]
+            },
+            "expands_from": [
+                "restauration_chr"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "restauration_traditionnelle",
+            "label": "Restauration traditionnelle",
+            "color": "#f59e0b",
+            "naf_filter": "5610A",
+            "prefixes": {
+                "2008": [
+                    "5610A"
+                ]
+            },
+            "expands_from": [
+                "restauration"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "restauration_rapide",
+            "label": "Restauration rapide",
+            "color": "#9a3412",
+            "naf_filter": "5610C",
+            "prefixes": {
+                "2008": [
+                    "5610C"
+                ]
+            },
+            "expands_from": [
+                "restauration"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "debits_boissons",
+            "label": "Débits de boissons",
+            "color": "#d97706",
+            "naf_filter": "5630",
+            "prefixes": {
+                "2008": [
+                    "5630"
+                ]
+            },
+            "expands_from": [
+                "restauration"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "restauration",
+            "label": "Restauration collective & traiteur",
+            "color": "#a21caf",
+            "naf_filter": "56",
+            "prefixes": {
+                "2008": [
+                    "56"
+                ]
+            },
+            "legacy_labels": [
+                "Restauration"
+            ],
+            "expands_from": [
+                "restauration_chr"
+            ],
+            "hue_group": "chr"
+        },
+        {
+            "slug": "sante_pharmacie",
+            "label": "Santé & Pharmacie",
+            "color": "#ec4899",
+            "naf_filter": "86",
+            "prefixes": {
+                "2008": [
+                    "4773",
+                    "75",
+                    "86",
+                    "87",
+                    "88"
+                ]
+            },
+            "hue_group": "sante"
+        },
+        {
+            "slug": "commerce_alimentaire",
+            "label": "Commerce alimentaire",
+            "color": "#0ea5e9",
+            "naf_filter": "47",
+            "prefixes": {
+                "2008": [
+                    "471",
+                    "472"
+                ]
+            },
+            "hue_group": "commerce_detail"
+        },
+        {
+            "slug": "commerce_non_alimentaire",
+            "label": "Commerce non alimentaire",
+            "color": "#6366f1",
+            "naf_filter": "47",
+            "prefixes": {
+                "2008": [
+                    "47"
+                ]
+            },
+            "hue_group": "commerce_detail"
+        },
+        {
+            "slug": "automobile",
+            "label": "Automobile",
+            "color": "#7e22ce",
+            "naf_filter": "45",
+            "prefixes": {
+                "2008": [
+                    "45"
+                ]
+            },
+            "expands_from": [
+                "commerce_distribution"
+            ],
+            "hue_group": "commerce"
+        },
+        {
+            "slug": "commerce_distribution",
+            "label": "Commerce de gros",
+            "color": "#a855f7",
+            "naf_filter": "46",
+            "prefixes": {
+                "2008": [
+                    "46"
+                ]
+            },
+            "legacy_labels": [
+                "Commerce & Distribution"
+            ],
+            "hue_group": "commerce"
+        },
+        {
+            "slug": "artisanat_services",
+            "label": "Artisanat & Services",
+            "color": "#be185d",
+            "naf_filter": "81",
+            "prefixes": {
+                "2008": [
+                    "81",
+                    "95",
+                    "96"
+                ]
+            },
+            "hue_group": "services"
+        },
+        {
+            "slug": "btp_construction",
+            "label": "BTP & Construction",
+            "color": "#f97316",
+            "naf_filter": "41",
+            "prefixes": {
+                "2008": [
+                    "41",
+                    "42",
+                    "43"
+                ]
+            },
+            "hue_group": "btp"
+        },
+        {
+            "slug": "transport_logistique",
+            "label": "Transport & Logistique",
+            "color": "#06b6d4",
+            "naf_filter": "49",
+            "prefixes": {
+                "2008": [
+                    "49",
+                    "50",
+                    "51",
+                    "52",
+                    "53"
+                ]
+            },
+            "hue_group": "transport"
+        },
+        {
+            "slug": "immobilier",
+            "label": "Immobilier",
+            "color": "#ca8a04",
+            "naf_filter": "68",
+            "prefixes": {
+                "2008": [
+                    "68"
+                ]
+            },
+            "hue_group": "immobilier"
+        },
+        {
+            "slug": "logiciel_it",
+            "label": "Logiciel & IT",
+            "color": "#3b82f6",
+            "naf_filter": "62",
+            "prefixes": {
+                "2008": [
+                    "62",
+                    "63",
+                    "5821",
+                    "5829"
+                ]
+            },
+            "expands_from": [
+                "tech_numerique"
+            ],
+            "hue_group": "tech"
+        },
+        {
+            "slug": "medias_communication",
+            "label": "Médias & Communication",
+            "color": "#0369a1",
+            "naf_filter": "58",
+            "prefixes": {
+                "2008": [
+                    "58",
+                    "59",
+                    "60",
+                    "61"
+                ]
+            },
+            "expands_from": [
+                "tech_numerique"
+            ],
+            "hue_group": "tech"
+        },
+        {
+            "slug": "conseil_services_b2b",
+            "label": "Conseil & Services B2B",
+            "color": "#14b8a6",
+            "naf_filter": "70",
+            "prefixes": {
+                "2008": [
+                    "69",
+                    "70",
+                    "71",
+                    "72",
+                    "73",
+                    "74"
+                ]
+            },
+            "hue_group": "services"
+        },
+        {
+            "slug": "industrie_fabrication",
+            "label": "Industrie & Fabrication",
+            "color": "#1d4ed8",
+            "naf_filter": "25",
+            "prefixes": {
+                "2008": [
+                    "10",
+                    "11",
+                    "12",
+                    "13",
+                    "14",
+                    "15",
+                    "16",
+                    "17",
+                    "18",
+                    "19",
+                    "20",
+                    "21",
+                    "22",
+                    "23",
+                    "24",
+                    "25",
+                    "26",
+                    "27",
+                    "28",
+                    "29",
+                    "30",
+                    "31",
+                    "32",
+                    "33"
+                ]
+            },
+            "hue_group": "industrie"
+        },
+        {
+            "slug": "finance_assurance",
+            "label": "Finance & Assurance",
+            "color": "#22c55e",
+            "naf_filter": "64",
+            "prefixes": {
+                "2008": [
+                    "64",
+                    "65",
+                    "66"
+                ]
+            },
+            "hue_group": "finance"
+        },
+        {
+            "slug": "services_entreprises",
+            "label": "Services aux entreprises",
+            "color": "#d946ef",
+            "naf_filter": "82",
+            "prefixes": {
+                "2008": [
+                    "77",
+                    "78",
+                    "79",
+                    "80",
+                    "82"
+                ]
+            },
+            "hue_group": "services"
+        },
+        {
+            "slug": "enseignement_formation",
+            "label": "Enseignement & Formation",
+            "color": "#84cc16",
+            "naf_filter": "85",
+            "prefixes": {
+                "2008": [
+                    "85"
+                ]
+            },
+            "hue_group": "social"
+        },
+        {
+            "slug": "arts_sport_loisirs",
+            "label": "Arts, Sport & Loisirs",
+            "color": "#f43f5e",
+            "naf_filter": "93",
+            "prefixes": {
+                "2008": [
+                    "90",
+                    "91",
+                    "92",
+                    "93"
+                ]
+            },
+            "hue_group": "social"
+        },
+        {
+            "slug": "agriculture_sylviculture",
+            "label": "Agriculture & Sylviculture",
+            "color": "#4d7c0f",
+            "naf_filter": "01",
+            "prefixes": {
+                "2008": [
+                    "01",
+                    "02",
+                    "03"
+                ]
+            },
+            "hue_group": "primaire"
+        },
+        {
+            "slug": "energie_environnement",
+            "label": "Énergie & Environnement",
+            "color": "#0d9488",
+            "naf_filter": "35",
+            "prefixes": {
+                "2008": [
+                    "35",
+                    "36",
+                    "37",
+                    "38",
+                    "39"
+                ]
+            },
+            "hue_group": "primaire"
+        },
+        {
+            "slug": "autres_non_classe",
+            "label": "Autres / Non classé",
+            "color": "#94a3b8",
+            "naf_filter": "",
+            "prefixes": {
+                "2008": []
+            },
+            "hue_group": "autres"
+        }
+    ],
+    "millesime_defaut": "2008",
+    "familles_historiques": {
+        "restauration_chr": "Restauration & CHR",
+        "tech_numerique": "Tech & Numérique"
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Services\Valuation\Strategies;
 
 use App\Models\Company;
+use App\Services\NafService;
 use App\Services\Valuation\Contracts\ValuationStrategy;
 use App\Services\Valuation\DTOs\MethodResult;
 use App\Services\Valuation\HealthCoefficients;
@@ -22,39 +23,7 @@ class PatrimonialMethod implements ValuationStrategy
     protected const MAX_ASSETS = 1000000000;      // Actif max: 1Md€
     protected const MAX_VALUATION = 500000000;    // Plafond valorisation: 500M€
 
-    /**
-     * Ajustements selon le type d'actifs (basé sur le secteur)
-     */
-    protected const SECTOR_ASSET_QUALITY = [
-        // Secteurs avec actifs facilement réalisables
-        '68' => 1.10,  // Activités immobilières
-        '46' => 1.05,  // Commerce de gros (stocks facilement vendables)
-
-        // Secteurs avec actifs moyennement réalisables
-        '41' => 1.00,  // Construction
-        '42' => 1.00,
-        '43' => 1.00,
-        '47' => 1.00,  // Commerce de détail
-        '55' => 1.05,  // Hébergement (immobilier)
-
-        // Secteurs avec actifs difficilement réalisables
-        '62' => 0.85,  // Informatique (actifs immatériels)
-        '63' => 0.85,
-        '70' => 0.80,  // Conseil (peu d'actifs corporels)
-        '73' => 0.80,
-        '74' => 0.80,
-
-        // Industrie - variable selon les machines
-        '10' => 0.90,
-        '20' => 0.95,
-        '25' => 0.95,
-        '26' => 0.90,
-        '27' => 0.95,
-        '28' => 0.95,
-
-        // Défaut
-        'default' => 0.90,
-    ];
+    public function __construct(private NafService $naf) {}
 
     public function getName(): string
     {
@@ -181,14 +150,7 @@ class PatrimonialMethod implements ValuationStrategy
      */
     protected function getAssetQualityAdjustment(Company $company): float
     {
-        if (!$company->naf_code) {
-            return self::SECTOR_ASSET_QUALITY['default'];
-        }
-
-        // Extraire les 2 premiers chiffres du code NAF
-        $nafSection = substr($company->naf_code, 0, 2);
-
-        return self::SECTOR_ASSET_QUALITY[$nafSection] ?? self::SECTOR_ASSET_QUALITY['default'];
+        return $this->naf->qualiteActifs($company->naf_code);
     }
 
     /**

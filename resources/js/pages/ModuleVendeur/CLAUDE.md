@@ -8,7 +8,7 @@
 | Fichier | Route | Description |
 |---------|-------|-------------|
 | `Dashboard.tsx` | `/module-vendeur` | KPIs signaux (total vendeurs potentiels, % direction/capital/siège) + **`VendeurSearchWidget`** (recherche live SIREN/nom avec suggestions dropdown) + top 10 vendeurs par nb de signaux (card-list, style Module Reprise) |
-| `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, recherche texte |
+| `Vendeurs.tsx` | `/module-vendeur/vendeurs` | Liste paginée filtrée — filtres famille NAF, département, âge dirigeant (min/max), nb signaux min, has_score, has_listing, **include_patrimonial** (sociétés de détention, écartées par défaut), recherche texte |
 | `VendeurDetail.tsx` | `/module-vendeur/vendeurs/{siren}` | Fiche détail d'un vendeur potentiel — dirigeant, capital, **`VendeurScoreCard`** (probabilité de cession — toujours affiché), score M&A compact (si disponible), timeline signaux BODACC + boutons **Annuaire + INPI + Infogreffe + Recalcul score** + **badge "Repreneur recherché"** (si plan de cession BODACC détecté). Cartes : **Annonce de cession officielle** (rouge, si `listing_detected`), **Dissolution amiable** (orange, si `dissolution_detail`), **Données financières** (CA + résultat net sur 3 ans, si `financial_history.length > 0`), **Couverture presse M&A** (violet, si `ma_news_mentions.length > 0` — articles presse où ce SIREN apparaît, max 5, lien → PresseMA **pré-filtré** `?search={raison_sociale}`). Section **Vérification manuelle** en bas (4 liens externes JAL/Greffe/BODACC/Transentreprise, uniquement si `listing_detected === null`). |
 | `Acquereurs.tsx` | `/module-vendeur/acquereurs` | Acheteurs actifs identifiés dans les annonces BODACC cession_fonds — sélecteur année + filtre famille |
 | `AcquereurDetail.tsx` | `/module-vendeur/acquereurs/{siren}` | Fiche détail d'un acheteur — identité, stats, historique acquisitions + boutons **Annuaire + INPI + "Voir fiche reprise"** + carte "Informations entreprise" (raison sociale DB, effectifs, NAF) |
@@ -60,10 +60,11 @@ interface PageProps {
         total: number; per_page: number; current_page: number; last_page: number;
     };
     filters: Filters; // famille, departement, age_min, age_max, nb_signaux_min, has_score,
-                      // has_listing, search, page, sort_by, sort_dir, per_page
+                      // has_listing, include_patrimonial, search, page, sort_by, sort_dir, per_page
     familles: string[];
     departements: string[];
     listing_count: number;   // comptage listings actifs avec SIREN résolu — affiché entre parenthèses dans le toggle "Annonces officielles". Cache 30 min (clé 'vendeur.listing_active_siren_count.v1').
+    patrimonial_count: number; // sociétés de détention ÉCARTÉES par défaut (35 545) — cache 30 min (clé 'vendeur.patrimonial_count.v1')
 }
 ```
 
@@ -71,11 +72,27 @@ Changement de filtre → `router.visit(route('module-vendeur.vendeurs'), { data:
 
 **Filtre `has_listing`** — toggle "Annonces officielles" (checkbox, après `has_score`). Filtre sur `has_active_listing === true` côté backend (`whereExists listings` dans `buildVendeurAggregation()`). Cache key `v5` (ajout `has_listing` dans `$sqlFilters` invalide automatiquement les v4).
 
+**Filtre `include_patrimonial`** — case « Inclure les sociétés de détention (35 545) », après
+`has_listing`. Les SCI, foncières et holdings sans salarié sont **écartées par défaut** (ADR-006) :
+elles pesaient 23,3 % de la liste et **77 % des « très probables »**. Même câblage que les deux
+autres cases (état local + `doVisit` + URL), et incluse dans « Réinitialiser ».
+
+⚠️ **Le nombre est affiché en permanence, pas seulement case cochée** : c'est ce que la liste NE
+montre pas. Sans lui, quelqu'un qui cherche une SCI qu'il sait exister conclut que la plateforme ne
+l'a pas — le même raisonnement que la mention « Annonces exclues » de la carte d'accueil.
+
 **Badge "En vente"** — affiché dans la colonne "Entreprise" si `row.has_active_listing === true` : `<span className="bg-red-100 text-red-700 border-red-200">En vente</span>`.
 
 **Compteur `listing_count`** — affiché à côté du label "Annonces officielles" dans le toggle `has_listing` : `{listing_count > 0 && <span className="text-xs text-muted-foreground">({listing_count})</span>}`. Représente le nombre d'entreprises ayant une annonce de cession officielle résolue (JAL ou Greffe).
 
 ### `Analyse.tsx`
+
+⚠️ **`famille_ignoree` — le seul écran où une famille inconnue retombe sur « toutes »**, et il doit
+le DIRE. Le `<select>` étant à choix unique et un slug parent s'étendant en plusieurs filles, le
+repli est délibéré (cf. `app/Http/Controllers/CLAUDE.md`). La prop porte un champ **`raison`** :
+`scindee` propose les filles en un clic, `inconnue` se contente de prévenir. ⚠️ La seconde manquait
+jusqu'au 18/08/2026 — un slug inconnu ne s'étendant qu'en lui-même, il sortait en `null` et repliait
+donc en silence, le travers exact que ce bandeau existe pour signaler.
 ```typescript
 interface ListingsStats {
     total: number;
@@ -164,7 +181,9 @@ interface VendeurRow {
     date_naissance_dirigeant: string | null;   // format INPI "YYYY-MM"
     nom_dirigeant: string | null;
     fonction_dirigeant: string | null;
-    code_postal: string | null;                 // 2 premiers chiffres (département)
+    code_postal: string | null;                 // 2 premiers chiffres (département) — ⚠️ PAS un code postal
+    ville: string | null;                       // companies.city, figée au rebuild (août 2026) — couverture 99,4 %
+    departement_carte: string | null;           // code département CANONIQUE (DOM sur 3 car.) — aligné sur les cercles carte
     nb_signaux: number;
     dernier_signal: string | null;
     types_signaux: string | null;               // CSV "direction,capital,autre"
@@ -278,7 +297,7 @@ Le nombre de signaux (`nb_signaux`) est le COUNT des annonces de modification po
 |------|-------------|---------|
 | Vendeurs | Tout filtre/pagination/tri | `['vendeurs', 'filters']` |
 | Acquereurs | Tout filtre/pagination/tri | `['acquereurs', 'filters', 'year']` |
-| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'avec_annonce_officielle', 'en_dissolution', 'filters', 'months']` |
+| Analyse | Sélecteur famille NAF | `['distribution', 'score_by_famille', 'age_dirigeant', 'top_departements', 'signaux_mensuel', 'carte_data', 'total_scores', 'total_vendeurs', 'avg_score', 'confidence', 'signal_types', 'avec_annonce_officielle', 'en_dissolution', **'famille_ignoree'**, 'filters', 'months']` — ⚠️ `famille_ignoree` est **obligatoire** dans cette liste : sans elle le bandeau « secteur abandonné » survit au changement de secteur |
 | Analyse | Sélecteur mois (6/12/24) | `['signaux_mensuel', 'months', 'filters']` |
 
 Toujours passer `preserveState: true`.
