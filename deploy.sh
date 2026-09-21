@@ -74,14 +74,14 @@ echo ""
 
 # 3. Démarrer app, db, phpmyadmin.
 #
-# ⚠️ nginx ET le scheduler démarrent PLUS TARD, après les migrations (étape 7b) — pas seulement
-#    après la synchro des assets. Le nouveau code interroge des colonnes que la migration n'a pas
-#    encore créées : ouvrir le site avant `migrate` renvoie des 500 (`Unknown column`) sur tout ce
-#    que la migration touche, pendant toute sa durée — jusqu'à ~6 min lors de la refonte NAF d'août
-#    2026 (4,3 M de lignes réécrites). Le scheduler suit la même règle : les crons de réchauffage
-#    tournent toutes les 30 min et échoueraient dans la même fenêtre. Il doit aussi être ARRÊTÉ
-#    quand l'étape 7b libère les verrous (cf. 7b).
-echo "Démarrage des services (hors nginx et scheduler)..."
+# ⚠️ nginx, le scheduler ET le worker de queue démarrent PLUS TARD, après les migrations (étape 7b)
+#    — pas seulement après la synchro des assets. Le nouveau code interroge des colonnes que la
+#    migration n'a pas encore créées : ouvrir le site avant `migrate` renvoie des 500 (`Unknown column`)
+#    sur tout ce que la migration touche, pendant toute sa durée — jusqu'à ~6 min lors de la refonte NAF
+#    d'août 2026 (4,3 M de lignes réécrites). Scheduler et worker suivent la même règle : les crons de
+#    réchauffage (toutes les 30 min) et les jobs échoueraient dans la même fenêtre. Le scheduler doit
+#    aussi être ARRÊTÉ quand l'étape 7b libère les verrous (cf. 7b).
+echo "Démarrage des services (hors nginx, scheduler et queue)..."
 docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
 log_info "Services app/db démarrés"
 echo ""
@@ -159,20 +159,20 @@ echo ""
 #    silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
 #    À faire scheduler ARRÊTÉ : sinon on libère le verrou d'une tâche vivante et le
 #    tick suivant en lance une seconde en parallèle.
-# 2. Le volume storage/logs est partagé entre `app` (root) et `scheduler` (www-data).
+# 2. Le volume storage/logs est partagé entre `app` (root), `scheduler` et `queue` (www-data).
 #    Le chown vient APRÈS les artisan des étapes 5-7, qui tournent en root et créent
-#    sinon un laravel.log que le scheduler ne pourra plus ouvrir.
-# 3. nginx et scheduler seulement maintenant : cf. l'étape 3. ⚠️ `--no-deps` obligatoire —
-#    les deux dépendent d'`app`, et `--force-recreate` le recréerait, effaçant le cache de
+#    sinon un laravel.log que scheduler et queue ne pourront plus ouvrir.
+# 3. nginx, scheduler et queue seulement maintenant : cf. l'étape 3. `--no-deps` garantit
+#    qu'aucune dépendance (`app`, `db`) n'est touchée : recréer `app` effacerait le cache de
 #    config de l'étape 7 (`bootstrap/cache` n'est ni un volume ni dans l'image).
 echo "Libération des verrous du scheduler..."
 docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
 docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/logs
 log_info "Verrous libérés, propriété des logs normalisée (www-data)"
 
-echo "Démarrage de nginx et du scheduler..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler
-log_info "nginx et scheduler démarrés"
+echo "Démarrage de nginx, du scheduler et du worker de queue..."
+docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler queue
+log_info "nginx, scheduler et queue démarrés"
 echo ""
 
 # 8. Statut

@@ -38,7 +38,7 @@ services:
       - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
     networks:
       - laravelnet
-    environment:
+    environment: &worker-env
       DB_HOST: db
       DB_PORT: 3306
       DB_DATABASE: laravel
@@ -46,6 +46,26 @@ services:
       DB_PASSWORD: root
     depends_on:
       - app
+      - db
+
+  queue:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: laravel-inertia-app
+    container_name: laravel-inertia-queue
+    restart: unless-stopped
+    working_dir: /var/www
+    # Un seul worker : l'import CSV dure plus que retry_after (90 s), un second le reprendrait en cours.
+    # queue:work garde le code en mémoire : `docker compose restart queue` après avoir modifié un job.
+    command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
+    volumes:
+      - ./:/var/www
+      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+    networks:
+      - laravelnet
+    environment: *worker-env
+    depends_on:
       - db
 
   node:
