@@ -1,6 +1,6 @@
 # Plan d'assainissement Claude Code — Cimeo
 
-Plan de mission ponctuel. **Il vit hors du dépôt** (par exemple `~/missions/cimeo/plan-assainissement.md`) et disparaît à la fin : ce n'est pas un nouveau `plan.md` (A7).
+Plan de mission ponctuel. Il est versionné sur `preprod` le temps de la mission et **retiré du dépôt avant la fusion dans `main`** (voir « Après T12 ») : ce n'est pas un nouveau `plan.md` (A7).
 
 Chaque ticket est autonome : il se lance dans une session neuve, avec les « Règles communes » ci-dessous.
 
@@ -11,14 +11,12 @@ Chaque ticket est autonome : il se lance dans une session neuve, avec les « Rè
 **Lancer un ticket.** Quitte `claude` et relance-le (ne te contente pas de `/clear` : plusieurs tickets modifient `CLAUDE.md`, `settings.json`, les agents ou les plugins, qui ne sont chargés qu'au démarrage). Puis colle :
 
 ```
-Lis ~/missions/cimeo/plan-assainissement.md : les sections « Règles communes »,
+Lis plan-assainissement.md : les sections « Règles communes »,
 « Valeurs de référence » et « Contrôles réutilisables », puis le ticket Tn.
 Exécute uniquement Tn, en deux temps : cadrage, puis arrêt jusqu'à mon « go ».
 ```
 
-Si Claude Code refuse de lire hors du projet, accepte la permission ponctuelle ou colle directement les sections concernées.
-
-**Ordre.** Les tickets s'enchaînent dans l'ordre. H1 et H2 (hors Claude) sont prioritaires et se font sur une autre branche, avant ou en parallèle.
+**Ordre.** Les tickets s'enchaînent dans l'ordre, tous sur `preprod` (décision n° 6). H1 et H2 (hors Claude) sont livrés sur `preprod`.
 
 **Fin de ticket.** Le ticket se termine par son audit de clôture (voir Règles communes). Tu coches la ligne du suivi et tu notes le SHA. Seulement ensuite, tu relances pour le ticket suivant.
 
@@ -28,9 +26,9 @@ Si Claude Code refuse de lire hors du projet, accepte la permission ponctuelle o
 
 | Ticket | Objet | Statut | SHA |
 |---|---|---|---|
-| H1 | Worker de queue (hors Claude) | ☐ | |
-| H2 | Branche `staging` du workflow (hors Claude) | ☐ | |
-| T0 | Préparation, ligne de base, `BACKLOG.md` | ☐ | |
+| H1 | Worker de queue (hors Claude) | ☑ | `58a0696` |
+| H2 | Branche `staging` du workflow (hors Claude) | ☑ | `635ba50` |
+| T0 | Préparation, ligne de base, `BACKLOG.md` | ☑ | `7b6bf5d` |
 | T1 | Permissions | ☐ | |
 | T2 | Couper le moteur de doc, retirer les skills redondants | ☐ | |
 | T3 | Agent de revue et commande `/ticket` | ☐ | |
@@ -48,12 +46,17 @@ Si Claude Code refuse de lire hors du projet, accepte la permission ponctuelle o
 
 ## Valeurs de référence (remplies à la fin de T0)
 
-- Branche de travail :
-- SHA de base (`<SHA_BASE>`) :
-- Commande officielle des tests :
+- Branche de travail : `preprod` (aucune branche dédiée, décision n° 6)
+- SHA de base (`<SHA_BASE>`) : `7823def68b784e3971e0c1a829018863ab905509`
+- Commande officielle des tests : `docker compose exec -T app composer test`
 - Commandes de lint en mode vérification (sans correction) :
-- Résultat des tests à la base (verts / rouges nommés) :
-- Contexte au démarrage (sortie de `/context`, si ta version l'a) :
+  - `docker compose exec -T app vendor/bin/pint --test`
+  - `docker compose exec -T node npx eslint .` (`npm run lint` contient `--fix` : ne pas l'utiliser)
+  - `docker compose exec -T node npm run format:check`
+  - `docker compose exec -T node npm run types`
+- Résultat des tests à la base (verts / rouges nommés) : 157 verts, 28 ignorés (fonctionnalités Fortify désactivées), 0 rouge
+- Résultat du lint à la base : Pint 243 fichiers en écart sur 381 · ESLint 236 erreurs, dont 183 dans `resources/js/ziggy.js` (généré) · Prettier 81 fichiers · `tsc` 0 erreur
+- Contexte au démarrage (sortie de `/context`, si ta version l'a) : à relever dans une session neuve
 
 ---
 
@@ -64,6 +67,7 @@ Si Claude Code refuse de lire hors du projet, accepte la permission ponctuelle o
 3. **La garde de `TestCase` reste telle quelle.** Elle fait déjà ce que la cible demande.
 4. **Plugins utilisateur** : seul `claude-methode` est retiré de `~/.claude`. Les plugins redondants sont désactivés pour Cimeo seulement.
 5. **`DECISIONS.md` survit**, vérifié et condensé.
+6. **Toute la mission se fait sur `preprod`**, sans branche dédiée. `preprod` n'est fusionnée dans `main` qu'une fois tous les tickets exécutés (voir « Après T12 »).
 
 ---
 
@@ -95,7 +99,7 @@ Si Claude Code refuse de lire hors du projet, accepte la permission ponctuelle o
 **Git.**
 - Aucun commit, aucun push, aucune modification de `~/.claude/` sans accord explicite.
 - Un commit par famille de changements. Message court : `chore(claude): <quoi>`, corps de quelques lignes au plus.
-- Un push sur `main` déclenche un déploiement en prod : ne jamais pousser.
+- Un push sur `main` déclenche un déploiement en prod : ne jamais pousser sur `main`. Un push sur `preprod` ne déploie rien (`grep -n -A2 'branches:' .github/workflows/deploy.yml`).
 
 **Interdits pendant toute la mission.** Aucun plugin, aucun hook `Stop`, aucun budget de taille, aucune archive de ce qu'on retire (git suffit : `git show <SHA_BASE>:<chemin>`), aucun script qui surveille l'outillage. L'état final est plus petit que l'état de départ.
 
@@ -136,7 +140,7 @@ find . -name CLAUDE.md -not -path '*/node_modules/*' -not -path '*/vendor/*' | x
 
 ---
 
-## Série hors Claude (branche séparée, prioritaire)
+## Série hors Claude (livrée sur `preprod`)
 
 ### H1 — Ajouter un worker de queue
 
@@ -175,12 +179,12 @@ find . -name CLAUDE.md -not -path '*/node_modules/*' -not -path '*/vendor/*' | x
 
 ### T0 — Préparation, ligne de base, `BACKLOG.md`
 
-**Objectif.** Partir d'un état connu : une branche dédiée, un SHA de base, le résultat des tests à la base, et un `BACKLOG.md` qui recueille les problèmes produit connus.
+**Objectif.** Partir d'un état connu : la branche `preprod`, un SHA de base, le résultat des tests à la base, et un `BACKLOG.md` qui recueille les problèmes produit connus.
 
 **Périmètre.** Création de `BACKLOG.md` à la racine. Tout le reste en lecture seule.
 
 **Étapes.**
-1. `git status` doit être propre. Au cadrage, demander la branche de base (`main` ou `map-accueil`), puis créer `chore/assainissement-claude`.
+1. `git status` doit être propre. On travaille sur `preprod`, sans branche dédiée (décision n° 6).
 2. Donner `git rev-parse HEAD` : c'est `<SHA_BASE>`.
 3. **Commande officielle des tests** : déterminer comment `composer test` s'exécute (dans le conteneur `app` ? avec quel fichier compose ?). La lancer une fois et montrer le résumé. Si des tests sont rouges, **ne rien corriger** : les nommer dans `BACKLOG.md`. Ils forment la ligne de base.
 4. **Lint** : repérer les outils présents (`ls vendor/bin/pint`, `jq '.scripts' package.json`, configuration ESLint ou Prettier) et donner leur commande **en mode vérification** (`pint --test`, `eslint` sans `--fix`). Les lancer une fois et montrer le résultat.
@@ -201,7 +205,7 @@ find . -name CLAUDE.md -not -path '*/node_modules/*' -not -path '*/vendor/*' | x
    - les tests rouges de la ligne de base, s'il y en a.
 
 **Critères de fin.**
-- [ ] La branche existe, et `<SHA_BASE>` est donné.
+- [ ] On est sur `preprod`, et `<SHA_BASE>` est donné.
 - [ ] La commande de tests et les commandes de lint sont données, avec leur résultat à la base.
 - [ ] L'inventaire complémentaire est montré.
 - [ ] `BACKLOG.md` existe, une ligne par problème, chacune avec sa commande.
@@ -548,4 +552,4 @@ Montrer le tableau et s'arrêter. Pour information, un écart déjà prouvé : `
 - La liste des restes : chacun va en une ligne dans `BACKLOG.md`, ou devient un ticket supplémentaire si c'est de l'outillage d'agent.
 - Une conclusion en quelques lignes : ce qui est fait, ce qui ne l'est pas.
 
-**Après T12.** Supprimer ce plan, ou le garder hors du dépôt. Il ne doit pas entrer dans le dépôt.
+**Après T12.** Retirer ce plan du dépôt (`git rm plan-assainissement.md`) : il ne doit pas arriver sur `main`. Puis fusionner `preprod` dans `main`, avec ton accord : c'est cette fusion qui déploie en prod.
