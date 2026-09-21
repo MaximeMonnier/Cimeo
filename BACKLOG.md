@@ -8,3 +8,4 @@ Tickets ouverts uniquement ; un ticket livré en sort, son récit est dans `git 
 - `docker/nginx/active_slot.conf` n'est lu par aucune configuration nginx ni par `deploy.sh` — `git grep -n active_slot -- ':!*.md'` (vide)
 - `ScanBodaccProceduresJob` n'est lancé nulle part — `git grep -n ScanBodaccProceduresJob -- '*.php'` (seule sa déclaration)
 - La garde de `TestCase` ne couvre que les traits destructeurs : un test sans ces traits qui écrit sur la base de dev n'est pas bloqué — `grep -n -A4 'TRAITS_DESTRUCTEURS = ' tests/TestCase.php`
+- Dans le conteneur `app`, git refuse le dépôt monté (`dubious ownership` sur `/var/www`) : `composer test` affiche l'erreur à chaque lancement, sans effet sur les tests — `docker compose exec -T app composer test 2>&1 | grep dubious`
