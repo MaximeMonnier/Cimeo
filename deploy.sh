@@ -79,7 +79,8 @@ echo ""
 #    encore créées : ouvrir le site avant `migrate` renvoie des 500 (`Unknown column`) sur tout ce
 #    que la migration touche, pendant toute sa durée — jusqu'à ~6 min lors de la refonte NAF d'août
 #    2026 (4,3 M de lignes réécrites). Le scheduler suit la même règle : les crons de réchauffage
-#    tournent toutes les 30 min et échoueraient dans la même fenêtre.
+#    tournent toutes les 30 min et échoueraient dans la même fenêtre. Il doit aussi être ARRÊTÉ
+#    quand l'étape 7b libère les verrous (cf. 7b).
 echo "Démarrage des services (hors nginx et scheduler)..."
 docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
 log_info "Services app/db démarrés"
@@ -152,13 +153,23 @@ docker exec laravel-inertia-app-prod php artisan view:cache
 log_info "Application optimisée"
 echo ""
 
-# 7b. Ouvrir le site — assets à jour, schéma migré, config recachée.
-# ⚠️ C'est ici et pas plus tôt : cf. l'étape 3. Un déploiement doit fermer, puis rouvrir sur un
-#    état cohérent — jamais servir du code neuf sur un schéma ancien.
-#    ⚠️ `--no-deps` obligatoire : les deux services dépendent d'`app`, et `--force-recreate` le
-#    recréerait — ce qui effacerait le cache de config écrit à l'étape 7 (`bootstrap/cache` n'est
-#    ni un volume ni dans l'image, il est dans `.dockerignore`). L'app repartirait sans config
-#    cachée, plus lentement, sans que rien ne le signale.
+# 7b. Verrous, logs, puis ouverture du site — l'ordre compte
+# 1. `down` (étape 1) tue les tâches en cours sans qu'elles relâchent leur verrou
+#    withoutOverlapping. Un verrou orphelin empêche la commande de redémarrer, en
+#    silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
+#    À faire scheduler ARRÊTÉ : sinon on libère le verrou d'une tâche vivante et le
+#    tick suivant en lance une seconde en parallèle.
+# 2. Le volume storage/logs est partagé entre `app` (root) et `scheduler` (www-data).
+#    Le chown vient APRÈS les artisan des étapes 5-7, qui tournent en root et créent
+#    sinon un laravel.log que le scheduler ne pourra plus ouvrir.
+# 3. nginx et scheduler seulement maintenant : cf. l'étape 3. ⚠️ `--no-deps` obligatoire —
+#    les deux dépendent d'`app`, et `--force-recreate` le recréerait, effaçant le cache de
+#    config de l'étape 7 (`bootstrap/cache` n'est ni un volume ni dans l'image).
+echo "Libération des verrous du scheduler..."
+docker exec laravel-inertia-app-prod php artisan schedule:clear-cache
+docker exec laravel-inertia-app-prod chown -R www-data:www-data /var/www/storage/logs
+log_info "Verrous libérés, propriété des logs normalisée (www-data)"
+
 echo "Démarrage de nginx et du scheduler..."
 docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler
 log_info "nginx et scheduler démarrés"

@@ -73,11 +73,24 @@ public function handle(MonService $service): int
 
 **`bodacc:enrich-inpi`** — circuit-breaker intégré : après `CIRCUIT_BREAKER = 15` erreurs consécutives, la commande stoppe (`$this->warn(...)` + `return Command::FAILURE`). Pensé pour éviter de bruler le quota INPI (10k appels/jour) sur un problème d'API persistant. Le compteur se reset à 0 à chaque succès.
 
-Deux options anti-blocage IP ajoutées (avr 2026) — l'INPI bloque temporairement (~10 min) les IPs datacenter après ~230 requêtes consécutives :
-- `--session-size=200` : nombre de SIRENs par session avant une pause (défaut 200, seuil sûr sous les ~230)
-- `--session-pause=600` : durée de pause en secondes entre chaque session (défaut 600s = 10 min)
+Deux options anti-blocage IP (avr 2026) — l'INPI bloque les IPs datacenter :
+- `--session-size=200` : nombre de SIRENs par session avant une pause
+- `--session-pause=600` : durée de pause **en secondes** entre chaque session
 
-Le cron de nuit tourne avec `--session-size=200 --session-pause=600` → 25 sessions × (60s traitement + 600s pause) ≈ **4h35** pour 5 000 SIRENs (05h00→09h35).
+⚠️ **Le seuil de blocage a été re-mesuré le 19/08/2026 et il est bien plus bas qu'annoncé :
+coupure nette après 45 SIREN (~90 requêtes, 2 appels par SIREN), pas 230.** Le réglage
+`--session-size=200` n'atteint donc **jamais** sa pause : le run est banni avant. Symptôme
+en base : 7 jours de suite `bodacc:enrich-inpi` en `failed` dans `cron_runs`, 0 succès.
+
+Le bannissement se lit dans `storage/logs/laravel.log` sous la forme `cURL error 7 ... after
+6 ms: Could not connect` — un refus TCP instantané, à ne pas confondre avec une panne de l'API
+(elle répond parfaitement depuis la même machine hors fenêtre de blocage). Le message du
+circuit-breaker disait « API INPI probablement hors ligne » : corrigé.
+
+⏳ **Cadence à recaler** — tant que `--session-size` reste au-dessus du seuil, le cron de 05h00
+ne produit rien. La durée du bannissement n'est pas mesurée : sans elle, impossible de
+dimensionner la pause. À ~45 SIREN par fenêtre, l'objectif de 5 000/jour est hors d'atteinte
+(quelques centaines au mieux) — c'est un arbitrage produit, pas un réglage.
 
 ⚠️ **Quota INPI = 10 000 appels/jour**. Chaque SIREN = 2 appels (`/api/companies/{siren}` + `/attachments`). Max **5 000 SIRENs/jour**. Ne jamais passer `--limit` > 5000 sans second compte INPI.
 
@@ -140,12 +153,12 @@ au boot », formulation qui traînait ici et se contredisait elle-même.
 ⚠️ **L'enrichissement SIRENE par page (`enrichLastBatch`, 50 SIREN) ne tourne QUE sur la passe
 intégrale.** C'est ce qui rend le cron quotidien viable. Une passe mensuelle existe pour capter les
 **nouvelles annonces**, pas pour enrichir : l'enrichissement de l'année courante a son propre cron à
-23h30, correctement cadencé (`--delay=500`, 10 000 SIREN/jour).
+23h30, correctement cadencé (`--delay=2000`, 10 000 SIREN/jour).
 
 Le lot de 50 SIREN coûte **~27 s** (mesuré : 82,31 s pour la passe normale sur les 3 types, qui en
 déclenche un chacune). Or juillet + août représentent 45 801 lignes, soit **~459 pages** : sans le
 garde-fou, le refresh aurait payé ce lot à chaque page ⇒ **~3,5 h par nuit**, au-delà du verrou
-`withoutOverlapping(10800)` de **3 h**, et en débordant sur la chaîne vendeur de 00h30 / 00h45 que ce
+`withoutOverlapping(180)` de **3 h** (en minutes — §9 Infra de la racine), et en débordant sur la chaîne vendeur de 00h30 / 00h45 que ce
 cron alimente. Sans rien produire, qui plus est : avec 165 524 SIREN 2026 en attente, l'INSEE répond
 **429 en rafale** (le garde-fou d'`enrichWithSirene` laisse alors `enriched_at` à NULL, donc à
 retenter — cf. `app/Services/CLAUDE.md` §17). Avec le garde-fou, le même mois passe en **22 s**.

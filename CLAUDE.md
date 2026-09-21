@@ -428,8 +428,8 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 03h30 | `companies:purge --days=90` | Purge soft-deletes — **mensuel**, le 1er |
 | 04h00 | `enrich:geocode --limit=500` | Géocodage adresses (BAN) |
 | 04h30 | `logs:purge --days=30 --execute` | Purge logs — **hebdo**, dimanche |
-| 05h00 | `bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600` | Quota INPI 10k appels/j = **5k SIRENs max**. ~4h35 (pauses anti-blocage IP) |
-| 06h00 | `bodacc:fix-naf --api-limit=5000` | Passes SQL A/B/C + passe D API Annuaire |
+| 05h00 | `bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600` | Quota INPI 10k appels/j = **5k SIRENs max**. ⚠️ **Ne produit plus rien depuis le 13/08/2026** : l'INPI bannit l'IP après 45 SIREN, bien avant la pause de la 200ᵉ (§9 Logique Métier) |
+| 06h00 | `bodacc:fix-naf --api-limit=5000` | Passes SQL A/B/C + passe D API Annuaire — **2 h 58** mesurées |
 | 06h30 | `ma:watch-rss` | 5 flux RSS → `ma_news` + extraction Claude Haiku. ~2 €/mois. Requiert `ANTHROPIC_API_KEY` |
 | 07h00 | `listings:scrape --source=all` | JAL + Greffe + Transentreprise → `listings`. ⚠️ **CGU Transentreprise : usage personnel uniquement** |
 | 07h30 | `decp:import --force` | Marchés publics DECP — **hebdo**, lundi |
@@ -439,7 +439,7 @@ documentés dans [`OPTIMISATION.md`](OPTIMISATION.md) (fiches `OPT-*`), pas ici.
 | 11h00 | `bodacc:scan` | → `companies` (**Module Reprise**) |
 | 11h45 | `cessions:warm-analyse` | Réchauffage Analyse Sectorielle — OPT-C1 |
 | 11h50 | `cessions:warm-marche` | Réchauffage Synthèse Marché + Comparaison — OPT-C2 |
-| 12h00 | `enrich:annuaire` | Adresse, effectifs, NAF |
+| 12h00 | `enrich:annuaire` | Adresse, effectifs, NAF — **14 h 21** mesurées |
 | 13h00 | `enrich:boamp` | Timeline procédures (BODACC local) |
 | 14h00 | `enrich:legifrance` | Raisons de difficulté (lecture locale, aucun appel API) |
 | 16h00 | `bodacc:reenrich-cession-naf --limit=3000 --delay=4500` | Cessions sans `code_naf`. `delay=4500` = 2 appels INSEE/SIREN sous la limite 30 req/min |
@@ -456,6 +456,19 @@ le Module Cessions.
 
 ⚠️ Le TTL d'un cache réchauffé doit valoir **≥ 3× l'intervalle du cron** (≥ 2× pour `admin:warm-status`),
 sinon il expire entre deux passages et un utilisateur paie le calcul à froid.
+
+⚠️ `withoutOverlapping(n)` compte en **minutes**, pas en secondes — règle de dimensionnement en tête
+de `bootstrap/app.php`, gel constaté en §9 Infra.
+
+**Lire `cron_runs`** (table du récap `monitor:cron-digest`) :
+- `ran_at` est en **UTC**, le planning en `Europe/Paris` — 2 h d'écart en été : un cron de 00h00 s'y
+  lit `22:00` la veille. Sans cette clé, tous les horaires semblent décalés
+- `ran_at` marque la **FIN** du run (`runInBackground()` écrit à `schedule:finish`) : `ran_at` − heure
+  planifiée = durée réelle. C'est ainsi qu'ont été mesurées les durées ci-dessus, qui dimensionnent
+  les verrous
+- Une tâche bloquée par son verrou n'y écrit **rien** (`RecordCronRun` attend
+  `ScheduledBackgroundTaskFinished`, qui ne vient jamais) : le récap la classe « non exécutée »,
+  sans dire pourquoi
 
 ---
 
@@ -781,6 +794,25 @@ filtres.
 - **Gravité des difficultés réduite à `insolvency`** — `fraud` et `management_failure` étaient des
   branches mortes (§8.5). Les seules autres raisons présentes en base sont `liquidity_crisis`
   (6 401) et `debt_burden` (685) ; les y étendre est une décision produit, pas un correctif
+- ⏳ **`bodacc:enrich-inpi` ne produit plus rien — cadence à trancher.** L'INPI bannit l'IP après
+  **45 SIREN (~90 requêtes)**, mesuré le 19/08/2026, là où `--session-size=200` suppose un seuil de
+  230 : le run est coupé avant d'atteindre sa pause, 7 jours de `failed` consécutifs. L'API elle-même
+  est saine (3 SIREN enrichis sans erreur hors fenêtre de blocage). La durée du bannissement n'est pas
+  mesurée, et à ce rythme l'objectif de 5 000 SIREN/jour est **hors d'atteinte** — quelques centaines
+  au mieux, sur 1,1 M à enrichir. Décision produit : accepter un enrichissement partiel priorisé,
+  changer de source, ou demander un accès applicatif à l'INPI. Le plancher de `--session-size` est
+  descendu à 5 pour que toute cadence sûre reste exprimable
+- **`bodacc:enrich-inpi` retient des SIREN qu'il va sauter** — `bodacc_scan` porte plusieurs lignes
+  par SIREN : la commande sélectionne dès qu'**une** ligne a `inpi_enriched_at IS NULL`, puis
+  `InpiEnrichmentService::enrichSiren()` rejette si **une autre** est enrichie. Mesuré le 19/08/2026 :
+  **250 SIREN sur 5 000 (5 %)**. Le correctif (`GROUP BY siren HAVING COUNT(inpi_enriched_at) = 0`)
+  coûte 333 ms contre 185 ms, mais impose de réécrire le comptage en sous-requête sur 1,3 M de lignes.
+  ⚠️ Ne **pas** tenter le `NOT EXISTS` corrélé : mesuré à **14,5 s** (`PATTERNS.md` §6). Laissé en
+  l'état — 5 % d'un budget que le bannissement ci-dessus plafonne de toute façon
+- **`decp:import` injoignable depuis la prod** — `www.data.gouv.fr` répondait `Connection refused` sur
+  ses trois IP, depuis le VPS **comme depuis l'hôte** (19/08/2026) ; les autres sorties HTTPS du
+  serveur fonctionnent. Même signature que le bannissement INPI. À revérifier depuis un autre réseau
+  avant de conclure à un blocage d'IP — un échec affiche désormais l'erreur curl au lieu de « HTTP 0 »
 
 > ✅ **Effectifs aberrants — nettoyés en prod le 18/08/2026.** L'`UPDATE companies SET effectifs = 0
 > WHERE effectifs > 10000` a été rejoué ; contrôle après coup : **0 ligne restante**. Le plafond
@@ -796,7 +828,7 @@ déploiement. Ordre imposé — chacune conditionne le rendement de la suivante.
 | # | Opération | Attendu |
 |---|-----------|---------|
 | ① | `bodacc:sync-vendeurs --type=cession_fonds --months=0` **puis** `datainfogreffe:import-chiffres-cles --update-companies` | La jointure acquéreurs → `companies` passe de **7,4 %** (13 332 / 178 982, mesuré en prod) à ~21,6 %, et `financial_data` source `datainfogreffe` de **8 131** à ~663 000 lignes (§8.3). ⚠️ Vérifier d'abord que les 3,4 Go de CSV sont sur le VPS |
-| ② | `decp:import --force` | Dépend de ① — l'import ne garde que les titulaires présents dans `companies`. En local après correctif : 3 240 020 lignes lues, **487 899** contrats |
+| ② | `decp:import --force` | Dépend de ① — l'import ne garde que les titulaires présents dans `companies`. En local après correctif : 3 240 020 lignes lues, **487 899** contrats. ⚠️ data.gouv.fr refusait les connexions du VPS le 19/08/2026 (§9 Logique Métier) |
 | ③ | `bodacc:enrich-sirene --year=2026 --priority --delay=2000`, en continu (`nohup`), hors cron | Dépoisonne 2026 : **111 176 SIREN prioritaires** sur 188 751. La fenêtre nocturne de 1 h 30 ne peut structurellement pas absorber 180 000 SIREN à 1 700/h |
 
 Le rattrapage `valuation:calculate --only-targets --force` n'est **plus** une action manuelle : le
@@ -814,17 +846,27 @@ bonus → **0**.
   Corrigé le 20/08 par un montage sur le service `scheduler`.
   ⚠️ **Leçon** : trois « bugs de production » de ce check n'existaient qu'en local. Un
   environnement local qui diverge de la prod ne fait pas que rater des bugs — il en **invente**.
-- ⚠️ **16 crons gardent un `withoutOverlapping()` sans borne, donc un verrou de 24 h.** Une passe
-  tuée en cours (OOM, redémarrage, SSH coupé) laisse alors le cron en **no-op silencieux** jusqu'à
-  l'expiration, en remontant « success » à chaque tour. Constaté le 20/08/2026 :
-  `bodacc:reenrich-cession-naf` bloqué **14 jours** par un verrou orphelin. Le contrôle qui le révèle
-  tient en une requête — `SELECT \`key\`, FROM_UNIXTIME(expiration) FROM cache_locks` — et devrait
-  être dans `monitor:cron-digest`, qui ne sait aujourd'hui distinguer « n'a rien fait » de « a
-  réussi ». Concernés : `scoring:calculate`, `vendeur:calculate-scores`, `bodacc:scan`,
-  `enrich:geocode`, `enrich:legifrance`, `ma:watch-rss`, les 3 `listings:*`, les 5 réchauffages,
-  `companies:purge`, `logs:purge`. Borner chacun à ~6× sa durée mesurée — fait pour
-  `valuation:calculate` (10 min pour 1 min 40)
-- **Cron en `root` vs web en `www-data`** — le conteneur `scheduler` exécute Artisan en `root` et crée `storage/logs/laravel.log` + des dossiers de cache fichier en `root:root` non-inscriptibles par le web (`www-data`). Symptôme : log web figé (les erreurs HTTP ne s'écrivent plus) et 500 silencieux si le cache fichier tombe sur un dossier root. Correctif durable = faire tourner le `scheduler` en `www-data`.
+- ✅ **Cron en `root` vs web en `www-data` — corrigé.** Le `scheduler` tourne en `www-data`
+  (`docker-compose.prod.yml`), et `deploy.sh` normalise la propriété du volume de logs à chaque
+  déploiement — le conteneur `app` reste en `root` pour php-fpm, donc un `docker exec … php artisan`
+  lancé à la main recréerait sinon le problème en sens inverse.
+- ✅ **Logs de prod effacés à chaque déploiement — corrigé.** `storage/logs` vivait dans le
+  conteneur : le `docker compose down` de `deploy.sh` le recréait à vide. Volume `app_logs` partagé
+  `app` ↔ `scheduler`. ⚠️ Les tâches tournent en `runInBackground()`, donc leur sortie part dans
+  `/dev/null` : **`docker logs` ne montrera jamais l'erreur d'un cron**, seul `storage/logs/laravel.log` l'a.
+- ⚠️ **`withoutOverlapping()` compte en MINUTES** (Laravel : `expiresAt * 60`), et le verrou survit
+  au process. Les valeurs de `bootstrap/app.php` avaient été écrites comme des secondes : `3600`
+  valait **60 h**, `18000` 12,5 jours, `10800` (sur `bodacc:scan-year`) 7,5 jours. Un run tué
+  (déploiement, OOM, SSH coupé) gelait donc sa commande pendant des jours, **sans jamais apparaître
+  en échec** (§7, « Lire `cron_runs` »). Mesuré en août 2026 : `enrich:annuaire` gelée 2 jours,
+  `bodacc:reenrich-cession-naf` jusqu'à 14 jours.
+  Corrigé : chaque verrou borné au-dessus de la durée mesurée et sous l'intervalle entre deux
+  passages ; les tâches plus fréquentes que quotidiennes portent une valeur explicite (5 min pour
+  `admin:warm-status`, 10 min pour les 4 réchauffages `*/30`). Le défaut nu (1 440 min) reste
+  accepté sur les tâches quotidiennes, où un gel coûte exactement un passage. `deploy.sh` libère
+  tous les verrous à chaque déploiement (`schedule:clear-cache`, scheduler arrêté).
+  ⏳ Le contrôle manque encore à `monitor:cron-digest` : `schedule:list | grep Mutex`, ou
+  `SELECT \`key\`, FROM_UNIXTIME(expiration) FROM cache_locks` (cf. `DEPLOY.md`)
 
 ### Tests — ✅ suite verte, dette résiduelle nulle
 - ✅ **La suite tourne sans risque** : connexion `testing` dont le nom de base est un LITTÉRAL
