@@ -29,7 +29,7 @@ Exécute uniquement Tn, en deux temps : cadrage, puis arrêt jusqu'à mon « go 
 | H1 | Worker de queue (hors Claude) | ☑ | `58a0696` |
 | H2 | Branche `staging` du workflow (hors Claude) | ☑ | `635ba50` |
 | T0 | Préparation, ligne de base, `BACKLOG.md` | ☑ | `7b6bf5d` |
-| T1 | Permissions | ☐ | |
+| T1 | Permissions | ☑ | `99258ca` |
 | T2 | Couper le moteur de doc, retirer les skills redondants | ☐ | |
 | T3 | Agent de revue et commande `/ticket` | ☐ | |
 | T4 | Commentaires du code autonomes | ☐ | |
