@@ -37,7 +37,9 @@ class EnrichBodaccInpiCommand extends Command
         $limit        = max(1, (int) $this->option('limit'));
         $force        = (bool) $this->option('force');
         $dryRun       = (bool) $this->option('dry-run');
-        $sessionSize  = max(50, (int) $this->option('session-size'));
+        // Plancher à 5 et non 50 : le seuil de blocage INPI est tombé à 45 SIREN (19/08/2026),
+        // un plancher au-dessus rendrait toute cadence sûre inexprimable.
+        $sessionSize  = max(5, (int) $this->option('session-size'));
         $sessionPause = max(0, (int) $this->option('session-pause'));
 
         if ($dryRun) {
@@ -132,7 +134,9 @@ class EnrichBodaccInpiCommand extends Command
             $bar->advance();
 
             // Pause anti-blocage INPI : toutes les N requêtes, marquer une pause
-            // L'INPI bloque les IPs datacenter après ~230 requêtes consécutives
+            // L'INPI bloque les IPs datacenter. Seuil re-mesuré le 19/08/2026 : coupure nette
+            // après 45 SIREN (~90 requêtes, 2 appels par SIREN), pas 230 comme écrit jusqu'ici.
+            // Une session plus large que le seuil n'atteint jamais cette pause.
             if ($sessionPause > 0
                 && $stats['processed'] % $sessionSize === 0
                 && $stats['processed'] < $toProcess
@@ -147,7 +151,9 @@ class EnrichBodaccInpiCommand extends Command
             if ($consecutiveErrors >= self::CIRCUIT_BREAKER) {
                 $bar->finish();
                 $this->newLine(2);
-                $this->warn("⚡ Circuit-breaker déclenché après {$consecutiveErrors} erreurs consécutives — API INPI probablement hors ligne.");
+                $this->warn("⚡ Circuit-breaker déclenché après {$consecutiveErrors} erreurs consécutives.");
+                $this->warn("   IP probablement bloquée par l'INPI — cause la plus fréquente. Vérifier le");
+                $this->warn("   détail dans storage/logs/laravel.log avant de conclure à une panne de l'API.");
                 Log::warning('INPI enrich interrompu — circuit-breaker', array_merge($stats, ['year' => $yearLabel]));
                 return self::FAILURE;
             }

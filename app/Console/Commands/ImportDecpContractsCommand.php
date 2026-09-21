@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Company;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ImportDecpContractsCommand extends Command
 {
@@ -266,11 +267,18 @@ class ImportDecpContractsCommand extends Command
 
         $ok = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        // Sans le message de curl, un echec reseau ne rend que « HTTP 0 » — indiscernable
+        // d'un DNS mort, d'un refus TCP ou d'un timeout (mesure le 19/08/2026).
+        $curlError = curl_error($ch);
         curl_close($ch);
         fclose($fh);
 
         if (! $ok || $httpCode !== 200) {
-            $this->error("Téléchargement échoué (HTTP {$httpCode}).");
+            $this->error("Téléchargement échoué (HTTP {$httpCode})."
+                . ($curlError !== '' ? " curl : {$curlError}" : ''));
+            Log::error('DECP: téléchargement échoué', [
+                'url' => self::CSV_URL, 'http_code' => $httpCode, 'curl_error' => $curlError,
+            ]);
             @unlink($dest);
             return null;
         }

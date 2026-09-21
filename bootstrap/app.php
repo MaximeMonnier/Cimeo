@@ -32,6 +32,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule): void {
         $enableAnnuaireTasks = filter_var(env('SCHEDULE_ENABLE_ANNUAIRE_TASKS', true), FILTER_VALIDATE_BOOLEAN);
 
+        // ⚠️ withoutOverlapping() prend des MINUTES (Laravel : `expiresAt * 60`), pas des secondes.
+        //    Le verrou survit au process : trop long, il gèle la commande sans qu'elle apparaisse
+        //    jamais en échec. Mesuré le 19/08/2026 : `3600` = 60 h, enrich:annuaire gelée 2 jours.
+        //    Régler > durée réelle du run, et < intervalle entre deux passages.
+        //    `withoutOverlapping()` nu vaut 1440 min : accepté sur les tâches QUOTIDIENNES
+        //    (un gel y coûte exactement un passage), jamais sur les tâches plus fréquentes.
+
         // ========================
         // SCORING M&A — 00:00
         // ========================
@@ -70,7 +77,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('vendeur:calculate-scores --force')
             ->weeklyOn(0, '22:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(180) // 3 h de verrou pour ~1 h 07 mesurées en prod
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores --force FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores --force COMPLETED at ' . now()));
@@ -84,7 +91,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('vendeur:rebuild-potentiels')
             ->dailyAt('00:45')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(1800)
+            ->withoutOverlapping(60)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 vendeur:rebuild-potentiels FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ vendeur:rebuild-potentiels COMPLETED at ' . now()));
@@ -122,7 +129,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:enrich-sirene --year=2025 --limit=10000 --delay=2000')
             ->dailyAt('02:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2025 FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2025 COMPLETED at ' . now()));
@@ -133,7 +140,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:enrich-sirene --year=2024 --limit=10000 --delay=2000')
             ->dailyAt('03:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(480)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2024 FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
@@ -147,7 +154,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:reenrich-cession-naf --limit=3000 --delay=4500')
             ->dailyAt('16:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(18000)
+            ->withoutOverlapping(300)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:reenrich-cession-naf FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:reenrich-cession-naf COMPLETED at ' . now()));
@@ -172,7 +179,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:enrich-inpi --limit=5000 --session-size=200 --session-pause=600')
             ->dailyAt('05:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(360)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-inpi FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-inpi COMPLETED at ' . now()));
@@ -182,7 +189,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // $schedule->command('companies:enrich-inpi --limit=5000')
         //     ->dailyAt('05:00')
         //     ->timezone('Europe/Paris')
-        //     ->withoutOverlapping(7200)
+        //     ->withoutOverlapping(360)
         //     ->runInBackground()
         //     ->onFailure(fn() => \Log::error('🔴 companies:enrich-inpi FAILED at ' . now()))
         //     ->onSuccess(fn() => \Log::info('✅ companies:enrich-inpi COMPLETED at ' . now()));
@@ -199,7 +206,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $schedule->command('bodacc:fix-naf --api-limit=5000')
                 ->dailyAt('06:00')
                 ->timezone('Europe/Paris')
-                ->withoutOverlapping(3600)
+                ->withoutOverlapping(360)
                 ->runInBackground()
                 ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
                 ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
@@ -244,7 +251,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume --refresh=2')
             ->dailyAt('21:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(10800)
+            ->withoutOverlapping(180) // 3 h de verrou pour 11 min 32 s mesurées (app/Console/Commands/CLAUDE.md)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:scan-year FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan-year COMPLETED at ' . now()));
@@ -268,7 +275,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=2000')
             ->dailyAt('23:30')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at ' . now()));
@@ -282,7 +289,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('cessions:warm-analyse')
             ->dailyAt('11:45')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(1800)
+            ->withoutOverlapping(60)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 cessions:warm-analyse FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ cessions:warm-analyse COMPLETED at ' . now()));
@@ -297,7 +304,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('cessions:warm-marche')
             ->dailyAt('11:50')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(1800)
+            ->withoutOverlapping(60)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 cessions:warm-marche FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ cessions:warm-marche COMPLETED at ' . now()));
@@ -311,7 +318,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('admin:warm-status')
             ->everyFourMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(5)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 admin:warm-status FAILED at ' . now()));
 
@@ -326,7 +333,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('dashboard:warm')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 dashboard:warm FAILED at ' . now()));
 
@@ -341,7 +348,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('analytics:warm')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 analytics:warm FAILED at ' . now()));
 
@@ -357,7 +364,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('vendeur:warm-acquereurs')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
 
@@ -372,7 +379,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('carte:warm')
             ->everyThirtyMinutes()
             ->timezone('Europe/Paris')
-            ->withoutOverlapping()
+            ->withoutOverlapping(10)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 carte:warm FAILED at ' . now()));
 
@@ -385,7 +392,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $schedule->command('enrich:annuaire')
                 ->dailyAt('12:00')
                 ->timezone('Europe/Paris')
-                ->withoutOverlapping(3600)
+                ->withoutOverlapping(960)
                 ->runInBackground()
                 ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
                 ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
@@ -399,7 +406,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $schedule->command('enrich:annuaire --missing-address --targets-only')
                 ->weeklyOn(0, '23:00')
                 ->timezone('Europe/Paris')
-                ->withoutOverlapping(3600)
+                ->withoutOverlapping(960)
                 ->runInBackground()
                 ->onFailure(fn() => \Log::error('🔴 enrich:annuaire --targets-only FAILED at ' . now()))
                 ->onSuccess(fn() => \Log::info('✅ enrich:annuaire --targets-only COMPLETED at ' . now()));
@@ -411,7 +418,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('enrich:boamp')
             ->dailyAt('13:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(120)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 enrich:boamp FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ enrich:boamp COMPLETED at ' . now()));
@@ -485,7 +492,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('listings:geocode --limit=300')
             ->dailyAt('08:30')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600)
+            ->withoutOverlapping(60)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 listings:geocode FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ listings:geocode COMPLETED at ' . now()));
@@ -496,7 +503,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('listings:cleanup --source=all --limit=500')
             ->weeklyOn(0, '09:00') // Dimanche matin
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(3600) // HEAD requests ~500ms chacun, max 500 = ~4min
+            ->withoutOverlapping(30) // 30 min de verrou pour ~4 min de travail (500 HEAD à ~500 ms)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 listings:cleanup FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ listings:cleanup COMPLETED at ' . now()));
@@ -507,7 +514,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('decp:import --force')
             ->weeklyOn(1, '07:30') // Lundi matin — le dataset est retraité quotidiennement par data.gouv.fr
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(14400) // Téléchargement 2 Go + import ~1h — overlap 4h max
+            ->withoutOverlapping(240) // 4 h de verrou pour ~1 h de travail (2 Go à télécharger puis importer)
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 decp:import FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ decp:import COMPLETED at ' . now()));

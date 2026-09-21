@@ -307,9 +307,9 @@ class BodaccScanYearCommand extends Command
             //
             // ⚠️ Une passe ciblée sur un mois (`--month` / `--refresh`) ne l'exécute pas. Elle
             // existe pour capter les NOUVELLES annonces, pas pour enrichir : l'enrichissement 2026
-            // a son propre cron à 23h30, correctement cadencé (`--delay=500`, 10 000 SIREN/jour).
+            // a son propre cron à 23h30, correctement cadencé (`--delay=2000`, 10 000 SIREN/jour).
             // Mesuré : juillet+août = 45 801 lignes ≈ 459 pages × ~76 s (50 SIREN/page) ⇒ **~10 h
-            // par nuit**, contre un verrou `withoutOverlapping(10800)` de 3 h — le cron de 21h
+            // par nuit**, contre un verrou `withoutOverlapping(180)` de 3 h — le cron de 21h
             // aurait débordé sur la chaîne vendeur de 00h30/00h45 qu'il alimente. Et sans rien
             // produire : avec 165 524 SIREN 2026 en attente, l'INSEE répond 429 en rafale (le
             // garde-fou d'`enrichWithSirene` laisse alors `enriched_at` à NULL, donc à retenter).
