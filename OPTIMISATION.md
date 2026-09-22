@@ -16,8 +16,6 @@
 > du backlog (§7) et l'implémente de bout en bout en suivant sa **fiche d'exécution** (§10+).
 
 ### Lancer une tâche
-- **Via skill (recommandé)** : `/optimiser-page <page>` — le skill lit la fiche correspondante ci-dessous
-  et la déroule (mesurer → indexer → sortir le calcul de la requête HTTP → vérifier → documenter).
 - **Via agent libre** : « implémente la tâche `OPT-X` de OPTIMISATION.md » — l'agent suit la fiche liée.
 
 ### Deux types de tâches
@@ -43,8 +41,6 @@ Tout agent qui exécute une tâche DOIT :
 ### En fin de tâche (obligatoire)
 - Cocher la **Definition of Done** (§8).
 - Passer la ligne du backlog (§7) en ✅ + lien vers la fiche.
-- Ajouter une ligne au **Journal** (§9) : avant / après / technique / migration.
-- Mettre à jour les `CLAUDE.md` impactés (ou lancer `/update-claude-docs`).
 - Supprimer les fichiers temporaires de profilage (hôte **et** conteneur).
 
 ---
@@ -114,7 +110,7 @@ Deux stratégies, détaillées en §3 :
   consultées en continu.
 
 ### Étape 4 — VÉRIFIER
-Re-mesurer cold + warm après changement, et le noter dans ce fichier (section « Journal »).
+Re-mesurer cold + warm après changement.
 Cible : **premier chargement < 300 ms** côté utilisateur.
 
 ---
@@ -306,7 +302,7 @@ return json_decode($row, true);
 ## 7. Backlog exécutable
 
 > File de tâches. Statuts : ⬜ à faire (non mesuré) · 🔬 mesuré (plan prêt dans la fiche) · ✅ traité.
-> **Exécuter** : `/optimiser-page <page>` ou « implémente `OPT-X` ». Détail = fiche liée (§10+).
+> **Exécuter** : « implémente `OPT-X` ». Détail = fiche liée (§10+).
 
 ### À faire / mesuré — par ordre d'exécution recommandé
 
@@ -346,7 +342,6 @@ return json_decode($row, true);
 - [ ] **Identité des résultats vérifiée** vs l'avant (mêmes valeurs / mêmes lignes / même tri par défaut)
 - [ ] Cold + warm re-mesurés ; cible **premier chargement < 300 ms** (sinon justifier le résiduel dans la fiche)
 - [ ] `PATTERNS.md` respecté (Repository / ApiResponds / connecteurs Saloon / agrégation SQL §6)
-- [ ] **Doc** : `CLAUDE.md` impactés à jour + **ligne ajoutée au Journal §9** + ligne backlog §7 passée en ✅
 - [ ] Fichiers temporaires de profilage supprimés (hôte **et** conteneur `laravel-inertia-app` / `-db`)
 
 ---
@@ -381,7 +376,7 @@ return json_decode($row, true);
 
 ## 10. Fiche `OPT-V1` ✅ Traité — Module Vendeur, page `Vendeurs`
 
-> Mesuré le 2026-05-29, **implémenté le 2026-06-01** (skill `optimiser-page`). Stratégie B — table
+> Mesuré le 2026-05-29, **implémenté le 2026-06-01**. Stratégie B — table
 > précalculée `vendeur_potentiels`. Traité **ensemble avec OPT-V2 (§11)** : la même table débloque les deux pages.
 
 ### Mesures (étape 1)
@@ -431,7 +426,7 @@ supprimés, identité confirmée, cold = warm < 100 ms, doc + Journal à jour.
 
 ## 11. Fiche `OPT-V2` ✅ Traité — Module Vendeur, page `Analyse`
 
-> Mesuré le 2026-05-29, **implémenté le 2026-06-01** (skill `optimiser-page`). Stratégie B — **réutilise la
+> Mesuré le 2026-05-29, **implémenté le 2026-06-01**. Stratégie B — **réutilise la
 > table `vendeur_potentiels` créée par OPT-V1 (§10)**.
 
 ### Mesures (étape 1)
@@ -491,7 +486,7 @@ identité confirmée, warm 2 ms, doc + Journal à jour. **Dépend d'OPT-V1 (§10
 
 ## 12. Fiche `OPT-VA` ✅ Traité — Module Vendeur, page `Annonces` (vue BODACC)
 
-> Mesuré + optimisé le 2026-05-29 (skill `optimiser-page`). **Implémenté** (≠ §10/§11 différés).
+> Mesuré + optimisé le 2026-05-29. **Implémenté** (≠ §10/§11 différés).
 
 ### Mesures (étape 1)
 
@@ -537,7 +532,7 @@ backfill + maj `BodaccScanner`. Non prioritaire (warm déjà à 5 ms).
 
 ## 13. Fiche `OPT-CV` ✅ Traité — Module Cessions, page `Vue d'ensemble`
 
-> Mesuré + optimisé le 2026-06-01 (skill `optimiser-page`). **Implémenté** (index couvrants).
+> Mesuré + optimisé le 2026-06-01. **Implémenté** (index couvrants).
 > Cas d'école PATTERNS.md §6 Technique 5 (index couvrant mené par la colonne de filtre).
 
 ### Mesures (étape 1)
@@ -590,7 +585,7 @@ Si un jour insuffisant : passer ce bloc en Stratégie A (warming `cessions:warm-
 
 ## 14. Fiche `OPT-C1` ✅ Traité (Étape A) — Module Cessions, page `AnalyseSectorielle`
 
-> Mesuré le 2026-05-29, **Étape A implémentée le 2026-06-01** (skill `optimiser-page`).
+> Mesuré le 2026-05-29, **Étape A implémentée le 2026-06-01**.
 > Cold ~97 s → warm ~2–37 ms sur la vue par défaut (year=0) + chaque année. Étape B (table de
 > stats pour les vues filtrées famille/dépt) **non faite** — voir « Reste possible » en fin de fiche.
 
@@ -648,7 +643,7 @@ sur les vues standards).
 
 ## 15. Fiche `OPT-A1` ✅ Traité — `/admin`, cold résiduel de `getStatus()`
 
-> Mesuré le 2026-05-29 (🔬), **implémenté le 2026-06-01** (skill `optimiser-page`). Stratégie A — réchauffage
+> Mesuré le 2026-05-29 (🔬), **implémenté le 2026-06-01**. Stratégie A — réchauffage
 > de cache. Fait suite à **OPT-A0 (§4)** qui avait déjà indexé/caché les agrégats `bodacc_scan` (701 s → 8,3 s).
 
 ### Mesures (étape 1)
@@ -716,7 +711,7 @@ warm < 40 ms, prod vérifiée (driver `database` partagé), doc + Journal à jou
 
 ## 16. Fiche `OPT-R1` ✅ Traité — `Dashboard` (`/`)
 
-> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Stratégie A — réchauffage de cache.
+> Mesuré **et** implémenté le 2026-06-01. Stratégie A — réchauffage de cache.
 > Jumeau structurel d'**OPT-A1 (§15)** : page déjà entièrement cachée, calcul < 30 s, seul le cold path
 > est en cause.
 
@@ -802,7 +797,7 @@ fingerprint identique, cold ~1,4 s → warm 26 ms, prod vérifiée (driver `data
 
 ## 17. Fiche `OPT-R2` ✅ Traité — `Analytics` (`/analytics`)
 
-> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). **Index + Stratégie A** (réchauffage de
+> Mesuré **et** implémenté le 2026-06-01. **Index + Stratégie A** (réchauffage de
 > cache). Combinaison des deux outils : un index simple supprime le seul goulot vraiment réductible
 > (getTimelineData), le warming sort le reste du chemin HTTP. Tâche partie en ⬜ (non mesuré) → étape 1 d'abord.
 
@@ -904,7 +899,7 @@ caché par months + commande `analytics:warm` + cron 30 min + TTL 90 min, finger
 
 ## 18. Fiche `OPT-V3` ✅ Traité — Module Vendeur, page `Dashboard`
 
-> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Tâche partie en ⬜ (non mesuré) →
+> Mesuré **et** implémenté le 2026-06-01. Tâche partie en ⬜ (non mesuré) →
 > étape 1 d'abord. **Stratégie B — réutilise la table `vendeur_potentiels`** créée par OPT-V1/V2 (§10/§11) :
 > aucune nouvelle table, aucune migration, aucun nouveau cron. Le « gain gratuit » anticipé par le backlog.
 
@@ -1009,7 +1004,7 @@ byte-identique + `getTopVendeurs` déterministe (top-5 identiques), cold ~37 s �
 
 ## 19. Fiche `OPT-V4` ✅ Traité — Module Vendeur, page `Acquereurs`
 
-> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Stratégie A — réchauffage de cache.
+> Mesuré **et** implémenté le 2026-06-01. Stratégie A — réchauffage de cache.
 > Jumeau structurel d'**OPT-VA (§12)** : le warm path (cache du jeu de base + filtres/pagination PHP) était
 > déjà en place ; le résiduel à traiter était **uniquement le cold path** (build du blob). Tâche partie en
 > ⬜ (non mesuré) → étape 1 d'abord.
@@ -1110,7 +1105,7 @@ cold ~12 s/an → warm ~150–220 ms, prod vérifiée (driver `database` partag�
 
 ## 20. Fiche `OPT-C2` ✅ Traité — Module Cessions, pages `Synthèse Marché` + `Comparaison`
 
-> Mesuré **et** implémenté le 2026-06-01 (skill `optimiser-page`). Tâche partie en ⬜ (non mesuré) →
+> Mesuré **et** implémenté le 2026-06-01. Tâche partie en ⬜ (non mesuré) →
 > étape 1 d'abord. **Stratégie A — réchauffage de cache** (jumeau structurel d'OPT-C1 §14 : même domaine
 > Module Cessions, mêmes goulots `bodacc_scan` cession_fonds + CASE WHEN famille non-indexable, daily warm).
 

@@ -9,3 +9,4 @@ Tickets ouverts uniquement ; un ticket livré en sort, son récit est dans `git 
 - `ScanBodaccProceduresJob` n'est lancé nulle part — `git grep -n ScanBodaccProceduresJob -- '*.php'` (seule sa déclaration)
 - La garde de `TestCase` ne couvre que les traits destructeurs : un test sans ces traits qui écrit sur la base de dev n'est pas bloqué — `grep -n -A4 'TRAITS_DESTRUCTEURS = ' tests/TestCase.php`
 - Dans le conteneur `app`, git refuse le dépôt monté (`dubious ownership` sur `/var/www`) : `composer test` affiche l'erreur à chaque lancement, sans effet sur les tests — `docker compose exec -T app composer test 2>&1 | grep dubious`
+- `SCRAPPING.md` impose, dans sa recette d'ajout de source, de mettre à jour des `CLAUDE.md` de sous-dossiers voués au retrait, et aucun ticket du plan d'assainissement ne couvre ce fichier — `grep -n 'CLAUDE.md' SCRAPPING.md`

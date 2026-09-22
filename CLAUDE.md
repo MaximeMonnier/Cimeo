@@ -331,14 +331,8 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 
 | Skill | Déclenche sur | Rôle |
 |-------|---------------|------|
-| `nouvelle-feature` | « ajoute / crée une feature, page, endpoint… » | Audit de réutilisation (anti-doublon) → plan d'implémentation + stratégie perf → implémentation conforme `PATTERNS.md` → maj doc auto |
-| `front` | toute modif de `resources/js/**` : page, composant, tableau, filtre, graphique, style | Audit anti-doublon front (composants/hooks/utils/types) → factorisation dès la 3ᵉ répétition → **une seule lib UI : Shadcn/UI (Radix)**, jamais Headless UI → bonnes pratiques (props Inertia, dérivé > effet, tokens sémantiques + dark, a11y, 4 états de page) → `tsc`/ESLint/Prettier |
-| `optimiser-page` | « page X lente », « optimise les requêtes de… » | Méthode `OPTIMISATION.md` : mesurer → indexer → sortir le calcul de la requête HTTP → vérifier |
 | `revue-modifications` | « revois mes modifs », « vérifie ce qui a été fait », « relire le diff avant de commit » | Auto-review **scopée au diff git** (working tree) : cadrage du diff → vérif fonctionnelle (php -l + tsc) + patterns + cohérence → rapport priorisé → corrections pertinentes + doc |
-| `codebase-review` | « revue de code / audit » | Analyse bugs / perf / sécurité / patterns en 4 phases (toute la codebase) |
 | `tester-navigateur` | « vérifie que ça marche à l'écran », comportement non prouvable par `tsc` (hydratation URL, F5, retour arrière, clic de menu, état React après navigation Inertia) | Lance l'app dans un **vrai navigateur** (Playwright + Chromium, installés **hors dépôt** dans `/opt/pw`) et la pilote. Porte la recette : URL interne `http://nginx`, connexion Inertia (XHR — `waitForNavigation` se résout trop tôt), contournement CORS/CSP du mode dev Vite **côté navigateur de test uniquement**, nettoyage obligatoire |
-| `update-claude-docs` | « mets à jour les CLAUDE.md » | Synchronise la doc avec le code modifié (3 phases) |
-| `redaction` | « simplifie / raccourcis ces commentaires », « allège ce CLAUDE.md », ou tout commentaire de plus de 2 lignes sur du nouveau code | **Un fait, un seul endroit** : le commentaire dit ce que le code ne dit pas et *renvoie* à la doc au lieu de la recopier. Budgets de lignes (classe ≤ 8, méthode ≤ 4, inline ≤ 2), liste de ce qui se supprime (raisonnement dupliqué, historique, paraphrase de signature) et de ce qui se garde toujours (chiffre mesuré, piège de donnée, invariant, contrainte externe). Traite la **forme** ; `update-claude-docs` traite le **contenu** |
 
 ---
 
@@ -895,7 +889,7 @@ bonus → **0**.
 - **Idiomes de filtre côté front** — `react-select` est désormais encapsulé dans le seul
   `components/common/FilterSelect.tsx` (`FilterSelect` + `FilterMultiSelect`). Restent **11 fichiers**
   en `<select>` natif et **1** en `ui/select` Shadcn : ces champs n'ont besoin ni de recherche ni de
-  multi-sélection, la convergence n'est pas prioritaire (cf. skill `front`)
+  multi-sélection, la convergence n'est pas prioritaire
 - **Codes postaux non diffusibles** — normalisation globale jamais faite ; déborde sur Analytics et le
   Module Vendeur
 
@@ -1070,8 +1064,6 @@ Issus du chantier « recherches enregistrées » de la carte d'accueil.
   paraphrase de la signature, l'historique (« ajouté le 12/08 », « anciennement ») → `git log`,
   les séparateurs décoratifs (tranché, commit `55a5556`)
 
-Méthode complète, gabarits et passe de nettoyage : skill `/redaction`.
-
 ---
 
 ## 13. Variables d'Environnement Requises
@@ -1107,15 +1099,3 @@ git log --oneline                    # historique des chantiers
 git log -p --follow CLAUDE.md        # évolution de cette doc
 git log --grep="carte"               # rechercher un chantier
 ```
-
-Ce que le journal doit contenir : **rien**. Un enseignement durable (piège de données, invariant de
-code, décision technique) ne se range pas dans une entrée datée mais dans la section qui le concerne :
-
-| Nature de l'enseignement | Où l'écrire |
-|--------------------------|-------------|
-| Un champ trompeur, une couverture partielle | §8.5 « Champs à ne pas lire naïvement » |
-| Un invariant de code (tri, pagination, cache) | §12 Conventions, ou `PATTERNS.md` |
-| Une alternative écartée et pourquoi | `DECISIONS.md` (ADR) |
-| Une mesure de performance | `OPTIMISATION.md` |
-| Une dette ouverte, une action prod en attente | §9 |
-| « Ce qui a été fait le 14 août » | **nulle part** — c'est `git log` |

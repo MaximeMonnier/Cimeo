@@ -4,10 +4,10 @@ description: >
   Revue des modifications en cours dans le working tree git (fichiers modifiés + non suivis) du projet
   Cimeo — auto-review avant un commit / une PR. À utiliser quand l'utilisateur demande de « revoir mes
   modifs », « vérifier ce qui a été fait », « si tout est fonctionnel », « relire le diff avant de
-  commit », « auditer mes changements en cours ». Scopée AU DIFF (≠ codebase-review qui audite toute la
-  codebase) : vérifie ce qui a changé, que ça compile/tourne (php -l + tsc), la conformité aux patterns,
-  et la cohérence des changements entre eux. Workflow en 4 phases : cadrage du diff → vérification →
-  rapport priorisé (validation) → corrections pertinentes + doc.
+  commit », « auditer mes changements en cours ». Scopée AU DIFF : vérifie ce qui a changé, que ça
+  compile/tourne (php -l + tsc), la conformité aux patterns, et la cohérence des changements entre eux.
+  Workflow en 4 phases : cadrage du diff → vérification → rapport priorisé (validation) → corrections
+  pertinentes.
 allowed-tools: Read, Grep, Glob, Edit, Bash
 ---
 
@@ -16,10 +16,6 @@ allowed-tools: Read, Grep, Glob, Edit, Bash
 > Auto-review des changements **non encore committés** (working tree git), avant un commit ou une PR.
 > Tu connais déjà l'architecture du projet via les `CLAUDE.md`. **Ne re-cartographie PAS toute la codebase** —
 > reste strictement scopé au diff.
-
-**Distinction avec `codebase-review`** : `codebase-review` audite *toute* la codebase (ou une zone) à la
-recherche de bugs/perf/sécurité dans l'absolu. **Ici, le périmètre = uniquement ce qui a changé** : vérifier
-que les modifications sont correctes, fonctionnelles, conformes aux patterns, et cohérentes entre elles.
 
 Avant de commencer, lis **`PATTERNS.md`** et **`DECISIONS.md`** (un `fetch()` ou un choix déjà acté en ADR
 ne doit PAS être signalé comme un problème).
@@ -123,9 +119,6 @@ Traiter par **sévérité décroissante**, avec **jugement** :
 - **Bumper la version de cache** si la valeur calculée change ; vérifier l'absence de référence résiduelle à
   l'ancienne clé (`grep`).
 - **Re-vérifier** après coup : `php -l` / `tsc` selon ce qui a été touché.
-- **Synchroniser la doc** : mettre à jour les `CLAUDE.md` impactés (numéros de version de cache, nouveau
-  comportement). Si le périmètre est large, enchaîner le skill `update-claude-docs`. Si un nouveau pattern
-  ou une décision émerge → `PATTERNS.md` / `DECISIONS.md`.
 
 ---
 
@@ -137,4 +130,3 @@ Traiter par **sévérité décroissante**, avec **jugement** :
 - Corriger un comportement qui respecte une convention établie du projet sans le justifier.
 - Modifier une migration déjà exécutée — créer une nouvelle migration.
 - Laisser la valeur d'un cache changer sans bumper la clé.
-- Oublier de remettre les `CLAUDE.md` en phase avec le code corrigé.
