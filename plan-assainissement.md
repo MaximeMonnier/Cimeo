@@ -31,9 +31,9 @@ Exécute uniquement Tn, en deux temps : cadrage, puis arrêt jusqu'à mon « go 
 | T0 | Préparation, ligne de base, `BACKLOG.md` | ☑ | `7b6bf5d` |
 | T1 | Permissions | ☑ | `99258ca` |
 | T2 | Couper le moteur de doc, retirer les skills redondants | ☑ | `3b2d820`, `28ddd23` |
-| T3 | Agent de revue et commande `/ticket` | ☐ | |
-| T4 | Commentaires du code autonomes | ☐ | |
-| T5 | Nouvelle racine `CLAUDE.md` | ☐ | |
+| T3 | Agent de revue et commande `/ticket` | ☑ | `a57b61d` |
+| T4 | Commentaires du code autonomes | ☑ | `5d996dc` |
+| T5 | Nouvelle racine `CLAUDE.md` | ☑ | `4c40a9c`, `bb9ed16` |
 | T6 | Retrait des `CLAUDE.md` back-end | ☐ | |
 | T7 | Retrait des `CLAUDE.md` front | ☐ | |
 | T8 | Retrait de `PATTERNS.md`, `OPTIMISATION.md`, mise à jour du `README` | ☐ | |
