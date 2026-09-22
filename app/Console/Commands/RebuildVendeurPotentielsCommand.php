@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Reconstruit la table de stats précalculées `vendeur_potentiels` (OPT-V1 + OPT-V2, OPTIMISATION.md §10/§11).
+ * Reconstruit la table de stats précalculées `vendeur_potentiels`.
  *
  * 1 ligne par vendeur potentiel (SIREN `type_annonce='modification'` sur 24 mois, hors cédants) —
  * même population que `vendeur_scores`. Tous les attributs statiques par SIREN (famille NAF,
@@ -169,7 +169,7 @@ class RebuildVendeurPotentielsCommand extends Command
                     FROM company_valuations GROUP BY company_id
                 ) cv ON cv.company_id = c.id
                 -- Dérivée agrégée, pas une corrélée : une passe sur `financial_data` au lieu
-                -- d'une sous-requête par ligne sur 152 000 SIREN (PATTERNS.md §6 Technique 2).
+                -- d'une sous-requête par ligne sur 152 000 SIREN.
                 LEFT JOIN (
                     SELECT company_id, MAX(revenue) AS dernier_ca
                     FROM financial_data GROUP BY company_id
@@ -231,16 +231,16 @@ class RebuildVendeurPotentielsCommand extends Command
      * Réchauffe les caches des pages Dashboard / Vendeurs / Analyse pour la vue par défaut.
      * getSignauxMensuel reste calculé sur bodacc_scan (granularité mensuelle) → on le réchauffe ici
      * pour que le cold path (~17 s) ne soit jamais subi par l'utilisateur sur la vue par défaut.
-     * getStats + getTopVendeurs (Dashboard — OPT-V3) lisent désormais la table fraîche → réchauffés ici
-     * pour que le cold path (~37 s avant OPT-V3) ne soit jamais subi (cf. OPTIMISATION.md §18).
+     * getStats + getTopVendeurs (Dashboard) lisent la table fraîche → réchauffés ici
+     * pour que leur cold path ne soit jamais subi.
      */
     private function warmCaches(VendeurRepository $repository): void
     {
         $this->info('Réchauffage des caches Dashboard / Vendeurs / Analyse…');
 
         foreach ([
-            CacheKeys::VENDEUR_STATS,        // Dashboard (OPT-V3)
-            CacheKeys::vendeurTop(10),       // Dashboard (OPT-V3)
+            CacheKeys::VENDEUR_STATS,        // Dashboard
+            CacheKeys::vendeurTop(10),       // Dashboard
             CacheKeys::VENDEUR_FAMILLES,
             CacheKeys::VENDEUR_DEPARTEMENTS,
             CacheKeys::vendeurAnalyse(''),

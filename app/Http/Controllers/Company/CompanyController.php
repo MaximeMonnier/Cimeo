@@ -50,7 +50,7 @@ class CompanyController extends Controller
         );
 
         // Exception intentionnelle — paginator brut requis par usePaginatedFetch (même raison
-        // que OpportunitiesController::list()). Voir PATTERNS.md section 4.
+        // que OpportunitiesController::list()).
         return response()->json($companies);
     }
 

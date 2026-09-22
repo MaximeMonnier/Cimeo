@@ -10,7 +10,7 @@ use Tests\Support\SchemaEnum;
 use Tests\TestCase;
 
 /**
- * Garde-fou du piège §8.5 : une valeur écrite par `bodacc:sync-vendeurs` mais absente de l'ENUM
+ * Garde-fou du piège de l'ENUM : une valeur écrite par `bodacc:sync-vendeurs` mais absente de l'ENUM
  * était rangée par MySQL en VALEUR D'ERREUR `''` — et toute comparaison à un littéral hors
  * énumération la matchait, rendant `source='xxxxx'` indiscernable de `source='bodacc_sync_cession'`.
  * Aucune exception, aucun écran cassé : seulement un contrôle d'exploitation faux.

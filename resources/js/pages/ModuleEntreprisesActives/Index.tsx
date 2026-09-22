@@ -591,7 +591,7 @@ export default function EntreprisesActives({
 
                 {/* ── Pagination ──────────────────────────────────────────── */}
                 {/* `CompanyPagination` est LE composant de pagination du projet
-                    (cf. resources/CLAUDE.md) : ne pas recâbler les primitives
+                    : ne pas recâbler les primitives
                     `ui/pagination`, la génération des numéros de page y est déjà
                     factorisée. */}
                 <CompanyPagination

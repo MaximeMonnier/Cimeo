@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ⚠️ ORDRE OBLIGATOIRE : `datainfogreffe:import-chiffres-cles` doit tourner APRÈS cette commande.
  * Il construit sa correspondance SIREN → `company_id` depuis `companies` et ignore silencieusement
- * les SIREN absents — lancé avant, il ne rattache aucun CA. Cf. CLAUDE.md §8.3.
+ * les SIREN absents — lancé avant, il ne rattache aucun CA.
  *
  * Enchaîner ensuite `enrich:annuaire` pour combler les noms manquants.
  */

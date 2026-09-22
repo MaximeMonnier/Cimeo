@@ -46,7 +46,7 @@ final class BodaccPayload
     /**
      * ⚠️ `registre` porte le SIREN puis ses variantes espacées, séparés par des virgules — sur une
      * cession, l'acquéreur d'abord, le cédant ensuite. `extractSiren()` retient les 9 premiers
-     * chiffres, donc l'ACHETEUR (`CLAUDE.md` §8.3).
+     * chiffres, donc l'ACHETEUR.
      *
      * @param array<string, mixed> $overrides
      * @return array<string, mixed>

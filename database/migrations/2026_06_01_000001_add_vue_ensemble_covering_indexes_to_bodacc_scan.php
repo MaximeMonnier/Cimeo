@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Schema;
  *   – (type_annonce, cession_type)     → agrégat `buildVueEnsembleData`
  *   – (type_annonce, sous_type, siren) → COUNT + DISTINCT siren de `computeStats`
  *   – (type_annonce, prix_cession)     → COUNT/SUM prix de `computeStats`
- * Page cold ~74 s → ~12 s. Cf. PATTERNS.md §6 Technique 5.
+ * Page cold ~74 s → ~12 s.
  *
  * ⚠️ L'index mono-colonne `(type_annonce)` est CONSERVÉ volontairement : il reste le plus étroit
  * pour les lookups non couverts, pour un surcoût d'écriture négligeable.

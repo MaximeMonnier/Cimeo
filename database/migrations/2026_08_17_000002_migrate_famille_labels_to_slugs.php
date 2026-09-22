@@ -45,7 +45,7 @@ return new class extends Migration
      * ⚠️ `sirene_unites_stage` est volontairement ABSENTE : elle est tronquée à chaque import et
      *    l'import y écrit désormais des slugs. La migrer coûtait plusieurs minutes sur 4,3 M de
      *    lignes pour couvrir le seul cas d'un import interrompu à cheval sur le déploiement —
-     *    qui se traite en ne déployant pas pendant un import (`app/Console/Commands/CLAUDE.md`).
+     *    qui se traite en ne déployant pas pendant un import.
      */
     private const TABLES = ['vendeur_potentiels', 'sirene_entreprises'];
 

@@ -251,7 +251,7 @@ class CarteController extends Controller
      * Recherches enregistrées du visiteur — jeux de filtres nommés, rejouables en un clic.
      *
      * Requête simple (pas de join, pas de tri par relation) : elle reste ici plutôt que dans un
-     * repository, exception explicitement prévue par `PATTERNS.md §1`.
+     * repository.
      *
      * Coût mesuré : ~1 ms (`WHERE session_id` indexé, quelques lignes par visiteur, plafonnées à
      * 50 par `SavedSearchController::MAX_PER_VISITOR`). Tri par nom et non par date : le menu est
@@ -279,7 +279,8 @@ class CarteController extends Controller
      *
      * ⚠️ Les couches sont écrites l'une APRÈS l'autre, pas entrelacées comme à l'écran : reproduire
      * le k-way merge imposerait de tenir `EXPORT_MAX_ROWS × nb_couches` lignes en mémoire, alors que
-     * php-fpm tourne à 128 Mo en prod (CLAUDE.md §9 Infra). La colonne « Catégorie » rend le
+     * la mémoire de php-fpm est bornée (`memory_limit`, `docker/php/uploads.ini`).
+     * La colonne « Catégorie » rend le
      * groupement lisible, et un CSV se retrie dans le tableur.
      */
     public function exportCsv(Request $request): StreamedResponse|JsonResponse
@@ -357,7 +358,7 @@ class CarteController extends Controller
     /**
      * Une ligne de tableau → les colonnes de `EXPORT_HEADER`.
      *
-     * ⚠️ `effectifs = 0` signifie « non renseigné » (§8.5) : exporté vide, jamais `0`.
+     * ⚠️ `effectifs = 0` signifie « non renseigné » : exporté vide, jamais `0`.
      * Téléphone et email sont vides partout — aucune source branchée n'en publie (colonnes
      * réservées pour le jour où l'une le fera).
      *
@@ -1043,7 +1044,6 @@ class CarteController extends Controller
         // `effectif_approx DESC` n'a besoin d'AUCUNE garde « valeurs manquantes en fin » — en
         // décroissant, les 73 % de lignes à 0 (non renseigné) se rangent d'elles-mêmes en queue —
         // donc l'index reste utilisable (`Backward index scan`, mesuré 20 ms).
-        // Cf. `PATTERNS.md` §6 Techniques 6 à 8.
         $sortKey = $o['sortKey'] ?? 'effectif_approx';
         $sortDir = $o['sortKey'] === null ? 'desc' : $o['sortDir'];
 

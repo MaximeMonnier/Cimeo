@@ -24,7 +24,7 @@ trait HandlesVisitorCookie
 
     /**
      * Retourne un identifiant visiteur persistant via cookie (90 jours), en le créant au besoin.
-     * TODO: remplacer par auth utilisateur (Phase 3 — voir CLAUDE.md section 9)
+     * TODO: remplacer par auth utilisateur (Phase 3 — ADR-002, `DECISIONS.md`)
      */
     private function getVisitorId(): string
     {

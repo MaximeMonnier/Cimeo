@@ -13,8 +13,8 @@ use Inertia\Response;
 /**
  * Synthèse Marché (Module Cessions).
  *
- * ⚡ OPT-C2 (OPTIMISATION.md §20) : tout le calcul + le Cache::remember ont été
- * déplacés vers `CessionsRepository` (PATTERNS.md §1/§2 — zéro agrégation dans le
+ * Tout le calcul et le Cache::remember vivent dans `CessionsRepository`
+ * (zéro agrégation dans le
  * controller). Le controller ne fait plus que valider l'année et déléguer.
  * Les caches sont réchauffés hors requête HTTP par `cessions:warm-marche` (cron 11:50).
  */

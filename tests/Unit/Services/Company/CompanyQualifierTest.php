@@ -12,7 +12,7 @@ use Tests\TestCase;
  * en aval (scoring, valorisation, carte) ne voit que ce qu'il a qualifié.
  *
  * Aucune base : `qualifyFromBodacc()` et `qualifyAnnouncement()` ne lisent que leurs arguments.
- * Les deux dettes connues (`CLAUDE.md` §9) sont FIGÉES telles quelles, pas corrigées — leur test
+ * Les deux dettes connues sont FIGÉES telles quelles, pas corrigées — leur test
  * les nomme.
  */
 class CompanyQualifierTest extends TestCase
@@ -103,7 +103,7 @@ class CompanyQualifierTest extends TestCase
     }
 
     /**
-     * ⚠️ DETTE FIGÉE (`CLAUDE.md` §9) — une annonce non datée reçoit le timestamp 0 et se range
+     * ⚠️ DETTE FIGÉE — une annonce non datée reçoit le timestamp 0 et se range
      * donc EN DERNIER. Elle ne peut jamais déterminer le statut tant qu'une annonce datée porte
      * une procédure, même bien plus ancienne. Comportement actuel, pas une intention documentée.
      */
@@ -157,7 +157,7 @@ class CompanyQualifierTest extends TestCase
      *
      * ⚠️ Ce test ne couvre donc PAS cette méthode, et aucun ne le peut : elle ne fait que
      * ré-extraire des morceaux d'une chaîne déjà présente. Mesuré — la neutraliser
-     * (`return ''`) laisse les 108 tests de la suite verts (`CLAUDE.md` §9).
+     * (`return ''`) laisse les 108 tests de la suite verts.
      */
     public function test_un_mot_cle_dans_le_json_est_detecte(): void
     {

@@ -27,7 +27,7 @@ class AnalyticsController extends Controller
         $timelineMonths = (int) $request->input('timeline_months', 6);
         $timelineMonths = in_array($timelineMonths, [6, 12, 24], true) ? $timelineMonths : 6;
 
-        // Bloc agrégé + cache déplacés dans le repository (PATTERNS.md §1/§6, OPT-R2).
+        // Bloc agrégé + cache déplacés dans le repository.
         // Réchauffés hors requête HTTP par `analytics:warm` (cron 30 min) → cold path jamais subi.
         $data = $this->analyticsRepository->getAnalyticsIndexData();
 

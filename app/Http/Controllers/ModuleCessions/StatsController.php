@@ -167,7 +167,7 @@ class StatsController extends Controller
 
         return Inertia::render('ModuleCessions/Dashboard', [
             'vue_ensemble' => $this->buildVueEnsembleData($year),
-            // OPT-C2 : computeStats déplacé vers CessionsRepository::getSyntheseStats (clé inchangée).
+            // Même cache que la page Synthèse, réchauffé par `cessions:warm-marche`.
             'synthese'     => $repository->getSyntheseStats($year),
             'year'         => $year,
         ]);

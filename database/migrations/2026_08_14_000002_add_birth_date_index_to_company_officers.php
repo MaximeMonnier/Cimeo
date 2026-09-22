@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * Le filtre s'exprime en `EXISTS (… WHERE company_id = ? AND is_active = 1 AND birth_date BETWEEN …)`.
  * Sans cet index, MySQL passait par `(company_id, role_type)` puis faisait un lookup PK par ligne
- * pour lire `birth_date` et `is_active` — cf. PATTERNS.md §6 Technique 5.
+ * pour lire `birth_date` et `is_active`.
  *
  * Mesuré sur la tranche 60-70 ans : 313 ms sans index → 116 ms avec, `EXPLAIN` en index-only.
  *

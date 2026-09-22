@@ -26,12 +26,12 @@ class CessionsRepository
         $this->familleSqlJoin    = $nafService->buildFamilleSQL('bodacc_scan.code_naf');
     }
 
-    // Page AnalyseSectorielle — cache global (OPT-C1, voir OPTIMISATION.md §14)
+    // Page AnalyseSectorielle — cache global
 
     /**
      * TTL du cache page = 26 h (> 2× l'intervalle quotidien du réchauffage
      * `cessions:warm-analyse`), pour que le cold path ne réapparaisse jamais
-     * entre deux warms. Cf. OPTIMISATION.md §3 Stratégie A.
+     * entre deux warms.
      */
     public const ANALYSE_CACHE_TTL = 93600;
 
@@ -729,17 +729,17 @@ class CessionsRepository
         });
     }
 
-    // Page Synthèse Marché + page Comparaison (OPT-C2, voir OPTIMISATION.md §20)
+    // Page Synthèse Marché + page Comparaison
     //
     // Calcul + Cache::remember déplacés des contrôleurs SyntheseController /
-    // ComparaisonController vers le repository (PATTERNS.md §1/§2 — zéro agrégation
+    // ComparaisonController vers le repository (zéro agrégation
     // dans le controller). Réchauffés hors requête HTTP par `cessions:warm-marche`
-    // (cron 11:50). Stratégie A (réchauffage de cache) — OPTIMISATION.md §3.
+    // (cron 11:50).
 
     /**
      * TTL des caches Synthèse + Comparaison = 26 h (> 2× l'intervalle quotidien du
      * réchauffage `cessions:warm-marche`), pour que le cold path (~26 s Synthèse /
-     * ~13 s Comparaison) ne réapparaisse jamais entre deux warms. Cf. OPT-C1 (§14).
+     * ~13 s Comparaison) ne réapparaisse jamais entre deux warms.
      */
     public const MARCHE_CACHE_TTL = 93600;
 
@@ -1384,7 +1384,7 @@ class CessionsRepository
      * occurrence (MIN(id)). ⚠️ Les lignes sans prix ne sont jamais dédupliquées — rien ne
      * distingue un doublon d'une opération distincte.
      *
-     * LEFT JOIN sur table dérivée (PATTERNS.md §6 Technique 2) plutôt qu'un `whereExists`
+     * LEFT JOIN sur table dérivée plutôt qu'un `whereExists`
      * corrélé. Colonnes aliasées `d_siren`/`d_prix` pour éviter toute ambiguïté avec les
      * colonnes de `bodacc_scan` que les appelants référencent sans qualificateur.
      */

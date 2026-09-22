@@ -20,10 +20,10 @@ use Tests\TestCase;
  * `BodaccScanService` remplit `bodacc_scan` (1,3 M de lignes), donc les Modules Vendeur et
  * Cessions. Ses trois incidents connus — enrichissement figé sur un 429, `--resume` devenu
  * no-op, `--refresh` qui rembobinait le checkpoint — sont décrits dans
- * `app/Services/CLAUDE.md` §17 et §18 ; ce fichier les fige.
+ * ce fichier, qui les fige.
  *
  * ⚠️ Les payloads viennent de `Tests\Support\BodaccPayload`, calqué sur la donnée réelle. Des
- * fixtures inventées ont rendu ce fichier inutile pendant des mois — voir `tests/CLAUDE.md` §2.
+ * fixtures inventées ont rendu ce fichier inutile pendant des mois.
  */
 class BodaccScanServiceTest extends TestCase
 {
@@ -102,7 +102,7 @@ class BodaccScanServiceTest extends TestCase
         $this->assertSame('20000', $result['code_postal']);
         $this->assertSame("Greffe du Tribunal de Commerce d'Ajaccio", $result['tribunal']);
         // ⚠️ Le SIREN d'une cession est celui de l'ACHETEUR : `registre` le place en tête
-        //    (`CLAUDE.md` §8.3).
+        //    (le cédant vient ensuite).
         $this->assertSame('442896270', $result['siren']);
     }
 
@@ -131,7 +131,7 @@ class BodaccScanServiceTest extends TestCase
      * ⚠️ DÉFAUT FIGÉ, non corrigé — `parseAnnonce()` lit `denomination` / `nomprenom`, or l'API
      * envoie `commercant`. Mesuré sur `scan_year = 2025` : 0 payload porte `denomination`,
      * 279 573 portent `commercant`, et **99,8 % des lignes ont une `raison_sociale` vide**.
-     * `RebuildVendeurPotentielsCommand` compense déjà en aval (`CLAUDE.md` §8.5).
+     * `RebuildVendeurPotentielsCommand` compense déjà en aval.
      */
     public function test_la_raison_sociale_reste_vide_sur_un_payload_reel(): void
     {
@@ -174,7 +174,7 @@ class BodaccScanServiceTest extends TestCase
     /**
      * ⚠️ `code_naf` est un `varchar(6)` et MySQL tourne en mode strict : une valeur trop longue
      * est REJETÉE, pas tronquée. `toCanonical()` rend inchangée toute chaîne qui n'est pas un
-     * code — d'où le `truncate()` par-dessus (`app/Services/CLAUDE.md` §17bis).
+     * code — d'où le `truncate()` par-dessus.
      */
     public function test_un_code_naf_non_conforme_est_tronque_a_six_caracteres(): void
     {
@@ -327,7 +327,7 @@ class BodaccScanServiceTest extends TestCase
     /**
      * ⚠️ LE test de ce fichier. `bodacc:enrich-sirene` ne retraite QUE `whereNull('enriched_at')` :
      * une ligne marquée sur un 429 est figée à jamais sans NAF. C'est ce qui a poissonné
-     * **480 076 lignes** de 2022-2023 (`app/Services/CLAUDE.md` §17).
+     * **480 076 lignes** de 2022-2023.
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('statutsTransitoires')]
     public function test_une_reponse_transitoire_ne_marque_jamais_la_ligne(int $statut): void

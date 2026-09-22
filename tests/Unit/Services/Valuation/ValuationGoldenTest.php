@@ -159,7 +159,7 @@ class ValuationGoldenTest extends TestCase
             '',              // chaîne vide
             '6201Z',         // ancienne forme non pointée
             '62',            // division seule
-            '0000Z',         // marqueur « inconnu » (§8.5)
+            '0000Z',         // marqueur « inconnu »
             ' 62.01Z',       // espace parasite en tête
             '62.01Z ',       // espace parasite en fin
             'XX.YYZ',        // valeur non numérique
@@ -210,7 +210,7 @@ class ValuationGoldenTest extends TestCase
      *
      * ⚠️ C'est ce qui garde ce test hors base : chaque accès des stratégies est gardé par
      *    `relationLoaded()`, donc une relation posée à la main n'émet aucune requête.
-     *    Ne jamais retirer ces `setRelation` (cf. `tests/CLAUDE.md` §3).
+     *    Ne jamais retirer ces `setRelation`.
      */
     private function buildCompany(?string $naf, string $health): Company
     {

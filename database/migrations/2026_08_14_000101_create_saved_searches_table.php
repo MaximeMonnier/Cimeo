@@ -46,7 +46,7 @@ return new class extends Migration
             //
             // ⚠️ Ne PAS ajouter d'index `(session_id)` seul : `session_id` est le préfixe gauche
             // de celui-ci, il serait redondant et n'alourdirait que les écritures
-            // (`PATTERNS.md` §6 Technique 5). Il a existé ici, il a été retiré après mesure.
+            // — il a existé ici, il a été retiré après mesure.
             $table->unique(['session_id', 'name']);
         });
     }

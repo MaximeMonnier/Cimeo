@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * `content`/`bodacc_raw` comprises) + temporary + filesort à CHAQUE requête (~780 ms).
  *
  * L'index simple `(date)` suffit : range scan index-only sur la seule fenêtre demandée (6 mois =
- * ~54k lignes), sans lire les colonnes TEXT → 780 ms → ~47 ms. Cf. OPTIMISATION.md §17.
+ * ~54k lignes), sans lire les colonnes TEXT → 780 ms → ~47 ms.
  *
  * Migration idempotente (garde `information_schema.statistics`) + `down()`.
  */

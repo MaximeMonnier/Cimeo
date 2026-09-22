@@ -101,7 +101,8 @@ class ExpandSavedSearchFamillesCommand extends Command
      * Recompose la query string en conservant l'ORDRE et les autres paramètres.
      *
      * ⚠️ Suffixe `[]` dès qu'un paramètre est multi-valeurs, jamais `[0]` : les deux formes
-     *    circulent (`CLAUDE.md` §12) et c'est celle qu'écrit `SavedSearchRequest::normalizedQuery()`.
+     *    circulent (le front émet `[]`, `fullUrl()` renvoie `[0]`) et c'est celle qu'écrit
+     *    `SavedSearchRequest::normalizedQuery()`.
      */
     private function buildQuery(array $parsed): string
     {

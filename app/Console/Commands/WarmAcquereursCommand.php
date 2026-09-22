@@ -6,7 +6,7 @@ use App\Repository\VendeurRepository;
 use Illuminate\Console\Command;
 
 /**
- * Réchauffage du cache de la page Acquereurs — Stratégie A (OPTIMISATION.md §3), OPT-V4.
+ * Réchauffage du cache de la page Acquereurs.
  * Recalcule hors requête HTTP les vues par défaut (`famille=''`, 2024 + 2025) : le cold path
  * (~12 s/an, scan JSON `bodacc_raw` de ~44k annonces + `json_decode` PHP, non indexable) ne
  * s'exécute donc jamais dans une requête utilisateur.

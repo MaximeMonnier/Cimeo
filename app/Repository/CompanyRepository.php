@@ -36,10 +36,10 @@ class CompanyRepository
             ->get();
     }
 
-    // Dashboard (/) — OPT-R1
+    // Dashboard
     // Le calcul (~1 s : agrégation companies + scores) est sorti de la requête HTTP.
     // Réchauffé hors requête par la commande `dashboard:warm` (cron 30 min, TTL 90 min)
-    // → l'utilisateur ne tombe jamais sur un cache vide. Voir OPTIMISATION.md §16.
+    // → l'utilisateur ne tombe jamais sur un cache vide.
 
     /**
      * KPIs du Dashboard (total entreprises/cibles/scorées/valorisées, stats de score,
@@ -48,7 +48,7 @@ class CompanyRepository
     public function getDashboardStats(): array
     {
         return Cache::remember(CacheKeys::DASHBOARD_STATS, CacheKeys::DASHBOARD_TTL, function () {
-            // Agrégation companies + relations en une seule passe — PATTERNS.md §6
+            // Agrégation companies + relations en une seule passe
             $row = DB::selectOne("
                 SELECT
                     SUM(c.deleted_at IS NULL AND c.source = 'bodacc')                AS total_companies,
@@ -184,7 +184,7 @@ class CompanyRepository
         }
 
         // ⚠️ On normalise la SAISIE, jamais la colonne : un `REPLACE(naf_code,…)` dans le OR
-        // suffit à faire renoncer MySQL à l'index. Cf. PATTERNS.md §6 Technique 5.
+        // suffit à faire renoncer MySQL à l'index.
         if (!empty($filters['naf_search'])) {
             $naf = $this->nafService->toCanonical($filters['naf_search']);
 
@@ -335,7 +335,7 @@ class CompanyRepository
         //
         // ⚠️ Le filtre porte sur la colonne `birth_date` convertie en fenêtre de dates, jamais sur
         //    une expression `YEAR(CURDATE()) - YEAR(birth_date)` : l'index couvrant
-        //    `co_company_birth_active_idx` ne serait plus utilisable (PATTERNS.md §6 Technique 5).
+        //    `co_company_birth_active_idx` ne serait plus utilisable.
         //    Mesuré sur la tranche 60-70 : 313 ms sans index → 116 ms avec, EXPLAIN `Using index`.
         //
         // ⚠️ Sémantique d'absence, identique à `VendeurRepository` : un dirigeant sans date de
@@ -484,7 +484,7 @@ class CompanyRepository
             // classerait « 01.11Z » avant « 62.01Z » sans rapport avec l'ordre alphabétique des
             // libellés, donc sans rapport avec ce que l'utilisateur voit dans la colonne.
             // ⚠️ Expression non indexable (filesort ~35k lignes) — acceptable car déclenchée
-            //    par un clic explicite sur l'en-tête. Cf. PATTERNS.md §6 Technique 6.
+            //    par un clic explicite sur l'en-tête.
             // ⚠️ Seule branche de cette méthode à interpoler la direction dans du SQL brut : les
             //    autres passent par orderBy(), que Laravel valide. On normalise donc ici plutôt que
             //    de dépendre de la validation de chaque appelant (aujourd'hui correcte, mais un

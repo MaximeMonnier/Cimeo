@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  *
  * ⚠️ `--reset-errors` dépoisonne les lignes dont `sirene_raw` contient une réponse d'erreur
  * (ex. HTTP 429) mais qui avaient été marquées `enriched_at` à tort — 480 076 lignes sur
- * 2022-2023, cf. CLAUDE.md §8.1. Action autonome : remet `enriched_at`/`sirene_raw` à NULL puis
+ * 2022-2023. Action autonome : remet `enriched_at`/`sirene_raw` à NULL puis
  * s'arrête, les runs normaux reprennent ensuite ces SIREN. À lancer UNE fois par année.
  */
 class EnrichBodaccSireneCommand extends Command

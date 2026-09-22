@@ -9,7 +9,7 @@ namespace App\Support;
  * et l'absence de SUBSTANCE (ni salarié ni CA connu). Mesuré sur le périmètre vendeur :
  * 35 545 lignes (23,3 %), dont 1 403 des 1 831 « très probables », zéro avec salarié.
  *
- * ⚠️ `effectifs = 0` vaut « non renseigné » autant que « aucun salarié » (CLAUDE.md §8.5 — 71 %
+ * ⚠️ `effectifs = 0` vaut « non renseigné » autant que « aucun salarié » (71 %
  *    des vendeurs) : la garde de substance protège les sociétés dont l'effectif est CONNU, pas
  *    les autres. D'où un drapeau rappelable d'un clic, jamais une exclusion en dur.
  */

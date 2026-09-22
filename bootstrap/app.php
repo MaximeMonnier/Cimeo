@@ -58,7 +58,7 @@ return Application::configure(basePath: dirname(__DIR__))
         //    217 237 des 217 238 lignes avaient `created_at` = `calculated_at`. Le score était un
         //    instantané pris à la découverte du SIREN, et aucun changement de barème, de seuil, de
         //    classement NAF, ni aucune donnée arrivée depuis n'y parvenait — `ListingDetectedCriterion`
-        //    (+20 pts) ne pouvait pas se déclencher une seule fois. Détail : CLAUDE.md §9.
+        //    (+20 pts) ne pouvait pas se déclencher une seule fois.
         //
         // La passe complète coûte **1 h 07 en prod** (226 155 SIREN, ~56/s le 19/08/2026) : elle ne
         // tient donc pas dans les 15 minutes qui séparent 00:30 du rebuild de 00:45. D'où un créneau
@@ -86,7 +86,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45
         // Chaînée APRÈS vendeur:calculate-scores (00:30) pour figer les scores frais.
         // Reconstruit `vendeur_potentiels` (pages Vendeurs + Analyse) hors requête HTTP :
-        // page Vendeurs ~60 s cold → <150 ms ; page Analyse ~158 s cold → <200 ms. OPTIMISATION.md §10/§11.
+        // page Vendeurs ~60 s cold → <150 ms ; page Analyse ~158 s cold → <200 ms.
         // ========================
         $schedule->command('vendeur:rebuild-potentiels')
             ->dailyAt('00:45')
@@ -103,7 +103,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // donc ni un marché public importé, ni un bilan déposé, ni un changement de barème ne
         // l'atteignait — mesuré le 20/08/2026 : 652 cibles portaient une valorisation privée du
         // bonus marchés publics, dont 303 au palier ×1,30. Même défaut que la passe vendeur
-        // ci-dessus (CLAUDE.md §9), mais ici le recalcul complet coûte **1 min 40** pour les
+        // ci-dessus, mais ici le recalcul complet coûte **1 min 40** pour les
         // 42 944 cibles : il tient dans le créneau quotidien, pas besoin d'un second cron
         // hebdomadaire. ⚠️ Ne pas dimensionner cette passe au `--dry-run` (6,5 s / 10 000) —
         // il saute les écritures, qui sont l'essentiel du coût.
@@ -231,7 +231,7 @@ return Application::configure(basePath: dirname(__DIR__))
         //     - bodacc:scan-year  → bodacc_scan                        (Modules Vendeur + Cessions)
         // Faute de cron sur la seconde, `bodacc_scan` s'était figée au 31/12/2025 : l'année 2026
         // n'avait jamais été scannée, gelant la couche Vendeurs de la carte et tout le Module
-        // Cessions. Voir CLAUDE.md §8.1.
+        // Cessions.
         // `--resume` reprend sur les checkpoints `bodacc_scan_jobs` → un run interrompu repart
         // où il s'était arrêté ; une année déjà complète se termine en quelques secondes.
         // Placé à 21:00 pour alimenter la chaîne vendeur de 00:30 (scores) / 00:45 (rebuild).
@@ -251,7 +251,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume --refresh=2')
             ->dailyAt('21:00')
             ->timezone('Europe/Paris')
-            ->withoutOverlapping(180) // 3 h de verrou pour 11 min 32 s mesurées (app/Console/Commands/CLAUDE.md)
+            ->withoutOverlapping(180) // 3 h de verrou pour 11 min 32 s mesurées
             ->runInBackground()
             ->onFailure(fn() => \Log::error('🔴 bodacc:scan-year FAILED at ' . now()))
             ->onSuccess(fn() => \Log::info('✅ bodacc:scan-year COMPLETED at ' . now()));
@@ -284,7 +284,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
         // Après bodacc:scan (11:00) + enrichissements INPI/NAF du matin.
         // Recalcule les 6 panels (~97 s à froid pour year=0) hors requête HTTP.
-        // TTL cache = 26 h → le cold path ne réapparaît jamais. OPTIMISATION.md §14.
+        // TTL cache = 26 h → le cold path ne réapparaît jamais.
         // ========================
         $schedule->command('cessions:warm-analyse')
             ->dailyAt('11:45')
@@ -299,7 +299,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Après bodacc:scan (11:00) + valuation (01:00). Synthèse cold ~26 s (computeStats
         // + getCarte non caché ~12 s) ; Comparaison cold ~13 s (tout non caché). Réchauffe
         // la vue par défaut Synthèse (year=0) + chaque année + Comparaison (mode global +
-        // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais. OPTIMISATION.md §20 (OPT-C2).
+        // paire récente). TTL caches = 26 h → le cold path ne réapparaît jamais.
         // ========================
         $schedule->command('cessions:warm-marche')
             ->dailyAt('11:50')
@@ -313,7 +313,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // RÉCHAUFFAGE CACHE /admin — toutes les 4 min
         // Les 3 agrégations lourdes de getStatus() (~9,5 s à froid) ne doivent jamais
         // s'exécuter dans une requête HTTP. TTL agrégats = 600 s ≥ 2× l'intervalle (4 min)
-        // → le cold path ne réapparaît jamais entre deux warms. OPTIMISATION.md §4 (OPT-A1).
+        // → le cold path ne réapparaît jamais entre deux warms.
         // ========================
         $schedule->command('admin:warm-status')
             ->everyFourMinutes()
@@ -328,7 +328,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // dans une requête HTTP. Cadence 30 min = contrat de fraîcheur existant (ancien
         // TTL 30 min) ; reflète les crons d'enrichissement (scoring 00:00, valuation 01:00,
         // scan 11:00) dans les 30 min. TTL agrégats = 90 min ≥ 3× l'intervalle → le cold
-        // path ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §16.
+        // path ne réapparaît jamais, même si un cycle de warm est manqué.
         // ========================
         $schedule->command('dashboard:warm')
             ->everyThirtyMinutes()
@@ -343,7 +343,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // + getTimelineData ~780 ms) ne doit jamais s'exécuter dans une requête HTTP. Réchauffe
         // ANALYTICS_INDEX + ANALYTICS_TOP_OPPORTUNITIES + les 3 vues timeline (6/12/24). Cadence
         // 30 min ; TTL caches = 90 min ≥ 3× l'intervalle (CacheKeys::ANALYTICS_TTL) → le cold path
-        // ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §17 (OPT-R2).
+        // ne réapparaît jamais, même si un cycle de warm est manqué.
         // ========================
         $schedule->command('analytics:warm')
             ->everyThirtyMinutes()
@@ -358,8 +358,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // json_decode PHP, non-indexable) ne doit jamais s'exécuter dans une requête HTTP.
         // Réchauffe les vues par défaut (famille='') pour 2024 + 2025. Cache migré du driver
         // `file` → `database` (store partagé scheduler↔web, pas de piège permissions root/www-data —
-        // dette §9 Infra). TTL caches = 90 min ≥ 3× l'intervalle (VendeurRepository::ACQUEREURS_TTL)
-        // → le cold path ne réapparaît jamais, même si un cycle de warm est manqué. OPTIMISATION.md §19.
+        // les deux conteneurs lisent la même table).
+        // TTL caches = 90 min ≥ 3× l'intervalle (VendeurRepository::ACQUEREURS_TTL)
+        // → le cold path ne réapparaît jamais, même si un cycle de warm est manqué.
         // ========================
         $schedule->command('vendeur:warm-acquereurs')
             ->everyThirtyMinutes()

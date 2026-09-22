@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache des stats /admin — Stratégie A (OPTIMISATION.md §3), OPT-A1.
+ * Réchauffage du cache des stats /admin.
  * Recalcule hors requête HTTP les 3 agrégations lourdes d'`AdminStatusService::getStatus()`
  * (companies + bodacc_scan + UNION ALL des comptages de tables), ~9,5 s à froid.
  *

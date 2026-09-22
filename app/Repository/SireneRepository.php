@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * Comme `vendeur_potentiels`, elle n'a volontairement PAS de modèle Eloquent :
  * c'est une table de données de référence, lue via `DB::table`.
  *
- * Deux pièges de performance sur 4,3 M de lignes (PATTERNS.md §6) :
+ * Deux pièges de performance sur 4,3 M de lignes :
  *
  * ⚠️ Le paginateur est construit À LA MAIN : `paginate()` compte les lignes à chaque appel, soit
  *    un parcours de 4,3 M de lignes à CHAQUE chargement sans filtre. Le total est donc caché quand
@@ -31,9 +31,9 @@ use Illuminate\Support\Facades\DB;
  *    « valeurs manquantes en fin » en tête d'ORDER BY, qui rendrait l'index inutilisable. C'est
  *    possible car la colonne est renseignée à 100 %. Même raisonnement pour `raison_sociale` et
  *    `famille`, également pleines : leur garde a été retirée et leur index créé (migration
- *    `2026_08_14_000004`, OPT-EA1) — tris passés de 4,5–6,2 s à 1–2 ms. Seules `ville` (21,9 % de
+ *    `2026_08_14_000004`) — tris passés de 4,5–6,2 s à 1–2 ms. Seules `ville` (21,9 % de
  *    vides) et `forme_juridique` (0,48 %) gardent la leur, et acceptent le filesort : arbitrage
- *    de la Technique 6 pour un tri déclenché au clic.
+ *    assumé pour un tri déclenché au clic.
  */
 class SireneRepository
 {
@@ -54,7 +54,7 @@ class SireneRepository
      *
      * ⚠️ N'y mettre une colonne QUE si elle a réellement des valeurs manquantes. La garde
      * s'écrit en tête de l'`ORDER BY` et rend alors tout index sur la colonne inutilisable
-     * (`PATTERNS.md` §6 Technique 6) : sur une colonne pleine, elle ne protège de rien et
+     * — sur une colonne pleine, elle ne protège de rien et
      * coûte un tri manuel de 4,3 M de lignes.
      * Mesuré sur le stock d'août 2026 : `raison_sociale` et `famille` sont remplies à
      * **100,00 %** — elles ont été retirées d'ici, ce qui rend leurs index utilisables
@@ -379,7 +379,7 @@ class SireneRepository
      * doit rester indexable — donc aucune expression en tête de l'ORDER BY.
      * Les autres tris naissent d'un clic explicite : la garde « valeurs manquantes
      * en fin » y est appliquée dans les deux sens, au prix d'un filesort assumé
-     * (PATTERNS.md §6 Technique 6).
+     * (l'expression de tête rend l'index inutilisable).
      */
     private function applySort(Builder $query, array $filters): void
     {
@@ -410,7 +410,6 @@ class SireneRepository
         // 2. Le départage suit le SENS du tri principal. Un index composite est ascendant
         //    sur toutes ses colonnes : MySQL ne sait le parcourir à l'envers que si les
         //    sens concordent. Un `col DESC, id ASC` retombe en filesort.
-        //    Cf. `PATTERNS.md` §6 Technique 7.
         $query->orderBy($column, $dir)->orderBy('id', $dir);
     }
 

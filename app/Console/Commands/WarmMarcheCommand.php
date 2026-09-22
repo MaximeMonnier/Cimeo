@@ -8,13 +8,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage des caches Synthèse Marché + Comparaison — Stratégie A (OPTIMISATION.md §3), OPT-C2.
+ * Réchauffage des caches Synthèse Marché + Comparaison.
  * Les deux pages agrègent des centaines de milliers de lignes `bodacc_scan` : Synthèse ~26 s à
  * froid, Comparaison ~13 s. Couvre la vue par défaut (year=0) + chaque année + la paire des deux
  * années les plus récentes.
  *
  * ⚠️ Les vues filtrées interactivement (autre paire de comparaison) gardent leur cold path —
- * limite assumée, comme OPT-C1/V4.
+ * limite assumée, comme pour Analyse Sectorielle et Acquéreurs.
  */
 class WarmMarcheCommand extends Command
 {

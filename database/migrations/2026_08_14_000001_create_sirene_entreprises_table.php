@@ -24,9 +24,9 @@ use Illuminate\Support\Facades\Schema;
  * `bodacc_sync_queue`, ADR-003). Le staging est conservé entre deux imports : il permet de rebâtir
  * sur un autre `--perimetre` sans relire les 44 M de lignes d'établissements.
  *
- * Stratégie d'indexation (PATTERNS.md §6) :
+ * Stratégie d'indexation :
  *   – tri PAR DÉFAUT `date_creation DESC` → index `(date_creation, siren)` et AUCUNE garde
- *     « valeurs manquantes en fin » en tête d'ORDER BY, qui le rendrait inutilisable (Technique 6) ;
+ *     « valeurs manquantes en fin » en tête d'ORDER BY, qui le rendrait inutilisable ;
  *   – tri par nom = action explicite → filesort accepté, pas d'index dédié (~2 Go pour un gain nul
  *     dès qu'une garde est posée) ;
  *   – filtres secteur/département → composites dans les deux ordres, les deux étant indépendamment
