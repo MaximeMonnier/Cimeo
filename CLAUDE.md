@@ -68,6 +68,8 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
   (ADR-008). La colonne `famille` est stockée : après un changement de préfixes, `naf:recompute-familles`.
 - Le niveau d'opportunité est stocké : déplacer une borne de `App\Support\NiveauOpportunite` impose
   `scoring:recompute-levels` et la même borne dans `LEVEL_THRESHOLDS` (`resources/js/lib/utils.ts`).
+  Une plage affichée se lit par `getLevelRange()` (`NiveauOpportunite::plage()` côté PHP), jamais
+  écrite en dur : elle ne suivrait pas la borne.
 - Population vendeur : toute lecture filtre `is_patrimonial = 0`, sauf filtre explicite (ADR-006).
 - Score vendeur : tout appelant de `VendeurScorer::score()` fournit chaque clé que lisent les critères
   (`git grep -ho "data\['[a-z_]*'\]" -- app/Services/Scoring/Criteria/Vendeur | sort -u`) ; une clé
@@ -95,6 +97,10 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
   `FilterSelect` / `FilterMultiSelect`.
 - Un formateur recharts (`tickFormatter`, `formatter`…) n'a qu'un paramètre : recharts passe l'index
   en second.
+- Sidebar : une page n'allume son module que si son chemin est l'`url` d'un item de `MODULES`, ou le
+  prolonge sous un item sans `exact` (`isItemActive()`, `resources/js/layouts/app-sidebar-layout.tsx`).
+  Sinon elle retombe, sans erreur, sur le dernier module cliqué dans le rail (`localStorage`
+  `active_module`), pas sur celui de la page quittée.
 - Un `fetch` vers `/api/*` envoie `Accept: application/json` : sans lui, une erreur revient en page
   HTML (`expectsJson()` dans `bootstrap/app.php`).
 
