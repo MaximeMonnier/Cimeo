@@ -25,8 +25,9 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
 
 ### Architecture
 
-- Données de page : props Inertia, rechargement partiel par `router.visit(…, { only })`. `fetch()`
-  seulement pour les exceptions de l'ADR-001 (`DECISIONS.md`).
+- Données de page : props Inertia, rechargement partiel par `router.visit(…, { only })` ; une prop
+  absente de `only` garde sa valeur précédente. `fetch()` seulement pour les exceptions de l'ADR-001
+  (`DECISIONS.md`).
 - Cache : store `database` (`config/cache.php`), seul espace partagé entre `app`, `scheduler` et
   `queue`. Pas de `Cache::store(...)`. Les tests tournent en `array` (`phpunit.xml`).
 - Une agrégation lourde ne se calcule pas dans la requête HTTP : une commande `*:warm` planifiée la
@@ -68,6 +69,12 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
 - Le niveau d'opportunité est stocké : déplacer une borne de `App\Support\NiveauOpportunite` impose
   `scoring:recompute-levels` et la même borne dans `LEVEL_THRESHOLDS` (`resources/js/lib/utils.ts`).
 - Population vendeur : toute lecture filtre `is_patrimonial = 0`, sauf filtre explicite (ADR-006).
+- Score vendeur : tout appelant de `VendeurScorer::score()` fournit chaque clé que lisent les critères
+  (`git grep -ho "data\['[a-z_]*'\]" -- app/Services/Scoring/Criteria/Vendeur | sort -u`) ; une clé
+  absente donne la note « inconnu » du critère, sans erreur.
+- Code département : celui des clés de `resources/js/lib/departmentCoordinates.ts` (Corse `20`, DOM
+  sur 3 caractères), jamais un `LEFT(code_postal, 2)` seul : les cartes ignorent sans erreur un code
+  absent. Expressions justes : `git grep -n -E "IN \('97', ?'98'\)" -- app`.
 - Années sélectionnables : `CessionsRepository::scanYears()` / `selectableYears()`, jamais une liste
   écrite en dur.
 - Tri paginé : toujours un départage, dans le sens du tri principal, sur `id` de préférence : InnoDB
@@ -81,8 +88,9 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
   `router.reload()` fusionne `data` avec la query string existante.
 - Les tokens de `resources/css/app.css` sont des `oklch(…)` complets : écrire `var(--x)`, jamais
   `hsl(var(--x))` (couleur invalide, ignorée sans erreur).
-- Un lien `/entreprise/{siren}` crée la ligne `companies` d'un SIREN absent (appel SIRENE) : ne le
-  poser que si `CompanyRepository::getPlatformPresence()` rend `in_companies`.
+- Un lien `/entreprise/{siren}` crée la ligne `companies` d'un SIREN absent (appel SIRENE), ce que
+  veulent les modules qui qualifient (Cessions, Vendeur). Depuis `sirene_entreprises`, ne le poser
+  que si `CompanyRepository::getPlatformPresence()` rend `in_companies`.
 - `react-select` ne s'importe que dans `resources/js/components/common/FilterSelect.tsx` ; les pages utilisent
   `FilterSelect` / `FilterMultiSelect`.
 - Un formateur recharts (`tickFormatter`, `formatter`…) n'a qu'un paramètre : recharts passe l'index
