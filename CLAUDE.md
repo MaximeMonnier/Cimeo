@@ -331,7 +331,6 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 
 | Skill | Déclenche sur | Rôle |
 |-------|---------------|------|
-| `revue-modifications` | « revois mes modifs », « vérifie ce qui a été fait », « relire le diff avant de commit » | Auto-review **scopée au diff git** (working tree) : cadrage du diff → vérif fonctionnelle (php -l + tsc) + patterns + cohérence → rapport priorisé → corrections pertinentes + doc |
 | `tester-navigateur` | « vérifie que ça marche à l'écran », comportement non prouvable par `tsc` (hydratation URL, F5, retour arrière, clic de menu, état React après navigation Inertia) | Vérifie à l'écran via `chrome-devtools-mcp` : URL locale, compte de test, pièges propres à l'app |
 
 ---
