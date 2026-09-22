@@ -332,7 +332,7 @@ Workflows réutilisables, invocables via `/<nom>` (ou auto-déclenchés selon le
 | Skill | Déclenche sur | Rôle |
 |-------|---------------|------|
 | `revue-modifications` | « revois mes modifs », « vérifie ce qui a été fait », « relire le diff avant de commit » | Auto-review **scopée au diff git** (working tree) : cadrage du diff → vérif fonctionnelle (php -l + tsc) + patterns + cohérence → rapport priorisé → corrections pertinentes + doc |
-| `tester-navigateur` | « vérifie que ça marche à l'écran », comportement non prouvable par `tsc` (hydratation URL, F5, retour arrière, clic de menu, état React après navigation Inertia) | Lance l'app dans un **vrai navigateur** (Playwright + Chromium, installés **hors dépôt** dans `/opt/pw`) et la pilote. Porte la recette : URL interne `http://nginx`, connexion Inertia (XHR — `waitForNavigation` se résout trop tôt), contournement CORS/CSP du mode dev Vite **côté navigateur de test uniquement**, nettoyage obligatoire |
+| `tester-navigateur` | « vérifie que ça marche à l'écran », comportement non prouvable par `tsc` (hydratation URL, F5, retour arrière, clic de menu, état React après navigation Inertia) | Vérifie à l'écran via `chrome-devtools-mcp` : URL locale, compte de test, pièges propres à l'app |
 
 ---
 
