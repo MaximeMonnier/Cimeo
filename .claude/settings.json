@@ -24,5 +24,17 @@
   },
   "worktree": {
     "bgIsolation": "none"
+  },
+  "enabledPlugins": {
+    "feature-dev@claude-plugins-official": false,
+    "code-review@claude-plugins-official": false,
+    "code-simplifier@claude-plugins-official": false,
+    "claude-md-management@claude-plugins-official": false,
+    "skill-creator@claude-plugins-official": false,
+    "plugin-dev@claude-plugins-official": false,
+    "claude-code-setup@claude-plugins-official": false,
+    "stripe@claude-plugins-official": false,
+    "laravel-boost@claude-plugins-official": false,
+    "github@claude-plugins-official": false
   }
 }
