@@ -36,5 +36,19 @@
     "stripe@claude-plugins-official": false,
     "laravel-boost@claude-plugins-official": false,
     "github@claude-plugins-official": false
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-fichier.sh",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
   }
 }
