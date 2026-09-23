@@ -34,12 +34,12 @@ Exécute uniquement Tn, en deux temps : cadrage, puis arrêt jusqu'à mon « go 
 | T3 | Agent de revue et commande `/ticket` | ☑ | `a57b61d` |
 | T4 | Commentaires du code autonomes | ☑ | `5d996dc` |
 | T5 | Nouvelle racine `CLAUDE.md` | ☑ | `4c40a9c`, `bb9ed16` |
-| T6 | Retrait des `CLAUDE.md` back-end | ☐ | |
-| T7 | Retrait des `CLAUDE.md` front | ☐ | |
-| T8 | Retrait de `PATTERNS.md`, `OPTIMISATION.md`, mise à jour du `README` | ☐ | |
-| T9 | `DECISIONS.md` vérifié contre le code | ☐ | |
-| T10 | Plugins (projet et `~/.claude`) | ☐ | |
-| T11 | Hook de lint (optionnel) | ☐ | |
+| T6 | Retrait des `CLAUDE.md` back-end | ☑ | `86b50b6`, `b1314a5` |
+| T7 | Retrait des `CLAUDE.md` front | ☑ | `f40ac2d`, `fdcd739` |
+| T8 | Retrait de `PATTERNS.md`, `OPTIMISATION.md`, mise à jour du `README` | ☑ | `0de9620`, `695e453` |
+| T9 | `DECISIONS.md` vérifié contre le code | ☑ | `7567c8e`, `ef0fb6e` |
+| T10 | Plugins (projet et `~/.claude`) | ☑ | `c95e93f` |
+| T11 | Hook de lint (optionnel) | ☑ | `1326e0a` |
 | T12 | Audit général final | ☐ | |
 
 ---
