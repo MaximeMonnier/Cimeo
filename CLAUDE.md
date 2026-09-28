@@ -119,7 +119,17 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
 - L'API SIRENE limite le débit par IP, toutes commandes confondues : caler tout appel sur le
   `--delay` des crons (`grep -n 'delay=' bootstrap/app.php`), pas sur le défaut de `bodacc:enrich-sirene`.
 
+## Réponses
+
+- Commencer par l'essentiel en trois lignes au plus, en français simple : ce qui est fait ou
+  trouvé, ce que l'utilisateur a à décider, la recommandation.
+- Une décision à prendre : options numérotées, une phrase chacune, la recommandée en premier.
+- Le détail technique (commandes, sorties, fichiers) vient ensuite sous « Détail », court.
+- Un terme technique peu courant s'explique en quelques mots.
+
 ## Avant de rendre la main
+
+Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 
 1. Lancer la vérification complète et montrer son résumé.
 2. Montrer `git diff --stat` et justifier chaque fichier.
