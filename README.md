@@ -113,7 +113,6 @@ Détail du flux, de la logique de scoring (5 critères / 100) et de valorisation
 |----------|-------------|
 | [CLAUDE.md](CLAUDE.md) | Guide d'onboarding dev/IA — point d'entrée, commandes, crons, état du projet |
 | [DECISIONS.md](DECISIONS.md) | Décisions d'architecture (ADR) |
-| [VENTE.md](VENTE.md) · [SCRAPPING.md](SCRAPPING.md) | Feuilles de route d'enrichissement par module |
 | [DEPLOY.md](DEPLOY.md) | Guide de déploiement VPS (Docker prod) |
 | `/guide` dans l'app | Documentation utilisateur intégrée |
 
