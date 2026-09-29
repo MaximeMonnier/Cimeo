@@ -18,7 +18,10 @@
       "Edit(/.git/**)",
       "Edit(/vendor/**)",
       "Edit(/node_modules/**)",
-      "Bash(git push *)",
+      "Bash(git push * main*)",
+      "Bash(git push *:main*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
       "Bash(./deploy.sh *)"
     ]
   },
