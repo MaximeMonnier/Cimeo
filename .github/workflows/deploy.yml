@@ -1,18 +1,49 @@
 name: Deploy Cimeo
 
+# Part après un passage du workflow CI sur main, jamais directement sur un push.
+# GitHub ne lit ce déclencheur que dans la version de ce fichier présente sur main.
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 jobs:
+  # Un seul job : la concurrency couvre le déploiement et le tag, et une CI rouge, dont le job est
+  # sauté, n'entre pas dans la file (elle y remplacerait le déploiement validé en attente).
   deploy:
     runs-on: ubuntu-latest
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0 # nécessaire pour lire les tags existants
 
+      # Chaque déploiement réussi pose un tag v0.N.0 : le dernier est le commit en prod. Un commit
+      # qui en est l'ancêtre (CI finie dans le désordre, ancienne CI relancée) ferait reculer la
+      # prod sur un schéma déjà migré.
+      - name: Écarter un commit déjà déployé ou plus ancien
+        id: garde
+        run: |
+          LAST_TAG=$(git tag --sort=-version:refname | grep -E '^v0\.[0-9]+\.0$' | head -n1)
+          echo "last_tag=$LAST_TAG" >> "$GITHUB_OUTPUT"
+          if [ -n "$LAST_TAG" ] && git merge-base --is-ancestor "$HEAD_SHA" "$LAST_TAG"; then
+            echo "::notice::$HEAD_SHA est déjà contenu dans $LAST_TAG : pas de déploiement"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Déploie le commit que la CI a testé, pas la pointe de main au moment du déploiement.
       - name: Deploy to VPS
+        if: steps.garde.outputs.skip != 'true'
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -23,27 +54,14 @@ jobs:
           script: |
             cd ${{ secrets.DEPLOY_PATH }}
             git fetch origin
-            git reset --hard origin/${{ github.ref_name }}
+            git reset --hard ${{ github.event.workflow_run.head_sha }}
             ./deploy.sh
 
-  # Ce job ne tourne QUE sur main, après un deploy réussi
-  tag-release:
-    needs: deploy
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # nécessaire pour lire les tags existants
-
       - name: Calculer et créer le prochain tag
+        if: steps.garde.outputs.skip != 'true'
+        env:
+          LAST_TAG: ${{ steps.garde.outputs.last_tag }}
         run: |
-          # Récupère le dernier tag v0.x.0
-          LAST_TAG=$(git tag --sort=-version:refname | grep -E '^v0\.[0-9]+\.0$' | head -n1)
-
           if [ -z "$LAST_TAG" ]; then
             # Aucun tag existant → on commence à v0.1.0
             NEXT_TAG="v0.1.0"
@@ -54,8 +72,8 @@ jobs:
             NEXT_TAG="v0.${NEXT_MINOR}.0"
           fi
 
-          echo "Création du tag : $NEXT_TAG"
+          echo "Création du tag : $NEXT_TAG sur $HEAD_SHA"
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG - deploy automatique"
+          git tag -a "$NEXT_TAG" "$HEAD_SHA" -m "Release $NEXT_TAG - deploy automatique"
           git push origin "$NEXT_TAG"

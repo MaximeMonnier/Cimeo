@@ -31,7 +31,7 @@ Ordre des phases imposé ; dans une phase, l'ordre est conseillé.
 
 | Ticket | Objet | État | Commits |
 |---|---|---|---|
-| R0 | Sauvegarde de la base de prod | ☐ | |
+| R0 | Sauvegarde de la base de prod | abandonné (#125) | |
 | R1 | Tests en CI et fiabilité de la suite | ☐ | |
 | R2 | Déploiement sans coupure | ☐ | |
 | S1 | Supprimer guides, présentation, documentation | ☐ | |
@@ -238,3 +238,6 @@ Dashboards, Analytics, module Cessions, Entreprises actives en tant que module.
 - Presse M&A : un lot Claude en échec reçoit des résultats neutres puis passe par `markProcessed`, l'article n'est jamais retraité — `grep -n 'neutralResults(count' app/Services/MaNews/MaNewsExtractor.php`
 - `CompanyLookupController::searchByName` passe la saisie dans un `LIKE` sans échapper `%` ni `_` — `grep -nF '"%{$name}%"' app/Http/Controllers/Company/CompanyLookupController.php`
 - Commentaires contredits par le code : `NafService` dit `bodacc_scan.code_naf` non pointé et une garde `CHAR_LENGTH IN (4,5)` que le code écrit autrement ; `config/naf.php` annonce « Trois clés » et des scores par division, indexés par préfixe plus bas ; `inpi:import-formalites` dit lire le ZIP par `getFromIndex()`, qu'il évite ; `phpunit.xml` impute l'incident à un `force`, que Laravel ne lit pas (`$_SERVER` d'abord) ; `DB/00-create-testing-database.sql` donne une commande `docker-compose` au mot de passe en dur ; `VendeurController` et `ListingRepository` oublient Greffe, que le code traite comme JAL — `grep -n -e 'sans point (' -e 'CHAR_LENGTH' app/Services/NafService.php; grep -n -e 'Trois clés' -e 'Indexés par PRÉFIXE' config/naf.php; grep -n -e 'chargé via getFromIndex' -e 'unzip -p' app/Console/Commands/ImportInpiFormalitesCommand.php; grep -n 'force. a déjà coûté' phpunit.xml; grep -n 'docker-compose exec' DB/00-create-testing-database.sql; grep -n -e 'JAL + Transentreprise' -e 'Pour JAL : utilise' -e "\['jal', 'greffe'\]" app/Http/Controllers/ModuleVendeur/VendeurController.php app/Repository/ListingRepository.php`
+- Commentaire contredit par le code : `NafSqlParityTest` dit que `phpunit.xml` force SQLite, alors que la connexion de test est MySQL — `grep -n 'force SQLite' tests/Feature/NafSqlParityTest.php; grep -n DB_CONNECTION phpunit.xml`
+- `deploy.yml` : `$LAST_TAG` non cité dans le calcul du tag (shellcheck SC2086, sans effet aujourd'hui) — `grep -n 'echo \$LAST_TAG' .github/workflows/deploy.yml`
+- `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)

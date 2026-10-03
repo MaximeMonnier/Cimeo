@@ -89,6 +89,24 @@ Ce script :
 
 ## Mises à jour (après déploiement initial)
 
+Automatique : `.github/workflows/deploy.yml` part quand le workflow `CI` se termine sur un push
+sur `main`, et seulement s'il est vert. Il se connecte en SSH au serveur, y fait
+`git reset --hard` sur le commit testé par la CI, lance `./deploy.sh`, puis pose le tag `v0.N.0`
+sur ce commit. Au plus un déploiement en cours et un en attente : le dernier arrivé dans la file
+remplace celui qui attend, même s'il porte un commit plus ancien. Un commit de `main` resté sans
+tag n'a pas été déployé : relancer sa CI.
+
+Un commit que le dernier tag `v0.N.0` contient déjà (CI finie dans le désordre, ancienne CI
+relancée) n'est pas déployé. Redéployer le même commit passe donc par la voie de secours. Cette
+garde ne voit que les tags : après la voie de secours, ou un déploiement automatique en échec
+(code déjà en place, tag non posé), taguer à la main le commit en prod, sinon une ancienne CI
+relancée peut le faire reculer.
+
+⚠️ GitHub ne lit ce déclencheur que dans la version de `deploy.yml` présente sur `main` : tant que
+`main` porte l'ancienne version, chaque push sur `main` déploie encore sans attendre la CI.
+
+Voie de secours, à la main sur le serveur :
+
 ```bash
 cd /opt/ma-platform
 git pull origin main
