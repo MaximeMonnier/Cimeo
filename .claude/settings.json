@@ -38,7 +38,13 @@
     "claude-code-setup@claude-plugins-official": false,
     "stripe@claude-plugins-official": false,
     "laravel-boost@claude-plugins-official": false,
-    "github@claude-plugins-official": false
+    "github@claude-plugins-official": false,
+    "superpowers@claude-plugins-official": false,
+    "frontend-design@claude-plugins-official": false
+  },
+  "env": {
+    "ENABLE_CODE_SECURITY_REVIEW": "0",
+    "ENABLE_COMMIT_REVIEW": "0"
   },
   "hooks": {
     "PostToolUse": [
