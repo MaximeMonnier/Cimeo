@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - preprod
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    # Base jetable, détruite avec le runner. `testing` porte son nom de base en dur
+    # (config/database.php) ; DB_DATABASE sert à la connexion `mysql`, que NafSqlParityTest
+    # interroge et qui serait sinon ignorée faute de base.
+    env:
+      DB_CONNECTION: testing
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: laravel_testing
+      DB_USERNAME: root
+      DB_PASSWORD: root
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Le service démarre avant le checkout : il ne voit pas DB/ et ne joue pas ce script.
+      - name: Créer la base de test
+        run: mysql -h 127.0.0.1 -uroot -proot < DB/00-create-testing-database.sql
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo, pdo_mysql, gd, zip, exif, pcntl, mbstring, bcmath, xsl, intl
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Préparer .env
+        run: cp .env.example .env
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      - run: php artisan key:generate
+
+      # Les pages de test chargent @vite : sans serveur de dev (public/hot), il faut le manifeste.
+      - name: Construire le front
+        run: |
+          npm ci
+          npm run build
+
+      - run: composer test
+
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run types
+
+  # Sur tout le dépôt, pint, eslint et prettier échouent déjà : on ne juge que les fichiers de la PR.
+  # Une PR preprod → main n'est pas relue ici, chaque PR de ticket l'a déjà été.
+  lint:
+    if: github.event_name == 'pull_request' && github.base_ref == 'preprod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lister les fichiers de la PR
+        id: fichiers
+        run: |
+          git diff --name-only --diff-filter=ACMR origin/preprod...HEAD > "$RUNNER_TEMP/fichiers.txt"
+          grep -E '\.php$' "$RUNNER_TEMP/fichiers.txt" > "$RUNNER_TEMP/php.txt" || true
+          grep -E '\.tsx?$' "$RUNNER_TEMP/fichiers.txt" > "$RUNNER_TEMP/ts.txt" || true
+          cat "$RUNNER_TEMP/fichiers.txt"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
+
+      - run: npm ci
+
+      # `xargs -r` : sans fichier, l'outil n'est pas lancé (il vérifierait sinon tout le dépôt).
+      # Jamais `npm run lint`, qui corrige au lieu de vérifier.
+      # Chaque outil tourne même si le précédent a échoué : une PR voit toutes ses erreurs d'un coup.
+      - name: Pint
+        run: xargs -r -d '\n' vendor/bin/pint --test < "$RUNNER_TEMP/php.txt"
+
+      - name: ESLint
+        if: ${{ !cancelled() && steps.fichiers.outcome == 'success' }}
+        run: xargs -r -d '\n' npx eslint < "$RUNNER_TEMP/ts.txt"
+
+      - name: Prettier
+        if: ${{ !cancelled() && steps.fichiers.outcome == 'success' }}
+        run: xargs -r -d '\n' npx prettier --check < "$RUNNER_TEMP/ts.txt"
