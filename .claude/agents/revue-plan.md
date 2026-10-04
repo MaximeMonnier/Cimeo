@@ -27,8 +27,8 @@ lance pas : dis-le, c'est un constat.
 1. **Doublon** : pour chaque fichier, fonction, composant ou commande que le ticket crée, cherche
    l'existant (`git grep -n`, `ls`, `gh issue list --state all --search '<terme> in:title,body'`).
    Montre la commande et sa sortie, même vide. Un équivalent trouvé est un constat.
-2. **Taille** : la section `## Nature · Taille · Mode` donne `~N`, et N ≤ 300. Absente ou au-delà :
-   constat. Une taille qui te paraît fausse au vu des fichiers listés se signale, chiffre à l'appui.
+2. **Taille** : la section `## Nature · Taille · Mode`, ou la colonne du même nom dans le tableau du
+   plan, donne `~N`, et N ≤ 300. Absente ou au-delà : constat. Une taille qui te paraît fausse au vu des fichiers listés se signale, chiffre à l'appui.
 3. **Critère exécutable** : chaque critère d'acceptation se termine par une commande et sa sortie
    attendue entre parenthèses, ou dit « constaté par toi après relance ». Un critère sans commande,
    ou dont la commande ne peut pas se lancer telle quelle (espace réservé `<numéro>`, fichier ou
@@ -36,8 +36,10 @@ lance pas : dis-le, c'est un constat.
 4. **Commande déjà vraie** : tu LANCES chaque commande de preuve sur l'état actuel du dépôt, et tu
    colles sa sortie. Elle doit échouer, ou rendre autre chose que la sortie attendue. Signale celle
    qui passe déjà : elle ne prouvera rien. Signale aussi celle qui attrape un autre texte que la
-   règle visée : cite les lignes attrapées.
-5. **Dépendances** : la section `## Dépendances` existe. Elle est complète : tout ticket qui modifie
+   règle visée : cite les lignes attrapées. Une commande qui lance la suite (`composer test`,
+   `artisan test`) ne se lance pas : elle repart de zéro sur la base de test. Range-la sous « Celles
+   que tu n'as pas lancées ».
+5. **Dépendances** : la section `## Dépendances`, ou la colonne `Dépend de` du tableau du plan, existe. Elle est complète : tout ticket qui modifie
    un fichier modifié par un autre ticket du plan, ou par une issue ouverte
    (`gh issue list --state open --search '<fichier> in:body'`), le déclare. Le graphe des
    dépendances du plan n'a pas de cycle : écris-le, puis dis s'il en a un.

@@ -28,6 +28,7 @@ Ne devine rien, exécute. Montre chaque commande et sa sortie, même vide.
    créerait, `git grep -n` ou `ls`.
 2. Le travail déjà engagé :
    ```bash
+   git fetch origin --prune
    git branch -a --no-merged origin/preprod --sort=-committerdate
    gh issue list --state all --limit 100 --json number,title,state,labels
    ```
@@ -75,7 +76,7 @@ Attends mon accord. Si je demande un changement, reprends à 4.
 1. Labels : `gh label list --limit 100`. Crée avec `gh label create` ceux qui manquent, avant
    toute issue : le label de rattachement et `plan:valide`. Signale-moi ceux que tu crées.
 2. Crée les issues dans l'ordre d'exécution, pour qu'une dépendance existe avant le ticket qui la
-   cite. Avant chaque création, remplace dans le corps chaque `P<n>` par le numéro créé :
+   cite. Avant chaque création, remplace dans le corps chaque `P<n>` par `#<numéro créé>` :
    ```bash
    gh issue create --title "<titre>" --label "<rattachement>,plan:valide" --body-file "<fichier>"
    ```
