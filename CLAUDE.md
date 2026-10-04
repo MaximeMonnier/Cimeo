@@ -153,7 +153,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 - `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
-- L'agent `revue` relit un diff avant commit ; la commande `/ticket` mène une issue jusqu'à la PR
+- L'agent `revue` relit un diff avant push ; la commande `/ticket` mène une issue jusqu'à la PR
   mergée dans preprod.
 
 Ce fichier n'est ni un changelog ni une description de features.
