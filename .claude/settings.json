@@ -45,6 +45,7 @@
       "Bash(git push * --all*)",
       "Bash(git push * --mirror*)",
       "Bash(git push * --prune*)",
+      "Bash(git push -u origin)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(./deploy.sh *)"
