@@ -128,6 +128,9 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
 - Une décision à prendre : options numérotées, une phrase chacune, la recommandée en premier.
 - Le détail technique (commandes, sorties, fichiers) vient ensuite sous « Détail », court.
 - Un terme technique peu courant s'explique en quelques mots.
+- Finir par « À vous » : ce que l'utilisateur fait maintenant, en une à trois lignes. La commande
+  exacte à taper (après un ticket fermé : `/clear`, puis `/ticket <suivant>`), ou la question
+  fermée à trancher. Rien à faire : le dire.
 
 ## Avant de rendre la main
 
