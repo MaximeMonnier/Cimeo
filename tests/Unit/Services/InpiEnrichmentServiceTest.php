@@ -153,7 +153,7 @@ class InpiEnrichmentServiceTest extends TestCase
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
 
         // ⚠️ `Http::fake()` n'intercepte PAS Saloon : les endpoints de données passent par
-        //    `InpiConnector` (`PATTERNS.md` §3), seul `getToken()` utilise `Http::`.
+        //    `InpiConnector`, seul `getToken()` utilise `Http::`.
         MockClient::global([GetCompanyRequest::class => MockResponse::make([], 404)]);
 
         $result = $this->service->getCompanyData('123456789');

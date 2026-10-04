@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
  * `companies.source` n'acceptait que 'bodacc' et 'manual', alors que `bodacc:sync-vendeurs` y écrit
  * 'bodacc_sync' et 'bodacc_sync_cession'. Via `INSERT IGNORE`, MySQL range la VALEUR D'ERREUR `''`,
  * que toute comparaison à un littéral hors énumération matche : `source='xxxxx'` rendait les mêmes
- * 182 267 lignes que `source='bodacc_sync_cession'`. Cf. CLAUDE.md §8.5.
+ * 182 267 lignes que `source='bodacc_sync_cession'`.
  *
  * Les deux valeurs sont AJOUTÉES EN FIN : les index internes de 'bodacc' et 'manual' ne bougent pas.
  */

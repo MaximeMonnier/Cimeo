@@ -3,7 +3,7 @@
 // Source factorisée — utilisée par GeographicMap (Analytics / Module Vendeur) et par la carte
 // d'accueil (HomeMap). Couvre la métropole (01-95), la Corse ("20") et les DOM (971-976).
 //
-// ⚠️ Clés alignées sur la garde DOM-TOM SQL (cf. app/Models/CLAUDE.md) : la Corse est agrégée
+// ⚠️ Clés alignées sur la garde DOM-TOM SQL : la Corse est agrégée
 // sous "20" (2 caractères) et les DOM sous 3 caractères ("971"…"976"). Ne pas utiliser "2A"/"2B".
 
 export interface DepartmentCoordinate {

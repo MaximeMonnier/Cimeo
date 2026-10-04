@@ -9,7 +9,7 @@ use App\Services\NafService;
  *
  * Barème dérivé de 175 854 cessions 2022-2025 rapportées au parc `sirene_entreprises` :
  * 10 pts = taux ≥ 2× la moyenne du marché (40,7 cessions / 1 000 entreprises), 6 pts = ≥ 1×,
- * 3 pts en dessous. Dérivation, mesures et limites du dénominateur : `app/Services/CLAUDE.md` §10.
+ * 3 pts en dessous.
  *
  * ⚠️ La carte est EXHAUSTIVE (les 25 familles) et `CriteresVocabulaireTest` le vérifie dans les
  *    deux sens. Une liste en opt-in laissait toute famille non citée tomber à 3 pts en silence —
@@ -42,7 +42,7 @@ class SecteurCessionCriterion implements VendeurCriterionInterface
         'commerce_distribution'       => 3,
         'enseignement_formation'      => 3,
         // ⚠️ Taux surestimé : `sirene_entreprises` est importée en périmètre `commerciales` et ne
-        //    contient aucune société civile, donc le dénominateur est tronqué (CLAUDE.md §8.5).
+        //    contient aucune société civile, donc le dénominateur est tronqué.
         //    Le classement tient a fortiori.
         'immobilier'                  => 3,
         'finance_assurance'           => 3,

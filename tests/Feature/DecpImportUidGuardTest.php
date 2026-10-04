@@ -11,7 +11,7 @@ use Tests\TestCase;
  * `public_contracts.uid` est un `varchar(100)`, et la source DECP publie une poignée
  * d'identifiants corrompus allant jusqu'à 332 caractères (`DBL_MAX` déroulé en entier).
  * Sans garde, l'upsert levait `1406 Data too long` et interrompait l'import à 83 % du
- * fichier — les 17 % restants n'étaient jamais lus. Cf. CLAUDE.md §8.5.
+ * fichier — les 17 % restants n'étaient jamais lus.
  */
 class DecpImportUidGuardTest extends TestCase
 {

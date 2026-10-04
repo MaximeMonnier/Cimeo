@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
  * la colonne est préservée à chaque reconstruction.
  *
  * ⚠️ Pas d'index volontairement : le tri par ville pousse les valeurs manquantes en fin via une
- * expression de tête, qui rend tout index inutilisable (PATTERNS.md §6 Technique 6).
+ * expression de tête, qui rend tout index inutilisable.
  */
 return new class extends Migration
 {

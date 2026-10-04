@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Table de stats précalculées « vendeur_potentiels » (OPTIMISATION.md §10/§11 — OPT-V1 + OPT-V2).
+ * Table de stats précalculées « vendeur_potentiels ».
  *
  * 1 ligne par vendeur potentiel (même population que `vendeur_scores` : SIREN avec
  * `type_annonce='modification'` sur 24 mois, hors cédants). Dénormalise tous les attributs

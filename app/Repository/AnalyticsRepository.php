@@ -21,10 +21,10 @@ class AnalyticsRepository
 
     /**
      * Bloc agrégé de la page Analytics (hors timelineData, qui dépend du paramètre dynamique
-     * timeline_months). Calcul + cache centralisés ici (PATTERNS.md §1/§6 : l'agrégation multi-JOIN
+     * timeline_months). Calcul + cache centralisés ici (l'agrégation multi-JOIN
      * n'a plus sa place dans le controller).
      *
-     * ⚡ OPT-R2 (OPTIMISATION.md §17) : réchauffé hors requête HTTP par `analytics:warm` (cron 30 min).
+     * Réchauffé hors requête HTTP par `analytics:warm` (cron 30 min).
      * TTL CacheKeys::ANALYTICS_TTL (90 min ≥ 3× l'intervalle) → le cold path (~1,5 s, dominé par
      * getGeographicData ~850 ms) ne s'exécute jamais dans une requête utilisateur.
      */
@@ -66,7 +66,7 @@ class AnalyticsRepository
 
     /**
      * Top 10 opportunités pour la page Analytics (sans is_favorite — injecté par le controller).
-     * ⚡ OPT-R2 : caché + réchauffé par `analytics:warm`.
+     * Caché + réchauffé par `analytics:warm`.
      */
     public function getTopOpportunitiesData(): array
     {
@@ -280,8 +280,8 @@ class AnalyticsRepository
     /**
      * Évolution mensuelle des annonces BODACC sur N mois (6/12/24 — paramètre dynamique).
      *
-     * ⚡ OPT-R2 (OPTIMISATION.md §17) : cachée par valeur de `months` (les 3 vues 6/12/24 sont
-     * préchauffées par `analytics:warm`, comme OPT-V2 le fait pour getSignauxMensuel). Le scan
+     * Cachée par valeur de `months` (les 3 vues 6/12/24 sont
+     * préchauffées par `analytics:warm`, comme getSignauxMensuel). Le scan
      * `date >= …` bénéficie de l'index `bodacc_announcements_date_index` (range scan index-only)
      * → ~47 ms (6 mois) / ~96 ms (24 mois) au remplissage du cache (était ~780–880 ms full scan).
      */

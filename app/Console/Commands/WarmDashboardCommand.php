@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache du Dashboard — Stratégie A (OPTIMISATION.md §3), OPT-R1.
+ * Réchauffage du cache du Dashboard.
  * Recalcule hors requête HTTP `dashboard.stats` + `dashboard.top_opportunities_v2` (~1 s :
  * agrégation `companies` 230k lignes + 2 LEFT JOIN DISTINCT + stats de score).
  *

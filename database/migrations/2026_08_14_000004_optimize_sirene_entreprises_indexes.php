@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * OPT-EA1 — index de tri et de filtre de la page « Entreprises actives ».
+ * Index de tri et de filtre de la page « Entreprises actives ».
  *
  * ── Ce que corrige cette migration ─────────────────────────────────────────────
  *
@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * 2. `raison_sociale` et `famille` n'avaient pas d'index, et portaient une garde
  *    « valeurs manquantes en fin » en tête de l'`ORDER BY` — laquelle aurait de toute
- *    façon annulé l'index (`PATTERNS.md` §6 Technique 6). Or ces deux colonnes sont
+ *    façon annulé l'index. Or ces deux colonnes sont
  *    remplies à **100,00 %** : la garde ne protégeait de rien. Retirée, l'index devient
  *    utile. `ville` (21,9 % de vides) et `forme_juridique` (0,48 %) la conservent et
  *    restent donc en filesort — arbitrage assumé pour un tri déclenché au clic.

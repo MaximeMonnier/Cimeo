@@ -58,7 +58,7 @@ class NafSqlParityTest extends TestCase
         $this->assertStringNotContainsString(
             'REPLACE',
             $this->service->buildFamilleSQL('code_naf'),
-            'Un REPLACE() sur la colonne annule tout index (PATTERNS.md §6 Technique 5).'
+            'Un REPLACE() sur la colonne annule tout index.'
         );
     }
 

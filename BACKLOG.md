@@ -1,0 +1,243 @@
+# Backlog
+
+Deux parties : le plan de refonte, puis les problèmes connus que le plan ne couvre pas.
+
+- Un problème connu tient en une ligne, avec sa commande ou sa preuve. Il est rangé sous le ticket
+  qui le corrige, ou sous « Problèmes non rattachés ».
+- Un problème découvert en route va sous « Problèmes non rattachés », sans correctif.
+- Un ticket livré est coché dans le suivi ; ses lignes sortent dans son commit. Le récit est dans
+  `git log`.
+- Un ticket se lance par `/ticket BACKLOG.md <ticket>` (par exemple `/ticket BACKLOG.md D2`).
+
+---
+
+# Partie 1 — Plan de refonte
+
+## Ligne directrice
+
+**Cimeo est un outil interne de prospection : il dit à l'équipe qui contacter, pourquoi, et qui appeler.**
+
+- Population A : entreprises en procédure collective. Contact : administrateur ou liquidateur.
+- Population B : entreprises saines susceptibles d'être cédées. Contact : le dirigeant.
+- Le reste (secteur, carte, presse) sert à comprendre ou à prioriser ces deux listes, ou sort.
+
+Écrans cibles : une liste de prospection (A + B), la fiche entreprise, une page Secteur. La carte est
+une vue de la liste. On garde le moteur de données (imports, crons) et la base ; l'interface est
+reconstruite dans la même app, les anciennes pages s'éteignent à la fin.
+
+Ordre des phases imposé ; dans une phase, l'ordre est conseillé.
+
+## Suivi
+
+| Ticket | Objet | État | Commits |
+|---|---|---|---|
+| R0 | Sauvegarde de la base de prod | abandonné (#125) | |
+| R1 | Tests en CI et fiabilité de la suite | ☐ | |
+| R2 | Déploiement sans coupure | ☐ | |
+| S1 | Supprimer guides, présentation, documentation | ☐ | |
+| S2 | Supprimer l'import CSV RCS et ses tables | ☐ | |
+| S3 | Supprimer le module Acheteur, les pages orphelines, le code mort | ☐ | |
+| S4 | Supprimer Acheteurs actifs | ☐ | |
+| S5 | Supprimer les tables de sauvegarde et les tables mortes | ☐ | |
+| D1 | Audit de la base, table par table (lecture seule) | ☐ | |
+| D2 | Comptes annuels justes | ☐ | |
+| D3 | Dirigeants et âge | ☐ | |
+| D4 | Effectifs | ☐ | |
+| D5 | Identité et géographie | ☐ | |
+| D6 | Fraîcheur des scores et des crons | ☐ | |
+| D7 | Critère secteur recalculé sur le parc | ☐ | |
+| D8 | Contact judiciaire extrait du BODACC | ☐ | |
+| B1 | Refonte de la base selon l'audit D1 | ☐ | |
+| I1 | Liste de prospection | ☐ | |
+| I2 | Fiche entreprise | ☐ | |
+| I3 | Page Secteur | ☐ | |
+| I4 | Extinction des anciennes pages | ☐ | |
+
+## Phase 0 — Filet de sécurité
+
+Avant de supprimer ou de corriger quoi que ce soit.
+
+### R0 — Sauvegarde de la base de prod
+
+Dump complet, restauration testée sur une base jetable. Procédure écrite dans `DEPLOY.md`.
+
+### R1 — Tests en CI et fiabilité de la suite
+
+- Aucun test ne tourne en CI — `grep -nE 'artisan test|phpunit|composer test' .github/workflows/*.yml` (vide)
+- La garde de `TestCase` ne couvre que les traits destructeurs et la connexion par défaut : si la redirection échoue, un test sans ces traits atteint la base de dev sans être bloqué ; un test qui écrit par `DB::connection('mysql')` l'atteint toujours — `grep -n -A4 'TRAITS_DESTRUCTEURS = ' tests/TestCase.php; grep -n 'DB::connection()->getDatabaseName' tests/TestCase.php`
+- Dans le conteneur `app`, git refuse le dépôt monté (`dubious ownership` sur `/var/www`) : `composer test` affiche l'erreur à chaque lancement, sans effet sur les tests — `docker compose exec -T app composer test 2>&1 | grep dubious`
+- `NafSqlParityTest` justifie `DB::connection('mysql')` par « `phpunit.xml` force SQLite », faux : la connexion de test est MySQL — `grep -n 'force SQLite' tests/Feature/NafSqlParityTest.php; grep -n DB_CONNECTION phpunit.xml`
+
+### R2 — Déploiement sans coupure
+
+- `deploy.sh` fait `down` avant `build` : site coupé pendant tout le build, tâches du scheduler et de la queue interrompues en plein run — `grep -nE '^docker compose .*(down|build)' deploy.sh`
+- `deploy.sh` vide le cache (`optimize:clear`) sans rien réchauffer : un cache réchauffé une fois par jour reste froid jusqu'au passage suivant, contrairement aux commentaires de `bootstrap/app.php` — `grep -n optimize:clear deploy.sh; grep -n 'cold path ne réapparaît jamais' bootstrap/app.php`
+- Variables lues par le code mais non transmises aux conteneurs de prod : `INPI_PROXY`, `DILA_CLIENT_ID`, `DILA_CLIENT_SECRET`, `SCHEDULE_ENABLE_ANNUAIRE_TASKS` — `grep -c -e INPI_PROXY -e DILA_CLIENT -e SCHEDULE_ENABLE docker-compose.prod.yml` (0)
+
+## Phase 1 — Supprimer
+
+Réduit la surface ; plusieurs problèmes connus tombent avec les pages.
+
+### S1 — Guides, présentation, documentation
+
+`Guide.tsx`, `ModuleVendeur/Guide.tsx`, `ModuleCessions/Guide.tsx`, `Presentation.tsx`,
+`Documentation.tsx`, leurs routes et leurs entrées de sidebar ; la ligne `/guide` du `README.md`.
+
+- Le guide du Module Cessions compte sur `BodaccScan2025` (scope `scan_year = 2025`) : total, enrichissement et date de dernière synchro restent figés sur 2025 — `git grep -n 'BodaccScan2025::' -- app/Http/Controllers/ModuleCessions/StatsController.php`
+- `README.md` renvoie à `CLAUDE.md` §7 et §3-4, sections disparues avec la réécriture de la racine, et présente encore `CLAUDE.md` comme guide « commandes, crons, état du projet » — `grep -n 'CLAUDE.md' README.md; grep -n '^## ' CLAUDE.md`
+
+### S2 — Import CSV RCS
+
+Page, contrôleur, routes, tables `rcs_changes_2025` et `csv_imports` (migration de suppression).
+Vérifier d'abord qui lit encore `rcs_changes_2025` (le Tableau Entreprises des Cessions le lit).
+
+- `CsvImport.tsx` charge l'historique des imports par `fetch` au montage : seul le suivi d'un import relève de l'exception de l'ADR-001 — `grep -n 'csv/history' resources/js/pages/ModuleCessions/CsvImport.tsx`
+
+### S3 — Module Acheteur, pages orphelines, code mort
+
+- Code et dépendances morts : `resources/js/ziggy.js` (importé par personne), `app/Console/Kernel.php` (lié nulle part), `routes/inpi.php` (require commenté), SSR activé sans `resources/js/ssr.tsx`, `@headlessui/react` et `input-otp` inutilisés, `pages/Opportunites.tsx` (rendue par aucun contrôleur), `LoadingSpinner` (importé par personne) — `git grep -n 'ziggy\.js' -- resources/js vite.config.ts tsconfig.json ':!*.md'` (vide), `grep -n "'enabled'" config/inertia.php`, `git grep -l -e '@headlessui' -e 'input-otp' -- resources/js` (vide), `git grep -n "'Opportunites'" -- app routes` (vide), `git grep -l LoadingSpinner -- resources/js ':!*.md'` (sa seule définition)
+- `ScanBodaccProceduresJob` n'est lancé nulle part — `git grep -n ScanBodaccProceduresJob -- '*.php'` (seule sa déclaration)
+- `docker/nginx/active_slot.conf` n'est lu par aucune configuration nginx ni par `deploy.sh` — `git grep -n active_slot -- ':!*.md'` (vide)
+
+### S4 — Acheteurs actifs
+
+Page, route, `vendeur:warm-acquereurs` et son cron.
+
+### S5 — Tables de sauvegarde et tables mortes
+
+`vendeur_scores_avant_force`, `naf_format_migration_backup`. Pour chaque table vide
+(`company_documents`, `data_coverage_stats`, `saved_searches`, `sirene_sieges`,
+`sirene_unites_stage`) : qui l'écrit, qui la lit, en prod aussi, avant de trancher.
+
+## Phase 2 — Données
+
+Le cœur du plan. D1 d'abord ; D2 à D8 ensuite, dans l'ordre.
+
+### D1 — Audit de la base (lecture seule)
+
+Pour chaque table : rôle, commandes qui l'écrivent, pages qui la lisent, volume, couverture des
+colonnes utiles, fiabilité, verdict (garder, fusionner, supprimer). Chiffres pris sur la prod.
+Points déjà connus : `bodacc_scan` (9 Go de JSON brut), doublon possible avec
+`bodacc_announcements`, `enrichment_logs` sans purge. Rendu : `audit-base.md`, qui nourrit B1.
+
+### D2 — Comptes annuels justes
+
+Puis réimport, et mesure : part des sociétés avec comptes publiés, part confidentielle. Les sources
+payantes ne s'étudient qu'après cette mesure.
+
+- `inpi:import-comptes` lit de mauvais codes de liasse : `EE` (total du passif) est stocké comme chiffre d'affaires, `DL` (capitaux propres) comme total actif, `DI` (résultat) comme capitaux propres ; le CA est `FL` (liasse complète) ou `210`+`214`+`218` (simplifiée). Constaté le 28/09/2026 sur 3 sociétés en recoupant l'API INPI : 43 514 lignes `financial_data` (source `inpi`, 11 324 sociétés) portent un faux CA — `grep -n "private const CODE_" app/Console/Commands/ImportInpiComptesCommand.php`
+- `financial_data` : les imports INPI et DataInfogreffe font un `upsert` sur `(company_id, fiscal_year, source)` alors que l'index unique est `(company_id, fiscal_year_end)` : une source écrase l'autre pour un même exercice — `grep -n "'company_id', 'fiscal_year" app/Console/Commands/Import*.php database/migrations/2025_12_07_120000_create_financial_data_table.php`
+- `enrich:infogreffe` échoue sur toute entreprise : l'API v1 `data.infogreffe.fr` (dataset `comptes-annuels`) répond 404 (343/424 appels le 25/09/2026, le reste en cURL 7), et le catalogue ouvert `opendata.datainfogreffe.fr` ne publie plus les chiffres clés — `grep -n "return '" app/Http/Integrations/Infogreffe/InfogreffeConnector.php app/Http/Integrations/Infogreffe/Requests/GetComptesAnnuelsRequest.php`
+- `is_patrimonial` est calculé sur `MAX(revenue)` de tous les exercices, alors que `SocietePatrimoniale::sqlFlag()` attend le dernier CA connu (lu, non reproduit) — `grep -n 'MAX(revenue) AS dernier_ca' app/Console/Commands/RebuildVendeurPotentielsCommand.php; grep -n 'dernier CA connu' app/Support/SocietePatrimoniale.php`
+
+### D3 — Dirigeants et âge
+
+Mesurer la couverture de l'âge avant et après.
+
+- `RoleDirigeant::CODES` traduit mal les codes INPI : croisés avec l'Annuaire sur 423 sociétés (25/09/2026), `30` est « Gérant » (220/221), pas « Président » ; `40` est « Liquidateur », pas « Directeur Général » ; `73` (« Président de SAS », 175/177) et `53` (« Directeur Général ») sont masqués — `grep -n "=> '" app/Support/RoleDirigeant.php`
+- `companies:enrich-inpi` lit la date de naissance du dirigeant (`parseCompanyData`) mais ne l'écrit pas dans `company_officers.birth_date` : l'âge des sociétés enrichies par l'API reste inconnu à l'écran — `grep -n -A12 'CompanyOfficer::updateOrCreate' app/Services/InpiEnrichmentService.php`
+- Le cron `bodacc:enrich-inpi` passe un `--session-size` supérieur au seuil de blocage INPI documenté dans la commande : la pause n'arrive qu'après le blocage — `grep -n 'session-size=' bootstrap/app.php; grep -n -A2 'coupure nette' app/Console/Commands/EnrichBodaccInpiCommand.php`
+
+### D4 — Effectifs
+
+- `InseeDto` caste le code de tranche INSEE en entier, qui finit dans `companies.effectifs` ; `TrancheEffectif` annonce un correctif « traité à part » qu'aucun ticket ne porte — `grep -n 'trancheEffectifsUniteLegale' app/DTO/Insee/InseeDto.php; grep -n 'traité à part' app/Support/TrancheEffectif.php`
+- `CompanyRepository` : un `effectifs_max` seul garde les lignes `effectifs = 0` (non renseigné), contrairement aux repositories Vendeur et Sirene et au commentaire voisin — `grep -n -A1 "'effectifs_max'))" app/Repository/CompanyRepository.php`
+- Score Reprise : `effectifs = 0` (non renseigné) noté « Aucun employé » à 5 pts, sous « Effectifs inconnus » (10 pts) — `grep -n "effectifs === 0" app/Services/Scoring/Criteria/SizeCriterion.php`
+
+### D5 — Identité et géographie
+
+- Une réponse INSEE hors 2xx crée une ligne `companies` à `siren=''` : `InseeService::fetch()` ne teste pas le statut, `InseeDto` retombe sur une chaîne vide et `upsertFromDto` l'écrit — `grep -n -A3 'connector->send' app/Services/Insee/InseeService.php` puis `SELECT COUNT(*) FROM companies WHERE siren = ''`
+- Ré-ajouter un SIREN retiré (soft delete) : `CompanyLookupController::add` cherche sans `withTrashed()` puis appelle `Company::create`, qui heurte l'index unique `siren` (lu, non reproduit) — `grep -nF -e "Company::where('siren', \$siren)->first()" -e 'Company::create([' app/Http/Controllers/Company/CompanyLookupController.php`
+- `LEFT(code_postal, 2)` et `SUBSTRING(postal_code, 1, 2)` regroupent tous les DOM sous « 97 », clé que les cartes ignorent : agrégats Cessions et Vendeur, carte Analytics, liste des départements de `/entreprise`, et côté front la colonne département de `CompanyTable` — `git grep -n -E "(LEFT|SUBSTRING)\((companies\.)?(code_postal|postal_code), ?(1, )?2\) (AS|as) dep" -- app/Repository; grep -n 'postal_code?.substring(0, 2)' resources/js/components/entreprises/CompanyTable.tsx`
+
+### D6 — Fraîcheur des scores et des crons
+
+- Listes d'années écrites en dur, sans l'année courante (sélecteurs, validations, fenêtres du scoring vendeur) — `git grep -nE -e '\[\s*(0, )?202[0-9], 202[0-9]' -e 'IN \(202[0-9], 202[0-9]' -- app resources/js ':!*.md'`
+- `scoring:calculate` n'a aucune passe `--force` alors que `TimelineCriterion` dépend de `now()` : le critère fraîcheur d'un score stocké ne décroît jamais — `grep -n "command('scoring:calculate" bootstrap/app.php; grep -n 'now()' app/Services/Scoring/Criteria/TimelineCriterion.php`
+- `listings:resolve-sirens` et `bodacc:sync-vendeurs` écrivent `vendeur_scores` sans la clé `types_signaux` : le critère rend 0 point jusqu'à la passe `--force` hebdomadaire — `git grep -c 'AS types_signaux' -- app/Console/Commands/ResolveListingSirensCommand.php app/Console/Commands/SyncVendeursToCompaniesCommand.php` (vide)
+- `bodacc:enrich-sirene` a `--delay=200` par défaut, sous le rythme que l'API SIRENE tolère (les crons passent 2000) — `grep -n '{--delay=' app/Console/Commands/EnrichBodaccSireneCommand.php`
+- Le scheduler local ne tourne pas : service déclaré, conteneur absent — `grep -n 'schedule:work' docker-compose.yml` puis `docker compose ps -a scheduler` (vide)
+- Commentaires faux sur les TTL : « ≥ 3× l'intervalle » et « 26 h ≥ 2× » face à des TTL de 26 h pour des crons quotidiens — `git grep -n -e '= 93600;' -e '26 h ≥ 2×' -e 'doit valoir ≥ 3×' -- app ':!*.md'`
+
+### D7 — Critère secteur recalculé sur le parc
+
+`SecteurCessionCriterion` est dérivé des cessions de fonds (biais commerce et restauration). Le
+recalculer sur une mesure qui ne dépend pas du SIREN de l'acquéreur, ou le retirer du score.
+
+### D8 — Contact judiciaire
+
+Extraire administrateur et mandataire/liquidateur de `complementJugement` (annonces de procédure
+de `bodacc_announcements`) et les rattacher à l'entreprise.
+
+## Phase 3 — Base
+
+### B1 — Refonte selon l'audit
+
+Un ticket par chantier issu de `audit-base.md` (fusion, suppression, rétention du JSON brut, purge).
+Chaque changement de table part avec le code qui la lit.
+
+## Phase 4 — Interface
+
+Les nouveaux écrans respectent l'ADR-001 et les invariants Front de `CLAUDE.md`, et ne reprennent
+aucun des défauts ci-dessous. Ceux qui ne touchent que d'anciennes pages tombent avec I4.
+
+À solder pendant la phase (code partagé par les anciens et les nouveaux écrans) :
+
+- `hsl(var(--x))` appliqué à des tokens `oklch(…)` donne une couleur invalide, ignorée (fond react-select, traits recharts, mode sombre) — `git grep -c 'hsl(var(--' -- resources/js`
+- La plupart des `fetch` n'envoient pas `Accept: application/json` : une erreur serveur revient en page HTML et `res.json()` lève — `git grep -l "'Accept': 'application/json'" -- resources/js ':!*.md'` contre `git grep -l 'fetch(' -- resources/js ':!*.md'`
+- Niveaux de score recopiés hors de `lib/utils.ts` : plages écrites en dur dans des pages, deux tables de couleurs locales qui diffèrent de `LEVEL_COLORS` — `git grep -n -E "≥ ?75|\([0-9]{2}-[0-9]{2,3} points\)" -- resources/js ':!*.md'; grep -n "case 'excellent'" resources/js/components/company/OpportunityScoreCard.tsx; grep -n "excellent: { color" resources/js/components/opportunites/OpportunitiesStatsBar.tsx`
+- `OpportunityScore` et `Valuation` sont redéfinis localement au lieu d'être importés de `@/types` — `git grep -n -E "^interface (OpportunityScore|Valuation) " -- resources/js ':!*.md'`
+- Numéros de page recalculés à la main au lieu de `CompanyPagination` — `git grep -n "pages: (number | 'ellipsis')\[\] = \[\]" -- resources/js ':!*.md'`
+- Types TS plus stricts que le back, sans alerte de `tsc` : `city`, `postal_code`, `naf_code` typés `string` pour des colonnes `nullable` ; `date_min`/`date_max` d'`AnalyseSectorielle` typés `string`, émis `null` — `grep -n -E "^    (city|postal_code|naf_code): string;" resources/js/types/index.ts; grep -n -E "'(postal_code|city|naf_code)'\)->nullable" database/migrations/2025_12_07_142506_add_enrichment_fields_to_companies_table.php; grep -n "date_min: string" resources/js/pages/ModuleCessions/AnalyseSectorielle.tsx; grep -n "'date_min' *=> " app/Repository/CessionsRepository.php`
+- Commentaires front contredits par le code : `types/index.ts` dit `savedSearches` absente sans cookie (le back envoie `[]`), qu'`is_known` conditionne le lien (c'est `in_companies`), `LAYER_PILLS` typé `Record` (c'est un tableau) ; `lib/utils.ts` dit que `location` vaut le code département sur la couche Vendeurs (c'est la ville) ; `toast.tsx` compte « 16 paquets Radix », `nafData.ts` « 22 séries » ; `Analyse.tsx` décrit `famille_ignoree` par le seul éclatement (trois raisons) — `grep -n -e 'absente tant qu' -e 'is_known. conditionne' -e 'typés .Record<CarteLayer' resources/js/types/index.ts` contre `grep -n -A6 'private function savedSearches' app/Http/Controllers/CarteController.php; grep -n -A1 'const LAYER_PILLS' resources/js/pages/Carte.tsx` ; `grep -n "vaut aujourd'hui le code département" resources/js/lib/utils.ts` contre `grep -n 'location.*r->ville' app/Http/Controllers/CarteController.php` ; `grep -n '16 paquets' resources/js/components/ui/toast.tsx` contre `grep -c '"@radix-ui/' package.json` ; `grep -n '22 séries' resources/js/utils/nafData.ts` contre `jq '.familles | length' resources/naf/familles.json` ; `grep -n -B3 "raison: 'scindee'" resources/js/pages/ModuleVendeur/Analyse.tsx`
+
+### I1 — Liste de prospection
+
+Populations A et B, filtres, tri paginé avec départage, export, vue carte.
+
+- Tris paginés sans départage (une ligne peut passer d'une page à l'autre) : `CompanyRepository::getPaginatedCompanies`, `ModuleCessions\EntreprisesController` — `git grep -n -F -e 'orderByRaw("CASE WHEN name IS NULL' -e 'orderByRaw("{$bodaccSortRaw} {$sortDir}")' -- app ':!*.md'`
+- La carte d'accueil exclut les sociétés patrimoniales de ses compteurs vendeurs sans l'indiquer à l'écran (ADR-006) — `git grep -n -i patrimonial -- resources/js/pages/Carte.tsx resources/js/components/carte` (vide)
+
+### I2 — Fiche entreprise
+
+Score expliqué à l'endroit où il s'affiche (remplace les guides), contact judiciaire (D8),
+documents déjà récupérés mais non affichés.
+
+- `EntrepriseDetails.tsx` charge les données d'enrichissement de la page par `fetch` au montage, hors des exceptions de l'ADR-001 — `grep -n '/enrichment' resources/js/pages/EntrepriseDetails.tsx`
+- `POST /companies/{siren}/sync` et `GET /api/companies/{siren}` ne valident pas le SIREN ; `sync` n'a ni throttle ni écran qui l'appelle — `grep -n '{siren}' routes/company.php; git grep -n -A3 -e 'public function sync(' -e 'public function showApi(' -- app/Http/Controllers/Company/CompanyController.php`
+
+### I3 — Page Secteur
+
+Âge des dirigeants par secteur calculé sur le parc, tendances datées et sourcées.
+
+### I4 — Extinction des anciennes pages
+
+Dashboards, Analytics, module Cessions, Entreprises actives en tant que module.
+
+- `Entreprises.tsx` et `ModuleCessions/Entreprises.tsx` ne relisent que `x[]`, alors qu'après une visite Inertia l'URL porte `x[0]` : filtres multi-valeurs perdus au F5 (lu, non vu à l'écran) — `git grep -n "getAll('" -- resources/js ':!*.md'`
+- `getLevelBadgeClass()` ne connaît que l'échelle M&A : les niveaux vendeur d'`Annonces.tsx` s'affichent tous en « medium » — `git grep -n 'getLevelBadgeClass(row.vendeur_level' -- resources/js ':!*.md'`
+- Les exports Entreprises et Comparaison du Module Cessions chargent toute la sélection en mémoire (`->get()` sans chunk) — `git grep -n -F -e '->get();' -- app/Http/Controllers/ModuleCessions/EntreprisesController.php app/Http/Controllers/ModuleCessions/ComparaisonController.php`
+- Le Module Cessions affiche la tranche d'effectif en code INSEE brut (« 12 » au lieu de « 20 à 49 salariés », lu, non vu à l'écran) — `git grep -n -E "tranche_effectif \?\? '—'" -- 'resources/js/*.tsx'; grep -n 'code INSEE' app/Console/Commands/BackfillEffectifsFromBodaccCommand.php`
+- Sidebar : la fiche cession et la synthèse du Module Cessions n'allument aucun item, la sidebar retombe sur le dernier module cliqué dans le rail (lu, non vu à l'écran) — `grep -n -A2 "route('module-cessions.dashboard')" resources/js/layouts/app-sidebar-layout.tsx; grep -n -E "'/module-cessions/(cessions/\{siren\}|synthese)'" routes/module_cessions.php`
+- Sidebar : module par défaut `'vendeur'`, mais `'opportunites'` si `localStorage` lève — `grep -n -E "'vendeur'$|return 'opportunites';" resources/js/layouts/app-sidebar-layout.tsx`
+- `AnalyticsController::index` calcule et envoie `topOpportunities` (plus une requête sur les favoris), qu'`Analytics.tsx` ne lit plus — `grep -n topOpportunities app/Http/Controllers/AnalyticsController.php; grep -c topOpportunities resources/js/pages/Analytics.tsx` (0)
+- Le jeu « plan de cession » du Module Vendeur (page Annonces, popup de la carte) se construit dans la requête HTTP à chaque expiration de son cache, par un `LIKE '%plan de cession%'` non indexable sur `bodacc_announcements`, et aucune commande ne le réchauffe (fiche `OPT-VA` : `git log -S OPT-VA`) — `grep -n -A2 'function buildAnnoncesBaseSet' app/Repository/VendeurRepository.php; git grep -n VENDEUR_ANNONCES_BASE -- app/Console` (vide)
+- La vue d'ensemble du Module Cessions se calcule dans la requête HTTP à chaque expiration de son cache, sans commande de réchauffage (fiche `OPT-CV` : `git log -S OPT-CV`) — `grep -n 'Cache::remember(CacheKeys::cessionsVueEnsemble' app/Http/Controllers/ModuleCessions/StatsController.php; git grep -n cessionsVueEnsemble -- app/Console` (vide)
+- Analyse sectorielle du Module Cessions filtrée par famille ou département : seules les vues par année sont réchauffées (plus le panneau « Top secteurs », commun aux familles), une vue filtrée se calcule en partie dans la requête HTTP au premier accès ; la table de stats envisagée n'existe pas (fiches `OPT-C1`, `OPT-C3` : `git log -S OPT-C3`) — `grep -n -A1 'foreach (CessionsRepository::warmYears()' app/Console/Commands/WarmAnalyseSectorielleCommand.php`
+- Les listes d'`Entreprises.tsx` et d'`Opportunites.tsx` se chargent par `fetch` (`usePaginatedFetch`), hors des exceptions de l'ADR-001 — `git grep -n 'usePaginatedFetch<' -- resources/js`
+
+## Décisions ouvertes, à trancher avant I1
+
+- Veille presse : garder si quelqu'un s'en sert.
+- Assistant en langage naturel : prototype après D2-D8, sur des données justes.
+
+---
+
+# Partie 2 — Problèmes non rattachés
+
+- Presse M&A : un lot Claude en échec reçoit des résultats neutres puis passe par `markProcessed`, l'article n'est jamais retraité — `grep -n 'neutralResults(count' app/Services/MaNews/MaNewsExtractor.php`
+- `CompanyLookupController::searchByName` passe la saisie dans un `LIKE` sans échapper `%` ni `_` — `grep -nF '"%{$name}%"' app/Http/Controllers/Company/CompanyLookupController.php`
+- Commentaires contredits par le code : `NafService` dit `bodacc_scan.code_naf` non pointé et une garde `CHAR_LENGTH IN (4,5)` que le code écrit autrement ; `config/naf.php` annonce « Trois clés » et des scores par division, indexés par préfixe plus bas ; `inpi:import-formalites` dit lire le ZIP par `getFromIndex()`, qu'il évite ; `phpunit.xml` impute l'incident à un `force`, que Laravel ne lit pas (`$_SERVER` d'abord) ; `DB/00-create-testing-database.sql` donne une commande `docker-compose` au mot de passe en dur ; `VendeurController` et `ListingRepository` oublient Greffe, que le code traite comme JAL — `grep -n -e 'sans point (' -e 'CHAR_LENGTH' app/Services/NafService.php; grep -n -e 'Trois clés' -e 'Indexés par PRÉFIXE' config/naf.php; grep -n -e 'chargé via getFromIndex' -e 'unzip -p' app/Console/Commands/ImportInpiFormalitesCommand.php; grep -n 'force. a déjà coûté' phpunit.xml; grep -n 'docker-compose exec' DB/00-create-testing-database.sql; grep -n -e 'JAL + Transentreprise' -e 'Pour JAL : utilise' -e "\['jal', 'greffe'\]" app/Http/Controllers/ModuleVendeur/VendeurController.php app/Repository/ListingRepository.php`
+- Commentaire contredit par le code : `NafSqlParityTest` dit que `phpunit.xml` force SQLite, alors que la connexion de test est MySQL — `grep -n 'force SQLite' tests/Feature/NafSqlParityTest.php; grep -n DB_CONNECTION phpunit.xml`
+- `deploy.yml` : `$LAST_TAG` non cité dans le calcul du tag (shellcheck SC2086, sans effet aujourd'hui) — `grep -n 'echo \$LAST_TAG' .github/workflows/deploy.yml`
+- `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)

@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache de la carte d'accueil — Stratégie A (OPTIMISATION.md §3).
+ * Réchauffage du cache de la carte d'accueil.
  * Recalcule hors requête HTTP les 2 couches lourdes : opportunités (~357 ms, probes PK
  * `postal_code` non indexables) et vendeurs (~133 ms, GROUP BY sur `vendeur_potentiels`).
  * La couche annonces (~9 ms) n'est pas réchauffée, son cold path est négligeable.

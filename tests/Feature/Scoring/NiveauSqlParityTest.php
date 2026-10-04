@@ -21,7 +21,7 @@ use Tests\TestCase;
 #[Group('mysql')]
 class NiveauSqlParityTest extends TestCase
 {
-    /** Score minimum que `OpportunityScorer` peut produire (`CLAUDE.md` §4.2). */
+    /** Score minimum que `OpportunityScorer` peut produire (somme des planchers de ses cinq critères). */
     private const SCORE_PLANCHER = 36;
 
     /**

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 class AdminStatusService
 {
     /**
-     * TTL des agrégats /admin (OPT-A1, OPTIMISATION.md §4).
+     * TTL des agrégats /admin.
      * ≥ 2× l'intervalle du réchauffage (admin:warm-status toutes les 4 min = 240 s) → le cold
      * path (~9,5 s d'agrégation dans la requête HTTP) ne réapparaît jamais entre deux warms.
      */
@@ -22,7 +22,7 @@ class AdminStatusService
     {
         // Les 3 agrégations lourdes sont calculées en une seule passe chacune, puis mises en cache.
         // Sur cache miss : ~3 requêtes au lieu de ~31. Sur cache hit : 0 requête d'agrégation.
-        // Le cache est réchauffé hors requête HTTP par `admin:warm-status` (cron 4 min) — OPT-A1.
+        // Le cache est réchauffé hors requête HTTP par `admin:warm-status` (cron 4 min).
         [$companies, $bodacc, $tableCounts] = Cache::remember(CacheKeys::ADMIN_STATUS_AGGREGATES, self::AGGREGATES_TTL, fn () => [
             $this->fetchCompaniesAggregates(),
             $this->fetchBodaccScanAggregates(),

@@ -8,7 +8,7 @@
 | Extrait automatiquement — ne pas saisir de libellé à la main.
 |
 | Remplace le mapping partiel `ComparaisonController::FORME_MAP` (4 codes codés
-| en dur dans un Controller, écart à PATTERNS.md §2).
+| en dur dans un Controller).
 |
 | `libelles` : libellé officiel INSEE, par code.
 | `courts`   : abréviation d'affichage pour les formes les plus fréquentes.

@@ -13,7 +13,7 @@ class VendeurRepository
 {
     /**
      * TTL du jeu de base des acquéreurs — 90 min ≥ 3× le cron `vendeur:warm-acquereurs`
-     * (30 min), donc le cold path ne réapparaît pas même si un cycle est manqué. Cf. OPT-V4.
+     * (30 min), donc le cold path ne réapparaît pas même si un cycle est manqué.
      */
     private const ACQUEREURS_TTL = 5400;
 
@@ -31,7 +31,7 @@ class VendeurRepository
 
     /**
      * Stats rapides du Dashboard Vendeur.
-     * OPT-V3 : lit la table précalculée `vendeur_potentiels` (~320 ms) au lieu d'agréger
+     * Lit la table précalculée `vendeur_potentiels` (~320 ms) au lieu d'agréger
      * `bodacc_scan` sur 24 mois (~16,7 s). Cache réchauffé par `vendeur:rebuild-potentiels`.
      */
     public function getStats(): array
@@ -104,7 +104,7 @@ class VendeurRepository
 
     /**
      * Top N vendeurs potentiels par nb de signaux (Dashboard).
-     * OPT-V3 : `ORDER BY nb_signaux DESC LIMIT N` sur `vendeur_potentiels` via l'index
+     * `ORDER BY nb_signaux DESC LIMIT N` sur `vendeur_potentiels` via l'index
      * couvrant `(nb_signaux, siren)` (~19 ms) au lieu d'agréger `bodacc_scan` (~18,3 s).
      * Cache réchauffé par `vendeur:rebuild-potentiels`.
      */
@@ -139,7 +139,7 @@ class VendeurRepository
 
     /**
      * Liste filtrée et paginée des vendeurs potentiels.
-     * OPT-V1 : filtres + tri + pagination 100 % SQL sur la table précalculée
+     * Filtres + tri + pagination 100 % SQL sur la table précalculée
      * `vendeur_potentiels` → temps de lecture indépendant du volume (~5–80 ms).
      *
      * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
@@ -303,7 +303,7 @@ class VendeurRepository
                 // Le motif `[%` couvre les noms non diffusibles ([ND]…) : `[` précède `A` en ASCII,
                 // sans lui un tri ascendant ouvrait sur des centaines de lignes « — ».
                 // ⚠️ Cette expression de tête rend tout index sur `raison_sociale` inutilisable
-                //    (PATTERNS.md §6 Technique 6) — ne pas en ajouter un. Filesort ~300 ms, accepté
+                //    — ne pas en ajouter un. Filesort ~300 ms, accepté
                 //    car déclenché par un clic explicite.
                 $query->orderByRaw("(raison_sociale IS NULL OR raison_sociale = '' OR raison_sociale LIKE '[%') asc")
                       ->orderBy('raison_sociale', $dir)
@@ -333,7 +333,7 @@ class VendeurRepository
             case 'famille':
                 // Renseignée à 100 % (« Autres / Non classé » par défaut) : aucune garde nulls à
                 // poser, donc l'index reste utilisable — à condition de départager sur la CLÉ
-                // PRIMAIRE et dans le SENS du tri (PATTERNS.md §6, Techniques 7 et 8). InnoDB
+                // PRIMAIRE et dans le SENS du tri. InnoDB
                 // glisse `id` dans chaque index secondaire, `siren` n'y est pas : départager sur
                 // lui annulait l'index. Mesuré : 0,320 s → 0,002 s (asc), 0,255 s → 0,001 s (desc).
                 $query->orderBy('famille', $dir)
@@ -402,8 +402,8 @@ class VendeurRepository
 
         // Cache de l'agrégation complète sans limite (clé sans pagination/filtres runtime).
         // ⚠️ Driver `database` et non `file` : le store partagé scheduler↔web évite le piège de
-        // permissions `root`/`www-data` (dette §9 Infra) — le réchauffage par
-        // `vendeur:warm-acquereurs` est ainsi immédiatement visible par le web. Cf. OPT-V4.
+        // permissions `root`/`www-data` — le réchauffage par
+        // `vendeur:warm-acquereurs` est ainsi immédiatement visible par le web.
         $cacheKey = CacheKeys::vendeurAcquereurs($year, (string) $famille, $cessionType);
 
         $allAggregated = Cache::remember($cacheKey, self::ACQUEREURS_TTL, function () use ($year, $famille, $cessionType) {
@@ -555,7 +555,7 @@ class VendeurRepository
      * Réchauffage hors requête HTTP du jeu de base des acquéreurs (vues par défaut `famille=''`,
      * 2024 + 2025), appelé par `vendeur:warm-acquereurs`. Le cold path (~12 s/an, scan JSON
      * `bodacc_raw` non indexable) ne s'exécute donc jamais dans une requête utilisateur.
-     * Les vues filtrées par famille gardent leur cold — limite assumée. Cf. OPT-V4.
+     * Les vues filtrées par famille gardent leur cold — limite assumée.
      *
      * @return array<int, array{ms: float, total: int}>
      */
@@ -1139,7 +1139,7 @@ class VendeurRepository
     /**
      * Recherche textuelle dans les vendeurs potentiels — par SIREN (préfixe) ou raison_sociale.
      *
-     * ⚡ OPT-V1 : lecture directe de la table indexée `vendeur_potentiels` (SIREN unique +
+     * Lecture directe de la table indexée `vendeur_potentiels` (SIREN unique +
      * index `nb_signaux`) → autocomplétion < 50 ms, cold compris. Remplace la stratégie cache-first
      * (cache 177k lignes ou fallback `bodacc_scan` GROUP BY).
      */
@@ -1177,7 +1177,7 @@ class VendeurRepository
     // Données filtres
 
     /**
-     * ⚡ OPT-V1 : valeurs distinctes lues sur `vendeur_potentiels` (colonne `famille` précalculée)
+     * Valeurs distinctes lues sur `vendeur_potentiels` (colonne `famille` précalculée)
      * → < 10 ms au lieu de ~13 s (scan `bodacc_scan` modification + CASE WHEN famille non indexable).
      */
     public function getDistinctFamilles(): array
@@ -1200,7 +1200,7 @@ class VendeurRepository
     }
 
     /**
-     * ⚡ OPT-V1 : départements distincts (2 chiffres) lus sur `vendeur_potentiels` (colonne
+     * Départements distincts (2 chiffres) lus sur `vendeur_potentiels` (colonne
      * `code_postal` précalculée = `LEFT(code_postal, 2)`) → < 10 ms au lieu de ~13 s.
      */
     public function getDistinctDepartements(): array
@@ -1228,7 +1228,7 @@ class VendeurRepository
 
     /**
      * Agrégats de la page Analyse — filtrables par famille NAF.
-     * OPT-V2 : GROUP BY triviaux sur `vendeur_potentiels` (< 50 ms) au lieu de re-scanner
+     * GROUP BY triviaux sur `vendeur_potentiels` (< 50 ms) au lieu de re-scanner
      * `bodacc_scan` × `vendeur_scores` avec JSON_EXTRACT/REGEXP non indexables (~96 s).
      *
      * ⚠️ 1 famille par SIREN (MAX(code_naf)) : les SIRENs multi-NAF ne sont plus comptés deux fois.
@@ -1718,7 +1718,7 @@ class VendeurRepository
     /**
      * Agrégation des vendeurs par département (cercles CartographicMap) — GeographicDataPoint[] :
      * `excellent` = « tres_probable », `good` = « probable », `avg_score` = moyenne (50 si aucun).
-     * OPT-V2 : GROUP BY sur `vendeur_potentiels` (< 30 ms) au lieu d'un re-scan `bodacc_scan` (~28 s).
+     * GROUP BY sur `vendeur_potentiels` (< 30 ms) au lieu d'un re-scan `bodacc_scan` (~28 s).
      */
     public function getVendeurGeographicData(string $famille = ''): Collection
     {

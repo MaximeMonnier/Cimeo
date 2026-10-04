@@ -15,7 +15,7 @@ class DashboardController extends Controller
 
     public function index(): Response
     {
-        // Agrégats cachés et réchauffés hors requête HTTP (OPT-R1 — voir OPTIMISATION.md §16).
+        // Agrégats cachés et réchauffés hors requête HTTP par `dashboard:warm`.
         $stats            = $this->repository->getDashboardStats();
         $topOpportunities = $this->repository->getDashboardTopOpportunities();
 

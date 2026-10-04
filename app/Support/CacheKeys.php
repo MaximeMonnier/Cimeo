@@ -12,12 +12,12 @@ namespace App\Support;
  */
 final class CacheKeys
 {
-    // ── Dashboard (/tableau-de-bord) — réchauffé par `dashboard:warm` (OPT-R1) ────────────
+    // ── Dashboard (/tableau-de-bord) — réchauffé par `dashboard:warm` ─────────────────────
 
     const DASHBOARD_STATS             = 'dashboard.stats';
     const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2';
 
-    // ── Analytics (/analytics) — réchauffé par `analytics:warm` (OPT-R2) ─────────────────
+    // ── Analytics (/analytics) — réchauffé par `analytics:warm` ──────────────────────────
 
     const ANALYTICS_INDEX             = 'analytics.index';
     const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2';
@@ -39,7 +39,7 @@ final class CacheKeys
 
     const OPPORTUNITIES_STATS = 'opportunities.stats';
 
-    /** TTL 600 s — miroir d'`AdminStatusService::AGGREGATES_TTL`, réchauffé par `admin:warm-status` (OPT-A1). */
+    /** TTL 600 s — miroir d'`AdminStatusService::AGGREGATES_TTL`, réchauffé par `admin:warm-status`. */
     const ADMIN_STATUS_AGGREGATES = 'admin.status.aggregates';
 
     // ── Carte d'accueil (/) — couches agrégées par (département × famille) ───────────────
@@ -171,7 +171,7 @@ final class CacheKeys
      *    `btp_construction` et l'absence de filtre). Le garder dans la clé de la page le faisait
      *    recalculer 25 fois par année pour le même tableau — 30,9 s des 46,9 s mesurées.
      *    Le partager fait aussi profiter les vues filtrées du réchauffage, qui ne couvre que les
-     *    vues sans filtre. Cf. `OPTIMISATION.md`.
+     *    vues sans filtre.
      */
     public static function cessionsSecteurs(array $normalizedFilters): string
     {

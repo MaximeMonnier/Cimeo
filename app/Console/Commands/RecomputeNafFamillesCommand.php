@@ -213,7 +213,7 @@ class RecomputeNafFamillesCommand extends Command
         }
 
         // Contrôle de sortie : un index absent ne lèverait rien à l'usage — la page ralentit, elle
-        // ne casse pas. Cf. les deux gels de cron du CLAUDE.md racine, un vert qui ne prouve rien.
+        // ne casse pas. Un run vert ne prouve donc pas que l'index existe.
         $manquants = array_diff(array_keys($definitions), $this->indexPresents($table, $definitions)->all());
 
         if ($manquants !== []) {

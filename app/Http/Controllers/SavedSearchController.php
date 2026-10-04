@@ -13,7 +13,7 @@ use Illuminate\Http\RedirectResponse;
  * ⚠️ Pas d'endpoint JSON, pas de trait `ApiResponds` : les écritures passent par
  * `router.post` / `router.patch` / `router.delete` côté Inertia et répondent par un
  * `back()`, qui re-rend la page avec la prop `savedSearches` à jour. `fetch()` est interdit
- * hors des exceptions listées dans `PATTERNS.md §5` (viewport de carte, polling,
+ * hors des exceptions de l'ADR-001, `DECISIONS.md` (viewport de carte, polling,
  * enrichissement à la demande) — et sauvegarder un filtre n'en est pas une. Bénéfice
  * secondaire : Inertia porte le CSRF, il n'y a pas de 419 à gérer côté composant.
  *

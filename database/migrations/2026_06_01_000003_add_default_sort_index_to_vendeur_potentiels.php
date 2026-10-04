@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Index composite `(nb_signaux, siren)` sur `vendeur_potentiels` (OPT-V1).
+ * Index composite `(nb_signaux, siren)` sur `vendeur_potentiels`.
  *
  * Le tri par défaut de la page Vendeurs est `ORDER BY nb_signaux DESC, siren DESC LIMIT 25`.
  * Sans index composite, MySQL 5.7 filesort les 169k lignes (~390 ms). Avec `(nb_signaux, siren)`,

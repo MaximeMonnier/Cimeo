@@ -1471,7 +1471,7 @@ export default function ModuleCessionsGuide() {
                                         file: 'app/Repository/CessionsRepository.php',
                                         role: 'Repository',
                                         methods: ['getSecteurs(filters)', 'getMensuel(filters, codes)', 'getCarte(filters)', 'getNafCodes(filters, famille)', 'getAcquereurs(filters)', 'getAgeDirigeants(filters)', 'getSignauxParSiren(siren, date)', 'getTopAcquereursByVolume(year, top)', 'buildFilteredQuery(filters) → [bodaccQuery, rcsQuery]', 'attachOpportunityData(rows)'],
-                                        note: 'Toutes les requêtes complexes Module Cessions passent ici. getTopAcquereursByVolume() utilise les colonnes siren_acheteur/prix_cession — plus efficace que le JSON parsing. Agrégation en une passe (Pattern 6 PATTERNS.md).',
+                                        note: 'Toutes les requêtes complexes Module Cessions passent ici. getTopAcquereursByVolume() utilise les colonnes siren_acheteur/prix_cession — plus efficace que le JSON parsing. Agrégation en une passe.',
                                     },
                                     {
                                         file: 'app/Http/Controllers/ModuleCessions/AnalyseSectorielleController.php',

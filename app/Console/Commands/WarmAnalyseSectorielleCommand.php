@@ -8,7 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache de la page Analyse Sectorielle — Stratégie A (OPTIMISATION.md §3), OPT-C1.
+ * Réchauffage du cache de la page Analyse Sectorielle.
  * Recalcule hors requête HTTP les 6 panels (~97 s à froid pour year=0) : vue par défaut (year=0)
  * + chaque année.
  *

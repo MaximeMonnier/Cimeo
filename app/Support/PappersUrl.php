@@ -5,7 +5,7 @@ namespace App\Support;
 /**
  * Lien vers la fiche publique Pappers d'une entreprise.
  *
- * ⚠️ Rien à voir avec `PappersConnector` (API payante, `api.pappers.fr`, jamais activée — §11) :
+ * ⚠️ Rien à voir avec `PappersConnector` (API payante, `api.pappers.fr`, jamais activée) :
  * c'est une URL du site public, gratuite et sans clé.
  */
 final class PappersUrl

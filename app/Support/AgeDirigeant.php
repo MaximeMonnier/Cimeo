@@ -8,7 +8,7 @@ namespace App\Support;
  * ⚠️ NE PAS confondre avec le panneau « Profil d'âge des repreneurs » du Module Cessions
  *    (`CessionsRepository::getAgeDirigeants`). Celui-ci mesure l'âge des **ACHETEURS** : le SIREN
  *    d'une annonce `cession_fonds` est celui de l'acquéreur (`siren = siren_acheteur` sur 100 % des
- *    lignes, cf. CLAUDE.md §8.3). Mesuré : 41 ans de moyenne en restauration, 43 en commerce de
+ *    lignes). Mesuré : 41 ans de moyenne en restauration, 43 en commerce de
  *    détail — c'est l'âge auquel on ACHÈTE un fonds. S'en servir comme référence « âge de vente »
  *    inverserait le signal.
  *
@@ -77,7 +77,7 @@ final class AgeDirigeant
      *
      * ⚠️ Le filtre porte sur la COLONNE, jamais sur une expression du type
      *    `YEAR(CURDATE()) - YEAR(birth_date)` : une fonction appliquée à la colonne rendrait
-     *    l'index `co_company_birth_active_idx` inutilisable (PATTERNS.md §6, Techniques 5 et 6).
+     *    l'index `co_company_birth_active_idx` inutilisable.
      *
      * `age >= min`  ⟺  né avant aujourd'hui − min ans
      * `age <= max`  ⟺  né APRÈS aujourd'hui − (max + 1) ans (strict : à la date pile, l'âge vaut max+1)

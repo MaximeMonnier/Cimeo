@@ -50,8 +50,8 @@ class ComparaisonController extends Controller
     ];
 
     /**
-     * ⚡ OPT-C2 (OPTIMISATION.md §20) : tout le calcul des données de page + leur
-     * Cache::remember sont déplacés vers `CessionsRepository` (PATTERNS.md §1/§2).
+     * Le calcul des données de page et leur
+     * Cache::remember vivent dans `CessionsRepository`.
      * Le controller injecte le repository et délègue. Les endpoints de réconciliation
      * (`stats`/`sousTypes`/`export`) conservent leur logique filtrée (interactive, hors
      * chargement de page). `NafService`/`$familleSql` retirés — le CASE WHEN famille

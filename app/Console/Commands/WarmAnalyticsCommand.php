@@ -8,10 +8,10 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Réchauffage du cache de la page Analytics — Stratégie A (OPTIMISATION.md §3), OPT-R2.
+ * Réchauffage du cache de la page Analytics.
  * Recalcule hors requête HTTP (~2,3 s à froid) : `ANALYTICS_INDEX` (bloc agrégé, dominé par
  * `getGeographicData` ~850 ms), `ANALYTICS_TOP_OPPORTUNITIES`, et les 3 vues timeline
- * (6/12/24 mois) — cachées PAR VALEUR de `months`, comme `getSignauxMensuel` en OPT-V2.
+ * (6/12/24 mois) — cachées PAR VALEUR de `months`, comme `getSignauxMensuel`.
  *
  * ⚠️ TTL `CacheKeys::ANALYTICS_TTL` = 90 min, soit ≥ 3× l'intervalle du cron — sinon le cache
  * expire entre deux passages et un utilisateur paie le calcul à froid.

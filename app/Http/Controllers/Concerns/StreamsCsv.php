@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Le `$writer` reçoit un `emit(array $row)` : il produit les lignes au fil de l'eau plutôt que de
  * les accumuler, ce qui garde la mémoire plate quel que soit le volume exporté.
  *
- * Exception assumée au trait `ApiResponds` : le corps de la réponse est le CSV (`PATTERNS.md §4`).
+ * Exception assumée au trait `ApiResponds` : le corps de la réponse est le CSV.
  */
 trait StreamsCsv
 {

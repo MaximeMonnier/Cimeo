@@ -34,6 +34,7 @@ services:
     volumes:
       - app_public:/var/www/public
       - app_logs:/var/www/storage/logs
+      - app_private:/var/www/storage/app/private
     depends_on:
       - db
 
@@ -48,7 +49,7 @@ services:
     command: php artisan schedule:work
     networks:
       - laravelnet
-    environment:
+    environment: &worker-env
       APP_KEY: ${APP_KEY}
       APP_ENV: production
       APP_DEBUG: false
@@ -70,6 +71,23 @@ services:
       - app_logs:/var/www/storage/logs
     depends_on:
       - app
+      - db
+
+  queue:
+    image: laravel-inertia-app-prod
+    container_name: laravel-inertia-queue-prod
+    restart: unless-stopped
+    working_dir: /var/www
+    user: www-data
+    # Un seul worker : l'import CSV dure plus que retry_after (90 s), un second le reprendrait en cours.
+    command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
+    networks:
+      - laravelnet
+    environment: *worker-env
+    volumes:
+      - app_logs:/var/www/storage/logs
+      - app_private:/var/www/storage/app/private
+    depends_on:
       - db
 
   db:
@@ -152,4 +170,7 @@ volumes:
   # et l'historique des erreurs disparait. Constate le 19/08/2026 — 7 jours d'echecs
   # INPI effaces une heure avant qu'on les cherche.
   app_logs:
+    driver: local
+  # Le CSV importé est déposé par `app` et lu par `queue` : sans volume commun, le worker ne le voit pas.
+  app_private:
     driver: local

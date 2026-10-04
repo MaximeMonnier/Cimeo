@@ -37,9 +37,9 @@ class AnalyseSectorielleController extends Controller
     {
         $filters = $this->extractFilters($request);
 
-        // Cache + calcul des 6 panels centralisés dans le repository (OPT-C1).
+        // Cache + calcul des 6 panels centralisés dans le repository.
         // Le réchauffage hors requête est assuré par `cessions:warm-analyse` —
-        // voir OPTIMISATION.md §14.
+        // planifié dans `bootstrap/app.php`.
         $data = $this->repository->getAnalyseData($filters);
 
         return Inertia::render('ModuleCessions/AnalyseSectorielle', [

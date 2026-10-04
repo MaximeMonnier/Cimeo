@@ -112,11 +112,7 @@ Détail du flux, de la logique de scoring (5 critères / 100) et de valorisation
 | Document | Description |
 |----------|-------------|
 | [CLAUDE.md](CLAUDE.md) | Guide d'onboarding dev/IA — point d'entrée, commandes, crons, état du projet |
-| [PATTERNS.md](PATTERNS.md) | Conventions d'architecture obligatoires (Repository, Service, Saloon, Inertia, SQL) |
 | [DECISIONS.md](DECISIONS.md) | Décisions d'architecture (ADR) |
-| [OPTIMISATION.md](OPTIMISATION.md) | Méthode et backlog d'optimisation des temps de chargement |
-| [REPRISE.md](REPRISE.md) · [VENTE.md](VENTE.md) · [SCRAPPING.md](SCRAPPING.md) | Feuilles de route d'enrichissement par module |
-| [ÉTUDE.md](ÉTUDE.md) | Étude des sources de données payantes (ROI) |
 | [DEPLOY.md](DEPLOY.md) | Guide de déploiement VPS (Docker prod) |
 | `/guide` dans l'app | Documentation utilisateur intégrée |
 

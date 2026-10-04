@@ -31,7 +31,7 @@ class ClaudeConnector extends Connector
         ];
     }
 
-    // OBLIGATOIRE — PATTERNS.md section 3
+    // OBLIGATOIRE : sans timeout, Guzzle attend indéfiniment.
     protected function defaultConfig(): array
     {
         return [

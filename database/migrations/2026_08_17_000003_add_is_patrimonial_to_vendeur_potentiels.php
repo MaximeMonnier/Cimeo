@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * ⚠️ L'index est composite `(is_patrimonial, nb_signaux, siren)` et non mono-colonne : le tri par
  *    défaut de la page Vendeurs est `nb_signaux DESC, siren DESC`, servi jusqu'ici par un parcours
  *    arrière de `(nb_signaux, siren)`. Ajouter un `WHERE is_patrimonial = 0` devant ce tri le
- *    ferait retomber en filesort — le drapeau doit donc être en TÊTE de l'index (PATTERNS.md §6).
+ *    ferait retomber en filesort — le drapeau doit donc être en TÊTE de l'index.
  */
 return new class extends Migration
 {

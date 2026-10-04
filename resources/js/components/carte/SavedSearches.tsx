@@ -33,7 +33,7 @@ import type { SavedSearch } from '@/types';
  * laquelle l'état des filtres doit d'abord être lisible depuis l'URL — sans ça, il faudrait
  * lui passer les 10 critères un par un et les maintenir en double.
  *
- * ⚠️ Écritures via `router`/`useForm`, jamais `fetch` (ADR-001, `PATTERNS.md §5`) : le
+ * ⚠️ Écritures via `router`/`useForm`, jamais `fetch` (ADR-001, `DECISIONS.md`) : le
  * backend répond par un `back()` et la prop `savedSearches` est rafraîchie par la réponse.
  * Effet de bord utile : Inertia porte le CSRF, il n'y a pas de 419 à gérer ici.
  *

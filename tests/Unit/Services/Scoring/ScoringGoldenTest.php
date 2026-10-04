@@ -21,7 +21,7 @@ use Tests\TestCase;
  *
  * Un barème faux ne lève rien : il produit des scores faux sur 35 049 opportunités et 183 738
  * scores vendeur. Seul un golden le voit. Les 5 critères qui requêtent la base sont figés à part
- * (`Tests\Feature\Scoring\ScorersGoldenTest`) — voir `tests/CLAUDE.md` §4.3.
+ * (`Tests\Feature\Scoring\ScorersGoldenTest`).
  *
  * Régénérer après un changement VOULU (et relire le diff avant de commiter) :
  *     SCORING_GOLDEN_UPDATE=1 php artisan test --filter=ScoringGoldenTest
@@ -178,7 +178,7 @@ class ScoringGoldenTest extends TestCase
     }
 
     /**
-     * Un code par famille, plus les formes réellement rencontrées en base (§8.5).
+     * Un code par famille, plus les formes réellement rencontrées en base.
      *
      * @return list<?string>
      */
@@ -235,7 +235,7 @@ class ScoringGoldenTest extends TestCase
     /** @return list<?int> */
     private function effectifs(): array
     {
-        // ⚠️ `0` veut dire « non renseigné », pas « aucun salarié » (§8.5) — les deux bornes de
+        // ⚠️ `0` veut dire « non renseigné », pas « aucun salarié » — les deux bornes de
         //    chaque palier sont exercées, c'est là que se cachent les erreurs de barème.
         return [null, 0, 1, 5, 6, 9, 10, 20, 21, 50, 51, 100, 101, 250, 251, 10000];
     }

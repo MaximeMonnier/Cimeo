@@ -87,7 +87,7 @@ export default function SecteurLineChart({ data, selectedFamilles }: Props) {
     //    être tracées, le graphe s'ouvrait donc amputé d'une partie de son volume.
     // ⚠️ Et `useState` ne se réinitialise pas : au changement d'année, la liste des séries change
     //    mais pas l'état — une famille entrée dans le top 8 restait invisible. Partir des masquées
-    //    rend le visible DÉRIVÉ de `series` à chaque rendu (`resources/CLAUDE.md` §3.2), donc
+    //    rend le visible DÉRIVÉ de `series` à chaque rendu, donc
     //    toujours à jour, et rend toute nouvelle série visible par défaut.
     const [masquees, setMasquees] = useState<string[]>([]);
 

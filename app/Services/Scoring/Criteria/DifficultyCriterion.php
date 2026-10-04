@@ -29,7 +29,7 @@ class DifficultyCriterion implements CriterionInterface
         // ⚠️ `fraud` et `management_failure` étaient des branches mortes : absents de l'enum
         //    `difficulty_reasons.reason`, ils ne pouvaient matcher aucune ligne. Les seules
         //    raisons présentes en base sont `insolvency`, `liquidity_crisis` et `debt_burden`
-        //    (§8.5) — élargir la gravité aux deux dernières est une décision produit.
+        //    — élargir la gravité aux deux dernières est une décision produit.
         $highSeverityReasons = $company->difficultyReasons()
             ->whereIn('reason', ['insolvency'])
             ->count();
