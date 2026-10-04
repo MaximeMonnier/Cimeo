@@ -36,6 +36,12 @@
       "Bash(git push *:main*)",
       "Bash(git push * preprod*)",
       "Bash(git push *:preprod*)",
+      "Bash(git push * HEAD*)",
+      "Bash(git push * @*)",
+      "Bash(git push *+*)",
+      "Bash(git push *refs/*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(./deploy.sh *)"
