@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# PreToolUse Bash : refuse `gh pr merge` si la base de la PR n'est pas preprod, ou si un check
+# n'est ni vert ni `skipping`. Tient lieu de protection de branche (HTTP 403 sur ce dépôt).
+# Dans le doute (outil absent, appel gh en échec, commande illisible), le hook refuse : sortie en 2.
+set -uo pipefail
+
+refuse() { echo "✗ garde-merge : $1" >&2; exit 2; }
+
+command -v jq >/dev/null 2>&1 || refuse "jq est absent — merge non contrôlé, donc refusé."
+
+cmd=$(jq -r '.tool_input.command // empty') || refuse "entrée du hook illisible."
+[ -n "$cmd" ] || exit 0
+
+# Un morceau par ligne, coupé aux ;, |, & et retours à la ligne ; seuls les morceaux qui
+# commencent par `gh pr merge` sont visés, pas une commande qui ne fait que le citer.
+merges=$(printf '%s\n' "$cmd" | tr ';|&' '\n\n\n' | sed -E 's/^[[:space:]({]*//' \
+  | grep -E '^gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)') || exit 0
+
+command -v gh >/dev/null 2>&1 || refuse "gh est absent — merge non contrôlé, donc refusé."
+
+while IFS= read -r seg; do
+  mots=$(printf '%s' "$seg" | xargs printf '%s\n' 2>/dev/null) \
+    || refuse "commande illisible (guillemets ?) : $seg"
+  mapfile -t args < <(printf '%s\n' "$mots" | tail -n +4)
+
+  # PR visée : premier argument hors option ; sans lui, gh prend la PR de la branche courante.
+  sel=() repo=() i=0
+  while [ $i -lt ${#args[@]} ]; do
+    a=${args[$i]}
+    case "$a" in
+      -R|--repo) repo=(-R "${args[$((i + 1))]:-}"); i=$((i + 1)) ;;
+      --repo=*) repo=(-R "${a#--repo=}") ;;
+      -b|--body|-F|--body-file|-t|--subject|-A|--author-email|--match-head-commit) i=$((i + 1)) ;;
+      -*) ;;
+      *) [ ${#sel[@]} -gt 0 ] || sel=("$a") ;;
+    esac
+    i=$((i + 1))
+  done
+  nom=${sel[0]:-de la branche courante}
+
+  base=$(gh pr view "${sel[@]}" "${repo[@]}" --json baseRefName --jq .baseRefName 2>&1) \
+    || refuse "gh pr view $nom a échoué : $base"
+  [ "$base" = preprod ] \
+    || refuse "la PR $nom vise « $base », pas preprod. Seul preprod se merge depuis Claude Code."
+
+  # gh pr checks sort en erreur dès qu'un check échoue ou attend : on juge le JSON, pas le code.
+  checks=$(gh pr checks "${sel[@]}" "${repo[@]}" --json name,bucket 2>&1)
+  rouges=$(printf '%s' "$checks" \
+    | jq -r '.[] | select(.bucket != "pass" and .bucket != "skipping") | "\(.name) (\(.bucket))"' 2>/dev/null) \
+    || refuse "checks de la PR $nom illisibles, donc pas de CI verte : $checks"
+  [ "$(printf '%s' "$checks" | jq length)" -gt 0 ] || refuse "la PR $nom n'a aucun check : pas de CI verte."
+  [ -z "$rouges" ] || refuse "la PR $nom a des checks ni verts ni skipping : ${rouges//$'\n'/, }."
+done <<< "$merges"
+
+exit 0
