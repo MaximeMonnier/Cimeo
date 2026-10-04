@@ -19,6 +19,18 @@ suit ne s'applique.
 Chaque arrêt suit la section « Réponses » du `CLAUDE.md` racine. Trois sont prévus : cadrage (sauté
 avec `plan:valide`), avant push, fin. S'y ajoutent les arrêts sur anomalie que chaque étape nomme.
 
+**Mode léger.** Il s'applique quand la taille estimée de l'issue (section `## Nature · Taille · Mode`)
+est inférieure à 40 lignes ; sans taille, mode complet. Annonce le mode au cadrage. Trois
+allègements : pas d'inventaire (§ 2, point 2), pas de preuve par mutation (§ 3, point 3), une seule
+passe de revue (§ 4). La vérification complète du `CLAUDE.md` et la CI verte restent exigées.
+Bascule sans retour : à chaque commit et avant la revue, mesure le diff de la branche, fichiers
+supprimés exclus, travail non commité compris (`git add -N .` y fait entrer les fichiers nouveaux) :
+```bash
+git add -N . && git diff --shortstat --diff-filter=d "$(git merge-base origin/preprod HEAD)"
+```
+Plus de 40 lignes, insertions et suppressions additionnées : le mode complet s'applique pour le
+reste du ticket, et tu le dis.
+
 ## 1. Lecture
 
 1. Lis l'issue (`gh issue view <n> --comments`) et ses labels.
@@ -39,7 +51,7 @@ Un fait qui tombe : arrête-toi et dis-le, sans contourner.
 Rends :
 1. Le ticket en deux ou trois lignes.
 2. Les fichiers touchés. Pour chaque fichier, fonction ou composant à créer, le `grep` qui montre
-   qu'aucun équivalent n'existe.
+   qu'aucun équivalent n'existe. Cet inventaire est sauté en mode léger.
 3. Les commits, frontières annoncées maintenant. Chacun laisse le dépôt vert.
 4. La preuve attendue : contrôles et suite à lancer. Si le ticket corrige un comportement : les
    tests qui doivent rougir quand on retire le correctif, nommés, leur nombre annoncé avant la
@@ -63,8 +75,8 @@ main », `CLAUDE.md`). Pas pour le push ni le merge.
    ```
 1. Fais ce qui a été cadré, rien d'autre. Un écart se signale avant d'être fait.
 2. Commits atomiques au fil du travail, aux conventions de `workflow-git`. Chacun laisse le dépôt vert.
-3. Preuve par mutation, si le ticket corrige un comportement : copie le fichier hors du dépôt,
-   retire le correctif, lance la suite, compare au nombre annoncé, restaure par copie. Jamais
+3. Preuve par mutation, si le ticket corrige un comportement, hors mode léger : copie le fichier
+   hors du dépôt, retire le correctif, lance la suite, compare au nombre annoncé, restaure par copie. Jamais
    `git checkout -- <chemin>` : il efface aussi le correctif non commité. Zéro rouge veut dire code
    inutile, suite qui ne l'atteint pas, ou mutation inerte : tranche avant de conclure.
 4. Trouvaille hors périmètre : `AMELIORATIONS.md`, selon la règle 3 de « Avant de rendre la main ».
@@ -83,9 +95,9 @@ sur le diff complet seulement si la correction touche du code (PHP, TS, tests, c
 `.claude/settings.json`). Une correction de texte seul (commentaires, `CLAUDE.md`, skills,
 commandes, `AMELIORATIONS.md`) ne relance pas de passe.
 
-Trois passes au plus. Si la troisième trouve encore, pas de quatrième : la liste restante est
-soumise à l'utilisateur à l'arrêt avant push, avec ton avis sur chaque point (corriger maintenant
-ou renvoyer).
+Trois passes au plus, une seule en mode léger. Si la dernière trouve encore, pas d'autre passe : la
+liste restante est soumise à l'utilisateur à l'arrêt avant push, avec ton avis sur chaque point
+(corriger maintenant ou renvoyer).
 
 ## 5. Arrêt avant push
 
