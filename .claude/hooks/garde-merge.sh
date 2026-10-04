@@ -14,9 +14,14 @@ cmd=$(printf '%s' "$entree" | jq -r '.tool_input.command // empty') || refuse "e
 
 # Un morceau par ligne, continuations recollées, coupé aux ;, |, & et retours à la ligne ;
 # seuls les morceaux qui commencent par `gh pr merge` sont visés, pas une commande qui le cite.
+# Coupé aussi aux $( et aux backticks ; en tête, ôte (, {, !, \ et les mots-clés du shell.
 cmd=${cmd//$'\\\n'/ }
-morceaux=$(printf '%s\n' "$cmd" | tr ';|&' '\n\n\n' | sed -E 's/^[[:space:]({]*//' | grep -v '^$')
-gh_merge='gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'
+morceaux=$(printf '%s\n' "$cmd" | sed -E 's/\$\(|`/\n/g' | tr ';|&' '\n\n\n' \
+  | sed -E 's/^[[:space:]({!\\]*//; :m; s/^(if|then|elif|else|do|while|until)[[:space:]]+[[:space:]({!\\]*//; tm' \
+  | grep -v '^$')
+# gh appelé par son chemin, ou avec -R placé avant merge, reste un merge.
+opt_repo='((-R|--repo)[=[:space:]][^[:space:]]+[[:space:]]+)?'
+gh_merge="([^[:space:]]*/)?gh[[:space:]]+${opt_repo}pr[[:space:]]+${opt_repo}merge([[:space:]]|\$)"
 # Précédé d'une variable (GH_REPO=…) ou d'un lanceur, le merge viserait ce que le hook ne voit pas.
 lanceurs='env|command|exec|time|nohup|sudo|timeout|nice|stdbuf|xargs|eval|watch|bash|sh'
 prefixe=$(printf '%s\n' "$morceaux" | grep -E \
@@ -38,12 +43,21 @@ rep=$(printf '%s' "$entree" | jq -r '.cwd // empty')
 while IFS= read -r seg; do
   mots=$(printf '%s' "$seg" | xargs printf '%s\n' 2>/dev/null) \
     || refuse "commande illisible (guillemets ?) : $seg"
-  mapfile -t args < <(printf '%s\n' "$mots" | tail -n +4)
+  mapfile -t args < <(printf '%s\n' "$mots")
 
-  # PR visée : premier argument hors option ; sans lui, gh prend la PR de la branche courante.
-  sel=() repo=() i=0
+  # PR visée : premier argument hors option après `merge` ; sans lui, gh prend la PR de la
+  # branche courante. Avant `merge`, seul -R compte.
+  sel=() repo=() i=0 vu_merge=0
   while [ $i -lt ${#args[@]} ]; do
     a=${args[$i]}
+    if [ $vu_merge -eq 0 ]; then
+      case "$a" in
+        -R|--repo) repo=(-R "${args[$((i + 1))]:-}"); i=$((i + 1)) ;;
+        --repo=*) repo=(-R "${a#--repo=}") ;;
+        merge) vu_merge=1 ;;
+      esac
+      i=$((i + 1)); continue
+    fi
     case "$a" in
       -R|--repo) repo=(-R "${args[$((i + 1))]:-}"); i=$((i + 1)) ;;
       --repo=*) repo=(-R "${a#--repo=}") ;;
@@ -55,13 +69,15 @@ while IFS= read -r seg; do
   done
   nom=${sel[0]:-de la branche courante}
 
-  base=$(gh pr view "${sel[@]}" "${repo[@]}" --json baseRefName --jq .baseRefName 2>&1) \
-    || refuse "gh pr view $nom a échoué : $base"
+  # Un hook tué par le timeout de settings.json ne bloquerait rien : gh est borné avant.
+  base=$(timeout 20 gh pr view "${sel[@]}" "${repo[@]}" --json baseRefName --jq .baseRefName 2>&1) \
+    || refuse "gh pr view $nom a échoué ou dépassé 20 s : $base"
   [ "$base" = preprod ] \
     || refuse "la PR $nom vise « $base », pas preprod. Seul preprod se merge depuis Claude Code."
 
   # gh pr checks sort en erreur dès qu'un check échoue ou attend : on juge le JSON, pas le code.
-  checks=$(gh pr checks "${sel[@]}" "${repo[@]}" --json name,bucket 2>&1)
+  checks=$(timeout 20 gh pr checks "${sel[@]}" "${repo[@]}" --json name,bucket 2>&1)
+  [ $? -ne 124 ] || refuse "gh pr checks $nom a dépassé 20 s."
   rouges=$(printf '%s' "$checks" \
     | jq -r '.[] | select(.bucket != "pass" and .bucket != "skipping") | "\(.name) (\(.bucket))"' 2>/dev/null) \
     || refuse "checks de la PR $nom illisibles, donc pas de CI verte : $checks"
