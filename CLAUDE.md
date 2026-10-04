@@ -143,7 +143,8 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
    défaut qui bloque un ticket planifié : proposer à l'utilisateur une issue immédiate, à la place
    de la ligne.
 4. Séparer le vérifié (commande lancée, sortie montrée) du supposé.
-5. Aucun commit sans accord.
+5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/ticket`, où le « go » ou le
+   label `plan:valide` vaut accord pour les commits de la branche.
 
 ## Où trouver le reste
 
@@ -152,6 +153,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 - `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
-- L'agent `revue` relit un diff avant commit ; la commande `/ticket` mène un ticket en deux temps.
+- L'agent `revue` relit un diff avant commit ; la commande `/ticket` mène une issue jusqu'à la PR
+  mergée dans preprod.
 
 Ce fichier n'est ni un changelog ni une description de features.
