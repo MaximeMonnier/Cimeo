@@ -20,16 +20,18 @@ Chaque arrêt suit la section « Réponses » du `CLAUDE.md` racine. Trois sont 
 avec `plan:valide`), avant push, fin. S'y ajoutent les arrêts sur anomalie que chaque étape nomme.
 
 **Mode léger.** Il s'applique quand la taille estimée de l'issue (section `## Nature · Taille · Mode`)
-est inférieure à 40 lignes ; sans taille, mode complet. Annonce le mode au cadrage. Trois
-allègements : pas d'inventaire (§ 2, point 2), pas de preuve par mutation (§ 3, point 3), une seule
-passe de revue (§ 4). La vérification complète du `CLAUDE.md` et la CI verte restent exigées.
+est inférieure à 40 lignes ; sans taille, mode complet. Annonce au cadrage le mode léger ou
+complet, avec la taille lue. Trois allègements : pas d'inventaire (§ 2, point 2), pas de preuve par
+mutation (§ 3, point 3), une seule passe de revue (§ 4). L'annonce des tests qui doivent rougir
+(§ 2, point 4) reste due. La vérification complète du `CLAUDE.md` et la CI verte restent exigées.
 Bascule sans retour : à chaque commit et avant la revue, mesure le diff de la branche, fichiers
 supprimés exclus, travail non commité compris (`git add -N .` y fait entrer les fichiers nouveaux) :
 ```bash
 git add -N . && git diff --shortstat --diff-filter=d "$(git merge-base origin/preprod HEAD)"
 ```
 Plus de 40 lignes, insertions et suppressions additionnées : le mode complet s'applique pour le
-reste du ticket, et tu le dis.
+reste du ticket, et tu le dis. Fais alors l'inventaire des fichiers déjà créés ; une passe de revue
+déjà faite compte parmi les trois.
 
 ## 1. Lecture
 
