@@ -9,3 +9,4 @@ Une ligne entre ici selon le point 3 de « Avant de rendre la main » (`CLAUDE.m
 - `deploy.yml` : `$LAST_TAG` non cité dans le calcul du tag (shellcheck SC2086, sans effet aujourd'hui) — `grep -n 'echo \$LAST_TAG' .github/workflows/deploy.yml`
 - `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)
 - `DECISIONS.md` (ADR-001) ne cherche les `fetch` hors exception que dans `BACKLOG.md`, pas dans `AMELIORATIONS.md` — `grep -n "ligne de \`BACKLOG.md\`" DECISIONS.md`
+- `DEPLOY.md` renvoie à `CLAUDE.md` §8.5 et §9, sections numérotées qui n'existent plus — ``grep -n 'CLAUDE.md` §' DEPLOY.md``
