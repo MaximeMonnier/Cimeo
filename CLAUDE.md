@@ -2,6 +2,8 @@
 
 Les spécifications sont la cible, pas l'état : quand elles divergent, le code gagne.
 Écrire où l'on lit une valeur, jamais la valeur.
+Budget : moins de 12 000 octets (`wc -c CLAUDE.md`). Un ajout qui le ferait dépasser retire
+d'abord autant.
 
 ## Commandes
 
@@ -133,14 +135,18 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 
 1. Lancer la vérification complète et montrer son résumé.
 2. Montrer `git diff --stat` et justifier chaque fichier.
-3. Un problème hors de la demande va en une ligne dans `BACKLOG.md`, sans correctif.
+3. Une trouvaille hors de la tâche va en une ligne dans `AMELIORATIONS.md`, avec sa commande de
+   preuve, sans correctif. Un défaut de sécurité, une fonction cassée pour l'utilisateur ou un
+   défaut qui bloque un ticket planifié : proposer à l'utilisateur une issue immédiate, à la place
+   de la ligne.
 4. Séparer le vérifié (commande lancée, sortie montrée) du supposé.
 5. Aucun commit sans accord.
 
 ## Où trouver le reste
 
 - `DECISIONS.md` : décisions d'architecture et alternatives écartées.
-- `BACKLOG.md` : plan de refonte, puis problèmes connus non corrigés.
+- `BACKLOG.md` : plan de refonte.
+- `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
 - L'agent `revue` relit un diff avant commit ; la commande `/ticket` mène un ticket en deux temps.
