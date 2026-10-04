@@ -73,8 +73,8 @@ Un commit laisse le dépôt vert (tests et lints de `CLAUDE.md`). Pas de `wip`.
 
 - Jamais de réécriture de l'historique de `preprod` ni de `main`.
 - Une branche poussée ne se réécrit plus non plus : aucun push forcé, sous aucune forme.
-  `.claude/settings.json` n'en bloque que `git push --force` et `git push -f` en tête de
-  commande. Corriger par un nouveau commit.
+  La liste `deny` de `.claude/settings.json` n'en bloque que les formes qu'elle énumère.
+  Corriger par un nouveau commit.
 - Avant le premier push seulement : `git commit --amend`, ou
   `git reset --soft "$(git merge-base origin/preprod HEAD)"` puis recommit (pas `origin/preprod`
   seul : s'il a avancé, le commit annulerait ses changements). Pas de `git rebase -i` : interactif,
