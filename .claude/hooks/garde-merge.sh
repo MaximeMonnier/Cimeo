@@ -12,22 +12,28 @@ entree=$(cat)
 cmd=$(printf '%s' "$entree" | jq -r '.tool_input.command // empty') || refuse "entrée du hook illisible."
 [ -n "$cmd" ] || exit 0
 
-# Un morceau par ligne, coupé aux ;, |, & et retours à la ligne ; seuls les morceaux qui
-# commencent par `gh pr merge` sont visés, pas une commande qui ne fait que le citer.
-morceaux=$(printf '%s\n' "$cmd" | tr ';|&' '\n\n\n' | sed -E 's/^[[:space:]({]*//')
+# Un morceau par ligne, continuations recollées, coupé aux ;, |, & et retours à la ligne ;
+# seuls les morceaux qui commencent par `gh pr merge` sont visés, pas une commande qui le cite.
+cmd=${cmd//$'\\\n'/ }
+morceaux=$(printf '%s\n' "$cmd" | tr ';|&' '\n\n\n' | sed -E 's/^[[:space:]({]*//' | grep -v '^$')
 gh_merge='gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'
 # Précédé d'une variable (GH_REPO=…) ou d'un lanceur, le merge viserait ce que le hook ne voit pas.
-prefixe=$(printf '%s\n' "$morceaux" \
-  | grep -E "^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+|(env|command|exec|time|nohup|sudo)[[:space:]]+)+$gh_merge") \
+lanceurs='env|command|exec|time|nohup|sudo|timeout|nice|stdbuf|xargs|eval|watch|bash|sh'
+prefixe=$(printf '%s\n' "$morceaux" | grep -E \
+  -e "^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)+$gh_merge" \
+  -e "^($lanceurs)[[:space:]].*$gh_merge") \
   && refuse "écris \`gh pr merge\` en tête de commande, sans variable ni lanceur devant : $prefixe"
 merges=$(printf '%s\n' "$morceaux" | grep -E "^$gh_merge") || exit 0
+
+# Un cd, un git switch ou un export placé avant changerait la PR visée : le merge part seul.
+[ "$(printf '%s\n' "$morceaux" | wc -l)" -eq 1 ] \
+  || refuse "lance \`gh pr merge <numéro>\` seul, sans autre commande enchaînée : $cmd"
 
 command -v gh >/dev/null 2>&1 || refuse "gh est absent — merge non contrôlé, donc refusé."
 
 # gh juge la PR de la branche courante depuis le répertoire de la session, pas depuis le hook.
 rep=$(printf '%s' "$entree" | jq -r '.cwd // empty')
 [ -z "$rep" ] || cd "$rep" || refuse "répertoire de la session introuvable : $rep"
-cd_avant=$(printf '%s\n' "$morceaux" | grep -cE '^(cd|pushd)([[:space:]]|$)')
 
 while IFS= read -r seg; do
   mots=$(printf '%s' "$seg" | xargs printf '%s\n' 2>/dev/null) \
@@ -47,8 +53,6 @@ while IFS= read -r seg; do
     esac
     i=$((i + 1))
   done
-  [ ${#sel[@]} -gt 0 ] || [ "$cd_avant" -eq 0 ] \
-    || refuse "après un cd, nomme la PR : \`gh pr merge <numéro>\`."
   nom=${sel[0]:-de la branche courante}
 
   base=$(gh pr view "${sel[@]}" "${repo[@]}" --json baseRefName --jq .baseRefName 2>&1) \
