@@ -257,11 +257,13 @@ pas modifiés, et ils sont indexés par **division** — que le chantier n'a pas
 
 ```bash
 docker exec laravel-inertia-app-prod php artisan cache:clear
-for c in dashboard:warm analytics:warm carte:warm cessions:warm-analyse \
-         cessions:warm-marche vendeur:warm-acquereurs; do
-  docker exec laravel-inertia-app-prod php artisan $c
+for c in $(docker exec laravel-inertia-app-prod php artisan list --raw | awk '{print $1}' | grep -E ':warm(-|$)'); do
+  docker exec laravel-inertia-app-prod php artisan "$c"
 done
 ```
+
+La liste se lit dans le code : la boucle lance toute commande nommée `*:warm` ou `*:warm-*`. Une
+classe `Warm*` (`git grep -l 'class Warm' app/Console/Commands`) doit porter un tel nom.
 
 `cache:clear` couvre les clés paramétrées non versionnées (`carte.actives_count.*`, TTL 24 h) qu'un
 bump de version ne peut pas atteindre. `config:clear` est déjà fait par `deploy.sh`.
