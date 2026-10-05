@@ -93,7 +93,10 @@ Attends mon accord. Si je demande un changement, reprends à 4.
      --jq '.[] | (.body | test("Mode\\s*\\n[^\\n]*· auto\\b")) as $auto
        | select((.body | test("\\bP[0-9]+\\b")) or ([.labels[].name] | sort)
          != (["<rattachement>"] + if $auto then ["plan:valide"] else [] end | sort)) | .number'   # vide
+   gh issue list --label "<rattachement>" --state open --limit 100 --json number --jq '.[].number'
    ```
+   La seconde liste contient chaque numéro créé à l'étape 2 : une issue sans rattachement échappe
+   à la première.
 
 ## 6. Fin
 
