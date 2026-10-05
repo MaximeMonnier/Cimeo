@@ -63,7 +63,10 @@ Un commit laisse le dépôt vert (tests et lints de `CLAUDE.md`). Pas de `wip`.
 <n°>-description  →  PR  →  preprod  →  PR  →  main
 ```
 
-- **Aucun commit direct sur `preprod` ni `main`.** Tout passe par une PR.
+- **Aucun commit direct sur `main`.** Sur `preprod`, tout passe par une PR, sauf quand l'utilisateur
+  demande lui-même un push direct : `git push origin preprod`, qu'une règle `ask` de
+  `.claude/settings.json` soumet à sa confirmation. Aucune CI ne tourne sur ce push
+  (`grep -n -A8 '^on:' .github/workflows/ci.yml`) : la PR `preprod` → `main` la rattrape.
 - PR de branche : base `preprod`, titre = titre de l'issue, `Closes #<n°>` dans le corps,
   mergée par commit de merge (`gh pr merge --merge`), jamais squash ni rebase.
 - La PR `preprod` → `main` est mergée par l'utilisateur seul : un merge dans `main` déploie en
