@@ -4,7 +4,7 @@
   qui le corrige.
 - Un ticket livré est coché dans le suivi ; ses lignes sortent dans son commit. Le récit est dans
   `git log`.
-- Un ticket se lance par `/ticket BACKLOG.md <ticket>` (par exemple `/ticket BACKLOG.md D2`).
+- Un ticket se lance depuis son issue GitHub : `/ticket <numéro>`.
 
 ---
 
