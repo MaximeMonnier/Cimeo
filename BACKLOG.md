@@ -178,6 +178,13 @@ Chaque changement de table part avec le code qui la lit.
 Les nouveaux écrans respectent l'ADR-001 et les invariants Front de `CLAUDE.md`, et ne reprennent
 aucun des défauts ci-dessous. Ceux qui ne touchent que d'anciennes pages tombent avec I4.
 
+Outillage qui manque à la phase, ajouté au fil des tickets et non avant (bilan du 2026-10-05,
+comparé à Weeb) :
+
+- Aucune convention d'écriture front (page Inertia, composant, formulaire, appel de données) : la
+  skill s'écrit dans le premier ticket d'I1, d'après le code qu'il produit — `ls .claude/skills` (ni `front` ni `react`)
+- Aucun test front : un test navigateur de non-régression des nouveaux écrans tourne avant I4 — `grep -c '"test' package.json` (0)
+
 À solder pendant la phase (code partagé par les anciens et les nouveaux écrans) :
 
 - `hsl(var(--x))` appliqué à des tokens `oklch(…)` donne une couleur invalide, ignorée (fond react-select, traits recharts, mode sombre) — `git grep -c 'hsl(var(--' -- resources/js`
