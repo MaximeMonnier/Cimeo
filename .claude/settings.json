@@ -20,7 +20,9 @@
       "Bash(gh label list *)"
     ],
     "ask": [
-      "Bash(gh issue create *)"
+      "Bash(gh issue create *)",
+      "Bash(git push * preprod*)",
+      "Bash(git push *:preprod*)"
     ],
     "deny": [
       "Read(.env)",
@@ -34,8 +36,6 @@
       "Edit(/node_modules/**)",
       "Bash(git push * main*)",
       "Bash(git push *:main*)",
-      "Bash(git push * preprod*)",
-      "Bash(git push *:preprod*)",
       "Bash(git push * HEAD*)",
       "Bash(git push * @*)",
       "Bash(git push *+*)",
