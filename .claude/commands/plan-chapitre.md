@@ -76,18 +76,27 @@ Attends mon accord. Si je demande un changement, reprends à 4.
 1. Labels : `gh label list --limit 100`. Crée avec `gh label create` ceux qui manquent, avant
    toute issue : le label de rattachement et `plan:valide`. Signale-moi ceux que tu crées.
 2. Crée les issues dans l'ordre d'exécution, pour qu'une dépendance existe avant le ticket qui la
-   cite. Avant chaque création, remplace dans le corps chaque `P<n>` par `#<numéro créé>` :
+   cite. Avant chaque création, remplace dans le corps chaque `P<n>` par `#<numéro créé>`.
+   `plan:valide` ne va qu'à un ticket en mode auto : un ticket supervisé, sans lui, s'arrête au
+   cadrage de `/ticket`.
    ```bash
-   gh issue create --title "<titre>" --label "<rattachement>,plan:valide" --body-file "<fichier>"
+   gh issue create --title "<titre>" --label "<rattachement>,plan:valide" --body-file "<fichier>"  # auto
+   gh issue create --title "<titre>" --label "<rattachement>" --body-file "<fichier>"              # supervisé
    ```
    Toujours `--body-file`, jamais `--body` : le shell mange les retours à la ligne et les
    caractères spéciaux. Pas d'epic ni de `--parent`, pas de GitHub Project : le suivi passe par les
    labels et les dépendances.
-3. Contrôle : aucun `P<n>` ne reste, et chaque issue porte ses deux labels.
+3. Contrôle : aucun `P<n>` ne reste ; un ticket auto porte le rattachement et `plan:valide`, un
+   ticket supervisé le seul rattachement.
    ```bash
-   gh issue list --label plan:valide --state open --limit 100 --json number,title,labels,body \
-     --jq '.[] | select((.body | test("\\bP[0-9]+\\b")) or (.labels | length) != 2) | .number'   # vide
+   gh issue list --label "<rattachement>" --state open --limit 100 --json number,labels,body \
+     --jq '.[] | (.body | test("Mode\\s*\\n[^\\n]*· auto\\b")) as $auto
+       | select((.body | test("\\bP[0-9]+\\b")) or ([.labels[].name] | sort)
+         != (["<rattachement>"] + if $auto then ["plan:valide"] else [] end | sort)) | .number'   # vide
+   gh issue list --label "<rattachement>" --state open --limit 100 --json number --jq '.[].number'
    ```
+   La seconde liste contient chaque numéro créé à l'étape 2 : une issue sans rattachement échappe
+   à la première.
 
 ## 6. Fin
 
