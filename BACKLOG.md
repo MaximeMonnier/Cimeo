@@ -24,6 +24,8 @@ reconstruite dans la même app, les anciennes pages s'éteignent à la fin.
 
 Ordre des phases imposé ; dans une phase, l'ordre est conseillé.
 
+Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1.
+
 ## Suivi
 
 Taille : lignes du diff, fichiers supprimés entièrement exclus. Phases D, B et I : nature, taille et
@@ -31,12 +33,6 @@ mode fixés au plan de chaque phase.
 
 | Ticket | Objet | État | Commits | Nature | Taille | Mode |
 |---|---|---|---|---|---|---|
-| R0 | Sauvegarde de la base de prod | abandonné (#125) | | — | — | — |
-| R1 | Tests en CI | livré (#126, #127) | | — | — | — |
-| R1b | Fiabilité de la suite de tests | ☐ | | mécanique | ~60 | supervisé |
-| R2a | Variables de prod manquantes | ☐ | | mécanique | ~10 | supervisé |
-| R2b | Réchauffer le cache après déploiement | ☐ | | mécanique | ~20 | supervisé |
-| R2c | Déploiement sans coupure | ☐ | | décisionnel | ~120 | supervisé |
 | S1 | Supprimer guides, présentation, documentation ; corriger le README | ☐ | | mécanique | ~40 | auto |
 | S2 | Supprimer la page d'import CSV RCS | ☐ | | mécanique | ~30 | auto |
 | S3a | Supprimer le module Acheteur et les pages orphelines | ☐ | | mécanique | ~30 | auto |
@@ -56,36 +52,6 @@ mode fixés au plan de chaque phase.
 | I2 | Fiche entreprise | ☐ | |
 | I3 | Page Secteur | ☐ | |
 | I4 | Extinction des anciennes pages | ☐ | |
-
-## Phase 0 — Filet de sécurité
-
-Avant de supprimer ou de corriger quoi que ce soit.
-
-### R0 — Sauvegarde de la base de prod
-
-Dump complet, restauration testée sur une base jetable. Procédure écrite dans `DEPLOY.md`.
-
-### R1b — Fiabilité de la suite de tests
-
-La partie CI de R1 est livrée par #126 et #127.
-
-- La garde de `TestCase` ne couvre que les traits destructeurs et la connexion par défaut : si la redirection échoue, un test sans ces traits atteint la base de dev sans être bloqué ; un test qui écrit par `DB::connection('mysql')` l'atteint toujours — `grep -n -A4 'TRAITS_DESTRUCTEURS = ' tests/TestCase.php; grep -n 'DB::connection()->getDatabaseName' tests/TestCase.php`
-- Dans le conteneur `app`, git refuse le dépôt monté (`dubious ownership` sur `/var/www`) : `composer test` affiche l'erreur à chaque lancement, sans effet sur les tests — `docker compose exec -T app composer test 2>&1 | grep dubious`
-- `NafSqlParityTest` justifie `DB::connection('mysql')` par « `phpunit.xml` force SQLite », faux : la connexion de test est MySQL — `grep -n 'force SQLite' tests/Feature/NafSqlParityTest.php; grep -n DB_CONNECTION phpunit.xml`
-
-### R2a — Variables de prod manquantes
-
-- Variables lues par le code mais non transmises aux conteneurs de prod : `INPI_PROXY`, `DILA_CLIENT_ID`, `DILA_CLIENT_SECRET`, `SCHEDULE_ENABLE_ANNUAIRE_TASKS` — `grep -c -e INPI_PROXY -e DILA_CLIENT -e SCHEDULE_ENABLE docker-compose.prod.yml` (0)
-
-### R2b — Réchauffer le cache après déploiement
-
-- `deploy.sh` vide le cache (`optimize:clear`) sans rien réchauffer : un cache réchauffé une fois par jour reste froid jusqu'au passage suivant, contrairement aux commentaires de `bootstrap/app.php` — `grep -n optimize:clear deploy.sh; grep -n 'cold path ne réapparaît jamais' bootstrap/app.php`
-
-### R2c — Déploiement sans coupure
-
-Décisionnel : `DEPLOY.md` présente la coupure comme voulue — `grep -n 'voulu' DEPLOY.md`.
-
-- `deploy.sh` fait `down` avant `build` : site coupé pendant tout le build, tâches du scheduler et de la queue interrompues en plein run — `grep -nE '^docker compose .*(down|build)' deploy.sh`
 
 ## Phase 1 — Supprimer
 
