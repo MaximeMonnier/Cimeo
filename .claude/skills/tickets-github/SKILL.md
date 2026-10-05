@@ -93,8 +93,8 @@ Ce que l'utilisateur fait lui-même, en gras, avant et après. `Rien` si rien.
 
 - Exactement un label de rattachement : `lot:` (`lot:c2-methode`) ou `phase:` suivi de la lettre
   de la famille de tickets de la refonte, en minuscule (`phase:r`, `phase:s`, comme #140 et #141).
-- `plan:valide` est posé par `/plan-chapitre` (C2-2, #133) quand le plan du lot est relu,
-  jamais à la main.
+- `plan:valide` est posé par `/plan-chapitre` (C2-2, #133) sur les seuls tickets en mode auto,
+  quand le plan du lot est relu, jamais à la main. Sans lui, `/ticket` s'arrête au cadrage.
 - Avant `gh issue create` : `gh label list`, puis `gh label create` pour chaque label manquant,
   sinon la création échoue.
 - Pas de GitHub Project : le suivi passe par les labels et les dépendances.
