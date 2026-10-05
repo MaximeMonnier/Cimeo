@@ -95,6 +95,9 @@ Vérifier d'abord qui lit encore `rcs_changes_2025` (le Tableau Entreprises des 
 - Code et dépendances morts : `resources/js/ziggy.js` (importé par personne), `app/Console/Kernel.php` (lié nulle part), `routes/inpi.php` (require commenté), SSR activé sans `resources/js/ssr.tsx`, `@headlessui/react` et `input-otp` inutilisés, `pages/Opportunites.tsx` (rendue par aucun contrôleur), `LoadingSpinner` (importé par personne) — `git grep -n 'ziggy\.js' -- resources/js vite.config.ts tsconfig.json ':!*.md'` (vide), `grep -n "'enabled'" config/inertia.php`, `git grep -l -e '@headlessui' -e 'input-otp' -- resources/js` (vide), `git grep -n "'Opportunites'" -- app routes` (vide), `git grep -l LoadingSpinner -- resources/js ':!*.md'` (sa seule définition)
 - `ScanBodaccProceduresJob` n'est lancé nulle part — `git grep -n ScanBodaccProceduresJob -- '*.php'` (seule sa déclaration)
 - `docker/nginx/active_slot.conf` n'est lu par aucune configuration nginx ni par `deploy.sh` — `git grep -n active_slot -- ':!*.md'` (vide)
+- Composants importés par personne : `components/ui/sidebar.tsx`, `common/SearchBar.tsx`, `common/ThemeSelector.tsx`, `dashboard/RecentScansList.tsx`, `dashboard/StatsCardsGrid.tsx` — `git grep -n 'ui/sidebar' -- resources/js` (vide), `git grep -l -e SearchBar -e ThemeSelector -e RecentScansList -e StatsCardsGrid -- resources/js` (leurs seules définitions)
+- `public/logo.svg` n'est cité nulle part (le logo affiché est `CimeoLogo.tsx`) — `git grep -n 'logo\.svg' -- ':!*.md'` (vide)
+- `docker/nginx/conf.d/default.conf` ne contient que des commentaires et n'est monté ni copié nulle part — `git grep -n 'docker/nginx/conf\.d' -- ':!*.md'` (vide), `grep -v '^#' docker/nginx/conf.d/default.conf | grep -v '^\s*$'` (vide)
 
 ### S4 — Acheteurs actifs
 
