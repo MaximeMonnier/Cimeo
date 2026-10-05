@@ -4,7 +4,7 @@
   qui le corrige.
 - Un ticket livré est coché dans le suivi ; ses lignes sortent dans son commit. Le récit est dans
   `git log`.
-- Un ticket se lance par `/ticket BACKLOG.md <ticket>` (par exemple `/ticket BACKLOG.md D2`).
+- Un ticket se lance depuis son issue GitHub : `/ticket <numéro>`.
 
 ---
 
@@ -26,16 +26,23 @@ Ordre des phases imposé ; dans une phase, l'ordre est conseillé.
 
 ## Suivi
 
-| Ticket | Objet | État | Commits |
-|---|---|---|---|
-| R0 | Sauvegarde de la base de prod | abandonné (#125) | |
-| R1 | Tests en CI et fiabilité de la suite | ☐ | |
-| R2 | Déploiement sans coupure | ☐ | |
-| S1 | Supprimer guides, présentation, documentation | ☐ | |
-| S2 | Supprimer l'import CSV RCS et ses tables | ☐ | |
-| S3 | Supprimer le module Acheteur, les pages orphelines, le code mort | ☐ | |
-| S4 | Supprimer Acheteurs actifs | ☐ | |
-| S5 | Supprimer les tables de sauvegarde et les tables mortes | ☐ | |
+Taille : lignes du diff, fichiers supprimés entièrement exclus. Phases D, B et I : nature, taille et
+mode fixés au plan de chaque phase.
+
+| Ticket | Objet | État | Commits | Nature | Taille | Mode |
+|---|---|---|---|---|---|---|
+| R0 | Sauvegarde de la base de prod | abandonné (#125) | | — | — | — |
+| R1 | Tests en CI | livré (#126, #127) | | — | — | — |
+| R1b | Fiabilité de la suite de tests | ☐ | | mécanique | ~60 | supervisé |
+| R2a | Variables de prod manquantes | ☐ | | mécanique | ~10 | supervisé |
+| R2b | Réchauffer le cache après déploiement | ☐ | | mécanique | ~20 | supervisé |
+| R2c | Déploiement sans coupure | ☐ | | décisionnel | ~120 | supervisé |
+| S1 | Supprimer guides, présentation, documentation ; corriger le README | ☐ | | mécanique | ~40 | auto |
+| S2 | Supprimer la page d'import CSV RCS | ☐ | | mécanique | ~30 | auto |
+| S3a | Supprimer le module Acheteur et les pages orphelines | ☐ | | mécanique | ~30 | auto |
+| S3b | Supprimer le code mort | ☐ | | mécanique | ~200 | auto |
+| S4 | Supprimer Acheteurs actifs | ☐ | | mécanique | ~20 | auto |
+| S5 | Supprimer les tables de sauvegarde | ☐ | | mécanique | ~15 | auto |
 | D1 | Audit de la base, table par table (lecture seule) | ☐ | |
 | D2 | Comptes annuels justes | ☐ | |
 | D3 | Dirigeants et âge | ☐ | |
@@ -58,18 +65,27 @@ Avant de supprimer ou de corriger quoi que ce soit.
 
 Dump complet, restauration testée sur une base jetable. Procédure écrite dans `DEPLOY.md`.
 
-### R1 — Tests en CI et fiabilité de la suite
+### R1b — Fiabilité de la suite de tests
 
-- Aucun test ne tourne en CI — `grep -nE 'artisan test|phpunit|composer test' .github/workflows/*.yml` (vide)
+La partie CI de R1 est livrée par #126 et #127.
+
 - La garde de `TestCase` ne couvre que les traits destructeurs et la connexion par défaut : si la redirection échoue, un test sans ces traits atteint la base de dev sans être bloqué ; un test qui écrit par `DB::connection('mysql')` l'atteint toujours — `grep -n -A4 'TRAITS_DESTRUCTEURS = ' tests/TestCase.php; grep -n 'DB::connection()->getDatabaseName' tests/TestCase.php`
 - Dans le conteneur `app`, git refuse le dépôt monté (`dubious ownership` sur `/var/www`) : `composer test` affiche l'erreur à chaque lancement, sans effet sur les tests — `docker compose exec -T app composer test 2>&1 | grep dubious`
 - `NafSqlParityTest` justifie `DB::connection('mysql')` par « `phpunit.xml` force SQLite », faux : la connexion de test est MySQL — `grep -n 'force SQLite' tests/Feature/NafSqlParityTest.php; grep -n DB_CONNECTION phpunit.xml`
 
-### R2 — Déploiement sans coupure
+### R2a — Variables de prod manquantes
+
+- Variables lues par le code mais non transmises aux conteneurs de prod : `INPI_PROXY`, `DILA_CLIENT_ID`, `DILA_CLIENT_SECRET`, `SCHEDULE_ENABLE_ANNUAIRE_TASKS` — `grep -c -e INPI_PROXY -e DILA_CLIENT -e SCHEDULE_ENABLE docker-compose.prod.yml` (0)
+
+### R2b — Réchauffer le cache après déploiement
+
+- `deploy.sh` vide le cache (`optimize:clear`) sans rien réchauffer : un cache réchauffé une fois par jour reste froid jusqu'au passage suivant, contrairement aux commentaires de `bootstrap/app.php` — `grep -n optimize:clear deploy.sh; grep -n 'cold path ne réapparaît jamais' bootstrap/app.php`
+
+### R2c — Déploiement sans coupure
+
+Décisionnel : `DEPLOY.md` présente la coupure comme voulue — `grep -n 'voulu' DEPLOY.md`.
 
 - `deploy.sh` fait `down` avant `build` : site coupé pendant tout le build, tâches du scheduler et de la queue interrompues en plein run — `grep -nE '^docker compose .*(down|build)' deploy.sh`
-- `deploy.sh` vide le cache (`optimize:clear`) sans rien réchauffer : un cache réchauffé une fois par jour reste froid jusqu'au passage suivant, contrairement aux commentaires de `bootstrap/app.php` — `grep -n optimize:clear deploy.sh; grep -n 'cold path ne réapparaît jamais' bootstrap/app.php`
-- Variables lues par le code mais non transmises aux conteneurs de prod : `INPI_PROXY`, `DILA_CLIENT_ID`, `DILA_CLIENT_SECRET`, `SCHEDULE_ENABLE_ANNUAIRE_TASKS` — `grep -c -e INPI_PROXY -e DILA_CLIENT -e SCHEDULE_ENABLE docker-compose.prod.yml` (0)
 
 ## Phase 1 — Supprimer
 
@@ -82,17 +98,27 @@ Réduit la surface ; plusieurs problèmes connus tombent avec les pages.
 
 - Le guide du Module Cessions compte sur `BodaccScan2025` (scope `scan_year = 2025`) : total, enrichissement et date de dernière synchro restent figés sur 2025 — `git grep -n 'BodaccScan2025::' -- app/Http/Controllers/ModuleCessions/StatsController.php`
 - `README.md` renvoie à `CLAUDE.md` §7 et §3-4, sections disparues avec la réécriture de la racine, et présente encore `CLAUDE.md` comme guide « commandes, crons, état du projet » — `grep -n 'CLAUDE.md' README.md; grep -n '^## ' CLAUDE.md`
+- `README.md` installe par `docker-compose` (au lieu de `docker compose`) et lance `npm` dans `app`, dont l'image n'a pas Node — `grep -n -e 'docker-compose' -e 'npm' README.md; grep -c npm docker/Dockerfile` (0)
+- `README.md` annonce MySQL 5.7 et PHP 8.3, et des chiffres figés en juin 2026 — `grep -n -e '5\.7' -e '8\.3' -e 'juin 2026' README.md; grep -n -e 'image: mysql' docker-compose.yml; grep -n '^FROM' docker/Dockerfile`
 
 ### S2 — Import CSV RCS
 
-Page, contrôleur, routes, tables `rcs_changes_2025` et `csv_imports` (migration de suppression).
-Vérifier d'abord qui lit encore `rcs_changes_2025` (le Tableau Entreprises des Cessions le lit).
+Page, contrôleur, routes, job d'import et entrée de sidebar (`route()` lève une exception sur une
+route retirée). Les tables `rcs_changes_2025` et `csv_imports` (clé étrangère `import_batch_id`)
+restent : le Tableau Entreprises et la fiche cession des Cessions, et le statut admin, lisent encore
+`rcs_changes_2025` ; elles tombent avec l'extinction des pages Cessions (I4) —
+`git grep -n 'rcs_changes_2025' -- app ':!app/Jobs' ':!app/Models'`.
 
 - `CsvImport.tsx` charge l'historique des imports par `fetch` au montage : seul le suivi d'un import relève de l'exception de l'ADR-001 — `grep -n 'csv/history' resources/js/pages/ModuleCessions/CsvImport.tsx`
 
-### S3 — Module Acheteur, pages orphelines, code mort
+### S3a — Module Acheteur, pages orphelines
 
-- Code et dépendances morts : `resources/js/ziggy.js` (importé par personne), `app/Console/Kernel.php` (lié nulle part), `routes/inpi.php` (require commenté), SSR activé sans `resources/js/ssr.tsx`, `@headlessui/react` et `input-otp` inutilisés, `pages/Opportunites.tsx` (rendue par aucun contrôleur), `LoadingSpinner` (importé par personne) — `git grep -n 'ziggy\.js' -- resources/js vite.config.ts tsconfig.json ':!*.md'` (vide), `grep -n "'enabled'" config/inertia.php`, `git grep -l -e '@headlessui' -e 'input-otp' -- resources/js` (vide), `git grep -n "'Opportunites'" -- app routes` (vide), `git grep -l LoadingSpinner -- resources/js ':!*.md'` (sa seule définition)
+- Module Acheteur : son entrée du rail et ses trois items « bientôt », sans page — `grep -n -e "'acheteur'" -e acheteurItems resources/js/layouts/app-sidebar-layout.tsx`
+- `pages/Opportunites.tsx` n'est rendue par aucun contrôleur — `git grep -n "'Opportunites'" -- app routes` (vide)
+
+### S3b — Code mort
+
+- Code et dépendances morts : `resources/js/ziggy.js` (importé par personne), `app/Console/Kernel.php` (lié nulle part), `routes/inpi.php` (require commenté), SSR activé sans `resources/js/ssr.tsx`, `@headlessui/react` et `input-otp` inutilisés, `LoadingSpinner` (importé par personne) — `git grep -n 'ziggy\.js' -- resources/js vite.config.ts tsconfig.json ':!*.md'` (vide), `grep -n "'enabled'" config/inertia.php`, `git grep -l -e '@headlessui' -e 'input-otp' -- resources/js` (vide), `git grep -l LoadingSpinner -- resources/js ':!*.md'` (sa seule définition)
 - `ScanBodaccProceduresJob` n'est lancé nulle part — `git grep -n ScanBodaccProceduresJob -- '*.php'` (seule sa déclaration)
 - `docker/nginx/active_slot.conf` n'est lu par aucune configuration nginx ni par `deploy.sh` — `git grep -n active_slot -- ':!*.md'` (vide)
 - Composants importés par personne : `components/ui/sidebar.tsx`, `common/SearchBar.tsx`, `common/ThemeSelector.tsx`, `dashboard/RecentScansList.tsx`, `dashboard/StatsCardsGrid.tsx` — `git grep -n 'ui/sidebar' -- resources/js` (vide), `git grep -l -e SearchBar -e ThemeSelector -e RecentScansList -e StatsCardsGrid -- resources/js` (leurs seules définitions)
@@ -101,13 +127,11 @@ Vérifier d'abord qui lit encore `rcs_changes_2025` (le Tableau Entreprises des 
 
 ### S4 — Acheteurs actifs
 
-Page, route, `vendeur:warm-acquereurs` et son cron.
+Page, route, entrée de sidebar, `vendeur:warm-acquereurs` et son cron.
 
-### S5 — Tables de sauvegarde et tables mortes
+### S5 — Tables de sauvegarde
 
-`vendeur_scores_avant_force`, `naf_format_migration_backup`. Pour chaque table vide
-(`company_documents`, `data_coverage_stats`, `saved_searches`, `sirene_sieges`,
-`sirene_unites_stage`) : qui l'écrit, qui la lit, en prod aussi, avant de trancher.
+`vendeur_scores_avant_force`, `naf_format_migration_backup`. Les tables vides relèvent de D1.
 
 ## Phase 2 — Données
 
@@ -118,7 +142,9 @@ Le cœur du plan. D1 d'abord ; D2 à D8 ensuite, dans l'ordre.
 Pour chaque table : rôle, commandes qui l'écrivent, pages qui la lisent, volume, couverture des
 colonnes utiles, fiabilité, verdict (garder, fusionner, supprimer). Chiffres pris sur la prod.
 Points déjà connus : `bodacc_scan` (9 Go de JSON brut), doublon possible avec
-`bodacc_announcements`, `enrichment_logs` sans purge. Rendu : `audit-base.md`, qui nourrit B1.
+`bodacc_announcements`, `enrichment_logs` sans purge. Pour chaque table vide (`company_documents`,
+`data_coverage_stats`, `saved_searches`, `sirene_sieges`, `sirene_unites_stage`) : qui l'écrit, qui
+la lit, en prod aussi, avant de trancher. Rendu : `audit-base.md`, qui nourrit B1.
 
 ### D2 — Comptes annuels justes
 
