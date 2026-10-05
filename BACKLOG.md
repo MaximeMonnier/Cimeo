@@ -40,7 +40,7 @@ mode fixés au plan de chaque phase.
 | S1 | Supprimer guides, présentation, documentation ; corriger le README | ☐ | | mécanique | ~40 | auto |
 | S2 | Supprimer la page d'import CSV RCS | ☐ | | mécanique | ~30 | auto |
 | S3a | Supprimer le module Acheteur et les pages orphelines | ☐ | | mécanique | ~30 | auto |
-| S3b | Supprimer le code mort | ☐ | | mécanique | ~30 | auto |
+| S3b | Supprimer le code mort | ☐ | | mécanique | ~200 | auto |
 | S4 | Supprimer Acheteurs actifs | ☐ | | mécanique | ~20 | auto |
 | S5 | Supprimer les tables de sauvegarde | ☐ | | mécanique | ~15 | auto |
 | D1 | Audit de la base, table par table (lecture seule) | ☐ | |
@@ -103,8 +103,9 @@ Réduit la surface ; plusieurs problèmes connus tombent avec les pages.
 
 ### S2 — Import CSV RCS
 
-Page, contrôleur, routes et job d'import. Les tables `rcs_changes_2025` et `csv_imports` restent :
-le Tableau Entreprises et la fiche cession des Cessions, et le statut admin, lisent encore
+Page, contrôleur, routes, job d'import et entrée de sidebar (`route()` lève une exception sur une
+route retirée). Les tables `rcs_changes_2025` et `csv_imports` (clé étrangère `import_batch_id`)
+restent : le Tableau Entreprises et la fiche cession des Cessions, et le statut admin, lisent encore
 `rcs_changes_2025` ; elles tombent avec l'extinction des pages Cessions (I4) —
 `git grep -n 'rcs_changes_2025' -- app ':!app/Jobs' ':!app/Models'`.
 
@@ -112,7 +113,7 @@ le Tableau Entreprises et la fiche cession des Cessions, et le statut admin, lis
 
 ### S3a — Module Acheteur, pages orphelines
 
-- Module Acheteur : son entrée du rail et ses pages — `grep -n -i acheteur resources/js/layouts/app-sidebar-layout.tsx`
+- Module Acheteur : son entrée du rail et ses trois items « bientôt », sans page — `grep -n -e "'acheteur'" -e acheteurItems resources/js/layouts/app-sidebar-layout.tsx`
 - `pages/Opportunites.tsx` n'est rendue par aucun contrôleur — `git grep -n "'Opportunites'" -- app routes` (vide)
 
 ### S3b — Code mort
@@ -126,7 +127,7 @@ le Tableau Entreprises et la fiche cession des Cessions, et le statut admin, lis
 
 ### S4 — Acheteurs actifs
 
-Page, route, `vendeur:warm-acquereurs` et son cron.
+Page, route, entrée de sidebar, `vendeur:warm-acquereurs` et son cron.
 
 ### S5 — Tables de sauvegarde
 
@@ -141,7 +142,7 @@ Le cœur du plan. D1 d'abord ; D2 à D8 ensuite, dans l'ordre.
 Pour chaque table : rôle, commandes qui l'écrivent, pages qui la lisent, volume, couverture des
 colonnes utiles, fiabilité, verdict (garder, fusionner, supprimer). Chiffres pris sur la prod.
 Points déjà connus : `bodacc_scan` (9 Go de JSON brut), doublon possible avec
-`bodacc_announcements`, `enrichment_logs` sans purge. Tables vides (`company_documents`,
+`bodacc_announcements`, `enrichment_logs` sans purge. Pour chaque table vide (`company_documents`,
 `data_coverage_stats`, `saved_searches`, `sirene_sieges`, `sirene_unites_stage`) : qui l'écrit, qui
 la lit, en prod aussi, avant de trancher. Rendu : `audit-base.md`, qui nourrit B1.
 
