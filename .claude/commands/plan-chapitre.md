@@ -1,6 +1,6 @@
 ---
 description: Découpe un lot ou une phase du plan en issues GitHub — cadrage, inventaire, découpage relu par l'agent revue-plan, rédaction, création
-argument-hint: [le lot ou la phase à découper, ex. "phase R de BACKLOG.md"]
+argument-hint: [le lot ou la phase à découper, ex. "phase T de BACKLOG.md"]
 disable-model-invocation: true
 ---
 
@@ -64,7 +64,8 @@ reprends à 3.
 Écris le texte COMPLET de chaque ticket, au gabarit de la skill `tickets-github`, un fichier du
 scratchpad par ticket, et montre-le dans le chat. Pas de résumé : le texte exact qui sera publié.
 Les tâches citent les vrais éléments du code (chemin, fonction, commande, table, service Compose).
-Une dépendance interne s'écrit encore `P<n>`.
+Une dépendance interne s'écrit encore `P<n>`. Écris et montre aussi le corps de l'epic du lot
+(skill `tickets-github`, § Epic), ses tickets en `P<n>`.
 
 Un critère ajouté ou changé depuis la revue de l'étape 3 : relance l'agent `revue-plan` sur ce
 ticket avant l'arrêt.
@@ -74,29 +75,41 @@ Attends mon accord. Si je demande un changement, reprends à 4.
 ## 5. Création
 
 1. Labels : `gh label list --limit 100`. Crée avec `gh label create` ceux qui manquent, avant
-   toute issue : le label de rattachement et `plan:valide`. Signale-moi ceux que tu crées.
-2. Crée les issues dans l'ordre d'exécution, pour qu'une dépendance existe avant le ticket qui la
+   toute issue : le label de rattachement, `plan:valide` et `epic`. Signale-moi ceux que tu crées.
+2. Crée d'abord l'epic du lot (skill `tickets-github`, § Epic), ses tickets encore en `P<n>` :
+   ```bash
+   gh issue create --title "Epic — <lot>" --label "<rattachement>,epic" --body-file "<fichier>"
+   ```
+3. Crée les issues dans l'ordre d'exécution, pour qu'une dépendance existe avant le ticket qui la
    cite. Avant chaque création, remplace dans le corps chaque `P<n>` par `#<numéro créé>`.
    `plan:valide` ne va qu'à un ticket en mode auto : un ticket supervisé, sans lui, s'arrête au
-   cadrage de `/ticket`.
+   cadrage de `/ticket`. Rattache chaque ticket créé à l'epic comme sous-issue (commande de la
+   skill, § Epic).
    ```bash
    gh issue create --title "<titre>" --label "<rattachement>,plan:valide" --body-file "<fichier>"  # auto
    gh issue create --title "<titre>" --label "<rattachement>" --body-file "<fichier>"              # supervisé
+   gh api repos/{owner}/{repo}/issues/<epic>/sub_issues \
+     -F sub_issue_id="$(gh api repos/{owner}/{repo}/issues/<ticket> --jq .id)"
    ```
    Toujours `--body-file`, jamais `--body` : le shell mange les retours à la ligne et les
-   caractères spéciaux. Pas d'epic ni de `--parent`, pas de GitHub Project : le suivi passe par les
-   labels et les dépendances.
-3. Contrôle : aucun `P<n>` ne reste ; un ticket auto porte le rattachement et `plan:valide`, un
-   ticket supervisé le seul rattachement.
+   caractères spéciaux. Pas de GitHub Project : le suivi passe par les labels, l'epic et les
+   dépendances. Une fois tous les tickets créés, remplace les `P<n>` du corps de l'epic
+   (`gh issue edit <epic> --body-file "<fichier>"`).
+4. Contrôle : aucun `P<n>` ne reste, epic comprise ; un ticket auto porte le rattachement et
+   `plan:valide`, un ticket supervisé le seul rattachement ; chaque ticket a l'epic pour parent.
    ```bash
    gh issue list --label "<rattachement>" --state open --limit 100 --json number,labels,body \
-     --jq '.[] | (.body | test("Mode\\s*\\n[^\\n]*· auto\\b")) as $auto
-       | select((.body | test("\\bP[0-9]+\\b")) or ([.labels[].name] | sort)
-         != (["<rattachement>"] + if $auto then ["plan:valide"] else [] end | sort)) | .number'   # vide
-   gh issue list --label "<rattachement>" --state open --limit 100 --json number --jq '.[].number'
+     --jq '.[] | (.body | test("Mode\\s*\\n[^\\n]*· auto\\b")) as $auto | ([.labels[].name] | sort) as $l
+       | select((.body | test("\\bP[0-9]+\\b")) or ($l != (["<rattachement>", "epic"] | sort)
+         and $l != (["<rattachement>"] + if $auto then ["plan:valide"] else [] end | sort))) | .number'   # vide
+   gh issue list --label "<rattachement>" --state open --limit 100 --search '-label:epic' \
+     --json number --jq '.[].number' | while read -r n; do
+     e=$(gh api "repos/{owner}/{repo}/issues/$n/parent" --jq .number 2>/dev/null) || e='SANS EPIC'
+     echo "#$n → $e"     # gh écrit le corps d'une erreur 404 sur stdout : l'écraser
+   done
    ```
-   La seconde liste contient chaque numéro créé à l'étape 2 : une issue sans rattachement échappe
-   à la première.
+   La seconde liste contient chaque numéro créé au point 3, chacun suivi du numéro de l'epic :
+   une issue sans rattachement échappe à la première.
 
 ## 6. Fin
 

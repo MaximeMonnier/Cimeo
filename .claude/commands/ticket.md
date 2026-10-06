@@ -10,11 +10,11 @@ Un numéro seul (`131` ou `#131`) est une issue GitHub : lis-la par `gh issue vi
 Toute autre forme (`issue #131`, un texte) : demande le numéro et arrête-toi. Cette commande
 n'invente pas de ticket.
 
-**Argument vide : mode proposition.** Liste les issues ouvertes
-(`gh issue list --state open --limit 50 --json number,title,body`), lis la section `## Dépendances`
-de chacune, garde celles dont toutes les dépendances sont fermées, propose les deux ou trois
-prochaines dans l'ordre logique, une ligne de justification chacune, et arrête-toi. Rien de ce qui
-suit ne s'applique.
+**Argument vide : mode proposition.** Liste les issues ouvertes, hors epics
+(`gh issue list --state open --limit 50 --search '-label:epic' --json number,title,body`), lis la
+section `## Dépendances` de chacune, garde celles dont toutes les dépendances sont fermées, propose
+les deux ou trois prochaines dans l'ordre logique, une ligne de justification chacune, et
+arrête-toi. Rien de ce qui suit ne s'applique.
 
 Chaque arrêt suit la section « Réponses » du `CLAUDE.md` racine. Trois sont prévus : cadrage (sauté
 avec `plan:valide`), avant push, fin. S'y ajoutent les arrêts sur anomalie que chaque étape nomme.
@@ -116,9 +116,19 @@ liste restante est soumise à l'utilisateur à l'arrêt avant push, avec ton avi
    ```
    Les deux sorties doivent être vides. Une trace : corrige-la avant de pousser (`workflow-git`,
    § Historique, pour un commit) et dis-le.
-4. Soumets d'abord ce qui reste à trancher (points de revue restants, issue à créer), puis une
-   seule question finale : « Je pousse, j'ouvre la PR et je la merge dans preprod si la CI
-   passe ? ». Attends l'accord.
+4. Issues ouvertes que le diff peut rendre fausses : celles qui citent un fichier du diff, hors
+   epics et hors l'issue du ticket.
+   ```bash
+   git diff --name-only origin/preprod...HEAD | xargs -n1 basename | sort -u | while read -r f; do
+     gh issue list --state open --search "\"$f\" in:body -label:epic" --json number,title \
+       --jq ".[] | select(.number != <n>) | \"$f  #\\(.number) \\(.title)\""
+   done
+   ```
+   Lis chacune : dis si un fait qu'elle énonce (ligne, nom, commande, sortie « aujourd'hui ») a
+   changé, et propose le texte corrigé dans un fichier du scratchpad. Rien ne s'édite sans accord.
+5. Soumets d'abord ce qui reste à trancher (points de revue restants, issue à créer, issues
+   ouvertes à corriger), puis une seule question finale : « Je pousse, j'ouvre la PR et je la
+   merge dans preprod si la CI passe ? ». Attends l'accord.
 
 ## 6. Push, PR et merge — après l'accord
 
@@ -145,8 +155,18 @@ liste restante est soumise à l'utilisateur à l'arrêt avant push, avec ton avi
    gh issue view <n> --json state
    git ls-remote --heads origin <branche>   # vide
    ```
+9. Issues ouvertes dont j'ai accepté le texte corrigé (§ 5, point 4) :
+   `gh issue edit <i> --body-file <fichier>`.
 
 ## 7. Dernier arrêt
+
+Epic : si l'issue a une epic parente dont aucun ticket n'est encore ouvert, ferme-la.
+```bash
+e=$(gh api "repos/{owner}/{repo}/issues/<n>/parent" --jq .number 2>/dev/null) || e=   # 404 : pas d'epic
+[ -n "$e" ] && [ "$(gh api "repos/{owner}/{repo}/issues/$e/sub_issues" --paginate \
+  --jq '.[] | select(.state == "open") | .number')" = "" ] \
+  && gh issue close "$e" --comment "Dernier ticket livré : #<n>."
+```
 
 Rappelle le « À la fin » du Préviens-moi. Applique le mode proposition et retiens une issue, la
 première dans son ordre logique. Termine par les commandes à taper, sans les enchaîner toi-même :
