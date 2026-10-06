@@ -26,6 +26,13 @@ class GardeBaseDeTestTest extends TestCase
 
     public function test_la_connexion_mysql_vise_la_base_de_test(): void
     {
+        // La CI exporte `DB_DATABASE=laravel_testing` : sans cette base de dev posée à la main,
+        // le test passerait même sans redirection.
+        config(['database.connections.mysql.database' => 'laravel']);
+        DB::purge('mysql');
+
+        $this->setUpTraits();
+
         $this->assertSame('laravel_testing', DB::connection('mysql')->getDatabaseName());
     }
 }
