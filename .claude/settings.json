@@ -6,7 +6,23 @@
       "Bash(docker compose exec -T node npx eslint .)",
       "Bash(docker compose exec -T node npm run format:check)",
       "Bash(docker compose exec -T node npm run types)",
-      "Bash(git push origin preprod)"
+      "Bash(git switch -c *)",
+      "Bash(git switch preprod)",
+      "Bash(git pull --ff-only)",
+      "Bash(git push -u origin *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list *)",
+      "Bash(gh issue close *)",
+      "Bash(gh label list *)"
+    ],
+    "ask": [
+      "Bash(gh issue create *)",
+      "Bash(git push * preprod*)",
+      "Bash(git push *:preprod*)"
     ],
     "deny": [
       "Read(.env)",
@@ -20,6 +36,16 @@
       "Edit(/node_modules/**)",
       "Bash(git push * main*)",
       "Bash(git push *:main*)",
+      "Bash(git push * HEAD*)",
+      "Bash(git push * @*)",
+      "Bash(git push *+*)",
+      "Bash(git push *refs/*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * --all*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push * --prune*)",
+      "Bash(git push -u origin)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(./deploy.sh *)"
@@ -47,6 +73,18 @@
     "ENABLE_COMMIT_REVIEW": "0"
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/garde-merge.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",

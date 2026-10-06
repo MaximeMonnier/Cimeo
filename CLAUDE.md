@@ -2,6 +2,8 @@
 
 Les spécifications sont la cible, pas l'état : quand elles divergent, le code gagne.
 Écrire où l'on lit une valeur, jamais la valeur.
+Budget : moins de 12 000 octets (`wc -c CLAUDE.md`). Un ajout qui le ferait dépasser retire
+d'abord autant.
 
 ## Commandes
 
@@ -126,6 +128,9 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
 - Une décision à prendre : options numérotées, une phrase chacune, la recommandée en premier.
 - Le détail technique (commandes, sorties, fichiers) vient ensuite sous « Détail », court.
 - Un terme technique peu courant s'explique en quelques mots.
+- Finir par « À vous » : ce que l'utilisateur fait maintenant, en une à trois lignes. La commande
+  exacte à taper (après un ticket fermé : `/clear`, puis `/ticket <suivant>`), ou la question
+  fermée à trancher. Rien à faire : le dire.
 
 ## Avant de rendre la main
 
@@ -133,16 +138,22 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 
 1. Lancer la vérification complète et montrer son résumé.
 2. Montrer `git diff --stat` et justifier chaque fichier.
-3. Un problème hors de la demande va en une ligne dans `BACKLOG.md`, sans correctif.
+3. Une trouvaille hors de la tâche va en une ligne dans `AMELIORATIONS.md`, avec sa commande de
+   preuve, sans correctif. Un défaut de sécurité, une fonction cassée pour l'utilisateur ou un
+   défaut qui bloque un ticket planifié : proposer à l'utilisateur une issue immédiate, à la place
+   de la ligne.
 4. Séparer le vérifié (commande lancée, sortie montrée) du supposé.
-5. Aucun commit sans accord.
+5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/ticket`, où le « go » ou le
+   label `plan:valide` vaut accord pour les commits de la branche.
 
 ## Où trouver le reste
 
 - `DECISIONS.md` : décisions d'architecture et alternatives écartées.
-- `BACKLOG.md` : plan de refonte, puis problèmes connus non corrigés.
+- `BACKLOG.md` : plan de refonte.
+- `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
-- L'agent `revue` relit un diff avant commit ; la commande `/ticket` mène un ticket en deux temps.
+- L'agent `revue` relit un diff avant push ; la commande `/ticket` mène une issue jusqu'à la PR
+  mergée dans preprod.
 
 Ce fichier n'est ni un changelog ni une description de features.
