@@ -179,8 +179,12 @@ echo ""
 # Après l'ouverture du site, pas avant : la coupure s'allongerait de toute la durée des warms.
 # La liste se lit dans le code, comme dans DEPLOY.md §5. artisan en www-data : cf. 7b, point 2.
 echo "Réchauffage du cache..."
-WARMS=$(docker exec -u www-data laravel-inertia-app-prod php artisan list --raw | awk '{print $1}' | grep -E ':warm(-|$)' || true)
-if [ -z "$WARMS" ]; then
+COMMANDES=""
+if ! COMMANDES=$(docker exec -u www-data laravel-inertia-app-prod php artisan list --raw); then
+    log_warn "artisan list en échec : cache non réchauffé"
+fi
+WARMS=$(printf '%s\n' "$COMMANDES" | awk '{print $1}' | grep -E ':warm(-|$)' || true)
+if [ -n "$COMMANDES" ] && [ -z "$WARMS" ]; then
     log_warn "Aucune commande *:warm trouvée : cache non réchauffé"
 fi
 for c in $WARMS; do
