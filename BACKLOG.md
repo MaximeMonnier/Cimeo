@@ -29,6 +29,8 @@ Ordre des phases imposé ; dans une phase, l'ordre est conseillé. Ordre complet
 Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Ses compléments R3 et R4
 sont ci-dessous, à planifier.
 
+Phase 1 (suppressions) : issues `phase:s`, #168 à #176, après la phase R.
+
 ## Suivi
 
 Taille : lignes du diff, fichiers supprimés entièrement exclus. Phases D, B et I : nature, taille et
@@ -36,12 +38,6 @@ mode fixés au plan de chaque phase.
 
 | Ticket | Objet | État | Commits | Nature | Taille | Mode |
 |---|---|---|---|---|---|---|
-| S1 | Supprimer guides, présentation, documentation ; corriger le README | ☐ | | mécanique | ~40 | auto |
-| S2 | Supprimer la page d'import CSV RCS | ☐ | | mécanique | ~30 | auto |
-| S3a | Supprimer le module Acheteur et les pages orphelines | ☐ | | mécanique | ~30 | auto |
-| S3b | Supprimer le code mort | ☐ | | mécanique | ~200 | auto |
-| S4 | Supprimer Acheteurs actifs | ☐ | | mécanique | ~20 | auto |
-| S5 | Supprimer les tables de sauvegarde | ☐ | | mécanique | ~15 | auto |
 | R3 | Revue complète de Docker, dev et prod | ☐ | |
 | R4 | Ordre des déploiements | ☐ | |
 | T1 | Plan de couverture des tests | ☐ | |
@@ -76,52 +72,6 @@ utilisateurs, secrets, santé des conteneurs. Points déjà connus :
 ### R4 — Ordre des déploiements
 
 - `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)
-
-## Phase 1 — Supprimer
-
-Réduit la surface ; plusieurs problèmes connus tombent avec les pages.
-
-### S1 — Guides, présentation, documentation
-
-`Guide.tsx`, `ModuleVendeur/Guide.tsx`, `ModuleCessions/Guide.tsx`, `Presentation.tsx`,
-`Documentation.tsx`, leurs routes et leurs entrées de sidebar ; la ligne `/guide` du `README.md`.
-
-- Le guide du Module Cessions compte sur `BodaccScan2025` (scope `scan_year = 2025`) : total, enrichissement et date de dernière synchro restent figés sur 2025 — `git grep -n 'BodaccScan2025::' -- app/Http/Controllers/ModuleCessions/StatsController.php`
-- `README.md` renvoie à `CLAUDE.md` §7 et §3-4, sections disparues avec la réécriture de la racine, et présente encore `CLAUDE.md` comme guide « commandes, crons, état du projet » — `grep -n 'CLAUDE.md' README.md; grep -n '^## ' CLAUDE.md`
-- `README.md` installe par `docker-compose` (au lieu de `docker compose`) et lance `npm` dans `app`, dont l'image n'a pas Node — `grep -n -e 'docker-compose' -e 'npm' README.md; grep -c npm docker/Dockerfile` (0)
-- `README.md` annonce MySQL 5.7 et PHP 8.3, et des chiffres figés en juin 2026 — `grep -n -e '5\.7' -e '8\.3' -e 'juin 2026' README.md; grep -n -e 'image: mysql' docker-compose.yml; grep -n '^FROM' docker/Dockerfile`
-
-### S2 — Import CSV RCS
-
-Page, contrôleur, routes, job d'import et entrée de sidebar (`route()` lève une exception sur une
-route retirée). Les tables `rcs_changes_2025` et `csv_imports` (clé étrangère `import_batch_id`)
-restent : le Tableau Entreprises et la fiche cession des Cessions, et le statut admin, lisent encore
-`rcs_changes_2025` ; elles tombent avec l'extinction des pages Cessions (I4) —
-`git grep -n 'rcs_changes_2025' -- app ':!app/Jobs' ':!app/Models'`.
-
-- `CsvImport.tsx` charge l'historique des imports par `fetch` au montage : seul le suivi d'un import relève de l'exception de l'ADR-001 — `grep -n 'csv/history' resources/js/pages/ModuleCessions/CsvImport.tsx`
-
-### S3a — Module Acheteur, pages orphelines
-
-- Module Acheteur : son entrée du rail et ses trois items « bientôt », sans page — `grep -n -e "'acheteur'" -e acheteurItems resources/js/layouts/app-sidebar-layout.tsx`
-- `pages/Opportunites.tsx` n'est rendue par aucun contrôleur — `git grep -n "'Opportunites'" -- app routes` (vide)
-
-### S3b — Code mort
-
-- Code et dépendances morts : `resources/js/ziggy.js` (importé par personne), `app/Console/Kernel.php` (lié nulle part), `routes/inpi.php` (require commenté), SSR activé sans `resources/js/ssr.tsx`, `@headlessui/react` et `input-otp` inutilisés, `LoadingSpinner` (importé par personne) — `git grep -n 'ziggy\.js' -- resources/js vite.config.ts tsconfig.json ':!*.md'` (vide), `grep -n "'enabled'" config/inertia.php`, `git grep -l -e '@headlessui' -e 'input-otp' -- resources/js` (vide), `git grep -l LoadingSpinner -- resources/js ':!*.md'` (sa seule définition)
-- `ScanBodaccProceduresJob` n'est lancé nulle part — `git grep -n ScanBodaccProceduresJob -- '*.php'` (seule sa déclaration)
-- `docker/nginx/active_slot.conf` n'est lu par aucune configuration nginx ni par `deploy.sh` — `git grep -n active_slot -- ':!*.md'` (vide)
-- Composants importés par personne : `components/ui/sidebar.tsx`, `common/SearchBar.tsx`, `common/ThemeSelector.tsx`, `dashboard/RecentScansList.tsx`, `dashboard/StatsCardsGrid.tsx` — `git grep -n 'ui/sidebar' -- resources/js` (vide), `git grep -l -e SearchBar -e ThemeSelector -e RecentScansList -e StatsCardsGrid -- resources/js` (leurs seules définitions)
-- `public/logo.svg` n'est cité nulle part (le logo affiché est `CimeoLogo.tsx`) — `git grep -n 'logo\.svg' -- ':!*.md'` (vide)
-- `docker/nginx/conf.d/default.conf` ne contient que des commentaires et n'est monté ni copié nulle part — `git grep -n 'docker/nginx/conf\.d' -- ':!*.md'` (vide), `grep -v '^#' docker/nginx/conf.d/default.conf | grep -v '^\s*$'` (vide)
-
-### S4 — Acheteurs actifs
-
-Page, route, entrée de sidebar, `vendeur:warm-acquereurs` et son cron.
-
-### S5 — Tables de sauvegarde
-
-`vendeur_scores_avant_force`, `naf_format_migration_backup`. Les tables vides relèvent de D1.
 
 ## Phase T — Tests
 
