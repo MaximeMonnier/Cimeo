@@ -3,7 +3,8 @@ name: tickets-github
 description: >
   Rédiger, reformuler ou découper les issues GitHub de Cimeo : « crée une issue », « rédige un
   ticket », « découpe ce lot », « quels labels », « critères d'acceptation ». Gabarit en sept
-  sections, une commande de preuve par critère, Nature · Taille · Mode, labels `lot:` / `phase:`.
+  sections, une commande de preuve par critère, Nature · Taille · Mode, labels `lot:` / `phase:`,
+  epic du lot.
 ---
 
 # Tickets GitHub — Cimeo
@@ -87,7 +88,8 @@ Ce que l'utilisateur fait lui-même, en gras, avant et après. `Rien` si rien.
 
 - Numéros des issues bloquantes, ou `Aucune`. Ne jamais supprimer la section.
 - Exhaustif : tout ticket qui modifie un fichier modifié par un autre le déclare en dépendance.
-  Trouver les autres par fichier : `gh issue list --state open --search 'ticket.md in:body'`.
+  Trouver les autres par fichier : `gh issue list --state open --search 'ticket.md in:body -label:epic'`
+  (une epic cite les titres de ses tickets, jamais une dépendance).
 
 ## Labels
 
@@ -97,7 +99,29 @@ Ce que l'utilisateur fait lui-même, en gras, avant et après. `Rien` si rien.
   quand le plan du lot est relu, jamais à la main. Sans lui, `/ticket` s'arrête au cadrage.
 - Avant `gh issue create` : `gh label list`, puis `gh label create` pour chaque label manquant,
   sinon la création échoue.
-- Pas de GitHub Project : le suivi passe par les labels et les dépendances.
+- Pas de GitHub Project : le suivi passe par les labels, les epics et les dépendances.
+
+## Epic
+
+Chaque lot validé a une issue epic, dont ses tickets sont les sous-issues. Titre `Epic — <lot>`
+(`Epic — Phase S`). Labels : `epic` et le label de rattachement du lot, jamais `plan:valide`.
+Ce n'est pas un ticket : ni critères ni branche, `/ticket` la ferme quand son dernier ticket l'est.
+
+```markdown
+## Objectif
+Ce que le lot livre et pourquoi, deux à quatre phrases.
+
+## Tickets, dans l'ordre d'exécution
+1. #168 — S0 — Formater les fichiers PHP et TS que touche la phase S
+2. #169 — S1 — …
+```
+
+Rattacher un ticket : l'API attend l'identifiant interne de l'issue (`.id`), pas son numéro.
+```bash
+gh api repos/{owner}/{repo}/issues/<epic>/sub_issues \
+  -F sub_issue_id="$(gh api repos/{owner}/{repo}/issues/<ticket> --jq .id)"
+gh api repos/{owner}/{repo}/issues/<ticket>/parent --jq .number   # <epic>
+```
 
 ## Créer
 
