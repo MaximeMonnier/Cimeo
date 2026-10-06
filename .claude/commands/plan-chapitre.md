@@ -1,6 +1,6 @@
 ---
 description: Découpe un lot ou une phase du plan en issues GitHub — cadrage, inventaire, découpage relu par l'agent revue-plan, rédaction, création
-argument-hint: [le lot ou la phase à découper, ex. "phase R de BACKLOG.md"]
+argument-hint: [le lot ou la phase à découper, ex. "phase T de BACKLOG.md"]
 disable-model-invocation: true
 ---
 
