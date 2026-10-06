@@ -22,9 +22,12 @@
 une vue de la liste. On garde le moteur de données (imports, crons) et la base ; l'interface est
 reconstruite dans la même app, les anciennes pages s'éteignent à la fin.
 
-Ordre des phases imposé ; dans une phase, l'ordre est conseillé.
+Ordre des phases imposé ; dans une phase, l'ordre est conseillé. Ordre complet, décidé le
+2026-10-06 : R (filet de sécurité) → 1 (supprimer) → T (tests) → 2 (données) → 3 (base) →
+4 (interface) → 5 (recherche IA).
 
-Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1.
+Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Ses compléments R3 et R4
+sont ci-dessous, à planifier.
 
 ## Suivi
 
@@ -39,6 +42,9 @@ mode fixés au plan de chaque phase.
 | S3b | Supprimer le code mort | ☐ | | mécanique | ~200 | auto |
 | S4 | Supprimer Acheteurs actifs | ☐ | | mécanique | ~20 | auto |
 | S5 | Supprimer les tables de sauvegarde | ☐ | | mécanique | ~15 | auto |
+| R3 | Revue complète de Docker, dev et prod | ☐ | |
+| R4 | Ordre des déploiements | ☐ | |
+| T1 | Plan de couverture des tests | ☐ | |
 | D1 | Audit de la base, table par table (lecture seule) | ☐ | |
 | D2 | Comptes annuels justes | ☐ | |
 | D3 | Dirigeants et âge | ☐ | |
@@ -48,10 +54,28 @@ mode fixés au plan de chaque phase.
 | D7 | Critère secteur recalculé sur le parc | ☐ | |
 | D8 | Contact judiciaire extrait du BODACC | ☐ | |
 | B1 | Refonte de la base selon l'audit D1 | ☐ | |
+| I0 | Revue des modules, puis uniformisation du front | ☐ | |
 | I1 | Liste de prospection | ☐ | |
 | I2 | Fiche entreprise | ☐ | |
 | I3 | Page Secteur | ☐ | |
 | I4 | Extinction des anciennes pages | ☐ | |
+| IA0 | Veille technique sur l'IA (utilisateur) | ☐ | |
+| IA1 | Question en langage naturel traduite en filtres | ☐ | |
+| IA2 | Recherche par le sens dans les textes | ☐ | |
+
+## Phase R — compléments à planifier
+
+### R3 — Revue complète de Docker, dev et prod
+
+Jamais revu en entier, seulement corrigé au fil de l'eau. Images, compose, nginx, réglages PHP,
+utilisateurs, secrets, santé des conteneurs. Points déjà connus :
+
+- Un seul worker de queue et `upload_max_filesize 200M`, justifiés par l'import CSV que S2 supprime — `git grep -n "l'import CSV" -- docker-compose.yml docker-compose.prod.yml docker/Dockerfile.prod`
+- `memory_limit 512M`, justifié par la page Acquéreurs que S4a supprime — `grep -n -i 'acqu' docker/Dockerfile.prod`
+
+### R4 — Ordre des déploiements
+
+- `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)
 
 ## Phase 1 — Supprimer
 
@@ -99,9 +123,23 @@ Page, route, entrée de sidebar, `vendeur:warm-acquereurs` et son cron.
 
 `vendeur_scores_avant_force`, `naf_format_migration_backup`. Les tables vides relèvent de D1.
 
+## Phase T — Tests
+
+Après la phase 1 : rien à tester dans le code supprimé. Avant la phase 2 : les tests protègent les
+corrections de données.
+
+### T1 — Plan de couverture
+
+Lister ce qui reste après la phase 1 sans test (commandes d'import, scoring, repositories,
+services), classer par risque (donnée fausse à l'écran, donnée perdue), et retenir les tests
+pertinents, un ticket par zone. La liste est validée par l'utilisateur avant tout test écrit.
+Point de départ : `ls tests/Feature tests/Unit`. Les tests front relèvent de la phase 4.
+
 ## Phase 2 — Données
 
-Le cœur du plan. D1 d'abord ; D2 à D8 ensuite, dans l'ordre.
+Le cœur du plan. D1 d'abord, puis le point « réponse INSEE hors 2xx » de D5 : il crée une ligne
+vide à chaque erreur, la corruption continue tant qu'il n'est pas corrigé. D2 à D8 ensuite, dans
+l'ordre.
 
 ### D1 — Audit de la base (lecture seule)
 
@@ -110,7 +148,8 @@ colonnes utiles, fiabilité, verdict (garder, fusionner, supprimer). Chiffres pr
 Points déjà connus : `bodacc_scan` (9 Go de JSON brut), doublon possible avec
 `bodacc_announcements`, `enrichment_logs` sans purge. Pour chaque table vide (`company_documents`,
 `data_coverage_stats`, `saved_searches`, `sirene_sieges`, `sirene_unites_stage`) : qui l'écrit, qui
-la lit, en prod aussi, avant de trancher. Rendu : `audit-base.md`, qui nourrit B1.
+la lit, en prod aussi, avant de trancher. Population A : mesurer si les procédures collectives
+sont complètes et à jour, ce qu'aucun ticket ne vérifie. Rendu : `audit-base.md`, qui nourrit B1.
 
 ### D2 — Comptes annuels justes
 
@@ -128,6 +167,7 @@ Mesurer la couverture de l'âge avant et après.
 
 - `RoleDirigeant::CODES` traduit mal les codes INPI : croisés avec l'Annuaire sur 423 sociétés (25/09/2026), `30` est « Gérant » (220/221), pas « Président » ; `40` est « Liquidateur », pas « Directeur Général » ; `73` (« Président de SAS », 175/177) et `53` (« Directeur Général ») sont masqués — `grep -n "=> '" app/Support/RoleDirigeant.php`
 - `companies:enrich-inpi` lit la date de naissance du dirigeant (`parseCompanyData`) mais ne l'écrit pas dans `company_officers.birth_date` : l'âge des sociétés enrichies par l'API reste inconnu à l'écran — `grep -n -A12 'CompanyOfficer::updateOrCreate' app/Services/InpiEnrichmentService.php`
+- `vendeur_potentiels` : nom, date de naissance et fonction du dirigeant sont trois `MAX()` indépendants ; pour une entreprise qui a changé de dirigeant, ils peuvent venir de deux personnes (lu, non mesuré) — `grep -n -e 'MAX(m.date_naissance_dirigeant)' -e 'MAX(m.nom_dirigeant)' -e 'MAX(m.fonction_dirigeant)' app/Console/Commands/RebuildVendeurPotentielsCommand.php`
 - Le cron `bodacc:enrich-inpi` passe un `--session-size` supérieur au seuil de blocage INPI documenté dans la commande : la pause n'arrive qu'après le blocage — `grep -n 'session-size=' bootstrap/app.php; grep -n -A2 'coupure nette' app/Console/Commands/EnrichBodaccInpiCommand.php`
 
 ### D4 — Effectifs
@@ -155,6 +195,8 @@ Mesurer la couverture de l'âge avant et après.
 
 `SecteurCessionCriterion` est dérivé des cessions de fonds (biais commerce et restauration). Le
 recalculer sur une mesure qui ne dépend pas du SIREN de l'acquéreur, ou le retirer du score.
+
+- À confirmer avec l'utilisateur : le critère âge note par paliers fixes, posés sans mesure sur des cessions réelles (constat du 29/09/2026) ; le revoir avec le secteur, ou le garder — `grep -n "'score' =>" app/Services/Scoring/Criteria/Vendeur/AgeDirigeantCriterion.php`
 
 ### D8 — Contact judiciaire
 
@@ -189,6 +231,62 @@ comparé à Weeb) :
 - Numéros de page recalculés à la main au lieu de `CompanyPagination` — `git grep -n "pages: (number | 'ellipsis')\[\] = \[\]" -- resources/js ':!*.md'`
 - Types TS plus stricts que le back, sans alerte de `tsc` : `city`, `postal_code`, `naf_code` typés `string` pour des colonnes `nullable` ; `date_min`/`date_max` d'`AnalyseSectorielle` typés `string`, émis `null` — `grep -n -E "^    (city|postal_code|naf_code): string;" resources/js/types/index.ts; grep -n -E "'(postal_code|city|naf_code)'\)->nullable" database/migrations/2025_12_07_142506_add_enrichment_fields_to_companies_table.php; grep -n "date_min: string" resources/js/pages/ModuleCessions/AnalyseSectorielle.tsx; grep -n "'date_min' *=> " app/Repository/CessionsRepository.php`
 - Commentaires front contredits par le code : `types/index.ts` dit `savedSearches` absente sans cookie (le back envoie `[]`), qu'`is_known` conditionne le lien (c'est `in_companies`), `LAYER_PILLS` typé `Record` (c'est un tableau) ; `lib/utils.ts` dit que `location` vaut le code département sur la couche Vendeurs (c'est la ville) ; `toast.tsx` compte « 16 paquets Radix », `nafData.ts` « 22 séries » ; `Analyse.tsx` décrit `famille_ignoree` par le seul éclatement (trois raisons) — `grep -n -e 'absente tant qu' -e 'is_known. conditionne' -e 'typés .Record<CarteLayer' resources/js/types/index.ts` contre `grep -n -A6 'private function savedSearches' app/Http/Controllers/CarteController.php; grep -n -A1 'const LAYER_PILLS' resources/js/pages/Carte.tsx` ; `grep -n "vaut aujourd'hui le code département" resources/js/lib/utils.ts` contre `grep -n 'location.*r->ville' app/Http/Controllers/CarteController.php` ; `grep -n '16 paquets' resources/js/components/ui/toast.tsx` contre `grep -c '"@radix-ui/' package.json` ; `grep -n '22 séries' resources/js/utils/nafData.ts` contre `jq '.familles | length' resources/naf/familles.json` ; `grep -n -B3 "raison: 'scindee'" resources/js/pages/ModuleVendeur/Analyse.tsx`
+
+### I0 — Revue des modules, puis uniformisation du front
+
+1. Pour chaque page actuelle : garder, fondre dans un nouvel écran, ou éteindre. Décidé avec
+   l'utilisateur, page par page, avant I1.
+2. Puis composants communs et un modèle de page unique, appliqués aux seuls écrans qui restent.
+
+Pages sans devenir écrit dans ce plan : Mes Données, la liste Reprise (`/entreprise`), et dans le
+module Vendeur : Vue d'ensemble, Vendeurs potentiels, Analyse, Annonces officielles.
+
+Désaccords entre les notes ci-dessous (24/09) et le plan (29/09), à trancher ici :
+- Guides : une documentation générale (notes) ou l'explication du score là où il s'affiche (I2) ;
+- Cessions : garder le module en fusionnant ses pages (notes) ou l'éteindre au profit de la page
+  Secteur (I4, I3), ses données étant fausses (SIREN de l'acquéreur).
+
+Notes de l'utilisateur, recopiées telles quelles : chaque point est une valeur à confirmer ou une
+question à lui poser, pas une décision. « Carte horaire » : page ou composant non identifié dans le
+code, à faire préciser.
+
+> 24/09/2026 – Revue des pages de Civeo
+>
+> 1) Module vendeur :
+> - Fusionner les pages Vue d'ensemble et Analyse, trop de choses, il faut essayer de simplifier.
+> - Retirer page de guide.
+> - Essayer de fusionner Annonces officielles et Veille presse ?
+> - Même réfléchir à fusionner tous les modules.
+>
+> 2) Reprise :
+> - Vue d'ensemble et Analyse fusionnées.
+> - Guide mergé dans une doc générale du module Home.
+> - Mes données mergé dans le module Home, pareil, prend en scope G.
+>
+> 3) Cession :
+> - Revoir source des données.
+> - Vue d'ensemble et Analyse et Comparaison = fusion.
+> - Import CSV supprimer, inutile.
+> - Guide merge doc.
+>
+> 4) Acheteur ???
+>
+> Page générale Onecio :
+> - Ajouter un module Home qui regroupe la page générale.
+> - Dans ce module se trouve la page accueil avec la carte et le super tableau.
+> - Doc générale qui regroupe les docs de chaque module.
+> - La page Mes données du module Reprise migre d'un point de vue général dans ce module.
+> - Pareil, peut-être qu'une page Analyse générale est pertinente ?
+>
+> Question : je veux en faire beaucoup donc c'est peut-être inutile. Pourquoi ne pas laisser les
+> demandes venir ?
+>
+> Design :
+> - Fusionner : Dark mode et Thème.
+> - Paramètres à revoir.
+> - Revoir partie admin.
+> - Carte horaire supprimer.
+> - Repliant menu à déplacer comme dans Claude.
 
 ### I1 — Liste de prospection
 
@@ -225,7 +323,27 @@ Dashboards, Analytics, module Cessions, Entreprises actives en tant que module.
 - Analyse sectorielle du Module Cessions filtrée par famille ou département : seules les vues par année sont réchauffées (plus le panneau « Top secteurs », commun aux familles), une vue filtrée se calcule en partie dans la requête HTTP au premier accès ; la table de stats envisagée n'existe pas (fiches `OPT-C1`, `OPT-C3` : `git log -S OPT-C3`) — `grep -n -A1 'foreach (CessionsRepository::warmYears()' app/Console/Commands/WarmAnalyseSectorielleCommand.php`
 - Les listes d'`Entreprises.tsx` et d'`Opportunites.tsx` se chargent par `fetch` (`usePaginatedFetch`), hors des exceptions de l'ADR-001 — `git grep -n 'usePaginatedFetch<' -- resources/js`
 
+## Phase 5 — Recherche intelligente (IA)
+
+En dernier : une IA sur des données fausses répond faux avec assurance.
+
+### IA0 — Veille technique (utilisateur)
+
+Comprendre avant de décider : modèles de langage, recherche par le sens (embeddings, base
+vectorielle), RAG, coût, données envoyées à un tiers. Rendu : les notes de l'utilisateur, puis le
+choix entre IA1 et IA2.
+
+### IA1 — Question en langage naturel traduite en filtres
+
+Recommandé d'abord : la question devient des filtres de la liste de prospection (I1). Pas de
+nouvelle base.
+
+### IA2 — Recherche par le sens dans les textes
+
+Annonces BODACC, presse : seulement si le besoin apparaît après IA1. MySQL 8.0 n'a pas de type
+vectoriel : un outil s'ajoute — `grep -n 'image: mysql' docker-compose.yml`.
+
 ## Décisions ouvertes, à trancher avant I1
 
 - Veille presse : garder si quelqu'un s'en sert.
-- Assistant en langage naturel : prototype après D2-D8, sur des données justes.
+- Coordonnées : aucune table ne stocke de téléphone ni d'email d'entreprise ou de dirigeant ; en faut-il, et de quelle source ? — `git grep -n -i -E "string\('(phone|telephone|email)" -- database/migrations` (la seule table `users`)
