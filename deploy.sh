@@ -54,18 +54,21 @@ fi
 log_info "Variables d'environnement OK"
 echo ""
 
-# 1. Arrêter les conteneurs existants
-echo "Arrêt des conteneurs existants..."
-docker compose -f docker-compose.prod.yml --env-file .env down 2>/dev/null || true
-log_info "Conteneurs arrêtés"
-echo ""
-
-# 2. Build de l'image
+# 1. Build de l'image, site encore ouvert
+# Les conteneurs en service gardent l'ancienne image pendant la construction ; un build en
+# échec sort (set -e) avant l'arrêt, site intact.
 echo "Build de l'image Docker..."
 docker compose -f docker-compose.prod.yml --env-file .env build
 log_info "Image buildée avec succès"
+echo ""
 
-# Purge les anciennes images et le build cache pour libérer l'espace disque
+# 2. Arrêter les conteneurs existants
+echo "Arrêt des conteneurs existants..."
+docker compose -f docker-compose.prod.yml --env-file .env down 2>/dev/null || true
+log_info "Conteneurs arrêtés"
+
+# Purge les anciennes images et le build cache pour libérer l'espace disque.
+# Après l'arrêt : avant, l'ancienne image est encore utilisée et ne serait pas purgée.
 echo "Nettoyage des images Docker obsolètes..."
 docker image prune -f
 docker builder prune -f --keep-storage=5gb
@@ -154,7 +157,7 @@ log_info "Application optimisée"
 echo ""
 
 # 7b. Verrous, logs, puis ouverture du site — l'ordre compte
-# 1. `down` (étape 1) tue les tâches en cours sans qu'elles relâchent leur verrou
+# 1. `down` (étape 2) tue les tâches en cours sans qu'elles relâchent leur verrou
 #    withoutOverlapping. Un verrou orphelin empêche la commande de redémarrer, en
 #    silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
 #    À faire scheduler ARRÊTÉ : sinon on libère le verrou d'une tâche vivante et le
