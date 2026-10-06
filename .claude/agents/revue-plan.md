@@ -29,8 +29,8 @@ lance pas : dis-le, c'est un constat.
    Montre la commande et sa sortie, même vide. Un équivalent trouvé est un constat.
 2. **Taille** : la section `## Nature · Taille · Mode`, ou la colonne du même nom dans le tableau du
    plan, donne `~N`, et N ≤ 300. Absente ou au-delà : constat. Une taille qui te paraît fausse au vu des fichiers listés se signale, chiffre à l'appui.
-3. **Critère exécutable** : chaque critère d'acceptation se termine par une commande et sa sortie
-   attendue entre parenthèses, ou dit « constaté par toi après relance ». Un critère sans commande,
+3. **Critère exécutable** : chaque critère d'acceptation se termine par une commande, puis sa sortie
+   attendue et sa sortie d'aujourd'hui entre parenthèses, ou dit « constaté par toi après relance ». Un critère sans commande,
    ou dont la commande ne peut pas se lancer telle quelle (espace réservé `<numéro>`, fichier ou
    outil inexistant hors de ceux que le ticket crée), est un constat.
 4. **Commande déjà vraie** : tu LANCES chaque commande de preuve sur l'état actuel du dépôt, et tu
@@ -41,11 +41,12 @@ lance pas : dis-le, c'est un constat.
    que tu n'as pas lancées ».
 5. **Dépendances** : la section `## Dépendances`, ou la colonne `Dépend de` du tableau du plan, existe. Elle est complète : tout ticket qui modifie
    un fichier modifié par un autre ticket du plan, ou par une issue ouverte
-   (`gh issue list --state open --search '<fichier> in:body'`), le déclare. Le graphe des
+   (`gh issue list --state open --search '<fichier> in:body -label:epic'` : une epic cite les titres
+   de ses tickets, jamais une dépendance), le déclare. Le graphe des
    dépendances du plan n'a pas de cycle : écris-le, puis dis s'il en a un.
 6. **Nature et Mode** : un ticket décisionnel n'est jamais en auto. Un ticket dit mécanique dont
-   les tâches laissent un choix ouvert (« choisir », « selon », « à trancher », deux options) est
-   décisionnel : constat.
+   les étapes laissent un choix ouvert (« choisir », « selon », « à trancher », deux options), ou
+   dont « Décisions prises » garde une question ouverte, est décisionnel : constat.
 7. **Préviens-moi** : déduis la section des fichiers touchés et compare. Une écriture sous
    `.claude/` ou une action en prod impose, avant, de quitter le mode auto. Un changement de ce qui
    se charge au démarrage (plugins, `env`, hooks, agents, skills, commandes) impose, à la fin, de

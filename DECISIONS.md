@@ -33,8 +33,8 @@ suivants, et un nouveau cas s'ajoute ici avant d'entrer dans le code :
   (`App\Support\MapBounds`), la réponse n'est pas cachée (une clé par cadre) ; sans cadre, elle est
   filtrée par département et cachée. Plafonds : `git grep -n -F 'limit($bounds' -- app`.
 
-Contrôle : chaque fichier de `git grep -l "fetch(" -- resources/js` relève d'un cas ci-dessus ou
-d'une ligne de `BACKLOG.md`.
+Contrôle : chaque fichier de `git grep -l "fetch(" -- resources/js` relève d'un cas ci-dessus, d'une
+issue ouverte ou d'une ligne de `BACKLOG.md`.
 
 **Alternatives écartées.**
 - `fetch` généralisé : courses entre réponses, CSRF et états de chargement et d'erreur gérés à la

@@ -54,18 +54,21 @@ fi
 log_info "Variables d'environnement OK"
 echo ""
 
-# 1. Arrêter les conteneurs existants
-echo "Arrêt des conteneurs existants..."
-docker compose -f docker-compose.prod.yml --env-file .env down 2>/dev/null || true
-log_info "Conteneurs arrêtés"
-echo ""
-
-# 2. Build de l'image
+# 1. Build de l'image, site encore ouvert
+# Les conteneurs en service gardent l'ancienne image pendant la construction ; un build en
+# échec sort (set -e) avant l'arrêt, site intact.
 echo "Build de l'image Docker..."
 docker compose -f docker-compose.prod.yml --env-file .env build
 log_info "Image buildée avec succès"
+echo ""
 
-# Purge les anciennes images et le build cache pour libérer l'espace disque
+# 2. Arrêter les conteneurs existants
+echo "Arrêt des conteneurs existants..."
+docker compose -f docker-compose.prod.yml --env-file .env down 2>/dev/null || true
+log_info "Conteneurs arrêtés"
+
+# Purge les anciennes images et le build cache pour libérer l'espace disque.
+# Après l'arrêt : avant, l'ancienne image est encore utilisée et ne serait pas purgée.
 echo "Nettoyage des images Docker obsolètes..."
 docker image prune -f
 docker builder prune -f --keep-storage=5gb
@@ -154,7 +157,7 @@ log_info "Application optimisée"
 echo ""
 
 # 7b. Verrous, logs, puis ouverture du site — l'ordre compte
-# 1. `down` (étape 1) tue les tâches en cours sans qu'elles relâchent leur verrou
+# 1. `down` (étape 2) tue les tâches en cours sans qu'elles relâchent leur verrou
 #    withoutOverlapping. Un verrou orphelin empêche la commande de redémarrer, en
 #    silence : elle n'apparaît ni en échec ni nulle part. Cf. bootstrap/app.php.
 #    À faire scheduler ARRÊTÉ : sinon on libère le verrou d'une tâche vivante et le
@@ -173,6 +176,27 @@ log_info "Verrous libérés, propriété des logs normalisée (www-data)"
 echo "Démarrage de nginx, du scheduler et du worker de queue..."
 docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler queue
 log_info "nginx, scheduler et queue démarrés"
+echo ""
+
+# 7c. Réchauffer le cache vidé à l'étape 7
+# Après l'ouverture du site, pas avant : la coupure s'allongerait de toute la durée des warms.
+# La liste se lit dans le code, comme dans DEPLOY.md §5. artisan en www-data : cf. 7b, point 2.
+echo "Réchauffage du cache..."
+COMMANDES=""
+if ! COMMANDES=$(docker exec -u www-data laravel-inertia-app-prod php artisan list --raw); then
+    log_warn "artisan list en échec : cache non réchauffé"
+fi
+WARMS=$(printf '%s\n' "$COMMANDES" | awk '{print $1}' | grep -E ':warm(-|$)' || true)
+if [ -n "$COMMANDES" ] && [ -z "$WARMS" ]; then
+    log_warn "Aucune commande *:warm trouvée : cache non réchauffé"
+fi
+for c in $WARMS; do
+    if docker exec -u www-data laravel-inertia-app-prod php artisan "$c"; then
+        log_info "$c"
+    else
+        log_warn "$c en échec : le cache attendra le prochain passage du scheduler"
+    fi
+done
 echo ""
 
 # 8. Statut
