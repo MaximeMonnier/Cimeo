@@ -30,8 +30,8 @@ docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" < /docker
 
 ### La garde
 
-`Tests\TestCase::setUpTraits()` refuse de démarrer tout test si la base de la connexion par défaut
-n'est pas une base de test. Listes et message :
+`Tests\TestCase::setUpTraits()` refuse de démarrer tout test qui étend `Tests\TestCase` si la base
+de la connexion par défaut n'est pas une base de test. Listes et message :
 `grep -n -e 'BASES_AUTORISEES = ' -e 'SUFFIXES_AUTORISES = ' -e 'REFUS' tests/TestCase.php`.
 Elle s'accroche à `setUpTraits()` parce que la connexion y est déjà résolue et que le
 `migrate:fresh` n'a pas encore tourné. C'est la seule protection qui tient quelle que soit la cause
