@@ -46,8 +46,8 @@ c. Un tableau des tickets, numérotés `P1`, `P2`… jusqu'à leur création :
 
    | # | Titre | Livrable unique | Fichiers touchés | Nature · Taille · Mode | Dépend de |
 
-d. Pour chaque ticket : ses critères d'acceptation avec leur commande et la sortie attendue, et son
-   « Préviens-moi ». La revue de l'étape suivante les lance.
+d. Pour chaque ticket : ses critères d'acceptation avec leur commande, la sortie attendue et celle
+   d'aujourd'hui, et son « Préviens-moi ». La revue de l'étape suivante les lance.
 e. L'ordre d'exécution, déduit des dépendances.
 f. Ce qui reste HORS du lot, et pourquoi, entrées d'`AMELIORATIONS.md` comprises.
 
@@ -63,8 +63,8 @@ reprends à 3.
 
 Écris le texte COMPLET de chaque ticket, au gabarit de la skill `tickets-github`, un fichier du
 scratchpad par ticket, et montre-le dans le chat. Pas de résumé : le texte exact qui sera publié.
-Les tâches citent les vrais éléments du code (chemin, fonction, commande, table, service Compose).
-Une dépendance interne s'écrit encore `P<n>`. Écris et montre aussi le corps de l'epic du lot
+La section « Étapes » de chaque ticket cite les vrais éléments du code (chemin, fonction, commande,
+table, service Compose). Une dépendance interne s'écrit encore `P<n>`. Écris et montre aussi le corps de l'epic du lot
 (skill `tickets-github`, § Epic), ses tickets en `P<n>`.
 
 Un critère ajouté ou changé depuis la revue de l'étape 3 : relance l'agent `revue-plan` sur ce
