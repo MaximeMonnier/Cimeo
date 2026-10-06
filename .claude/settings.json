@@ -17,10 +17,13 @@
       "Bash(gh issue view *)",
       "Bash(gh issue list *)",
       "Bash(gh issue close *)",
-      "Bash(gh label list *)"
+      "Bash(gh label list *)",
+      "Bash(gh issue create *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh label create *)",
+      "Bash(git branch -d *)"
     ],
     "ask": [
-      "Bash(gh issue create *)",
       "Bash(git push * preprod*)",
       "Bash(git push *:preprod*)"
     ],
