@@ -29,8 +29,8 @@ lance pas : dis-le, c'est un constat.
    Montre la commande et sa sortie, même vide. Un équivalent trouvé est un constat.
 2. **Taille** : la section `## Nature · Taille · Mode`, ou la colonne du même nom dans le tableau du
    plan, donne `~N`, et N ≤ 300. Absente ou au-delà : constat. Une taille qui te paraît fausse au vu des fichiers listés se signale, chiffre à l'appui.
-3. **Critère exécutable** : chaque critère d'acceptation se termine par une commande et sa sortie
-   attendue entre parenthèses, ou dit « constaté par toi après relance ». Un critère sans commande,
+3. **Critère exécutable** : chaque critère d'acceptation se termine par une commande, puis sa sortie
+   attendue et sa sortie d'aujourd'hui entre parenthèses, ou dit « constaté par toi après relance ». Un critère sans commande,
    ou dont la commande ne peut pas se lancer telle quelle (espace réservé `<numéro>`, fichier ou
    outil inexistant hors de ceux que le ticket crée), est un constat.
 4. **Commande déjà vraie** : tu LANCES chaque commande de preuve sur l'état actuel du dépôt, et tu

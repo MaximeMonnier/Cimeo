@@ -10,7 +10,7 @@ description: >
 # Tickets GitHub — Cimeo
 
 Tout en français, titres de sections compris. Un ticket se lit par un humain en 30 secondes et
-s'exécute par un agent sans rien deviner. Exemple complet : `gh issue view 176`, et les autres
+s'exécute par un agent sans rien deviner. Exemple complet : `gh issue view 170`, et les autres
 issues de la phase S (`gh issue list --state all --search 'label:phase:s -label:epic'`).
 
 ## Titre
@@ -22,8 +22,9 @@ issues de la phase S (`gh issue list --state all --search 'label:phase:s -label:
 
 ## Gabarit
 
-Les onze sections, dans cet ordre, toujours présentes. `/ticket` et `/plan-chapitre` lisent
-`## Nature · Taille · Mode`, `## Préviens-moi` et `## Dépendances` : ces intitulés ne changent pas.
+Les onze sections, dans cet ordre, toujours présentes. `/ticket`, `/plan-chapitre` et `revue-plan`
+lisent `## Nature · Taille · Mode`, `## Préviens-moi` et `## Dépendances` : ces intitulés ne
+changent pas.
 
 ```markdown
 ## En bref
@@ -37,7 +38,7 @@ Ce qui change pour l'utilisateur de l'app, en une ou deux phrases.
 L'état visé, constatable.
 
 ## Décisions prises
-- 2026-10-06 : chaque choix tranché, daté.
+- AAAA-MM-JJ : chaque choix tranché, daté.
 
 ## Fichiers
 - `chemin/existant.php` : modifier
