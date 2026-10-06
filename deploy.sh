@@ -175,6 +175,27 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --forc
 log_info "nginx, scheduler et queue démarrés"
 echo ""
 
+# 7c. Réchauffer le cache vidé à l'étape 7
+# Après l'ouverture du site, pas avant : la coupure s'allongerait de toute la durée des warms.
+# La liste se lit dans le code, comme dans DEPLOY.md §5. artisan en www-data : cf. 7b, point 2.
+echo "Réchauffage du cache..."
+COMMANDES=""
+if ! COMMANDES=$(docker exec -u www-data laravel-inertia-app-prod php artisan list --raw); then
+    log_warn "artisan list en échec : cache non réchauffé"
+fi
+WARMS=$(printf '%s\n' "$COMMANDES" | awk '{print $1}' | grep -E ':warm(-|$)' || true)
+if [ -n "$COMMANDES" ] && [ -z "$WARMS" ]; then
+    log_warn "Aucune commande *:warm trouvée : cache non réchauffé"
+fi
+for c in $WARMS; do
+    if docker exec -u www-data laravel-inertia-app-prod php artisan "$c"; then
+        log_info "$c"
+    else
+        log_warn "$c en échec : le cache attendra le prochain passage du scheduler"
+    fi
+done
+echo ""
+
 # 8. Statut
 echo "Statut des conteneurs :"
 docker compose -f docker-compose.prod.yml ps
