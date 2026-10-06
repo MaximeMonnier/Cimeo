@@ -26,8 +26,8 @@ Ordre des phases imposé ; dans une phase, l'ordre est conseillé. Ordre complet
 2026-10-06 : R (filet de sécurité) → 1 (supprimer) → T (tests) → 2 (données) → 3 (base) →
 4 (interface) → 5 (recherche IA).
 
-Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Ses compléments R3 et R4
-sont ci-dessous, à planifier.
+Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Ses compléments, ci-dessous,
+sont à planifier : R4 avant la phase 1 ; R3 après S2 et S4a, dont dépendent ses deux points connus.
 
 Phase 1 (suppressions) : issues `phase:s`, #168 à #176, après la phase R.
 
