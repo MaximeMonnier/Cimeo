@@ -115,8 +115,9 @@ git pull origin main
 
 Le script rebuild l'image et réapplique les migrations automatiquement.
 
-⚠️ **`deploy.sh` ferme le site pendant toute la mise à jour, et c'est voulu.** nginx et le
-scheduler ne redémarrent qu'à l'étape 7b, une fois les migrations passées et la config recachée.
+⚠️ **`deploy.sh` ferme le site de l'arrêt des conteneurs (étape 2) à l'étape 7b, et c'est voulu.**
+Le build (étape 1) se fait site ouvert. nginx et le scheduler ne redémarrent qu'à l'étape 7b, une
+fois les migrations passées et la config recachée.
 Servir du code neuf sur un schéma ancien renvoie des 500 (`Unknown column`) sur tout ce que la
 migration touche — jusqu'à ~6 min lors de la refonte NAF d'août 2026.
 
