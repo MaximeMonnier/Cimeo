@@ -41,7 +41,8 @@ lance pas : dis-le, c'est un constat.
    que tu n'as pas lancées ».
 5. **Dépendances** : la section `## Dépendances`, ou la colonne `Dépend de` du tableau du plan, existe. Elle est complète : tout ticket qui modifie
    un fichier modifié par un autre ticket du plan, ou par une issue ouverte
-   (`gh issue list --state open --search '<fichier> in:body'`), le déclare. Le graphe des
+   (`gh issue list --state open --search '<fichier> in:body -label:epic'` : une epic cite les titres
+   de ses tickets, jamais une dépendance), le déclare. Le graphe des
    dépendances du plan n'a pas de cycle : écris-le, puis dis s'il en a un.
 6. **Nature et Mode** : un ticket décisionnel n'est jamais en auto. Un ticket dit mécanique dont
    les tâches laissent un choix ouvert (« choisir », « selon », « à trancher », deux options) est
