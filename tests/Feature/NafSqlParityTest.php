@@ -15,8 +15,8 @@ use Tests\TestCase;
  * pour agréger 1,3 M d'annonces). Les deux doivent répondre la même chose sur le même code —
  * sinon un écran contredit l'autre sans que rien ne le signale.
  *
- * ⚠️ Tourne sur MySQL, jamais sur la connexion de test par défaut : `phpunit.xml` force SQLite,
- * qui n'a pas de fonction `LEFT()`. Le test se skippe proprement si MySQL est injoignable.
+ * Tourne sur la connexion de test, qui est MySQL (`tests/CLAUDE.md` §1) : SQLite n'a pas de
+ * fonction `LEFT()`. Le test se skippe proprement si MySQL est injoignable.
  */
 #[Group('mysql')]
 class NafSqlParityTest extends TestCase
@@ -30,12 +30,12 @@ class NafSqlParityTest extends TestCase
     {
         parent::setUp();
 
-        $this->service = new NafService();
+        $this->service = new NafService;
 
         try {
-            DB::connection('mysql')->getPdo();
+            DB::connection()->getPdo();
         } catch (\Throwable $e) {
-            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : ' . $e->getMessage());
+            $this->markTestSkipped('MySQL injoignable — parité PHP/SQL non vérifiable : '.$e->getMessage());
         }
     }
 
@@ -66,7 +66,7 @@ class NafSqlParityTest extends TestCase
     {
         $case = $this->service->buildFamilleSQL('code_naf');
 
-        $rows = DB::connection('mysql')->select(
+        $rows = DB::connection()->select(
             "SELECT code_naf, ({$case}) AS famille FROM (SELECT NULL AS code_naf UNION ALL SELECT '') t"
         );
 
@@ -83,13 +83,13 @@ class NafSqlParityTest extends TestCase
      */
     private function compare(array $codes): array
     {
-        $connection  = DB::connection('mysql');
-        $case        = $this->service->buildFamilleSQL('code_naf');
+        $connection = DB::connection();
+        $case = $this->service->buildFamilleSQL('code_naf');
         $divergences = [];
 
         foreach (array_chunk($codes, self::CHUNK) as $chunk) {
             $select = implode(' UNION ALL ', array_map(
-                fn (string $code) => 'SELECT ' . $connection->getPdo()->quote($code) . ' AS code_naf',
+                fn (string $code) => 'SELECT '.$connection->getPdo()->quote($code).' AS code_naf',
                 $chunk
             ));
 
