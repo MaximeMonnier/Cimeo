@@ -2,9 +2,6 @@
 
 namespace Tests;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -12,17 +9,12 @@ use RuntimeException;
 abstract class TestCase extends BaseTestCase
 {
     /**
-     * Traits qui DÉTRUISENT le schéma de la connexion courante.
-     * `RefreshDatabase` exécute un `migrate:fresh` — sur la base de développement, c'est
-     * l'incident du 2026-08-17 : 37 tables vidées, ~6 M de lignes perdues (`tests/CLAUDE.md` §1).
+     * Seules bases sur lesquelles un test a le droit de s'exécuter. `RefreshDatabase` y exécute
+     * un `migrate:fresh` — sur la base de développement, c'est l'incident du 2026-08-17 :
+     * 37 tables vidées, ~6 M de lignes perdues (`tests/CLAUDE.md` §1). La garde vise tout test,
+     * pas seulement ceux qui portent un trait destructeur : un test qui écrit sans ce trait
+     * corrompt la base aussi sûrement.
      */
-    private const TRAITS_DESTRUCTEURS = [
-        RefreshDatabase::class,
-        DatabaseMigrations::class,
-        DatabaseTruncation::class,
-    ];
-
-    /** Seules bases sur lesquelles ces traits ont le droit de s'exécuter. */
     private const BASES_AUTORISEES = [':memory:'];
 
     /** Suffixes acceptés en plus, pour ne pas figer un nom unique. */
@@ -35,9 +27,20 @@ abstract class TestCase extends BaseTestCase
      */
     protected function setUpTraits(): array
     {
+        $this->redirigerLaConnexionMysql();
         $this->refuserUneBaseNonDeTest();
 
         return parent::setUpTraits();
+    }
+
+    /**
+     * `phpunit.xml` ne redirige que la connexion par défaut : `DB::connection('mysql')` viserait
+     * sinon la base de développement. Elle reprend donc la configuration de `testing`.
+     */
+    private function redirigerLaConnexionMysql(): void
+    {
+        config(['database.connections.mysql' => config('database.connections.testing')]);
+        DB::purge('mysql');
     }
 
     /**
@@ -49,10 +52,6 @@ abstract class TestCase extends BaseTestCase
      */
     private function refuserUneBaseNonDeTest(): void
     {
-        if (! array_intersect(self::TRAITS_DESTRUCTEURS, class_uses_recursive(static::class))) {
-            return;
-        }
-
         $base = (string) DB::connection()->getDatabaseName();
 
         if ($this->estUneBaseDeTest($base)) {
@@ -60,10 +59,10 @@ abstract class TestCase extends BaseTestCase
         }
 
         throw new RuntimeException(sprintf(
-            "REFUS : %s détruirait le schéma de la base « %s » (connexion « %s »).\n"
-            . "Cette base n'est pas une base de test — un `migrate:fresh` y a déjà coûté ~6 M de lignes.\n"
-            . "Attendu : « :memory: » ou un nom finissant par %s.\n"
-            . "Voir tests/CLAUDE.md §1 avant de toucher à la configuration de test.",
+            "REFUS : %s tournerait sur la base « %s » (connexion « %s »).\n"
+            ."Cette base n'est pas une base de test — un `migrate:fresh` y a déjà coûté ~6 M de lignes.\n"
+            ."Attendu : « :memory: » ou un nom finissant par %s.\n"
+            .'Voir tests/CLAUDE.md §1 avant de toucher à la configuration de test.',
             class_basename(static::class),
             $base,
             DB::getDefaultConnection(),

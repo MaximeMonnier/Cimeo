@@ -31,8 +31,8 @@ jobs:
           --health-retries=20
 
     # Base jetable, détruite avec le runner. `testing` porte son nom de base en dur
-    # (config/database.php) ; DB_DATABASE sert à la connexion `mysql`, que NafSqlParityTest
-    # interroge et qui serait sinon ignorée faute de base.
+    # (config/database.php) ; DB_DATABASE est un filet : si la redirection de `Tests\TestCase`
+    # sautait, la connexion `mysql` viserait quand même une base de test.
     env:
       DB_CONNECTION: testing
       DB_HOST: 127.0.0.1
