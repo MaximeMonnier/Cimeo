@@ -40,7 +40,10 @@ d'une redirection ratée : ne jamais la désactiver pour faire passer la suite.
 Juste avant, la connexion `mysql` reprend la configuration de `testing` : `DB::connection('mysql')`
 vise donc aussi la base de test (`grep -n -A4 'function redirigerLaConnexionMysql' tests/TestCase.php`).
 Les autres connexions (`mariadb`, `pgsql`, `sqlsrv`, `sqlite`) ne sont pas redirigées : aucun code
-ne les lit. Un test passe par la connexion par défaut.
+ne les lit. Un test passe par la connexion par défaut, sauf celui de la redirection
+(`tests/Unit/GardeBaseDeTestTest.php`). Si `DB_CONNECTION` retombait sur `mysql`, cette redirection
+la mènerait elle aussi à la base de test : la garde ne refuserait rien, sans danger, mais sans
+signaler la configuration ratée.
 
 ### Si elle refuse
 
