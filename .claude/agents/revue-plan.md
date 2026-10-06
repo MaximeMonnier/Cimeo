@@ -45,8 +45,8 @@ lance pas : dis-le, c'est un constat.
    de ses tickets, jamais une dépendance), le déclare. Le graphe des
    dépendances du plan n'a pas de cycle : écris-le, puis dis s'il en a un.
 6. **Nature et Mode** : un ticket décisionnel n'est jamais en auto. Un ticket dit mécanique dont
-   les tâches laissent un choix ouvert (« choisir », « selon », « à trancher », deux options) est
-   décisionnel : constat.
+   les étapes laissent un choix ouvert (« choisir », « selon », « à trancher », deux options), ou
+   dont « Décisions prises » garde une question ouverte, est décisionnel : constat.
 7. **Préviens-moi** : déduis la section des fichiers touchés et compare. Une écriture sous
    `.claude/` ou une action en prod impose, avant, de quitter le mode auto. Un changement de ce qui
    se charge au démarrage (plugins, `env`, hooks, agents, skills, commandes) impose, à la fin, de

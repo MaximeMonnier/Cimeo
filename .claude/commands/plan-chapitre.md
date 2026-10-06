@@ -63,7 +63,7 @@ reprends à 3.
 
 Écris le texte COMPLET de chaque ticket, au gabarit de la skill `tickets-github`, un fichier du
 scratchpad par ticket, et montre-le dans le chat. Pas de résumé : le texte exact qui sera publié.
-Les tâches citent les vrais éléments du code (chemin, fonction, commande, table, service Compose).
+Les étapes citent les vrais éléments du code (chemin, fonction, commande, table, service Compose).
 Une dépendance interne s'écrit encore `P<n>`. Écris et montre aussi le corps de l'epic du lot
 (skill `tickets-github`, § Epic), ses tickets en `P<n>`.
 
