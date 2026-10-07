@@ -61,10 +61,10 @@ Route::middleware('auth')->group(function () {
     // Page "Mes données" + enrichissements on-demand
     Route::get('/mes-donnees', [MesDonneesController::class, 'index'])->name('mes-donnees');
     Route::middleware('throttle:10,1')->group(function () {
-        Route::post('/api/companies/{siren}/enrich/annuaire',    [MesDonneesController::class, 'enrichAnnuaire'])->name('api.enrich.annuaire');
-        Route::post('/api/companies/{siren}/enrich/pappers',     [MesDonneesController::class, 'enrichPappers'])->name('api.enrich.pappers');
-        Route::post('/api/companies/{siren}/enrich/inpi',        [MesDonneesController::class, 'enrichInpi'])->name('api.enrich.inpi');
-        Route::post('/api/companies/{siren}/enrich/infogreffe',  [MesDonneesController::class, 'enrichInfogreffe'])->name('api.enrich.infogreffe');
+        Route::post('/api/companies/{siren}/enrich/annuaire', [MesDonneesController::class, 'enrichAnnuaire'])->name('api.enrich.annuaire');
+        Route::post('/api/companies/{siren}/enrich/pappers', [MesDonneesController::class, 'enrichPappers'])->name('api.enrich.pappers');
+        Route::post('/api/companies/{siren}/enrich/inpi', [MesDonneesController::class, 'enrichInpi'])->name('api.enrich.inpi');
+        Route::post('/api/companies/{siren}/enrich/infogreffe', [MesDonneesController::class, 'enrichInfogreffe'])->name('api.enrich.infogreffe');
         Route::delete('/api/companies/{siren}/untrack', [MesDonneesController::class, 'untrack'])->name('api.untrack');
     });
 
@@ -77,12 +77,12 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
-    require __DIR__ . '/insee.php';
-    require __DIR__ . '/bodacc.php';
+    require __DIR__.'/insee.php';
+    require __DIR__.'/bodacc.php';
     // require __DIR__ . '/inpi.php';
-    require __DIR__ . '/company.php';
-    require __DIR__ . '/module_cessions.php';
-    require __DIR__ . '/module_vendeur.php';
-    require __DIR__ . '/module_entreprises_actives.php';
+    require __DIR__.'/company.php';
+    require __DIR__.'/module_cessions.php';
+    require __DIR__.'/module_vendeur.php';
+    require __DIR__.'/module_entreprises_actives.php';
 
 });

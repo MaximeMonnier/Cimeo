@@ -191,6 +191,10 @@ Désaccords entre les notes ci-dessous (24/09) et le plan (29/09), à trancher i
 - Cessions : garder le module en fusionnant ses pages (notes) ou l'éteindre au profit de la page
   Secteur (I4, I3), ses données étant fausses (SIREN de l'acquéreur).
 
+Le menu latéral appelle `setCarteActive` et `setSidebarOpen` dans un effet (règle ESLint
+neutralisée en S0, elle ne signale que le premier appel) : à refaire avec le menu. Preuve :
+`grep -n 'set-state-in-effect' resources/js/layouts/app-sidebar-layout.tsx`.
+
 Notes de l'utilisateur, recopiées telles quelles : chaque point est une valeur à confirmer ou une
 question à lui poser, pas une décision. « Carte horaire » : page ou composant non identifié dans le
 code, à faire préciser.
@@ -261,7 +265,7 @@ Dashboards, Analytics, module Cessions, Entreprises actives en tant que module.
 - Les exports Entreprises et Comparaison du Module Cessions chargent toute la sélection en mémoire (`->get()` sans chunk) — `git grep -n -F -e '->get();' -- app/Http/Controllers/ModuleCessions/EntreprisesController.php app/Http/Controllers/ModuleCessions/ComparaisonController.php`
 - Le Module Cessions affiche la tranche d'effectif en code INSEE brut (« 12 » au lieu de « 20 à 49 salariés », lu, non vu à l'écran) — `git grep -n -E "tranche_effectif \?\? '—'" -- 'resources/js/*.tsx'; grep -n 'code INSEE' app/Console/Commands/BackfillEffectifsFromBodaccCommand.php`
 - Sidebar : la fiche cession et la synthèse du Module Cessions n'allument aucun item, la sidebar retombe sur le dernier module cliqué dans le rail (lu, non vu à l'écran) — `grep -n -A2 "route('module-cessions.dashboard')" resources/js/layouts/app-sidebar-layout.tsx; grep -n -E "'/module-cessions/(cessions/\{siren\}|synthese)'" routes/module_cessions.php`
-- Sidebar : module par défaut `'vendeur'`, mais `'opportunites'` si `localStorage` lève — `grep -n -E "'vendeur'$|return 'opportunites';" resources/js/layouts/app-sidebar-layout.tsx`
+- Sidebar : module par défaut `'vendeur'`, mais `'opportunites'` si `localStorage` lève — `grep -n -E "\|\| 'vendeur'$|return 'opportunites';" resources/js/layouts/app-sidebar-layout.tsx`
 - `AnalyticsController::index` calcule et envoie `topOpportunities` (plus une requête sur les favoris), qu'`Analytics.tsx` ne lit plus — `grep -n topOpportunities app/Http/Controllers/AnalyticsController.php; grep -c topOpportunities resources/js/pages/Analytics.tsx` (0)
 - Le jeu « plan de cession » du Module Vendeur (page Annonces, popup de la carte) se construit dans la requête HTTP à chaque expiration de son cache, par un `LIKE '%plan de cession%'` non indexable sur `bodacc_announcements`, et aucune commande ne le réchauffe (fiche `OPT-VA` : `git log -S OPT-VA`) — `grep -n -A2 'function buildAnnoncesBaseSet' app/Repository/VendeurRepository.php; git grep -n VENDEUR_ANNONCES_BASE -- app/Console` (vide)
 - La vue d'ensemble du Module Cessions se calcule dans la requête HTTP à chaque expiration de son cache, sans commande de réchauffage (fiche `OPT-CV` : `git log -S OPT-CV`) — `grep -n 'Cache::remember(CacheKeys::cessionsVueEnsemble' app/Http/Controllers/ModuleCessions/StatsController.php; git grep -n cessionsVueEnsemble -- app/Console` (vide)
