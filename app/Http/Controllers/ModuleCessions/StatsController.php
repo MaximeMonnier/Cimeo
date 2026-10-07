@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\ModuleCessions;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Controller;
 use App\Models\BodaccScan;
 use App\Models\BodaccScan2025;
 use App\Models\BodaccScanJob;
@@ -21,6 +21,7 @@ use Inertia\Response;
 class StatsController extends Controller
 {
     use ApiResponds;
+
     /**
      * KPIs globaux du module Détection Cessions — multi-années.
      * Une seule requête agrégée + cache 5 min.
@@ -29,7 +30,7 @@ class StatsController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $year     = (int) $request->get('year', 2025);
+        $year = (int) $request->get('year', 2025);
         $cacheKey = CacheKeys::cessionsStats($year);
 
         $data = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($year) {
@@ -45,26 +46,26 @@ class StatsController extends Controller
                 SUM(CASE WHEN type_annonce = 'cession_fonds' AND cession_type = 'amiable'    THEN 1 ELSE 0 END) AS cessions_amiables
             ")->where('scan_year', $year)->first();
 
-            $rcsTotal    = $year === 2025 ? RcsChange2025::count() : 0;
+            $rcsTotal = $year === 2025 ? RcsChange2025::count() : 0;
             $bodaccTotal = (int) ($row->bodacc_total ?? 0);
-            $enriched    = (int) ($row->enriched_sirene ?? 0);
+            $enriched = (int) ($row->enriched_sirene ?? 0);
             $enrichedInpi = (int) ($row->enriched_inpi ?? 0);
 
             return [
-                'total_detected'       => $bodaccTotal + $rcsTotal,
-                'bodacc_total'         => $bodaccTotal,
-                'cessions_fonds'       => (int) ($row->cessions_fonds ?? 0),
+                'total_detected' => $bodaccTotal + $rcsTotal,
+                'bodacc_total' => $bodaccTotal,
+                'cessions_fonds' => (int) ($row->cessions_fonds ?? 0),
                 'cessions_judiciaires' => (int) ($row->cessions_judiciaires ?? 0),
-                'cessions_amiables'    => (int) ($row->cessions_amiables ?? 0),
-                'modifications'        => (int) ($row->modifications ?? 0),
-                'radiations'           => (int) ($row->radiations ?? 0),
-                'rcs_changes'          => $rcsTotal,
-                'enriched_sirene'      => $enriched,
-                'enriched_pct'         => $bodaccTotal > 0
+                'cessions_amiables' => (int) ($row->cessions_amiables ?? 0),
+                'modifications' => (int) ($row->modifications ?? 0),
+                'radiations' => (int) ($row->radiations ?? 0),
+                'rcs_changes' => $rcsTotal,
+                'enriched_sirene' => $enriched,
+                'enriched_pct' => $bodaccTotal > 0
                     ? round($enriched / $bodaccTotal * 100, 1)
                     : 0,
-                'enriched_inpi'        => $enrichedInpi,
-                'enriched_inpi_pct'    => $bodaccTotal > 0
+                'enriched_inpi' => $enrichedInpi,
+                'enriched_inpi_pct' => $bodaccTotal > 0
                     ? round($enrichedInpi / $bodaccTotal * 100, 1)
                     : 0,
             ];
@@ -81,7 +82,7 @@ class StatsController extends Controller
      */
     public function monthly(Request $request): JsonResponse
     {
-        $year     = (int) $request->get('year', 2025);
+        $year = (int) $request->get('year', 2025);
         $cacheKey = CacheKeys::cessionsMonthly($year);
 
         $result = Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, function () use ($year) {
@@ -95,8 +96,8 @@ class StatsController extends Controller
             // Initialise 12 mois à 0
             $data = array_fill(1, 12, [
                 'cession_fonds' => 0,
-                'modification'  => 0,
-                'radiation'     => 0,
+                'modification' => 0,
+                'radiation' => 0,
             ]);
 
             foreach ($rows as $row) {
@@ -107,18 +108,18 @@ class StatsController extends Controller
             }
 
             $labels = [
-                1  => 'Jan', 2  => 'Fév', 3  => 'Mar', 4  => 'Avr',
-                5  => 'Mai', 6  => 'Jun', 7  => 'Jul', 8  => 'Aoû',
-                9  => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Déc',
+                1 => 'Jan', 2 => 'Fév', 3 => 'Mar', 4 => 'Avr',
+                5 => 'Mai', 6 => 'Jun', 7 => 'Jul', 8 => 'Aoû',
+                9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Déc',
             ];
 
             $out = [];
             for ($m = 1; $m <= 12; $m++) {
                 $out[] = [
-                    'month'          => $labels[$m],
+                    'month' => $labels[$m],
                     'cessions_fonds' => $data[$m]['cession_fonds'],
-                    'modifications'  => $data[$m]['modification'],
-                    'radiations'     => $data[$m]['radiation'],
+                    'modifications' => $data[$m]['modification'],
+                    'radiations' => $data[$m]['radiation'],
                 ];
             }
 
@@ -136,19 +137,19 @@ class StatsController extends Controller
     public function guide(): JsonResponse
     {
         $data = Cache::remember(CacheKeys::CESSIONS_GUIDE, 300, function () {
-            $total       = BodaccScan2025::count();
-            $cessions    = BodaccScan2025::where('type_annonce', 'cession_fonds')->count();
-            $enriched    = BodaccScan2025::whereNotNull('enriched_at')->count();
+            $total = BodaccScan2025::count();
+            $cessions = BodaccScan2025::where('type_annonce', 'cession_fonds')->count();
+            $enriched = BodaccScan2025::whereNotNull('enriched_at')->count();
             $enrichedInpi = BodaccScan2025::whereNotNull('inpi_enriched_at')->count();
-            $lastDate    = BodaccScan2025::max('date_publication');
+            $lastDate = BodaccScan2025::max('date_publication');
 
             return [
-                'total_cessions'      => $cessions,
+                'total_cessions' => $cessions,
                 'enriched_sirene_pct' => $total > 0 ? round($enriched / $total * 100, 1) : 0,
-                'enriched_inpi_pct'   => $cessions > 0 ? round($enrichedInpi / $cessions * 100, 1) : 0,
-                'enriched_inpi'       => $enrichedInpi,
-                'derniere_synchro'    => $lastDate ? (string) $lastDate : null,
-                'nb_cessions_2025'    => $cessions,
+                'enriched_inpi_pct' => $cessions > 0 ? round($enrichedInpi / $cessions * 100, 1) : 0,
+                'enriched_inpi' => $enrichedInpi,
+                'derniere_synchro' => $lastDate ? (string) $lastDate : null,
+                'nb_cessions_2025' => $cessions,
             ];
         });
 
@@ -168,8 +169,8 @@ class StatsController extends Controller
         return Inertia::render('ModuleCessions/Dashboard', [
             'vue_ensemble' => $this->buildVueEnsembleData($year),
             // Même cache que la page Synthèse, réchauffé par `cessions:warm-marche`.
-            'synthese'     => $repository->getSyntheseStats($year),
-            'year'         => $year,
+            'synthese' => $repository->getSyntheseStats($year),
+            'year' => $year,
         ]);
     }
 
@@ -183,6 +184,7 @@ class StatsController extends Controller
     {
         $year = in_array((int) $request->get('year', 0), CessionsRepository::selectableYears(), true)
             ? (int) $request->get('year', 0) : 0;
+
         return $this->apiSuccess($this->buildVueEnsembleData($year));
     }
 
@@ -190,17 +192,17 @@ class StatsController extends Controller
     {
         return Cache::remember(CacheKeys::cessionsVueEnsemble($year), 600, function () use ($year) {
             $sevenDaysAgo = now()->subDays(7)->toDateTimeString();
-            $allYears     = $year === 0;
+            $allYears = $year === 0;
 
             // 1. Companies : agrégation conditionnelle (inchangée, scope global)
-            $c = DB::selectOne("
+            $c = DB::selectOne('
                 SELECT
                     SUM(deleted_at IS NULL)                                              AS total,
                     SUM(deleted_at IS NULL AND is_target = 1)                            AS targets,
                     SUM(deleted_at IS NULL AND inpi_enriched_at IS NOT NULL)             AS inpi_enriched,
                     SUM(deleted_at IS NULL AND is_target = 1 AND created_at >= ?)        AS nouvelles_opp_7j
                 FROM companies
-            ", [$sevenDaysAgo]);
+            ', [$sevenDaysAgo]);
 
             // 2. Opportunity scores (inchangé, scope global)
             $s = DB::selectOne("
@@ -217,7 +219,7 @@ class StatsController extends Controller
             $valorisees = DB::table('company_valuations')->count();
 
             // 3a. BodaccScan counts
-            if (!$allYears) {
+            if (! $allYears) {
                 // Index-optimisé : WHERE scan_year=? AND type_annonce=? → index ref (~10ms/type)
                 $bRows = DB::select("
                     SELECT 'cession_fonds'  AS t, COUNT(*) AS cnt, NULL AS cession_type_filter FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'cession_fonds'
@@ -226,9 +228,9 @@ class StatsController extends Controller
                     UNION ALL SELECT 'modification', COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'modification'
                     UNION ALL SELECT 'radiation',    COUNT(*), NULL FROM bodacc_scan WHERE scan_year = ? AND type_annonce = 'radiation'
                 ", [$year, $year, $year, $year, $year]);
-                $bCounts     = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
-                $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = ?", [$year])->m;
-                $bRecent     = DB::selectOne("
+                $bCounts = collect($bRows)->pluck('cnt', 't')->map(fn ($v) => (int) $v)->all();
+                $derniereMAJ = DB::selectOne('SELECT MAX(date_publication) AS m FROM bodacc_scan WHERE scan_year = ?', [$year])->m;
+                $bRecent = DB::selectOne("
                     SELECT COUNT(*) AS nouvelles_cessions_7j FROM bodacc_scan
                     WHERE scan_year = ? AND type_annonce = 'cession_fonds' AND created_at >= ?
                 ", [$year, $sevenDaysAgo]);
@@ -245,13 +247,13 @@ class StatsController extends Controller
                 ");
                 $bCounts = [
                     'cession_fonds' => (int) ($row->cession_fonds ?? 0),
-                    'judiciaire'    => (int) ($row->judiciaire    ?? 0),
-                    'amiable'       => (int) ($row->amiable       ?? 0),
-                    'modification'  => (int) ($row->modification  ?? 0),
-                    'radiation'     => (int) ($row->radiation     ?? 0),
+                    'judiciaire' => (int) ($row->judiciaire ?? 0),
+                    'amiable' => (int) ($row->amiable ?? 0),
+                    'modification' => (int) ($row->modification ?? 0),
+                    'radiation' => (int) ($row->radiation ?? 0),
                 ];
-                $derniereMAJ = DB::selectOne("SELECT MAX(date_publication) AS m FROM bodacc_scan")->m;
-                $bRecent     = DB::selectOne("
+                $derniereMAJ = DB::selectOne('SELECT MAX(date_publication) AS m FROM bodacc_scan')->m;
+                $bRecent = DB::selectOne("
                     SELECT COUNT(*) AS nouvelles_cessions_7j FROM bodacc_scan
                     WHERE type_annonce = 'cession_fonds' AND created_at >= ?
                 ", [$sevenDaysAgo]);
@@ -265,7 +267,7 @@ class StatsController extends Controller
                 ->where('bs.type_annonce', 'cession_fonds')
                 ->where('c.is_target', true)
                 ->whereNull('c.deleted_at');
-            if (!$allYears) {
+            if (! $allYears) {
                 $intersectionQuery->where('bs.scan_year', $year);
             }
             $intersectionCount = $allYears
@@ -274,44 +276,44 @@ class StatsController extends Controller
 
             // 5. Scan history & status
             $lastScanDate = ScanHistory::latest()->value('created_at');
-            $statusQuery  = BodaccScanJob::orderByDesc('scan_year')->orderBy('type_annonce');
-            if (!$allYears) {
+            $statusQuery = BodaccScanJob::orderByDesc('scan_year')->orderBy('type_annonce');
+            if (! $allYears) {
                 $statusQuery->where('scan_year', $year);
             }
             $scanStatus = $statusQuery->get(['type_annonce', 'status', 'scan_year', 'total_records_found', 'completed_at']);
 
             return [
                 'module_reprise' => [
-                    'total_companies' => (int) ($c->total       ?? 0),
-                    'is_target'       => (int) ($c->targets     ?? 0),
-                    'scored'          => (int) ($s->total       ?? 0),
-                    'valorisees'      => $valorisees,
-                    'score_moyen'     => (float) ($s->avg_score ?? 0),
-                    'excellent'       => (int) ($s->excellent   ?? 0),
-                    'good'            => (int) ($s->good        ?? 0),
-                    'medium'          => (int) ($s->medium      ?? 0),
-                    'low'             => (int) ($s->low         ?? 0),
-                    'last_scan_date'  => $lastScanDate ? (string) $lastScanDate : null,
-                    'inpi_enriched'   => (int) ($c->inpi_enriched ?? 0),
+                    'total_companies' => (int) ($c->total ?? 0),
+                    'is_target' => (int) ($c->targets ?? 0),
+                    'scored' => (int) ($s->total ?? 0),
+                    'valorisees' => $valorisees,
+                    'score_moyen' => (float) ($s->avg_score ?? 0),
+                    'excellent' => (int) ($s->excellent ?? 0),
+                    'good' => (int) ($s->good ?? 0),
+                    'medium' => (int) ($s->medium ?? 0),
+                    'low' => (int) ($s->low ?? 0),
+                    'last_scan_date' => $lastScanDate ? (string) $lastScanDate : null,
+                    'inpi_enriched' => (int) ($c->inpi_enriched ?? 0),
                 ],
                 'module_cessions' => [
-                    'year'                 => $year,
-                    'cessions_total'       => $cessionsTotal,
-                    'cessions_judiciaires' => $bCounts['judiciaire']   ?? 0,
-                    'cessions_amiables'    => $bCounts['amiable']      ?? 0,
-                    'modifications'        => $bCounts['modification'] ?? 0,
-                    'radiations'           => $bCounts['radiation']    ?? 0,
+                    'year' => $year,
+                    'cessions_total' => $cessionsTotal,
+                    'cessions_judiciaires' => $bCounts['judiciaire'] ?? 0,
+                    'cessions_amiables' => $bCounts['amiable'] ?? 0,
+                    'modifications' => $bCounts['modification'] ?? 0,
+                    'radiations' => $bCounts['radiation'] ?? 0,
                 ],
                 'intersection' => [
-                    'count'        => $intersectionCount,
+                    'count' => $intersectionCount,
                     'pct_cessions' => $cessionsTotal > 0
                         ? round($intersectionCount / $cessionsTotal * 100, 1)
                         : 0,
                 ],
                 'signaux_recents' => [
-                    'nouvelles_opportunites_7j' => (int) ($c->nouvelles_opp_7j            ?? 0),
-                    'nouvelles_cessions_7j'     => (int) ($bRecent->nouvelles_cessions_7j ?? 0),
-                    'derniere_maj_bodacc'        => $derniereMAJ
+                    'nouvelles_opportunites_7j' => (int) ($c->nouvelles_opp_7j ?? 0),
+                    'nouvelles_cessions_7j' => (int) ($bRecent->nouvelles_cessions_7j ?? 0),
+                    'derniere_maj_bodacc' => $derniereMAJ
                         ? date('Y-m-d', strtotime((string) $derniereMAJ))
                         : null,
                 ],
