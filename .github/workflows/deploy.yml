@@ -9,8 +9,8 @@ on:
     branches: [main]
 
 jobs:
-  # Un seul job : la concurrency couvre le déploiement et le tag, et une CI rouge, dont le job est
-  # sauté, n'entre pas dans la file (elle y remplacerait le déploiement validé en attente).
+  # Un seul job : la concurrency couvre le déploiement et le tag, et une CI rouge ou annulée, dont
+  # le job est sauté, n'entre pas dans la file (elle y remplacerait le déploiement validé en attente).
   deploy:
     runs-on: ubuntu-latest
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
@@ -29,8 +29,7 @@ jobs:
           fetch-depth: 0 # nécessaire pour lire les tags existants
 
       # Chaque déploiement réussi pose un tag v0.N.0 : le dernier est le commit en prod. Un commit
-      # qui en est l'ancêtre (CI finie dans le désordre, ancienne CI relancée) ferait reculer la
-      # prod sur un schéma déjà migré.
+      # qui en est l'ancêtre (ancienne CI relancée) ferait reculer la prod sur un schéma déjà migré.
       - name: Écarter un commit déjà déployé ou plus ancien
         id: garde
         run: |

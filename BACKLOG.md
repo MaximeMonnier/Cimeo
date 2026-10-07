@@ -26,8 +26,8 @@ Ordre des phases imposé ; dans une phase, l'ordre est conseillé. Ordre complet
 2026-10-06 : R (filet de sécurité) → 1 (supprimer) → T (tests) → 2 (données) → 3 (base) →
 4 (interface) → 5 (recherche IA).
 
-Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Ses compléments, ci-dessous,
-sont à planifier : R4 avant la phase 1 ; R3 après S2 et S4a, dont dépendent ses deux points connus.
+Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Son complément R3,
+ci-dessous, est à planifier après S2 et S4a, dont dépendent ses deux points connus.
 
 Phase 1 (suppressions) : issues `phase:s`, #168 à #176, après la phase R.
 
@@ -39,7 +39,6 @@ mode fixés au plan de chaque phase.
 | Ticket | Objet | État | Commits | Nature | Taille | Mode |
 |---|---|---|---|---|---|---|
 | R3 | Revue complète de Docker, dev et prod | ☐ | |
-| R4 | Ordre des déploiements | ☐ | |
 | T1 | Plan de couverture des tests | ☐ | |
 | D1 | Audit de la base, table par table (lecture seule) | ☐ | |
 | D2 | Comptes annuels justes | ☐ | |
@@ -68,10 +67,6 @@ utilisateurs, secrets, santé des conteneurs. Points déjà connus :
 
 - Un seul worker de queue et `upload_max_filesize 200M`, justifiés par l'import CSV que S2 supprime — `git grep -n "l'import CSV" -- docker-compose.yml docker-compose.prod.yml docker/Dockerfile.prod`
 - `memory_limit 512M`, justifié par la page Acquéreurs que S4a supprime — `grep -n -i 'acqu' docker/Dockerfile.prod`
-
-### R4 — Ordre des déploiements
-
-- `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)
 
 ## Phase T — Tests
 
