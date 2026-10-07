@@ -5,6 +5,7 @@ import {
     SheetHeader,
     SheetTitle,
 } from '@/components/ui/sheet';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { type ColorTheme, useTheme } from '@/hooks/use-theme';
 import { cn } from '@/lib/utils';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -40,14 +41,13 @@ import {
     Users,
 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { useIsMobile } from '@/hooks/use-mobile';
+import { route } from 'ziggy-js';
 
 // Constants
 
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 400;
 const SIDEBAR_DEFAULT_WIDTH = 240;
-import { route } from 'ziggy-js';
 
 // Types
 
@@ -56,7 +56,12 @@ interface AppSidebarLayoutProps {
     title?: string;
 }
 
-type Module = 'entreprises-actives' | 'opportunites' | 'analyse' | 'vendeur' | 'acheteur';
+type Module =
+    | 'entreprises-actives'
+    | 'opportunites'
+    | 'analyse'
+    | 'vendeur'
+    | 'acheteur';
 
 interface MenuItem {
     title: string;
@@ -85,11 +90,20 @@ interface ModuleConfig {
 // trouvait plus rien, la sidebar retombant sur le module mémorisé en localStorage. Même
 // convention que « Vendeurs potentiels », qui a lui aussi une fiche par SIREN.
 const entreprisesActivesItems: MenuItem[] = [
-    { title: 'Toutes les entreprises', url: route('entreprises-actives.index'), icon: Landmark },
+    {
+        title: 'Toutes les entreprises',
+        url: route('entreprises-actives.index'),
+        icon: Landmark,
+    },
 ];
 
 const opportunitesItems: MenuItem[] = [
-    { title: "Vue d'ensemble", url: route('dashboard'), icon: Home, exact: true },
+    {
+        title: "Vue d'ensemble",
+        url: route('dashboard'),
+        icon: Home,
+        exact: true,
+    },
     { title: 'Reprise', url: route('show.entreprise'), icon: Target },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
@@ -131,13 +145,39 @@ const analyseItems: MenuItem[] = [
 ];
 
 const vendeurItems: MenuItem[] = [
-    { title: "Vue d'ensemble",     url: route('module-vendeur.dashboard'),  icon: TrendingUp, exact: true },
-    { title: 'Vendeurs potentiels', url: route('module-vendeur.vendeurs'),  icon: Users },
-    { title: 'Acheteurs actifs',   url: route('module-vendeur.acquereurs'), icon: Briefcase },
-    { title: 'Analyse',            url: route('module-vendeur.analyse'),    icon: BarChart2 },
-    { title: 'Annonces officielles', url: route('module-vendeur.annonces'), icon: Building2, separator: true },
-    { title: 'Veille Presse',      url: route('module-vendeur.presse-ma'), icon: Newspaper },
-    { title: 'Guide Vendeur',      url: route('module-vendeur.guide'),      icon: BookOpen },
+    {
+        title: "Vue d'ensemble",
+        url: route('module-vendeur.dashboard'),
+        icon: TrendingUp,
+        exact: true,
+    },
+    {
+        title: 'Vendeurs potentiels',
+        url: route('module-vendeur.vendeurs'),
+        icon: Users,
+    },
+    {
+        title: 'Acheteurs actifs',
+        url: route('module-vendeur.acquereurs'),
+        icon: Briefcase,
+    },
+    { title: 'Analyse', url: route('module-vendeur.analyse'), icon: BarChart2 },
+    {
+        title: 'Annonces officielles',
+        url: route('module-vendeur.annonces'),
+        icon: Building2,
+        separator: true,
+    },
+    {
+        title: 'Veille Presse',
+        url: route('module-vendeur.presse-ma'),
+        icon: Newspaper,
+    },
+    {
+        title: 'Guide Vendeur',
+        url: route('module-vendeur.guide'),
+        icon: BookOpen,
+    },
 ];
 
 const acheteurItems: MenuItem[] = [
@@ -411,11 +451,13 @@ function SettingsButton() {
                         <a
                             href="/admin"
                             onClick={() => setOpen(false)}
-                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <Shield className="h-4 w-4 shrink-0" />
                             Administration
-                            <span className="ml-auto rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-700">dev</span>
+                            <span className="ml-auto rounded-full bg-orange-100 px-1.5 py-0.5 text-[9px] font-semibold text-orange-700">
+                                dev
+                            </span>
                         </a>
                     </div>
                 </div>
@@ -738,8 +780,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
         try {
             return (
-                (localStorage.getItem('active_module') as Module) ||
-                'vendeur'
+                (localStorage.getItem('active_module') as Module) || 'vendeur'
             );
         } catch {
             return 'opportunites';
@@ -787,7 +828,9 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
             setSidebarOpen(true);
             try {
                 localStorage.setItem('sidebar_open', 'true');
-            } catch { /* */ }
+            } catch {
+                /* */
+            }
         }
         try {
             localStorage.setItem('active_module', module);
@@ -829,7 +872,8 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
         }
     };
 
-    const currentModuleConfig = MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
+    const currentModuleConfig =
+        MODULES.find((m) => m.id === activeModule) ?? MODULES[0];
     const currentModuleLabel = currentModuleConfig.label;
 
     return (
@@ -869,7 +913,9 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                                 <currentModuleConfig.icon className="h-4 w-4" />
                             </div>
-                            <h1 className="text-lg font-semibold">{currentModuleLabel}</h1>
+                            <h1 className="text-lg font-semibold">
+                                {currentModuleLabel}
+                            </h1>
                         </div>
                     )}
 
