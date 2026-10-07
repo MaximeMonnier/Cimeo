@@ -14,7 +14,6 @@ import {
     BarChart2,
     BarChart3,
     Bell,
-    BookOpen,
     Briefcase,
     Building2,
     Database,
@@ -107,7 +106,6 @@ const opportunitesItems: MenuItem[] = [
     { title: 'Reprise', url: route('show.entreprise'), icon: Target },
     { title: 'Analytics', url: route('analytics'), icon: BarChart3 },
     { title: 'Mes Données', url: route('mes-donnees'), icon: Database },
-    { title: 'Guide', url: route('guide'), icon: BookOpen },
 ];
 
 const analyseItems: MenuItem[] = [
@@ -136,11 +134,6 @@ const analyseItems: MenuItem[] = [
         title: 'Import CSV RCS',
         url: route('module-cessions.import'),
         icon: Upload,
-    },
-    {
-        title: 'Guide Cessions',
-        url: route('module-cessions.guide'),
-        icon: BookOpen,
     },
 ];
 
@@ -172,11 +165,6 @@ const vendeurItems: MenuItem[] = [
         title: 'Veille Presse',
         url: route('module-vendeur.presse-ma'),
         icon: Newspaper,
-    },
-    {
-        title: 'Guide Vendeur',
-        url: route('module-vendeur.guide'),
-        icon: BookOpen,
     },
 ];
 
