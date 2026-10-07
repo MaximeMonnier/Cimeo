@@ -191,6 +191,9 @@ Désaccords entre les notes ci-dessous (24/09) et le plan (29/09), à trancher i
 - Cessions : garder le module en fusionnant ses pages (notes) ou l'éteindre au profit de la page
   Secteur (I4, I3), ses données étant fausses (SIREN de l'acquéreur).
 
+Le menu latéral cale `setCarteActive` dans un effet (règle ESLint neutralisée en S0) : à refaire
+avec le menu. Preuve : `grep -n 'set-state-in-effect' resources/js/layouts/app-sidebar-layout.tsx`.
+
 Notes de l'utilisateur, recopiées telles quelles : chaque point est une valeur à confirmer ou une
 question à lui poser, pas une décision. « Carte horaire » : page ou composant non identifié dans le
 code, à faire préciser.
