@@ -808,6 +808,7 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
 
     useEffect(() => {
         const onHome = (url.split('?')[0] || '/') === '/';
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- menu refait en I0
         setCarteActive(onHome);
         const matched = MODULES.find((mod) =>
             mod.items.some((item) => isItemActive(item, url)),
