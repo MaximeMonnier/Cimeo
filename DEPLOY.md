@@ -94,11 +94,12 @@ sur `main`, et seulement s'il est vert. Il se connecte en SSH au serveur, y fait
 `git reset --hard` sur le commit testé par la CI, lance `./deploy.sh`, puis pose le tag `v0.N.0`
 sur ce commit. Une CI qui démarre sur `main` annule celle qui y tourne encore (`concurrency` de
 `ci.yml`), et une CI annulée ne déploie rien : seul le commit le plus récent, qui contient les
-précédents, part en déploiement. Un commit sans tag dont la CI est annulée est donc normal quand
-un commit plus récent porte le tag. Au plus un déploiement en cours et un en attente : le dernier
-arrivé dans la file remplace celui qui attend. Si le dernier commit de `main` n'a pas de tag, il
-n'a pas été déployé : relancer la CI du dernier commit de `main`. Jamais celle d'un commit plus
-ancien : elle annulerait la CI du dernier commit en cours, et pourrait déployer l'ancien à sa place.
+précédents, part en déploiement. Un commit sans tag est donc normal quand un commit plus récent
+porte le tag : sa CI a été annulée, son déploiement remplacé dans la file, ou il est arrivé dans le
+même push. Au plus un déploiement en cours et un en attente : le dernier arrivé dans la file
+remplace celui qui attend. Si le dernier commit de `main` n'a pas de tag, il n'a pas été déployé :
+relancer la CI du dernier commit de `main`. Jamais celle d'un commit plus ancien : elle annulerait
+la CI du dernier commit en cours, et pourrait déployer l'ancien à sa place.
 
 Un commit que le dernier tag `v0.N.0` contient déjà (ancienne CI relancée) n'est pas déployé.
 Redéployer le même commit passe donc par la voie de secours. Cette garde ne voit que les tags :
