@@ -48,9 +48,10 @@ class BodaccScanner
     /**
      * Scanner les procédures collectives et insérer les SIRENs en table de staging.
      *
-     * Aucune liste de SIREN n'est accumulée en mémoire : chaque page de 100 annonces est immédiatement upsertée en BDD
-     * puis abandonnée. La déduplication inter-keywords est garantie par la contrainte
-     * unique (scan_history_id, siren) via INSERT IGNORE (upsert avec colonnes vides).
+     * Aucune liste de SIREN n'est accumulée en mémoire : chaque page de 100 annonces
+     * est immédiatement upsertée en BDD puis abandonnée. La déduplication inter-keywords
+     * est garantie par la contrainte unique (scan_history_id, siren) via INSERT IGNORE
+     * (upsert avec colonnes vides).
      *
      * @param  int  $days  Nombre de jours à scanner en arrière
      * @param  int  $scanHistoryId  FK vers scan_histories.id pour regrouper les SIRENs
