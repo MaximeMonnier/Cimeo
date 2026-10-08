@@ -18,7 +18,6 @@ import {
     Building2,
     Database,
     FileSearch,
-    Heart,
     Home,
     Landmark,
     LogOut,
@@ -29,7 +28,6 @@ import {
     Palette,
     PanelLeft,
     Scale,
-    Search,
     Settings,
     Shield,
     Sun,
@@ -54,18 +52,12 @@ interface AppSidebarLayoutProps {
     title?: string;
 }
 
-type Module =
-    | 'entreprises-actives'
-    | 'opportunites'
-    | 'analyse'
-    | 'vendeur'
-    | 'acheteur';
+type Module = 'entreprises-actives' | 'opportunites' | 'analyse' | 'vendeur';
 
 interface MenuItem {
     title: string;
     url: string;
     icon: LucideIcon;
-    soon?: boolean;
     exact?: boolean;
     separator?: boolean;
 }
@@ -162,12 +154,6 @@ const vendeurItems: MenuItem[] = [
     },
 ];
 
-const acheteurItems: MenuItem[] = [
-    { title: 'Mes Recherches', url: '#', icon: Search, soon: true },
-    { title: 'Favoris', url: '#', icon: Heart, soon: true },
-    { title: 'Alertes', url: '#', icon: Bell, soon: true },
-];
-
 const MODULES: ModuleConfig[] = [
     {
         id: 'entreprises-actives',
@@ -197,13 +183,6 @@ const MODULES: ModuleConfig[] = [
         groupLabel: 'Module Cessions',
         items: analyseItems,
     },
-    {
-        id: 'acheteur',
-        label: 'Acheteur',
-        icon: Briefcase,
-        groupLabel: 'Module Acheteur',
-        items: acheteurItems,
-    },
 ];
 
 // Helpers
@@ -217,7 +196,6 @@ function getUrlPath(url: string): string {
 }
 
 function isItemActive(item: MenuItem, currentUrl: string): boolean {
-    if (item.soon || item.url === '#') return false;
     const itemPath = getUrlPath(item.url);
     const currentPath = currentUrl.split('?')[0];
     if (itemPath === '/' || item.exact) return currentPath === itemPath;
@@ -682,32 +660,20 @@ function AppSidebarPanel({
                                         {item.separator && (
                                             <div className="my-1.5 border-t border-border/60" />
                                         )}
-                                        {item.soon ? (
-                                            <div className="flex w-full cursor-not-allowed items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground opacity-50">
-                                                <item.icon className="h-4 w-4 flex-shrink-0" />
-                                                <span className="flex-1 truncate whitespace-nowrap">
-                                                    {item.title}
-                                                </span>
-                                                <span className="rounded bg-muted px-1 py-0.5 text-[10px] font-medium">
-                                                    soon
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <Link
-                                                href={item.url}
-                                                className={cn(
-                                                    'flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors',
-                                                    active
-                                                        ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-                                                        : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-                                                )}
-                                            >
-                                                <item.icon className="h-4 w-4 flex-shrink-0" />
-                                                <span className="truncate">
-                                                    {item.title}
-                                                </span>
-                                            </Link>
-                                        )}
+                                        <Link
+                                            href={item.url}
+                                            className={cn(
+                                                'flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors',
+                                                active
+                                                    ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                                                    : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+                                            )}
+                                        >
+                                            <item.icon className="h-4 w-4 flex-shrink-0" />
+                                            <span className="truncate">
+                                                {item.title}
+                                            </span>
+                                        </Link>
                                     </li>
                                 );
                             })}
@@ -761,9 +727,8 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                 return mod.id;
         }
         try {
-            return (
-                (localStorage.getItem('active_module') as Module) || 'vendeur'
-            );
+            const saved = localStorage.getItem('active_module');
+            return MODULES.find((m) => m.id === saved)?.id ?? 'vendeur';
         } catch {
             return 'opportunites';
         }
