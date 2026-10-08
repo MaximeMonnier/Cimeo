@@ -270,7 +270,7 @@ Dashboards, Analytics, module Cessions, Entreprises actives en tant que module.
 - Le jeu « plan de cession » du Module Vendeur (page Annonces, popup de la carte) se construit dans la requête HTTP à chaque expiration de son cache, par un `LIKE '%plan de cession%'` non indexable sur `bodacc_announcements`, et aucune commande ne le réchauffe (fiche `OPT-VA` : `git log -S OPT-VA`) — `grep -n -A2 'function buildAnnoncesBaseSet' app/Repository/VendeurRepository.php; git grep -n VENDEUR_ANNONCES_BASE -- app/Console` (vide)
 - La vue d'ensemble du Module Cessions se calcule dans la requête HTTP à chaque expiration de son cache, sans commande de réchauffage (fiche `OPT-CV` : `git log -S OPT-CV`) — `grep -n 'Cache::remember(CacheKeys::cessionsVueEnsemble' app/Http/Controllers/ModuleCessions/StatsController.php; git grep -n cessionsVueEnsemble -- app/Console` (vide)
 - Analyse sectorielle du Module Cessions filtrée par famille ou département : seules les vues par année sont réchauffées (plus le panneau « Top secteurs », commun aux familles), une vue filtrée se calcule en partie dans la requête HTTP au premier accès ; la table de stats envisagée n'existe pas (fiches `OPT-C1`, `OPT-C3` : `git log -S OPT-C3`) — `grep -n -A1 'foreach (CessionsRepository::warmYears()' app/Console/Commands/WarmAnalyseSectorielleCommand.php`
-- Les listes d'`Entreprises.tsx` et d'`Opportunites.tsx` se chargent par `fetch` (`usePaginatedFetch`), hors des exceptions de l'ADR-001 — `git grep -n 'usePaginatedFetch<' -- resources/js`
+- La liste d'`Entreprises.tsx` se charge par `fetch` (`usePaginatedFetch`), hors des exceptions de l'ADR-001 — `git grep -n 'usePaginatedFetch<' -- resources/js`
 
 ## Phase 5 — Recherche intelligente (IA)
 
