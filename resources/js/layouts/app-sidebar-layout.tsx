@@ -36,7 +36,6 @@ import {
     Tag,
     Target,
     TrendingUp,
-    Upload,
     Users,
 } from 'lucide-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
@@ -129,11 +128,6 @@ const analyseItems: MenuItem[] = [
         title: 'Analyse sectorielle',
         url: route('module-cessions.analyse-sectorielle'),
         icon: BarChart2,
-    },
-    {
-        title: 'Import CSV RCS',
-        url: route('module-cessions.import'),
-        icon: Upload,
     },
 ];
 
