@@ -100,8 +100,7 @@ la mémoire croissait avec le volume, ce qui compromettait les rattrapages sur u
 **Conséquences.** Mémoire constante quel que soit le volume. Les SIREN `failed` restent en table
 pour analyse ; l'avancement d'un scan se lit en SQL
 (`SELECT status, COUNT(*) FROM bodacc_sync_queue WHERE scan_history_id = … GROUP BY status`).
-`--limit` borne la phase 2. L'ancien chemin en mémoire, `scanRecentProcedures()`, n'a plus pour
-appelant que `ScanBodaccProceduresJob`.
+`--limit` borne la phase 2.
 
 ---
 
