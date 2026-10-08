@@ -59,13 +59,14 @@ Elle s'organise autour de **trois modules métier** et d'une **carte d'accueil**
 ```bash
 # 1. Configurer l'environnement
 cp .env.example .env
-# Renseigner au minimum INSEE_API_KEY dans .env
+# Renseigner au minimum INSEE_API_KEY et DB_CONNECTION=mysql dans .env
 
 # 2. Démarrer les services Docker
 docker compose up -d
 
 # 3. Installer les dépendances et migrer
 docker compose exec app composer install
+docker compose exec app php artisan key:generate
 docker compose exec app php artisan migrate
 docker compose exec node npm install
 docker compose exec node npm run build
