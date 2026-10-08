@@ -14,7 +14,6 @@ import {
     BarChart2,
     BarChart3,
     Bell,
-    Briefcase,
     Building2,
     Database,
     FileSearch,
@@ -134,11 +133,6 @@ const vendeurItems: MenuItem[] = [
         title: 'Vendeurs potentiels',
         url: route('module-vendeur.vendeurs'),
         icon: Users,
-    },
-    {
-        title: 'Acheteurs actifs',
-        url: route('module-vendeur.acquereurs'),
-        icon: Briefcase,
     },
     { title: 'Analyse', url: route('module-vendeur.analyse'), icon: BarChart2 },
     {

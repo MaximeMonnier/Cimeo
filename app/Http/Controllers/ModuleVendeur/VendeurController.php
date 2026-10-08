@@ -88,23 +88,6 @@ class VendeurController extends Controller
     }
 
     /**
-     * Page Acheteurs actifs.
-     *
-     * GET /module-vendeur/acquereurs
-     */
-    public function acquereurs(Request $request): Response
-    {
-        $filters = $this->extractAcquereurFilters($request);
-
-        return Inertia::render('ModuleVendeur/Acquereurs', [
-            'acquereurs' => $this->repository->getAcquereurs($filters),
-            'filters' => $filters,
-            'familles' => $this->repository->getDistinctFamilles(),
-            'year' => $filters['year'],
-        ]);
-    }
-
-    /**
      * Page Analyse Module Vendeur.
      *
      * GET /module-vendeur/analyse
@@ -342,32 +325,6 @@ class VendeurController extends Controller
             'sort_by' => $sortBy,
             'sort_dir' => $sortDir,
             'per_page' => $perPage,
-        ];
-    }
-
-    private function extractAcquereurFilters(Request $request): array
-    {
-        $year = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025) : 2025;
-        $typePersonne = in_array($request->get('type_personne', ''), ['pm', 'pi', 'pp'])
-            ? $request->get('type_personne') : '';
-        $sortBy = in_array($request->get('sort_by'), ['nom', 'count', 'derniere_acquisition'])
-            ? $request->get('sort_by') : 'count';
-        $sortDir = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
-        $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
-            ? (int) $request->get('per_page', 25) : 25;
-        $minCount = $request->get('min_count') !== null ? max(1, (int) $request->get('min_count')) : 1;
-
-        return [
-            'year' => $year,
-            'famille' => $this->familleFiltre($request),
-            'type_personne' => $typePersonne,
-            'departement' => trim((string) $request->get('departement', '')),
-            'min_count' => $minCount,
-            'sort_by' => $sortBy,
-            'sort_dir' => $sortDir,
-            'per_page' => $perPage,
-            'page' => max(1, (int) $request->get('page', 1)),
         ];
     }
 }

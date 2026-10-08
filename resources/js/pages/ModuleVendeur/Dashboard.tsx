@@ -531,7 +531,7 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                     <h2 className="mb-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                         Accès rapide
                     </h2>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <button
                             className="rounded-lg border bg-card p-5 text-left shadow-sm transition-colors hover:bg-muted/30"
                             onClick={() =>
@@ -549,25 +549,6 @@ export default function Dashboard({ stats, top_vendeurs }: PageProps) {
                             <p className="text-xs text-muted-foreground">
                                 Filtrez par secteur, département, âge du
                                 dirigeant
-                            </p>
-                        </button>
-                        <button
-                            className="rounded-lg border bg-card p-5 text-left shadow-sm transition-colors hover:bg-muted/30"
-                            onClick={() =>
-                                router.visit(route('module-vendeur.acquereurs'))
-                            }
-                        >
-                            <div className="mb-2 flex items-center gap-3">
-                                <div className="rounded-full bg-green-500/10 p-2">
-                                    <Briefcase className="h-4 w-4 text-green-500" />
-                                </div>
-                                <span className="font-medium">
-                                    Acheteurs actifs
-                                </span>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Entreprises et personnes ayant acquis plusieurs
-                                fonds
                             </p>
                         </button>
                         <button
