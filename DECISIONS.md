@@ -18,7 +18,7 @@ par `router.visit(…, { only: [...], preserveState: true })`. `fetch` n'est per
 suivants, et un nouveau cas s'ajoute ici avant d'entrer dans le code :
 
 - suivi d'une tâche longue : l'avancement d'un import CSV (`CsvImport.tsx`, `/csv/import/{id}/status`) ;
-- widget autonome : les statistiques de `ModuleCessions/Guide.tsx`, le statut des services d'`Admin.tsx` ;
+- widget autonome : le statut des services d'`Admin.tsx` ;
 - action ponctuelle de l'utilisateur (`POST`, `PATCH`, `DELETE`) : favoris et notes, enrichissement à
   la demande, ajout d'une entreprise, import CSV ;
 - téléchargement : `ExportCsvButton.tsx`. Le serveur peut refuser un export ; `fetch` distingue le
@@ -73,8 +73,7 @@ interne, accès limité). D'ici là, ne toucher ni à Fortify ni à `HandlesVisi
   utilisateur du trait (`git grep -l HandlesVisitorCookie -- app`), rattachement des lignes
   existantes à la première connexion, puis retrait du trait et de `session_id`.
 - Entreprises suivies : `added_by_user_id` sur `companies` ou table pivot.
-- `/presentation`, aujourd'hui redirigée vers `/guide`, deviendrait publique ; `/admin` demanderait
-  un middleware d'administration, qui n'existe pas.
+- `/admin` demanderait un middleware d'administration, qui n'existe pas.
 
 ---
 

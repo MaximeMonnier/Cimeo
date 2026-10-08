@@ -218,8 +218,6 @@ final class CacheKeys
         return "acquereurs_v4_{$year}_".md5((string) $famille.($cessionType ? ('_ct_'.$cessionType) : ''))."_{$top}";
     }
 
-    const CESSIONS_GUIDE = 'module_cessions_guide';
-
     public static function cessionsStats(int $year): string
     {
         return "module_cessions_stats_{$year}";

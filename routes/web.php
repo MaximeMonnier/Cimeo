@@ -10,7 +10,6 @@ use App\Http\Controllers\SavedSearchController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::middleware('auth')->group(function () {
 
@@ -31,19 +30,6 @@ Route::middleware('auth')->group(function () {
 
     // Dashboard Module Reprise (ex-accueil, déplacé dans son module)
     Route::get('/tableau-de-bord', [DashboardController::class, 'index'])->name('dashboard');
-
-    // Route Guide (fusion Présentation + Documentation)
-    Route::get('/guide', function () {
-        return Inertia::render('Guide');
-    })->name('guide');
-
-    // Redirections pour compatibilité
-    Route::get('/presentation', function () {
-        return redirect('/guide');
-    });
-    Route::get('/documentation', function () {
-        return redirect('/guide?tab=guide');
-    });
 
     Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
 

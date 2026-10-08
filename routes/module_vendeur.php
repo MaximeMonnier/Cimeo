@@ -3,7 +3,6 @@
 use App\Http\Controllers\ModuleVendeur\VendeurController;
 use App\Http\Controllers\ModuleVendeur\VendeurEnrichmentController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/module-vendeur', [VendeurController::class, 'page'])->name('module-vendeur.dashboard');
 Route::get('/module-vendeur/vendeurs', [VendeurController::class, 'vendeurs'])->name('module-vendeur.vendeurs');
@@ -60,7 +59,3 @@ Route::prefix('api/module-vendeur')->group(function () {
 
 Route::get('/module-vendeur/annonces', [VendeurController::class, 'annonces'])->name('module-vendeur.annonces');
 Route::get('/module-vendeur/presse-ma', [VendeurController::class, 'presseMA'])->name('module-vendeur.presse-ma');
-
-Route::get('/module-vendeur/guide', function () {
-    return Inertia::render('ModuleVendeur/Guide');
-})->name('module-vendeur.guide');

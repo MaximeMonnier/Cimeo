@@ -18,10 +18,6 @@ Route::get('/module-cessions/cessions/{siren}', [CessionsDetailController::class
 Route::get('/module-cessions/comparaison', [ComparaisonController::class,        'page'])->name('module-cessions.comparaison');
 Route::get('/module-cessions/analyse-sectorielle', [AnalyseSectorielleController::class, 'page'])->name('module-cessions.analyse-sectorielle');
 
-Route::get('/module-cessions/guide', function () {
-    return Inertia::render('ModuleCessions/Guide');
-})->name('module-cessions.guide');
-
 Route::get('/module-cessions/import', function () {
     return Inertia::render('ModuleCessions/CsvImport');
 })->name('module-cessions.import');
@@ -33,7 +29,6 @@ Route::prefix('api/module-cessions')->group(function () {
     Route::get('/vue-ensemble', [StatsController::class, 'vueEnsemble'])->name('module-cessions.vue-ensemble');
     Route::get('/stats', [StatsController::class, 'index'])->name('module-cessions.stats');
     Route::get('/stats/monthly', [StatsController::class, 'monthly'])->name('module-cessions.stats.monthly');
-    Route::get('/stats/guide', [StatsController::class, 'guide'])->name('module-cessions.stats.guide');
     Route::get('/scan-jobs', [StatsController::class, 'scanJobs'])->name('module-cessions.scan-jobs');
 
     // Comparaison & Réconciliation Altares (multi-années)
