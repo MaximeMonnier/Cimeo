@@ -17,10 +17,10 @@ Date : 2026-04-06 · Statut : ✅
 par `router.visit(…, { only: [...], preserveState: true })`. `fetch` n'est permis que dans les cas
 suivants, et un nouveau cas s'ajoute ici avant d'entrer dans le code :
 
-- suivi d'une tâche longue : l'avancement d'un import CSV (`CsvImport.tsx`, `/csv/import/{id}/status`) ;
+- suivi d'une tâche longue : l'avancement d'un traitement lancé par l'utilisateur ;
 - widget autonome : le statut des services d'`Admin.tsx` ;
 - action ponctuelle de l'utilisateur (`POST`, `PATCH`, `DELETE`) : favoris et notes, enrichissement à
-  la demande, ajout d'une entreprise, import CSV ;
+  la demande, ajout d'une entreprise ;
 - téléchargement : `ExportCsvButton.tsx`. Le serveur peut refuser un export ; `fetch` distingue le
   CSV du refus JSON et affiche une notification, là où une navigation afficherait une page d'erreur ;
 - service tiers hors Laravel : la BAN (`api-adresse.data.gouv.fr`), pour le géocodage d'une ligne
