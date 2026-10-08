@@ -75,19 +75,6 @@ class VendeurController extends Controller
     }
 
     /**
-     * Fiche détail d'un acheteur actif.
-     *
-     * GET /module-vendeur/acquereurs/{siren}
-     */
-    public function acquereurDetail(string $siren): Response
-    {
-        $detail = $this->repository->getAcquereurDetail($siren);
-        abort_if($detail === null, 404);
-
-        return Inertia::render('ModuleVendeur/AcquereurDetail', ['acquereur' => $detail]);
-    }
-
-    /**
      * Page Analyse Module Vendeur.
      *
      * GET /module-vendeur/analyse

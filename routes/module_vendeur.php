@@ -12,10 +12,6 @@ Route::get('/module-vendeur/vendeurs/{siren}', [VendeurController::class, 'vende
     ->where('siren', '\d{9}')
     ->name('module-vendeur.vendeur-detail');
 
-Route::get('/module-vendeur/acquereurs/{siren}', [VendeurController::class, 'acquereurDetail'])
-    ->where('siren', '\d{9}')
-    ->name('module-vendeur.acquereur-detail');
-
 Route::get('/api/module-vendeur/search', [VendeurController::class, 'search'])
     ->middleware('throttle:60,1')
     ->name('module-vendeur.search');
@@ -44,16 +40,6 @@ Route::prefix('api/module-vendeur')->group(function () {
         ->where('siren', '\d{9}')
         ->middleware('throttle:10,1')
         ->name('module-vendeur.vendeur.recalculate-score');
-
-    Route::post('/acquereurs/{siren}/enrich/annuaire', [VendeurEnrichmentController::class, 'enrichAcquereurAnnuaire'])
-        ->where('siren', '\d{9}')
-        ->middleware('throttle:20,1')
-        ->name('module-vendeur.acquereur.enrich.annuaire');
-
-    Route::post('/acquereurs/{siren}/enrich/inpi', [VendeurEnrichmentController::class, 'enrichAcquereurInpi'])
-        ->where('siren', '\d{9}')
-        ->middleware('throttle:10,1')
-        ->name('module-vendeur.acquereur.enrich.inpi');
 });
 
 Route::get('/module-vendeur/annonces', [VendeurController::class, 'annonces'])->name('module-vendeur.annonces');
