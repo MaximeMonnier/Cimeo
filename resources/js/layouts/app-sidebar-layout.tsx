@@ -727,9 +727,8 @@ export default function AppSidebarLayout({ children }: AppSidebarLayoutProps) {
                 return mod.id;
         }
         try {
-            return (
-                (localStorage.getItem('active_module') as Module) || 'vendeur'
-            );
+            const saved = localStorage.getItem('active_module');
+            return MODULES.find((m) => m.id === saved)?.id ?? 'vendeur';
         } catch {
             return 'opportunites';
         }
