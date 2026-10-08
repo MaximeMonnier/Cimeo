@@ -113,12 +113,6 @@ final class CacheKeys
         return 'vendeur.signaux_mensuel.v6.'.$months.'.'.md5($famille);
     }
 
-    /** Jeu de base des acquéreurs — purgé par `vendeur:warm-acquereurs` via `warmAcquereurs()`. */
-    public static function vendeurAcquereurs(int $year, string $famille = '', ?string $cessionType = null): string
-    {
-        return "vendeur.acquereurs_all_v5_{$year}_".md5($famille.($cessionType ?? ''));
-    }
-
     /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */
     public static function vendeurCompaniesMap(array $departments): string
     {

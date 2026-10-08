@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/module-vendeur', [VendeurController::class, 'page'])->name('module-vendeur.dashboard');
 Route::get('/module-vendeur/vendeurs', [VendeurController::class, 'vendeurs'])->name('module-vendeur.vendeurs');
-Route::get('/module-vendeur/acquereurs', [VendeurController::class, 'acquereurs'])->name('module-vendeur.acquereurs');
 Route::get('/module-vendeur/analyse', [VendeurController::class, 'analyse'])->name('module-vendeur.analyse');
 
 Route::get('/module-vendeur/vendeurs/{siren}', [VendeurController::class, 'vendeurDetail'])
