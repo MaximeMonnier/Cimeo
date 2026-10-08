@@ -4,12 +4,10 @@ use App\Http\Controllers\ModuleCessions\AnalyseSectorielleController;
 use App\Http\Controllers\ModuleCessions\CessionsDetailController;
 use App\Http\Controllers\ModuleCessions\CessionsEnrichmentController;
 use App\Http\Controllers\ModuleCessions\ComparaisonController;
-use App\Http\Controllers\ModuleCessions\CsvImportController;
 use App\Http\Controllers\ModuleCessions\EntreprisesController;
 use App\Http\Controllers\ModuleCessions\StatsController;
 use App\Http\Controllers\ModuleCessions\SyntheseController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 // Pages Inertia
 Route::get('/module-cessions', [StatsController::class,        'page'])->name('module-cessions.dashboard');
@@ -17,10 +15,6 @@ Route::get('/module-cessions/entreprises', [EntreprisesController::class,  'page
 Route::get('/module-cessions/cessions/{siren}', [CessionsDetailController::class, 'show'])->where('siren', '\d{9}')->name('module-cessions.cession.show');
 Route::get('/module-cessions/comparaison', [ComparaisonController::class,        'page'])->name('module-cessions.comparaison');
 Route::get('/module-cessions/analyse-sectorielle', [AnalyseSectorielleController::class, 'page'])->name('module-cessions.analyse-sectorielle');
-
-Route::get('/module-cessions/import', function () {
-    return Inertia::render('ModuleCessions/CsvImport');
-})->name('module-cessions.import');
 
 Route::get('/module-cessions/synthese', [SyntheseController::class, 'index'])->name('module-cessions.synthese');
 
@@ -55,11 +49,4 @@ Route::prefix('api/module-cessions')->group(function () {
     // Enrichissement individuel (fiche cession)
     Route::post('/cessions/{siren}/enrich/sirene', [CessionsEnrichmentController::class, 'enrichSirene'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.sirene');
     Route::post('/cessions/{siren}/enrich/inpi', [CessionsEnrichmentController::class, 'enrichInpi'])->where('siren', '\d{9}')->middleware('throttle:10,1')->name('module-cessions.cession.enrich.inpi');
-
-    // Import CSV
-    Route::post('/csv/analyze', [CsvImportController::class, 'analyze'])->name('module-cessions.csv.analyze');
-    Route::post('/csv/import', [CsvImportController::class, 'import'])->name('module-cessions.csv.import');
-    Route::get('/csv/import/{id}/status', [CsvImportController::class, 'status'])->name('module-cessions.csv.status');
-    Route::delete('/csv/import/{id}', [CsvImportController::class, 'rollback'])->name('module-cessions.csv.rollback');
-    Route::get('/csv/history', [CsvImportController::class, 'history'])->name('module-cessions.csv.history');
 });
