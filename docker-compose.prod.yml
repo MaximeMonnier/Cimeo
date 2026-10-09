@@ -155,7 +155,7 @@ services:
     image: nginx:alpine
     container_name: laravel-inertia-nginx-prod
     restart: unless-stopped
-    # Joint seulement par le reverse proxy : le conteneur `nginx` du serveur (réseau bridge),
+    # Publié seulement pour le reverse proxy : le conteneur `nginx` du serveur (réseau bridge),
     # `proxy_pass http://172.17.0.1:8080` dans son /etc/nginx/conf.d/cimeo.conf.
     ports:
       - '172.17.0.1:8080:80'
