@@ -63,9 +63,9 @@ class CarteController extends Controller
     private const EXPORT_CHUNK = 1000;
 
     private const EXPORT_LAYER_LABELS = [
-        'opportunites'     => 'Reprise',
-        'vendeurs'         => 'Vendeur potentiel',
-        'annonces'         => 'Annonce',
+        'opportunites' => 'Reprise',
+        'vendeurs' => 'Vendeur potentiel',
+        'annonces' => 'Annonce',
         self::MARKET_LAYER => 'Marché',
     ];
 
@@ -133,12 +133,12 @@ class CarteController extends Controller
      * sur les annonces.
      */
     private const MERGED_SORTABLE = [
-        'name'     => ['opportunites' => 'name', 'vendeurs' => 'raison_sociale', 'annonces' => 'titre'],
+        'name' => ['opportunites' => 'name', 'vendeurs' => 'raison_sociale', 'annonces' => 'titre'],
         'location' => ['opportunites' => 'city', 'vendeurs' => 'ville', 'annonces' => 'commune'],
-        'sector'   => ['opportunites' => 'famille', 'vendeurs' => 'famille', 'annonces' => 'secteur_raw'],
-        'value'    => ['opportunites' => 'valuation', 'vendeurs' => 'valuation', 'annonces' => 'prix_demande'],
-        'date'     => ['opportunites' => 'procedure_date', 'vendeurs' => 'dernier_signal', 'annonces' => 'date_publication'],
-        'score'    => ['opportunites' => 'score', 'vendeurs' => 'vendeur_score', 'annonces' => 'vendeur_score'],
+        'sector' => ['opportunites' => 'famille', 'vendeurs' => 'famille', 'annonces' => 'secteur_raw'],
+        'value' => ['opportunites' => 'valuation', 'vendeurs' => 'valuation', 'annonces' => 'prix_demande'],
+        'date' => ['opportunites' => 'procedure_date', 'vendeurs' => 'dernier_signal', 'annonces' => 'date_publication'],
+        'score' => ['opportunites' => 'score', 'vendeurs' => 'vendeur_score', 'annonces' => 'vendeur_score'],
     ];
 
     /**
@@ -159,39 +159,39 @@ class CarteController extends Controller
      */
     private const SORTABLE = [
         'opportunites' => [
-            'name'     => 'name',
+            'name' => 'name',
             'location' => 'city',
-            'sector'   => 'famille',
-            'staff'    => 'effectifs',
-            'value'    => 'valuation',
-            'date'     => 'procedure_date',
-            'score'    => 'score',
+            'sector' => 'famille',
+            'staff' => 'effectifs',
+            'value' => 'valuation',
+            'date' => 'procedure_date',
+            'score' => 'score',
         ],
         'vendeurs' => [
-            'name'     => 'raison_sociale',
+            'name' => 'raison_sociale',
             'location' => 'ville',
-            'sector'   => 'famille',
-            'staff'    => 'effectifs',
-            'signals'  => 'nb_signaux',
-            'date'     => 'dernier_signal',
-            'score'    => 'vendeur_score',
+            'sector' => 'famille',
+            'staff' => 'effectifs',
+            'signals' => 'nb_signaux',
+            'date' => 'dernier_signal',
+            'score' => 'vendeur_score',
         ],
         'annonces' => [
-            'name'     => 'titre',
+            'name' => 'titre',
             'location' => 'commune',
-            'value'    => 'prix_demande',
-            'date'     => 'date_publication',
+            'value' => 'prix_demande',
+            'date' => 'date_publication',
         ],
         // Marché (SIRENE). Absences volontaires : `value` et `score` — le stock est un registre
         // d'IDENTITÉ, il ne porte ni valorisation ni score (une colonne « — » sur 4,3 M de lignes).
         // ⚠️ Doit rester le miroir de `SireneRepository::SORTABLE` : un tri accepté ici mais absent
         // là-bas retomberait silencieusement sur le tri par défaut.
         self::MARKET_LAYER => [
-            'name'     => 'raison_sociale',
+            'name' => 'raison_sociale',
             'location' => 'ville',
-            'sector'   => 'famille',
-            'staff'    => 'effectif_approx',
-            'date'     => 'date_creation',
+            'sector' => 'famille',
+            'staff' => 'effectif_approx',
+            'date' => 'date_creation',
         ],
     ];
 
@@ -206,7 +206,7 @@ class CarteController extends Controller
     public function index(Request $request): Response
     {
         $opportunites = $this->analyticsRepository->getCarteOpportunites();
-        $vendeurs     = $this->vendeurRepository->getVendeursByDeptFamille();
+        $vendeurs = $this->vendeurRepository->getVendeursByDeptFamille();
 
         // Liste des familles présentes (libellés NafService communs aux 2 couches) — pour le filtre secteur.
         $familles = $opportunites->pluck('famille')
@@ -220,15 +220,15 @@ class CarteController extends Controller
         return Inertia::render('Carte', [
             'layers' => [
                 'opportunites' => $opportunites,
-                'vendeurs'     => $vendeurs,
-                'annonces'     => $this->vendeurRepository->getCarteAnnonces(),
+                'vendeurs' => $vendeurs,
+                'annonces' => $this->vendeurRepository->getCarteAnnonces(),
             ],
-            'familles'      => $familles,
+            'familles' => $familles,
             // Date de la donnée la plus récente de chaque couche, affichée sous le filtre
             // « Fraîcheur ». Les trois n'avancent pas au même rythme : sans cette indication,
             // « 30 derniers jours » peut sembler cassé alors que la couche est simplement en
             // attente de son prochain scan (reprises) ou de son prochain rebuild (vendeurs).
-            'freshness'     => [
+            'freshness' => [
                 'opportunites' => $this->analyticsRepository->getCarteOpportunitesMaxDate(),
             ] + $this->vendeurRepository->getCarteMaxDates(),
             // Plans de cession ouverts par département (popup dept « dont X plan de cession ») —
@@ -240,7 +240,7 @@ class CarteController extends Controller
             // ⚠️ `peekVisitorId()` et non `getVisitorId()` : une simple lecture de page ne doit
             // pas poser de cookie à qui n'a jamais rien enregistré (il l'est au premier écrit).
             'savedSearches' => $this->savedSearches(),
-            'tableData'     => Inertia::optional(fn () => $this->buildTableData($request)),
+            'tableData' => Inertia::optional(fn () => $this->buildTableData($request)),
             // Items individuels d'annonces (markers carte au zoom ≥ 8) — lazy : calculés
             // uniquement sur partial reload `only:['annoncesItems']` (déclenché au zoom côté front).
             'annoncesItems' => Inertia::optional(fn () => $this->vendeurRepository->getListingsMapItems()),
@@ -325,11 +325,11 @@ class CarteController extends Controller
             foreach ($tabs as $tab) {
                 $sortKey = self::SORTABLE[$tab][$sortCol] ?? null;
                 $sortDir = $sortKey !== null && $asc ? 'asc' : 'desc';
-                $page    = 1;
+                $page = 1;
 
                 do {
                     $data = $this->layerRows($tab, $filters + [
-                        'page'    => $page,
+                        'page' => $page,
                         'perPage' => self::EXPORT_CHUNK,
                         'sortKey' => $sortKey,
                         'sortDir' => $sortDir,
@@ -368,7 +368,7 @@ class CarteController extends Controller
     private function exportRow(array $row, string $layer): array
     {
         $effectifs = $row['effectifs'] ?? null;
-        $sector    = $row['sector'] ?? null;
+        $sector = $row['sector'] ?? null;
 
         return [
             self::EXPORT_LAYER_LABELS[$layer] ?? $layer,
@@ -422,36 +422,36 @@ class CarteController extends Controller
             }
         }
 
-        $familles     = $this->nafService->resolveFamilles($this->cleanArray($request->get('familles', [])));
+        $familles = $this->nafService->resolveFamilles($this->cleanArray($request->get('familles', [])));
         $departements = $this->cleanArray($request->get('departements', []));
-        $nafs         = $this->cleanArray($request->get('naf', []));
-        $search       = (string) $request->get('q', '');
-        $page         = max(1, (int) $request->get('page', 1));
-        $perPage      = (int) $request->get('per_page', self::TABLE_PER_PAGE);
+        $nafs = $this->cleanArray($request->get('naf', []));
+        $search = (string) $request->get('q', '');
+        $page = max(1, (int) $request->get('page', 1));
+        $perPage = (int) $request->get('per_page', self::TABLE_PER_PAGE);
         if (! in_array($perPage, self::TABLE_PER_PAGE_OPTIONS, true)) {
             $perPage = self::TABLE_PER_PAGE;
         }
         // Filtre de fraîcheur (segmented control carte) — 7/30/90/365 jours, null = « Tout ».
-        $sinceDays    = \App\Support\Freshness::daysFor($request->get('since_days'));
+        $sinceDays = \App\Support\Freshness::daysFor($request->get('since_days'));
         // Tranche d'effectifs — bornes libres (le front propose des tranches, mais rien ici n'en
         // dépend). null = pas de borne. ⚠️ Le front envoie toujours un minimum ≥ 1 : `effectifs = 0`
         // signifie « non renseigné » (19 351 reprises, 71 % des vendeurs), pas « aucun salarié ».
-        $effMin       = $this->positiveIntOrNull($request->get('eff_min'));
-        $effMax       = $this->positiveIntOrNull($request->get('eff_max'));
+        $effMin = $this->positiveIntOrNull($request->get('eff_min'));
+        $effMax = $this->positiveIntOrNull($request->get('eff_max'));
         // Tranche d'âge du dirigeant — bornes libres (le front propose des tranches). Bornées à la
         // plausibilité : une borne hors [18, 110] ne décrit personne et n'a donc pas à être posée.
-        $ageMin       = $this->ageBoundOrNull($request->get('age_min'));
-        $ageMax       = $this->ageBoundOrNull($request->get('age_max'));
+        $ageMin = $this->ageBoundOrNull($request->get('age_min'));
+        $ageMax = $this->ageBoundOrNull($request->get('age_max'));
 
         $filters = compact('familles', 'departements', 'nafs', 'search', 'sinceDays', 'effMin', 'effMax', 'ageMin', 'ageMax');
 
         return [
-            'tabs'    => array_values(array_diff($tabs, $this->excludedLayers($filters))),
+            'tabs' => array_values(array_diff($tabs, $this->excludedLayers($filters))),
             'filters' => $filters,
-            'page'    => $page,
+            'page' => $page,
             'perPage' => $perPage,
             'sortCol' => (string) $request->get('sort', ''),
-            'asc'     => $request->get('dir') === 'asc',
+            'asc' => $request->get('dir') === 'asc',
         ];
     }
 
@@ -501,15 +501,15 @@ class CarteController extends Controller
             }
 
             $data['sort'] = $sortKey !== null ? $sortCol : null;
-            $data['dir']  = $sortDir;
+            $data['dir'] = $sortDir;
         } else {
             $sortKey = isset(self::MERGED_SORTABLE[$sortCol]) ? $sortCol : self::MERGED_DEFAULT_SORT;
             $sortDir = isset(self::MERGED_SORTABLE[$sortCol]) && $asc ? 'asc' : 'desc';
 
-            $data         = $this->mergedRows($tabs, $filters
+            $data = $this->mergedRows($tabs, $filters
                 + ['page' => $page, 'perPage' => $perPage, 'sortKey' => $sortKey, 'sortDir' => $sortDir]);
             $data['sort'] = $sortKey;
-            $data['dir']  = $sortDir;
+            $data['dir'] = $sortDir;
         }
 
         // `tabs` porte les catégories RÉELLEMENT listées : le front y lit l'exclusion des annonces
@@ -623,21 +623,21 @@ class CarteController extends Controller
         // 26 ms. Les deux autres catégories comptent en moins de 80 ms, une page de 1 suffit.
         if ($layer === 'opportunites') {
             return $this->companyRepository->countOpportunities([
-                'famille'          => $filters['familles'] ?: null,
-                'departments'      => $filters['departements'] ?: null,
-                'search'           => $filters['search'] !== '' ? $filters['search'] : null,
-                'naf_search'       => $filters['nafs'] ?: null,
+                'famille' => $filters['familles'] ?: null,
+                'departments' => $filters['departements'] ?: null,
+                'search' => $filters['search'] !== '' ? $filters['search'] : null,
+                'naf_search' => $filters['nafs'] ?: null,
                 'include_unscored' => true,
-                'since_days'       => $filters['sinceDays'],
-                'effectifs_min'    => $filters['effMin'],
-                'effectifs_max'    => $filters['effMax'],
-                'age_min'          => $filters['ageMin'],
-                'age_max'          => $filters['ageMax'],
+                'since_days' => $filters['sinceDays'],
+                'effectifs_min' => $filters['effMin'],
+                'effectifs_max' => $filters['effMax'],
+                'age_min' => $filters['ageMin'],
+                'age_max' => $filters['ageMax'],
             ]);
         }
 
         return $this->layerRows($layer, $filters + [
-            'page'    => 1,
+            'page' => 1,
             'perPage' => 1,
             'sortKey' => null,
             'sortDir' => 'desc',
@@ -656,10 +656,10 @@ class CarteController extends Controller
     private function layerRows(string $tab, array $o): array
     {
         return match ($tab) {
-            'vendeurs'         => $this->vendeursTable($o),
-            'annonces'         => $this->annoncesTable($o),
+            'vendeurs' => $this->vendeursTable($o),
+            'annonces' => $this->annoncesTable($o),
             self::MARKET_LAYER => $this->activesTable($o),
-            default            => $this->opportunitesTable($o),
+            default => $this->opportunitesTable($o),
         };
     }
 
@@ -678,12 +678,12 @@ class CarteController extends Controller
         $perPage = $o['perPage'];
         // Budget de travail constant quelle que soit la taille de page (cf. MERGE_MAX_ROWS).
         $maxPage = max(1, intdiv(self::MERGE_MAX_ROWS, $perPage));
-        $page    = min($o['page'], $maxPage);
-        $need    = $page * $perPage;
+        $page = min($o['page'], $maxPage);
+        $need = $page * $perPage;
 
-        $lists  = [];
+        $lists = [];
         $counts = [];
-        $total  = 0;
+        $total = 0;
 
         foreach ($tabs as $tab) {
             // Chaque couche trie sur SA colonne correspondant au critère commun (`date` →
@@ -692,33 +692,33 @@ class CarteController extends Controller
             // `$o + [...]` laisserait le critère commun comme clé de tri et le repository
             // recevrait une colonne absente de sa table.
             $data = $this->layerRows($tab, array_merge($o, [
-                'page'    => 1,
+                'page' => 1,
                 'perPage' => $need,
                 'sortKey' => self::MERGED_SORTABLE[$o['sortKey']][$tab] ?? null,
             ]));
 
-            $total          += $data['total'];
-            $counts[$tab]    = $data['total'];   // réutilisé par layerCounts (compteurs des chips)
-            $lists[$tab]     = array_map(
+            $total += $data['total'];
+            $counts[$tab] = $data['total'];   // réutilisé par layerCounts (compteurs des chips)
+            $lists[$tab] = array_map(
                 fn ($r) => $r + ['layer' => $tab],
                 array_values($data['rows']),
             );
         }
 
-        $rows     = $this->mergeSorted($lists, $o['sortKey'], $o['sortDir']);
+        $rows = $this->mergeSorted($lists, $o['sortKey'], $o['sortDir']);
         $lastPage = min((int) ceil(max($total, 1) / $perPage), $maxPage);
 
         return [
             // Enrichissement APRÈS le découpage : seules les lignes affichées coûtent des lookups.
-            'rows'         => $this->enrichRows(
+            'rows' => $this->enrichRows(
                 array_slice($rows, ($page - 1) * $perPage, $perPage),
                 $o,
             ),
-            'total'        => $total,
-            'counts'       => $counts,
+            'total' => $total,
+            'counts' => $counts,
             'current_page' => $page,
-            'last_page'    => max(1, $lastPage),
-            'per_page'     => $perPage,
+            'last_page' => max(1, $lastPage),
+            'per_page' => $perPage,
             // Signale au front que la pagination est bornée (et pourquoi) sans le laisser deviner.
             'depth_capped' => $total > self::MERGE_MAX_ROWS,
         ];
@@ -742,8 +742,8 @@ class CarteController extends Controller
     private function mergeSorted(array $lists, string $sortKey, string $sortDir): array
     {
         $cursors = array_fill_keys(array_keys($lists), 0);
-        $out     = [];
-        $count   = array_sum(array_map('count', $lists));
+        $out = [];
+        $count = array_sum(array_map('count', $lists));
 
         for ($n = 0; $n < $count; $n++) {
             $bestLayer = null;
@@ -857,16 +857,16 @@ class CarteController extends Controller
         // include_unscored : la couche « Reprises » de la carte est EXHAUSTIVE (toutes les is_target,
         // scorées ou non) → cohérent avec les cercles (AnalyticsRepository::getCarteOpportunites).
         $paginator = $this->companyRepository->getPaginatedOpportunities([
-            'famille'             => $o['familles'] ?: null,
-            'departments'         => $o['departements'] ?: null,
-            'search'              => $o['search'] !== '' ? $o['search'] : null,
-            'effectifs_min'       => $o['effMin'],
-            'effectifs_max'       => $o['effMax'],
-            'age_min'             => $o['ageMin'],
-            'age_max'             => $o['ageMax'],
-            'naf_search'          => $o['nafs'] ?: null,
-            'include_unscored'    => true,
-            'since_days'          => $o['sinceDays'],
+            'famille' => $o['familles'] ?: null,
+            'departments' => $o['departements'] ?: null,
+            'search' => $o['search'] !== '' ? $o['search'] : null,
+            'effectifs_min' => $o['effMin'],
+            'effectifs_max' => $o['effMax'],
+            'age_min' => $o['ageMin'],
+            'age_max' => $o['ageMax'],
+            'naf_search' => $o['nafs'] ?: null,
+            'include_unscored' => true,
+            'since_days' => $o['sinceDays'],
             'plan_cession_sirens' => $this->vendeurRepository->getPlanCessionSirens(),
         ], $sortKey ?? 'score', $sortDir, $perPage);
 
@@ -874,27 +874,27 @@ class CarteController extends Controller
         // les autres champs sont des colonnes de `companies` (SELECT companies.*) : aucune requête
         // supplémentaire (pas de N+1). `famille` est dérivée du code NAF en PHP (NafService).
         $rows = collect($paginator->items())->map(fn ($c) => [
-            'siren'         => $c->siren,
-            'name'          => $c->name,
-            'location'      => $c->city,
-            'postal_code'   => $c->postal_code,
-            'dept'          => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
-            'score'         => $c->opportunityScore?->score,
-            'level'         => $c->opportunityScore?->level,
-            'url'           => "/entreprise/{$c->siren}",
-            'valuation'     => $c->valuation?->valuation_median !== null ? (float) $c->valuation->valuation_median : null,
-            'effectifs'     => $this->plausibleEffectifs($c->effectifs),
+            'siren' => $c->siren,
+            'name' => $c->name,
+            'location' => $c->city,
+            'postal_code' => $c->postal_code,
+            'dept' => $c->postal_code ? $this->extractDept((string) $c->postal_code) : null,
+            'score' => $c->opportunityScore?->score,
+            'level' => $c->opportunityScore?->level,
+            'url' => "/entreprise/{$c->siren}",
+            'valuation' => $c->valuation?->valuation_median !== null ? (float) $c->valuation->valuation_median : null,
+            'effectifs' => $this->plausibleEffectifs($c->effectifs),
             'health_status' => $c->health_status,
             'has_plan_cession' => (bool) ($c->has_plan_cession ?? false),
-            'naf_code'      => $c->naf_code,
-            'sector'        => $c->naf_code ? $this->nafService->familleSlug((string) $c->naf_code) : null,
+            'naf_code' => $c->naf_code,
+            'sector' => $c->naf_code ? $this->nafService->familleSlug((string) $c->naf_code) : null,
             // Date d'entrée en procédure — le critère même du filtre « Fraîcheur » de la page,
             // qui n'était jusqu'ici visible nulle part dans le tableau.
-            'date'          => $c->procedure_date?->format('Y-m-d'),
+            'date' => $c->procedure_date?->format('Y-m-d'),
             // `legal_form` est hétérogène selon la source d'enrichissement : libellé lisible
             // (« SAS, société par actions simplifiée ») via l'Annuaire, mais code catégorie
             // juridique INSEE brut (« 5710 ») via SIRENE. Un code nu n'apprend rien au lecteur.
-            'legal_form'    => $c->legal_form !== null && ! ctype_digit(trim((string) $c->legal_form))
+            'legal_form' => $c->legal_form !== null && ! ctype_digit(trim((string) $c->legal_form))
                 ? $c->legal_form
                 : null,
         ])->all();
@@ -907,55 +907,55 @@ class CarteController extends Controller
         $perPage = $o['perPage'];
 
         $paginator = $this->vendeurRepository->getVendeursPotentiels([
-            'famille'       => $o['familles'] ?: null,
-            'departement'   => $o['departements'] ?: null,
-            'search'        => $o['search'] !== '' ? $o['search'] : null,
-            'naf_search'    => $o['nafs'] ?: null,
-            'page'          => $o['page'],
-            'since_days'    => $o['sinceDays'],
+            'famille' => $o['familles'] ?: null,
+            'departement' => $o['departements'] ?: null,
+            'search' => $o['search'] !== '' ? $o['search'] : null,
+            'naf_search' => $o['nafs'] ?: null,
+            'page' => $o['page'],
+            'since_days' => $o['sinceDays'],
             'effectifs_min' => $o['effMin'],
             'effectifs_max' => $o['effMax'],
             // `vendeur_potentiels.age_dirigeant` est un entier figé au rebuild nocturne : le filtre
             // s'applique donc directement, sans conversion en fenêtre de dates (contrairement aux
             // reprises, qui lisent la date de naissance brute sur `company_officers`).
-            'age_min'       => $o['ageMin'],
-            'age_max'       => $o['ageMax'],
+            'age_min' => $o['ageMin'],
+            'age_max' => $o['ageMax'],
             // null → le repo retombe sur son défaut (nb_signaux desc, index composite).
-            'sort_by'       => $o['sortKey'],
-            'sort_dir'      => $o['sortDir'],
+            'sort_by' => $o['sortKey'],
+            'sort_dir' => $o['sortDir'],
         ], $perPage);
 
         // Tous les champs proviennent de la table précalculée vendeur_potentiels (getVendeursPotentiels)
         // — déjà chargés dans la ligne, aucune requête supplémentaire.
         $rows = collect($paginator->items())->map(fn ($r) => [
-            'siren'     => $r->siren,
-            'name'      => $r->raison_sociale,
+            'siren' => $r->siren,
+            'name' => $r->raison_sociale,
             // Ville (figée au rebuild depuis companies.city) — `code_postal` est un code
             // DÉPARTEMENT : sans ville, le front affiche le nom du département via `dept`.
-            'location'  => $r->ville,
+            'location' => $r->ville,
             // Code canonique précalculé (DOM sur 3 car.) — `extractDept(code_postal)` renverrait
             // « 97 » pour tous les DOM (la colonne est un char(2)), donc aucun centroïde côté front.
-            'dept'      => $r->departement_carte,
-            'score'     => $r->vendeur_score,
-            'level'     => $r->vendeur_level,
-            'url'       => "/module-vendeur/vendeurs/{$r->siren}",
+            'dept' => $r->departement_carte,
+            'score' => $r->vendeur_score,
+            'level' => $r->vendeur_level,
+            'url' => "/module-vendeur/vendeurs/{$r->siren}",
             'valuation' => $r->valuation_median !== null ? (float) $r->valuation_median : null,
             'effectifs' => $this->plausibleEffectifs($r->effectifs),
-            'signals'   => $r->nb_signaux !== null ? (int) $r->nb_signaux : null,
-            'age'       => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
-            'naf_code'  => $r->code_naf,
-            'sector'    => $r->famille,
+            'signals' => $r->nb_signaux !== null ? (int) $r->nb_signaux : null,
+            'age' => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
+            'naf_code' => $r->code_naf,
+            'sector' => $r->famille,
             // Nature des signaux (direction/capital/siege/activite/autre) : jusqu'ici seul le
             // NOMBRE était affiché, alors que c'est la nature qui qualifie l'intention de céder.
             'signal_types' => $r->types_signaux,
-            'date'         => $r->dernier_signal,
-            'dirigeant'    => $r->nom_dirigeant,
+            'date' => $r->dernier_signal,
+            'dirigeant' => $r->nom_dirigeant,
             'dirigeant_role' => $r->fonction_dirigeant,
             'en_dissolution' => (bool) ($r->en_dissolution ?? false),
-            'has_listing'    => (bool) ($r->has_active_listing ?? false),
+            'has_listing' => (bool) ($r->has_active_listing ?? false),
             // Un vendeur potentiel peut être simultanément en procédure collective (817 lignes) :
             // l'information change radicalement la lecture de la ligne.
-            'health_status'  => $r->health_status,
+            'health_status' => $r->health_status,
         ])->all();
 
         return $this->wrapTable('vendeurs', $rows, $paginator->total(), $paginator->currentPage(), $paginator->lastPage(), $perPage);
@@ -969,44 +969,44 @@ class CarteController extends Controller
         // est retirée de la liste en amont (`excludesAnnonces`) plutôt que servie non filtrée.
         $result = $this->vendeurRepository->getListings([
             'departement' => $o['departements'] ?: null,
-            'search'      => $o['search'] !== '' ? $o['search'] : null,
-            'page'        => $o['page'],
-            'since_days'  => $o['sinceDays'],
+            'search' => $o['search'] !== '' ? $o['search'] : null,
+            'page' => $o['page'],
+            'since_days' => $o['sinceDays'],
             // null → le repo retombe sur son défaut (date_publication desc).
-            'sort_by'     => $o['sortKey'],
-            'sort_dir'    => $o['sortDir'],
+            'sort_by' => $o['sortKey'],
+            'sort_dir' => $o['sortDir'],
         ], $perPage);
 
         // prix_demande / date_publication / motif_cession sont déjà sélectionnés par getListings()
         // (auparavant jetés au mapping). dept_canonical = code dept canonique (Corse 2a/2b → 20).
         $rows = collect($result['data'])->map(fn ($r) => [
-            'siren'    => $r->siren,
-            'name'     => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
+            'siren' => $r->siren,
+            'name' => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
             'location' => html_entity_decode((string) ($r->commune ?? $r->departement), ENT_QUOTES | ENT_HTML5),
-            'dept'     => $r->dept_canonical,
-            'score'    => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
-            'level'    => $r->vendeur_level,
-            'url'      => $r->siren ? "/entreprise/{$r->siren}" : $r->url,
+            'dept' => $r->dept_canonical,
+            'score' => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
+            'level' => $r->vendeur_level,
+            'url' => $r->siren ? "/entreprise/{$r->siren}" : $r->url,
             'external' => $r->siren === null,
-            'badge'    => $r->source,
-            'price'    => $r->prix_demande !== null ? (float) $r->prix_demande : null,
-            'date'     => $r->date_publication,
-            'motif'    => $r->motif_cession !== null ? html_entity_decode((string) $r->motif_cession, ENT_QUOTES | ENT_HTML5) : null,
+            'badge' => $r->source,
+            'price' => $r->prix_demande !== null ? (float) $r->prix_demande : null,
+            'date' => $r->date_publication,
+            'motif' => $r->motif_cession !== null ? html_entity_decode((string) $r->motif_cession, ENT_QUOTES | ENT_HTML5) : null,
             // Champs déjà SELECTionnés par getListings() (JOINs companies/valuations existants) et
             // jusqu'ici jetés au mapping : aucune requête supplémentaire.
-            'sector'    => $r->secteur_raw !== null ? html_entity_decode((string) $r->secteur_raw, ENT_QUOTES | ENT_HTML5) : null,
+            'sector' => $r->secteur_raw !== null ? html_entity_decode((string) $r->secteur_raw, ENT_QUOTES | ENT_HTML5) : null,
             'effectifs' => $this->plausibleEffectifs($r->effectifs),
             'valuation' => $r->valuation_median !== null ? (float) $r->valuation_median : null,
             // Fourchette de CA annoncée par le cédant (8 annonces) — distincte du CA comptable
             // attaché par attachFinancials(), qui vient des comptes déposés.
-            'ca_min'    => $r->ca_min !== null ? (float) $r->ca_min : null,
-            'ca_max'    => $r->ca_max !== null ? (float) $r->ca_max : null,
+            'ca_min' => $r->ca_min !== null ? (float) $r->ca_min : null,
+            'ca_max' => $r->ca_max !== null ? (float) $r->ca_max : null,
             'listing_url' => $r->url,
             // Coordonnées de la commune (géocodée par `listings:geocode`) — posées ici plutôt que
             // laissées à attachCoords(), qui ne connaît que `companies` : seules 2 annonces sur 326
             // ont une company géocodée, contre 230 géocodées côté `listings`.
-            'lat'      => $r->latitude !== null ? (float) $r->latitude : null,
-            'lng'      => $r->longitude !== null ? (float) $r->longitude : null,
+            'lat' => $r->latitude !== null ? (float) $r->latitude : null,
+            'lng' => $r->longitude !== null ? (float) $r->longitude : null,
         ])->all();
 
         return $this->wrapTable('annonces', $rows, $result['total'], $result['current_page'], $result['last_page'], $perPage);
@@ -1049,7 +1049,7 @@ class CarteController extends Controller
 
         $paginator = $this->sireneRepository->getEntreprisesActives(
             $this->activesFilters($o) + [
-                'sort_by'  => $sortKey,
+                'sort_by' => $sortKey,
                 'sort_dir' => $sortDir,
             ],
             $perPage,
@@ -1058,23 +1058,23 @@ class CarteController extends Controller
 
         // Toutes les valeurs viennent de la ligne déjà lue par le repository : aucune requête en plus.
         $rows = collect($paginator->items())->map(fn (array $r) => [
-            'siren'    => $r['siren'],
-            'name'     => $r['raison_sociale'],
+            'siren' => $r['siren'],
+            'name' => $r['raison_sociale'],
             'location' => $r['ville'],
             'postal_code' => $r['code_postal'],
-            'dept'     => $this->canonicalDept($r['departement']),
-            'url'      => "/entreprises-actives/{$r['siren']}",
-            'sector'   => $r['famille'],
+            'dept' => $this->canonicalDept($r['departement']),
+            'url' => "/entreprises-actives/{$r['siren']}",
+            'sector' => $r['famille'],
             'naf_code' => $r['code_naf'],
             'effectifs' => $this->plausibleEffectifs($r['effectif_approx']),
             // Libellé de la TRANCHE INSEE (« 20 à 49 salariés »). L'effectif n'est jamais un
             // décompte : le code « 12 » ne vaut pas 12 salariés (cf. App\Support\TrancheEffectif).
             'effectif_label' => $r['effectif_label'],
-            'legal_form'     => $r['forme_juridique'],
-            'categorie'      => $r['categorie_entreprise'],
+            'legal_form' => $r['forme_juridique'],
+            'categorie' => $r['categorie_entreprise'],
             // Seule date disponible : la CRÉATION de l'entreprise — pas un événement, contrairement
             // aux trois autres couches. Le front l'étiquette « créée ».
-            'date'           => $r['date_creation'],
+            'date' => $r['date_creation'],
         ])->all();
 
         return $this->wrapTable(
@@ -1104,13 +1104,13 @@ class CarteController extends Controller
     private function activesFilters(array $o): array
     {
         return [
-            'famille'      => $o['familles'] ?: null,
-            'departement'  => $o['departements'] ?: null,
-            'naf'          => $o['nafs'] ?: null,
-            'search'       => $o['search'] !== '' ? $o['search'] : null,
+            'famille' => $o['familles'] ?: null,
+            'departement' => $o['departements'] ?: null,
+            'naf' => $o['nafs'] ?: null,
+            'search' => $o['search'] !== '' ? $o['search'] : null,
             'effectif_min' => $o['effMin'],
             'effectif_max' => $o['effMax'],
-            'creee_apres'  => \App\Support\Freshness::cutoffFor($o['sinceDays']),
+            'creee_apres' => \App\Support\Freshness::cutoffFor($o['sinceDays']),
         ];
     }
 
@@ -1237,14 +1237,14 @@ class CarteController extends Controller
     private function wrapTable(string $tab, array $rows, int $total, int $currentPage, int $lastPage, int $perPage): array
     {
         return [
-            'tab'          => $tab,
-            'rows'         => $rows,
-            'total'        => $total,
+            'tab' => $tab,
+            'rows' => $rows,
+            'total' => $total,
             'current_page' => $currentPage,
-            'last_page'    => $lastPage,
+            'last_page' => $lastPage,
             // Taille de page RÉELLEMENT servie, pas la constante : le sélecteur du tableau la fait
             // varier (15/50/100), et la fusion demande à chaque couche `page × perPage` lignes.
-            'per_page'     => $perPage,
+            'per_page' => $perPage,
         ];
     }
 
@@ -1310,7 +1310,7 @@ class CarteController extends Controller
                 ->map(fn ($o) => [
                     'name' => $o->name,
                     'role' => $o->role,
-                    'age'  => AgeDirigeant::fromBirthDate($o->birth_date),
+                    'age' => AgeDirigeant::fromBirthDate($o->birth_date),
                 ])
                 // Le plus âgé d'abord : à défaut de correspondance avec le filtre, c'est lui qui
                 // porte l'enjeu de transmission. Les dates implausibles (`age` null) passent en
@@ -1326,9 +1326,9 @@ class CarteController extends Controller
                     && ($ageMax === null || $o['age'] <= $ageMax))
                 ?? $candidats->first();
 
-            $r['dirigeant']      = $retenu['name'] ?? null;
+            $r['dirigeant'] = $retenu['name'] ?? null;
             $r['dirigeant_role'] = RoleDirigeant::label($retenu['role'] ?? null);
-            $r['age']            = $retenu['age'] ?? null;
+            $r['age'] = $retenu['age'] ?? null;
 
             return $r;
         }, $rows);
@@ -1371,7 +1371,7 @@ class CarteController extends Controller
 
         return array_map(function ($r) use ($financials) {
             $f = ! empty($r['siren']) ? $financials->get($r['siren']) : null;
-            $r['revenue']     = $f?->revenue !== null ? (float) $f->revenue : null;
+            $r['revenue'] = $f?->revenue !== null ? (float) $f->revenue : null;
             $r['fiscal_year'] = $f?->fiscal_year !== null ? (int) $f->fiscal_year : null;
 
             return $r;
