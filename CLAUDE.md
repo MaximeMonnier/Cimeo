@@ -121,17 +121,6 @@ La vérification complète, ce sont les tests puis les quatre lints. Les lints s
 - L'API SIRENE limite le débit par IP, toutes commandes confondues : caler tout appel sur le
   `--delay` des crons (`grep -n 'delay=' bootstrap/app.php`), pas sur le défaut de `bodacc:enrich-sirene`.
 
-## Réponses
-
-- Commencer par l'essentiel en trois lignes au plus, en français simple : ce qui est fait ou
-  trouvé, ce que l'utilisateur a à décider, la recommandation.
-- Une décision à prendre : options numérotées, une phrase chacune, la recommandée en premier.
-- Le détail technique (commandes, sorties, fichiers) vient ensuite sous « Détail », court.
-- Un terme technique peu courant s'explique en quelques mots.
-- Finir par « À vous » : ce que l'utilisateur fait maintenant, en une à trois lignes. La commande
-  exacte à taper (après un ticket fermé : `/clear`, puis `/ticket <suivant>`), ou la question
-  fermée à trancher. Rien à faire : le dire.
-
 ## Avant de rendre la main
 
 Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
@@ -143,7 +132,7 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
    défaut qui bloque un ticket planifié : proposer à l'utilisateur une issue immédiate, à la place
    de la ligne.
 4. Séparer le vérifié (commande lancée, sortie montrée) du supposé.
-5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/ticket`, où le « go » ou le
+5. Aucun push ni merge sans accord ; aucun commit non plus, sauf dans `/methode:ticket`, où le « go » ou le
    label `plan:valide` vaut accord pour les commits de la branche.
 
 ## Où trouver le reste
@@ -153,7 +142,9 @@ Les preuves des points 1, 2 et 4 vont sous « Détail », après le résumé.
 - `AMELIORATIONS.md` : problèmes connus hors du plan, non corrigés.
 - `tests/CLAUDE.md` : base de test et garde de `Tests\TestCase`.
 - `DEPLOY.md` : déploiement et procédures de production.
-- L'agent `revue` relit un diff avant push ; la commande `/ticket` mène une issue jusqu'à la PR
-  mergée dans preprod.
+- `.claude/methode.md` : configuration du plugin `methode` pour Cimeo (branches, vérifications,
+  labels) ; `.claude/revue-invariants.md` : règles de revue propres à Cimeo.
+- Plugin `methode` : `/methode:ticket` mène une issue jusqu'à la PR mergée dans preprod,
+  `/methode:plan-chapitre` découpe un lot en tickets, l'agent `methode:revue` relit un diff avant push.
 
 Ce fichier n'est ni un changelog ni une description de features.
