@@ -1,0 +1,50 @@
+---
+# Configuration du plugin methode pour Cimeo (Laravel, Inertia, Docker Compose).
+# Une clé par ligne, « clé: valeur » ; un commentaire commence par « espace + # ».
+methode_version: 1                      # version du format de ce fichier, ne pas changer
+
+# Branches
+branche_integration: preprod
+branche_production: main
+
+# Vérifications : commandes exactes du CLAUDE.md, recopiées dans l'allow de .claude/settings.json.
+verification_complete: docker compose exec -T app composer test
+verification_lints: docker compose exec -T app vendor/bin/pint --test ; docker compose exec -T node npx eslint . ; docker compose exec -T node npm run format:check ; docker compose exec -T node npm run types
+lints_fichiers_touches_seulement: oui   # le dépôt entier échoue déjà
+
+# Lint du fichier modifié (hook), dans son conteneur.
+lint.php: docker compose exec -T app vendor/bin/pint --test {fichier}
+lint.ts: docker compose exec -T node node_modules/.bin/eslint {fichier}
+lint.tsx: docker compose exec -T node node_modules/.bin/eslint {fichier}
+lint_exclus: vendor/*, node_modules/*
+
+# Tickets
+seuil_mode_leger: 40
+taille_max_ticket: 300
+labels_rattachement: lot:, phase:       # phase: + lettre de la famille de la refonte, en minuscule (phase:r, phase:s)
+label_auto: plan:valide
+types_commit: feat, fix, refactor, perf, test, docs, chore, ci
+
+# Fichiers de pilotage
+fichier_backlog: BACKLOG.md
+fichier_decisions: DECISIONS.md
+fichier_ameliorations: AMELIORATIONS.md
+
+# Déploiement : interdit à Claude, repris dans le deny
+script_deploiement: ./deploy.sh
+---
+
+## Inventaire
+- `git ls-files 'app/Models/*' 'app/Http/Controllers/*' 'app/Services/*' 'app/Actions/*' 'app/Repository/*'` : modèles, contrôleurs, services, actions, dépôts
+- `git ls-files 'resources/js/components/*' 'resources/js/pages/*' 'resources/js/hooks/*' 'resources/js/types/*'` : composants, pages Inertia, hooks, types
+- `git grep -n "Route::" routes/` : routes déclarées
+- `git ls-files 'database/migrations/*'` : tables et colonnes
+- `git ls-files 'tests/*'` : tests existants, à étendre avec le code qu'ils couvrent
+
+## Préviens-moi
+- Une action en production (commande `artisan` sur le serveur, données à corriger) : quitter le
+  mode auto avant de commencer, l'utilisateur la lance lui-même.
+- Le déploiement passe par la PR preprod → main, mergée par l'utilisateur seul : un merge dans
+  `main` déploie en production après la CI (`.github/workflows/deploy.yml`).
+- Un push direct sur `preprod` est fait par l'utilisateur seul ; aucune CI ne tourne sur ce push
+  (`grep -n -A8 '^on:' .github/workflows/ci.yml`), la PR preprod → main la rattrape.
