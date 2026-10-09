@@ -1,4 +1,13 @@
 {
+  "extraKnownMarketplaces": {
+    "maxime-outils": { "source": { "source": "github", "repo": "MaximeMonnier/claude-methode" } }
+  },
+  "enabledPlugins": {
+    "methode@maxime-outils": true,
+    "stripe@claude-plugins-official": false,
+    "laravel-boost@claude-plugins-official": false,
+    "github@claude-plugins-official": false
+  },
   "permissions": {
     "allow": [
       "Bash(docker compose exec -T app composer test)",
@@ -6,99 +15,71 @@
       "Bash(docker compose exec -T node npx eslint .)",
       "Bash(docker compose exec -T node npm run format:check)",
       "Bash(docker compose exec -T node npm run types)",
+      "Bash(git fetch origin --prune)",
       "Bash(git switch -c *)",
       "Bash(git switch preprod)",
       "Bash(git pull --ff-only)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
       "Bash(git push -u origin *)",
-      "Bash(gh pr create *)",
-      "Bash(gh pr checks *)",
-      "Bash(gh pr view *)",
-      "Bash(gh pr merge *)",
-      "Bash(gh issue view *)",
-      "Bash(gh issue list *)",
-      "Bash(gh issue close *)",
-      "Bash(gh label list *)",
-      "Bash(gh issue create *)",
-      "Bash(gh issue edit *)",
-      "Bash(gh label create *)",
-      "Bash(git branch -d *)"
+      "Bash(git branch -d *)",
+      "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr checks *)", "Bash(gh pr merge *)",
+      "Bash(gh pr edit *)",
+      "Bash(gh issue view *)", "Bash(gh issue list *)", "Bash(gh issue create *)",
+      "Bash(gh issue edit *)", "Bash(gh issue close *)",
+      "Bash(gh label list *)", "Bash(gh label create *)",
+      "Bash(gh api repos/{owner}/{repo}/issues/*)"
     ],
     "ask": [
-      "Bash(git push * preprod*)",
-      "Bash(git push *:preprod*)"
+      "Bash(gh api * -X*)", "Bash(gh api * --method*)",
+      "Bash(gh api * -f*)", "Bash(gh api * -F*)", "Bash(gh api * --field*)", "Bash(gh api * --raw-field*)",
+      "Bash(gh api * --input*)", "Bash(gh api * -H*)", "Bash(gh api * --header*)",
+      "Bash(gh pr create --base main*)", "Bash(gh pr create * --base main*)",
+      "Bash(gh pr create --base=main*)", "Bash(gh pr create * --base=main*)",
+      "Bash(gh pr create -B main*)", "Bash(gh pr create * -B main*)",
+      "Bash(gh pr create -Bmain*)", "Bash(gh pr create * -Bmain*)",
+      "Bash(gh pr edit --base*)", "Bash(gh pr edit * --base*)",
+      "Bash(gh pr edit -B*)", "Bash(gh pr edit * -B*)",
+      "Bash(gh pr * -R*)", "Bash(gh pr * --repo*)",
+      "Bash(gh issue * -R*)", "Bash(gh issue * --repo*)",
+      "Bash(gh label * -R*)", "Bash(gh label * --repo*)"
     ],
     "deny": [
-      "Read(.env)",
-      "Read(.env.*)",
-      "Read(!.env.example)",
-      "Edit(.env)",
-      "Edit(.env.*)",
-      "Edit(!.env.example)",
-      "Edit(/.git/**)",
-      "Edit(/vendor/**)",
-      "Edit(/node_modules/**)",
-      "Bash(git push * main*)",
-      "Bash(git push *:main*)",
-      "Bash(git push * HEAD*)",
-      "Bash(git push * @*)",
-      "Bash(git push *+*)",
-      "Bash(git push *refs/*)",
-      "Bash(git push * --force*)",
-      "Bash(git push * -f*)",
-      "Bash(git push * --all*)",
-      "Bash(git push * --mirror*)",
-      "Bash(git push * --prune*)",
+      "Read(./.env)", "Read(./.env.*)", "Read(!.env.example)",
+      "Edit(./.env)", "Edit(./.env.*)", "Edit(!.env.example)",
+      "Edit(./.git/**)", "Edit(/vendor/**)", "Edit(/node_modules/**)",
+      "Bash(git push * main*)", "Bash(git push *:main*)",
+      "Bash(git push * preprod*)", "Bash(git push *:preprod*)", "Bash(git push -u origin preprod*)",
+      "Bash(git push * HEAD*)", "Bash(git push * @*)", "Bash(git push *+*)", "Bash(git push *refs/*)",
+      "Bash(git push --force*)", "Bash(git push -f*)", "Bash(git push * --force*)", "Bash(git push * -f*)",
+      "Bash(git push * --mirror*)", "Bash(git push * --all*)", "Bash(git push * --prune*)",
+      "Bash(git push * --d*)", "Bash(git push * -d*)", "Bash(git push * :*)",
+      "Bash(git push * --no-veri*)", "Bash(git push * --rece*)", "Bash(git push * --ex*)",
       "Bash(git push -u origin)",
-      "Bash(git push --force*)",
-      "Bash(git push -f*)",
-      "Bash(./deploy.sh *)"
+      "Bash(git -C *)",
+      "Bash(git * push * --force*)", "Bash(git * push * -f*)", "Bash(git * push * main*)",
+      "Bash(git commit *--no-veri*)", "Bash(git commit -n*)", "Bash(git commit * -n *)",
+      "Bash(git commit * -n)",
+      "Bash(git add -f*)", "Bash(git add * -f*)", "Bash(git add --f*)", "Bash(git add * --f*)",
+      "Bash(git switch * --di*)", "Bash(git switch * --f*)", "Bash(git switch * -f*)",
+      "Bash(git switch * -C*)",
+      "Bash(git branch -D*)", "Bash(git branch -df*)", "Bash(git branch -fd*)",
+      "Bash(git branch * -D*)", "Bash(git branch * -f*)", "Bash(git branch * --f*)",
+      "Bash(gh pr merge * --admin*)",
+      "Bash(gh issue*--body-file*.env*)", "Bash(gh issue*-F*.env*)",
+      "Bash(gh pr*--body-file*.env*)", "Bash(gh pr*-F*.env*)",
+      "Bash(git commit*-F*.env*)", "Bash(git commit*--file*.env*)",
+      "Bash(gh api *DELETE*)", "Bash(gh api *-XDELETE*)",
+      "Bash(gh repo delete*)", "Bash(gh release delete*)",
+      "Bash(gh issue delete*)", "Bash(gh label delete*)",
+      "Bash(./deploy.sh*)", "Bash(bash ./deploy.sh*)", "Bash(sh ./deploy.sh*)"
     ]
   },
   "worktree": {
     "bgIsolation": "none"
   },
-  "enabledPlugins": {
-    "feature-dev@claude-plugins-official": false,
-    "code-review@claude-plugins-official": false,
-    "code-simplifier@claude-plugins-official": false,
-    "claude-md-management@claude-plugins-official": false,
-    "skill-creator@claude-plugins-official": false,
-    "plugin-dev@claude-plugins-official": false,
-    "claude-code-setup@claude-plugins-official": false,
-    "stripe@claude-plugins-official": false,
-    "laravel-boost@claude-plugins-official": false,
-    "github@claude-plugins-official": false,
-    "superpowers@claude-plugins-official": false,
-    "frontend-design@claude-plugins-official": false
-  },
   "env": {
     "ENABLE_CODE_SECURITY_REVIEW": "0",
     "ENABLE_COMMIT_REVIEW": "0"
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/garde-merge.sh",
-            "timeout": 60
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/lint-fichier.sh",
-            "timeout": 120
-          }
-        ]
-      }
-    ]
   }
 }
