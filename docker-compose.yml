@@ -85,6 +85,9 @@ services:
     image: mysql:8.0
     container_name: laravel-inertia-db
     restart: unless-stopped
+    # Manque de mémoire : le noyau tue d'abord un autre processus (un cron qui s'emballe, sans
+    # limite PHP en ligne de commande — cimeo.ini). Échelle de -1000 (jamais) à 1000.
+    oom_score_adj: -500
     environment:
       MYSQL_DATABASE: laravel
       MYSQL_ROOT_PASSWORD: root
