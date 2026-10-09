@@ -17,10 +17,10 @@ Date : 2026-04-06 · Statut : ✅
 par `router.visit(…, { only: [...], preserveState: true })`. `fetch` n'est permis que dans les cas
 suivants, et un nouveau cas s'ajoute ici avant d'entrer dans le code :
 
-- suivi d'une tâche longue : l'avancement d'un import CSV (`CsvImport.tsx`, `/csv/import/{id}/status`) ;
-- widget autonome : les statistiques de `ModuleCessions/Guide.tsx`, le statut des services d'`Admin.tsx` ;
+- suivi d'une tâche longue : l'avancement d'un traitement lancé par l'utilisateur ;
+- widget autonome : le statut des services d'`Admin.tsx` ;
 - action ponctuelle de l'utilisateur (`POST`, `PATCH`, `DELETE`) : favoris et notes, enrichissement à
-  la demande, ajout d'une entreprise, import CSV ;
+  la demande, ajout d'une entreprise ;
 - téléchargement : `ExportCsvButton.tsx`. Le serveur peut refuser un export ; `fetch` distingue le
   CSV du refus JSON et affiche une notification, là où une navigation afficherait une page d'erreur ;
 - service tiers hors Laravel : la BAN (`api-adresse.data.gouv.fr`), pour le géocodage d'une ligne
@@ -73,8 +73,7 @@ interne, accès limité). D'ici là, ne toucher ni à Fortify ni à `HandlesVisi
   utilisateur du trait (`git grep -l HandlesVisitorCookie -- app`), rattachement des lignes
   existantes à la première connexion, puis retrait du trait et de `session_id`.
 - Entreprises suivies : `added_by_user_id` sur `companies` ou table pivot.
-- `/presentation`, aujourd'hui redirigée vers `/guide`, deviendrait publique ; `/admin` demanderait
-  un middleware d'administration, qui n'existe pas.
+- `/admin` demanderait un middleware d'administration, qui n'existe pas.
 
 ---
 
@@ -101,8 +100,7 @@ la mémoire croissait avec le volume, ce qui compromettait les rattrapages sur u
 **Conséquences.** Mémoire constante quel que soit le volume. Les SIREN `failed` restent en table
 pour analyse ; l'avancement d'un scan se lit en SQL
 (`SELECT status, COUNT(*) FROM bodacc_sync_queue WHERE scan_history_id = … GROUP BY status`).
-`--limit` borne la phase 2. L'ancien chemin en mémoire, `scanRecentProcedures()`, n'a plus pour
-appelant que `ScanBodaccProceduresJob`.
+`--limit` borne la phase 2.
 
 ---
 

@@ -11,21 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class VendeurRepository
 {
-    /**
-     * TTL du jeu de base des acquéreurs — 90 min ≥ 3× le cron `vendeur:warm-acquereurs`
-     * (30 min), donc le cold path ne réapparaît pas même si un cycle est manqué.
-     */
-    private const ACQUEREURS_TTL = 5400;
-
-    /** Années couvertes par la page Acquereurs (vues par défaut réchauffées). */
-    private const ACQUEREURS_YEARS = [2024, 2025];
-
-    private string $familleSql;
-
-    public function __construct(private NafService $nafService)
-    {
-        $this->familleSql = $nafService->buildFamilleSQL('code_naf');
-    }
+    public function __construct(private NafService $nafService) {}
 
     // Dashboard
 
@@ -39,7 +25,7 @@ class VendeurRepository
         return Cache::remember(CacheKeys::VENDEUR_STATS, CacheKeys::VENDEUR_REBUILD_TTL, function () {
             // COUNT(*) = population `modification` 24 mois hors cédants ; SUM(signal_*) = nb de
             // SIRENs ayant au moins une modification du type (mêmes patterns LIKE que le rebuild).
-            $row = DB::selectOne("
+            $row = DB::selectOne('
                 SELECT
                     COUNT(*)               AS total_vendeurs,
                     SUM(signal_direction)  AS avec_changement_direction,
@@ -47,7 +33,7 @@ class VendeurRepository
                     SUM(signal_siege)      AS avec_changement_siege
                 FROM vendeur_potentiels
                 WHERE is_patrimonial = 0
-            ");
+            ');
 
             // SIRENs distincts en cession_fonds — sans JSON_EXTRACT listepersonnes
             // (résultat identique, 18× plus rapide).
@@ -84,20 +70,20 @@ class VendeurRepository
             $total = (int) ($row->total_vendeurs ?? 0);
 
             return [
-                'total_vendeurs'            => $total,
+                'total_vendeurs' => $total,
                 'avec_changement_direction' => (int) ($row->avec_changement_direction ?? 0),
                 'avec_modification_capital' => (int) ($row->avec_modification_capital ?? 0),
-                'avec_changement_siege'     => (int) ($row->avec_changement_siege ?? 0),
-                'nb_acquereurs'             => $nbAcq,
-                'pct_direction'             => $total > 0 ? round(($row->avec_changement_direction / $total) * 100, 1) : 0.0,
-                'pct_capital'               => $total > 0 ? round(($row->avec_modification_capital / $total) * 100, 1) : 0.0,
-                'pct_siege'                 => $total > 0 ? round(($row->avec_changement_siege / $total) * 100, 1) : 0.0,
-                'nb_scores'                 => (int) ($scoreRow->nb_scores ?? 0),
-                'nb_tres_probable'          => (int) ($scoreRow->nb_tres_probable ?? 0),
+                'avec_changement_siege' => (int) ($row->avec_changement_siege ?? 0),
+                'nb_acquereurs' => $nbAcq,
+                'pct_direction' => $total > 0 ? round(($row->avec_changement_direction / $total) * 100, 1) : 0.0,
+                'pct_capital' => $total > 0 ? round(($row->avec_modification_capital / $total) * 100, 1) : 0.0,
+                'pct_siege' => $total > 0 ? round(($row->avec_changement_siege / $total) * 100, 1) : 0.0,
+                'nb_scores' => (int) ($scoreRow->nb_scores ?? 0),
+                'nb_tres_probable' => (int) ($scoreRow->nb_tres_probable ?? 0),
                 // Signaux de cession explicites (listings + presse M&A)
-                'nb_annonces_actives'       => $signauxExplicites['annonces_actives'] ?? 0,
-                'nb_en_vente'               => $signauxExplicites['en_vente'] ?? 0,
-                'nb_presse_ma'              => $signauxExplicites['presse_ma'] ?? 0,
+                'nb_annonces_actives' => $signauxExplicites['annonces_actives'] ?? 0,
+                'nb_en_vente' => $signauxExplicites['en_vente'] ?? 0,
+                'nb_presse_ma' => $signauxExplicites['presse_ma'] ?? 0,
             ];
         });
     }
@@ -118,19 +104,19 @@ class VendeurRepository
                 ->limit($limit)
                 ->get()
                 ->map(fn ($r) => (object) [
-                    'siren'                    => $r->siren,
-                    'raison_sociale'           => $r->raison_sociale,
-                    'code_naf'                 => $r->code_naf,
+                    'siren' => $r->siren,
+                    'raison_sociale' => $r->raison_sociale,
+                    'code_naf' => $r->code_naf,
                     'date_naissance_dirigeant' => $r->date_naissance_dirigeant,
-                    'nom_dirigeant'            => $r->nom_dirigeant,
-                    'code_postal'              => $r->code_postal,
-                    'nb_signaux'               => (int) $r->nb_signaux,
-                    'dernier_signal'           => $r->dernier_signal,
-                    'company_id'               => $r->company_id !== null ? (int) $r->company_id : null,
-                    'opportunity_score'        => $r->opportunity_score !== null ? (int) $r->opportunity_score : null,
-                    'opportunity_level'        => $r->opportunity_level,
-                    'vendeur_score'            => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
-                    'vendeur_level'            => $r->vendeur_level,
+                    'nom_dirigeant' => $r->nom_dirigeant,
+                    'code_postal' => $r->code_postal,
+                    'nb_signaux' => (int) $r->nb_signaux,
+                    'dernier_signal' => $r->dernier_signal,
+                    'company_id' => $r->company_id !== null ? (int) $r->company_id : null,
+                    'opportunity_score' => $r->opportunity_score !== null ? (int) $r->opportunity_score : null,
+                    'opportunity_level' => $r->opportunity_level,
+                    'vendeur_score' => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
+                    'vendeur_level' => $r->vendeur_level,
                 ]);
         });
     }
@@ -142,14 +128,14 @@ class VendeurRepository
      * Filtres + tri + pagination 100 % SQL sur la table précalculée
      * `vendeur_potentiels` → temps de lecture indépendant du volume (~5–80 ms).
      *
-     * @param array $filters keys: famille, departement, age_min, age_max, nb_signaux_min,
-     *                             has_score, has_listing, include_patrimonial, search, page,
-     *                             sort_by, sort_dir, per_page
+     * @param  array  $filters  keys: famille, departement, age_min, age_max, nb_signaux_min,
+     *                          has_score, has_listing, include_patrimonial, search, page,
+     *                          sort_by, sort_dir, per_page
      */
     public function getVendeursPotentiels(array $filters, int $perPage = 25): LengthAwarePaginator
     {
-        $page    = max(1, (int) ($filters['page'] ?? 1));
-        $sortBy  = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville', 'famille', 'effectifs', 'valuation'])
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $sortBy = in_array($filters['sort_by'] ?? '', ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score', 'vendeur_score', 'ville', 'famille', 'effectifs', 'valuation'])
             ? ($filters['sort_by'] ?? 'nb_signaux') : 'nb_signaux';
         $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
@@ -171,10 +157,10 @@ class VendeurRepository
         //    une valeur déjà résolue, donc sans effet sur la carte d'accueil qui expose déjà.
         //    Une valeur inconnue est CONSERVÉE : elle ne matche rien, ce qui est le comportement
         //    attendu — retirer le filtre ferait passer l'écran de 0 résultat à TOUS.
-        if (!empty($filters['famille'])) {
+        if (! empty($filters['famille'])) {
             $query->whereIn('famille', $this->nafService->resolveFamilles((array) $filters['famille']));
         }
-        if (!empty($filters['departement'])) {
+        if (! empty($filters['departement'])) {
             $depts = array_values(array_filter(
                 array_map(fn ($d) => trim((string) $d), (array) $filters['departement']),
                 fn ($d) => $d !== '',
@@ -184,7 +170,7 @@ class VendeurRepository
             // Vendeur envoie 2 car. Tronquer systématiquement à 2 car. renvoyait TOUS les DOM
             // au clic sur le seul cercle Guadeloupe → tableau ≠ carte.
             $canonical = array_values(array_filter($depts, fn ($d) => strlen($d) === 3));
-            $short     = array_values(array_filter($depts, fn ($d) => strlen($d) <= 2));
+            $short = array_values(array_filter($depts, fn ($d) => strlen($d) <= 2));
 
             $query->where(function ($q) use ($canonical, $short) {
                 if ($canonical) {
@@ -198,34 +184,34 @@ class VendeurRepository
         // Préfixe de code NAF, avec ou sans point (« 62.01 » et « 6201 » matchent), mono ou multi.
         // Même sémantique que `CompanyRepository::buildOpportunityQuery` — sans lui, le filtre NAF
         // de la carte d'accueil ne s'appliquait qu'aux reprises et laissait passer les vendeurs.
-        if (!empty($filters['naf_search'])) {
+        if (! empty($filters['naf_search'])) {
             $nafs = array_filter(array_map(
                 fn ($n) => $this->nafService->toCanonical($n),
                 (array) $filters['naf_search']
             ));
 
-            if (!empty($nafs)) {
+            if (! empty($nafs)) {
                 $query->where(function ($q) use ($nafs) {
                     foreach ($nafs as $naf) {
-                        $q->orWhere('code_naf', 'LIKE', addcslashes($naf, '\\%_') . '%');
+                        $q->orWhere('code_naf', 'LIKE', addcslashes($naf, '\\%_').'%');
                     }
                 });
             }
         }
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($filters['search']));
             $query->where(function ($q) use ($search) {
                 $q->where('raison_sociale', 'LIKE', "%{$search}%")
-                  ->orWhere('siren', 'LIKE', "%{$search}%");
+                    ->orWhere('siren', 'LIKE', "%{$search}%");
             });
         }
-        if (!empty($filters['has_score'])) {
+        if (! empty($filters['has_score'])) {
             $query->whereNotNull('opportunity_score');
         }
-        if (!empty($filters['has_listing'])) {
+        if (! empty($filters['has_listing'])) {
             $query->where('has_active_listing', 1);
         }
-        if (!empty($filters['nb_signaux_min'])) {
+        if (! empty($filters['nb_signaux_min'])) {
             $query->where('nb_signaux', '>=', (int) $filters['nb_signaux_min']);
         }
         // Filtre de fraîcheur (carte d'accueil) — `since_days` (7/30/90/365) sur dernier_signal.
@@ -234,19 +220,19 @@ class VendeurRepository
         }
         // `age_dirigeant` étant NULL si la date manque, poser une borne d'âge exclut
         // automatiquement les SIRENs sans date de naissance (NULL ne matche jamais).
-        if (!empty($filters['age_min'])) {
+        if (! empty($filters['age_min'])) {
             $query->where('age_dirigeant', '>=', (int) $filters['age_min']);
         }
-        if (!empty($filters['age_max'])) {
+        if (! empty($filters['age_max'])) {
             $query->where('age_dirigeant', '<=', (int) $filters['age_max']);
         }
         // ⚠️ `effectifs = 0` signifie « non renseigné », pas « aucun salarié » (71 % des lignes) :
         // une tranche doit les exclure. Le `>= min` (min ≥ 1) s'en charge ; un filtre posant
         // uniquement un maximum a besoin de la garde `> 0` explicite.
-        if (!empty($filters['effectifs_min'])) {
+        if (! empty($filters['effectifs_min'])) {
             $query->where('effectifs', '>=', (int) $filters['effectifs_min']);
         }
-        if (!empty($filters['effectifs_max'])) {
+        if (! empty($filters['effectifs_max'])) {
             $query->where('effectifs', '<=', (int) $filters['effectifs_max'])
                 ->where('effectifs', '>', 0);
         }
@@ -257,31 +243,31 @@ class VendeurRepository
 
         // Normalise la shape des lignes pour le frontend (booléens, valuation float).
         $paginator->through(fn ($r) => (object) [
-            'siren'                    => $r->siren,
-            'raison_sociale'           => $r->raison_sociale,
-            'code_naf'                 => $r->code_naf,
-            'famille'                  => $r->famille,
+            'siren' => $r->siren,
+            'raison_sociale' => $r->raison_sociale,
+            'code_naf' => $r->code_naf,
+            'famille' => $r->famille,
             'date_naissance_dirigeant' => $r->date_naissance_dirigeant,
-            'age_dirigeant'            => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
-            'nom_dirigeant'            => $r->nom_dirigeant,
-            'fonction_dirigeant'       => $r->fonction_dirigeant,
-            'code_postal'              => $r->code_postal, // ⚠️ char(2) : c'est un code DÉPARTEMENT
-            'ville'                    => $r->ville,
-            'departement_carte'        => $r->departement_carte, // canonique, DOM sur 3 car.
-            'nb_signaux'               => (int) $r->nb_signaux,
-            'dernier_signal'           => $r->dernier_signal,
-            'types_signaux'            => $r->types_signaux,
-            'opportunity_score'        => $r->opportunity_score !== null ? (int) $r->opportunity_score : null,
-            'opportunity_level'        => $r->opportunity_level,
-            'company_id'               => $r->company_id !== null ? (int) $r->company_id : null,
-            'health_status'            => $r->health_status,
-            'effectifs'                => $r->effectifs !== null ? (int) $r->effectifs : null,
-            'valuation_median'         => $r->valuation_median !== null ? (float) $r->valuation_median : null,
-            'vendeur_score'            => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
-            'vendeur_level'            => $r->vendeur_level,
-            'vendeur_confidence'       => $r->vendeur_confidence,
-            'has_active_listing'       => (bool) $r->has_active_listing,
-            'en_dissolution'           => (bool) $r->en_dissolution, // signal fort de cession imminente
+            'age_dirigeant' => $r->age_dirigeant !== null ? (int) $r->age_dirigeant : null,
+            'nom_dirigeant' => $r->nom_dirigeant,
+            'fonction_dirigeant' => $r->fonction_dirigeant,
+            'code_postal' => $r->code_postal, // ⚠️ char(2) : c'est un code DÉPARTEMENT
+            'ville' => $r->ville,
+            'departement_carte' => $r->departement_carte, // canonique, DOM sur 3 car.
+            'nb_signaux' => (int) $r->nb_signaux,
+            'dernier_signal' => $r->dernier_signal,
+            'types_signaux' => $r->types_signaux,
+            'opportunity_score' => $r->opportunity_score !== null ? (int) $r->opportunity_score : null,
+            'opportunity_level' => $r->opportunity_level,
+            'company_id' => $r->company_id !== null ? (int) $r->company_id : null,
+            'health_status' => $r->health_status,
+            'effectifs' => $r->effectifs !== null ? (int) $r->effectifs : null,
+            'valuation_median' => $r->valuation_median !== null ? (float) $r->valuation_median : null,
+            'vendeur_score' => $r->vendeur_score !== null ? (int) $r->vendeur_score : null,
+            'vendeur_level' => $r->vendeur_level,
+            'vendeur_confidence' => $r->vendeur_confidence,
+            'has_active_listing' => (bool) $r->has_active_listing,
+            'en_dissolution' => (bool) $r->en_dissolution, // signal fort de cession imminente
         ]);
 
         return $paginator;
@@ -306,28 +292,28 @@ class VendeurRepository
                 //    — ne pas en ajouter un. Filesort ~300 ms, accepté
                 //    car déclenché par un clic explicite.
                 $query->orderByRaw("(raison_sociale IS NULL OR raison_sociale = '' OR raison_sociale LIKE '[%') asc")
-                      ->orderBy('raison_sociale', $dir)
-                      ->orderBy('siren');
+                    ->orderBy('raison_sociale', $dir)
+                    ->orderBy('siren');
                 break;
 
             case 'ville':
                 // Vendeurs sans ville rattachée (~0,6 %) toujours en fin, dans les deux sens.
                 $query->orderByRaw("(ville IS NULL OR ville = '') asc")
-                      ->orderBy('ville', $dir)
-                      ->orderBy('siren');
+                    ->orderBy('ville', $dir)
+                    ->orderBy('siren');
                 break;
 
             case 'dernier_signal':
                 $query->orderByRaw('dernier_signal IS NULL asc')
-                      ->orderBy('dernier_signal', $dir)
-                      ->orderBy('siren');
+                    ->orderBy('dernier_signal', $dir)
+                    ->orderBy('siren');
                 break;
 
             case 'age_dirigeant':
                 // DESC âge = plus âgé d'abord (age_dirigeant le plus grand) ; nulls en fin
                 $query->orderByRaw('age_dirigeant IS NULL asc')
-                      ->orderBy('age_dirigeant', $dir)
-                      ->orderBy('siren');
+                    ->orderBy('age_dirigeant', $dir)
+                    ->orderBy('siren');
                 break;
 
             case 'famille':
@@ -337,239 +323,46 @@ class VendeurRepository
                 // glisse `id` dans chaque index secondaire, `siren` n'y est pas : départager sur
                 // lui annulait l'index. Mesuré : 0,320 s → 0,002 s (asc), 0,255 s → 0,001 s (desc).
                 $query->orderBy('famille', $dir)
-                      ->orderBy('id', $dir);
+                    ->orderBy('id', $dir);
                 break;
 
             case 'valuation':
                 // Renseignée sur 0,7 % des lignes : inutile en vue « Vendeurs » seule, mais requise
                 // en vue FUSIONNÉE où la colonne Montant mélange valorisations et prix demandés.
                 $query->orderByRaw('valuation_median IS NULL asc')
-                      ->orderBy('valuation_median', $dir)
-                      ->orderBy('siren');
+                    ->orderBy('valuation_median', $dir)
+                    ->orderBy('siren');
                 break;
 
             case 'effectifs':
                 // 0 vaut « non renseigné » (65,7 % des lignes) au même titre que NULL : les deux
                 // en fin, sinon un tri croissant ouvre sur 100k lignes vides.
                 $query->orderByRaw('(effectifs IS NULL OR effectifs = 0) asc')
-                      ->orderBy('effectifs', $dir)
-                      ->orderBy('siren');
+                    ->orderBy('effectifs', $dir)
+                    ->orderBy('siren');
                 break;
 
-            // Scores absents en fin dans les deux sens. Un COALESCE(…, -1) les placerait en TÊTE
-            // du tri ascendant : un clic « score croissant » ouvrirait sur une page de « — ».
+                // Scores absents en fin dans les deux sens. Un COALESCE(…, -1) les placerait en TÊTE
+                // du tri ascendant : un clic « score croissant » ouvrirait sur une page de « — ».
             case 'score':
                 $query->orderByRaw('opportunity_score IS NULL asc')
-                      ->orderBy('opportunity_score', $dir)
-                      ->orderBy('nb_signaux', 'desc')
-                      ->orderBy('siren');
+                    ->orderBy('opportunity_score', $dir)
+                    ->orderBy('nb_signaux', 'desc')
+                    ->orderBy('siren');
                 break;
 
             case 'vendeur_score':
                 $query->orderByRaw('vendeur_score IS NULL asc')
-                      ->orderBy('vendeur_score', $dir)
-                      ->orderBy('nb_signaux', 'desc')
-                      ->orderBy('siren');
+                    ->orderBy('vendeur_score', $dir)
+                    ->orderBy('nb_signaux', 'desc')
+                    ->orderBy('siren');
                 break;
 
             default: // nb_signaux — index composite (nb_signaux, siren) → backward scan, pas de filesort
                 $query->orderBy('nb_signaux', $dir)
-                      ->orderBy('siren', $dir);
+                    ->orderBy('siren', $dir);
                 break;
         }
-    }
-
-    // Acheteurs actifs — données paginées
-
-    /**
-     * Acquéreurs actifs identifiés dans les annonces BODACC cession_fonds, avec pagination.
-     *
-     * @param array $filters keys: year, famille, cession_type, type_personne, departement,
-     *                             min_count, sort_by, sort_dir, per_page, page
-     */
-    public function getAcquereurs(array $filters): array
-    {
-        $year         = in_array((int) ($filters['year'] ?? 2025), [2024, 2025]) ? (int) ($filters['year'] ?? 2025) : 2025;
-        $famille      = $filters['famille'] ?? '';
-        $cessionType  = $filters['cession_type'] ?? null;
-        $typePersonne = $filters['type_personne'] ?? '';
-        $departement  = $filters['departement'] ?? '';
-        $minCount     = max(1, (int) ($filters['min_count'] ?? 1));
-        $sortBy       = in_array($filters['sort_by'] ?? '', ['nom', 'count', 'derniere_acquisition']) ? ($filters['sort_by'] ?? 'count') : 'count';
-        $sortDir      = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-        $perPage      = in_array((int) ($filters['per_page'] ?? 25), [25, 50, 100]) ? (int) ($filters['per_page'] ?? 25) : 25;
-        $page         = max(1, (int) ($filters['page'] ?? 1));
-
-        // Cache de l'agrégation complète sans limite (clé sans pagination/filtres runtime).
-        // ⚠️ Driver `database` et non `file` : le store partagé scheduler↔web évite le piège de
-        // permissions `root`/`www-data` — le réchauffage par
-        // `vendeur:warm-acquereurs` est ainsi immédiatement visible par le web.
-        $cacheKey = CacheKeys::vendeurAcquereurs($year, (string) $famille, $cessionType);
-
-        $allAggregated = Cache::remember($cacheKey, self::ACQUEREURS_TTL, function () use ($year, $famille, $cessionType) {
-            $query = DB::table('bodacc_scan')
-                ->where('scan_year', $year)
-                ->where('type_annonce', 'cession_fonds')
-                ->whereNotIn('sous_type', ['rectificatif', 'annulation'])
-                ->whereNotNull('bodacc_raw')
-                ->selectRaw("
-                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) AS lp_str,
-                    code_naf,
-                    LEFT(code_postal, 2) AS dept,
-                    date_publication AS date_pub
-                ");
-
-            // `resolveFamilles()` et pas la valeur brute : un signet posé avant un éclatement porte
-            // le slug PARENT, que plus aucune ligne ne porte — la comparaison stricte rendait 0
-            // sans rien signaler. Même règle que `getVendeursPotentiels`.
-            if ($famille) {
-                $familles = $this->nafService->resolveFamilles((array) $famille);
-                $query->whereRaw(
-                    '(' . $this->familleSql . ') IN (' . implode(',', array_fill(0, count($familles), '?')) . ')',
-                    $familles
-                );
-            }
-            if ($cessionType) {
-                $query->where('cession_type', $cessionType);
-            }
-
-            $acquereurs = [];
-
-            $query->orderBy('id')->chunk(2000, function ($rows) use (&$acquereurs) {
-                foreach ($rows as $row) {
-                    $lp = json_decode($row->lp_str ?? '', true);
-                    if (!is_array($lp)) {
-                        continue;
-                    }
-                    $personne = $lp['personne'] ?? null;
-                    if (!$personne) {
-                        continue;
-                    }
-                    $denom = trim($personne['denomination'] ?? '');
-                    if ($denom === '') {
-                        continue;
-                    }
-                    $siren        = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
-                    $typePersonne = $personne['typePersonne'] ?? 'pm';
-
-                    if ($siren !== '') {
-                        $key = 'siren:' . $siren;
-                    } else {
-                        $normalizedDenom = mb_strtolower(trim(preg_replace('/\s+/', ' ', $denom)));
-                        $key             = 'type:' . $typePersonne . '|denom:' . $normalizedDenom;
-                    }
-
-                    if (!isset($acquereurs[$key])) {
-                        $acquereurs[$key] = [
-                            'nom'                 => $denom,
-                            'siren'               => $siren,
-                            'type_personne'       => $typePersonne,
-                            'count'               => 0,
-                            'depts'               => [],
-                            'premiere_acquisition'=> $row->date_pub,
-                            'derniere_acquisition'=> $row->date_pub,
-                        ];
-                    }
-                    $acquereurs[$key]['count']++;
-                    if ($row->dept) {
-                        $acquereurs[$key]['depts'][$row->dept] = ($acquereurs[$key]['depts'][$row->dept] ?? 0) + 1;
-                    }
-                    // Suivi des dates min/max
-                    if ($row->date_pub) {
-                        if ($acquereurs[$key]['premiere_acquisition'] === null || $row->date_pub < $acquereurs[$key]['premiere_acquisition']) {
-                            $acquereurs[$key]['premiere_acquisition'] = $row->date_pub;
-                        }
-                        if ($acquereurs[$key]['derniere_acquisition'] === null || $row->date_pub > $acquereurs[$key]['derniere_acquisition']) {
-                            $acquereurs[$key]['derniere_acquisition'] = $row->date_pub;
-                        }
-                    }
-                }
-            });
-
-            // Pré-tri count DESC dans le cache — array_multisort (plus rapide que usort sur 37k lignes)
-            $acquereurs = array_values($acquereurs);
-            $countKeys = array_column($acquereurs, 'count');
-            array_multisort($countKeys, SORT_DESC, SORT_NUMERIC, $acquereurs);
-
-            return array_values(array_map(function ($a) {
-                arsort($a['depts']);
-                $a['top_departement'] = array_key_first($a['depts']) ?? null;
-                $a['nb_departements'] = count($a['depts']);
-                unset($a['depts']);
-                return $a;
-            }, $acquereurs));
-        });
-
-        // Filtres runtime (non mis en cache pour permettre des combinaisons)
-        $filtered = array_values(array_filter($allAggregated, function ($a) use ($typePersonne, $departement, $minCount) {
-            if ($typePersonne && $a['type_personne'] !== $typePersonne) {
-                return false;
-            }
-            if ($departement && $a['top_departement'] !== $departement) {
-                return false;
-            }
-            if ($a['count'] < $minCount) {
-                return false;
-            }
-            return true;
-        }));
-
-        // Tri dynamique — array_multisort sur clés pré-extraites (6× plus rapide que usort sur 37k lignes).
-        // Le cache est pré-trié count DESC → tri par défaut = 0ms (direct array_slice).
-        if ($sortBy === 'nom') {
-            $keys = array_column($filtered, 'nom');
-            array_multisort($keys, $sortDir === 'asc' ? SORT_ASC : SORT_DESC, SORT_STRING | SORT_FLAG_CASE, $filtered);
-        } elseif ($sortBy === 'derniere_acquisition') {
-            $keys = array_map(fn ($a) => $a['derniere_acquisition'] ?? '', $filtered);
-            array_multisort($keys, $sortDir === 'asc' ? SORT_ASC : SORT_DESC, SORT_STRING, $filtered);
-        } elseif ($sortBy === 'count' && $sortDir === 'asc') {
-            // Le cache est déjà DESC — inverser seulement si ASC demandé
-            $filtered = array_reverse($filtered);
-        }
-
-        $total    = count($filtered);
-        $offset   = ($page - 1) * $perPage;
-        $pageData = array_values(array_slice($filtered, $offset, $perPage));
-
-        // Lookup in_db uniquement pour la page courante
-        $sirensPage = array_filter(array_column($pageData, 'siren'));
-        $inDbPage   = $sirensPage
-            ? DB::table('companies')->whereIn('siren', array_values($sirensPage))->whereNull('deleted_at')->pluck('siren')->flip()->all()
-            : [];
-
-        foreach ($pageData as &$row) {
-            $row['in_db'] = $row['siren'] !== '' && isset($inDbPage[$row['siren']]);
-        }
-        unset($row);
-
-        return [
-            'data'         => $pageData,
-            'total'        => $total,
-            'per_page'     => $perPage,
-            'current_page' => $page,
-            'last_page'    => max(1, (int) ceil($total / $perPage)),
-        ];
-    }
-
-    /**
-     * Réchauffage hors requête HTTP du jeu de base des acquéreurs (vues par défaut `famille=''`,
-     * 2024 + 2025), appelé par `vendeur:warm-acquereurs`. Le cold path (~12 s/an, scan JSON
-     * `bodacc_raw` non indexable) ne s'exécute donc jamais dans une requête utilisateur.
-     * Les vues filtrées par famille gardent leur cold — limite assumée.
-     *
-     * @return array<int, array{ms: float, total: int}>
-     */
-    public function warmAcquereurs(): array
-    {
-        $results = [];
-        foreach (self::ACQUEREURS_YEARS as $year) {
-            Cache::forget(CacheKeys::vendeurAcquereurs($year));
-            $t = microtime(true);
-            $r = $this->getAcquereurs(['year' => $year, 'famille' => '']);
-            $results[$year] = ['ms' => (microtime(true) - $t) * 1000, 'total' => $r['total']];
-        }
-
-        return $results;
     }
 
     // Fiches détail
@@ -594,7 +387,7 @@ class VendeurRepository
         $rows = DB::table('bodacc_scan AS m')
             ->leftJoin('companies AS c', function ($join) {
                 $join->on('c.siren', '=', 'm.siren')
-                     ->whereNull('c.deleted_at');
+                    ->whereNull('c.deleted_at');
             })
             ->leftJoin('opportunity_scores AS os', 'os.company_id', '=', 'c.id')
             ->leftJoin('vendeur_scores AS vs', 'vs.siren', '=', 'm.siren')
@@ -677,46 +470,46 @@ class VendeurRepository
             );
 
             return [
-                'date'           => $row->date_publication,
-                'type'           => $classified['type'],
-                'label'          => $classified['label'],
-                'couleur'        => $classified['couleur'],
+                'date' => $row->date_publication,
+                'type' => $classified['type'],
+                'label' => $classified['label'],
+                'couleur' => $classified['couleur'],
                 'numero_annonce' => $row->numero_annonce,
-                'detail'         => self::extractModifDetail($row->modif_generales),
+                'detail' => self::extractModifDetail($row->modif_generales),
             ];
         })->values()->all();
 
         return [
-            'siren'                    => $first->siren,
-            'raison_sociale'           => $first->raison_sociale,
-            'code_naf'                 => $first->code_naf,
-            'health_status'            => $first->health_status,
-            'effectifs'                => $first->effectifs !== null ? (int) $first->effectifs : null,
-            'code_postal'              => $first->code_postal,
-            'nom_dirigeant'            => $first->nom_dirigeant,
-            'fonction_dirigeant'       => $first->fonction_dirigeant,
+            'siren' => $first->siren,
+            'raison_sociale' => $first->raison_sociale,
+            'code_naf' => $first->code_naf,
+            'health_status' => $first->health_status,
+            'effectifs' => $first->effectifs !== null ? (int) $first->effectifs : null,
+            'code_postal' => $first->code_postal,
+            'nom_dirigeant' => $first->nom_dirigeant,
+            'fonction_dirigeant' => $first->fonction_dirigeant,
             'date_naissance_dirigeant' => $first->date_naissance_dirigeant,
-            'capital_social'           => $first->capital_social !== null ? (int) $first->capital_social : null,
-            'forme_juridique'          => $first->forme_juridique,
-            'inpi_enriched_at'         => $first->inpi_enriched_at,
-            'annuaire_enriched'        => !empty($first->city),
-            'company_id'               => $first->company_id !== null ? (int) $first->company_id : null,
-            'opportunity_score'        => $first->opportunity_score !== null ? (int) $first->opportunity_score : null,
-            'opportunity_level'        => $first->opportunity_level,
-            'vendeur_score'            => $first->vendeur_score !== null ? (int) $first->vendeur_score : null,
-            'vendeur_level'            => $first->vendeur_level,
-            'vendeur_confidence'       => $first->vendeur_confidence,
-            'vendeur_details'          => $first->vendeur_details ? json_decode($first->vendeur_details, true) : null,
-            'vendeur_recommendation'   => $first->vendeur_recommendation,
-            'valuation_median'         => $first->valuation_median !== null ? (float) $first->valuation_median : null,
+            'capital_social' => $first->capital_social !== null ? (int) $first->capital_social : null,
+            'forme_juridique' => $first->forme_juridique,
+            'inpi_enriched_at' => $first->inpi_enriched_at,
+            'annuaire_enriched' => ! empty($first->city),
+            'company_id' => $first->company_id !== null ? (int) $first->company_id : null,
+            'opportunity_score' => $first->opportunity_score !== null ? (int) $first->opportunity_score : null,
+            'opportunity_level' => $first->opportunity_level,
+            'vendeur_score' => $first->vendeur_score !== null ? (int) $first->vendeur_score : null,
+            'vendeur_level' => $first->vendeur_level,
+            'vendeur_confidence' => $first->vendeur_confidence,
+            'vendeur_details' => $first->vendeur_details ? json_decode($first->vendeur_details, true) : null,
+            'vendeur_recommendation' => $first->vendeur_recommendation,
+            'valuation_median' => $first->valuation_median !== null ? (float) $first->valuation_median : null,
             'date_creation_entreprise' => $first->date_creation_entreprise,
-            'dernier_exercice'         => $first->dernier_exercice !== null ? (int) $first->dernier_exercice : null,
-            'signaux'                  => $signaux,
-            'has_plan_cession'         => $this->checkHasPlanCession($first->company_id),
-            'listing_detected'         => $this->getListingDetected($first->siren),
-            'dissolution_detail'       => $this->getDissolutionDetail($first->siren),
-            'financial_history'        => $this->getFinancialHistory($first->company_id !== null ? (int) $first->company_id : null),
-            'ma_news_mentions'         => $this->getMaNewsMentions($first->siren),
+            'dernier_exercice' => $first->dernier_exercice !== null ? (int) $first->dernier_exercice : null,
+            'signaux' => $signaux,
+            'has_plan_cession' => $this->checkHasPlanCession($first->company_id),
+            'listing_detected' => $this->getListingDetected($first->siren),
+            'dissolution_detail' => $this->getDissolutionDetail($first->siren),
+            'financial_history' => $this->getFinancialHistory($first->company_id !== null ? (int) $first->company_id : null),
+            'ma_news_mentions' => $this->getMaNewsMentions($first->siren),
         ];
     }
 
@@ -794,38 +587,38 @@ class VendeurRepository
         // (les boutons Annuaire/INPI créeront la company automatiquement)
         if (! $bodacc && ! $company) {
             return [
-                'siren'                    => $siren,
-                'raison_sociale'           => null,
-                'code_naf'                 => null,
-                'health_status'            => null,
-                'effectifs'                => null,
-                'code_postal'              => null,
-                'nom_dirigeant'            => null,
-                'fonction_dirigeant'       => null,
+                'siren' => $siren,
+                'raison_sociale' => null,
+                'code_naf' => null,
+                'health_status' => null,
+                'effectifs' => null,
+                'code_postal' => null,
+                'nom_dirigeant' => null,
+                'fonction_dirigeant' => null,
                 'date_naissance_dirigeant' => null,
-                'capital_social'           => null,
-                'forme_juridique'          => null,
-                'inpi_enriched_at'         => null,
-                'annuaire_enriched'        => false,
-                'company_id'               => null,
-                'opportunity_score'        => null,
-                'opportunity_level'        => null,
-                'vendeur_score'            => null,
-                'vendeur_level'            => null,
-                'vendeur_confidence'       => null,
-                'vendeur_details'          => null,
-                'vendeur_recommendation'   => null,
-                'valuation_median'         => null,
+                'capital_social' => null,
+                'forme_juridique' => null,
+                'inpi_enriched_at' => null,
+                'annuaire_enriched' => false,
+                'company_id' => null,
+                'opportunity_score' => null,
+                'opportunity_level' => null,
+                'vendeur_score' => null,
+                'vendeur_level' => null,
+                'vendeur_confidence' => null,
+                'vendeur_details' => null,
+                'vendeur_recommendation' => null,
+                'valuation_median' => null,
                 'date_creation_entreprise' => null,
-                'dernier_exercice'         => null,
-                'signaux'                  => [],
-                'has_plan_cession'         => false,
+                'dernier_exercice' => null,
+                'signaux' => [],
+                'has_plan_cession' => false,
                 // Intentionnel : un listing actif peut déjà exister pour ce SIREN
                 // même si aucune ligne bodacc_scan/company n'a encore été créée.
-                'listing_detected'         => $this->getListingDetected($siren),
-                'dissolution_detail'       => null,
-                'financial_history'        => [],
-                'ma_news_mentions'         => $this->getMaNewsMentions($siren),
+                'listing_detected' => $this->getListingDetected($siren),
+                'dissolution_detail' => null,
+                'financial_history' => [],
+                'ma_news_mentions' => $this->getMaNewsMentions($siren),
             ];
         }
 
@@ -843,36 +636,36 @@ class VendeurRepository
         $companyId = $company ? (int) $company->company_id : null;
 
         return [
-            'siren'                    => $siren,
-            'raison_sociale'           => $raisonSociale ?: null,
-            'code_naf'                 => $bodacc?->code_naf ?? $company?->company_naf_code ?? null,
-            'health_status'            => $company?->health_status ?? null,
-            'effectifs'                => $company?->effectifs !== null ? (int) $company->effectifs : null,
-            'code_postal'              => $bodacc?->code_postal ?? $company?->postal_code ?? null,
-            'nom_dirigeant'            => $bodacc?->nom_dirigeant ?? null,
-            'fonction_dirigeant'       => $bodacc?->fonction_dirigeant ?? null,
+            'siren' => $siren,
+            'raison_sociale' => $raisonSociale ?: null,
+            'code_naf' => $bodacc?->code_naf ?? $company?->company_naf_code ?? null,
+            'health_status' => $company?->health_status ?? null,
+            'effectifs' => $company?->effectifs !== null ? (int) $company->effectifs : null,
+            'code_postal' => $bodacc?->code_postal ?? $company?->postal_code ?? null,
+            'nom_dirigeant' => $bodacc?->nom_dirigeant ?? null,
+            'fonction_dirigeant' => $bodacc?->fonction_dirigeant ?? null,
             'date_naissance_dirigeant' => $bodacc?->date_naissance_dirigeant ?? null,
-            'capital_social'           => $company?->capital !== null ? (int) $company->capital : null,
-            'forme_juridique'          => $company?->forme_juridique ?? null,
-            'inpi_enriched_at'         => $company?->inpi_enriched_at ?? null,
-            'annuaire_enriched'        => ! empty($company?->city),
-            'company_id'               => $companyId,
-            'opportunity_score'        => $company?->opportunity_score !== null ? (int) $company->opportunity_score : null,
-            'opportunity_level'        => $company?->opportunity_level ?? null,
-            'vendeur_score'            => $company?->vendeur_score !== null ? (int) $company->vendeur_score : null,
-            'vendeur_level'            => $company?->vendeur_level ?? null,
-            'vendeur_confidence'       => $company?->vendeur_confidence ?? null,
-            'vendeur_details'          => $company?->vendeur_details ? json_decode($company->vendeur_details, true) : null,
-            'vendeur_recommendation'   => $company?->vendeur_recommendation ?? null,
-            'valuation_median'         => $company?->valuation_median !== null ? (float) $company->valuation_median : null,
+            'capital_social' => $company?->capital !== null ? (int) $company->capital : null,
+            'forme_juridique' => $company?->forme_juridique ?? null,
+            'inpi_enriched_at' => $company?->inpi_enriched_at ?? null,
+            'annuaire_enriched' => ! empty($company?->city),
+            'company_id' => $companyId,
+            'opportunity_score' => $company?->opportunity_score !== null ? (int) $company->opportunity_score : null,
+            'opportunity_level' => $company?->opportunity_level ?? null,
+            'vendeur_score' => $company?->vendeur_score !== null ? (int) $company->vendeur_score : null,
+            'vendeur_level' => $company?->vendeur_level ?? null,
+            'vendeur_confidence' => $company?->vendeur_confidence ?? null,
+            'vendeur_details' => $company?->vendeur_details ? json_decode($company->vendeur_details, true) : null,
+            'vendeur_recommendation' => $company?->vendeur_recommendation ?? null,
+            'valuation_median' => $company?->valuation_median !== null ? (float) $company->valuation_median : null,
             'date_creation_entreprise' => $bodacc?->date_creation_entreprise ?? null,
-            'dernier_exercice'         => $company?->dernier_exercice !== null ? (int) $company->dernier_exercice : null,
-            'signaux'                  => [],   // pas de signaux modification pour ce SIREN
-            'has_plan_cession'         => $this->checkHasPlanCession($companyId),
-            'listing_detected'         => $this->getListingDetected($siren),
-            'dissolution_detail'       => null,
-            'financial_history'        => $this->getFinancialHistory($companyId),
-            'ma_news_mentions'         => $this->getMaNewsMentions($siren),
+            'dernier_exercice' => $company?->dernier_exercice !== null ? (int) $company->dernier_exercice : null,
+            'signaux' => [],   // pas de signaux modification pour ce SIREN
+            'has_plan_cession' => $this->checkHasPlanCession($companyId),
+            'listing_detected' => $this->getListingDetected($siren),
+            'dissolution_detail' => null,
+            'financial_history' => $this->getFinancialHistory($companyId),
+            'ma_news_mentions' => $this->getMaNewsMentions($siren),
         ];
     }
 
@@ -881,6 +674,7 @@ class VendeurRepository
         if ($companyId === null) {
             return false;
         }
+
         return DB::table('bodacc_announcements')
             ->where('company_id', (int) $companyId)
             ->where('content', 'LIKE', '%plan de cession%')
@@ -914,12 +708,12 @@ class VendeurRepository
         }
 
         return [
-            'source'           => $listing->source,
-            'titre'            => $listing->titre,
+            'source' => $listing->source,
+            'titre' => $listing->titre,
             'date_publication' => $listing->date_publication,
-            'prix_demande'     => $listing->prix_demande !== null ? (float) $listing->prix_demande : null,
+            'prix_demande' => $listing->prix_demande !== null ? (float) $listing->prix_demande : null,
             'siren_confidence' => (int) $listing->siren_confidence,
-            'url'              => $listing->url,
+            'url' => $listing->url,
         ];
     }
 
@@ -939,7 +733,7 @@ class VendeurRepository
             //    accordait ses 12 points pendant que la fiche n'affichait aucune dissolution.
             ->where(function ($q) {
                 $q->whereRaw('LOWER(bodacc_raw) LIKE ?', ['%dissolution%'])
-                  ->orWhereRaw('LOWER(bodacc_raw) LIKE ?', ['%liquidation amiable%']);
+                    ->orWhereRaw('LOWER(bodacc_raw) LIKE ?', ['%liquidation amiable%']);
             })
             ->orderByDesc('date_publication')
             ->select(['date_publication', 'bodacc_raw'])
@@ -953,7 +747,7 @@ class VendeurRepository
         // bodacc_raw.fields.modificationsgenerales peut être :
         //   - une string JSON imbriquée : '{"descriptif": "Dissolution de la société."}'
         //   - une string plain : "dissolution de la société"
-        $raw        = is_string($record->bodacc_raw) ? json_decode($record->bodacc_raw, true) : null;
+        $raw = is_string($record->bodacc_raw) ? json_decode($record->bodacc_raw, true) : null;
         $descriptif = null;
         if (is_array($raw)) {
             $modif = $raw['fields']['modificationsgenerales'] ?? null;
@@ -970,7 +764,7 @@ class VendeurRepository
 
         return [
             'date_publication' => $record->date_publication,
-            'descriptif'       => $descriptif ?: null,
+            'descriptif' => $descriptif ?: null,
         ];
     }
 
@@ -994,9 +788,9 @@ class VendeurRepository
             ->get()
             ->map(fn ($row) => [
                 'fiscal_year' => (int) $row->fiscal_year,
-                'revenue'     => $row->revenue !== null ? (float) $row->revenue : null,
-                'profit'      => $row->profit  !== null ? (float) $row->profit  : null,
-                'source'      => $row->source  ?? 'inpi',
+                'revenue' => $row->revenue !== null ? (float) $row->revenue : null,
+                'profit' => $row->profit !== null ? (float) $row->profit : null,
+                'source' => $row->source ?? 'inpi',
             ])
             ->values()
             ->all();
@@ -1017,121 +811,9 @@ class VendeurRepository
             ->orderByDesc('date_publication')
             ->limit(5)
             ->get(['id', 'source', 'titre', 'url', 'date_publication',
-                   'type_operation', 'montant_euros', 'acheteur', 'secteur', 'is_pme'])
+                'type_operation', 'montant_euros', 'acheteur', 'secteur', 'is_pme'])
             ->map(fn ($r) => (array) $r)
             ->all();
-    }
-
-    /**
-     * Détail complet d'un acheteur actif : toutes ses acquisitions BODACC
-     * + stats agrégées + identité.
-     *
-     * @return array{
-     *     identity: array{nom: string, siren: string, type_personne: string, in_db: bool},
-     *     stats: array{total: int, premiere_acquisition: string|null, derniere_acquisition: string|null,
-     *                  nb_departements: int, top_secteur: string|null},
-     *     acquisitions: list<array{date_publication: string|null, cedant_siren: string|null,
-     *                              cedant_raison_sociale: string|null, departement: string|null,
-     *                              naf_famille: string|null, code_naf: string|null}>
-     * }|null
-     */
-    public function getAcquereurDetail(string $siren): ?array
-    {
-        // listepersonnes est une chaîne JSON imbriquée dans bodacc_raw — JSON_EXTRACT ne peut pas
-        // traverser ce champ en SQL. On pré-filtre avec LIKE puis on vérifie en PHP (même logique
-        // que getAcquereurs).
-        $candidates = DB::table('bodacc_scan')
-            ->select([
-                'siren AS cedant_siren',
-                DB::raw("COALESCE(
-                    NULLIF(TRIM(raison_sociale), ''),
-                    NULLIF(JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.commercant')), ''),
-                    JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.denomination'))
-                ) AS cedant_raison_sociale"),
-                'date_publication',
-                DB::raw('LEFT(code_postal, 2) AS departement'),
-                DB::raw($this->familleSql . ' AS naf_famille'),
-                'code_naf',
-                DB::raw("JSON_UNQUOTE(JSON_EXTRACT(bodacc_raw, '$.fields.listepersonnes')) AS lp_str"),
-            ])
-            ->where('type_annonce', 'cession_fonds')
-            ->whereNotNull('bodacc_raw')
-            ->where('bodacc_raw', 'like', '%' . $siren . '%')
-            ->orderByDesc('date_publication')
-            ->get();
-
-        // Filtrage PHP : vérifier que le SIREN est bien celui de l'acquéreur
-        $rows = $candidates->filter(function ($row) use ($siren) {
-            $lp       = json_decode($row->lp_str ?? '', true);
-            $personne = is_array($lp) ? ($lp['personne'] ?? null) : null;
-            if (!$personne) {
-                return false;
-            }
-            $actual = str_replace(' ', '', $personne['numeroImmatriculation']['numeroIdentification'] ?? '');
-            return $actual === $siren;
-        });
-
-        if ($rows->isEmpty()) {
-            return null;
-        }
-
-        // Extraire l'identité de l'acquéreur depuis la première annonce
-        $nom          = $siren;
-        $typePersonne = 'pm';
-
-        foreach ($rows as $row) {
-            $lp       = json_decode($row->lp_str ?? '', true);
-            $personne = is_array($lp) ? ($lp['personne'] ?? null) : null;
-            if ($personne) {
-                $nom          = trim($personne['denomination'] ?? $siren);
-                $typePersonne = $personne['typePersonne'] ?? 'pm';
-                break;
-            }
-        }
-
-        $company = DB::table('companies')
-            ->where('siren', $siren)
-            ->whereNull('deleted_at')
-            ->select(['id', 'inpi_enriched_at', 'city', 'address', 'effectifs', 'naf_code', 'name'])
-            ->first();
-
-        $inDb = $company !== null;
-
-        // Stats
-        $dates      = $rows->pluck('date_publication')->filter()->sort()->values();
-        $depts      = $rows->pluck('departement')->filter()->countBy()->sortDesc();
-        $topSecteur = $rows->pluck('naf_famille')->filter()->countBy()->sortDesc()->keys()->first();
-
-        $acquisitions = $rows->map(fn ($r) => [
-            'date_publication'      => $r->date_publication,
-            'cedant_siren'          => $r->cedant_siren,
-            'cedant_raison_sociale' => $r->cedant_raison_sociale,
-            'departement'           => $r->departement,
-            'naf_famille'           => $r->naf_famille,
-            'code_naf'              => $r->code_naf,
-        ])->values()->all();
-
-        return [
-            'identity' => [
-                'nom'                  => $nom,
-                'siren'                => $siren,
-                'type_personne'        => $typePersonne,
-                'in_db'                => $inDb,
-                'inpi_enriched_at'     => $company?->inpi_enriched_at ?? null,
-                'annuaire_enriched'    => $inDb && !empty($company?->city),
-                'raison_sociale_db'    => $company?->name ?? null,
-                'effectifs'            => $company?->effectifs ?? null,
-                'naf_code'             => $company?->naf_code ?? null,
-            ],
-            'stats' => [
-                'total'                => count($acquisitions),
-                'premiere_acquisition' => $dates->first(),
-                'derniere_acquisition' => $dates->last(),
-                'nb_departements'      => $depts->count(),
-                'top_secteur'          => $topSecteur,
-            ],
-            'acquisitions' => $acquisitions,
-        ];
     }
 
     // Recherche rapide (widget dashboard)
@@ -1154,7 +836,7 @@ class VendeurRepository
         //    explicite doit trouver ce qu'on lui demande. Masquer un SIREN que l'utilisateur vient
         //    de taper ferait passer l'outil pour cassé. Ne pas « aligner » cette méthode.
         $isSiren = (bool) preg_match('/^\d+$/', $q);
-        $search  = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+        $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
 
         $rows = DB::table('vendeur_potentiels')
             ->when(
@@ -1167,10 +849,10 @@ class VendeurRepository
             ->get(['siren', 'raison_sociale', 'code_naf', 'nb_signaux']);
 
         return $rows->map(fn ($r) => [
-            'siren'          => $r->siren,
+            'siren' => $r->siren,
             'raison_sociale' => $r->raison_sociale,
-            'code_naf'       => $r->code_naf,
-            'nb_signaux'     => (int) $r->nb_signaux,
+            'code_naf' => $r->code_naf,
+            'nb_signaux' => (int) $r->nb_signaux,
         ])->all();
     }
 
@@ -1260,15 +942,15 @@ class VendeurRepository
                     SUM(vs.confidence = 'low')      AS low_conf
                 FROM vendeur_scores vs
                 JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0
-                " . ($famille !== '' ? 'WHERE vp.famille = ?' : '') . "
-            ", $famille !== '' ? [$famille] : []);
+                ".($famille !== '' ? 'WHERE vp.famille = ?' : '').'
+            ', $famille !== '' ? [$famille] : []);
             $distTotal = (int) ($dist->total ?? 0);
 
             $distribution = [
                 ['level' => 'tres_probable', 'label' => 'Très probable', 'count' => (int) ($dist->tres_probable ?? 0), 'pct' => $distTotal > 0 ? round(($dist->tres_probable / $distTotal) * 100, 1) : 0],
-                ['level' => 'probable',      'label' => 'Probable',      'count' => (int) ($dist->probable      ?? 0), 'pct' => $distTotal > 0 ? round(($dist->probable      / $distTotal) * 100, 1) : 0],
-                ['level' => 'possible',      'label' => 'Possible',      'count' => (int) ($dist->possible      ?? 0), 'pct' => $distTotal > 0 ? round(($dist->possible      / $distTotal) * 100, 1) : 0],
-                ['level' => 'faible',        'label' => 'Faible',        'count' => (int) ($dist->faible        ?? 0), 'pct' => $distTotal > 0 ? round(($dist->faible        / $distTotal) * 100, 1) : 0],
+                ['level' => 'probable',      'label' => 'Probable',      'count' => (int) ($dist->probable ?? 0), 'pct' => $distTotal > 0 ? round(($dist->probable / $distTotal) * 100, 1) : 0],
+                ['level' => 'possible',      'label' => 'Possible',      'count' => (int) ($dist->possible ?? 0), 'pct' => $distTotal > 0 ? round(($dist->possible / $distTotal) * 100, 1) : 0],
+                ['level' => 'faible',        'label' => 'Faible',        'count' => (int) ($dist->faible ?? 0), 'pct' => $distTotal > 0 ? round(($dist->faible / $distTotal) * 100, 1) : 0],
             ];
 
             // Base filtrable par famille sur la table précalculée
@@ -1319,40 +1001,40 @@ class VendeurRepository
                 ->first();
 
             $totalVendeurs = (int) ($agg->total_vendeurs ?? 0);
-            $avecAnnonce   = (int) ($agg->avec_annonce ?? 0);
-            $sig           = $agg;
+            $avecAnnonce = (int) ($agg->avec_annonce ?? 0);
+            $sig = $agg;
 
             return [
-                'distribution'     => $distribution,
+                'distribution' => $distribution,
                 'score_by_famille' => $scoreByFamille->map(fn ($r) => [
-                    'famille'   => $r->famille,
+                    'famille' => $r->famille,
                     'avg_score' => (float) $r->avg_score,
-                    'count'     => (int) $r->count,
-                ])->all(),
-                'age_dirigeant'    => $ageRows->map(fn ($r) => [
-                    'tranche' => (int) $r->tranche,
-                    'label'   => $r->tranche . '–' . ($r->tranche + 9) . ' ans',
-                    'count'   => (int) $r->count,
-                ])->all(),
-                'top_departements' => $deptRows->map(fn ($r) => [
-                    'dept'  => $r->dept,
                     'count' => (int) $r->count,
                 ])->all(),
-                'total_scores'     => $distTotal,
-                'total_vendeurs'   => $totalVendeurs,
-                'avg_score'        => (float) ($dist->avg_score ?? 0),
-                'confidence'       => [
-                    'high'   => (int) ($dist->high_conf   ?? 0),
+                'age_dirigeant' => $ageRows->map(fn ($r) => [
+                    'tranche' => (int) $r->tranche,
+                    'label' => $r->tranche.'–'.($r->tranche + 9).' ans',
+                    'count' => (int) $r->count,
+                ])->all(),
+                'top_departements' => $deptRows->map(fn ($r) => [
+                    'dept' => $r->dept,
+                    'count' => (int) $r->count,
+                ])->all(),
+                'total_scores' => $distTotal,
+                'total_vendeurs' => $totalVendeurs,
+                'avg_score' => (float) ($dist->avg_score ?? 0),
+                'confidence' => [
+                    'high' => (int) ($dist->high_conf ?? 0),
                     'medium' => (int) ($dist->medium_conf ?? 0),
-                    'low'    => (int) ($dist->low_conf    ?? 0),
+                    'low' => (int) ($dist->low_conf ?? 0),
                 ],
-                'signal_types'            => [
+                'signal_types' => [
                     'direction' => (int) ($sig->direction ?? 0),
-                    'capital'   => (int) ($sig->capital   ?? 0),
-                    'siege'     => (int) ($sig->siege     ?? 0),
+                    'capital' => (int) ($sig->capital ?? 0),
+                    'siege' => (int) ($sig->siege ?? 0),
                 ],
                 'avec_annonce_officielle' => $avecAnnonce,
-                'en_dissolution'          => (int) ($sig->en_dissolution ?? 0),
+                'en_dissolution' => (int) ($sig->en_dissolution ?? 0),
             ];
         });
     }
@@ -1381,13 +1063,13 @@ class VendeurRepository
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($months, $famille) {
             $scanYears = $this->getModificationScanYears();
             $startDate = now()->subMonths($months)->startOfMonth()->toDateString();
-            $driver    = DB::getDriverName();
+            $driver = DB::getDriverName();
 
             $monthExpr = match ($driver) {
-                'mysql'  => "DATE_FORMAT(date_publication, '%Y-%m')",
+                'mysql' => "DATE_FORMAT(date_publication, '%Y-%m')",
                 'sqlite' => "strftime('%Y-%m', date_publication)",
-                'pgsql'  => "TO_CHAR(date_publication, 'YYYY-MM')",
-                default  => null,
+                'pgsql' => "TO_CHAR(date_publication, 'YYYY-MM')",
+                default => null,
             };
 
             if ($monthExpr === null) {
@@ -1473,13 +1155,13 @@ class VendeurRepository
             ");
 
             return [
-                'total'                => (int) ($row->total                ?? 0),
-                'jal_total'            => (int) ($row->jal_total            ?? 0),
-                'greffe_total'         => (int) ($row->greffe_total         ?? 0),
-                'transentreprise_total'=> (int) ($row->transentreprise_total ?? 0),
-                'siren_resolved'       => (int) ($row->siren_resolved       ?? 0),
-                'top_depts'            => array_map(fn ($r) => [
-                    'dept'  => $r->dept,
+                'total' => (int) ($row->total ?? 0),
+                'jal_total' => (int) ($row->jal_total ?? 0),
+                'greffe_total' => (int) ($row->greffe_total ?? 0),
+                'transentreprise_total' => (int) ($row->transentreprise_total ?? 0),
+                'siren_resolved' => (int) ($row->siren_resolved ?? 0),
+                'top_depts' => array_map(fn ($r) => [
+                    'dept' => $r->dept,
                     'count' => (int) $r->count,
                 ], $deptRows),
             ];
@@ -1538,18 +1220,18 @@ class VendeurRepository
             ");
 
             return array_map(fn ($r) => [
-                'id'               => (int) $r->id,
-                'siren'            => $r->siren,
-                'titre'            => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
-                'source'           => $r->source,
-                'commune'          => $r->commune !== null ? html_entity_decode((string) $r->commune, ENT_QUOTES | ENT_HTML5) : null,
-                'departement'      => $r->departement,
-                'prix_demande'     => $r->prix_demande !== null ? (int) $r->prix_demande : null,
-                'motif_cession'    => $r->motif_cession !== null ? html_entity_decode((string) $r->motif_cession, ENT_QUOTES | ENT_HTML5) : null,
+                'id' => (int) $r->id,
+                'siren' => $r->siren,
+                'titre' => html_entity_decode((string) $r->titre, ENT_QUOTES | ENT_HTML5),
+                'source' => $r->source,
+                'commune' => $r->commune !== null ? html_entity_decode((string) $r->commune, ENT_QUOTES | ENT_HTML5) : null,
+                'departement' => $r->departement,
+                'prix_demande' => $r->prix_demande !== null ? (int) $r->prix_demande : null,
+                'motif_cession' => $r->motif_cession !== null ? html_entity_decode((string) $r->motif_cession, ENT_QUOTES | ENT_HTML5) : null,
                 'date_publication' => $r->date_publication,
-                'url'              => $r->url,
-                'lat'              => $r->lat !== null ? (float) $r->lat : null,
-                'lng'              => $r->lng !== null ? (float) $r->lng : null,
+                'url' => $r->url,
+                'lat' => $r->lat !== null ? (float) $r->lat : null,
+                'lng' => $r->lng !== null ? (float) $r->lng : null,
             ], $rows);
         });
     }
@@ -1661,15 +1343,15 @@ class VendeurRepository
             ");
 
             return array_map(fn ($r) => [
-                'dept'             => $r->dept,
-                'total'            => (int) $r->total,
-                'jal'              => (int) $r->jal,
-                'greffe'           => (int) $r->greffe,
-                'transentreprise'  => (int) $r->transentreprise,
-                'count_7d'         => (int) $r->count_7d,
-                'count_30d'        => (int) $r->count_30d,
-                'count_90d'        => (int) $r->count_90d,
-                'count_365d'       => (int) $r->count_365d,
+                'dept' => $r->dept,
+                'total' => (int) $r->total,
+                'jal' => (int) $r->jal,
+                'greffe' => (int) $r->greffe,
+                'transentreprise' => (int) $r->transentreprise,
+                'count_7d' => (int) $r->count_7d,
+                'count_30d' => (int) $r->count_30d,
+                'count_90d' => (int) $r->count_90d,
+                'count_365d' => (int) $r->count_365d,
             ], $rows);
         });
     }
@@ -1685,15 +1367,15 @@ class VendeurRepository
     public function getCarteAnnonces(): array
     {
         return array_map(fn ($r) => [
-            'department'      => (string) $r['dept'],
-            'count'           => (int) $r['total'],
-            'jal'             => (int) $r['jal'],
-            'greffe'          => (int) $r['greffe'],
+            'department' => (string) $r['dept'],
+            'count' => (int) $r['total'],
+            'jal' => (int) $r['jal'],
+            'greffe' => (int) $r['greffe'],
             'transentreprise' => (int) $r['transentreprise'],
-            'count_7d'        => (int) $r['count_7d'],
-            'count_30d'       => (int) $r['count_30d'],
-            'count_90d'       => (int) $r['count_90d'],
-            'count_365d'      => (int) $r['count_365d'],
+            'count_7d' => (int) $r['count_7d'],
+            'count_30d' => (int) $r['count_30d'],
+            'count_90d' => (int) $r['count_90d'],
+            'count_365d' => (int) $r['count_365d'],
         ], $this->getListingsMapData());
     }
 
@@ -1723,6 +1405,7 @@ class VendeurRepository
     public function getVendeurGeographicData(string $famille = ''): Collection
     {
         $cacheKey = CacheKeys::vendeurCarteGeo($famille);
+
         return Cache::remember($cacheKey, CacheKeys::VENDEUR_REBUILD_TTL, function () use ($famille) {
             $rows = DB::table('vendeur_potentiels')
                 ->where('is_patrimonial', 0)
@@ -1741,10 +1424,10 @@ class VendeurRepository
 
             return collect($rows)->map(fn ($r) => [
                 'department' => $r->department,
-                'count'      => (int) $r->count,
-                'excellent'  => (int) $r->excellent,
-                'good'       => (int) $r->good,
-                'avg_score'  => (float) $r->avg_score,
+                'count' => (int) $r->count,
+                'excellent' => (int) $r->excellent,
+                'good' => (int) $r->good,
+                'avg_score' => (float) $r->avg_score,
             ])->values();
         });
     }
@@ -1787,11 +1470,11 @@ class VendeurRepository
 
             return collect($rows)->map(fn ($r) => [
                 'department' => (string) $r->department,
-                'famille'    => (string) ($r->famille ?? ''),
-                'count'      => (int) $r->count,
-                'count_7d'   => (int) $r->count_7d,
-                'count_30d'  => (int) $r->count_30d,
-                'count_90d'  => (int) $r->count_90d,
+                'famille' => (string) ($r->famille ?? ''),
+                'count' => (int) $r->count,
+                'count_7d' => (int) $r->count_7d,
+                'count_30d' => (int) $r->count_30d,
+                'count_90d' => (int) $r->count_90d,
                 'count_365d' => (int) $r->count_365d,
             ])->values();
         });
@@ -1830,7 +1513,7 @@ class VendeurRepository
                 ->whereNotNull('c.longitude')
                 ->where(function ($q) use ($departments) {
                     foreach ($departments as $dept) {
-                        $q->orWhere('c.postal_code', 'LIKE', substr((string) $dept, 0, 2) . '%');
+                        $q->orWhere('c.postal_code', 'LIKE', substr((string) $dept, 0, 2).'%');
                     }
                 })
                 ->select([
@@ -1848,18 +1531,18 @@ class VendeurRepository
                     ->whereBetween('c.longitude', [$bounds['west'], $bounds['east']]);
             }
 
-            return $query->get()->map(fn($c) => [
-                'siren'         => $c->siren,
-                'name'          => $c->name,
-                'city'          => $c->city,
+            return $query->get()->map(fn ($c) => [
+                'siren' => $c->siren,
+                'name' => $c->name,
+                'city' => $c->city,
                 // Repli de localisation côté carte quand `city` est absente (nom du département).
-                'postal_code'   => $c->postal_code,
+                'postal_code' => $c->postal_code,
                 'health_status' => $c->health_status,
-                'effectifs'     => $c->effectifs,
-                'score'         => $c->vendeur_score !== null ? (int) $c->vendeur_score : null,
-                'level'         => $c->vendeur_level,
-                'latitude'      => (float) $c->latitude,
-                'longitude'     => (float) $c->longitude,
+                'effectifs' => $c->effectifs,
+                'score' => $c->vendeur_score !== null ? (int) $c->vendeur_score : null,
+                'level' => $c->vendeur_level,
+                'latitude' => (float) $c->latitude,
+                'longitude' => (float) $c->longitude,
             ])->values()->all();
         };
 
@@ -1882,16 +1565,20 @@ class VendeurRepository
     {
         $minYear = (int) now()->subMonths(24)->format('Y');
         $maxYear = (int) now()->format('Y');
+
         return range($minYear, $maxYear);
     }
 
     private static function extractModifDetail(?string $raw): ?string
     {
-        if (!$raw) return null;
+        if (! $raw) {
+            return null;
+        }
         $decoded = json_decode($raw, true);
         if (is_array($decoded) && isset($decoded['descriptif'])) {
             return mb_substr(trim($decoded['descriptif']), 0, 200);
         }
+
         return mb_substr(trim($raw), 0, 200);
     }
 
@@ -1904,9 +1591,9 @@ class VendeurRepository
      */
     public function getAnnonces(array $filters, int $perPage = 25): array
     {
-        $page    = max(1, (int) ($filters['page'] ?? 1));
-        $search  = trim($filters['search'] ?? '');
-        $dept    = trim($filters['departement'] ?? '');
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $search = trim($filters['search'] ?? '');
+        $dept = trim($filters['departement'] ?? '');
         $famille = trim($filters['famille'] ?? '');
 
         // Jeu de base complet (≈ 486 annonces) mis en cache : le LIKE '%plan de cession%'
@@ -1918,9 +1605,10 @@ class VendeurRepository
         if ($search !== '') {
             $needle = mb_strtolower($search);
             $base = array_filter($base, function ($r) use ($needle, $search) {
-                $nameMatch  = $r['raison_sociale'] !== null
+                $nameMatch = $r['raison_sociale'] !== null
                     && mb_strpos(mb_strtolower($r['raison_sociale']), $needle) !== false;
                 $sirenMatch = $r['siren'] !== null && str_starts_with($r['siren'], $search);
+
                 return $nameMatch || $sirenMatch;
             });
         }
@@ -1936,19 +1624,19 @@ class VendeurRepository
             $base = array_filter($base, fn ($r) => in_array($r['famille'], $familles, true));
         }
 
-        $base   = array_values($base);
-        $total  = count($base);
+        $base = array_values($base);
+        $total = count($base);
         $offset = ($page - 1) * $perPage;
 
         // Le jeu de base est déjà trié date DESC (ORDER BY dans buildAnnoncesBaseSet).
         $data = array_slice($base, $offset, $perPage);
 
         return [
-            'data'         => $data,
-            'total'        => $total,
-            'per_page'     => $perPage,
+            'data' => $data,
+            'total' => $total,
+            'per_page' => $perPage,
             'current_page' => $page,
-            'last_page'    => max(1, (int) ceil($total / $perPage)),
+            'last_page' => max(1, (int) ceil($total / $perPage)),
         ];
     }
 
@@ -1960,7 +1648,7 @@ class VendeurRepository
     {
         $depts = [];
         foreach ($this->buildAnnoncesBaseSet() as $r) {
-            if (!empty($r['departement'])) {
+            if (! empty($r['departement'])) {
                 $depts[$r['departement']] = true;
             }
         }
@@ -1985,7 +1673,7 @@ class VendeurRepository
             $rows = DB::table('bodacc_announcements AS ba')
                 ->leftJoin('companies AS c', function ($join) {
                     $join->on('c.id', '=', 'ba.company_id')
-                         ->whereNull('c.deleted_at');
+                        ->whereNull('c.deleted_at');
                 })
                 ->leftJoinSub(
                     DB::table('vendeur_scores')->select(['siren', 'score', 'level']),
@@ -2012,7 +1700,7 @@ class VendeurRepository
 
             return $rows->map(function ($row) {
                 $nature = null;
-                $parts  = explode(' | ', $row->content ?? '', 4);
+                $parts = explode(' | ', $row->content ?? '', 4);
                 foreach ($parts as $part) {
                     $decoded = json_decode($part, true);
                     if (is_array($decoded) && isset($decoded['nature'])) {
@@ -2022,18 +1710,18 @@ class VendeurRepository
                 }
 
                 return [
-                    'id'             => $row->id,
-                    'date'           => $row->date,
-                    'siren'          => $row->siren,
+                    'id' => $row->id,
+                    'date' => $row->date,
+                    'siren' => $row->siren,
                     'raison_sociale' => $row->raison_sociale,
-                    'code_naf'       => $row->code_naf,
-                    'departement'    => $row->departement,
-                    'city'           => $row->city,
-                    'nature'         => $nature ?? 'Plan de cession',
-                    'category'       => $row->category,
-                    'vendeur_score'  => $row->vendeur_score !== null ? (int) $row->vendeur_score : null,
-                    'vendeur_level'  => $row->vendeur_level,
-                    'famille'        => $row->famille,
+                    'code_naf' => $row->code_naf,
+                    'departement' => $row->departement,
+                    'city' => $row->city,
+                    'nature' => $nature ?? 'Plan de cession',
+                    'category' => $row->category,
+                    'vendeur_score' => $row->vendeur_score !== null ? (int) $row->vendeur_score : null,
+                    'vendeur_level' => $row->vendeur_level,
+                    'famille' => $row->famille,
                 ];
             })->values()->all();
         });
@@ -2041,19 +1729,19 @@ class VendeurRepository
 
     public function getListings(array $filters, int $perPage = 25): array
     {
-        $page      = max(1, (int) ($filters['page'] ?? 1));
-        $search    = trim($filters['search'] ?? '');
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $search = trim($filters['search'] ?? '');
         // departement : valeur unique (string) OU plusieurs (array) → whereIn.
-        $depts     = array_values(array_filter(
+        $depts = array_values(array_filter(
             array_map(fn ($d) => trim((string) $d), (array) ($filters['departement'] ?? [])),
             fn ($d) => $d !== '',
         ));
         $subSource = trim($filters['sub_source'] ?? '');
         // Tri (carte d'accueil — en-têtes cliquables). Whitelist stricte : la valeur finit dans un
         // orderByRaw. Défaut inchangé (`date_publication` desc = feed d'annonces).
-        $sortBy    = in_array($filters['sort_by'] ?? '', ['titre', 'commune', 'prix_demande', 'vendeur_score', 'date_publication', 'secteur_raw'], true)
+        $sortBy = in_array($filters['sort_by'] ?? '', ['titre', 'commune', 'prix_demande', 'vendeur_score', 'date_publication', 'secteur_raw'], true)
             ? $filters['sort_by'] : 'date_publication';
-        $sortDir   = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        $sortDir = ($filters['sort_dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
         $valuationSub = DB::table('company_valuations')
             ->select(['company_id', DB::raw('MAX(valuation_median) AS valuation_median')])
@@ -2096,7 +1784,7 @@ class VendeurRepository
             // Pour les SIRENs résolus → seulement la meilleure source (rn = 1)
             $query->where(function ($q) {
                 $q->whereNull('listings.siren')
-                  ->orWhere('dedup.rn', '=', 1);
+                    ->orWhere('dedup.rn', '=', 1);
             });
         }
 
@@ -2107,21 +1795,21 @@ class VendeurRepository
 
             $query->where(function ($q) use ($escaped) {
                 $q->where('listings.titre', 'LIKE', "%{$escaped}%")
-                  ->orWhere('listings.secteur_raw', 'LIKE', "%{$escaped}%")
-                  ->orWhere('listings.commune', 'LIKE', "%{$escaped}%")
+                    ->orWhere('listings.secteur_raw', 'LIKE', "%{$escaped}%")
+                    ->orWhere('listings.commune', 'LIKE', "%{$escaped}%")
                   // SIREN + raison sociale : la jointure `companies AS c` existe déjà ci-dessus,
                   // aucune requête supplémentaire. Sans ça, chercher un SIREN sur la couche
                   // Annonces ne renvoyait jamais rien (le placeholder l'annonce pourtant).
-                  ->orWhere('listings.siren', 'LIKE', "{$escaped}%")
-                  ->orWhere('c.name', 'LIKE', "%{$escaped}%");
+                    ->orWhere('listings.siren', 'LIKE', "{$escaped}%")
+                    ->orWhere('c.name', 'LIKE', "%{$escaped}%");
             });
         }
 
-        if (!empty($depts)) {
+        if (! empty($depts)) {
             // Filtre sur le code département CANONIQUE (Corse 2a/2b → 20, DOM 3 car.) — cohérent
             // avec les cercles de la carte et le dropdown (getListingsDepartements), qui sont canoniques.
             $deptSqlFilter = $this->listingDeptSql('listings.departement');
-            $ph            = implode(',', array_fill(0, count($depts), '?'));
+            $ph = implode(',', array_fill(0, count($depts), '?'));
             $query->whereRaw("({$deptSqlFilter}) IN ({$ph})", $depts);
         }
 
@@ -2135,7 +1823,7 @@ class VendeurRepository
 
         $this->applyListingSort($query, $sortBy, $sortDir);
 
-        $rows  = $query->forPage($page, $perPage)
+        $rows = $query->forPage($page, $perPage)
             ->get([
                 'listings.id', 'listings.source', 'listings.titre', 'listings.secteur_raw',
                 'listings.departement', 'listings.commune', 'listings.prix_demande',
@@ -2153,11 +1841,11 @@ class VendeurRepository
             ]);
 
         return [
-            'data'         => $rows,
-            'total'        => $total,
-            'per_page'     => $perPage,
+            'data' => $rows,
+            'total' => $total,
+            'per_page' => $perPage,
             'current_page' => $page,
-            'last_page'    => max(1, (int) ceil($total / $perPage)),
+            'last_page' => max(1, (int) ceil($total / $perPage)),
         ];
     }
 
@@ -2173,28 +1861,28 @@ class VendeurRepository
         switch ($sortBy) {
             case 'titre':
                 $query->orderByRaw("(listings.titre IS NULL OR listings.titre = '') asc")
-                      ->orderBy('listings.titre', $dir)
-                      ->orderBy('listings.id');
+                    ->orderBy('listings.titre', $dir)
+                    ->orderBy('listings.id');
                 break;
 
             case 'commune':
                 $query->orderByRaw("(listings.commune IS NULL OR listings.commune = '') asc")
-                      ->orderBy('listings.commune', $dir)
-                      ->orderBy('listings.id');
+                    ->orderBy('listings.commune', $dir)
+                    ->orderBy('listings.id');
                 break;
 
             case 'prix_demande':
                 $query->orderByRaw('listings.prix_demande IS NULL asc')
-                      ->orderBy('listings.prix_demande', $dir)
-                      ->orderBy('listings.id');
+                    ->orderBy('listings.prix_demande', $dir)
+                    ->orderBy('listings.id');
                 break;
 
             case 'secteur_raw':
                 // Renseigné sur 25 % des annonces seulement (Transentreprise) : les vides en fin
                 // dans les deux sens, sinon un tri croissant ouvre sur 3 pages de « — ».
                 $query->orderByRaw("(listings.secteur_raw IS NULL OR listings.secteur_raw = '') asc")
-                      ->orderBy('listings.secteur_raw', $dir)
-                      ->orderBy('listings.id');
+                    ->orderBy('listings.secteur_raw', $dir)
+                    ->orderBy('listings.id');
                 break;
 
             case 'vendeur_score':
@@ -2202,14 +1890,14 @@ class VendeurRepository
                 // (un COALESCE(…, -1) les remontait en tête du tri croissant, soit 30 pages de « — »).
                 // Tie-break sur la fraîcheur de l'annonce.
                 $query->orderByRaw('vs.score IS NULL asc')
-                      ->orderBy('vs.score', $dir)
-                      ->orderBy('listings.date_publication', 'desc')
-                      ->orderBy('listings.id');
+                    ->orderBy('vs.score', $dir)
+                    ->orderBy('listings.date_publication', 'desc')
+                    ->orderBy('listings.id');
                 break;
 
             default: // date_publication — tri par défaut du feed (comportement historique)
                 $query->orderBy('listings.date_publication', $dir)
-                      ->orderBy('listings.id', $dir);
+                    ->orderBy('listings.id', $dir);
                 break;
         }
     }
@@ -2230,5 +1918,4 @@ class VendeurRepository
             ->values()
             ->all();
     }
-
 }

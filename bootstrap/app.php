@@ -6,15 +6,15 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        web: __DIR__ . '/../routes/web.php',
-        commands: __DIR__ . '/../routes/console.php',
+        web: __DIR__.'/../routes/web.php',
+        commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -47,8 +47,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 scoring:calculate FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ scoring:calculate COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 scoring:calculate FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ scoring:calculate COMPLETED at '.now()));
 
         // ========================
         // SCORING VENDEUR — 00:30 (incrémental) + dimanche 22:00 (complet)
@@ -70,8 +70,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 vendeur:calculate-scores FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ vendeur:calculate-scores COMPLETED at '.now()));
 
         // Recalcul COMPLET hebdomadaire — c'est lui qui fait suivre le score à sa donnée.
         $schedule->command('vendeur:calculate-scores --force')
@@ -79,8 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(180) // 3 h de verrou pour ~1 h 07 mesurées en prod
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 vendeur:calculate-scores --force FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ vendeur:calculate-scores --force COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 vendeur:calculate-scores --force FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ vendeur:calculate-scores --force COMPLETED at '.now()));
 
         // ========================
         // TABLE PRÉCALCULÉE Vendeurs potentiels — 00:45
@@ -93,8 +93,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 vendeur:rebuild-potentiels FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ vendeur:rebuild-potentiels COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 vendeur:rebuild-potentiels FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ vendeur:rebuild-potentiels COMPLETED at '.now()));
 
         // ========================
         // VALORISATION — 01:00
@@ -117,8 +117,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // bloqué 14 jours par un verrou orphelin, statut « success » chaque nuit.
             ->withoutOverlapping(10)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 valuation:calculate FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ valuation:calculate COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 valuation:calculate FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ valuation:calculate COMPLETED at '.now()));
 
         // ========================
         // ENRICHISSEMENT SIRENE BODACC 2025 — 02:00
@@ -131,8 +131,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2025 FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2025 COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-sirene 2025 FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-sirene 2025 COMPLETED at '.now()));
 
         // ========================
         // ENRICHISSEMENT SIRENE BODACC 2024 — 03:00
@@ -142,8 +142,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(480)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene 2024 FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-sirene 2024 FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-sirene 2024 COMPLETED at '.now()));
 
         // ========================
         // RATTRAPAGE NAF CESSIONS — 16:00 (fenêtre libre, hors crons SIRENE 02h/03h)
@@ -156,8 +156,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(300)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:reenrich-cession-naf FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:reenrich-cession-naf COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:reenrich-cession-naf FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:reenrich-cession-naf COMPLETED at '.now()));
 
         // ========================
         // GÉOCODAGE ADRESSES — 04:00
@@ -167,8 +167,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 enrich:geocode FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ enrich:geocode COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 enrich:geocode FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ enrich:geocode COMPLETED at '.now()));
 
         // ========================
         // ENRICHISSEMENT INPI BODACC (Module Cessions) — 05:00
@@ -181,8 +181,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(360)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-inpi FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-inpi COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-inpi FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-inpi COMPLETED at '.now()));
 
         // DÉSACTIVÉ — Module Reprise INPI (quota basculé sur Module Cessions)
         // Réactiver quand Module Cessions sera suffisamment enrichi (~96 jours à 5000/j)
@@ -208,8 +208,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->timezone('Europe/Paris')
                 ->withoutOverlapping(360)
                 ->runInBackground()
-                ->onFailure(fn() => \Log::error('🔴 bodacc:fix-naf FAILED at ' . now()))
-                ->onSuccess(fn() => \Log::info('✅ bodacc:fix-naf COMPLETED at ' . now()));
+                ->onFailure(fn () => \Log::error('🔴 bodacc:fix-naf FAILED at '.now()))
+                ->onSuccess(fn () => \Log::info('✅ bodacc:fix-naf COMPLETED at '.now()));
         }
 
         // ========================
@@ -220,8 +220,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:scan FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:scan COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:scan FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:scan COMPLETED at '.now()));
 
         // ========================
         // SCAN BODACC ANNÉE COURANTE (table bodacc_scan) — 21:00
@@ -248,13 +248,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // les publications tardives après un changement de mois), sans toucher au checkpoint de
         // l'année. Mesuré : 23 pages / 21 s pour bodacc_a sur un mois.
         // ========================
-        $schedule->command('bodacc:scan-year ' . date('Y') . ' --resume --refresh=2')
+        $schedule->command('bodacc:scan-year '.date('Y').' --resume --refresh=2')
             ->dailyAt('21:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(180) // 3 h de verrou pour 11 min 32 s mesurées
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:scan-year FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:scan-year COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:scan-year FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:scan-year COMPLETED at '.now()));
 
         // ========================
         // ENRICHISSEMENT SIRENE BODACC ANNÉE COURANTE — 23:30
@@ -272,13 +272,13 @@ return Application::configure(basePath: dirname(__DIR__))
         //    2000 garde 87 % du débit de 500 sans rejeter un seul appel. 500 martelait l'API pour
         //    un gain marginal, en exposant l'IP à un blocage — déjà subi sur l'API INPI.
         // ========================
-        $schedule->command('bodacc:enrich-sirene --year=' . date('Y') . ' --limit=10000 --delay=2000')
+        $schedule->command('bodacc:enrich-sirene --year='.date('Y').' --limit=10000 --delay=2000')
             ->dailyAt('23:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping(480) // 10 000 SIREN à ~1 677/h ≈ 6 h : verrou de 8 h
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 bodacc:enrich-sirene année courante FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ bodacc:enrich-sirene année courante COMPLETED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Analyse Sectorielle (Module Cessions) — 11:45
@@ -291,8 +291,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 cessions:warm-analyse FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ cessions:warm-analyse COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 cessions:warm-analyse FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ cessions:warm-analyse COMPLETED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Synthèse Marché + Comparaison (Module Cessions) — 11:50
@@ -306,8 +306,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 cessions:warm-marche FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ cessions:warm-marche COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 cessions:warm-marche FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ cessions:warm-marche COMPLETED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE /admin — toutes les 4 min
@@ -320,7 +320,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(5)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 admin:warm-status FAILED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 admin:warm-status FAILED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Dashboard (/) — toutes les 30 min
@@ -335,7 +335,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(10)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 dashboard:warm FAILED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 dashboard:warm FAILED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Analytics (/analytics) — toutes les 30 min
@@ -350,24 +350,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(10)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 analytics:warm FAILED at ' . now()));
-
-        // ========================
-        // RÉCHAUFFAGE CACHE Acquereurs (Module Vendeur) — toutes les 30 min
-        // Le cold path (~12 s/an : scan JSON bodacc_raw de ~44k annonces cession_fonds +
-        // json_decode PHP, non-indexable) ne doit jamais s'exécuter dans une requête HTTP.
-        // Réchauffe les vues par défaut (famille='') pour 2024 + 2025. Cache migré du driver
-        // `file` → `database` (store partagé scheduler↔web, pas de piège permissions root/www-data —
-        // les deux conteneurs lisent la même table).
-        // TTL caches = 90 min ≥ 3× l'intervalle (VendeurRepository::ACQUEREURS_TTL)
-        // → le cold path ne réapparaît jamais, même si un cycle de warm est manqué.
-        // ========================
-        $schedule->command('vendeur:warm-acquereurs')
-            ->everyThirtyMinutes()
-            ->timezone('Europe/Paris')
-            ->withoutOverlapping(10)
-            ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 vendeur:warm-acquereurs FAILED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 analytics:warm FAILED at '.now()));
 
         // ========================
         // RÉCHAUFFAGE CACHE Carte d'accueil (/) — toutes les 30 min
@@ -382,7 +365,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(10)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 carte:warm FAILED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 carte:warm FAILED at '.now()));
 
         // ========================
         // ENRICHISSEMENT ANNUAIRE — 12:00  (RÉACTIVÉ le 2026-06-06 après expiration du ban IP data.gouv)
@@ -395,8 +378,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->timezone('Europe/Paris')
                 ->withoutOverlapping(960)
                 ->runInBackground()
-                ->onFailure(fn() => \Log::error('🔴 enrich:annuaire FAILED at ' . now()))
-                ->onSuccess(fn() => \Log::info('✅ enrich:annuaire COMPLETED at ' . now()));
+                ->onFailure(fn () => \Log::error('🔴 enrich:annuaire FAILED at '.now()))
+                ->onSuccess(fn () => \Log::info('✅ enrich:annuaire COMPLETED at '.now()));
 
             // Récupération hebdomadaire des reprises NON LOCALISÉES sur la carte d'accueil :
             // retente l'Annuaire pour les is_target sans adresse (donc sans code postal). Le cron
@@ -409,8 +392,8 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->timezone('Europe/Paris')
                 ->withoutOverlapping(960)
                 ->runInBackground()
-                ->onFailure(fn() => \Log::error('🔴 enrich:annuaire --targets-only FAILED at ' . now()))
-                ->onSuccess(fn() => \Log::info('✅ enrich:annuaire --targets-only COMPLETED at ' . now()));
+                ->onFailure(fn () => \Log::error('🔴 enrich:annuaire --targets-only FAILED at '.now()))
+                ->onSuccess(fn () => \Log::info('✅ enrich:annuaire --targets-only COMPLETED at '.now()));
         }
 
         // ========================
@@ -421,8 +404,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(120)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 enrich:boamp FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ enrich:boamp COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 enrich:boamp FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ enrich:boamp COMPLETED at '.now()));
 
         // ========================
         // ENRICHISSEMENT LEGIFRANCE — 14:00
@@ -432,8 +415,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 enrich:legifrance FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ enrich:legifrance COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 enrich:legifrance FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ enrich:legifrance COMPLETED at '.now()));
 
         // ========================
         // RÉCAP CRONS (monitoring ntfy) — 20:00
@@ -445,8 +428,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->dailyAt('20:00')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
-            ->onFailure(fn() => \Log::error('🔴 monitor:cron-digest FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ monitor:cron-digest COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 monitor:cron-digest FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ monitor:cron-digest COMPLETED at '.now()));
 
         // ========================
         // PRESSE M&A — 06:30 (La Tribune + Google News M&A + Google News OPA/Bourse)
@@ -458,8 +441,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 ma:watch-rss FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ ma:watch-rss COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 ma:watch-rss FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ ma:watch-rss COMPLETED at '.now()));
 
         // ========================
         // ANNONCES DE CESSION — 07:00 (JAL annonces-legales.fr + Transentreprise RSS)
@@ -470,8 +453,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 listings:scrape FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ listings:scrape COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 listings:scrape FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ listings:scrape COMPLETED at '.now()));
 
         // ========================
         // RÉSOLUTION SIREN LISTINGS — 08:00 (après le scrape de 07:00)
@@ -483,8 +466,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 listings:resolve-sirens FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ listings:resolve-sirens COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 listings:resolve-sirens FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ listings:resolve-sirens COMPLETED at '.now()));
 
         // ========================
         // GÉOCODAGE LISTINGS — 08:30 (commune → lat/lng pour les markers carte d'accueil)
@@ -495,8 +478,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(60)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 listings:geocode FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ listings:geocode COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 listings:geocode FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ listings:geocode COMPLETED at '.now()));
 
         // ========================
         // CLEANUP LISTINGS — Dimanche 09:00 (vérification 404 des URLs actives)
@@ -506,8 +489,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(30) // 30 min de verrou pour ~4 min de travail (500 HEAD à ~500 ms)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 listings:cleanup FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ listings:cleanup COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 listings:cleanup FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ listings:cleanup COMPLETED at '.now()));
 
         // ========================
         // DECP MARCHÉS PUBLICS — 07:30 (rechargement complet, après les enrichissements INPI/NAF)
@@ -517,8 +500,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->timezone('Europe/Paris')
             ->withoutOverlapping(240) // 4 h de verrou pour ~1 h de travail (2 Go à télécharger puis importer)
             ->runInBackground()
-            ->onFailure(fn() => \Log::error('🔴 decp:import FAILED at ' . now()))
-            ->onSuccess(fn() => \Log::info('✅ decp:import COMPLETED at ' . now()));
+            ->onFailure(fn () => \Log::error('🔴 decp:import FAILED at '.now()))
+            ->onSuccess(fn () => \Log::info('✅ decp:import COMPLETED at '.now()));
 
         // ========================
         // PURGE SOFT-DELETES — 1er du mois à 03:30
@@ -527,7 +510,7 @@ return Application::configure(basePath: dirname(__DIR__))
             ->monthlyOn(1, '03:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
-            ->onSuccess(fn() => \Log::info('✅ companies:purge COMPLETED at ' . now()));
+            ->onSuccess(fn () => \Log::info('✅ companies:purge COMPLETED at '.now()));
 
         // ========================
         // PURGE ENRICHMENT LOGS — Dimanche 04:30
@@ -536,11 +519,11 @@ return Application::configure(basePath: dirname(__DIR__))
             ->weeklyOn(0, '04:30')
             ->timezone('Europe/Paris')
             ->withoutOverlapping()
-            ->onSuccess(fn() => \Log::info('✅ logs:purge COMPLETED at ' . now()));
+            ->onSuccess(fn () => \Log::info('✅ logs:purge COMPLETED at '.now()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (mixed $response, \Throwable $_exception, Request $request) {
-            if (!$response instanceof SymfonyResponse) {
+            if (! $response instanceof SymfonyResponse) {
                 return $response;
             }
 

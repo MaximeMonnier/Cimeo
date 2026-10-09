@@ -14,27 +14,30 @@ final class CacheKeys
 {
     // ── Dashboard (/tableau-de-bord) — réchauffé par `dashboard:warm` ─────────────────────
 
-    const DASHBOARD_STATS             = 'dashboard.stats';
+    const DASHBOARD_STATS = 'dashboard.stats';
+
     const DASHBOARD_TOP_OPPORTUNITIES = 'dashboard.top_opportunities_v2';
 
     // ── Analytics (/analytics) — réchauffé par `analytics:warm` ──────────────────────────
 
-    const ANALYTICS_INDEX             = 'analytics.index';
+    const ANALYTICS_INDEX = 'analytics.index';
+
     const ANALYTICS_TOP_OPPORTUNITIES = 'analytics.top_opportunities_v2';
-    const ANALYTICS_TOP_NAF_CODES     = 'analytics.top_naf_codes.v4';
+
+    const ANALYTICS_TOP_NAF_CODES = 'analytics.top_naf_codes.v4';
 
     /** Timeline BODACC, cachée par valeur de `months` (6/12/24) — les 3 vues sont réchauffées. */
     public static function analyticsTimeline(int $months): string
     {
-        return 'analytics.timeline.v1.' . $months;
+        return 'analytics.timeline.v1.'.$months;
     }
 
     /** Markers de la carte Analytics — payload dépendant du jeu de départements demandé. */
     public static function analyticsCompaniesMap(array $departments, bool $includeUnscored): string
     {
         return 'analytics.companies_map.v2.'
-            . ($includeUnscored ? 'all.' : '')
-            . md5(implode(',', $departments));
+            .($includeUnscored ? 'all.' : '')
+            .md5(implode(',', $departments));
     }
 
     const OPPORTUNITIES_STATS = 'opportunities.stats';
@@ -45,12 +48,14 @@ final class CacheKeys
     // ── Carte d'accueil (/) — couches agrégées par (département × famille) ───────────────
 
     const CARTE_OPPORTUNITES = 'carte.opportunites_dept_famille.v4'; // v2: toutes les reprises (is_target) · v3: + compteurs par tranche de fraîcheur (7/30/90/365j)
-    const CARTE_VENDEURS     = 'carte.vendeurs_dept_famille.v4';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
+
+    const CARTE_VENDEURS = 'carte.vendeurs_dept_famille.v4';     // v2: + compteurs par tranche de fraîcheur (7/30/90/365j)
 
     // Date de la donnée la plus récente de chaque couche — affichée sous le filtre « Fraîcheur »,
     // qui sinon ne dit pas sur quel stock il porte (les 3 couches n'avancent pas au même rythme).
     const CARTE_FRESHNESS_REPRISES = 'carte.freshness_reprises.v1'; // MAX(procedure_date) sur is_target — ~30 ms, seule des 3 à coûter
-    const CARTE_FRESHNESS_VENDEUR  = 'carte.freshness_vendeur.v2';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
+
+    const CARTE_FRESHNESS_VENDEUR = 'carte.freshness_vendeur.v2';  // MAX(dernier_signal) + MAX(date_publication) — <1 ms
 
     /**
      * Compteur de la source « Marché » du tableau de la carte d'accueil.
@@ -59,14 +64,16 @@ final class CacheKeys
      */
     public static function carteActivesCount(array $filters): string
     {
-        return 'carte.actives_count.v1.' . md5(serialize($filters));
+        return 'carte.actives_count.v1.'.md5(serialize($filters));
     }
 
     // ── Module « Entreprises actives » — stock SIRENE (~4,3 M lignes) ────────────────────
     // Le contenu ne change qu'à l'import mensuel du stock INSEE, d'où un TTL de 24 h.
 
-    const ENTREPRISES_ACTIVES_TOTAL        = 'entreprises_actives.total.v1';
-    const ENTREPRISES_ACTIVES_FAMILLES     = 'entreprises_actives.familles.v2';
+    const ENTREPRISES_ACTIVES_TOTAL = 'entreprises_actives.total.v1';
+
+    const ENTREPRISES_ACTIVES_FAMILLES = 'entreprises_actives.familles.v2';
+
     const ENTREPRISES_ACTIVES_DEPARTEMENTS = 'entreprises_actives.departements.v1';
 
     // ⚠️ Bump collectif du 19/08/2026 (ADR-008) : les clés ci-dessous portent le slug de famille
@@ -80,8 +87,10 @@ final class CacheKeys
     // Les 7 premières sont purgées par `vendeur:rebuild-potentiels` (00h45) et, pour deux
     // d'entre elles, par `vendeur:calculate-scores` (00h30) — d'où le désalignement historique.
 
-    const VENDEUR_STATS        = 'vendeur.stats.v7';
-    const VENDEUR_FAMILLES     = 'vendeur.familles.v5';
+    const VENDEUR_STATS = 'vendeur.stats.v7';
+
+    const VENDEUR_FAMILLES = 'vendeur.familles.v5';
+
     const VENDEUR_DEPARTEMENTS = 'vendeur.departements.v5';
 
     public static function vendeurTop(int $limit): string
@@ -91,45 +100,48 @@ final class CacheKeys
 
     public static function vendeurAnalyse(string $famille): string
     {
-        return 'vendeur.analyse.v9.' . md5($famille);
+        return 'vendeur.analyse.v9.'.md5($famille);
     }
 
     public static function vendeurCarteGeo(string $famille): string
     {
-        return 'vendeur.carte_geo.v7.' . md5($famille);
+        return 'vendeur.carte_geo.v7.'.md5($famille);
     }
 
     public static function vendeurSignauxMensuel(int $months, string $famille): string
     {
-        return 'vendeur.signaux_mensuel.v6.' . $months . '.' . md5($famille);
-    }
-
-    /** Jeu de base des acquéreurs — purgé par `vendeur:warm-acquereurs` via `warmAcquereurs()`. */
-    public static function vendeurAcquereurs(int $year, string $famille = '', ?string $cessionType = null): string
-    {
-        return "vendeur.acquereurs_all_v5_{$year}_" . md5($famille . ($cessionType ?? ''));
+        return 'vendeur.signaux_mensuel.v6.'.$months.'.'.md5($famille);
     }
 
     /** Markers vendeurs de la carte — payload dépendant du jeu de départements demandé. */
     public static function vendeurCompaniesMap(array $departments): string
     {
-        return 'vendeur.companies_map.v3.' . md5(implode(',', array_map('strval', $departments)));
+        return 'vendeur.companies_map.v3.'.md5(implode(',', array_map('strval', $departments)));
     }
 
-    const VENDEUR_LISTINGS_STATS             = 'vendeur.listings_stats.v1';
-    const VENDEUR_LISTINGS_MAP               = 'vendeur.listings_map.v3';
-    const VENDEUR_LISTINGS_MAP_ITEMS         = 'vendeur.listings_map_items.v4';
+    const VENDEUR_LISTINGS_STATS = 'vendeur.listings_stats.v1';
+
+    const VENDEUR_LISTINGS_MAP = 'vendeur.listings_map.v3';
+
+    const VENDEUR_LISTINGS_MAP_ITEMS = 'vendeur.listings_map_items.v4';
+
     const VENDEUR_LISTING_ACTIVE_SIREN_COUNT = 'vendeur.listing_active_siren_count.v1';
-    const VENDEUR_PATRIMONIAL_COUNT          = 'vendeur.patrimonial_count.v1';
-    const VENDEUR_PLAN_CESSION_SIRENS        = 'vendeur.plan_cession_sirens.v1';
-    const VENDEUR_PLAN_CESSION_BY_DEPT       = 'vendeur.plan_cession_by_dept.v2';
-    const VENDEUR_ANNONCES_BASE              = 'vendeur.annonces_base.v2';
-    const MA_NEWS_STATS                      = 'ma_news.stats.v1';
+
+    const VENDEUR_PATRIMONIAL_COUNT = 'vendeur.patrimonial_count.v1';
+
+    const VENDEUR_PLAN_CESSION_SIRENS = 'vendeur.plan_cession_sirens.v1';
+
+    const VENDEUR_PLAN_CESSION_BY_DEPT = 'vendeur.plan_cession_by_dept.v2';
+
+    const VENDEUR_ANNONCES_BASE = 'vendeur.annonces_base.v2';
+
+    const MA_NEWS_STATS = 'ma_news.stats.v1';
 
     // ── Module Cessions ──────────────────────────────────────────────────────────────────
     // Les 6 premières sont purgées par `cessions:warm-marche` (11h50).
 
-    const CESSIONS_COMPARAISON_YEARS    = 'module_cessions_comparaison_years.v4';
+    const CESSIONS_COMPARAISON_YEARS = 'module_cessions_comparaison_years.v4';
+
     const CESSIONS_COMPARAISON_ALLYEARS = 'module_cessions_comparaison_allyears.v4';
 
     public static function cessionsSynthese(int $year): string
@@ -160,7 +172,7 @@ final class CacheKeys
      */
     public static function cessionsAnalyse(array $normalizedFilters): string
     {
-        return 'analyse_sectorielle.v12.' . md5(serialize($normalizedFilters));
+        return 'analyse_sectorielle.v12.'.md5(serialize($normalizedFilters));
     }
 
     /**
@@ -177,30 +189,28 @@ final class CacheKeys
     {
         unset($normalizedFilters['famille']);
 
-        return 'analyse_secteurs.v1.' . md5(serialize($normalizedFilters));
+        return 'analyse_secteurs.v1.'.md5(serialize($normalizedFilters));
     }
 
     public static function cessionsNafCodes(int|string $yearKey, ?string $famille, ?string $cessionType, int $top): string
     {
-        return "naf_codes_v3_{$yearKey}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        return "naf_codes_v3_{$yearKey}_".md5((string) $famille.($cessionType ? ('_ct_'.$cessionType) : ''))."_{$top}";
     }
 
     public static function cessionsAgeDirigeants(int|string $yearKey, ?string $famille, ?string $cessionType): string
     {
-        return "age_dirigeants_v3_{$yearKey}_" . md5((string) $famille . ($cessionType ? '_ct_' . $cessionType : ''));
+        return "age_dirigeants_v3_{$yearKey}_".md5((string) $famille.($cessionType ? '_ct_'.$cessionType : ''));
     }
 
     public static function cessionsSignaux(int|string $year, ?string $famille): string
     {
-        return "signaux_precession_v6_{$year}_" . md5((string) $famille);
+        return "signaux_precession_v6_{$year}_".md5((string) $famille);
     }
 
     public static function cessionsAcquereurs(int|string $year, ?string $famille, ?string $cessionType, int $top): string
     {
-        return "acquereurs_v4_{$year}_" . md5((string) $famille . ($cessionType ? ('_ct_' . $cessionType) : '')) . "_{$top}";
+        return "acquereurs_v4_{$year}_".md5((string) $famille.($cessionType ? ('_ct_'.$cessionType) : ''))."_{$top}";
     }
-
-    const CESSIONS_GUIDE = 'module_cessions_guide';
 
     public static function cessionsStats(int $year): string
     {
@@ -232,12 +242,15 @@ final class CacheKeys
     //    `admin:warm-status`), sinon il expire entre deux passages et un utilisateur paie
     //    le calcul à froid.
 
-    const TTL_SHORT  = 1800;       // 30 min
+    const TTL_SHORT = 1800;       // 30 min
+
     const TTL_MEDIUM = 3600;       // 1h
 
     const DASHBOARD_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (agrégation companies + scores)
+
     const ANALYTICS_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~2,3 s (getGeographicData ~850 ms + timeline)
-    const CARTE_TTL     = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (opportunités + vendeurs)
+
+    const CARTE_TTL = 5400;    // 90 min ≥ 3× le cron 30 min — cold path ~1 s (opportunités + vendeurs)
 
     /** 26 h ≥ 2× le rebuild quotidien de `vendeur_potentiels` (00h45) — cold path jusqu'à ~96 s. */
     const VENDEUR_REBUILD_TTL = 93600;

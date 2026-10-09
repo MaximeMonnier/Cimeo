@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\ModuleVendeur;
 
-use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\ApiResponds;
+use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Services\AnnuaireEntreprisesService;
 use App\Services\Company\CompanySynchronizer;
@@ -54,7 +54,7 @@ class VendeurEnrichmentController extends Controller
             return $this->apiSuccess([], 'Enrichissement INPI effectué.');
         } catch (\Exception $e) {
             Log::error('Exception enrichissement INPI module vendeur', [
-                'siren'     => $siren,
+                'siren' => $siren,
                 'exception' => $e,
             ]);
 
@@ -74,7 +74,7 @@ class VendeurEnrichmentController extends Controller
         CompanySynchronizer $sync,
         AnnuaireEntreprisesService $annuaire
     ): JsonResponse {
-        $key = 'enrich_vendeur_annuaire:' . $request->ip();
+        $key = 'enrich_vendeur_annuaire:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
             return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
         }
@@ -91,6 +91,7 @@ class VendeurEnrichmentController extends Controller
             return $this->apiSuccess([], $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée dans l\'Annuaire.');
         } catch (\Exception $e) {
             Log::error('Exception enrichissement Annuaire vendeur', ['siren' => $siren, 'exception' => $e]);
+
             return $this->apiError('Erreur lors de l\'enrichissement Annuaire.', 500);
         }
     }
@@ -108,7 +109,7 @@ class VendeurEnrichmentController extends Controller
         CompanySynchronizer $sync,
         InfogreffeService $infogreffe
     ): JsonResponse {
-        $key = 'enrich_vendeur_infogreffe:' . $request->ip();
+        $key = 'enrich_vendeur_infogreffe:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 20)) {
             return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
         }
@@ -128,6 +129,7 @@ class VendeurEnrichmentController extends Controller
             );
         } catch (\Exception $e) {
             Log::error('Exception enrichissement Infogreffe vendeur', ['siren' => $siren, 'exception' => $e]);
+
             return $this->apiError('Erreur lors de l\'enrichissement Infogreffe.', 500);
         }
     }
@@ -142,7 +144,7 @@ class VendeurEnrichmentController extends Controller
     {
         try {
             // Charger les données depuis bodacc_scan (même structure que CalculateVendeurScoresCommand)
-            $cutoff    = now()->subMonths(24)->format('Y-m-d');
+            $cutoff = now()->subMonths(24)->format('Y-m-d');
             $scanYears = collect(range(now()->year - 2, now()->year))->all();
             $cessionSub = DB::table('bodacc_scan')
                 ->selectRaw('DISTINCT siren AS cs')
@@ -197,14 +199,14 @@ class VendeurEnrichmentController extends Controller
             DB::table('vendeur_scores')->updateOrInsert(
                 ['siren' => $siren],
                 [
-                    'score'          => $result->score,
-                    'level'          => $result->level,
-                    'confidence'     => $result->confidence,
-                    'details'        => json_encode($result->criteria),
+                    'score' => $result->score,
+                    'level' => $result->level,
+                    'confidence' => $result->confidence,
+                    'details' => json_encode($result->criteria),
                     'recommendation' => $result->recommendation,
-                    'calculated_at'  => now(),
-                    'updated_at'     => now(),
-                    'created_at'     => DB::table('vendeur_scores')->where('siren', $siren)->exists()
+                    'calculated_at' => now(),
+                    'updated_at' => now(),
+                    'created_at' => DB::table('vendeur_scores')->where('siren', $siren)->exists()
                         ? DB::raw('created_at')
                         : now(),
                 ]
@@ -216,80 +218,8 @@ class VendeurEnrichmentController extends Controller
             );
         } catch (\Exception $e) {
             Log::error('Exception recalcul score vendeur', ['siren' => $siren, 'exception' => $e]);
+
             return $this->apiError('Erreur lors du recalcul du score.', 500);
-        }
-    }
-
-    /**
-     * Enrichissement Annuaire Entreprises pour un acheteur.
-     * Crée la company dans la BDD si elle n'existe pas encore.
-     *
-     * POST /api/module-vendeur/acquereurs/{siren}/enrich/annuaire
-     */
-    public function enrichAcquereurAnnuaire(
-        string $siren,
-        Request $request,
-        CompanySynchronizer $sync,
-        AnnuaireEntreprisesService $annuaire
-    ): JsonResponse {
-        $key = 'enrich_acquereur_annuaire:' . $request->ip();
-        if (RateLimiter::tooManyAttempts($key, 20)) {
-            return $this->apiError('Trop de requêtes. Réessayez dans un instant.', 429);
-        }
-        RateLimiter::hit($key, 60);
-
-        try {
-            $company = Company::where('siren', $siren)->whereNull('deleted_at')->first();
-            if (! $company) {
-                $company = $sync->sync($siren);
-            }
-
-            $success = $annuaire->enrichCompany($company);
-
-            return $this->apiSuccess([], $success ? 'Données Annuaire mises à jour.' : 'Aucune donnée trouvée dans l\'Annuaire.');
-        } catch (\Exception $e) {
-            Log::error('Exception enrichissement Annuaire acquereur', ['siren' => $siren, 'exception' => $e]);
-            return $this->apiError('Erreur lors de l\'enrichissement Annuaire.', 500);
-        }
-    }
-
-    /**
-     * Enrichissement INPI pour un acheteur.
-     * Crée la company dans la BDD si elle n'existe pas encore.
-     *
-     * POST /api/module-vendeur/acquereurs/{siren}/enrich/inpi
-     */
-    public function enrichAcquereurInpi(
-        string $siren,
-        Request $request,
-        CompanySynchronizer $sync,
-        InpiEnrichmentService $inpi
-    ): JsonResponse {
-        $key = 'enrich_acquereur_inpi:' . $request->ip();
-        if (RateLimiter::tooManyAttempts($key, 10)) {
-            return $this->apiError('Trop de requêtes INPI. Réessayez dans un instant.', 429);
-        }
-        RateLimiter::hit($key, 60);
-
-        try {
-            $company = Company::where('siren', $siren)->whereNull('deleted_at')->first();
-            if (! $company) {
-                $company = $sync->sync($siren);
-            }
-
-            $result = $inpi->enrichCompany($company, force: true);
-
-            if (isset($result['error']) && $result['error']) {
-                return $this->apiError('Erreur lors de l\'enrichissement INPI.', 500);
-            }
-            if (isset($result['not_found']) && $result['not_found']) {
-                return $this->apiError('SIREN introuvable dans le RNE (INPI).', 404);
-            }
-
-            return $this->apiSuccess([], 'Enrichissement INPI effectué.');
-        } catch (\Exception $e) {
-            Log::error('Exception enrichissement INPI acquereur', ['siren' => $siren, 'exception' => $e]);
-            return $this->apiError('Erreur lors de l\'enrichissement INPI.', 500);
         }
     }
 }

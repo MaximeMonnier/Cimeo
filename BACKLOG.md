@@ -26,8 +26,8 @@ Ordre des phases imposé ; dans une phase, l'ordre est conseillé. Ordre complet
 2026-10-06 : R (filet de sécurité) → 1 (supprimer) → T (tests) → 2 (données) → 3 (base) →
 4 (interface) → 5 (recherche IA).
 
-Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Ses compléments, ci-dessous,
-sont à planifier : R4 avant la phase 1 ; R3 après S2 et S4a, dont dépendent ses deux points connus.
+Phase R (filet de sécurité) : issues `phase:r`, à finir avant la phase 1. Son complément R3,
+ci-dessous, est à planifier après S2 et S4a, dont dépendent ses deux points connus.
 
 Phase 1 (suppressions) : issues `phase:s`, #168 à #176, après la phase R.
 
@@ -39,7 +39,6 @@ mode fixés au plan de chaque phase.
 | Ticket | Objet | État | Commits | Nature | Taille | Mode |
 |---|---|---|---|---|---|---|
 | R3 | Revue complète de Docker, dev et prod | ☐ | |
-| R4 | Ordre des déploiements | ☐ | |
 | T1 | Plan de couverture des tests | ☐ | |
 | D1 | Audit de la base, table par table (lecture seule) | ☐ | |
 | D2 | Comptes annuels justes | ☐ | |
@@ -68,10 +67,6 @@ utilisateurs, secrets, santé des conteneurs. Points déjà connus :
 
 - Un seul worker de queue et `upload_max_filesize 200M`, justifiés par l'import CSV que S2 supprime — `git grep -n "l'import CSV" -- docker-compose.yml docker-compose.prod.yml docker/Dockerfile.prod`
 - `memory_limit 512M`, justifié par la page Acquéreurs que S4a supprime — `grep -n -i 'acqu' docker/Dockerfile.prod`
-
-### R4 — Ordre des déploiements
-
-- `ci.yml` n'a pas de `concurrency` : deux CI de push sur `main` finissent dans le désordre, et la plus ancienne remplace dans la file de `deploy.yml` le déploiement en attente du commit plus récent, qui reste non déployé jusqu'à une relance — `grep -c concurrency .github/workflows/ci.yml` (0)
 
 ## Phase T — Tests
 
@@ -196,6 +191,10 @@ Désaccords entre les notes ci-dessous (24/09) et le plan (29/09), à trancher i
 - Cessions : garder le module en fusionnant ses pages (notes) ou l'éteindre au profit de la page
   Secteur (I4, I3), ses données étant fausses (SIREN de l'acquéreur).
 
+Le menu latéral appelle `setCarteActive` et `setSidebarOpen` dans un effet (règle ESLint
+neutralisée en S0, elle ne signale que le premier appel) : à refaire avec le menu. Preuve :
+`grep -n 'set-state-in-effect' resources/js/layouts/app-sidebar-layout.tsx`.
+
 Notes de l'utilisateur, recopiées telles quelles : chaque point est une valeur à confirmer ou une
 question à lui poser, pas une décision. « Carte horaire » : page ou composant non identifié dans le
 code, à faire préciser.
@@ -266,12 +265,12 @@ Dashboards, Analytics, module Cessions, Entreprises actives en tant que module.
 - Les exports Entreprises et Comparaison du Module Cessions chargent toute la sélection en mémoire (`->get()` sans chunk) — `git grep -n -F -e '->get();' -- app/Http/Controllers/ModuleCessions/EntreprisesController.php app/Http/Controllers/ModuleCessions/ComparaisonController.php`
 - Le Module Cessions affiche la tranche d'effectif en code INSEE brut (« 12 » au lieu de « 20 à 49 salariés », lu, non vu à l'écran) — `git grep -n -E "tranche_effectif \?\? '—'" -- 'resources/js/*.tsx'; grep -n 'code INSEE' app/Console/Commands/BackfillEffectifsFromBodaccCommand.php`
 - Sidebar : la fiche cession et la synthèse du Module Cessions n'allument aucun item, la sidebar retombe sur le dernier module cliqué dans le rail (lu, non vu à l'écran) — `grep -n -A2 "route('module-cessions.dashboard')" resources/js/layouts/app-sidebar-layout.tsx; grep -n -E "'/module-cessions/(cessions/\{siren\}|synthese)'" routes/module_cessions.php`
-- Sidebar : module par défaut `'vendeur'`, mais `'opportunites'` si `localStorage` lève — `grep -n -E "'vendeur'$|return 'opportunites';" resources/js/layouts/app-sidebar-layout.tsx`
+- Sidebar : module par défaut `'vendeur'`, mais `'opportunites'` si `localStorage` lève — `grep -n -E "\|\| 'vendeur'$|return 'opportunites';" resources/js/layouts/app-sidebar-layout.tsx`
 - `AnalyticsController::index` calcule et envoie `topOpportunities` (plus une requête sur les favoris), qu'`Analytics.tsx` ne lit plus — `grep -n topOpportunities app/Http/Controllers/AnalyticsController.php; grep -c topOpportunities resources/js/pages/Analytics.tsx` (0)
 - Le jeu « plan de cession » du Module Vendeur (page Annonces, popup de la carte) se construit dans la requête HTTP à chaque expiration de son cache, par un `LIKE '%plan de cession%'` non indexable sur `bodacc_announcements`, et aucune commande ne le réchauffe (fiche `OPT-VA` : `git log -S OPT-VA`) — `grep -n -A2 'function buildAnnoncesBaseSet' app/Repository/VendeurRepository.php; git grep -n VENDEUR_ANNONCES_BASE -- app/Console` (vide)
 - La vue d'ensemble du Module Cessions se calcule dans la requête HTTP à chaque expiration de son cache, sans commande de réchauffage (fiche `OPT-CV` : `git log -S OPT-CV`) — `grep -n 'Cache::remember(CacheKeys::cessionsVueEnsemble' app/Http/Controllers/ModuleCessions/StatsController.php; git grep -n cessionsVueEnsemble -- app/Console` (vide)
 - Analyse sectorielle du Module Cessions filtrée par famille ou département : seules les vues par année sont réchauffées (plus le panneau « Top secteurs », commun aux familles), une vue filtrée se calcule en partie dans la requête HTTP au premier accès ; la table de stats envisagée n'existe pas (fiches `OPT-C1`, `OPT-C3` : `git log -S OPT-C3`) — `grep -n -A1 'foreach (CessionsRepository::warmYears()' app/Console/Commands/WarmAnalyseSectorielleCommand.php`
-- Les listes d'`Entreprises.tsx` et d'`Opportunites.tsx` se chargent par `fetch` (`usePaginatedFetch`), hors des exceptions de l'ADR-001 — `git grep -n 'usePaginatedFetch<' -- resources/js`
+- La liste d'`Entreprises.tsx` se charge par `fetch` (`usePaginatedFetch`), hors des exceptions de l'ADR-001 — `git grep -n 'usePaginatedFetch<' -- resources/js`
 
 ## Phase 5 — Recherche intelligente (IA)
 

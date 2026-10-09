@@ -21,8 +21,8 @@ class VendeurController extends Controller
 
     public function __construct(
         private VendeurRepository $repository,
-        private MaNewsRepository  $maNewsRepository,
-        private NafService        $naf,
+        private MaNewsRepository $maNewsRepository,
+        private NafService $naf,
     ) {}
 
     /**
@@ -33,7 +33,7 @@ class VendeurController extends Controller
     public function page(Request $request): Response
     {
         return Inertia::render('ModuleVendeur/Dashboard', [
-            'stats'        => $this->repository->getStats(),
+            'stats' => $this->repository->getStats(),
             'top_vendeurs' => $this->repository->getTopVendeurs(10),
         ]);
     }
@@ -48,17 +48,15 @@ class VendeurController extends Controller
         $filters = $this->extractVendeurFilters($request);
 
         return Inertia::render('ModuleVendeur/Vendeurs', [
-            'vendeurs'      => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
-            'filters'       => $filters,
-            'familles'      => $this->repository->getDistinctFamilles(),
-            'departements'  => $this->repository->getDistinctDepartements(),
-            'listing_count' => Cache::remember(CacheKeys::VENDEUR_LISTING_ACTIVE_SIREN_COUNT, CacheKeys::TTL_SHORT, fn () =>
-                DB::table('listings')->where('is_active', true)->whereNotNull('siren')->distinct()->count('siren')
+            'vendeurs' => $this->repository->getVendeursPotentiels($filters, $filters['per_page']),
+            'filters' => $filters,
+            'familles' => $this->repository->getDistinctFamilles(),
+            'departements' => $this->repository->getDistinctDepartements(),
+            'listing_count' => Cache::remember(CacheKeys::VENDEUR_LISTING_ACTIVE_SIREN_COUNT, CacheKeys::TTL_SHORT, fn () => DB::table('listings')->where('is_active', true)->whereNotNull('siren')->distinct()->count('siren')
             ),
             // Ce que la liste ne montre PAS par défaut. Sans ce nombre, un utilisateur qui cherche
             // une SCI qu'il connaît conclut que la plateforme ne l'a pas. COUNT sur colonne indexée.
-            'patrimonial_count' => Cache::remember(CacheKeys::VENDEUR_PATRIMONIAL_COUNT, CacheKeys::TTL_SHORT, fn () =>
-                DB::table('vendeur_potentiels')->where('is_patrimonial', 1)->count()
+            'patrimonial_count' => Cache::remember(CacheKeys::VENDEUR_PATRIMONIAL_COUNT, CacheKeys::TTL_SHORT, fn () => DB::table('vendeur_potentiels')->where('is_patrimonial', 1)->count()
             ),
         ]);
     }
@@ -74,36 +72,6 @@ class VendeurController extends Controller
         abort_if($detail === null, 404);
 
         return Inertia::render('ModuleVendeur/VendeurDetail', ['vendeur' => $detail]);
-    }
-
-    /**
-     * Fiche détail d'un acheteur actif.
-     *
-     * GET /module-vendeur/acquereurs/{siren}
-     */
-    public function acquereurDetail(string $siren): Response
-    {
-        $detail = $this->repository->getAcquereurDetail($siren);
-        abort_if($detail === null, 404);
-
-        return Inertia::render('ModuleVendeur/AcquereurDetail', ['acquereur' => $detail]);
-    }
-
-    /**
-     * Page Acheteurs actifs.
-     *
-     * GET /module-vendeur/acquereurs
-     */
-    public function acquereurs(Request $request): Response
-    {
-        $filters = $this->extractAcquereurFilters($request);
-
-        return Inertia::render('ModuleVendeur/Acquereurs', [
-            'acquereurs' => $this->repository->getAcquereurs($filters),
-            'filters'    => $filters,
-            'familles'   => $this->repository->getDistinctFamilles(),
-            'year'       => $filters['year'],
-        ]);
     }
 
     /**
@@ -124,20 +92,20 @@ class VendeurController extends Controller
         //    est réémise dans le `<select>`, et afficher « Toutes familles » au-dessus de zéro
         //    résultat ferait mentir l'écran. Ailleurs, la valeur inconnue est conservée
         //    (`familleFiltre()`) pour rendre le « 0 résultat » attendu.
-        $demande       = $this->familleFiltre($request);
-        $famille       = in_array($demande, $validFamilles, true) ? $demande : '';
+        $demande = $this->familleFiltre($request);
+        $famille = in_array($demande, $validFamilles, true) ? $demande : '';
 
         $aggregates = $this->repository->getAnalyseAggregates($famille);
 
         return Inertia::render('ModuleVendeur/Analyse', array_merge($aggregates, [
-            'carte_data'      => $this->repository->getVendeurGeographicData($famille),
+            'carte_data' => $this->repository->getVendeurGeographicData($famille),
             'signaux_mensuel' => $this->repository->getSignauxMensuel($months, $famille),
-            'months'          => $months,
-            'familles'        => $validFamilles,
+            'months' => $months,
+            'familles' => $validFamilles,
             'famille_ignoree' => $this->familleIgnoree($demande, $famille),
-            'filters'         => ['famille' => $famille, 'months' => $months],
-            'listings_stats'  => $this->repository->getListingsStats(),
-            'ma_news_stats'   => $this->maNewsRepository->getStats(),
+            'filters' => ['famille' => $famille, 'months' => $months],
+            'listings_stats' => $this->repository->getListingsStats(),
+            'ma_news_stats' => $this->maNewsRepository->getStats(),
         ]));
     }
 
@@ -149,12 +117,12 @@ class VendeurController extends Controller
     public function companiesMap(Request $request): JsonResponse
     {
         // Cadre visible (carte d'accueil au zoom ≥ 8) → renvoie les points réellement en vue (sinon cache par dept).
-        $bounds      = \App\Support\MapBounds::fromRequest($request);
+        $bounds = \App\Support\MapBounds::fromRequest($request);
         $departments = (array) $request->input('departments', []);
         if ($bounds === null) {
             $departments = array_slice($departments, 0, 10);
         }
-        $companies   = $this->repository->getVendeurCompaniesMap($departments, $bounds);
+        $companies = $this->repository->getVendeurCompaniesMap($departments, $bounds);
 
         return $this->apiSuccess(['data' => $companies]);
     }
@@ -184,7 +152,7 @@ class VendeurController extends Controller
      */
     public function annonces(Request $request): Response
     {
-        $source    = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
+        $source = in_array($request->get('source'), ['bodacc', 'annonces-legales'])
             ? $request->get('source') : 'bodacc';
 
         $subSource = in_array($request->get('sub_source'), ['jal', 'transentreprise', 'greffe', 'all'])
@@ -194,34 +162,34 @@ class VendeurController extends Controller
             ? (int) $request->get('per_page', 25) : 25;
 
         $filters = [
-            'search'      => trim((string) $request->get('search', '')),
+            'search' => trim((string) $request->get('search', '')),
             'departement' => trim((string) $request->get('departement', '')),
-            'famille'     => $this->familleFiltre($request),
-            'page'        => max(1, (int) $request->get('page', 1)),
-            'source'      => $source,
-            'sub_source'  => $subSource,
+            'famille' => $this->familleFiltre($request),
+            'page' => max(1, (int) $request->get('page', 1)),
+            'source' => $source,
+            'sub_source' => $subSource,
         ];
 
         $listingFilters = array_merge($filters, ['sub_source' => $subSource]);
 
         return Inertia::render('ModuleVendeur/Annonces', [
-            'annonces'       => $source === 'bodacc'
+            'annonces' => $source === 'bodacc'
                 ? $this->repository->getAnnonces($filters, $perPage)
                 : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
-            'listings'       => $source === 'annonces-legales'
+            'listings' => $source === 'annonces-legales'
                 ? $this->repository->getListings($listingFilters, $perPage)
                 : ['data' => [], 'total' => 0, 'per_page' => $perPage, 'current_page' => 1, 'last_page' => 1],
-            'listings_map'       => $source === 'annonces-legales'
+            'listings_map' => $source === 'annonces-legales'
                 ? $this->repository->getListingsMapData()
                 : [],
             'listings_map_items' => $source === 'annonces-legales'
                 ? $this->repository->getListingsMapItems()
                 : [],
-            'filters'        => array_merge($filters, ['per_page' => $perPage]),
-            'departements'   => $source === 'bodacc'
+            'filters' => array_merge($filters, ['per_page' => $perPage]),
+            'departements' => $source === 'bodacc'
                 ? $this->repository->getAnnoncesDepartements()
                 : $this->repository->getListingsDepartements(),
-            'familles'       => $this->repository->getDistinctFamilles(),
+            'familles' => $this->repository->getDistinctFamilles(),
         ]);
     }
 
@@ -233,29 +201,29 @@ class VendeurController extends Controller
     public function presseMA(Request $request): Response
     {
         $validSources = ['all', 'latribune', 'google_news_ma', 'google_news_opa', 'google_news_pme', 'maddyness'];
-        $validTypes   = ['all', 'acquisition', 'fusion', 'cession', 'rachat', 'prise_participation', 'reprise', 'levee_fonds'];
+        $validTypes = ['all', 'acquisition', 'fusion', 'cession', 'rachat', 'prise_participation', 'reprise', 'levee_fonds'];
 
         $filters = [
-            'source'         => in_array($request->get('source', 'all'), $validSources, true)
+            'source' => in_array($request->get('source', 'all'), $validSources, true)
                 ? $request->get('source', 'all') : 'all',
             'type_operation' => in_array($request->get('type_operation', 'all'), $validTypes, true)
                 ? $request->get('type_operation', 'all') : 'all',
-            'search'         => trim((string) $request->get('search', '')),
-            'page'           => max(1, (int) $request->get('page', 1)),
-            'per_page'       => 20,
-            'secteur'        => trim((string) $request->get('secteur', '')),
-            'is_pme'         => $request->has('is_pme') && $request->get('is_pme') !== ''
+            'search' => trim((string) $request->get('search', '')),
+            'page' => max(1, (int) $request->get('page', 1)),
+            'per_page' => 20,
+            'secteur' => trim((string) $request->get('secteur', '')),
+            'is_pme' => $request->has('is_pme') && $request->get('is_pme') !== ''
                 ? filter_var($request->get('is_pme'), FILTER_VALIDATE_BOOLEAN)
                 : null,
         ];
 
         $maNews = $this->maNewsRepository->getPaginated($filters, $filters['per_page']);
-        $stats  = Cache::remember(CacheKeys::MA_NEWS_STATS, CacheKeys::TTL_SHORT, fn () => $this->maNewsRepository->getStats());
+        $stats = Cache::remember(CacheKeys::MA_NEWS_STATS, CacheKeys::TTL_SHORT, fn () => $this->maNewsRepository->getStats());
 
         return Inertia::render('ModuleVendeur/PresseMA', [
-            'ma_news'  => $maNews,
-            'filters'  => $filters,
-            'stats'    => $stats,
+            'ma_news' => $maNews,
+            'filters' => $filters,
+            'stats' => $stats,
             'secteurs' => $this->maNewsRepository->getDistinctSecteurs(),
         ]);
     }
@@ -304,15 +272,15 @@ class VendeurController extends Controller
         //    « n'existe pas ». Aucune n'est dans ce cas aujourd'hui (mesuré : 0) — c'est le message
         //    qui serait faux le jour où l'une s'y trouve.
         $raison = match (true) {
-            count($filles) > 1                            => 'scindee',
+            count($filles) > 1 => 'scindee',
             $this->naf->resolveFamille($demande) !== null => 'absente',
-            default                                       => 'inconnue',
+            default => 'inconnue',
         };
 
         return [
             'demande' => $this->naf->familleLabel($demande),
-            'raison'  => $raison,
-            'filles'  => $raison === 'scindee'
+            'raison' => $raison,
+            'filles' => $raison === 'scindee'
                 ? array_map(
                     fn (string $slug) => ['slug' => $slug, 'label' => $this->naf->familleLabel($slug)],
                     $filles
@@ -323,53 +291,27 @@ class VendeurController extends Controller
 
     private function extractVendeurFilters(Request $request): array
     {
-        $sortBy  = in_array($request->get('sort_by'), ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
+        $sortBy = in_array($request->get('sort_by'), ['raison_sociale', 'nb_signaux', 'dernier_signal', 'age_dirigeant', 'score'])
             ? $request->get('sort_by') : 'nb_signaux';
         $sortDir = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
         $perPage = in_array((int) $request->get('per_page', 25), [25, 50, 100])
             ? (int) $request->get('per_page', 25) : 25;
 
         return [
-            'famille'        => $this->familleFiltre($request),
-            'departement'    => $request->get('departement', ''),
-            'age_min'        => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
-            'age_max'        => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
+            'famille' => $this->familleFiltre($request),
+            'departement' => $request->get('departement', ''),
+            'age_min' => $request->get('age_min') !== null ? (int) $request->get('age_min') : null,
+            'age_max' => $request->get('age_max') !== null ? (int) $request->get('age_max') : null,
             'nb_signaux_min' => $request->get('nb_signaux_min') !== null ? (int) $request->get('nb_signaux_min') : null,
-            'has_score'      => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
-            'has_listing'    => filter_var($request->get('has_listing', false), FILTER_VALIDATE_BOOLEAN),
+            'has_score' => filter_var($request->get('has_score', false), FILTER_VALIDATE_BOOLEAN),
+            'has_listing' => filter_var($request->get('has_listing', false), FILTER_VALIDATE_BOOLEAN),
             // Sociétés de détention : écartées par défaut, rappelables. Cf. `SocietePatrimoniale`.
             'include_patrimonial' => filter_var($request->get('include_patrimonial', false), FILTER_VALIDATE_BOOLEAN),
-            'search'         => trim((string) $request->get('search', '')),
-            'page'           => max(1, (int) $request->get('page', 1)),
-            'sort_by'        => $sortBy,
-            'sort_dir'       => $sortDir,
-            'per_page'       => $perPage,
-        ];
-    }
-
-    private function extractAcquereurFilters(Request $request): array
-    {
-        $year        = in_array((int) $request->get('year', 2025), [2024, 2025])
-            ? (int) $request->get('year', 2025) : 2025;
-        $typePersonne = in_array($request->get('type_personne', ''), ['pm', 'pi', 'pp'])
-            ? $request->get('type_personne') : '';
-        $sortBy      = in_array($request->get('sort_by'), ['nom', 'count', 'derniere_acquisition'])
-            ? $request->get('sort_by') : 'count';
-        $sortDir     = $request->get('sort_dir', 'desc') === 'asc' ? 'asc' : 'desc';
-        $perPage     = in_array((int) $request->get('per_page', 25), [25, 50, 100])
-            ? (int) $request->get('per_page', 25) : 25;
-        $minCount    = $request->get('min_count') !== null ? max(1, (int) $request->get('min_count')) : 1;
-
-        return [
-            'year'          => $year,
-            'famille'       => $this->familleFiltre($request),
-            'type_personne' => $typePersonne,
-            'departement'   => trim((string) $request->get('departement', '')),
-            'min_count'     => $minCount,
-            'sort_by'       => $sortBy,
-            'sort_dir'      => $sortDir,
-            'per_page'      => $perPage,
-            'page'          => max(1, (int) $request->get('page', 1)),
+            'search' => trim((string) $request->get('search', '')),
+            'page' => max(1, (int) $request->get('page', 1)),
+            'sort_by' => $sortBy,
+            'sort_dir' => $sortDir,
+            'per_page' => $perPage,
         ];
     }
 }
