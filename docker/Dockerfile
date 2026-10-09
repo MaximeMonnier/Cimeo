@@ -11,8 +11,8 @@ RUN apk add --no-cache git curl unzip libpng libpng-dev libjpeg-turbo-dev libweb
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
 
-# Get latest Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+# Get Composer 2
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Set working directory
 WORKDIR /var/www

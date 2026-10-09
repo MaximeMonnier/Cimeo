@@ -60,6 +60,11 @@ echo ""
 echo "Build de l'image Docker..."
 docker compose -f docker-compose.prod.yml --env-file .env build
 log_info "Image buildée avec succès"
+# Images téléchargées AVANT l'arrêt : un échec (Docker Hub indisponible) sort ici, site intact.
+# Services nommés : scheduler et queue portent l'image construite sur place, qu'un pull global
+# chercherait sur Docker Hub.
+docker compose -f docker-compose.prod.yml --env-file .env pull db nginx phpmyadmin
+log_info "Images téléchargées"
 echo ""
 
 # 2. Arrêter les conteneurs existants

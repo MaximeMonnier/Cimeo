@@ -136,7 +136,7 @@ services:
       --binlog-expire-logs-seconds=${BINLOG_EXPIRE:-172800}
 
   phpmyadmin:
-    image: phpmyadmin/phpmyadmin
+    image: phpmyadmin:5.2
     container_name: laravel-inertia-phpmyadmin-prod
     restart: unless-stopped
     # Port exposé uniquement en local (pas via le reverse proxy Portainer)
@@ -154,7 +154,7 @@ services:
       - db
 
   nginx:
-    image: nginx:alpine
+    image: nginx:1.30-alpine
     container_name: laravel-inertia-nginx-prod
     restart: unless-stopped
     # Publié seulement pour le reverse proxy : le conteneur `nginx` du serveur (réseau bridge),

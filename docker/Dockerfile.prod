@@ -53,8 +53,8 @@ RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl i
 COPY docker/php/cimeo.ini /usr/local/etc/php/conf.d/cimeo.ini
 COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-cimeo.conf
 
-# Get latest Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+# Get Composer 2
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Set working directory
 WORKDIR /var/www
