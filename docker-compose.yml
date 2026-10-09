@@ -9,7 +9,8 @@ services:
     working_dir: /var/www
     volumes:
       - ./:/var/www
-      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      - ./docker/php/cimeo.ini:/usr/local/etc/php/conf.d/cimeo.ini
+      - ./docker/php/fpm-pool.conf:/usr/local/etc/php-fpm.d/zz-cimeo.conf
     networks:
       - laravelnet
     environment:
@@ -31,11 +32,8 @@ services:
     command: php artisan schedule:work
     volumes:
       - ./:/var/www
-      # Mêmes réglages PHP que `app` — sans ce montage le scheduler tourne au défaut 128M et
-      # diverge de la prod, où `Dockerfile.prod` copie ce fichier dans l'image. Mesuré le
-      # 20/08/2026 : une commande planifiée échouait 48 fois par jour en local (dépassement
-      # mémoire) alors qu'elle passait en 18 s en production.
-      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      # Mêmes réglages PHP que app (cimeo.ini) — sans ce montage le scheduler retombe sur 128M et diverge de la prod. Mesuré le 20/08/2026 : une commande planifiée échouait 48 fois par jour à 128M.
+      - ./docker/php/cimeo.ini:/usr/local/etc/php/conf.d/cimeo.ini
     networks:
       - laravelnet
     environment: &worker-env
@@ -61,7 +59,7 @@ services:
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     volumes:
       - ./:/var/www
-      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      - ./docker/php/cimeo.ini:/usr/local/etc/php/conf.d/cimeo.ini
     networks:
       - laravelnet
     environment: *worker-env

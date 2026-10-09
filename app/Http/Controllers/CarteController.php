@@ -279,7 +279,7 @@ class CarteController extends Controller
      *
      * ⚠️ Les couches sont écrites l'une APRÈS l'autre, pas entrelacées comme à l'écran : reproduire
      * le k-way merge imposerait de tenir `EXPORT_MAX_ROWS × nb_couches` lignes en mémoire, alors que
-     * la mémoire de php-fpm est bornée (`memory_limit`, `docker/php/uploads.ini`).
+     * la mémoire de php-fpm est bornée (`memory_limit`, `docker/php/fpm-pool.conf`).
      * La colonne « Catégorie » rend le
      * groupement lisible, et un CSV se retrie dans le tableur.
      */
