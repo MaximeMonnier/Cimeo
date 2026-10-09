@@ -48,11 +48,10 @@ RUN apk add --no-cache \
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
 
-# Réglages PHP — le MÊME fichier que le montage de `docker-compose.yml` en local, sans quoi la prod
-# tourne sur les défauts compilés et diverge silencieusement du développement :
-#   memory_limit        128M  → 512M — la page Acquéreurs décode en mémoire un agrégat annuel
-#                                      (32 Mo mesurés, et qui croît à chaque millésime)
-COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+# Réglages PHP — les MÊMES fichiers que les montages de docker-compose.yml : ligne de commande
+# sans limite (cimeo.ini), pages web à 512M par requête (fpm-pool.conf).
+COPY docker/php/cimeo.ini /usr/local/etc/php/conf.d/cimeo.ini
+COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-cimeo.conf
 
 # Get latest Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
