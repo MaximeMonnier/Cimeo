@@ -67,7 +67,7 @@ services:
       - db
 
   node:
-    image: node:20
+    image: node:24
     container_name: laravel-inertia-node
     working_dir: /var/www
     command: sh -c "npm install && npm run dev"
