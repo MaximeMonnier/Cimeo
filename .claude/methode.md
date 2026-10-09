@@ -21,7 +21,7 @@ lint_exclus: vendor/*, node_modules/*
 # Tickets
 seuil_mode_leger: 40
 taille_max_ticket: 300
-labels_rattachement: lot:, phase:       # phase: + lettre de la famille de la refonte, en minuscule (phase:r, phase:s)
+labels_rattachement: lot:, phase:       # phase: + lettre de la famille de la refonte, en minuscule (phase:r, phase:s), ou phase:ia
 label_auto: plan:valide
 types_commit: feat, fix, refactor, perf, test, docs, chore, ci
 
