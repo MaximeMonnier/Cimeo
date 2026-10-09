@@ -207,7 +207,8 @@ echo ""
 # 9. Vérification
 echo "Vérification de l'application..."
 sleep 5
-if curl -sf http://localhost:8080/up > /dev/null 2>&1; then
+# Le port 8080 n'écoute que sur 172.17.0.1 (docker-compose.prod.yml) : localhost ne répond plus.
+if curl -sf http://172.17.0.1:8080/up > /dev/null 2>&1; then
     log_info "Application accessible — health check OK"
 else
     log_warn "L'app ne répond pas encore. Vérifie : docker compose -f docker-compose.prod.yml logs -f app"

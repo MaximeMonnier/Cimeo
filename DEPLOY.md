@@ -7,7 +7,7 @@
 ## Prérequis serveur
 
 - Docker + Docker Compose installés
-- Nginx externe (Portainer) configuré en reverse proxy vers le port **8080**
+- Nginx externe (Portainer) configuré en reverse proxy vers `172.17.0.1:8080` (passerelle `docker0` : le seul endroit où `docker-compose.prod.yml` publie le port)
 - Au minimum **20 GB** d'espace disque disponible (app + BDD 6GB)
 - Git installé
 
@@ -315,7 +315,7 @@ Tous les services doivent être **Up** :
 - `laravel-inertia-app-prod` — PHP-FPM
 - `laravel-inertia-scheduler-prod` — Crons BODACC
 - `laravel-inertia-db-prod` — MySQL
-- `laravel-inertia-nginx-prod` — Nginx (port 8080)
+- `laravel-inertia-nginx-prod` — Nginx (port 8080, sur 172.17.0.1 seulement)
 
 ---
 
