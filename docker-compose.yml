@@ -20,6 +20,9 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: root
       VITE_DEV_SERVER_URL: http://localhost:5173
+    depends_on:
+      db:
+        condition: service_healthy
 
   scheduler:
     build:
@@ -43,8 +46,10 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: root
     depends_on:
-      - app
-      - db
+      app:
+        condition: service_started
+      db:
+        condition: service_healthy
 
   queue:
     build:
@@ -64,7 +69,8 @@ services:
       - laravelnet
     environment: *worker-env
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   node:
     image: node:24
@@ -108,6 +114,14 @@ services:
       --default-authentication-plugin=mysql_native_password
       --skip-log-bin
       --innodb-buffer-pool-size=4G
+    # app, scheduler et queue attendent `healthy`. `-h 127.0.0.1` : le serveur temporaire de
+    # l'initialisation n'écoute pas en TCP. start_period : marge pour la récupération InnoDB.
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '--silent']
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
 
   phpmyadmin:
     image: phpmyadmin:5.2
@@ -137,6 +151,13 @@ services:
       - laravelnet
     depends_on:
       - app
+    # /up traverse nginx, php-fpm et Laravel.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/up']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 networks:
   laravelnet:

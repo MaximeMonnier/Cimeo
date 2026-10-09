@@ -89,6 +89,8 @@ echo ""
 #    d'août 2026 (4,3 M de lignes réécrites). Scheduler et worker suivent la même règle : les crons de
 #    réchauffage (toutes les 30 min) et les jobs échoueraient dans la même fenêtre. Le scheduler doit
 #    aussi être ARRÊTÉ quand l'étape 7b libère les verrous (cf. 7b).
+# `up` attend que db soit en bonne santé avant de démarrer app (healthcheck et depends_on de
+# docker-compose.prod.yml, jusqu'à ~5 min) : plus de boucle d'attente.
 echo "Démarrage des services (hors nginx, scheduler et queue)..."
 docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
 log_info "Services app/db démarrés"
@@ -122,23 +124,6 @@ if ! docker exec laravel-inertia-app-prod test -f /var/www/public/build/manifest
 fi
 MANIFEST_DATE=$(docker exec laravel-inertia-app-prod stat -c '%y' /var/www/public/build/manifest.json 2>/dev/null || echo "?")
 log_info "Assets publics synchronisés (manifest.json : ${MANIFEST_DATE})"
-echo ""
-
-# 4. Attendre que la base de données soit prête
-echo "Attente de MySQL..."
-MAX_WAIT=120
-WAITED=0
-until docker exec laravel-inertia-db-prod mysqladmin ping -u"${DB_USERNAME:-laravel}" -p"${DB_PASSWORD}" --silent > /dev/null 2>&1; do
-    if [ $WAITED -ge $MAX_WAIT ]; then
-        log_error "Timeout : MySQL n'est pas prête après ${MAX_WAIT}s"
-        log_error "Vérifiez : docker compose -f docker-compose.prod.yml logs db"
-        exit 1
-    fi
-    sleep 5
-    WAITED=$((WAITED + 5))
-    echo "  ... attente MySQL (${WAITED}s / ${MAX_WAIT}s max)"
-done
-log_info "MySQL prête (${WAITED}s)"
 echo ""
 
 # 5. Migrations
