@@ -56,7 +56,7 @@ services:
     container_name: laravel-inertia-queue
     restart: unless-stopped
     working_dir: /var/www
-    # Un seul worker : l'import CSV dure plus que retry_after (90 s), un second le reprendrait en cours.
+    # Un seul worker : SyncCompanyJob appelle l'API SIRENE, limitée en débit par IP ; un second worker doublerait le débit.
     # queue:work garde le code en mémoire : `docker compose restart queue` après avoir modifié un job.
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     volumes:

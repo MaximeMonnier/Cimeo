@@ -21,9 +21,6 @@ WORKDIR /var/www
 # ligne, git refuse le dépôt (`dubious ownership`) et `composer test` affiche l'erreur.
 RUN git config --system --add safe.directory /var/www
 
-# Copy existing application directory contents
-COPY --chown=www-data:www-data . /var/www
-
 # Expose port 9000 and start php-fpm server
 EXPOSE 9000
 CMD ["php-fpm"]

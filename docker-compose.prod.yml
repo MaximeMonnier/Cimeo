@@ -87,14 +87,13 @@ services:
     restart: unless-stopped
     working_dir: /var/www
     user: www-data
-    # Un seul worker : l'import CSV dure plus que retry_after (90 s), un second le reprendrait en cours.
+    # Un seul worker : SyncCompanyJob appelle l'API SIRENE, limitée en débit par IP ; un second worker doublerait le débit.
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     networks:
       - laravelnet
     environment: *worker-env
     volumes:
       - app_logs:/var/www/storage/logs
-      - app_private:/var/www/storage/app/private
     depends_on:
       - db
 
@@ -111,7 +110,7 @@ services:
       - laravelnet
     volumes:
       - dbdata:/var/lib/mysql
-      # ⚠️ Ne pas utiliser ce montage pour un dump > 1GB — voir .env.prod.example pour la procédure manuelle
+      # ⚠️ Ne pas utiliser ce montage pour un dump > 1GB — voir DEPLOY.md § « Importer la base de données »
       # - ./DB:/docker-entrypoint-initdb.d:ro
     # DB_BUFFER_POOL : cache mémoire InnoDB. Le défaut MySQL (128 Mo) est très en dessous
     # du nécessaire pour une base de ~12 Go — toute requête sur une grosse table lit alors
@@ -181,6 +180,6 @@ volumes:
   # INPI effaces une heure avant qu'on les cherche.
   app_logs:
     driver: local
-  # Le CSV importé est déposé par `app` et lu par `queue` : sans volume commun, le worker ne le voit pas.
+  # Fichier de reprise de opportunities:enrich (disque local, lancé dans app) : sans volume, perdu à chaque déploiement.
   app_private:
     driver: local
