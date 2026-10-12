@@ -1,3 +1,11 @@
+# Journaux Docker (sortie des conteneurs) : 3 × 10 Mo au plus par conteneur. Sans rotation, le
+# pilote json-file grossit sans fin (le scheduler écrit à chaque minute).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   app:
     build:
@@ -7,6 +15,7 @@ services:
         - VITE_GOOGLE_MAPS_API_KEY=${VITE_GOOGLE_MAPS_API_KEY:-}
     image: laravel-inertia-app-prod
     container_name: laravel-inertia-app-prod
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     networks:
@@ -46,6 +55,7 @@ services:
   scheduler:
     image: laravel-inertia-app-prod
     container_name: laravel-inertia-scheduler-prod
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     # Le scheduler ecrit dans storage/ ; en root il y laissait des fichiers que le web
@@ -87,6 +97,7 @@ services:
   queue:
     image: laravel-inertia-app-prod
     container_name: laravel-inertia-queue-prod
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     user: www-data
@@ -104,6 +115,7 @@ services:
   db:
     image: mysql:8.0
     container_name: laravel-inertia-db-prod
+    logging: *logging
     restart: unless-stopped
     # Manque de mémoire : le noyau tue d'abord un autre processus (un cron qui s'emballe, sans
     # limite PHP en ligne de commande — cimeo.ini). Échelle de -1000 (jamais) à 1000.
@@ -152,6 +164,7 @@ services:
   phpmyadmin:
     image: phpmyadmin:5.2
     container_name: laravel-inertia-phpmyadmin-prod
+    logging: *logging
     restart: unless-stopped
     # Port exposé uniquement en local (pas via le reverse proxy Portainer)
     # Pour y accéder : ssh tunnel ou VPN uniquement
@@ -170,6 +183,7 @@ services:
   nginx:
     image: nginx:1.30-alpine
     container_name: laravel-inertia-nginx-prod
+    logging: *logging
     restart: unless-stopped
     # Publié seulement pour le reverse proxy : le conteneur `nginx` du serveur (réseau bridge),
     # `proxy_pass http://172.17.0.1:8080` dans son /etc/nginx/conf.d/cimeo.conf.

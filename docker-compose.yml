@@ -1,3 +1,11 @@
+# Journaux Docker (sortie des conteneurs) : 3 × 10 Mo au plus par conteneur. Sans rotation, le
+# pilote json-file grossit sans fin (le scheduler écrit à chaque minute).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   app:
     build:
@@ -5,6 +13,7 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-app
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     volumes:
@@ -30,6 +39,7 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-scheduler
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     command: php artisan schedule:work
@@ -57,6 +67,7 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-queue
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     # Un seul worker : SyncCompanyJob appelle l'API SIRENE, limitée en débit par IP ; un second worker doublerait le débit.
@@ -75,6 +86,7 @@ services:
   node:
     image: node:24
     container_name: laravel-inertia-node
+    logging: *logging
     working_dir: /var/www
     command: sh -c "npm install && npm run dev"
     volumes:
@@ -90,6 +102,7 @@ services:
   db:
     image: mysql:8.0
     container_name: laravel-inertia-db
+    logging: *logging
     restart: unless-stopped
     # Manque de mémoire : le noyau tue d'abord un autre processus (un cron qui s'emballe, sans
     # limite PHP en ligne de commande — cimeo.ini). Échelle de -1000 (jamais) à 1000.
@@ -126,6 +139,7 @@ services:
   phpmyadmin:
     image: phpmyadmin:5.2
     container_name: laravel-inertia-phpmyadmin
+    logging: *logging
     restart: unless-stopped
     ports:
       - '8081:80'
@@ -142,6 +156,7 @@ services:
   nginx:
     build: ./docker/nginx
     container_name: laravel-inertia-nginx
+    logging: *logging
     restart: unless-stopped
     ports:
       - '8080:80'
