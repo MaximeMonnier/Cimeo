@@ -91,20 +91,29 @@ Ce script :
 
 Automatique : `.github/workflows/deploy.yml` part quand le workflow `CI` se termine sur un push
 sur `main`, et seulement s'il est vert. Il se connecte en SSH au serveur, y fait
-`git reset --hard` sur le commit testé par la CI, lance `./deploy.sh`, puis pose le tag `v0.N.0`
-sur ce commit. Une CI qui démarre sur `main` annule celle qui y tourne encore (`concurrency` de
-`ci.yml`), et une CI annulée ne déploie rien : seul le commit le plus récent, qui contient les
-précédents, part en déploiement. Un commit sans tag est donc normal quand un commit plus récent
-porte le tag : sa CI a été annulée, son déploiement remplacé dans la file, ou il est arrivé dans le
-même push. Au plus un déploiement en cours et un en attente : le dernier arrivé dans la file
+`git reset --hard` sur le commit testé par la CI, lance `./deploy.sh`, puis pose sur ce commit le
+repère daté `deploy-AAAAMMJJ-HHMMSS` (heure UTC). Une CI qui démarre sur `main` annule celle qui
+y tourne encore (`concurrency` de `ci.yml`), et une CI annulée ne déploie rien : seul le commit le
+plus récent, qui contient les précédents, part en déploiement. Un commit sans tag est donc normal
+quand un commit plus récent porte le tag : sa CI a été annulée, son déploiement remplacé dans la
+file, ou il est arrivé dans le même push. Au plus un déploiement en cours et un en attente : le dernier arrivé dans la file
 remplace celui qui attend. Si le dernier commit de `main` n'a pas de tag, il n'a pas été déployé :
 relancer la CI du dernier commit de `main`. Jamais celle d'un commit plus ancien : elle annulerait
 la CI du dernier commit en cours, et pourrait déployer l'ancien à sa place.
 
-Un commit que le dernier tag `v0.N.0` contient déjà (ancienne CI relancée) n'est pas déployé.
+Un commit que le dernier repère `deploy-*` contient déjà (ancienne CI relancée) n'est pas déployé.
 Redéployer le même commit passe donc par la voie de secours. Cette garde ne voit que les tags :
 après la voie de secours, ou un déploiement automatique en échec (code déjà en place, tag non
-posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer.
+posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer :
+
+```bash
+TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
+git tag -a "$TAG" <commit en prod> -m "Déploiement manuel"
+git push origin "$TAG"
+```
+
+Tant qu'aucun repère `deploy-*` n'existe, la garde lit le dernier `v0.N.0`. Ces tags sont
+l'historique de l'ancien schéma, qui en posait un par déploiement ; il n'en est plus créé.
 
 Voie de secours, à la main sur le serveur :
 
@@ -122,6 +131,22 @@ scheduler et la queue ne redémarrent qu'à l'étape 7b, une fois les migrations
 recachée.
 Servir du code neuf sur un schéma ancien renvoie des 500 (`Unknown column`) sur tout ce que la
 migration touche — jusqu'à ~6 min lors de la refonte NAF d'août 2026.
+
+### Numéro de version
+
+Le repère `deploy-*` n'est pas un numéro de version. Celui-ci (`vX.Y.Z`) se pose à la main, quand
+une étape le mérite, sur le dernier commit déployé, avec une note de version GitHub. Depuis un
+poste qui a cloné le dépôt, tags à jour (`git fetch --tags`) ; sans aucun repère, rien n'est
+créé :
+
+```bash
+LAST=$(git tag --list 'deploy-*' --sort=-refname | head -n1)
+if [ -n "$LAST" ]; then
+  gh release create vX.Y.Z --target "$(git rev-list -n1 "$LAST")" --title "vX.Y.Z" --generate-notes
+else
+  echo "Aucun repère deploy-*" >&2
+fi
+```
 
 ---
 
