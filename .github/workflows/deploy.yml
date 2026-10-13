@@ -37,7 +37,7 @@ jobs:
           LAST_TAG=$(git tag --list 'deploy-*' --sort=-refname | head -n1)
           # Transition : avant le premier tag deploy-*, le dernier v0.N.0 est le commit en prod.
           [ -n "$LAST_TAG" ] || LAST_TAG=$(git tag --sort=-version:refname | grep -E '^v0\.[0-9]+\.0$' | head -n1)
-          echo "last_tag=$LAST_TAG" >> "$GITHUB_OUTPUT"
+          echo "Dernier repère : ${LAST_TAG:-aucun}"
           if [ -n "$LAST_TAG" ] && git merge-base --is-ancestor "$HEAD_SHA" "$LAST_TAG"; then
             echo "::notice::$HEAD_SHA est déjà contenu dans $LAST_TAG : pas de déploiement"
             echo "skip=true" >> "$GITHUB_OUTPUT"
