@@ -19,7 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // Faire confiance aux proxies (ngrok, nginx reverse proxy)
-        $middleware->trustProxies(at: '*');
+        // Seuls For (posé par nginx) et Proto (https) sont crus : Host, Port et Prefix viendraient du client.
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
