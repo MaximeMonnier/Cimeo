@@ -63,13 +63,14 @@ log_info "Image buildée avec succès"
 # Images téléchargées AVANT l'arrêt : un échec (Docker Hub indisponible) sort ici, site intact.
 # Services nommés : scheduler et queue portent l'image construite sur place, qu'un pull global
 # chercherait sur Docker Hub.
-docker compose -f docker-compose.prod.yml --env-file .env pull db nginx phpmyadmin
+docker compose -f docker-compose.prod.yml --env-file .env pull db nginx
 log_info "Images téléchargées"
 echo ""
 
 # 2. Arrêter les conteneurs existants
 echo "Arrêt des conteneurs existants..."
-docker compose -f docker-compose.prod.yml --env-file .env down 2>/dev/null || true
+# --profile outils : sans lui, down laisse tourner phpMyAdmin s'il a été lancé.
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils down 2>/dev/null || true
 log_info "Conteneurs arrêtés"
 
 # Purge les anciennes images et le build cache pour libérer l'espace disque.
@@ -80,7 +81,7 @@ docker builder prune -f --keep-storage=5gb
 log_info "Nettoyage terminé"
 echo ""
 
-# 3. Démarrer app, db, phpmyadmin.
+# 3. Démarrer app, db.
 #
 # ⚠️ nginx, le scheduler ET le worker de queue démarrent PLUS TARD, après les migrations (étape 7b)
 #    — pas seulement après la synchro des assets. Le nouveau code interroge des colonnes que la
@@ -92,7 +93,7 @@ echo ""
 # `up` attend que db soit en bonne santé avant de démarrer app (healthcheck et depends_on de
 # docker-compose.prod.yml, jusqu'à ~5 min) : plus de boucle d'attente.
 echo "Démarrage des services (hors nginx, scheduler et queue)..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db
 log_info "Services app/db démarrés"
 echo ""
 
@@ -213,7 +214,7 @@ echo "Application : $APP_URL"
 echo ""
 echo "Commandes utiles :"
 echo "  Logs           : docker compose -f docker-compose.prod.yml logs -f"
-echo "  Arrêter        : docker compose -f docker-compose.prod.yml down"
+echo "  Arrêter        : docker compose -f docker-compose.prod.yml --profile outils down"
 echo "  Redémarrer     : docker compose -f docker-compose.prod.yml restart"
 echo "  Scanner BODACC : docker exec laravel-inertia-app-prod php artisan bodacc:scan"
 echo ""

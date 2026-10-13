@@ -165,16 +165,15 @@ services:
     image: phpmyadmin:5.2
     container_name: laravel-inertia-phpmyadmin-prod
     logging: *logging
-    restart: unless-stopped
-    # Port exposé uniquement en local (pas via le reverse proxy Portainer)
-    # Pour y accéder : ssh tunnel ou VPN uniquement
+    profiles: [outils]
+    restart: "no"
+    # Démarré à la demande seulement, puis arrêté (DEPLOY.md § Commandes utiles) : pas de console
+    # d'administration de la base ouverte en permanence. Connexion avec DB_USERNAME / DB_PASSWORD.
+    # Port local seul : tunnel SSH.
     ports:
       - '127.0.0.1:8081:80'
     environment:
       PMA_HOST: db
-      PMA_USER: ${DB_USERNAME:-laravel}
-      PMA_PASSWORD: ${DB_PASSWORD}
-      PMA_ARBITRARY: 1
     networks:
       - laravelnet
     depends_on:
