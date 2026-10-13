@@ -339,11 +339,16 @@ docker exec laravel-inertia-app-prod php artisan route:clear
 # Redémarrer l'app uniquement
 docker compose -f docker-compose.prod.yml restart app
 
+# phpMyAdmin — à la demande, à arrêter après usage
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils up -d --no-deps phpmyadmin
+# depuis ta machine : ssh -L 8081:127.0.0.1:8081 <serveur>, puis http://localhost:8081
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils stop phpmyadmin
+
 # Arrêter tout (données conservées)
-docker compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml --profile outils down
 
 # ⚠️ ATTENTION — supprime aussi la BDD
-docker compose -f docker-compose.prod.yml down -v
+docker compose -f docker-compose.prod.yml --profile outils down -v
 ```
 
 ---
