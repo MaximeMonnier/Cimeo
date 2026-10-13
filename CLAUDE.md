@@ -17,10 +17,11 @@ Depuis la racine du dépôt.
 | Lint TS | `docker compose exec -T node npx eslint .` (jamais `npm run lint`, qui corrige) |
 | Format | `docker compose exec -T node npm run format:check` |
 | Types | `docker compose exec -T node npm run types` |
+| Config Docker et déploiement | `docker compose config -q` · `docker compose -f docker-compose.prod.yml --env-file /dev/null config -q` · `bash -n deploy.sh` |
 | Tâches planifiées | `docker compose exec -T app php artisan schedule:list` |
 | Versions | `docker compose exec -T app php -v` · `docker compose exec -T app php artisan --version` · `docker compose exec -T db mysql --version` |
 
-La vérification complète, ce sont les tests puis les quatre lints. Les lints signalent aussi des
+La vérification complète, ce sont les tests puis les lignes de « Lint PHP » à « Config Docker et déploiement ». Les lints signalent aussi des
 écarts antérieurs : ne juger que les fichiers touchés.
 
 ## Invariants
