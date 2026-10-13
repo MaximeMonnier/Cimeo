@@ -340,7 +340,7 @@ docker exec laravel-inertia-app-prod php artisan route:clear
 docker compose -f docker-compose.prod.yml restart app
 
 # phpMyAdmin — à la demande, à arrêter après usage
-docker compose -f docker-compose.prod.yml --env-file .env --profile outils up -d --no-deps phpmyadmin
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils up -d --no-deps --pull always phpmyadmin
 # depuis ta machine : ssh -L 8081:127.0.0.1:8081 <serveur>, puis http://localhost:8081
 docker compose -f docker-compose.prod.yml --env-file .env --profile outils stop phpmyadmin
 
