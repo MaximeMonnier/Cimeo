@@ -100,7 +100,7 @@ services:
       - app
 
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: laravel-inertia-db
     logging: *logging
     restart: unless-stopped
@@ -123,8 +123,10 @@ services:
     # ce qui a rendu l'import des entreprises actives impraticable avant restructuration.
     # 4 Go sur les 15 Go de la machine : MySQL respire, il reste ~7 Go pour php-fpm,
     # Vite et le système. À réévaluer si la base dépasse ~20 Go.
+    # --mysql-native-password=ON : les comptes créés en 8.0 gardent l'ancien format de mot de
+    # passe, désactivé par défaut en 8.4 ; sans lui, ils ne se connectent plus. Retiré en 9.0.
     command: >
-      --default-authentication-plugin=mysql_native_password
+      --mysql-native-password=ON
       --skip-log-bin
       --innodb-buffer-pool-size=4G
     # app, scheduler et queue attendent `healthy`. `-h 127.0.0.1` : le serveur temporaire de
