@@ -113,13 +113,16 @@ services:
         condition: service_healthy
 
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: laravel-inertia-db-prod
     logging: *logging
     restart: unless-stopped
     # Manque de mémoire : le noyau tue d'abord un autre processus (un cron qui s'emballe, sans
     # limite PHP en ligne de commande — cimeo.ini). Échelle de -1000 (jamais) à 1000.
     oom_score_adj: -500
+    # Arrêt : 2 min avant que Docker tue MySQL (10 s par défaut). Un arrêt brutal impose une
+    # récupération InnoDB au démarrage suivant, plus longue avec un gros buffer pool.
+    stop_grace_period: 2m
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-laravel}
       MYSQL_USER: ${DB_USERNAME:-laravel}
@@ -144,8 +147,10 @@ services:
     # qu'au point-in-time recovery entre deux dumps : 2 j suffisent.
     # ⚠️ Le nom exact compte — `binlog-expire-logs-secondes` ferait échouer le DÉMARRAGE de
     #    MySQL, pas seulement l'option. Vérifier par `mysqld --validate-config` avant de toucher.
+    # --mysql-native-password=ON : les comptes créés en 8.0 gardent l'ancien format de mot de
+    # passe, désactivé par défaut en 8.4 ; sans lui, ils ne se connectent plus. Retiré en 9.0.
     command: >
-      --default-authentication-plugin=mysql_native_password
+      --mysql-native-password=ON
       --max_allowed_packet=1G
       --net_buffer_length=1M
       --innodb-buffer-pool-size=${DB_BUFFER_POOL:-1G}

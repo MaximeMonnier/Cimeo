@@ -321,6 +321,88 @@ aucun moyen de retraduire — le rollback laisserait un mélange libellés/slugs
 
 ---
 
+## Monter la version de MySQL (8.0 → 8.4)
+
+Le déploiement fait lui-même la montée : `deploy.sh` télécharge l'image de `db` puis le recrée,
+et MySQL 8.4 convertit la base à son premier démarrage. La conversion ne se défait pas : MySQL 8.0
+ne redémarre pas sur une base convertie. Le seul retour arrière est la sauvegarde faite juste avant.
+
+### Sauvegarder avant la montée
+
+Sauvegarde et merge le même jour, après 10 h 10 : avant, le cron de 10 h réécrirait le fichier
+du jour avec une base déjà convertie, ou en même temps que la sauvegarde manuelle. Sur le
+serveur, juste avant de merger preprod → main :
+
+```bash
+/home/rocky/dump-prod.sh >> /home/rocky/dump.log 2>&1
+ls -lh /home/rocky/dump-*.sql.gz   # fichier du jour, heure de maintenant, ~1,6 Go comme les autres
+tail -n 5 /home/rocky/dump.log     # aucune erreur
+gunzip -c /home/rocky/dump-$(date +%F).sql.gz | tail -n 1   # « -- Dump completed on … » (supposé : mysqldump)
+```
+
+Supposé, d'après les noms de fichiers relevés le 16/10/2026 : le fichier du jour porte le nom de
+celui de 10 h et le remplace, ceux des jours précédents restent. Un fichier nettement plus petit
+que les précédents, ou une erreur dans `dump.log` : ne pas merger.
+
+### Pendant le déploiement
+
+Le merge dans `main` lance la CI puis `deploy.sh`. La montée a lieu à son étape 3 (`up -d … app db`),
+qui attend que MySQL réponde, 5 min au plus (`start_period` du contrôle de santé de `db`).
+
+Si `deploy.sh` s'arrête sur la santé de `db` :
+
+```bash
+# Sur le serveur : attendre « Server upgrade … completed » puis « ready for connections »
+docker logs -f laravel-inertia-db-prod
+# Depuis un poste qui a cloné le dépôt : relancer le déploiement en échec. Il refait le
+# `git reset --hard`, puis deploy.sh, puis pose le repère deploy-* (la base est déjà convertie).
+gh run rerun "$(gh run list --workflow 'Deploy Cimeo' --status failure --limit 1 --json databaseId --jq '.[0].databaseId')" --failed
+```
+
+Pas de `deploy.sh` lancé à la main ici : sans repère posé, une ancienne CI relancée pourrait
+redéployer un fichier en 8.0 sur la base convertie, et MySQL ne redémarrerait pas (§ « Mises à jour »).
+
+Une erreur dans ces journaux, et non une montée simplement longue : retour arrière.
+
+Après le déploiement :
+
+```bash
+docker exec laravel-inertia-db-prod mysql --version   # Ver 8.4.…
+curl -sf http://172.17.0.1:8080/up && echo OK
+```
+
+### Retour arrière en MySQL 8.0
+
+Sur le serveur, depuis le dossier du dépôt, site coupé, avec la sauvegarde de « Sauvegarder avant
+la montée ». Ce qui a été écrit en base depuis est perdu. Le rechargement prend de l'ordre d'une
+heure (non mesuré).
+
+```bash
+source .env
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils down
+docker volume ls --format '{{.Name}}' | grep dbdata   # nom du volume de la base
+docker volume rm <nom affiché>
+# Revenir en 8.0 dans le fichier du serveur. Le prochain déploiement automatique (git reset --hard)
+# le remet comme le dépôt ; par la voie de secours, `git checkout docker-compose.prod.yml` d'abord.
+sed -i -e 's/image: mysql:8.4/image: mysql:8.0/' \
+  -e 's/--mysql-native-password=ON/--default-authentication-plugin=mysql_native_password/' \
+  docker-compose.prod.yml
+docker compose -f docker-compose.prod.yml --env-file .env up -d db   # base vide : attendre « healthy »
+gunzip -c /home/rocky/dump-AAAA-MM-JJ.sql.gz | docker exec -i laravel-inertia-db-prod \
+  mysql -uroot -p"${DB_ROOT_PASSWORD}" --max_allowed_packet=1G --net_buffer_length=1M \
+  "${DB_DATABASE:-laravel}"
+./deploy.sh
+```
+
+Puis, avant tout autre déploiement : annuler dans le dépôt le passage à 8.4 (`git revert` du
+commit, PR vers preprod, puis preprod → main). Sans cela, le déploiement suivant remet le fichier
+du dépôt en place et relance la montée. Relancer la CI d'un ancien commit ne sert à rien : la
+garde de `deploy.yml` écarte un commit déjà déployé. Ne relancer ni le déploiement en échec ni la
+CI du commit de la montée : arrêté en route, il n'a pas de repère `deploy-*`, la garde le laisse
+passer et la montée recommence sur la base rechargée. Seul le commit d'annulation repart en prod.
+
+---
+
 ## Vérifications post-déploiement
 
 ```bash
