@@ -35,7 +35,7 @@ Elle s'organise autour de **trois modules métier** et d'une **carte d'accueil**
 | Backend | Laravel 12, PHP 8.4, Saloon (HTTP client) |
 | Frontend | React 19, TypeScript, Inertia.js (SPA sans API séparée) |
 | UI | Shadcn/UI + Tailwind CSS v4 |
-| BDD | MySQL 8.0 |
+| BDD | MySQL 8.4 |
 | Charts | Recharts + React-Leaflet |
 | Infra | Docker + Docker Compose + Nginx |
 
