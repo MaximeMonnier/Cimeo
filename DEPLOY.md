@@ -356,7 +356,7 @@ Si `deploy.sh` s'arrête sur la santé de `db` :
 docker logs -f laravel-inertia-db-prod
 # Depuis un poste qui a cloné le dépôt : relancer le déploiement en échec. Il refait le
 # `git reset --hard`, puis deploy.sh, puis pose le repère deploy-* (la base est déjà convertie).
-gh run rerun "$(gh run list --workflow 'Deploy Cimeo' --limit 1 --json databaseId --jq '.[0].databaseId')" --failed
+gh run rerun "$(gh run list --workflow 'Deploy Cimeo' --status failure --limit 1 --json databaseId --jq '.[0].databaseId')" --failed
 ```
 
 Pas de `deploy.sh` lancé à la main ici : sans repère posé, une ancienne CI relancée pourrait
@@ -397,7 +397,9 @@ gunzip -c /home/rocky/dump-AAAA-MM-JJ.sql.gz | docker exec -i laravel-inertia-db
 Puis, avant tout autre déploiement : annuler dans le dépôt le passage à 8.4 (`git revert` du
 commit, PR vers preprod, puis preprod → main). Sans cela, le déploiement suivant remet le fichier
 du dépôt en place et relance la montée. Relancer la CI d'un ancien commit ne sert à rien : la
-garde de `deploy.yml` écarte un commit déjà déployé.
+garde de `deploy.yml` écarte un commit déjà déployé. Ne relancer ni le déploiement en échec ni la
+CI du commit de la montée : arrêté en route, il n'a pas de repère `deploy-*`, la garde le laisse
+passer et la montée recommence sur la base rechargée. Seul le commit d'annulation repart en prod.
 
 ---
 
