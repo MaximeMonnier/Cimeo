@@ -91,20 +91,30 @@ Ce script :
 
 Automatique : `.github/workflows/deploy.yml` part quand le workflow `CI` se termine sur un push
 sur `main`, et seulement s'il est vert. Il se connecte en SSH au serveur, y fait
-`git reset --hard` sur le commit testé par la CI, lance `./deploy.sh`, puis pose le tag `v0.N.0`
-sur ce commit. Une CI qui démarre sur `main` annule celle qui y tourne encore (`concurrency` de
-`ci.yml`), et une CI annulée ne déploie rien : seul le commit le plus récent, qui contient les
-précédents, part en déploiement. Un commit sans tag est donc normal quand un commit plus récent
-porte le tag : sa CI a été annulée, son déploiement remplacé dans la file, ou il est arrivé dans le
-même push. Au plus un déploiement en cours et un en attente : le dernier arrivé dans la file
-remplace celui qui attend. Si le dernier commit de `main` n'a pas de tag, il n'a pas été déployé :
-relancer la CI du dernier commit de `main`. Jamais celle d'un commit plus ancien : elle annulerait
-la CI du dernier commit en cours, et pourrait déployer l'ancien à sa place.
+`git reset --hard` sur le commit testé par la CI, lance `./deploy.sh`, puis pose sur ce commit le
+repère daté `deploy-AAAAMMJJ-HHMMSS` (heure UTC). Une CI qui démarre sur `main` annule celle qui
+y tourne encore (`concurrency` de `ci.yml`), et une CI annulée ne déploie rien : seul le commit le
+plus récent, qui contient les précédents, part en déploiement. Un commit sans repère est donc
+normal quand un commit plus récent en porte un : sa CI a été annulée, son déploiement remplacé dans
+la file, ou il est arrivé dans le même push. Au plus un déploiement en cours et un en attente : le
+dernier arrivé dans la file remplace celui qui attend. Si le dernier commit de `main` n'a pas de
+repère, il n'a pas été déployé : relancer la CI du dernier commit de `main`. Jamais celle d'un
+commit plus ancien : elle annulerait la CI du dernier commit en cours, et pourrait déployer
+l'ancien à sa place.
 
-Un commit que le dernier tag `v0.N.0` contient déjà (ancienne CI relancée) n'est pas déployé.
+Un commit que le dernier repère `deploy-*` contient déjà (ancienne CI relancée) n'est pas déployé.
 Redéployer le même commit passe donc par la voie de secours. Cette garde ne voit que les tags :
 après la voie de secours, ou un déploiement automatique en échec (code déjà en place, tag non
-posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer.
+posé), taguer à la main le commit en prod, sinon une ancienne CI relancée peut le faire reculer :
+
+```bash
+TAG="deploy-$(date -u +%Y%m%d-%H%M%S)"
+git tag -a "$TAG" <commit en prod> -m "Déploiement manuel"
+git push origin "$TAG"
+```
+
+Tant qu'aucun repère `deploy-*` n'existe, la garde lit le dernier `v0.N.0`. Ces tags sont
+l'historique de l'ancien schéma, qui en posait un par déploiement ; il n'en est plus créé.
 
 Voie de secours, à la main sur le serveur :
 
@@ -122,6 +132,22 @@ scheduler et la queue ne redémarrent qu'à l'étape 7b, une fois les migrations
 recachée.
 Servir du code neuf sur un schéma ancien renvoie des 500 (`Unknown column`) sur tout ce que la
 migration touche — jusqu'à ~6 min lors de la refonte NAF d'août 2026.
+
+### Numéro de version
+
+Le repère `deploy-*` n'est pas un numéro de version. Celui-ci (`vX.Y.Z`) se pose à la main, quand
+une étape le mérite, sur le dernier commit déployé, avec une note de version GitHub. Depuis un
+poste qui a cloné le dépôt, tags à jour (`git fetch --tags`) ; sans aucun repère, rien n'est
+créé :
+
+```bash
+LAST=$(git tag --list 'deploy-*' --sort=-refname | head -n1)
+if [ -n "$LAST" ]; then
+  gh release create vX.Y.Z --target "$(git rev-list -n1 "$LAST")" --title "vX.Y.Z" --generate-notes
+else
+  echo "Aucun repère deploy-*" >&2
+fi
+```
 
 ---
 
@@ -295,6 +321,88 @@ aucun moyen de retraduire — le rollback laisserait un mélange libellés/slugs
 
 ---
 
+## Monter la version de MySQL (8.0 → 8.4)
+
+Le déploiement fait lui-même la montée : `deploy.sh` télécharge l'image de `db` puis le recrée,
+et MySQL 8.4 convertit la base à son premier démarrage. La conversion ne se défait pas : MySQL 8.0
+ne redémarre pas sur une base convertie. Le seul retour arrière est la sauvegarde faite juste avant.
+
+### Sauvegarder avant la montée
+
+Sauvegarde et merge le même jour, après 10 h 10 : avant, le cron de 10 h réécrirait le fichier
+du jour avec une base déjà convertie, ou en même temps que la sauvegarde manuelle. Sur le
+serveur, juste avant de merger preprod → main :
+
+```bash
+/home/rocky/dump-prod.sh >> /home/rocky/dump.log 2>&1
+ls -lh /home/rocky/dump-*.sql.gz   # fichier du jour, heure de maintenant, ~1,6 Go comme les autres
+tail -n 5 /home/rocky/dump.log     # aucune erreur
+gunzip -c /home/rocky/dump-$(date +%F).sql.gz | tail -n 1   # « -- Dump completed on … » (supposé : mysqldump)
+```
+
+Supposé, d'après les noms de fichiers relevés le 16/10/2026 : le fichier du jour porte le nom de
+celui de 10 h et le remplace, ceux des jours précédents restent. Un fichier nettement plus petit
+que les précédents, ou une erreur dans `dump.log` : ne pas merger.
+
+### Pendant le déploiement
+
+Le merge dans `main` lance la CI puis `deploy.sh`. La montée a lieu à son étape 3 (`up -d … app db`),
+qui attend que MySQL réponde, 5 min au plus (`start_period` du contrôle de santé de `db`).
+
+Si `deploy.sh` s'arrête sur la santé de `db` :
+
+```bash
+# Sur le serveur : attendre « Server upgrade … completed » puis « ready for connections »
+docker logs -f laravel-inertia-db-prod
+# Depuis un poste qui a cloné le dépôt : relancer le déploiement en échec. Il refait le
+# `git reset --hard`, puis deploy.sh, puis pose le repère deploy-* (la base est déjà convertie).
+gh run rerun "$(gh run list --workflow 'Deploy Cimeo' --status failure --limit 1 --json databaseId --jq '.[0].databaseId')" --failed
+```
+
+Pas de `deploy.sh` lancé à la main ici : sans repère posé, une ancienne CI relancée pourrait
+redéployer un fichier en 8.0 sur la base convertie, et MySQL ne redémarrerait pas (§ « Mises à jour »).
+
+Une erreur dans ces journaux, et non une montée simplement longue : retour arrière.
+
+Après le déploiement :
+
+```bash
+docker exec laravel-inertia-db-prod mysql --version   # Ver 8.4.…
+curl -sf http://172.17.0.1:8080/up && echo OK
+```
+
+### Retour arrière en MySQL 8.0
+
+Sur le serveur, depuis le dossier du dépôt, site coupé, avec la sauvegarde de « Sauvegarder avant
+la montée ». Ce qui a été écrit en base depuis est perdu. Le rechargement prend de l'ordre d'une
+heure (non mesuré).
+
+```bash
+source .env
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils down
+docker volume ls --format '{{.Name}}' | grep dbdata   # nom du volume de la base
+docker volume rm <nom affiché>
+# Revenir en 8.0 dans le fichier du serveur. Le prochain déploiement automatique (git reset --hard)
+# le remet comme le dépôt ; par la voie de secours, `git checkout docker-compose.prod.yml` d'abord.
+sed -i -e 's/image: mysql:8.4/image: mysql:8.0/' \
+  -e 's/--mysql-native-password=ON/--default-authentication-plugin=mysql_native_password/' \
+  docker-compose.prod.yml
+docker compose -f docker-compose.prod.yml --env-file .env up -d db   # base vide : attendre « healthy »
+gunzip -c /home/rocky/dump-AAAA-MM-JJ.sql.gz | docker exec -i laravel-inertia-db-prod \
+  mysql -uroot -p"${DB_ROOT_PASSWORD}" --max_allowed_packet=1G --net_buffer_length=1M \
+  "${DB_DATABASE:-laravel}"
+./deploy.sh
+```
+
+Puis, avant tout autre déploiement : annuler dans le dépôt le passage à 8.4 (`git revert` du
+commit, PR vers preprod, puis preprod → main). Sans cela, le déploiement suivant remet le fichier
+du dépôt en place et relance la montée. Relancer la CI d'un ancien commit ne sert à rien : la
+garde de `deploy.yml` écarte un commit déjà déployé. Ne relancer ni le déploiement en échec ni la
+CI du commit de la montée : arrêté en route, il n'a pas de repère `deploy-*`, la garde le laisse
+passer et la montée recommence sur la base rechargée. Seul le commit d'annulation repart en prod.
+
+---
+
 ## Vérifications post-déploiement
 
 ```bash
@@ -339,11 +447,16 @@ docker exec laravel-inertia-app-prod php artisan route:clear
 # Redémarrer l'app uniquement
 docker compose -f docker-compose.prod.yml restart app
 
+# phpMyAdmin — à la demande, à arrêter après usage
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils up -d --no-deps --pull always phpmyadmin
+# depuis ta machine : ssh -L 8081:127.0.0.1:8081 <serveur>, puis http://localhost:8081
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils stop phpmyadmin
+
 # Arrêter tout (données conservées)
-docker compose -f docker-compose.prod.yml down
+docker compose -f docker-compose.prod.yml --profile outils down
 
 # ⚠️ ATTENTION — supprime aussi la BDD
-docker compose -f docker-compose.prod.yml down -v
+docker compose -f docker-compose.prod.yml --profile outils down -v
 ```
 
 ---

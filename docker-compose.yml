@@ -1,3 +1,11 @@
+# Journaux Docker (sortie des conteneurs) : 3 × 10 Mo au plus par conteneur. Sans rotation, le
+# pilote json-file grossit sans fin (le scheduler écrit à chaque minute).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   app:
     build:
@@ -5,11 +13,13 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-app
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     volumes:
       - ./:/var/www
-      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      - ./docker/php/cimeo.ini:/usr/local/etc/php/conf.d/cimeo.ini
+      - ./docker/php/fpm-pool.conf:/usr/local/etc/php-fpm.d/zz-cimeo.conf
     networks:
       - laravelnet
     environment:
@@ -19,6 +29,9 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: root
       VITE_DEV_SERVER_URL: http://localhost:5173
+    depends_on:
+      db:
+        condition: service_healthy
 
   scheduler:
     build:
@@ -26,16 +39,14 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-scheduler
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
     command: php artisan schedule:work
     volumes:
       - ./:/var/www
-      # Mêmes réglages PHP que `app` — sans ce montage le scheduler tourne au défaut 128M et
-      # diverge de la prod, où `Dockerfile.prod` copie ce fichier dans l'image. Mesuré le
-      # 20/08/2026 : une commande planifiée échouait 48 fois par jour en local (dépassement
-      # mémoire) alors qu'elle passait en 18 s en production.
-      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      # Mêmes réglages PHP que app (cimeo.ini) — sans ce montage le scheduler retombe sur 128M et diverge de la prod. Mesuré le 20/08/2026 : une commande planifiée échouait 48 fois par jour à 128M.
+      - ./docker/php/cimeo.ini:/usr/local/etc/php/conf.d/cimeo.ini
     networks:
       - laravelnet
     environment: &worker-env
@@ -45,8 +56,10 @@ services:
       DB_USERNAME: root
       DB_PASSWORD: root
     depends_on:
-      - app
-      - db
+      app:
+        condition: service_started
+      db:
+        condition: service_healthy
 
   queue:
     build:
@@ -54,23 +67,26 @@ services:
       dockerfile: docker/Dockerfile
     image: laravel-inertia-app
     container_name: laravel-inertia-queue
+    logging: *logging
     restart: unless-stopped
     working_dir: /var/www
-    # Un seul worker : l'import CSV dure plus que retry_after (90 s), un second le reprendrait en cours.
+    # Un seul worker : SyncCompanyJob appelle l'API SIRENE, limitée en débit par IP ; un second worker doublerait le débit.
     # queue:work garde le code en mémoire : `docker compose restart queue` après avoir modifié un job.
     command: php artisan queue:work --tries=3 --backoff=60 --max-time=3600
     volumes:
       - ./:/var/www
-      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      - ./docker/php/cimeo.ini:/usr/local/etc/php/conf.d/cimeo.ini
     networks:
       - laravelnet
     environment: *worker-env
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   node:
-    image: node:20
+    image: node:24
     container_name: laravel-inertia-node
+    logging: *logging
     working_dir: /var/www
     command: sh -c "npm install && npm run dev"
     volumes:
@@ -84,9 +100,13 @@ services:
       - app
 
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: laravel-inertia-db
+    logging: *logging
     restart: unless-stopped
+    # Manque de mémoire : le noyau tue d'abord un autre processus (un cron qui s'emballe, sans
+    # limite PHP en ligne de commande — cimeo.ini). Échelle de -1000 (jamais) à 1000.
+    oom_score_adj: -500
     environment:
       MYSQL_DATABASE: laravel
       MYSQL_ROOT_PASSWORD: root
@@ -103,17 +123,28 @@ services:
     # ce qui a rendu l'import des entreprises actives impraticable avant restructuration.
     # 4 Go sur les 15 Go de la machine : MySQL respire, il reste ~7 Go pour php-fpm,
     # Vite et le système. À réévaluer si la base dépasse ~20 Go.
+    # --mysql-native-password=ON : les comptes créés en 8.0 gardent l'ancien format de mot de
+    # passe, désactivé par défaut en 8.4 ; sans lui, ils ne se connectent plus. Retiré en 9.0.
     command: >
-      --default-authentication-plugin=mysql_native_password
+      --mysql-native-password=ON
       --skip-log-bin
       --innodb-buffer-pool-size=4G
+    # app, scheduler et queue attendent `healthy`. `-h 127.0.0.1` : le serveur temporaire de
+    # l'initialisation n'écoute pas en TCP. start_period : marge pour la récupération InnoDB.
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '--silent']
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
 
   phpmyadmin:
-    image: phpmyadmin/phpmyadmin
+    image: phpmyadmin:5.2
     container_name: laravel-inertia-phpmyadmin
+    logging: *logging
     restart: unless-stopped
     ports:
-      - '8081:80'
+      - '127.0.0.1:8081:80'
     environment:
       PMA_HOST: db
       PMA_USER: root
@@ -127,6 +158,7 @@ services:
   nginx:
     build: ./docker/nginx
     container_name: laravel-inertia-nginx
+    logging: *logging
     restart: unless-stopped
     ports:
       - '8080:80'
@@ -136,6 +168,13 @@ services:
       - laravelnet
     depends_on:
       - app
+    # /up traverse nginx, php-fpm et Laravel.
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1/up']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 networks:
   laravelnet:

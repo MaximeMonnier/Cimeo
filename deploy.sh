@@ -60,11 +60,17 @@ echo ""
 echo "Build de l'image Docker..."
 docker compose -f docker-compose.prod.yml --env-file .env build
 log_info "Image buildée avec succès"
+# Images téléchargées AVANT l'arrêt : un échec (Docker Hub indisponible) sort ici, site intact.
+# Services nommés : scheduler et queue portent l'image construite sur place, qu'un pull global
+# chercherait sur Docker Hub.
+docker compose -f docker-compose.prod.yml --env-file .env pull db nginx
+log_info "Images téléchargées"
 echo ""
 
 # 2. Arrêter les conteneurs existants
 echo "Arrêt des conteneurs existants..."
-docker compose -f docker-compose.prod.yml --env-file .env down 2>/dev/null || true
+# --profile outils : sans lui, down laisse tourner phpMyAdmin s'il a été lancé.
+docker compose -f docker-compose.prod.yml --env-file .env --profile outils down 2>/dev/null || true
 log_info "Conteneurs arrêtés"
 
 # Purge les anciennes images et le build cache pour libérer l'espace disque.
@@ -75,7 +81,7 @@ docker builder prune -f --keep-storage=5gb
 log_info "Nettoyage terminé"
 echo ""
 
-# 3. Démarrer app, db, phpmyadmin.
+# 3. Démarrer app, db.
 #
 # ⚠️ nginx, le scheduler ET le worker de queue démarrent PLUS TARD, après les migrations (étape 7b)
 #    — pas seulement après la synchro des assets. Le nouveau code interroge des colonnes que la
@@ -84,8 +90,10 @@ echo ""
 #    d'août 2026 (4,3 M de lignes réécrites). Scheduler et worker suivent la même règle : les crons de
 #    réchauffage (toutes les 30 min) et les jobs échoueraient dans la même fenêtre. Le scheduler doit
 #    aussi être ARRÊTÉ quand l'étape 7b libère les verrous (cf. 7b).
+# `up` attend que db soit en bonne santé avant de démarrer app (healthcheck et depends_on de
+# docker-compose.prod.yml, jusqu'à ~5 min) : plus de boucle d'attente.
 echo "Démarrage des services (hors nginx, scheduler et queue)..."
-docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db phpmyadmin
+docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db
 log_info "Services app/db démarrés"
 echo ""
 
@@ -117,23 +125,6 @@ if ! docker exec laravel-inertia-app-prod test -f /var/www/public/build/manifest
 fi
 MANIFEST_DATE=$(docker exec laravel-inertia-app-prod stat -c '%y' /var/www/public/build/manifest.json 2>/dev/null || echo "?")
 log_info "Assets publics synchronisés (manifest.json : ${MANIFEST_DATE})"
-echo ""
-
-# 4. Attendre que la base de données soit prête
-echo "Attente de MySQL..."
-MAX_WAIT=120
-WAITED=0
-until docker exec laravel-inertia-db-prod mysqladmin ping -u"${DB_USERNAME:-laravel}" -p"${DB_PASSWORD}" --silent > /dev/null 2>&1; do
-    if [ $WAITED -ge $MAX_WAIT ]; then
-        log_error "Timeout : MySQL n'est pas prête après ${MAX_WAIT}s"
-        log_error "Vérifiez : docker compose -f docker-compose.prod.yml logs db"
-        exit 1
-    fi
-    sleep 5
-    WAITED=$((WAITED + 5))
-    echo "  ... attente MySQL (${WAITED}s / ${MAX_WAIT}s max)"
-done
-log_info "MySQL prête (${WAITED}s)"
 echo ""
 
 # 5. Migrations
@@ -223,7 +214,7 @@ echo "Application : $APP_URL"
 echo ""
 echo "Commandes utiles :"
 echo "  Logs           : docker compose -f docker-compose.prod.yml logs -f"
-echo "  Arrêter        : docker compose -f docker-compose.prod.yml down"
+echo "  Arrêter        : docker compose -f docker-compose.prod.yml --profile outils down"
 echo "  Redémarrer     : docker compose -f docker-compose.prod.yml restart"
 echo "  Scanner BODACC : docker exec laravel-inertia-app-prod php artisan bodacc:scan"
 echo ""

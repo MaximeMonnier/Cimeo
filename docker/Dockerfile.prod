@@ -1,5 +1,5 @@
 # Multi-stage build pour optimiser la taille de l'image
-FROM node:20-alpine AS node-builder
+FROM node:24-alpine AS node-builder
 
 WORKDIR /app
 
@@ -48,16 +48,13 @@ RUN apk add --no-cache \
 # Install PHP extensions
 RUN docker-php-ext-install pdo pdo_mysql gd zip exif pcntl mbstring bcmath xsl intl
 
-# Réglages PHP — le MÊME fichier que le montage de `docker-compose.yml` en local, sans quoi la prod
-# tourne sur les défauts compilés et diverge silencieusement du développement :
-#   memory_limit        128M  → 512M — la page Acquéreurs décode en mémoire un agrégat annuel
-#                                      (32 Mo mesurés, et qui croît à chaque millésime)
-#   upload_max_filesize   2M  → 200M ⚠️ c'est CE réglage qui compte le plus : l'import CSV du
-#   post_max_size         8M  → 210M    Module Cessions refuse tout fichier de plus de 2 Mo en prod
-COPY docker/php/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+# Réglages PHP — les MÊMES fichiers que les montages de docker-compose.yml : ligne de commande
+# sans limite (cimeo.ini), pages web à 512M par requête (fpm-pool.conf).
+COPY docker/php/cimeo.ini /usr/local/etc/php/conf.d/cimeo.ini
+COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-cimeo.conf
 
-# Get latest Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+# Get Composer 2
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # Set working directory
 WORKDIR /var/www

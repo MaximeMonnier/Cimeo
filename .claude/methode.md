@@ -9,7 +9,7 @@ branche_production: main
 
 # Vérifications : commandes exactes du CLAUDE.md, recopiées dans l'allow de .claude/settings.json.
 verification_complete: docker compose exec -T app composer test
-verification_lints: docker compose exec -T app vendor/bin/pint --test ; docker compose exec -T node npx eslint . ; docker compose exec -T node npm run format:check ; docker compose exec -T node npm run types
+verification_lints: docker compose exec -T app vendor/bin/pint --test ; docker compose exec -T node npx eslint . ; docker compose exec -T node npm run format:check ; docker compose exec -T node npm run types ; docker compose config -q ; docker compose -f docker-compose.prod.yml --env-file /dev/null config -q ; bash -n deploy.sh
 lints_fichiers_touches_seulement: oui   # le dépôt entier échoue déjà
 
 # Lint du fichier modifié (hook), dans son conteneur.
