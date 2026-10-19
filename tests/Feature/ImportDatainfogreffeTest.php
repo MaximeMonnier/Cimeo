@@ -130,7 +130,7 @@ class ImportDatainfogreffeTest extends TestCase
 
         $ligne = DB::table('financial_data')->where('company_id', $company->id)->sole();
 
-        // Défaut corrigé par D2 (#193) : l'index unique `(company_id, fiscal_year_end)` fait d'un
+        // Défaut corrigé par D2 (#193). L'index unique `(company_id, fiscal_year_end)` fait d'un
         // `upsert` sur `(company_id, fiscal_year, source)` un écrasement de la ligne INPI, sans
         // toucher à `source`.
         $this->assertSame(250000, $ligne->revenue);
