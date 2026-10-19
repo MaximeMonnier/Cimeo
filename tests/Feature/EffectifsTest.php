@@ -59,7 +59,7 @@ class EffectifsTest extends TestCase
         app(CompanySynchronizer::class)->sync('552100554');
 
         // Défaut corrigé par D4 (#195) : le code de tranche est casté en entier au lieu d'être
-        // traduit en effectif.
+        // traduit en effectif ; seul le cas « tranche 12 » changera à coup sûr.
         $this->assertSame($attendu, Company::where('siren', '552100554')->firstOrFail()->effectifs);
     }
 
@@ -91,7 +91,7 @@ class EffectifsTest extends TestCase
             ->pluck('siren')->all();
 
         // Défaut corrigé par D4 (#195) : la liste des entreprises garde l'effectif non renseigné (0),
-        // que la liste des vendeurs écarte déjà.
+        // que la liste des vendeurs écarte déjà ; seule la première assertion changera.
         $this->assertSame(['100000001', '100000002'], $entreprises);
         $this->assertSame(['100000002'], $vendeurs);
     }
