@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Fige trois endroits où les années 2024 et 2025 sont écrites en dur, avant que D6 (#196) ne les
+ * Fige trois endroits où des années sont écrites en dur (jusqu'à 2025), avant que D6 (#196) ne les
  * remplace par les années scannées : l'année en cours y est ignorée (compteur d'acquéreurs du
  * Dashboard Vendeur, réconciliation de la page Comparaison, recalcul d'un score vendeur).
  */
@@ -62,7 +62,7 @@ class AnneesEcritesEnDurTest extends TestCase
 
         $this->assertSame(1, $annee2025->json('brut_total'));
 
-        // Défaut corrigé par D6 (#196) : l'année en cours rend ses trois cessions, pas celles de 2025.
+        // Défaut corrigé par D6 (#196) : l'année en cours rend ses trois cessions, pas celle de 2025.
         $this->assertSame($annee2025->json(), $anneeCourante->json());
     }
 
