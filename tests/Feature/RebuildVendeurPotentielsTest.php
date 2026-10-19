@@ -13,7 +13,8 @@ use Tests\TestCase;
  * Fige ce que `vendeur:rebuild-potentiels` écrit dans `vendeur_potentiels`, avec trois défauts
  * connus, avant que D2 (#193), D3 (#194) et D6 (#196) ne les corrigent. La commande fait du DDL
  * (`CREATE TABLE … LIKE`, `RENAME TABLE`), qui valide implicitement la transaction de
- * `RefreshDatabase` : le test vide donc les tables au démarrage, et à la fin par `setUp()`.
+ * `RefreshDatabase` : le test vide donc les tables au démarrage, et à la fin par un rappel posé
+ * dans `setUp()`.
  */
 class RebuildVendeurPotentielsTest extends TestCase
 {
@@ -95,7 +96,8 @@ class RebuildVendeurPotentielsTest extends TestCase
 
         $vendeur = $this->vendeur('200000002');
 
-        // Défaut corrigé par D3 (#194) : nom de la première annonce, naissance et fonction de la seconde.
+        // Défaut corrigé par D3 (#194) : nom de la première annonce, naissance et fonction de la
+        // seconde ; seul le nom changera, en 'ADAM'.
         $this->assertSame('ZOLA', $vendeur->nom_dirigeant);
         $this->assertSame('1980-06', $vendeur->date_naissance_dirigeant);
         $this->assertSame('Président', $vendeur->fonction_dirigeant);
@@ -119,7 +121,8 @@ class RebuildVendeurPotentielsTest extends TestCase
 
         $this->reconstruire();
 
-        // Défaut corrigé par D6 (#196) : cédée cette année, l'entreprise sort de la liste.
+        // Défaut corrigé par D6 (#196) : cédée cette année, l'entreprise sort de la liste ; seule
+        // la première assertion changera.
         $this->assertNotNull($this->vendeur('300000003'));
         $this->assertNull($this->vendeur('300000004'));
     }
