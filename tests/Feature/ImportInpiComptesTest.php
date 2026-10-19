@@ -98,14 +98,20 @@ class ImportInpiComptesTest extends TestCase
 
     public function test_un_siren_absent_de_companies_est_ignore(): void
     {
-        Company::factory()->create();
-
-        $this->importer([$this->entree('000000001', [
+        $company = Company::factory()->create();
+        $liasses = [
             'EE' => '000000250000',
             'HN' => '000000012000',
             'DL' => '000000300000',
-        ])]);
+        ];
 
-        $this->assertSame(0, DB::table('financial_data')->count());
+        // L'entrée connue qui suit prouve que le fichier a été lu jusqu'au bout : la commande
+        // attrape toute erreur d'un fichier et rend quand même un succès.
+        $this->importer([
+            $this->entree('000000001', $liasses),
+            $this->entree($company->siren, $liasses),
+        ]);
+
+        $this->assertSame([$company->id], DB::table('financial_data')->pluck('company_id')->all());
     }
 }
