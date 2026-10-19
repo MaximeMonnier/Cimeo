@@ -13,8 +13,8 @@ use Tests\TestCase;
 
 /**
  * Fige les lignes que recalculent `scoring:calculate` et `vendeur:calculate-scores`, et le
- * planning du premier, avant que D6 (#196) ne garde les scores à jour : un score posé n'est
- * jamais refait, alors que son critère de fraîcheur dépend de `now()`.
+ * planning du premier, avant que D6 (#196) ne garde les scores à jour : un score d'opportunité
+ * posé n'est jamais refait, alors que son critère de fraîcheur dépend de `now()`.
  */
 class SelectionScoresTest extends TestCase
 {
