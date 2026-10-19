@@ -29,7 +29,7 @@ class IdentiteInseeTest extends TestCase
         parent::tearDown();
     }
 
-    /** Réponse `GET /siren/{siren}` de l'API SIRENE, aux seules clés que lit `InseeDto::fromApi()`. */
+    /** Réponse `GET /siren/{siren}` de l'API SIRENE, réduite à une partie des clés que lit `InseeDto::fromApi()`. */
     private function reponseInsee(string $siren): array
     {
         return [
