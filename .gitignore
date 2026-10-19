@@ -32,6 +32,8 @@ yarn-error.log
 *.sql
 # ...sauf l'amorce de la base jumelle de tests : c'est du source, pas un dump (tests/CLAUDE.md §1)
 !DB/00-create-testing-database.sql
+# ...ni les requêtes de mesure de la base, lancées à la main en lecture seule : du source aussi
+!database/audit/*.sql
 # ⚠️ `*.sql` ne couvre PAS les dumps compressés, et `/DB*.sql.gz` seulement ceux préfixés « DB ».
 # Un dump de restauration (1,3 Go) est passé à un `git add -A` près.
 *.sql.gz
