@@ -5,7 +5,10 @@ namespace Tests\Unit\Services;
 use App\Exceptions\InpiAuthException;
 use App\Http\Integrations\Inpi\Requests\CheckBilansRequest;
 use App\Http\Integrations\Inpi\Requests\GetCompanyRequest;
+use App\Models\Company;
+use App\Models\CompanyOfficer;
 use App\Services\InpiEnrichmentService;
+use App\Support\RoleDirigeant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -225,6 +228,47 @@ class InpiEnrichmentServiceTest extends TestCase
 
         $this->assertTrue($result['skipped']);
         Http::assertNothingSent();
+    }
+
+    // =========================================================================
+    // enrichCompany() — dirigeant écrit dans company_officers
+    // =========================================================================
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('rolesInpi')]
+    public function test_enrich_company_ecrit_le_dirigeant_sans_date_de_naissance_aujourd_hui(string $code, string $role): void
+    {
+        $company = Company::factory()->create(['inpi_enriched_at' => null]);
+
+        Cache::put('inpi_jwt_token', 'fake_token', 82800);
+
+        $payload = $this->buildPayloadPersonneMorale(nomDirigeant: 'DUPONT', prenoms: ['Jean'], roleCode: $code, dateNaissance: '1975-04');
+        MockClient::global([
+            GetCompanyRequest::class => MockResponse::make($payload, 200),
+            CheckBilansRequest::class => MockResponse::make(['bilans' => []], 200),
+        ]);
+
+        $result = $this->service->enrichCompany($company);
+
+        $this->assertNull($result['error']);
+        $this->assertTrue($result['dirigeant']);
+
+        $dirigeant = CompanyOfficer::where('company_id', $company->id)->where('source', 'inpi')->sole();
+
+        $this->assertSame('Jean DUPONT', $dirigeant->name);
+        // Défaut corrigé par D3 (#194).
+        $this->assertSame($role, $dirigeant->role);
+        $this->assertNull($dirigeant->birth_date);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> */
+    public static function rolesInpi(): array
+    {
+        return [
+            'code 30' => ['30', 'Président'],
+            'code 40' => ['40', 'Directeur Général'],
+            'code 53' => ['53', RoleDirigeant::FALLBACK],
+            'code 73' => ['73', RoleDirigeant::FALLBACK],
+        ];
     }
 
     // =========================================================================
