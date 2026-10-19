@@ -12,7 +12,13 @@
 -- Dev :
 --   docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < database/audit/mesures-base.sql
 --
--- Sans `-t` : sortie en colonnes séparées par des tabulations, sans cadre de tableau.
+-- Sans `-t` : sortie en colonnes séparées par des tabulations, sans cadre de tableau ; mysql y
+-- ajoute une ligne d'en-tête `table_mesuree	mesures` avant les tables et une avant le total.
+--
+-- La mesure parcourt toute la base (2 à 3 minutes sur dev) et garde jusqu'à sa fin un verrou sur
+-- la structure de chaque table : tout changement de structure attend, et les requêtes derrière
+-- lui. La lancer quand personne n'utilise l'app, hors de 00:30 à 01:00 (`vendeur:rebuild-potentiels`,
+-- `grep -n 'rebuild-potentiels' -A1 bootstrap/app.php`), hors déploiement et hors import SIRENE.
 
 SET SESSION TRANSACTION READ ONLY;
 SET SESSION information_schema_stats_expiry = 0;
