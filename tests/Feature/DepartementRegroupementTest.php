@@ -13,8 +13,8 @@ use Tests\TestCase;
 
 /**
  * Fige les clés de département que rendent les agrégats des cartes et des listes, avant que D5
- * (#192) ne corrige leurs expressions : un `LEFT(…, 2)` regroupe aujourd'hui la Guadeloupe et
- * La Réunion sous « 97 », clé que les cartes ignorent.
+ * (#192) ne corrige leurs expressions : `LEFT(…, 2)` ou `SUBSTRING(…, 1, 2)` regroupent
+ * aujourd'hui la Guadeloupe et La Réunion sous « 97 », clé que les cartes ignorent.
  */
 class DepartementRegroupementTest extends TestCase
 {
