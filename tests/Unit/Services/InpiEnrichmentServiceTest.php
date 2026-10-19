@@ -3,13 +3,13 @@
 namespace Tests\Unit\Services;
 
 use App\Exceptions\InpiAuthException;
+use App\Http\Integrations\Inpi\Requests\CheckBilansRequest;
+use App\Http\Integrations\Inpi\Requests\GetCompanyRequest;
 use App\Services\InpiEnrichmentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use App\Http\Integrations\Inpi\Requests\CheckBilansRequest;
-use App\Http\Integrations\Inpi\Requests\GetCompanyRequest;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
 use Tests\TestCase;
@@ -23,14 +23,14 @@ class InpiEnrichmentServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new InpiEnrichmentService();
+        $this->service = new InpiEnrichmentService;
     }
 
     // =========================================================================
     // getToken()
     // =========================================================================
 
-    public function test_getToken_retourne_le_token_et_le_met_en_cache(): void
+    public function test_get_token_retourne_le_token_et_le_met_en_cache(): void
     {
         Http::fake([
             '*/api/sso/login' => Http::response(['token' => 'jwt_test_token_123'], 200),
@@ -42,7 +42,7 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertSame('jwt_test_token_123', Cache::get('inpi_jwt_token'));
     }
 
-    public function test_getToken_leve_InpiAuthException_si_login_echoue(): void
+    public function test_get_token_leve_inpi_auth_exception_si_login_echoue(): void
     {
         Http::fake([
             '*/api/sso/login' => Http::response(['error' => 'Unauthorized'], 401),
@@ -52,7 +52,7 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->service->getToken();
     }
 
-    public function test_getToken_utilise_le_cache_et_ne_rappelle_pas_l_api(): void
+    public function test_get_token_utilise_le_cache_et_ne_rappelle_pas_l_api(): void
     {
         Cache::put('inpi_jwt_token', 'cached_token_xyz', 82800);
 
@@ -68,7 +68,7 @@ class InpiEnrichmentServiceTest extends TestCase
     // parseCompanyData() — Personne Morale
     // =========================================================================
 
-    public function test_parseCompanyData_extrait_les_donnees_personne_morale(): void
+    public function test_parse_company_data_extrait_les_donnees_personne_morale(): void
     {
         $raw = $this->buildPayloadPersonneMorale(
             capital: 10000,
@@ -94,7 +94,7 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertSame('1975-04', $parsed['date_naissance_dirigeant']);
     }
 
-    public function test_parseCompanyData_extrait_les_donnees_personne_physique(): void
+    public function test_parse_company_data_extrait_les_donnees_personne_physique(): void
     {
         $raw = $this->buildPayloadPersonnePhysique(
             nom: 'MARTIN',
@@ -110,7 +110,7 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertNull($parsed['capital_social']);
     }
 
-    public function test_parseCompanyData_retourne_null_pour_capital_zero(): void
+    public function test_parse_company_data_retourne_null_pour_capital_zero(): void
     {
         $raw = $this->buildPayloadPersonneMorale(capital: 0);
 
@@ -119,7 +119,7 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertNull($parsed['capital_social']);
     }
 
-    public function test_parseCompanyData_gere_payload_vide(): void
+    public function test_parse_company_data_gere_payload_vide(): void
     {
         $parsed = $this->service->parseCompanyData([]);
 
@@ -133,7 +133,7 @@ class InpiEnrichmentServiceTest extends TestCase
     // mapRoleCode()
     // =========================================================================
 
-    public function test_mapRoleCode_retourne_les_libelles_corrects(): void
+    public function test_map_role_code_retourne_les_libelles_corrects(): void
     {
         $this->assertSame('Président', $this->service->mapRoleCode('30'));
         $this->assertSame('Directeur Général', $this->service->mapRoleCode('40'));
@@ -148,7 +148,7 @@ class InpiEnrichmentServiceTest extends TestCase
     // getCompanyData()
     // =========================================================================
 
-    public function test_getCompanyData_retourne_null_si_404(): void
+    public function test_get_company_data_retourne_null_si_404(): void
     {
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
 
@@ -161,7 +161,7 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertNull($result);
     }
 
-    public function test_getCompanyData_retourne_le_payload_si_200(): void
+    public function test_get_company_data_retourne_le_payload_si_200(): void
     {
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
 
@@ -177,16 +177,16 @@ class InpiEnrichmentServiceTest extends TestCase
     // enrichSiren() — dry-run
     // =========================================================================
 
-    public function test_enrichSiren_dryRun_ne_modifie_pas_la_base(): void
+    public function test_enrich_siren_dry_run_ne_modifie_pas_la_base(): void
     {
         // Insérer un enregistrement en base
         DB::table('bodacc_scan')->insert([
-            'scan_year'        => 2025,
-            'siren'            => '123456789',
-            'type_annonce'     => 'modification',
+            'scan_year' => 2025,
+            'siren' => '123456789',
+            'type_annonce' => 'modification',
             'date_publication' => '2025-01-15',
-            'created_at'       => now(),
-            'updated_at'       => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         Cache::put('inpi_jwt_token', 'fake_token', 82800);
@@ -207,16 +207,16 @@ class InpiEnrichmentServiceTest extends TestCase
         $this->assertNull($row->inpi_enriched_at);
     }
 
-    public function test_enrichSiren_skippe_si_deja_enrichi(): void
+    public function test_enrich_siren_skippe_si_deja_enrichi(): void
     {
         DB::table('bodacc_scan')->insert([
-            'scan_year'        => 2025,
-            'siren'            => '987654321',
-            'type_annonce'     => 'radiation',
+            'scan_year' => 2025,
+            'siren' => '987654321',
+            'type_annonce' => 'radiation',
             'date_publication' => '2025-02-01',
             'inpi_enriched_at' => now(),
-            'created_at'       => now(),
-            'updated_at'       => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         Http::fake(); // Aucune requête ne doit partir
@@ -232,20 +232,20 @@ class InpiEnrichmentServiceTest extends TestCase
     // =========================================================================
 
     private function buildPayloadPersonneMorale(
-        int    $capital = 10000,
+        int $capital = 10000,
         string $devise = 'EUR',
         string $formeJuridique = '5499',
-        int    $nbEtablissements = 1,
-        int    $nbRepresentants = 1,
+        int $nbEtablissements = 1,
+        int $nbRepresentants = 1,
         string $nomDirigeant = 'DUPONT',
-        array  $prenoms = ['Jean'],
+        array $prenoms = ['Jean'],
         string $roleCode = '50',
         ?string $dateNaissance = null
     ): array {
         return [
-            'siren'                    => '123456789',
+            'siren' => '123456789',
             'nombreEtablissementsOuverts' => $nbEtablissements,
-            'nombreRepresentantsActifs'   => $nbRepresentants,
+            'nombreRepresentantsActifs' => $nbRepresentants,
             'formality' => [
                 'content' => [
                     // ⚠️ `parseCompanyData()` lit `content.natureCreation.formeJuridique` (payload
@@ -256,7 +256,7 @@ class InpiEnrichmentServiceTest extends TestCase
                         'identite' => [
                             'description' => [
                                 'montantCapital' => $capital,
-                                'deviseCapital'  => $devise,
+                                'deviseCapital' => $devise,
                             ],
                         ],
                         'composition' => [
@@ -264,7 +264,7 @@ class InpiEnrichmentServiceTest extends TestCase
                                 [
                                     'individu' => [
                                         'descriptionPersonne' => [
-                                            'nom'     => $nomDirigeant,
+                                            'nom' => $nomDirigeant,
                                             'prenoms' => $prenoms,
                                             'dateDeNaissance' => $dateNaissance,
                                         ],
@@ -282,9 +282,9 @@ class InpiEnrichmentServiceTest extends TestCase
     private function buildPayloadPersonnePhysique(string $nom, array $prenoms = [], ?string $dateNaissance = null): array
     {
         return [
-            'siren'                    => '111222333',
+            'siren' => '111222333',
             'nombreEtablissementsOuverts' => 1,
-            'nombreRepresentantsActifs'   => 1,
+            'nombreRepresentantsActifs' => 1,
             'formality' => [
                 'formeJuridique' => '1000',
                 'content' => [
@@ -292,7 +292,7 @@ class InpiEnrichmentServiceTest extends TestCase
                         'identite' => [
                             'entrepreneur' => [
                                 'descriptionPersonne' => [
-                                    'nom'     => $nom,
+                                    'nom' => $nom,
                                     'prenoms' => $prenoms,
                                     'dateDeNaissance' => $dateNaissance,
                                 ],
