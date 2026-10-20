@@ -1,0 +1,33 @@
+colonne	renseignees	texte_mo	texte_moyen_ko	stockage_mo	stockage_moyen_ko
+lignes	1497024	NULL	NULL	NULL	NULL
+bodacc_raw	1497024	2568.16	1.76	2472.60	1.69
+sirene_raw	1497015	4538.64	3.10	4322.65	2.96
+inpi_raw	33186	544.23	16.79	522.30	16.12
+type_annonce	scan_year	lignes
+cession_fonds	2022	45982
+cession_fonds	2023	44872
+cession_fonds	2024	45219
+cession_fonds	2025	45204
+cession_fonds	2026	34253
+modification	2022	116242
+modification	2023	117769
+modification	2024	114714
+modification	2025	116815
+modification	2026	175893
+radiation	2022	118925
+radiation	2023	119971
+radiation	2024	116948
+radiation	2025	117554
+radiation	2026	166663
+category	annonces	sans_entreprise	en_double	en_double_cession_seule
+sans_categorie	31	0	0	0
+judicial_recovery	51887	0	14	0
+liquidation	64059	0	1749	1
+other	221179	0	5206	1288
+safeguard	5896	0	80	2
+total	343052	0	7049	1291
+type_annonce	lignes	en_double
+cession_fonds	215530	1258
+modification	641433	3405
+radiation	640061	3393
+total	1497024	8056
