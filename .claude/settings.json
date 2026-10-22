@@ -61,7 +61,6 @@
       "Bash(git push * --prune*)",
       "Bash(git push * --d*)",
       "Bash(git push * -d*)",
-      "Bash(git push * :*)",
       "Bash(git push * --no-veri*)",
       "Bash(git push * --rece*)",
       "Bash(git push * --ex*)",
