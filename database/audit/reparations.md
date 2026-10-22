@@ -28,19 +28,19 @@ Gravité : **cassé** (une fonction ne marche pas, les données s'abîment chaqu
 | R13 | Lire toutes les annonces BODACC d'une entreprise (plafond de 50) | bodacc_announcements (9) | faux | — |
 | R14 | Garder l'identifiant, le numéro et le tribunal des annonces de procédure (à cadrer avec #198) | bodacc_announcements (10), procedure_timeline (6) | faux | — |
 | R15 | Rendre juste le journal des passages du scan BODACC quotidien | scan_histories (1), (3) | faux | après R2 |
-| R16 | Rendre justes les comptes et la liste des crons de la page Admin | difficulty_reasons (6), partie Admin de bodacc_announcements (2) | faux | — |
+| R16 | Rendre justes les comptes et la liste des crons de la page Admin | difficulty_reasons (2), (6), chantier B1 de bodacc_sync_queue ; la liste des crons, écrite en dur, affiche `--delay=300` pour les enrichissements SIRENE de 02:00 et 03:00, planifiés à `--delay=2000` (`grep -n -e "year=2025 --limit=10000 --delay=" -e "year=2024 --limit=10000 --delay=" app/Services/AdminStatusService.php bootstrap/app.php`) | faux | — |
 | R17 | Rendre visibles les échecs des tâches planifiées | bodacc_scan_jobs (5), `cron_runs` sans message d'erreur | interne | — |
 | R18 | Écarter du score vendeur les dates de création SIRENE aberrantes | bodacc_scan (15) | faux | — |
 
 Rattachés à une issue ouverte, sans réparation nouvelle :
 - bodacc_scan (1), module Vendeur figé depuis le 2026-09-04 : #296 (cause prouvée le 2026-10-22).
-- bodacc_scan (2) et (13), bodacc_scan_jobs (1) à (3) : #297.
-- bodacc_scan (7), cessions 2026 non classées : #196.
+- bodacc_scan (2) et (13), bodacc_scan_jobs (1) à (4) : #297.
+- bodacc_scan (7), cessions 2026 non classées, et (16), bascule d'année 2027 : #196.
 - bodacc_scan (8) et (9), fonction et âge du dirigeant : #194, à étendre aux lecteurs de `bodacc_scan`.
 - bodacc_scan (12), totaux de cessions selon la page : #200.
 - bodacc_scan (14), cartes sans Corse ni outre-mer : #192, Corse à ajouter.
 - difficulty_reasons (1), date de détection : #298.
-- Vue d'ensemble du module Cessions calculée dans la requête : #204.
+- bodacc_announcements (5) et (11) : #204 ; de même la vue d'ensemble du module Cessions calculée dans la requête HTTP (hors fiche : `database/audit/preuves/bodacc_scan.md`, Q8-15).
 
 Trouvaille pour D1d (#289) : la qualification des entreprises fait d'une « liquidation amiable »
 une cible en liquidation (dev, 2026-10-22 : 2790 des 44798 cibles sans annonce de la famille

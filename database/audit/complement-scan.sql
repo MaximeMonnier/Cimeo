@@ -131,7 +131,7 @@ SELECT
 FROM bodacc_sync_queue;
 
 -- M8. File : par scan postérieur à la restauration, lignes et mots-clés retenus, et SIREN
--- détectés (bodacc_sync_queue Q8, scan_histories Q5 et Q8). Une ligne par scan (63 en prod).
+-- détectés (bodacc_sync_queue Q8, scan_histories Q5 et Q8). Une ligne par scan (64 en prod le 2026-10-20).
 SELECT
     h.id AS scan,
     DATE(h.created_at) AS jour,
