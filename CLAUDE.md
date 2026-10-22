@@ -55,6 +55,8 @@ La vérification complète, ce sont les tests puis les lignes de « Lint PHP » 
 
 ### Données
 
+- Un ticket qui audite une table, ou qui la modifie (migration, purge, reprise de données), suit
+  `database/audit/METHODE.md` ; un défaut trouvé hors du ticket va dans `database/audit/reparations.md`.
 - `companies` est en soft delete : `DB::table('companies')` et les jointures ajoutent
   `companies.deleted_at IS NULL`. L'index unique `siren` couvre les lignes supprimées : chercher ou
   créer par SIREN avec `withTrashed()`.
