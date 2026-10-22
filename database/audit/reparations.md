@@ -2,9 +2,10 @@
 
 Correctifs de code et reprises de données que les audits D1c à D1f relèvent, hors chantiers de
 structure (B1, #199). Chaque fiche d'`audit-base.md` y renvoie par `R<n>`. Décision du
-2026-10-22 : rien n'est créé en issue avant la fin des audits, sauf les défauts urgents nommés
-ci-dessous ; le tri, l'ordre et la création se décident avec la synthèse D1h (#293), par
-`/methode:plan-chapitre`. Les défauts et leurs preuves sont dans `database/audit/preuves/`.
+2026-10-22 : aucune réparation ni création d'issue avant la fin des audits, urgences comprises ;
+le tri, l'ordre et la création se décident avec la synthèse D1h (#293), par
+`/methode:plan-chapitre`. Les défauts et leurs preuves sont dans `database/audit/preuves/` ;
+brouillons d'issues déjà écrits pour R1 à R3, et leur relecture : `database/audit/brouillons/`.
 
 Gravité : **cassé** (une fonction ne marche pas, les données s'abîment chaque jour), **faux**
 (donnée fausse affichée ou calculée), **interne** (sans effet visible).
@@ -14,7 +15,7 @@ Gravité : **cassé** (une fonction ne marche pas, les données s'abîment chaqu
 | R | Réparation | Défauts (fiche) | Gravité | Ordre |
 |---|---|---|---|---|
 | R1 | Rendre à leur entreprise les annonces d'un SIREN dont l'appel INSEE échoue, et reprendre les 102058 annonces de l'entreprise au SIREN vide (à découper de #192) | bodacc_announcements (1) | cassé | avant ou avec R2 |
-| R2 | Garder toutes les procédures collectives repérées par le scan BODACC quotidien (D12) | bodacc_sync_queue (1), scan_histories (2), bodacc_announcements (2) | cassé | après ou avec R1 |
+| R2 | Garder toutes les procédures collectives repérées par le scan BODACC quotidien | bodacc_sync_queue (1), scan_histories (2), bodacc_announcements (2) | cassé | après ou avec R1 |
 | R3 | Ne plus effacer chaque nuit les champs SIRENE des annonces BODACC, et reprendre noms et numéros d'annonce depuis le JSON brut | bodacc_scan (3), (5), (6), (10), noms vides à réponse valide de (4) | cassé | avant tout chantier sur le JSON brut |
 | R4 | Écrire sans échec les raisons « fraude » et « défaillance d'exploitation » | difficulty_reasons (2) | cassé | — |
 | R5 | Afficher le détail des procédures collectives sur la fiche entreprise | bodacc_announcements (7) | cassé | — |
