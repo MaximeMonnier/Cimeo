@@ -1,0 +1,257 @@
+# data_coverage_stats
+
+Preuves fusionnées des relevés A et B (#289, étape 3 de `database/audit/METHODE.md`), 2026-10-22.
+`$DB` = `docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'`
+(base de dev, MySQL 8.4.11 ; `SELECT`, `SHOW` et `EXPLAIN` seulement, chaque lot précédé de
+`SET SESSION TRANSACTION READ ONLY;`), relancée à la fusion le 2026-10-22 entre 15:44 et 17:45 UTC.
+Prod = `database/audit/mesures-prod-2026-10-20.txt` (versionné le 2026-10-20 à 10:16 Paris).
+Heures de la base en UTC (`config/app.php:68`). La base de dev est une copie de la prod restaurée
+le 2026-08-17 (`bodacc_scan_jobs.md`, Q7).
+Table vide en dev comme en prod : les faits portent sur le schéma, le code et l'historique.
+
+## Q1 — Schéma
+
+- Colonnes (dev) : onze compteurs `int NOT NULL DEFAULT 0` (`total_companies`, cinq comptes par
+  source, cinq comptes « avec … »), six taux `decimal(5,2) NOT NULL DEFAULT 0.00`, `calculated_at`
+  et `created_at` posés par MySQL ; pas d'`updated_at`. Un seul index secondaire, `calculated_at`.
+  Aucun ENUM. A et B concordent. Schéma de prod non lu (supposé identique : la table de dev vient de
+  la restauration du 2026-08-17).
+  `echo "SHOW CREATE TABLE data_coverage_stats\G" | $DB`
+  ```
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `total_companies` int NOT NULL DEFAULT '0',
+  `pappers_count` int NOT NULL DEFAULT '0',
+  `infogreffe_count` int NOT NULL DEFAULT '0',
+  `legifrance_count` int NOT NULL DEFAULT '0',
+  `boamp_count` int NOT NULL DEFAULT '0',
+  `annuaire_count` int NOT NULL DEFAULT '0',
+  `with_financials` int NOT NULL DEFAULT '0',
+  `with_officers` int NOT NULL DEFAULT '0',
+  `with_difficulties` int NOT NULL DEFAULT '0',
+  `with_timeline` int NOT NULL DEFAULT '0',
+  `with_valuation` int NOT NULL DEFAULT '0',
+  `financial_coverage` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `officer_coverage` … `difficulty_coverage` … `timeline_coverage` … `valuation_coverage` … `overall_coverage` decimal(5,2) NOT NULL DEFAULT '0.00',
+  `calculated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `data_coverage_stats_calculated_at_index` (`calculated_at`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  ```
+- Aucune clé étrangère, ni sortante, ni entrante : la seule clé étrangère des deux tables vides de
+  la famille est celle de `company_documents`. Fait de B (requête) et de A (lecture du schéma),
+  vérifié.
+  `echo "SELECT table_name, constraint_name, referenced_table_name FROM information_schema.key_column_usage WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL AND (table_name IN ('data_coverage_stats','company_documents') OR referenced_table_name IN ('data_coverage_stats','company_documents'));" | $DB`
+  ```
+  company_documents	company_documents_company_id_foreign	companies
+  ```
+- Une seule migration, jamais modifiée, inscrite au lot 4 en dev ; aucune autre migration ne nomme
+  la table ; la seule suppression de l'historique du dossier est un fichier de documentation. Fait
+  de A (historique du dossier), vérifié.
+  `git log --follow --format='%h %ad %s' --date=short -- database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php` ;
+  `echo "SELECT migration, batch FROM migrations WHERE migration LIKE '%data_coverage%';" | $DB` ;
+  `git grep -l data_coverage_stats -- database/migrations` ;
+  `git log --all --diff-filter=DR --name-status --format='%h %ad' --date=short -- database/migrations`
+  ```
+  4f5c592 2025-12-07 migration et services
+  2025_12_07_120007_create_data_coverage_stats_table	4
+  database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php
+  b1314a5 2026-09-22
+
+  D	database/migrations/CLAUDE.md
+  ```
+- Compteur `AUTO_INCREMENT` à 1 en dev, lu après un `COUNT(*)` qui ouvre la table (sans lui, le
+  compteur vaut `NULL` tant que la table n'a pas été ouverte depuis le démarrage du serveur :
+  `rcs_changes_2025.md`, dernière section) : aucune ligne insérée en dev depuis la recréation de la
+  table par la restauration du 2026-08-17. A et B concordent.
+  TV1 et TV2 de `company_documents.md` (« Mesures de prod manquantes »), sur dev (2026-10-22 15:54 UTC)
+  ```
+  TV1	0	0
+  TV2	data_coverage_stats	2026-08-17 15:07:47	1
+  ```
+
+## Q2 — Modèle
+
+- `app/Models/DataCoverageStat.php` : pas de `$table` (Eloquent déduit `data_coverage_stats`) ;
+  `$fillable` = les 18 colonnes de données (toutes sauf `id` et `created_at`) ; `$casts` en
+  `integer`, `decimal:2` et `datetime` ; `$timestamps = false`, cohérent avec la table (pas
+  d'`updated_at`, `created_at` posé par MySQL) ; ni relation, ni scope, ni `booted()`, ni
+  `SoftDeletes` ; `HasFactory` sans fabrique. Aucun écart de nom avec le schéma. Modèle inchangé
+  depuis sa création. A et B concordent.
+  `grep -n -E "fillable|casts|timestamps|function|SoftDeletes|booted|HasFactory;|protected \\\$table" app/Models/DataCoverageStat.php` ;
+  `ls database/factories` ;
+  `git log --follow --format='%h %ad' --date=short -- app/Models/DataCoverageStat.php`
+  ```
+  5:use Illuminate\Database\Eloquent\Factories\HasFactory;
+  10:    use HasFactory;
+  12:    protected $fillable = [
+  33:    protected $casts = [
+  54:    public $timestamps = false;
+  BodaccScanFactory.php CompanyFactory.php CompanyOfficerFactory.php CompanyValuationFactory.php
+  FinancialDataFactory.php OpportunityScoreFactory.php UserFactory.php
+  4f5c592 2025-12-07
+  ```
+
+## Q3 — Écrivains
+
+- Aucun écrivain : dans `app`, `routes`, `resources/js`, `bootstrap`, `config`, `database` et
+  `tests`, seuls le modèle et la migration nomment la table ou son modèle.
+  `git grep -n -i -e 'data_coverage' -e 'DataCoverage' -- app routes resources/js bootstrap config database tests ':!database/audit'`
+  ```
+  app/Models/DataCoverageStat.php:8:class DataCoverageStat extends Model
+  database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php:14:        Schema::create('data_coverage_stats', function (Blueprint $table) {
+  database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php:56:        Schema::dropIfExists('data_coverage_stats');
+  ```
+- Aucun code ne parcourt les tables de façon générique (`information_schema`, `SHOW TABLES`,
+  `Schema::getTables`) : rien ne peut l'écrire ni la lire sans la nommer. `deploy.sh` ne la nomme
+  pas (lu en entier) : il lance les migrations, vide le cache et lance les `*:warm`. Faits de A,
+  vérifiés.
+  `git grep -n -i -E 'information_schema|SHOW TABLES|SHOW TABLE STATUS|getTables\(|getAllTables|getTableListing|Schema::getTable' -- app routes bootstrap config database/seeders database/factories resources/js; echo "rc=$?"`
+  ```
+  rc=1
+  ```
+- Aucun écrivain dans tout l'historique du code : les seuls fichiers non documentaires qui ont
+  nommé la table ou son modèle sont ce modèle, cette migration et la sortie d'audit de prod ; les 18
+  autres commits ne touchent que des documents (`.md`). A et B concordent.
+  `for s in data_coverage_stats DataCoverageStat; do for c in $(git log --all --format=%h -S"$s"); do git show --format= "$c" | awk -v c="$c" -v s="$s" '/^diff --git/{f=$4} index($0, s) && /^[-+]/{print c" "f}' | sort -u; done; done | sort -u -k2 | grep -v -E '\.md$'` ;
+  `for s in data_coverage_stats DataCoverageStat; do git log --all --format='%h %ad' --date=short -S"$s"; done | sort -u | wc -l`
+  ```
+  4f5c592 b/app/Models/DataCoverageStat.php
+  a7d840b b/database/audit/mesures-prod-2026-10-20.txt
+  4f5c592 b/database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php
+  18
+  ```
+
+## Q4 — Lecteurs
+
+- Aucun lecteur (même recherche qu'en Q3) : ni page, ni API, ni export, ni score, ni valorisation,
+  ni cache, ni cron.
+- Le besoin qu'elle visait, la couverture des enrichissements, est calculé ailleurs, sans elle :
+  `AdminStatusService::fetchCompaniesAggregates()` joint `companies` aux tables filles
+  (`AdminStatusService.php:74-93`), puis `buildServiceCoverageFromAgg()` (`:173`) et
+  `buildCoverageFromAgg()` (`:211`) donnent les props `services` et `coverage` de la page Admin
+  (`:57,62`), dans le cache `admin.status.aggregates` (600 s, réchauffé toutes les 4 min). Le seul
+  autre « coverage » du front, `coveragePct` de la page Analyse du module Vendeur, se calcule dans
+  la page (`Analyse.tsx:313-316`). A et B concordent.
+  `grep -n -E "private function (fetchCompaniesAggregates|build(Service)?CoverageFromAgg)" app/Services/AdminStatusService.php` ;
+  `sed -n '57p;62p' app/Services/AdminStatusService.php` ;
+  `git grep -n -i 'coverage' -- resources/js app routes bootstrap config | cut -d: -f1 | sort | uniq -c` ;
+  `sed -n 313,316p resources/js/pages/ModuleVendeur/Analyse.tsx`
+  ```
+  74:    private function fetchCompaniesAggregates(): \stdClass
+  173:    private function buildServiceCoverageFromAgg(\stdClass $c): array
+  211:    private function buildCoverageFromAgg(\stdClass $c, \stdClass $bodacc, array $tableCounts): array
+  'services'      => $this->buildServices($lastEnrichments, $this->buildServiceCoverageFromAgg($companies)),
+  'coverage'      => $this->buildCoverageFromAgg($companies, $bodacc, $tableCounts),
+       13 app/Models/DataCoverageStat.php
+        8 app/Services/AdminStatusService.php
+       11 resources/js/pages/Admin.tsx
+        2 resources/js/pages/ModuleVendeur/Analyse.tsx
+  const coveragePct = total_vendeurs > 0 ? Math.round((total_scores / total_vendeurs) * 100) : 0;
+  ```
+
+## Q5 — Fraîcheur
+
+- Aucun cron ne l'écrit ni ne la lit ; aucun cache ne contient ses données (Q3, Q4). Le rôle prévu,
+  un instantané de couverture, est tenu sans elle par le cache `admin.status.aggregates` (Q4).
+  `grep -n -i "coverage" bootstrap/app.php; echo "rc=$?"`
+  ```
+  rc=1
+  ```
+
+## Q6 — Historique
+
+- 2025-12-07 : table et modèle créés par `4f5c592`, avec les autres tables d'enrichissement. Le
+  plan du même jour (`.claude/DATA_ENRICHMENT_PLAN.md`, `587bdcc`) prévoyait une vérification
+  hebdomadaire de la qualité des données qui l'aurait mise à jour ; ce traitement n'a jamais été
+  écrit (Q3). Fait de A, vérifié.
+  `git show "587bdcc:.claude/DATA_ENRICHMENT_PLAN.md" | sed -n '1158,1172p'`
+  ```
+  ### Workflow 3: Data Quality Check
+  WEEKLY
+    ├─► Check for inconsistencies: …
+    ├─► Update data_coverage_stats
+    └─ Generate quality report
+  ```
+- 2026-03-07 : ticket T21 « Supprimer la table `data_coverage_stats` (zombie) » écrit dans
+  `TICKETS.md` (`adf92ce`) : « jamais alimentée ni lue ». Il disparaît le 2026-03-10, quand
+  `de0ea84` réécrit `TICKETS.md`, sans avoir été fait : table, modèle et migration existent
+  toujours. A et B concordent ; date de disparition : fait de A, vérifié.
+  `git show "adf92ce:TICKETS.md" | sed -n '/T21 — Supprimer/,/^\*\*Prompt/p' | head -6` ;
+  `for c in adf92ce de0ea84; do git show --format= "$c" -- TICKETS.md | grep -n -E '^[-+]## .*T21 —'; done` ;
+  `git show "de0ea84:TICKETS.md" | grep -c -E 'T21|data_coverage'`
+  ```
+  ## MAJEUR — T21 — Supprimer la table `data_coverage_stats` (zombie)
+
+  **Fichier :** `database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php`
+  **Problème :** La table `data_coverage_stats` a été créée en décembre mais n'est jamais alimentée ni lue.
+  Aucun controller, aucun service, aucune commande ne fait référence au modèle `DataCoverageStat` en dehors
+  de sa propre définition. C'est du dead weight en BDD.
+  395:+## MAJEUR — T21 — Supprimer la table `data_coverage_stats` (zombie)
+  31:-## MAJEUR — T21 — Supprimer la table `data_coverage_stats` (zombie)
+  0
+  ```
+- 2026-05-29 : `OPTIMISATION.md` propose de la réutiliser pour des statistiques précalculées
+  (`7aefb74`) ; ce fichier est retiré le 2026-09-22 (`0de9620`), sans que rien ne l'ait réutilisée.
+  Fait de A, vérifié.
+  `git show "7aefb74:OPTIMISATION.md" | sed -n '113,115p'` ;
+  `git show --stat --format='%h %ad' --date=short 0de9620 | grep -E '^[0-9a-f]{7}|OPTIMISATION'`
+  ```
+  1. Migration : table `xxx_stats` (clé = nom de métrique ou date, valeur = compteur/JSON).
+     Le projet a déjà `data_coverage_stats` — réutiliser ou s'en inspirer.
+  2. Une commande `stats:rebuild` qui calcule tout et `upsert` dans la table.
+  0de9620 2026-09-22
+   OPTIMISATION.md | 1505 -------------------------------------------------------
+  ```
+- `BACKLOG.md:94-95` la cite parmi les tables vides à auditer (D1) : un document, pas un lecteur.
+  B le signalait « à vérifier » ; vérifié.
+  `sed -n 94,95p BACKLOG.md`
+  ```
+  `bodacc_announcements`, `enrichment_logs` sans purge. Pour chaque table vide (`company_documents`,
+  `data_coverage_stats`, `saved_searches`, `sirene_sieges`, `sirene_unites_stage`) : qui l'écrit, qui
+  ```
+
+## Q7 — Mesures de prod
+
+- Prod, relevé du 2026-10-20 : 0 ligne, 0,03 Mo, toutes les colonnes à 0, dates nulles.
+  `grep -E '^data_coverage_stats\s' database/audit/mesures-prod-2026-10-20.txt | cut -c1-170` ;
+  `grep -E '^data_coverage_stats\s' database/audit/mesures-prod-2026-10-20.txt | grep -o -E '"colonnes":\{[^}]*\}' | grep -o -E ':[1-9]' | wc -l` ;
+  `grep -E '^data_coverage_stats\s' database/audit/mesures-prod-2026-10-20.txt | grep -o -E '"dates":.*'`
+  ```
+  data_coverage_stats	{"lignes":0,"taille_mo":0.03,"colonnes":{"id":0,"total_companies":0,"pappers_count":0,"infogreffe_count":0,"legifrance_count":0,"boamp_count":0,"annua
+  0
+  "dates":{"calculated_at":[null,null],"created_at":[null,null]}}
+  ```
+- Dev, 2026-10-22 15:54 UTC : 0 ligne, compteur 1 (Q1).
+- Compteur de prod non mesuré : TV2.
+
+## Q8 — Fiabilité
+
+- La table est vide parce qu'aucun code ne l'a jamais écrite (Q3, Q6) : le traitement
+  hebdomadaire prévu le 2025-12-07 n'a jamais existé. Aucune donnée fausse possible, faute de
+  donnée.
+- Supposé (compteur de prod non lu ; aucun écrivain dans l'historique) : aucune ligne n'a jamais
+  existé en prod ; seule une écriture à la main, sans trace, resterait possible. TV2 le dira.
+
+## Q9 — Conséquences
+
+- Aucune pour l'utilisateur : aucune page, aucun export, aucun score ni cache ne la lit (Q4). La
+  couverture affichée sur la page Admin vient d'un calcul à part, qui ne dépend pas d'elle.
+- Effet interne : une table, un modèle et une migration sans usage, signalés comme « zombie » dès
+  le 2026-03-07 (Q6).
+- B indiquait ici ce que toucherait une suppression (migration et modèle seuls) : cela relève de
+  Q10, qui viendra après ; ses éléments sont prouvés en Q1 à Q4.
+
+## Mesures de prod manquantes
+
+Toutes regroupées le 2026-10-22 dans `database/audit/complement-entreprises.sql`, lancée en prod
+en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
+
+- TV — Compteurs `AUTO_INCREMENT` des deux tables vides de la famille : même requête que
+  `company_documents.md` (« Mesures de prod manquantes », TV1 et TV2), qui lit les deux tables en un
+  passage ; proposée par A et par B. Testée sur dev le 2026-10-22 à 15:54 UTC ; coût : instantané.
+  Sortie de dev, pour cette table :
+  ```
+  TV1	0	0
+  TV2	data_coverage_stats	2026-08-17 15:07:47	1
+  ```
