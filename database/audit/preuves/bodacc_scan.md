@@ -1762,3 +1762,23 @@ dev    « null » 62976 (2026 : 1246) ; absent 612300 (2026 : 205292) ; unknown 
 - Confirmés sans correction du texte : index identiques (Q1, P6), mêmes lignes 2025 par mois (Q7, P1),
   2026 hors plafond d'août à octobre (Q8-1, P1), causes 1 à 3 de Q8-3 (P2, P3), Q8-6, Q8-7, Q8-11, Q9-2,
   Q9-7, Q9-8 (P2).
+
+## Vérification des défauts urgents (2026-10-22)
+
+Requête `database/audit/verification-urgents.sql`, sortie `database/audit/verification-urgents-prod.txt`
+(V1 à V5) : scan quotidien à 1 ou 2 mots-clés par passage (passages 258 à 267) ; entreprise id 7
+au SIREN vide, nom « N/A », 102058 annonces ; 207571 lignes 2026 enrichies puis vidées sur 386985 ;
+`vendeur:rebuild-potentiels` en échec les nuits du 2026-10-17 au 2026-10-21, `vendeur_potentiels`
+reconstruite le 2026-09-03 22:45 UTC (236758 vendeurs) ; `enrich:legifrance` : 14 `failed` en
+7 jours.
+
+Cause de l'échec de la reconstruction (défaut (1)), lue dans le journal du conteneur scheduler de
+prod, accord de l'utilisateur du 2026-10-22 :
+```
+ssh <serveur> "docker exec laravel-inertia-scheduler-prod grep -i -B1 -m 2 'INSERT INTO vendeur_potentiels_new' storage/logs/laravel.log" | cut -c1-400
+[2026-10-21 22:45:56] production.ERROR: SQLSTATE[22001]: String data, right truncated: 1406 Data too long for column 'raison_sociale' at row 11652 (Connection: mysql, SQL:
+            INSERT INTO vendeur_potentiels_new (
+```
+La cause « nom de plus de 255 caractères copié dans `raison_sociale` » passe de supposée à
+prouvée. Reste supposé : que la ligne fautive soit l'une des 3 de P4c, démasquée par le vidage du
+scan.
