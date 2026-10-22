@@ -1,0 +1,27 @@
+mesure	scan_history_id	siren	mots_cles
+V1	267	104	1
+V1	266	217	2
+V1	265	1490	2
+V1	264	1703	2
+V1	263	1487	2
+V1	262	1697	2
+V1	261	2172	2
+V1	260	926	2
+V1	259	1198	2
+V1	258	899	2
+mesure	id	siren	name	annonces
+V2	7		N/A	102058
+mesure	lignes_2026	enrichies_puis_videes
+V3	386985	207571
+mesure	ran_at	status
+V4	2026-10-21 22:45:57	failed
+V4	2026-10-20 22:45:56	failed
+V4	2026-10-19 22:45:57	failed
+V4	2026-10-18 22:45:53	failed
+V4	2026-10-17 22:46:00	failed
+mesure	reconstruite_le	vendeurs
+V4b	2026-09-03 22:45:00	236758
+mesure	status	journaux	premier	dernier
+V5	partial	14	2026-10-15 12:00:04	2026-10-21 12:00:04
+V5	failed	14	2026-10-15 12:00:04	2026-10-21 12:00:04
+V5	success	422	2026-10-15 12:00:04	2026-10-21 12:00:04
