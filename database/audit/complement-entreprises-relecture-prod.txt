@@ -1,0 +1,63 @@
+mesure	is_target	lignes	geocodees	a_geocoder
+GE1	0	363070	10858	351361
+GE1	1	48506	25984	22013
+mesure	vendeurs_avec_entreprise	geocodes	a_geocoder
+GE1b	116424	1849	114270
+mesure	source	is_target	effectifs_0	tranche_sirene_nn_ou_00	tranche_sirene_salariee	sans_tranche_sirene	ecrit_en_dernier_par_insee
+EF1	bodacc	0	12559	4120	45	8394	450
+EF1	bodacc	1	25226	3264	73	21889	228
+EF1	bodacc_sync	0	120081	117782	2298	13	97
+EF1	bodacc_sync	1	116	99	17	0	19
+EF1	bodacc_sync_cession	0	82514	68200	8228	6088	6
+EF1	bodacc_sync_cession	1	72	56	15	1	9
+mesure	avec_inpi_raw	cibles	avec_date_naissance	date_seulement_dans_inpi_raw	cibles_age_seulement_dans_inpi_raw	pouvoirs	plusieurs_pouvoirs	dirigeants_inpi
+IR1	2468	2458	2268	25	20	3384	621	2306
+mesure	avec_annonce	siren_dans_listings	memes_valeurs_hors_date	annonce_active	premiere_detection	derniere_detection
+LI1	31	31	31	31	2026-05-26 21:30:24	2026-10-23 05:02:12
+mesure	table_name	index_name	mo	last_update
+IX1	companies	PRIMARY	158.70	2026-10-21 10:09:01
+IX1	companies	companies_created_at_is_target_index	9.47	2026-10-21 10:09:01
+IX1	companies	companies_health_status_index	7.38	2026-10-21 10:09:01
+IX1	companies	companies_inpi_enriched_at_index	7.52	2026-10-21 10:09:01
+IX1	companies	companies_is_target_health_status_index	8.42	2026-10-21 10:09:01
+IX1	companies	companies_is_target_index	7.52	2026-10-21 10:09:01
+IX1	companies	companies_listing_detected_idx	6.52	2026-10-21 10:09:01
+IX1	companies	companies_naf_code_index	15.34	2026-10-21 10:09:01
+IX1	companies	companies_postal_code_index	14.38	2026-10-21 10:09:01
+IX1	companies	companies_siren_unique	18.56	2026-10-21 10:09:01
+IX1	companies	companies_source_index	6.50	2026-10-21 10:09:01
+IX1	company_officers	PRIMARY	61.20	2026-10-20 07:34:33
+IX1	company_officers	co_company_birth_active_idx	20.44	2026-10-20 07:34:33
+IX1	company_officers	company_officers_appointment_date_index	8.34	2026-10-20 07:34:33
+IX1	company_officers	company_officers_company_id_index	23.48	2026-10-20 07:34:33
+IX1	company_officers	company_officers_company_id_role_type_index	25.52	2026-10-20 07:34:33
+IX1	enrichment_logs	PRIMARY	326.38	2026-10-20 15:58:45
+IX1	enrichment_logs	enrichment_logs_company_id_index	50.28	2026-10-20 15:58:45
+IX1	enrichment_logs	enrichment_logs_created_at_index	28.27	2026-10-20 15:58:45
+IX1	enrichment_logs	enrichment_logs_source_type_index	36.19	2026-10-20 15:58:45
+IX1	enrichment_logs	enrichment_logs_status_index	24.22	2026-10-20 15:58:45
+IX1	enrichment_logs	idx_enrichment_company_source	66.36	2026-10-20 15:58:45
+IX1	financial_data	PRIMARY	34.58	2026-08-20 11:17:13
+IX1	financial_data	financial_data_company_id_fiscal_year_end_unique	14.55	2026-08-20 11:17:13
+IX1	financial_data	financial_data_company_id_index	12.55	2026-08-20 11:17:13
+IX1	financial_data	financial_data_fiscal_year_end_index	8.52	2026-08-20 11:17:13
+mesure	TABLE_NAME	TABLE_ROWS	donnees_mo	index_mo	libre_mo	CREATE_TIME	versions_instant
+IX2	companies	401183	158.70	101.59	5.00	2026-08-20 10:29:54	5
+IX2	company_documents	0	0.02	0.05	0.00	2026-03-12 22:40:44	0
+IX2	company_officers	568418	61.20	77.78	4.00	2026-08-17 12:52:48	0
+IX2	data_coverage_stats	0	0.02	0.02	0.00	2026-03-12 22:40:35	0
+IX2	enrichment_logs	1453266	326.38	205.31	26.00	2026-04-08 18:30:41	0
+IX2	financial_data	310967	34.58	35.61	6.00	2026-04-24 17:36:52	0
+mesure	cible	valorisations	par_effectifs	par_effectifs_avec_comptes	plus_ancienne_maj	plus_recente_maj
+VA1	0	4465	2685	1267	2025-12-12 18:12:33	2026-06-01 11:03:06
+VA1	1	27335	23277	8304	2025-12-13 11:43:24	2026-10-23 23:02:27
+mesure	periode	entreprises	sans_dirigeant_annuaire	dont_cibles	sans_aucun_dirigeant
+OF4	apres	409589	55068	3559	54879
+OF4	avant_commit	386	386	386	0
+mesure	source_type	couples
+JL3	annuaire	411227
+JL3	ban	37272
+JL3	boamp	54878
+JL3	infogreffe	1003
+JL3	legifrance	54669
+JL3	pappers	502
