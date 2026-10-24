@@ -461,3 +461,170 @@ n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d
   ```
 - Précisé dans le corps : Q1 (schéma et compteur de prod), Q5 (595 prouvées et leur cause), Q7
   (liste des mesures), Q8 (1), (2) et (5), Q9.
+
+
+## Q10 — Aucun chantier B1
+
+- « Aucun » tient : une ligne par entreprise (0 doublon, M5), colonnes toutes renseignées et lues,
+  défauts tenant au calcul, à sa sélection et aux montants de ses sources. Trois changements que
+  les défauts appellent sont traités ci-dessous.
+  `sed -n 90p database/audit/complement-scores-prod.txt`
+  ```
+  company_valuations	31800	0	0	0
+  ```
+
+## Q10 — Retrait de l'`ON UPDATE` de `calculated_at` (défaut (3))
+
+- Touche : `company_valuations.calculated_at`, même définition qu'`opportunity_scores` (M1) ; base
+  de test sans `ON UPDATE` (migration, `->comment('Date du calcul')` seul).
+- Casse : rien dans l'application, chaque écriture posant la date. Écrivain unique :
+  `CalculateValuationsCommand.php:187-190` par `ValuationResult::toArray()`
+  (`ValuationResult.php:30`, `'calculated_at' => now()`) ; fabrique `CompanyValuationFactory.php:28`.
+  Lecteurs : `CalculateValuationsCommand.php:248` (`latest('calculated_at')`, échantillon affiché par
+  la commande), `CompanyValuation.php:101` (`isRecent()`, jamais appelé), type
+  `EntrepriseDetails.tsx:105` (jamais affiché) ; requêtes d'audit M1 à M3, VA1
+  (`complement-entreprises-relecture.sql`).
+  `git grep -n "calculated_at" -- app database/factories database/migrations resources/js | grep -i -e valuation -e EntrepriseDetails`
+  ```
+  CalculateValuationsCommand.php:248 · CompanyValuation.php:21, 40, 49, 101 · ValuationResult.php:30 · CompanyValuationFactory.php:28
+  2025_12_12_175308_create_company_valuations_table.php:29 · EntrepriseDetails.tsx:105
+  ```
+- Préalables : aucune reprise (0 ligne réécrite en prod comme en dev, M2, et aucun écrivain sans
+  date) ; dans la migration, répéter le commentaire, que `change()` effacerait sinon :
+  `$table->timestamp('calculated_at')->useCurrent()->comment('Date du calcul')->change()`.
+- Façon de le mener : celle d'`opportunity_scores`, dans la même migration (étape 5 de
+  `deploy.sh`) ; 31800 lignes, 46.84 Mo.
+
+## Q10 — Index unique sur `company_id` (défaut (7))
+
+- Touche : `company_valuations_company_id_index`, simple, remplacé par un index unique ; la clé
+  étrangère `company_valuations_company_id_foreign` (M7b) doit garder un index : créer l'unique
+  avant de retirer l'ancien.
+- Casse :
+  - `CalculateValuationsCommand.php:187-190` : `updateOrCreate` lit puis écrit, sans verrou. Deux
+    passes simultanées (verrou du cron borné à 10 min, `bootstrap/app.php:119` ; passe à la main
+    sans `--only-targets` pendant le cron) écrivent aujourd'hui un doublon ; avec l'index, la
+    seconde lèvera l'erreur 1062 (doublon refusé), attrapée cible par cible, affichée et non
+    journalisée (`:196-199`) : la cible garde sa valorisation de la veille.
+  - `DevDataSeeder.php:90, 97` : deux lots disjoints (liquidations, redressements), une
+    valorisation par entreprise : sans conflit. Aucun test ne crée de valorisation
+    (`git grep -l -e CompanyValuation -e company_valuations -- tests` : vide).
+  - Lecteurs inchangés : `Company::valuation()` (`Company.php:147`, devient déterministe),
+    `RebuildVendeurPotentielsCommand.php:167-170` et `VendeurRepository.php:395, 543, 1746`
+    (`MAX … GROUP BY company_id`), `CompanyRepository.php:61, 564` (`DISTINCT`),
+    `CessionsRepository.php:866, 885, 917` (le double compte de (5) vient des annonces, non des
+    valorisations).
+  - Audit : M5 (`lignes_en_double` reste 0), M7a (empreinte des index changée).
+  `git grep -n -e 'company_valuations' -e 'CompanyValuation\b' -e '->valuation\b' -- app routes bootstrap config database/seeders database/factories | grep -v Services/Valuation | wc -l`
+  ```
+  41   (lignes ; aucune ne suppose plusieurs valorisations par entreprise)
+  ```
+- Préalables : recompter les doublons juste avant (`SELECT COUNT(*) - COUNT(DISTINCT company_id)
+  FROM company_valuations`, 0 le 2026-10-24) ; c'est aussi le préalable de l'option B ci-dessous.
+- Façon de le mener : migration à l'étape 5 de `deploy.sh` ; ajout d'un index unique secondaire
+  sans recopie de la table (supposé : `ALGORITHM=INPLACE, LOCK=NONE` permis par MySQL pour un index
+  secondaire) ; 31800 lignes, quelques secondes, verrou de métadonnées bref.
+
+## Q10 — Sort des 4465 valorisations de non-cibles (défaut (1))
+
+- Option A, retrait (suppression des 4465 lignes).
+  - Casse :
+    - fiche d'une non-cible (`CompanyEnrichmentController.php:106, 148` → `ValuationCard`), Mes
+      données (`MesDonneesController.php:245-247`), recherche (`CompanyLookupController.php:242-244`) :
+      plus de valorisation ;
+    - module Vendeur : 715 vendeurs de la table figée portent une valorisation de non-cible
+      (M10c) ; sur dev, les 715 valorisations de non-cibles de vendeurs de la population sont
+      toutes dans `vendeur_potentiels` (M19 sur dev). La fiche vendeur la perd tout de suite
+      (`VendeurRepository.php:395, 543`), la liste, son tri par valorisation (`:329`), la carte
+      d'accueil et son export (`CarteController.php:942`) à la reconstruction suivante
+      (`RebuildVendeurPotentielsCommand.php:159, 167-170`), les annonces de la carte d'accueil
+      aussi (`VendeurRepository.php:1746`, `CarteController.php:999`) ;
+    - comptes : tableau de bord Reprise `total_valuations` (`CompanyRepository.php:61`, cache de
+      5400 s réchauffé toutes les 30 min) et Admin « Valorisations calculées » et couverture
+      (`AdminStatusService.php:150, 194, 221`, cache de 600 s) baissent de 4465 ; vue d'ensemble
+      Cessions (`StatsController.php:191`, non affichée) ;
+    - sans effet : Opportunités (entreprises scorées, aucune non-cible scorée, M10a), Synthèse et
+      tableau de bord Cessions (cibles seules, `CessionsRepository.php:866-886, 916-918`) ;
+    - recréées par la commande lancée à la main sans `--only-targets`, que demandent trois
+      consignes (`BackfillEffectifsFromBodaccCommand.php:102`, `ImportDecpContractsCommand.php:230`,
+      `AdminStatusService.php:361`), et qui valoriserait alors toute non-cible calculable.
+    M19 sur dev (19:30:18 UTC)
+    ```
+    P2	4465	715	715	0   (valorisations de non-cibles, de vendeurs de la population, dans la liste vendeur, d'entreprise retirée)
+    ```
+  - Préalables : décider si un vendeur, presque toujours non-cible, doit avoir une valorisation :
+    le module Vendeur n'en affiche pas d'autre ; changer d'abord les trois consignes ; sans
+    sauvegarde (#125 abandonnée), retrait définitif, recalculable seulement par une passe sans
+    `--only-targets`, qui valoriserait toutes les non-cibles calculables, pas ces seules 4465.
+  - Façon de le mener : liste des `id` calculée d'abord (`SELECT cv.id FROM company_valuations cv
+    JOIN companies c ON c.id = cv.company_id WHERE c.is_target = 0`), suppression par lots d'`id`,
+    hors de 00:45 à 01:05 Paris (reconstruction qui lit la table, passe de valorisation) ; pas de
+    verrou de métadonnées, place libérée négligeable.
+- Option B, recalcul de nuit des non-cibles : la commande n'a pas d'option « entreprises déjà
+  valorisées » ; `--force` sans `--only-targets` parcourrait les 411143 entreprises (relevé du
+  2026-10-20) et valoriserait toute entreprise calculable, dont environ 170575 à effectif connu
+  (411143 − 240568 effectifs à 0, `reparations.md`, D1d), d'où une table plusieurs fois plus grosse
+  et une passe d'environ 16 min au débit de la passe des cibles (1 min 40 pour 42944, commentaire
+  de `bootstrap/app.php:107-108`, supposé proportionnel), au-delà du verrou de 10 min
+  (`bootstrap/app.php:119`) : deux passes se recouvriraient, d'où l'index unique comme préalable.
+- Option C, date à l'écran : front seulement (`ValuationCard`, Mes données, recherche, fiche
+  vendeur), après le retrait de l'`ON UPDATE`, sans quoi la date affichée pourrait être celle d'une
+  mise à jour.
+
+## Relecture neutre du 2026-10-24
+
+1. **Imprécise** — Lue par : « page Admin (…) et `GET /api/module-cessions/stats`, qu'aucun écran
+   n'appelle ». `StatsController.php:191` est dans `buildVueEnsembleData()` : prop `vue_ensemble`
+   du tableau de bord Cessions et `GET /api/module-cessions/vue-ensemble`, cache de 600 s, compte
+   non affiché. Correction et preuve : relecture (1) d'`opportunity_scores` ; preuves Q4 L5 à
+   corriger de même.
+2. **Imprécise** — Lue par : « Synthèse Cessions (cessions des cibles valorisées et top 5 des
+   secteurs par valeur, cache de 93600 s réchauffé à 11:50 Paris par `cessions:warm-marche`) ». Le
+   tableau de bord Cessions (`/module-cessions`) lit le même `getSyntheseStats()`, même cache, et
+   affiche « Valeur marché estimée » (somme des médianes de l'intersection) et sa couverture.
+   Correction : ajouter « et tableau de bord Cessions (« Valeur marché estimée », même cache) ».
+   `sed -n 141,145p app/Http/Controllers/ModuleCessions/StatsController.php` ; `sed -n 803,805p app/Repository/CessionsRepository.php` ; `sed -n '260p;263p;281p' resources/js/pages/ModuleCessions/Dashboard.tsx`
+   ```
+   'synthese' => $repository->getSyntheseStats($year),
+   * Lu par `SyntheseController` ET `StatsController::page()` — une seule clé pour les deux.
+   Valeur marché estimée · {formatValeur(synthese.valeur_marche_median)} · Basé sur {synthese.nb_valorisees} entreprises valorisées …
+   ```
+3. **Imprécise** — Fiabilité (5) : « Le top 5 des secteurs par valeur est trop haut, et son ordre
+   peut en changer ». L'infobulle affiche aussi « (N entreprises) », où N compte les annonces, non
+   les entreprises : 1881 pour 1611 cibles, toutes années (M10d). Correction : ajouter « et son
+   infobulle compte des annonces sous le nom d'entreprises ».
+   `sed -n 926p app/Repository/CessionsRepository.php` ; `sed -n 377p resources/js/pages/ModuleCessions/Synthese.tsx`
+   ```
+                       COUNT(*)                                 AS nb_entreprises'
+                                           `${formatValeur(value)} (${entry.payload.nb_entreprises} entreprises)`,
+   ```
+4. **Imprécise** — Fiabilité (1) : « Origine supposée : la commande lancée à la main sans
+   `--only-targets`, comme le demandent les consignes du code » et « avant le correctif du bonus
+   marchés publics (`35cc91d`, 2026-08-20) ». Les heures confirment des passes à la main (aucune à
+   l'heure de la passe de nuit, dev), mais 4347 des 4465 valorisations précèdent les trois
+   consignes, datées du 2026-05-04 (note de l'Admin), du 2026-05-21 (DECP) et du 2026-06-01
+   (effectifs). Et `35cc91d` ajoute `--force` au cron des cibles : ce n'est pas un correctif du
+   bonus, et il ne refait toujours pas les non-cibles. Correction : « Origine : passes lancées à la
+   main sans `--only-targets` (dev : 553 le 2025-12-12 à 18:12 UTC, 2895 le 2026-04-27 à 08:37 UTC,
+   899 le 2026-04-29 à 20:38 UTC), avant les consignes du code, qui en appellent d'autres ;
+   calculées avec les règles et les données d'alors (marchés publics importés depuis compris), et
+   jamais refaites, `35cc91d` n'ayant mis `--force` qu'à la passe des cibles ».
+   `echo "SELECT DATE_FORMAT(cv.calculated_at, '%Y-%m-%d %H'), COUNT(*), MIN(cv.calculated_at), MAX(cv.calculated_at) FROM company_valuations cv JOIN companies c ON c.id = cv.company_id AND c.is_target = 0 GROUP BY 1 HAVING COUNT(*) >= 20 ORDER BY 1; SELECT SUM(HOUR(cv.calculated_at) IN (23, 0)) FROM company_valuations cv JOIN companies c ON c.id = cv.company_id AND c.is_target = 0;" | $DB` (dev, 19:48:54 UTC) ;
+   `git log --format='%h %ad' --date=short -S'relancer scoring:calculate + valuation:calculate' -- app/Services/AdminStatusService.php | tail -1` ;
+   `git log --format='%h %ad' --date=short -S'Lance maintenant : php artisan valuation:calculate' -- app/Console/Commands/ImportDecpContractsCommand.php | tail -1` ;
+   `git show -s --format='%h %s' 35cc91d`
+   ```
+   2025-12-12 18 553 18:12:33 → 18:12:45 · 2026-04-27 08 2895 08:37:50 → 08:38:13 · 2026-04-29 20 899 20:38:32 → 20:38:47 · 2026-04-30 16 50 · 2026-05-01 08 62
+   0   (aucune à 23:00 ou 00:00 UTC, heures de la passe de 01:00 Paris)
+   93134e9 2026-05-04 · 73883c2 2026-05-21   (et 452c458 2026-06-01, preuves Q3)
+   35cc91d fix(valorisation): le bonus marches publics n'atteignait aucune valorisation existante
+   ```
+5. **Imprécise** — Fiabilité (3) : « 0 ligne touchée, aucune n'ayant `calculated_at` après
+   `updated_at` ». Même limite de M2 qu'`opportunity_scores` (relecture (4)) ; la conclusion tient
+   parce que tout écrivain pose la date (preuves Q3). Correction : ajouter « et aucun écrivain ne
+   met la table à jour sans poser la date ».
+6. **Forme** — « (supposé : gonflement non mesuré par secteur) » ((5)) et « effet non mesuré »
+   ((6), R38) : contraire à la décision du 2026-10-22. La mesure par secteur demande l'expression des
+   familles de `NafService::buildFamilleSQL()`, trop longue pour être recopiée ici : à écrire depuis
+   ce code si l'ordre du top 5 doit être tranché ; sinon garder « supposé » en citant cette raison.
+

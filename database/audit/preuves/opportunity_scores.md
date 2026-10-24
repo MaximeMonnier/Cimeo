@@ -861,3 +861,210 @@ vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effec
   ```
 - Précisé dans le corps : Q1 (schéma de prod, date de création), Q5 et Q8 (1) (les 371, saut prouvé
   le 2026-10-11), Q7 (liste des mesures), Q8 (2), (5), (7) et (8), Q9.
+
+
+## Q10 — Aucun chantier B1
+
+- « Aucun » tient. Une ligne par cible (index unique `company_id` en prod, M7a), toutes les
+  colonnes de données lues (fiche entreprise pour `criteria_details`, `recommendation` et
+  `calculated_at`), et chacun des défauts (1) à (11) tient au calcul, à sa planification ou à
+  ses sources, non à la structure. Les trois changements que les défauts appellent sont traités
+  ci-dessous ; aucun n'est un chantier de structure.
+  `sed -n '10,15p' database/audit/complement-scores-fusion-prod.txt` ;
+  `git grep -l -e 'opportunity_scores' -e 'OpportunityScore\b' -e 'opportunityScore' -- app routes resources/js | wc -l`
+  ```
+  M7a opportunity_scores …company_id_score_index 0 company_id,score | …company_id_unique 1 company_id | …confidence_index | …level_index | …score_index | PRIMARY
+  27   (fichiers ; tous rangés dans la fiche, la vue d'ensemble Cessions sous un mauvais nom : relecture (1))
+  ```
+
+## Q10 — Retrait de l'`ON UPDATE` de `calculated_at` (défaut (3))
+
+- Touche : la définition de `calculated_at` en prod et en dev (`timestamp NOT NULL DEFAULT
+  CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP`, M1). La base de test, construite par les
+  migrations sous MySQL 8.4 (`explicit_defaults_for_timestamp` = 1), a déjà la colonne sans défaut
+  ni `ON UPDATE` : la migration y est sans effet, et aucun test ne peut voir l'`ON UPDATE`.
+  `sed -n 22p database/migrations/2025_12_10_150511_create_opportunity_scores_table.php`
+  ```
+  $table->timestamp('calculated_at');
+  ```
+- Casse (liste exhaustive des écrivains et lecteurs de la colonne) :
+  `git grep -n "calculated_at" -- app database/factories database/seeders database/migrations resources/js tests | grep -v -i vendeur`
+  ```
+  CalculateOpportunityScoresCommand.php:112 'calculated_at' => now()   (W1, inchangé)
+  OpportunityScoreFactory.php:34 · SelectionScoresTest.php:47           (posent la date, inchangés)
+  OpportunityScoreCard.tsx:26, 167, 173 · types/index.ts:58             (seul affichage, inchangé)
+  Models/OpportunityScore.php:20, 25                                     ($fillable, cast)
+  ```
+  - `RecalculateScoresWithFinancials.php:82-85` (`scores:recalculate-with-financials`, à la main) :
+    `update(['score', 'level'])` par Eloquent, sans `calculated_at`. Aujourd'hui l'`ON UPDATE`
+    avance la date ; après le retrait, le score changera sans que « Calculé le … » bouge. La
+    commande doit alors poser `calculated_at`, ou être retirée (prod : aucune entreprise à
+    comptes Pappers, EN4 de `complement-entreprises-prod.txt`).
+  - `RecomputeOpportunityLevelsCommand.php:93-95` (`scoring:recompute-levels`) : `DB::table()->update()`
+    du seul niveau ; la date du calcul ne sera plus réécrite, ce que vise le changement.
+  - Lecteurs hors application : `complement-scores.sql` M1 (sa colonne `reecrit_a_chaque_update`
+    passera à 0), M2, M3 ; `complement-scores-fusion.sql` M9 (`LEAST(calculated_at, updated_at)`) ;
+    `complement-entreprises.sql:191, 234` (CO2, CO5) : inchangés.
+  - Aucun cache ne porte la date (`dashboard.top_opportunities_v2` sérialise score, niveau et
+    libellé, `CompanyRepository.php:104-124`) ; `RebuildVendeurPotentielsCommand.php:154-155` ne lit
+    que `score` et `level` ; `AdminStatusService.php:149` compte les lignes.
+  - Documents : ligne d'`AMELIORATIONS.md` « à mesurer par D1e (#290) » ; Q1 de ce fichier.
+- Préalables : aucune reprise de prod (M2 : 0 ligne à `calculated_at` après `updated_at`, et
+  `scores:recalculate-with-financials` sans entreprise à traiter depuis le recalcul du
+  2026-08-20). Dev : les 15633 dates réécrites restent fausses (reprise de dev seulement, par
+  `calculated_at = updated_at` là où `calculated_at > updated_at`). Écrire la colonne entière dans
+  la migration (`$table->timestamp('calculated_at')->useCurrent()->change()`) : `change()`
+  redéfinit tous les attributs de la colonne. Vérifier sur dev le SQL produit et exiger
+  `ALGORITHM=INSTANT`, qui échoue au lieu de recopier la table si l'opération n'est pas
+  instantanée (supposé instantanée, simple changement d'attribut ; non rejoué : il faudrait
+  écrire).
+- Façon de le mener : migration jouée par `deploy.sh` à l'étape 5 (`deploy.sh:130-133`), après le
+  `down` (`:73`) et avant le démarrage de nginx, du scheduler et de la queue (`:167-169`) : aucune
+  requête ouverte sur la table, donc pas d'attente du verrou de métadonnées (verrou sur la
+  structure de la table, qu'un `ALTER` attend et qui bloque les requêtes suivantes ; attente
+  maximale `lock_wait_timeout` de 31536000 s en dev, M22). 48135 lignes, 54.03 Mo : sans enjeu de
+  place, sans lot.
+
+## Q10 — Passe `--force` planifiée (défauts (1) et (2), #196)
+
+- Touche : les 48135 lignes, réécrites à chaque passe (score, niveau, confiance, détail,
+  recommandation, `calculated_at`, `updated_at`).
+- Casse :
+  - Valeurs : 6035 niveaux changent, dont 1875 sortent de `good` ou `excellent`, et la
+    fraîcheur perd 49626 points (M9) ; s'y ajoute le secteur (relecture (2), M17).
+  - Pages qui changent : fiche (`CompanyController.php:77-82`), Opportunités et export
+    (`CompanyRepository.php:244-275, 445-464`, `OpportunitiesController.php:129-182`), tableau de
+    bord (`CompanyRepository.php:27-37, 48-98`), Analytics (`AnalyticsRepository.php:43-50,
+    139-163`), carte d'accueil (`CarteController.php:882-883`), Cessions (`CessionsRepository.php:182-185,
+    1610-1618`, `EntreprisesController.php:66, 156`), copie vendeur
+    (`RebuildVendeurPotentielsCommand.php:154-155`, fiche vendeur `VendeurRepository.php:392, 540`),
+    recherche et Mes données (`CompanyLookupController.php:129, 161, 237-240`,
+    `MesDonneesController.php:38, 240-243`), Admin (`AdminStatusService.php:149, 193, 220-221`).
+  - Caches : la passe vide les 5 clés de `ALL_SCORE_DEPENDENT`
+    (`CalculateOpportunityScoresCommand.php:133-135`) ; gardent l'ancien score jusqu'à leur durée :
+    `analytics.top_naf_codes.v4` et `analytics.companies_map.v2.*` (3600 s), `carte.*` (5400 s,
+    réchauffés toutes les 30 min), `analyse_sectorielle.v12.*` et `module_cessions_synthese.v4.*`
+    (93600 s, réchauffés à 11:45 et 11:50 Paris), `module_cessions_vue_ensemble_{year}` (600 s),
+    `admin.status.aggregates` (600 s).
+  - Tests qui figent le comportement d'aujourd'hui et échoueront par construction :
+    `tests/Feature/Scoring/SelectionScoresTest.php:40` et `:60`.
+  - Liste écrite en dur de l'Admin (`AdminStatusService.php:432`, R16) ; `DEPLOY.md:246`
+    (« 4. Recalculer les scores M&A », à la main).
+  - Recouvrement : la reconstruction de 00:45 Paris lit la table par un `INSERT … SELECT`, qui en
+    `REPEATABLE READ` (niveau d'isolation de la dev ; prod : M22) pose un verrou partagé sur chaque
+    ligne lue (`RebuildVendeurPotentielsCommand.php:165`). Une passe qui déborderait sur 00:45
+    Paris attendrait ces verrous jusqu'à `innodb_lock_wait_timeout` (50 s en dev), puis
+    échouerait cible par cible, l'exception étant attrapée, affichée et non journalisée
+    (`CalculateOpportunityScoresCommand.php:121-124`).
+  `grep -n 'public function test' tests/Feature/Scoring/SelectionScoresTest.php | sed -n 1,2p` ; M22 sur dev (19:40 et 19:48 UTC)
+  ```
+  40: test_scoring_calculate_garde_aujourd_hui_un_score_ancien · 60: test_le_planning_n_a_aujourd_hui_aucune_passe_force_de_scoring_calculate
+  D1	2000	2026-08-20 11:22:01	2026-08-20 11:22:20	19   (dev : 2000 scores recalculés en 19 s)
+  D2	REPEATABLE-READ	50	31536000	ROW	0
+  ```
+- Préalables : mesurer la durée d'une passe complète en prod (M22, D1 : durée du recalcul du
+  2026-08-20) ; corriger d'abord les entrées fausses (R6, R7, R8, R19, R20, #195), que la passe
+  propagerait ; fréquence à trancher avec #196 ; R16 pour l'Admin. Sans sauvegarde (#125
+  abandonnée), les anciens détails sont écrasés, ce que veut le recalcul.
+- Façon de le mener : à 00:00 Paris si elle finit avant 00:45 Paris (supposé : environ 8 min au
+  débit de dev, 105 scores par seconde) ; sinon après la valorisation de 01:00 Paris. Jamais
+  pendant `bodacc:scan` (11:00 Paris, qualifie les cibles) ni `enrich:legifrance` (14:00 Paris,
+  écrit les raisons).
+
+## Q10 — Index `(company_id, score)` (hors défaut)
+
+- Touche : l'index secondaire `opportunity_scores_company_id_score_index`.
+- Casse : la clé étrangère reste servie par l'index unique `company_id` (M7a, l. 10-11) ; lecteurs
+  qui peuvent s'en servir comme index couvrant (jointure sur `company_id`, lecture de `score`) :
+  `AnalyticsRepository.php:139-163`, `CompanyRepository.php:27-37, 552-580`,
+  `RebuildVendeurPotentielsCommand.php:154, 165`, `VendeurRepository.php:392, 540`,
+  `CessionsRepository.php:182-185`, `StatsController.php:180-189`. Dev : l'index sert, lu 1874166
+  fois en 10 h 11 min de service, requêtes d'audit du jour comprises (M18 sur dev, 19:29 UTC).
+  ```
+  I1	opportunity_scores	opportunity_scores_company_id_score_index	1874166	1874166
+  I1	opportunity_scores	opportunity_scores_company_id_unique	9241589	9241589
+  I1b	36705   (secondes depuis le démarrage du serveur de dev)
+  ```
+- Préalables : M18 en prod ; le garder tant que M18 ne le montre pas inutile (place gagnée faible,
+  table de 54.03 Mo).
+- Façon de le mener : retrait par migration à l'étape 5 de `deploy.sh` (opération sur les seules
+  métadonnées, supposé).
+
+## Relecture neutre du 2026-10-24
+
+1. **Imprécise** — Lue par : « `GET /api/module-cessions/stats`, qu'aucun écran n'appelle ». La
+   lecture citée (`StatsController.php:188`) est dans `buildVueEnsembleData()`, non dans `index()`
+   (`/stats`, l. 30-35, qui ne lit pas la table). Elle sert la prop `vue_ensemble` du tableau de bord
+   Cessions (`/module-cessions`, l. 141-142) et `GET /api/module-cessions/vue-ensemble`, en cache
+   `module_cessions_vue_ensemble_{year}` (600 s, l. 165) ; ses comptes du module Reprise ne sont pas
+   affichés. Correction : « vue d'ensemble du tableau de bord Cessions (prop `vue_ensemble`, cache
+   de 600 s), dont les comptes de scores ne sont pas affichés ». Même correction dans les preuves,
+   Q4 L6, et Q5 (le cache est `module_cessions_vue_ensemble_{year}`, 600 s, non
+   `module_cessions_stats_{year}`, 3600 s).
+   `sed -n '165p;180,191p' app/Http/Controllers/ModuleCessions/StatsController.php` ;
+   `grep -n -o -E "vue_ensemble\.[a-z_]+(\.[a-z_]+)?" resources/js/pages/ModuleCessions/Dashboard.tsx | sort -u`
+   ```
+   return Cache::remember(CacheKeys::cessionsVueEnsemble($year), 600, function () use ($year) {
+   … FROM opportunity_scores ") ;   $valorisees = DB::table('company_valuations')->count();
+   168:vue_ensemble.signaux_recents · 246:vue_ensemble.intersection.pct_cessions · 249:vue_ensemble.intersection.pct_cessions
+   ```
+2. **Imprécise** — Fiabilité (2) : « Or quatre critères lisent des données qui changent : la
+   fraîcheur (date du jour), la taille (effectif), l'état de santé et la gravité ». Le cinquième, le
+   secteur (30 points), lit `companies.naf_code` (`SectorCriterion.php:21-37`), réécrit à chaque
+   synchronisation (`CompanyRepository.php:615`, `upsertFromDto()`) et par
+   `datainfogreffe:import-chiffres-cles` (`ImportDatainfogreffeChiffresClesCommand.php:223`). M9 ne le
+   rejoue pas : les 6035 niveaux sont un minimum. Correction : « cinq critères … : le secteur (NAF
+   réécrit à chaque synchronisation), la fraîcheur, … » ; chiffre de prod : M17 ; rattachement
+   #196 à étendre aussi au secteur.
+   `echo "SELECT COUNT(*), SUM(JSON_UNQUOTE(JSON_EXTRACT(o.criteria_details, '\$.\"Attractivité du secteur\".details')) REGEXP '\\\\(NAF [0-9]{2}\\\\)\$' AND c.naf_code <> '' AND REGEXP_SUBSTR(JSON_UNQUOTE(JSON_EXTRACT(o.criteria_details, '\$.\"Attractivité du secteur\".details')), '[0-9]{2}\\\\)\$') <> CONCAT(LEFT(REPLACE(c.naf_code, '.', ''), 2), ')')) FROM opportunity_scores o JOIN companies c ON c.id = o.company_id AND c.deleted_at IS NULL;" | $DB` (dev, 19:29 UTC) ; M17 sur dev (19:29 UTC)
+   ```
+   44622	569      (dev : division NAF du détail différente de celle d'aujourd'hui)
+   S1	44622	710	2033	2299	321   (dev : scores à d'autres points de secteur, points perdus, gagnés, niveaux changés ; mêlé des barèmes d'avant le 2026-08-20)
+   ```
+3. **Imprécise** — Fiabilité (2) : « (méthode qui redonne les points stockés de 48134 scores sur
+   48135) ». La validation ne porte que sur la fraîcheur ; santé, taille et gravité sont rejouées
+   sur la donnée du jour sans contrôle à la date du calcul. Correction : « (méthode validée sur la
+   fraîcheur : elle en redonne les points stockés pour 48134 scores sur 48135 à la date du calcul) ».
+   `sed -n 179p database/audit/complement-scores-fusion.sql`
+   ```
+          SUM(f_calc = f_pts) AS methode_reproduit_au_calcul,
+   ```
+4. **Imprécise** — Fiabilité (3) : « l'attribut est là, mais aucune ligne n'est touchée (0 à
+   `calculated_at` après `updated_at`) ». M2 ne voit que les mises à jour qui laissent `updated_at`
+   en place (`DB::table`, W2). Une mise à jour Eloquent qui omet `calculated_at` réécrit les deux
+   dates à la même seconde et reste invisible : c'est le cas des 107 lignes de dev de
+   `scores:recalculate-with-financials` (preuves Q6, `updated_at = calculated_at`). La conclusion
+   tient parce que cette commande n'a aucune entreprise à traiter en prod (EN4). Correction : ajouter
+   « (M2 ne voit pas une mise à jour Eloquent sans date, qui réécrirait les deux dates ; la seule,
+   `scores:recalculate-with-financials`, n'a rien à traiter en prod) ».
+   `sed -n '55,57p' database/audit/complement-scores.sql` ; `sed -n 82,85p app/Console/Commands/RecalculateScoresWithFinancials.php`
+   ```
+   -- Une mise à jour par DB::table() qui ne pose ni calculated_at ni updated_at (celle de
+   -- scoring:recompute-levels) laisse updated_at en place : seul un ON UPDATE y avance
+   $company->opportunityScore->update([ 'score' => $newScore, 'level' => $this->getLevel($newScore), ]);
+   ```
+5. **Imprécise** — Fiabilité (1) : « la passe du 2026-10-24 à 22:00 UTC (00:00 Paris le 25) en notera
+   200 et laissera les 171 autres à la nuit suivante (déduit du code) ». Au plus 200, et au moins 171
+   attendront : une cible créée avant 22:00 UTC (visite `/entreprise/{siren}`, `SyncCompanyJob`)
+   allonge la file, et si les 27 plus anciennes sont en erreur à chaque passe (non départagé, M8a)
+   elles occupent 27 places de la première page sans être notées. Correction : « en notera au plus
+   200 et en laissera au moins 171 », comme les preuves (Q9).
+   `sed -n '92,93p;99,104p;121,124p' app/Console/Commands/CalculateOpportunityScoresCommand.php`
+6. **Forme** — Lue par : « `scoring:calculate`, `scoring:recompute-levels` et `valuation:calculate`
+   vident les 5 caches qui dépendent des scores ». `scores:recalculate-with-financials` les vide
+   aussi, et `scoring:recompute-levels` vide en plus `vendeur.stats.v7` et `vendeurTop(10)`.
+   `git grep -n ALL_SCORE_DEPENDENT -- app` ; `sed -n 66,69p app/Console/Commands/RecomputeOpportunityLevelsCommand.php`
+   ```
+   CalculateOpportunityScoresCommand.php:133 · CalculateValuationsCommand.php:79 · RecalculateScoresWithFinancials.php:113 · RecomputeOpportunityLevelsCommand.php:67
+   Cache::deleteMultiple(array_merge( CacheKeys::ALL_SCORE_DEPENDENT, [CacheKeys::VENDEUR_STATS, CacheKeys::vendeurTop(10)] ));
+   ```
+7. **Forme** — « prod non mesuré » ((6) et (9)), « dont le nombre n'est pas mesuré » ((7)),
+   « (utilité non mesurée) » (hors défaut) : contraire à la décision du 2026-10-22 de #290 (« une
+   mesure qui manque se fait par une requête complémentaire, non plus par « non mesuré » »).
+   Mesures M20 et M18 proposées, testées sur dev (19:29 à 19:31 UTC).
+   ```
+   P3	44622	44622          (dev : libellés de fraîcheur à mois décimaux)
+   P4	100	0	18           (dev : dixième place à 100, aucun score au-dessus, 18 ex aequo à cette valeur)
+   P5	97	833	5            (dev : scores ≥ 60 sous 97, départements regroupés)
+   ```
+

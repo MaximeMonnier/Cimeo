@@ -591,3 +591,125 @@ cette table : M7, M11a, M11b, M12a, M12b, M12c.
 - Précisé dans le corps : Q1 (schéma, création et compteur de prod), Q5 (saut prouvé, durée de la
   passe du dimanche, scores hors population), Q7 (liste des mesures), Q8 (1), (2), (3), (5) et (10),
   Q9.
+
+
+## Q10 — Purge des scores hors population (chantier B1)
+
+- Touche : 40063 lignes sur 339028 (M11a), puis chaque semaine les scores des SIREN sortis de la
+  fenêtre.
+- Casse (inventaire : `git grep -n -e 'vendeur_scores' -- app routes bootstrap config database resources/js ':!database/audit'`, 38 lignes, toutes rangées ici) :
+  - **Tableau de bord, Analyse et carte du module** : ils joignent `vendeur_potentiels` non
+    patrimoniale (`VendeurRepository.php:48-58`, `:926-946`, `:1496-1510`). Tant que la table est
+    figée (#296), elle garde 7952 SIREN sortis de la population (M11a) : la purge retirerait leurs
+    scores du compte « scores » et des « très probables » du tableau de bord (2640 aujourd'hui), de
+    la distribution de l'Analyse et des points de la carte du module. Sans effet après #296, la
+    table reconstruite ne contenant que la population. Ampleur en prod : M16.
+  - Admin : « Scores vendeur calculés » et « Très probables (cession) »
+    (`AdminStatusService.php:162-164, 206-207`) baissent ; les couvertures du module Vendeur
+    (`:239-249`) changent de dénominateur ; cache de 600 s.
+  - Fiche vendeur (`VendeurRepository.php:385-445`, `:525-560`) : plus de score ; le bouton
+    « Recalculer » répond alors « Aucune donnée trouvée pour ce SIREN. » (404), sa sélection
+    appliquant la population (`VendeurEnrichmentController.php:156-195`).
+  - Annonces « plan de cession » (`VendeurRepository.php:1668-1700`, cache de 1800 s), listings
+    actifs du module et tableau des annonces de la carte d'accueil (`:1730-1776`, sans cache ;
+    `CarteController.php:987-999`) : colonne et tri par score vendeur vides pour ces SIREN (dev :
+    3 SIREN à annonce active, 5 à plan de cession, M16 sur dev).
+  - Sans effet : la reconstruction (`RebuildVendeurPotentielsCommand.php:166`, population seule) ;
+    la passe de 00:30 Paris (`CalculateVendeurScoresCommand.php:91-94`) renote un SIREN purgé qui
+    revient, une page sur deux par nuit (défaut (1)).
+  - Écrivains qui recréeraient des scores hors population : `listings:resolve-sirens`
+    (`ResolveListingSirensCommand.php:139-187`, sans exclusion des cessions ; prod : aucune ligne
+    écrite du 2026-10-19 au matin du 2026-10-24, déduit : chaque total du jour de M4 égale celui des
+    heures des passes de nuit de M12a, 82658 le 10-19 et 2365, 1500, 1832, 2000 du 10-20 au 10-23),
+    `bodacc:sync-vendeurs` (`SyncVendeursToCompaniesCommand.php:237-283`, à la main). Le bouton
+    « Recalculer » ne le fait pas (population appliquée).
+  - Tests inchangés (ils vérifient ce que la passe écrit) : `SelectionScoresTest.php:75-96`,
+    `AnneesEcritesEnDurTest.php:69-87`, `VendeurScoresHorsScorerTest.php:53, 87` ; une purge dans la
+    commande demande son propre test.
+  - Requêtes d'audit : M2 à M5, M11, M12a donneraient d'autres comptes si on les relançait (non
+    cassées).
+  M16 sur dev (19:51:57 → 19:52:01 UTC)
+  ```
+  M16	40685	32	0	0	0	0	3	5   (hors population, dont sortis par la seule exclusion des cessions, dans la liste, non patrimoniaux, très probables, points de carte, annonce active, plan de cession ; dev)
+  ```
+- Préalables :
+  - #296 d'abord, ou compter l'effet sur la table figée (M16 en prod) ;
+  - R11 de préférence avant : l'exclusion des « déjà cédés » retire des acquéreurs (dev : 7140 des
+    7314 SIREN retirés, M23 sur dev), dont la purge supprimerait les scores que R11 ferait revenir
+    (dev : 32 des 40685 scores hors population ne sortent que par cette exclusion) ;
+  - sans sauvegarde (#125 abandonnée) : suppression définitive, mais un score se recalcule depuis
+    `bodacc_scan` quand son SIREN revient dans la population ;
+  - décider du sort des SIREN à annonce active ou à plan de cession hors population ;
+  - aligner les comptes de l'Admin (R16).
+- Façon de le mener :
+  - définir la population exactement comme la passe de nuit (`CalculateVendeurScoresCommand.php:33-91`,
+    seuil en date `now()->subMonths(24)->format('Y-m-d')`) : la reconstruction et
+    `bodacc:sync-vendeurs` comparent à `DATE_SUB(NOW(), INTERVAL 24 MONTH)` et perdent le jour seuil
+    (relecture (6) de `vendeur_potentiels`) ; une autre définition supprimerait des scores que la
+    passe recréerait la nuit même ;
+  - calculer la liste des SIREN par un `SELECT`, puis supprimer par lots de 1000 SIREN
+    (`WHERE siren IN (…)`, index unique `siren`) en transactions courtes ; jamais un seul `DELETE`
+    à sous-requête sur `bodacc_scan` : en `REPEATABLE READ` (dev ; prod M22), les lignes lues par
+    la sous-requête prennent un verrou partagé et bloqueraient les écrivains de `bodacc_scan`
+    (scan de 21:00 Paris, enrichissements SIRENE de 23:30, 02:00 et 03:00 Paris) ;
+  - hors de 00:30 à 00:50 Paris (passe et reconstruction, dont l'`INSERT … SELECT` verrouille les
+    lignes lues de la table), de 08:00 à 08:15 Paris, de 21:00 à 21:20 Paris (le scan change la
+    population) et du dimanche 22:00 Paris à la fin de la passe complète (03:37 Paris le
+    2026-10-18) ;
+  - pas de verrou de métadonnées (simples suppressions) ; place libérée dans le fichier de la
+    table, environ 67 Mo des 568.89 Mo (supposé proportionnel au nombre de lignes), réutilisée par
+    la croissance ; pas d'`OPTIMIZE TABLE`, qui demanderait autant d'espace libre que la table et
+    un verrou de métadonnées ;
+  - la purge hebdomadaire en tâche distincte, après la passe du dimanche plutôt que dedans, la
+    passe durant déjà 5 h 37 ; `monitor:cron-digest` la verra (il lit `$schedule->events()`), la
+    liste de l'Admin non (R16).
+
+## Relecture neutre du 2026-10-24
+
+1. **Fausse** — Chantier B1 : « sans effet sur la reconstruction de `vendeur_potentiels`, le tableau
+   de bord et l'Analyse du module, qui ne lisent que la population » et « la carte du module (cache
+   de 3600 s ; effet non vérifié) ». Tableau de bord, Analyse et carte du module joignent
+   `vendeur_potentiels`, qui en prod est figée et garde 7952 SIREN sortis de la population (M11a) :
+   la purge retirerait leurs scores de ces trois écrans tant que #296 n'est pas corrigé. L'effet sur
+   la carte se lit dans le code (même jointure), il n'est plus « non vérifié ». Correction :
+   « … le tableau de bord, l'Analyse et la carte du module, qui joignent `vendeur_potentiels` :
+   sans effet une fois la reconstruction rétablie (#296) ; d'ici là, ils perdent les scores des
+   7952 SIREN de la table figée sortis de la population (ampleur : M16) ». Q10 ci-dessus.
+   `sed -n '56,57p;943,944p;1498p;1508,1509p' app/Repository/VendeurRepository.php` ; `sed -n 106p database/audit/complement-scores-fusion-prod.txt | cut -f1-5`
+   ```
+   FROM vendeur_scores vs   JOIN vendeur_potentiels vp ON vp.siren = vs.siren AND vp.is_patrimonial = 0   (getStats, puis getAnalyseAggregates)
+   ->join('vendeur_scores AS vs', 'vs.siren', '=', 'c.siren')   ->join('vendeur_potentiels AS vp', function ($j) { $j->on('vp.siren', '=', 'c.siren')->where('vp.is_patrimonial', 0);
+   M11a	300645	71839	7952	1680
+   ```
+2. **Imprécise** — Fiabilité (1) : « seule la passe du dimanche les rattrape (déduit du code) ». Les
+   passes suivantes de 00:30 Paris en notent une partie (une page sur deux de leur propre file) ;
+   seule la passe du dimanche est sûre de les noter tous, comme le disent les preuves (Q8 (1)).
+   Correction : « les passes suivantes en notent une partie, la passe du dimanche les rattrape
+   tous ». `sed -n 91,94p app/Console/Commands/CalculateVendeurScoresCommand.php`
+3. **Imprécise** — Fiabilité (7) : « donc un autre score, que la passe suivante contredit ». La passe
+   de 00:30 Paris ne refait pas un score existant ; seule la passe du dimanche le remplace.
+   Correction : « que la passe complète du dimanche contredit ». Même preuve.
+4. **Imprécise** — Fiabilité (4) : « Dev : 625 vendeurs « en dissolution » ont une annonce postérieure à
+   leur score, sans le bonus de 12 points ». La requête compte une annonce insérée ou réécrite
+   après le score (`MAX(m.updated_at) > calculated_at`) ; or le scan du soir réécrit chaque nuit les
+   annonces du mois courant et du précédent, et 473 des 625 ont été notés avant le correctif de
+   casse du bonus (`a733bbf`, 2026-08-18 20:50 UTC), cause plus probable pour eux. Correction :
+   « Dev : 625 vendeurs « en dissolution » sans le bonus ont une annonce de dissolution insérée ou
+   réécrite après leur score ; 152 seulement ont été notés après le correctif du bonus ».
+   Preuves Q5, sortie de la requête du 15:32 UTC : `0 1 152 · 1 0 2959 · 1 1 473`.
+5. **Forme** — Lue par : « annonces et listings du module (cache `vendeur.annonces_base.v2`, 1800 s) »
+   et « caches `vendeur.stats.v7` et `vendeur.analyse.v9.*` … vidés par la passe de 00:30 Paris ». Le
+   cache ne porte que les annonces « plan de cession » ; les listings sont lus sans cache. La passe
+   ne vide que `vendeur.stats.v7` et la vue par défaut de l'Analyse (`vendeurAnalyse('')`), pas les
+   vues par famille. `grep -n -E "Cache::remember" app/Repository/VendeurRepository.php | sed -n '/1670/p'` ; `sed -n 1730,1776p app/Repository/VendeurRepository.php | grep -c Cache::` ; `sed -n 174,175p app/Console/Commands/CalculateVendeurScoresCommand.php`
+   ```
+   1670:        return Cache::remember(CacheKeys::VENDEUR_ANNONCES_BASE, CacheKeys::TTL_SHORT, function () {
+   0
+   Cache::forget(CacheKeys::VENDEUR_STATS);   Cache::forget(CacheKeys::vendeurAnalyse(''));
+   ```
+6. **Forme** — « prod non mesuré » ((4), (6) et (9)) : contraire à la décision du 2026-10-22. Mesures
+   proposées : M21 pour (9), M23 pour (6) ; (4) demande une requête sur `insertion` et non sur
+   `updated_at` (relecture (4)), non proposée faute d'expression fiable du « en dissolution »
+   d'aujourd'hui (la table vendeur de prod est figée). Dev, M21 (19:30:45 UTC) :
+   `P6	288798	288142	287695	137838	106332` ; M23 (19:43:49 → 19:44:11 UTC) : `R11	261629	7314	7140`.
+

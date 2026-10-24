@@ -232,3 +232,55 @@ du créneau de son en-tête ; aucun cron n'écrit cette table, et les crons qui 
   ```
 - Précisé dans le corps : Q1 (schéma, création et compteur de prod ; compteur de dev), Q7 (liste des
   mesures), Q8 (1), Q9.
+
+
+## Q10 — Aucun chantier B1
+
+- « Aucun » tient : 2 lignes, table récente, défauts tenant au cookie et au code.
+
+## Q10 — Remplacement de `session_id` par l'utilisateur (ADR-002)
+
+- Voir la section du même nom de `favorites`, commune aux deux tables. Propre à cette table : index
+  unique `(session_id, name)` à remplacer par `(user_id, name)`, conflits de noms entre les
+  navigateurs d'un même utilisateur, plafond de 50 par visiteur à recompter, propriété vérifiée par
+  `session_id` (`SavedSearchController.php:80-82`) à passer sur l'utilisateur.
+
+## Q10 — Unicité du nom au renommage (défaut (2))
+
+- Touche : code seulement : règle d'unicité au renommage (`SavedSearchRequest.php:62-67`, propre au
+  visiteur, en ignorant la ligne renommée), et comparaison du front alignée sur la collation, qui
+  ignore aussi les accents (`SavedSearches.tsx:76-77`, par exemple `localeCompare` à sensibilité
+  `base`).
+- Casse : rien ; `SavedSearchController.php:61-66` (renommage) reçoit une erreur de validation au
+  lieu d'une exception, que le front affiche déjà sous la ligne (`SavedSearches.tsx:151-154`).
+  Changer plutôt la collation de `name` (sensible à la casse) changerait l'appariement de
+  `updateOrCreate` (`SavedSearchController.php:53-56`), le test du plafond (`:43-47`) et le
+  commentaire du front (`SavedSearches.tsx:68-75`) : non recommandé.
+- Préalables : aucun. Façon de le mener : correctif de code ordinaire.
+
+## Relecture neutre du 2026-10-24
+
+1. **Fausse** — Fiabilité (2) : « enregistrer « test » quand « Test » existe remplace la requête de
+   « Test » sans le dire » (et preuves Q8 (2), Q9 : « recherche existante remplacée sans
+   avertissement »). Le menu prévient avant l'envoi : « Une recherche porte déjà ce nom — elle sera
+   remplacée. », et le bouton devient « Remplacer » ; sa comparaison ignore la casse. Le
+   remplacement n'est silencieux que pour deux noms qui ne diffèrent que par les accents
+   (« Énergie » et « Energie »), que la collation confond et le front non. Correction : « enregistrer
+   « Energie » quand « Énergie » existe remplace la requête de « Énergie » sans le dire, le menu ne
+   prévenant que d'un nom égal à la casse près ».
+   `sed -n '76,77p;102,104p;196,199p;210,211p' resources/js/components/carte/SavedSearches.tsx` ;
+   `docker compose exec -T node node -e "console.log('Énergie'.trim().toLocaleLowerCase('fr') === 'energie'.trim().toLocaleLowerCase('fr'), 'Test'.toLocaleLowerCase('fr') === 'test'.toLocaleLowerCase('fr'))"` ; preuves Q1 (collation : `1	1`)
+   ```
+   const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr');
+   const overwrites = form.data.name.trim() !== '' && searches.some((s) => sameName(s.name, form.data.name));
+   {!form.errors.name && overwrites && ( … Une recherche porte déjà ce nom — elle sera remplacée.
+   : overwrites ? 'Remplacer' : 'Enregistrer'
+   false true
+   ```
+2. **Imprécise** — Fiabilité (1) : « celle du 2026-08-21, seul écrit de son visiteur, dépend d'un cookie
+   de 90 jours au plus et disparaîtra au plus tard vers le 2026-11-19 ». Même raison que la
+   relecture (2) de `favorites` : borne vraie pour un cookie de 90 jours, non prouvée. Correction :
+   « … invisible au plus tard vers le 2026-11-19 si son cookie est de 90 jours ».
+3. **Imprécise** — Fiabilité (1) : cause incomplète, le changement d'`APP_KEY` (relecture (3) de
+   `favorites`). Correction : ajouter « ou que la clé de l'application change ».
+

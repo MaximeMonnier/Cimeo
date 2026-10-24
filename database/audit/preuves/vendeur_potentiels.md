@@ -548,3 +548,126 @@ figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b
   ```
 - Précisé dans le corps : Q1 (schéma, création de la table et de `vendeur_potentiels_new`), Q7
   (absents, âges, codes `40`, liste des mesures), Q8 (1), (4), (5), (6) et (9), Q9.
+
+
+## Q10 — Aucun chantier B1
+
+- « Aucun » tient : table sans donnée propre, recréée chaque nuit par `CREATE TABLE … LIKE`,
+  `INSERT … SELECT` et `RENAME` ; ses défauts sont ceux de la reconstruction et de ses sources.
+  Mais le correctif de #296, qui touche ses données, casse ou change ceci, à préparer avec lui :
+  - Touche : toutes les lignes (+71839 vendeurs, −7952 sortis de la population, M11a) et toutes les
+    pages du module, la couche Vendeurs de la carte d'accueil, son export, la page Entreprises
+    actives (`VendeurRepository.php:34, 57, 100, 142, 841, 870, 891, 944, 957, 971, 1077, 1108,
+    1395, 1410, 1456, 1508`, `CarteController.php:918-945`, `CompanyRepository.php:793`,
+    `EnrichBodaccSireneCommand.php:77`, `VendeurController.php:59`) ; les 9 caches réchauffés par la
+    reconstruction (`RebuildVendeurPotentielsCommand.php:241-263`) et ceux de `carte:warm`
+    (`carte.vendeurs_dept_famille.v4`, `carte.freshness_vendeur.v2`, 5400 s).
+  - Correctif par le SQL (`LEFT(…, 255)` du nom, garde de la naissance) : aucun changement de
+    schéma, liste de l'`INSERT` inchangée. Par le schéma (élargir `raison_sociale`) : migration sur
+    la table en service, que `CREATE TABLE … LIKE` recopie ensuite (l. 76) ; à jouer hors de 00:45
+    à 01:45 Paris (verrou de 60 min, `bootstrap/app.php:95`), à l'étape 5 de `deploy.sh`. Autres
+    débordements latents du même `INSERT` : naissance `varchar(10)` vers `varchar(7)`, âge négatif
+    pour une naissance de 2027 à 2029 dans un `smallint unsigned` (preuves Q1 ; prod : 7
+    caractères au plus, 0 naissance future, P4c).
+  - Verrous : en `REPEATABLE READ` (dev ; prod M22), l'`INSERT … SELECT` pose un verrou partagé sur
+    chaque ligne lue de `bodacc_scan`, `companies`, `opportunity_scores`, `vendeur_scores`,
+    `company_valuations`, `financial_data` et `listings` pendant toute sa durée. Aujourd'hui il
+    échoue en une minute environ (fin inscrite à 22:45:55 UTC, M12b) ; rétabli, il tiendra ces
+    verrous plus longtemps, face à la passe complète du dimanche (`vendeur_scores`, jusqu'à 03:37
+    Paris le 2026-10-18), à l'enrichissement SIRENE de 23:30 Paris (`bodacc_scan`) et, s'il dure plus
+    de 15 min, à la valorisation de 01:00 Paris : leurs écritures attendront jusqu'à
+    `innodb_lock_wait_timeout` (50 s en dev) puis échoueront ligne par ligne (supposé, non rejoué).
+    Le `RENAME` (l. 219) attend la fin des lectures ouvertes de la table et bloque les suivantes ;
+    `lock_wait_timeout` vaut 31536000 s en dev (M22).
+  - Place disque : `vendeur_potentiels_new` coexiste avec la table jusqu'au `RENAME`, environ
+    133 Mo de plus (taille de la table au relevé du 2026-10-20), rendus au `DROP` de l'ancienne.
+  - `deploy.sh` ne lance pas la reconstruction (ce n'est pas une commande `*:warm`, l. 180) : la
+    première réussite sera la nuit suivant le déploiement, ou une passe à la main.
+  - Invariant de `CLAUDE.md` : toute colonne ajoutée (par exemple un département sur 3 caractères
+    pour #192) entre dans la liste de l'`INSERT`, au même rang (l. 79-88).
+  `sed -n 74,76p app/Console/Commands/RebuildVendeurPotentielsCommand.php` ; `sed -n 136p database/audit/complement-scores-fusion-prod.txt`
+  ```
+  DROP TABLE IF EXISTS vendeur_potentiels_new · DROP TABLE IF EXISTS vendeur_potentiels_old · CREATE TABLE vendeur_potentiels_new LIKE vendeur_potentiels
+  M12b	vendeur:rebuild-potentiels	failed	35	2026-09-19 22:45:36	2026-10-23 22:45:55
+  ```
+- Préalables du correctif : R3 (cause amont), le test de #296 ; R17 pour le message d'échec.
+
+## Relecture neutre du 2026-10-24
+
+1. **Fausse** — Fiabilité (1) : « Aucune erreur n'est attrapée : la table en service reste intacte,
+   la table de travail vide, et l'échec ne se voit que dans le journal ». L'échec est inscrit dans
+   `cron_runs` (statut `failed`, par `RecordCronRun`), d'où viennent les « 46 échecs » et le « aucun
+   succès sur les 35 nuits » du même défaut (P4a, M12b), et `monitor:cron-digest` le liste chaque jour à 20:00 Paris dans son
+   récapitulatif ntfy (« 🔴 ECHECS »), si `NTFY_TOPIC` est renseigné en prod (variable déclarée sur
+   `app` et l'ancre `&worker-env` ; valeur non lue). Seule la cause n'est que dans le journal
+   (`cron_runs` n'a pas de message : R17). Correction : « l'échec est inscrit dans `cron_runs` et
+   listé par le récapitulatif quotidien des tâches (si ntfy est configuré en prod), mais sa cause
+   n'est que dans le journal ».
+   `sed -n '46,50p' app/Listeners/RecordCronRun.php` ; `sed -n '37,47p;80p;103p' app/Console/Commands/CronDigestCommand.php` ; `grep -n 'NTFY_TOPIC' docker-compose.prod.yml` ; `sed -n 428,431p bootstrap/app.php`
+   ```
+   if ($event instanceof ScheduledTaskFailed) { $status = 'failed'; … } else { $status = (($task->exitCode ?? 0) === 0) ? 'success' : 'failed';
+   $runs = CronRun::where('ran_at', '>=', $since)->get()->groupBy('command'); … if ($rows->contains(fn ($r) => $r->status === 'failed')) { $failed[$command] = $last->ran_at;
+   $sent = $ntfy->send($message, 'Cimeo - Recap crons', $tags);   $lines[] = '🔴 ECHECS (' . count($failed) . ') : ' …
+   45:      NTFY_TOPIC: ${NTFY_TOPIC:-} · 87:      NTFY_TOPIC: ${NTFY_TOPIC:-}
+   $schedule->command('monitor:cron-digest') ->dailyAt('20:00') ->timezone('Europe/Paris')
+   ```
+2. **Imprécise** — Fiabilité (10) : « L'administrateur ne voit pas les échecs de chaque nuit depuis le
+   2026-09-04 ». La liste de l'Admin n'affiche aucun état, pour aucune tâche (nom, horaire,
+   commande, description) : y nommer la reconstruction n'en montrerait pas les échecs. Les échecs
+   sont dans `cron_runs` et dans le récapitulatif ntfy (relecture (1)). Correction : « La page Admin
+   n'affiche l'état d'aucune tâche, et sa liste écrite en dur omet la reconstruction et la passe
+   `--force` du dimanche ; l'échec n'est visible que dans `cron_runs` et le récapitulatif ntfy
+   quotidien (s'il est configuré) ».
+   `sed -n 428,431p app/Services/AdminStatusService.php | cut -c1-120` ; `git grep -n -e 'CronRun::' -e 'cron_runs' -- app resources/js | grep -v -e Listeners -e Models`
+   ```
+   private function buildCrons(): array { return [ ['name' => 'Scoring Vendeur', 'schedule' => 'Quotidien à 00h30', 'command' => 'vendeur:calculate-scores', 'description' => …
+   CronDigestCommand.php:37 · AppServiceProvider.php:24   (seul lecteur : le récapitulatif)
+   ```
+3. **Imprécise** — Fiabilité (9) : « Prod, table figée : … 111 des 935 valorisations de cibles diffèrent
+   de celle du jour … Pour ces 111, la liste et la carte montrent une autre valeur que la fiche — … ordre
+   des deux tâches : nouveau, à lister en D1e (mineur) ». En prod, les 111 viennent de la table figée
+   depuis le 2026-09-03 (sept semaines de passes de valorisation), non de l'ordre de 00:45 et 01:00
+   Paris ; sur dev, où la table a été reconstruite la veille, cet ordre ne fait différer aucune des
+   978 valorisations de cibles. Correction : rattacher les 111 à #296, et écrire pour l'ordre des
+   tâches « effet nul mesuré en dev (0 sur 978) ».
+   Preuves de `company_valuations`, Q8 (1), M10c sur dev : `M10c	1	1645	978	0	…`.
+4. **Imprécise** — Fiabilité (5) : « nourrit aussi le critère d'âge du score vendeur (30 points sur
+   100) ». Le critère vaut 30 des 115 points de base, ramenés à 100, soit environ 26 points du
+   score ; les bonus (20 et 12) s'ajoutent hors de ce total. Le commentaire du critère dit aussi
+   « 30 pts sur 100 », comme la trouvaille pour D1c de `reparations.md` (hors famille : à signaler).
+   Correction : « (30 des 115 points de base, environ 26 points du score sur 100) ».
+   `sed -n 74,75p app/Services/Scoring/VendeurScorer.php` ; `grep -h -o -E "'max' => [0-9]+" app/Services/Scoring/Criteria/Vendeur/{AgeDirigeant,IntensiteSignaux,TypeSignaux,Anciennete,SecteurCession,RetardDepot}Criterion.php | sort -u`
+   ```
+   $baseNormalized = $baseMax > 0 ? (int) round(($baseScore / $baseMax) * 100) : 0;   $score = min(100, $baseNormalized + $bonusRaw);
+   'max' => 10 · 'max' => 15 · 'max' => 20 · 'max' => 25 · 'max' => 30   (âge 30, intensité 25, types 20, ancienneté 15, retard 15, secteur 10 : 115)
+   ```
+5. **Imprécise** — Lue par : « carte `GET /api/module-vendeur/companies-map`, avec des caches de 93600 s
+   que seule la reconstruction réchauffe ». La carte du module est en cache 3600 s par jeu de
+   départements, sans cache quand elle suit le cadre visible, et la reconstruction ne la réchauffe
+   pas. Correction : séparer « Analyse (… 93600 s, réchauffés par la seule reconstruction) » et
+   « carte du module (3600 s, non réchauffée) ».
+   `sed -n '1550,1558p' app/Repository/VendeurRepository.php | grep -E 'bounds|remember'` ; `grep -n 'const TTL_MEDIUM' app/Support/CacheKeys.php`
+   ```
+   if ($bounds !== null) { return $build(); }   return Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, $build);
+   247:    const TTL_MEDIUM = 3600;       // 1h
+   ```
+6. **Imprécise** — Rôle : « une ligne par SIREN … de la population vendeur (SIREN à modification
+   BODACC publiée depuis 24 mois, …) », et preuves Q5 (« population identique à celle de
+   `vendeur_scores` »). La reconstruction compare la date de publication à `DATE_SUB(NOW(), INTERVAL
+   24 MONTH)`, une date et heure : elle perd le jour seuil, que la passe des scores garde (seuil en
+   date). Un SIREN dont la seule modification de la fenêtre tombe ce jour-là est noté mais absent de
+   la liste ce jour-là ; l'égalité mesurée en dev tient à ce que les modifications de 2024 ne sont
+   gardées que pour les derniers jours de chaque mois. Correction : « (24 mois moins le jour seuil,
+   que la passe des scores garde) » ; nouveau, interne.
+   `grep -n "DATE_SUB(NOW(), INTERVAL 24 MONTH)" app/Console/Commands/RebuildVendeurPotentielsCommand.php app/Console/Commands/SyncVendeursToCompaniesCommand.php` ; `sed -n '34p;86p' app/Console/Commands/CalculateVendeurScoresCommand.php` ;
+   `echo "SELECT DATE('2024-10-24') >= DATE_SUB(TIMESTAMP('2026-10-24 22:45:00'), INTERVAL 24 MONTH), DATE('2024-10-24') >= '2024-10-24';" | $DB` (dev, 19:29 UTC)
+   ```
+   RebuildVendeurPotentielsCommand.php:186 · SyncVendeursToCompaniesCommand.php:257
+   $cutoff    = now()->subMonths(24)->format('Y-m-d');   ->where('m.date_publication', '>=', $cutoff)
+   0	1
+   ```
+7. **Forme** — Fiabilité (7) : « prod non mesuré » : contraire à la décision du 2026-10-22 ; mesure
+   M21 (P7) proposée, testée sur dev (19:30:45 UTC) :
+   `P7	252084	20445	769	743	6705` (lignes, sans département, département inconnu des cartes,
+   `[N`, outre-mer sous `97` dans `code_postal` ; dev). Le dernier compte, 6705, manque à la fiche.
+

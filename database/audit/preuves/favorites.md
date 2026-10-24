@@ -258,3 +258,77 @@ M7, M15.
   ```
 - Précisé dans le corps : Q1 (schéma, création et compteur de prod), Q7 (liste des mesures), Q8 (1),
   Q9.
+
+
+## Q10 — Aucun chantier B1
+
+- « Aucun » tient : 3 lignes, défauts tenant à l'identité par cookie (ADR-002) et au code. Le
+  retrait de l'index `company_id`, redondant, est possible (la clé étrangère resterait servie par
+  l'index unique `(company_id, session_id)`, M7a) mais sans gain (0.06 Mo ; dev : lu 2 fois en
+  10 h, M18 sur dev) : à ne pas faire.
+
+## Q10 — Remplacement de `session_id` par l'utilisateur (ADR-002 ; commun avec `saved_searches`)
+
+- Touche : `favorites.session_id` (`varchar(255)`, index unique `(company_id, session_id)`, index
+  `session_id`) et `saved_searches.session_id` (`varchar(64)`, index unique `(session_id, name)`),
+  remplacés par un `user_id` (clé vers `users`).
+- Casse (liste exhaustive) : `git grep -n -e "session_id" -e "_visitor_id" -e "visitorId" -e "getVisitorId\|peekVisitorId" -e "ma_visitor_id" -- app routes resources/js tests database/migrations`
+  - Trait `HandlesVisitorCookie.php:8-51` et ses utilisateurs : `OpportunitiesController.php:52, 79-96,
+    112-124, 133`, `MesDonneesController.php:27-57`, `SavedSearchController.php:38-82`,
+    `CarteController.php:262-274`.
+  - Lecteurs du cookie qui n'emploient pas le trait, absents de l'inventaire prévu par ADR-002
+    (« `git grep -l HandlesVisitorCookie -- app` ») : `DashboardController.php:23-34`,
+    `Company/CompanyController.php:109-111`, `AnalyticsController.php:43-54`.
+  - `CompanyRepository.php:401-404` (filtre « favoris uniquement »), `:513-524` (étoile et note de
+    la liste) ; modèles `Favorite.php:12`, `SavedSearch.php:16` ; `CacheKeys.php:263` ; migrations
+    `2025_12_11_181803_create_favorites_table.php:17-23`, `2026_08_14_000101_create_saved_searches_table.php:35-50` ;
+    commentaire `SavedSearches.tsx:68-75` ; test `SavedSearchFamillesMigrationTest.php:19` ; requêtes
+    d'audit `complement-scores.sql` M5 et M6, `complement-scores-fusion.sql` M15 (lisent
+    `session_id`) ; `DECISIONS.md` (ADR-002).
+  - Données : les lignes existantes ne portent qu'un identifiant de cookie. Toutes les routes sont
+    sous `auth` (`routes/web.php:14`) : une ligne se rattache à la requête suivante de l'utilisateur
+    connecté qui présente ce cookie. Un utilisateur à deux navigateurs donnera des conflits sur
+    l'index unique (même entreprise en favori, même nom de recherche) et peut dépasser le plafond
+    de 50 recherches (`SavedSearchController.php:33, 47`) : fusion à prévoir. Les lignes des cookies
+    expirés ne seront jamais rattachées.
+- Préalables : décision ADR-002 (option A recommandée) ; rattachement avant tout retrait de
+  `session_id` ; sans sauvegarde (#125 abandonnée), supprimer les lignes jamais rattachées est
+  définitif (prod : 3 favoris de 2 visiteurs, 2 recherches de 2 visiteurs, M15) ; aucun test des
+  favoris aujourd'hui : en écrire avant.
+- Façon de le mener : en deux livraisons (ajout de `user_id` et rattachement, puis bascule des
+  lectures et retrait de `session_id` et du trait) ; migrations instantanées sur 3 et 2 lignes, à
+  l'étape 5 de `deploy.sh` ; ni lot, ni enjeu de verrou ou de place.
+
+## Relecture neutre du 2026-10-24
+
+1. **Imprécise** — Lue par : « liste Opportunités et son export (filtre « favoris uniquement »,
+   colonnes `is_favorite` et `favorite_note`) ». L'export n'a aucune colonne de favori : il ne lit
+   les favoris que par le filtre ; l'étoile et la note ne sont ajoutées qu'à la liste paginée.
+   Correction : « liste Opportunités (filtre « favoris uniquement », colonnes `is_favorite` et
+   `favorite_note`) et son export (filtre seulement) ». Même correction dans les preuves, Q4.
+   `sed -n 137,156p app/Http/Controllers/OpportunitiesController.php | tr -d ' \n'` ; `sed -n 513,524p app/Repository/CompanyRepository.php | grep -n -E "is_favorite|favorite_note"`
+   ```
+   $header=['SIREN','Nom','Ville','CodePostal','Secteur(NAF)','Activité','Effectifs','StatutSanté','DateProcédure','Score','Niveau','ConfianceScore','DonnéesPappers','ValorisationMin(€)','ValorisationMédiane(€)','ValorisationMax(€)','ConfianceValorisation','DateCréation',];
+   11: $company->is_favorite = !is_null($fav);   12: $company->favorite_note = $fav?->notes;
+   ```
+2. **Imprécise** — Fiabilité (1) : « le troisième (2026-10-16), seul écrit de son visiteur, dépend d'un
+   cookie de 90 jours au plus et disparaîtra au plus tard vers le 2027-01-14 ». Être le seul écrit ne
+   borne pas l'âge du cookie : une simple visite de la liste Opportunités ou de Mes données pose le
+   cookie (défaut (2)), et jusqu'à la mise en prod du passage à 90 jours (code du 2026-03-16 pour la
+   liste, du 2026-04-01 pour Mes données, dates de mise en prod non lues) elle posait un cookie d'un
+   an. Correction : « dépend d'un cookie posé au plus tard le 2026-10-16 : invisible au plus tard
+   vers le 2027-01-14 s'il est de 90 jours, plus tard s'il a été posé pour un an par une visite
+   d'avant le passage à 90 jours (non mesurable en base) ». Preuves Q6 (`a61da44`, `b4be543`).
+3. **Imprécise** — Fiabilité (1) : « Quand le cookie expire, ou que le navigateur l'efface, favoris et
+   notes disparaissent de l'écran ». Une autre cause manque : le cookie est chiffré par la clé de
+   l'application (seuls `appearance` et `sidebar_state` en sont exclus) ; un changement d'`APP_KEY`
+   rend illisibles tous les `ma_visitor_id`, et chaque visiteur reçoit un nouvel identifiant :
+   favoris et recherches disparaissent tous d'un coup. Le même identifiant écrit le 2026-04-08 puis
+   le 2026-08-20 (M15) montre que la clé n'a pas changé entre ces deux dates. Correction : ajouter
+   « ou que la clé de l'application change (cookie chiffré) ».
+   `sed -n 25p bootstrap/app.php` ; `sed -n 38,47p app/Http/Controllers/Concerns/HandlesVisitorCookie.php | tr -d ' \n'`
+   ```
+           $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+   cookie()->queue($cookieName,$visitorId,CacheKeys::VISITOR_COOKIE_TTL_MINUTES,'/',null,config('session.secure',false),true,false,'lax'
+   ```
+
