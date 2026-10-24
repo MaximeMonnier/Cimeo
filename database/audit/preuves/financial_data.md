@@ -12,12 +12,15 @@ du dépôt.
   10:16 Paris par `a7d840b`).
 - `$C` = sortie de dev de `database/audit/complement-entreprises.sql` (EN4, EN5), prise le
   2026-10-22 à 14:51 UTC, gardée hors dépôt, recopiée ici. Cette requête n'a pas encore tourné en
-  prod.
-- `FD1` à `FD3` : requête proposée pour la prod, écrite en entier dans la dernière section ; sa
-  sortie de dev du 2026-10-22 à 17:22 UTC sert aussi de preuve plus haut.
+  prod. (Corrigé par la prod : lancée le 2026-10-24, avec FD1 à FD3, dernière section.)
+- `FD1` à `FD3` : requête proposée pour la prod, écrite en entier dans la section « Mesures de
+  prod manquantes » ; sa sortie de dev du 2026-10-22 à 17:22 UTC sert aussi de preuve plus haut.
+- `$PC` = `database/audit/complement-entreprises-prod.txt`, sortie de prod de
+  `complement-entreprises.sql` (EN4, EN5, FD1 à FD3 repris tels quels), du 2026-10-24 de 11:52:55
+  à 11:54:47 Paris (dernière section).
 - La base de dev a été restaurée le 2026-08-17 (voir `bodacc_scan_jobs.md`, Q7) ; aucun import de
   comptes n'y a tourné depuis (Q6). Ses chiffres ne sont pas ceux de la prod.
-- Écrivains nommés W1 à W6 (Q3), lecteurs L1 à L14 (Q4).
+- Écrivains nommés W1 à W6 (Q3), lecteurs L1 à L15 (Q4).
 
 ## Q1 — Schéma
 
@@ -284,7 +287,8 @@ Recherche : `git grep -n -E "financial_data|FinancialData|financialData" -- app 
   ```
 - Dev, par source : seules `inpi` et `datainfogreffe` existent, créées du 2026-04-24 au
   2026-05-01 ; aucune ligne `pappers` ni `infogreffe` ; aucune colonne propre à Pappers renseignée
-  (dev, 2026-10-22).
+  (dev, 2026-10-22). (Corrigé par la prod : de même en prod, EN4 du 2026-10-24 ; lignes créées
+  jusqu'au 2026-08-20, dernière section.)
   `grep -E '^EN4\s' $C` ;
   `echo "SELECT COUNT(*), SUM(gross_profit IS NOT NULL)+SUM(gross_result IS NOT NULL)+SUM(ebitda IS NOT NULL)+SUM(total_liabilities IS NOT NULL)+SUM(debt_ratio IS NOT NULL)+SUM(liquidity_ratio IS NOT NULL)+SUM(profitability_ratio IS NOT NULL)+SUM(solvency_ratio IS NOT NULL)+SUM(revenue_trend IS NOT NULL)+SUM(profit_trend IS NOT NULL)+SUM(NULLIF(source_url,'') IS NOT NULL) colonnes_pappers FROM financial_data;" | $DB`
   ```
@@ -491,6 +495,28 @@ Sélections et commandes manuelles :
   tests/Feature/ImportDatainfogreffeTest.php  tests/Feature/ImportInpiComptesTest.php  tests/Feature/RebuildVendeurPotentielsTest.php
   tests/Feature/Scoring/ScorersGoldenTest.php  tests/Unit/Services/Valuation/ValuationGoldenTest.php
   ```
+- L15 — Lecteurs des quatre colonnes qu'aucun code n'écrit (Q3 W3), relevé le 2026-10-24 :
+  `liquidity_ratio`, `revenue_trend` et `profit_trend` sont lus par la clé de la fiche (L1), sa
+  carte et son type front, le malus de `EmployeeMultipleMethod` (L9), le modèle et la fabrique ;
+  `source_url` seulement par le `$fillable` du modèle. Aucun test ne les nomme, aucun index forcé ;
+  la fabrique, qui remplit les trois premières, sert à `DevDataSeeder` et à un seul test,
+  `RebuildVendeurPotentielsTest`
+  (`git grep -n -E "FinancialData::factory" -- tests database/seeders` → `DevDataSeeder.php:174`,
+  `tests/Feature/RebuildVendeurPotentielsTest.php:63`).
+  `git grep -n -E "liquidity_ratio|revenue_trend|profit_trend" -- app resources/js database tests ':!database/audit' | cut -c1-110` ;
+  `git grep -n "source_url" -- app/Models/FinancialData.php database/factories/FinancialDataFactory.php database/seeders/DevDataSeeder.php resources/js/components/entreprise-details resources/js/pages/EntrepriseDetails.tsx app/Http/Controllers/Company/CompanyEnrichmentController.php` ;
+  `git grep -n -E "liquidity_ratio|revenue_trend|profit_trend|source_url" -- tests` → vide ;
+  `git grep -n -i -E "(force|use) index|financial_data_company_id_index" -- app database ':!database/audit' ':!database/migrations'` → vide
+  ```
+  app/Http/Controllers/Company/CompanyEnrichmentController.php:73 'liquidity_ratio' · :75 'revenue_trend' · :76 'profit_trend'
+  app/Models/FinancialData.php:29, 32, 33 ($fillable) · :51, 54, 55 ($casts)
+  app/Services/Valuation/Strategies/EmployeeMultipleMethod.php:183: if ($latestFinancial->liquidity_ratio < 1.0) {
+  database/factories/FinancialDataFactory.php:40 'liquidity_ratio' · :43 'revenue_trend' · :44 'profit_trend'
+  database/migrations/2025_12_07_120000_create_financial_data_table.php:31, 36, 37
+  resources/js/components/entreprise-details/FinancialDataCard.tsx:13, 15, 16 (type) · :75-78, 89-92 (badges de tendance)
+  resources/js/pages/EntrepriseDetails.tsx:50, 52, 53 (type)
+  app/Models/FinancialData.php:35:        'source_url',
+  ```
 
 ## Q5 — Fraîcheur
 
@@ -524,6 +550,7 @@ Sélections et commandes manuelles :
   ```
 - Il n'en reste aucune en dev (EN4). En prod, aucune ligne n'est antérieure au 2026-04-24 et aucune
   colonne propre à Pappers n'est renseignée (Q7) ; supposé : aucune ligne `pappers` (EN4 le dira).
+  (Corrigé par la prod : vérifié, EN4 ne compte en prod que `datainfogreffe` et `inpi`.)
   Les ids 1 à 1375 manquent en dev : la première ligne
   gardée, id 1376, est la première de l'import INPI du 2026-04-24 à 14:59:47 UTC. Le compteur n'a
   donc pas été remis à zéro : pas de `TRUNCATE`. Les 257 entreprises existent encore, non retirées :
@@ -578,7 +605,7 @@ Sélections et commandes manuelles :
   créées) ; second passage de W1 le 2026-05-01 (1170 lignes créées) ; second passage de W2 le
   2026-05-01, cinq fichiers de 11:36:51 à 11:41:17 UTC, qui réécrit les 8129 lignes
   `datainfogreffe` du 2026-04-27 et en crée 2 (dev).
-  FD2 (dernière section) ;
+  FD2 (section « Mesures de prod manquantes ») ;
   `echo "SELECT 'creation' k, created_at t, COUNT(*) FROM financial_data WHERE source = 'datainfogreffe' GROUP BY created_at UNION ALL SELECT 'maj', updated_at, COUNT(*) FROM financial_data WHERE source = 'datainfogreffe' GROUP BY updated_at ORDER BY 1, 2;" | $DB`
   ```
   creation 2026-04-27 14:46:23 3544 · 14:47:37 1159 · 14:48:42 1525 · 14:50:03 1043 · 14:51:39 858
@@ -588,7 +615,9 @@ Sélections et commandes manuelles :
 - Prod : lignes créées jusqu'au 2026-08-20 à 11:17:23 UTC, après la restauration de dev du
   2026-08-17 et après `48687b8`. Supposé : un import W2 a tourné en prod le 2026-08-20 (Q7 : les
   lignes de plus qu'en dev n'ont ni `total_assets` ni `equity`, que seul W1 écrit, mais portent
-  108848 effectifs de plus, que seul W2 écrit). FD2 le dira.
+  108848 effectifs de plus, que seul W2 écrit). FD2 le dira. (Corrigé par la prod : vérifié, FD2
+  compte 300197 lignes `datainfogreffe` créées le 2026-08-20, pour 81997 entreprises ; elles
+  n'existent pas en dev. Cet import n'a réécrit aucune autre ligne `inpi` (FD1), dernière section.)
 - Infogreffe : service, commande et connecteur créés le 2026-03-16 (`6c2dcc7`), dernière
   modification du service le 2026-04-01 (`b4be543`) ; jamais une ligne écrite (Q8 (6)).
   `git log --format='%h %ad %s' --date=short -- app/Services/InfogreffeService.php | sed -n '1p;$p'`
@@ -623,7 +652,9 @@ Sélections et commandes manuelles :
   la prod ; mêmes extrêmes de `fiscal_year_end` ; même première création et même première mise à
   jour. Supposé : les lignes de W1 sont les mêmes dans les deux bases (la dev vient de la prod,
   restaurée le 2026-08-17). La prod a 300197 lignes de plus, 276670 CA, 299461 résultats et
-  108848 effectifs de plus, aucun total d'actif ni capitaux de plus (Q6).
+  108848 effectifs de plus, aucun total d'actif ni capitaux de plus (Q6). (Corrigé par la prod :
+  les comptes `inpi` de prod égalent ceux de dev colonne par colonne, EN4 et FD1 ; l'identité ligne
+  à ligne reste supposée. Les 300197 lignes de plus sont l'import DataInfogreffe du 2026-08-20, FD2.)
   `echo "SELECT COUNT(*), SUM(revenue IS NOT NULL), SUM(profit IS NOT NULL), SUM(total_assets IS NOT NULL), SUM(equity IS NOT NULL), SUM(employees IS NOT NULL), MIN(fiscal_year_end), MAX(fiscal_year_end), MIN(created_at), MIN(updated_at) FROM financial_data;" | $DB`
   ```
   52840	51067	39211	45303	44928	6838	2012-03-31	2025-12-31	2026-04-24 14:59:47	2026-04-24 15:07:44
@@ -631,7 +662,9 @@ Sélections et commandes manuelles :
 - Dev, par source et doublons (EN4, EN5, 2026-10-22 14:51 UTC) : `inpi` 44709 lignes pour
   11465 entreprises, `datainfogreffe` 8131 pour 3944 ; 78 exercices portés par les deux sources,
   1422 entreprises qui ont les deux, 521 exercices `(entreprise, année)` à plusieurs lignes. Prod :
-  non mesuré (EN4, EN5 pas encore lancées).
+  non mesuré (EN4, EN5 pas encore lancées). (Corrigé par la prod : EN4 compte 308328 lignes
+  `datainfogreffe` pour 85941 entreprises et 44709 `inpi` pour 11465 ; EN5, 78 exercices et 1422
+  entreprises à deux sources, comme en dev, et 1376 exercices à plusieurs lignes ; dernière section.)
   `sed -n 11,15p $C`
   ```
   mesure	source	lignes	entreprises	sans_exercice	sans_fin_exercice	exercice_min	exercice_max	sans_ca	sans_total_actif	sans_capitaux	sans_resultat	premiere_creation	derniere_maj
@@ -642,7 +675,11 @@ Sélections et commandes manuelles :
   ```
 - D2 (#193) compte, le 2026-09-28, 43514 lignes `inpi` au faux CA pour 11324 sociétés, sans dire
   sur quelle base ; la dev en a 44709 pour 11465, dont 28829 non réécrites (Q8 (1)). Écart non
-  expliqué ; FD1 donnera le chiffre de prod.
+  expliqué ; FD1 donnera le chiffre de prod. (Corrigé par la prod : écart expliqué. 43514 est le
+  nombre de lignes `inpi` qui ont un CA, 44709 moins 1195 sans CA, en prod comme en dev (EN4),
+  dans 11324 entreprises (dev). D2 compte donc aussi les 14697 lignes `inpi` qui portent le CA de
+  DataInfogreffe ; le CA du code `EE` est sur 28817 lignes, en prod comme en dev (FD1) ; dernière
+  section.)
   `grep -n -o "[0-9  ]* lignes \`financial_data\`" BACKLOG.md` ;
   `grep -n -o "lignes \`financial_data\` (source \`inpi\`, [0-9  ]* sociétés)" BACKLOG.md`
   ```
@@ -650,7 +687,8 @@ Sélections et commandes manuelles :
   104:lignes `financial_data` (source `inpi`, 11 324 sociétés)
   ```
 - Dev, couverture des cibles : 10568 des 44822 cibles ont une ligne, 10446 un CA (23 %), contre
-  « couverture 30,6 % des reprises » écrit dans `CarteController` (dev, 2026-10-22).
+  « couverture 30,6 % des reprises » écrit dans `CarteController` (dev, 2026-10-22). (Corrigé par
+  la prod : 12689 des 48506 cibles ont une ligne, 12499 un CA, soit 26 %, FD3.)
   `echo "SELECT COUNT(*), SUM(EXISTS (SELECT 1 FROM financial_data f WHERE f.company_id = c.id AND f.revenue IS NOT NULL)), SUM(EXISTS (SELECT 1 FROM financial_data f WHERE f.company_id = c.id)) FROM companies c WHERE c.is_target = 1 AND c.deleted_at IS NULL;" | $DB` ;
   `git grep -n "30,6 %" -- app`
   ```
@@ -668,9 +706,10 @@ Sélections et commandes manuelles :
   `equity` (`DI`) = `profit` (`HN`, résultat) sur 15078 des 15246. Contre-épreuve sur les 15880
   lignes `inpi` réécrites par DataInfogreffe : leur `equity` (`DI`, INPI) égale le résultat de
   DataInfogreffe dans 15037 cas sur 15737, donc `DI` est bien le résultat. Écart A/B tranché : B
-  attribuait ces décalages à « toute ligne `inpi` » ; ils ne valent que pour les 28829 lignes jamais
-  réécrites. Prod : non mesuré (FD1).
-  FD1 (dernière section), dev, 17:22 UTC
+  attribuait ces décalages à « toute ligne `inpi` » ; ils ne valent que pour les 28829 lignes non
+  réécrites. Prod : non mesuré (FD1). (Corrigé par la prod : mêmes comptes en prod, FD1 : 28829
+  lignes non réécrites, 28799 sur 28800, 15078 sur 15246, contre-épreuve 15037 sur 15737.)
+  FD1 (section « Mesures de prod manquantes »), dev, 17:22 UTC
   ```
   source  derniere_ecriture_dig  lignes  avec_effectif  avec_bilan_inpi  sans_ca  capitaux_et_resultat  capitaux_egal_resultat  ca_et_total_actif  ca_sup_ou_egal_total_actif
   datainfogreffe  1  8131   2130  618    578   615    606    513    435
@@ -689,7 +728,10 @@ Sélections et commandes manuelles :
   pour une partie des montants de ces 16498 lignes. Écart A/B tranché : 15880 lignes `inpi` portent
   des chiffres DataInfogreffe (A, par la fenêtre de 11:36 à 11:42 UTC ; toutes y sont) ; les 4708
   de B sont celles d'entre elles qui ont un effectif, seul signe visible sans les horodatages ;
-  les 618 lignes en sens inverse (B) sont confirmées. Prod : non mesuré (FD1).
+  les 618 lignes en sens inverse (B) sont confirmées. Prod : non mesuré (FD1). (Corrigé par la
+  prod : mêmes comptes en prod, FD1 : 15880 lignes `inpi` réécrites, dont 4708 avec un effectif et
+  1183 sans CA, et 618 lignes `datainfogreffe` au bilan INPI ; l'import du 2026-08-20 n'a réécrit
+  aucune autre ligne `inpi`.)
   `echo "SELECT f.source, (h.t IS NOT NULL) AS derniere_ecriture_dig, COUNT(*), SUM(f.employees IS NOT NULL), SUM(f.total_assets IS NOT NULL OR f.equity IS NOT NULL), SUM(f.revenue IS NULL), SUM(f.updated_at BETWEEN '2026-05-01 11:36:00' AND '2026-05-01 11:42:00') AS fenetre_A FROM financial_data f LEFT JOIN (SELECT DISTINCT created_at AS t FROM financial_data WHERE source = 'datainfogreffe' UNION SELECT DISTINCT updated_at FROM financial_data WHERE source = 'datainfogreffe') h ON h.t = f.updated_at GROUP BY f.source, derniere_ecriture_dig ORDER BY 1, 2;" | $DB` (17:34 UTC)
   ```
   datainfogreffe	1	8131	2130	618	578	8131
@@ -700,6 +742,8 @@ Sélections et commandes manuelles :
   lignes (441 seulement `inpi`, 78 `inpi` et `datainfogreffe`, 2 seulement `datainfogreffe`), dont
   419 de cibles et 56 sur le dernier exercice de l'entreprise. Leurs dates de clôture diffèrent de 1
   à 335 jours : deux exercices clos la même année civile (supposé : changement de date de clôture).
+  (Corrigé par la prod : 1376 en prod, EN5 ; 78 mêlent les deux sources, comme en dev ; les 855 de
+  plus sont des lignes `datainfogreffe` seules, déduit : les lignes `inpi` n'ont pas changé, FD1.)
   `fiscal_year` vaut partout l'année de `fiscal_year_end`. Les lecteurs par `fiscal_year` (L2, L3,
   L4, L5, L10) en gardent une selon l'ordre de lecture (L2, L4) ou les affichent toutes deux sous la
   même année (L3, L5) ; ceux par `fiscal_year_end` (L1, L9) les distinguent. Cause : aucune règle ne
@@ -721,7 +765,9 @@ Sélections et commandes manuelles :
   error 7 » (hôte `data.infogreffe.fr` injoignable) le 2026-04-10, 3 autres les 2026-06-07,
   2026-06-30 et 2026-08-12 ; puis, le 2026-09-25, 343 « API error: 404 » et 81 « cURL error 7 ».
   Aucune ligne `infogreffe`. Cause : l'API v1 `data.infogreffe.fr` interrogée par le connecteur ne
-  répond plus (D2). Écart A/B : sans désaccord, détail complété.
+  répond plus (D2). Écart A/B : sans désaccord, détail complété. (Corrigé par la prod : 1003
+  échecs `infogreffe` en prod, 1000 en avril, 2 en juin, 1 en août 2026, aucun en septembre (EN7 du
+  2026-10-24) ; les 424 appels du 2026-09-25, que cite D2, n'ont eu lieu qu'en dev ; dernière section.)
   `echo "SELECT status, IF(error_message LIKE 'cURL error 7%', 'cURL error 7', LEFT(error_message, 20)) motif, DATE(created_at) jour, COUNT(*) FROM enrichment_logs WHERE source_type = 'infogreffe' GROUP BY status, motif, jour ORDER BY jour, motif; SELECT COUNT(*), SUM(status = 'failed') FROM enrichment_logs WHERE source_type = 'infogreffe'; SELECT COUNT(*) FROM financial_data WHERE source = 'infogreffe';" | $DB` ;
   `grep -n "return '" app/Http/Integrations/Infogreffe/InfogreffeConnector.php app/Http/Integrations/Infogreffe/Requests/GetComptesAnnuelsRequest.php`
   ```
@@ -781,8 +827,10 @@ Sélections et commandes manuelles :
   règle du code (dernier exercice par `fiscal_year_end`). Les 9474 valorisations de B comptent les
   entreprises dont toutes les lignes sont étiquetées `inpi` : 1872 ne sont pas des cibles
   (valorisations anciennes, que le cron des cibles ne recalcule pas), et pour 2814 le dernier
-  exercice a été réécrit par DataInfogreffe. Prod : non mesuré (FD3).
-  FD3 (dernière section), dev, 17:22 UTC ;
+  exercice a été réécrit par DataInfogreffe. Prod : non mesuré (FD3). (Corrigé par la prod :
+  mêmes 5790 et 5676 cibles en prod, toutes valorisées par un multiple de ce montant, sur 48506
+  cibles dont 12689 ont des comptes, FD3.)
+  FD3 (section « Mesures de prod manquantes »), dev, 17:22 UTC ;
   `echo "SELECT methods_used, COUNT(*) FROM company_valuations GROUP BY methods_used ORDER BY 2 DESC;" | $DB` ;
   `echo "WITH dig AS (SELECT DISTINCT created_at AS t FROM financial_data WHERE source = 'datainfogreffe' UNION SELECT DISTINCT updated_at FROM financial_data WHERE source = 'datainfogreffe'), seul_inpi AS (SELECT company_id FROM financial_data GROUP BY company_id HAVING SUM(source <> 'inpi') = 0), dernier AS (SELECT f.company_id, (dig.t IS NOT NULL) AS reecrit FROM financial_data f JOIN (SELECT company_id, MAX(fiscal_year_end) AS fin FROM financial_data GROUP BY company_id) m ON m.company_id = f.company_id AND m.fin = f.fiscal_year_end LEFT JOIN dig ON dig.t = f.updated_at) SELECT COUNT(*), SUM(c.is_target = 1 AND c.deleted_at IS NULL), SUM(d.reecrit = 1) FROM company_valuations v JOIN seul_inpi s ON s.company_id = v.company_id JOIN companies c ON c.id = v.company_id JOIN dernier d ON d.company_id = v.company_id WHERE JSON_CONTAINS(v.methods_used, '\"Multiples de chiffre d''affaires\"');" | $DB`
   ```
@@ -794,7 +842,8 @@ Sélections et commandes manuelles :
   9474	7602	2814
   ```
 - Affichages faux. Carte d'accueil et son export (L2) : le « CA » de 5833 cibles est le total du
-  passif INPI, et de 21 autres selon l'ordre de lecture (dev, FD3). Fiche entreprise (L1) :
+  passif INPI, et de 21 autres selon l'ordre de lecture (dev, FD3 ; corrigé par la prod : mêmes
+  5833 et 21 en prod, sur 12499 cibles qui ont un CA, FD3). Fiche entreprise (L1) :
   « Chiffre d'affaires » au total du passif sur les lignes `inpi` non réécrites. Fiche cession
   (L3) : « Chiffre d'affaires » au total du passif, « Total bilan » aux capitaux propres, « Capitaux
   propres » au résultat, et « source : inpi » sur des lignes qui portent le CA de DataInfogreffe ;
@@ -813,8 +862,9 @@ Sélections et commandes manuelles :
 Toutes regroupées le 2026-10-22 dans `database/audit/complement-entreprises.sql`, lancée en prod
 en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
 
-Le relevé du 2026-10-20 et EN4, EN5 de `complement-entreprises.sql` (pas encore lancées en prod)
-donnent le volume, la couverture et les lignes par source. Il manque, pour la fiche : le nombre de
+Le relevé du 2026-10-20 et EN4, EN5 de `complement-entreprises.sql` (pas encore lancées en prod ;
+corrigé par la prod : lancées le 2026-10-24 avec FD1 à FD3, section suivante) donnent le volume,
+la couverture et les lignes par source. Il manque, pour la fiche : le nombre de
 lignes au faux CA et de lignes mêlées en prod, que les horodatages des fichiers DataInfogreffe
 départagent (FD1) ; les dates des imports de prod, dont celui du 2026-08-20, supposé W2 (FD2) ; les
 cibles exposées au faux CA sur la carte et dans la valorisation (FD3). Aucune valeur de texte des
@@ -909,3 +959,90 @@ FD2	inpi	2026-05-01	1170	1007
 mesure	cibles	avec_comptes	avec_ca_carte	ca_carte_inpi_ee	ca_carte_inpi_ee_selon_ordre	dernier_exercice_inpi_ee	dernier_exercice_inpi_ee_dans_bornes	dont_valorisees_par_multiple_de_ca
 FD3	44822	10568	10446	5833	21	5790	5676	5676
 ```
+
+## Mesures de production du 2026-10-24
+
+Requête `database/audit/complement-entreprises.sql` (EN4, EN5, et FD1 à FD3 repris tels quels de la
+section précédente), lancée en prod le 2026-10-24 de 11:52:55 à 11:54:47 Paris, en lecture seule,
+avec l'accord de l'utilisateur ; sortie versionnée `database/audit/complement-entreprises-prod.txt`
+(`$PC`, commit `4f14114`). Les dates de la table sont en UTC. Chaque fait de plus haut que la prod
+change porte la mention « (Corrigé par la prod : …) ».
+
+- EN4, lignes par source. Prod : `datainfogreffe` 308328 lignes pour 85941 entreprises, `inpi`
+  44709 pour 11465 ; aucune autre source. Lecture : aucune ligne `pappers` ni `infogreffe` en prod
+  non plus (Q6, Q8 (4), (6)). Les lignes `inpi` ont, colonne par colonne, les comptes de dev
+  (lignes, entreprises, exercices, CA, total d'actif, capitaux et résultat vides, première
+  création) ; leur dernière mise à jour, le 2026-08-20 à 11:17:23 UTC, dit qu'au moins une a été
+  réécrite par l'import DataInfogreffe de ce jour-là, sans changer les comptes de FD1. Les lignes
+  `inpi` qui ont un CA sont 44709 moins 1195, soit 43514, dans 11324 entreprises en dev : c'est le
+  compte de D2 (#193), qui y range à tort les 14697 lignes au CA de DataInfogreffe (Q7, FD1).
+  `datainfogreffe` : 24105 lignes sans CA (7.8 %), 759 sans résultat, 618 seulement avec un total
+  d'actif ou des capitaux (ceux d'INPI, Q8 (2)).
+  `sed -n 12,14p $PC` ;
+  `echo "SELECT COUNT(*), COUNT(DISTINCT company_id) FROM financial_data WHERE source = 'inpi' AND revenue IS NOT NULL;" | $DB` (dev, 2026-10-24 09:58 UTC)
+  ```
+  mesure	source	lignes	entreprises	sans_exercice	sans_fin_exercice	exercice_min	exercice_max	sans_ca	sans_total_actif	sans_capitaux	sans_resultat	premiere_creation	derniere_maj
+  EN4	datainfogreffe	308328	85941	0	0	2018	2024	24105	307710	307713	759	2026-04-27 14:46:23	2026-08-20 11:17:23
+  EN4	inpi	44709	11465	0	0	2012	2025	1195	24	396	13606	2026-04-24 14:59:47	2026-08-20 11:17:23
+  43514	11324
+  ```
+- EN5, exercices partagés et en double. Prod : 78 exercices et 1422 entreprises à deux sources,
+  comme en dev ; 1376 exercices `(entreprise, année)` à plusieurs lignes (dev : 521). Lecture :
+  l'import du 2026-08-20 n'a créé aucun exercice partagé avec INPI. Les lignes `inpi` n'ayant pas
+  changé (FD1), les 441 doublons `inpi` seuls et les 78 mêlés restent ; les 857 autres sont des
+  doublons de lignes `datainfogreffe` seules (dev : 2), déduit. Ils touchent les lecteurs par année
+  (Q8 (3)).
+  `sed -n 15,16p $PC`
+  ```
+  mesure	exercices_multi_sources	entreprises_multi_sources	exercices_en_double
+  EN5	78	1422	1376
+  ```
+- FD1, dernière écriture et signature des codes de liasse. Prod : les trois lignes `inpi` et la
+  ligne `datainfogreffe` du bilan INPI ont les comptes de dev, à l'unité. Lecture : en prod aussi,
+  28829 lignes `inpi` non réécrites portent le total du passif en CA (28817 avec un CA), les
+  capitaux propres en total d'actif et le résultat en capitaux (28799 sur 28800 ; 15078 sur 15246) ;
+  15880 lignes `inpi` portent CA, résultat et effectif de DataInfogreffe (1183 sans CA), 618 lignes
+  `datainfogreffe` un bilan INPI. Les 308328 lignes `datainfogreffe` ont toutes un fichier
+  DataInfogreffe pour dernière écriture ; 110978 ont un effectif. Q8 (1) et (2) valent pour la prod.
+  `grep -E '^FD1\s' $PC`
+  ```
+  FD1	datainfogreffe	1	308328	110978	618	24105	615	606	513	435
+  FD1	inpi	0	28829	0	28812	12	15246	15078	28800	28799
+  FD1	inpi	1	15880	4708	15876	1183	15737	15037	14692	12334
+  ```
+- FD2, jours d'import. Prod : les cinq passages de dev, du 2026-04-24 au 2026-05-01, aux mêmes
+  comptes, puis un import DataInfogreffe le 2026-08-20 : 300197 lignes pour 81997 entreprises.
+  Lecture : le supposé de Q6 est vérifié. Ces 81997 entreprises n'avaient aucune ligne
+  `datainfogreffe` (3944 + 81997 = 85941, EN4), et aucune ligne `inpi` du même exercice (EN5 : 78
+  inchangé). Aucun import depuis : en prod, les comptes sont figés au 2026-08-20 (Q8 (7)).
+  `grep -E '^FD2\s' $PC`
+  ```
+  FD2	inpi	2026-04-24	43510	11284
+  FD2	inpi	2026-04-25	29	6
+  FD2	datainfogreffe	2026-04-27	8129	3942
+  FD2	datainfogreffe	2026-05-01	2	2
+  FD2	inpi	2026-05-01	1170	1007
+  FD2	datainfogreffe	2026-08-20	300197	81997
+  ```
+- FD3, cibles exposées au CA INPI faux. Prod : 48506 cibles, dont 12689 avec des comptes et 12499
+  avec un CA sur la carte. Pour 5833 d'entre elles (47 %), la carte affiche le total du passif INPI
+  comme CA, et pour 21 autres selon l'ordre de lecture ; 5790 ont ce montant pour dernier exercice,
+  5676 dans les bornes de la méthode CA, toutes valorisées par un multiple de ce montant. Lecture :
+  les comptes d'exposition sont ceux de dev, les lignes `inpi` étant les mêmes ; l'import du
+  2026-08-20 n'en a corrigé aucun (FD1). Les 12689 cibles avec comptes (dev : 10568) mêlent cet
+  import et les cibles propres à la prod, que la mesure ne sépare pas (Q9).
+  `grep -E '^FD3\s' $PC`
+  ```
+  FD3	48506	12689	12499	5833	21	5790	5676	5676
+  ```
+- EN7, journal d'enrichissement (mesure de `enrichment_logs`), pour Q8 (6) : en prod, 1003 échecs
+  `infogreffe`, 1000 en avril, 2 en juin et 1 en août 2026, aucun en septembre ni en octobre. Les
+  424 appels du 2026-09-25 que cite D2 n'ont eu lieu qu'en dev (déduit : `logs:purge`, passé le
+  2026-10-18, ne supprime que les journaux de plus de 30 jours, JL1a).
+  `grep -E '^EN7\s.*infogreffe' $PC` ; `grep -E '^JL1a\s.*logs:purge' $PC | tail -1`
+  ```
+  EN7	2026-04	infogreffe	failed	1000	1000
+  EN7	2026-06	infogreffe	failed	2	2
+  EN7	2026-08	infogreffe	failed	1	1
+  JL1a	logs:purge	success	2026-10-18 02:30:32	31860
+  ```

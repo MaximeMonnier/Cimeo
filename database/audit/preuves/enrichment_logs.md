@@ -69,6 +69,15 @@ depuis (Q5).
   PRIMARY 70.61 · enrichment_logs_company_id_index 25.53 · enrichment_logs_created_at_index 11.52
   enrichment_logs_source_type_index 15.55 · enrichment_logs_status_index 11.52 · idx_enrichment_company_source 32.53
   ```
+- Seule la date du dernier journal de la fiche entreprise (Q4 L3) prend l'index `company_id` seul ;
+  le filtre « déjà fait » des crons (Q4 L2) et la purge (Q3 W3) prennent déjà l'index
+  `(company_id, source_type)`. Ajouté le 2026-10-24 (dev, 10:10 UTC), pour le chantier de la fiche.
+  `echo "EXPLAIN SELECT created_at FROM enrichment_logs WHERE company_id = 5244 ORDER BY created_at DESC LIMIT 1; EXPLAIN SELECT COUNT(*) FROM companies c WHERE c.deleted_at IS NULL AND c.siren <> '' AND NOT EXISTS (SELECT 1 FROM enrichment_logs l WHERE l.company_id = c.id AND l.source_type = 'annuaire' AND l.status = 'success');" | $DB`
+  ```
+  1 SIMPLE enrichment_logs ref enrichment_logs_company_id_index,idx_enrichment_company_source enrichment_logs_company_id_index 8 const 24
+  1 SIMPLE c ALL companies_siren_unique NULL …
+  1 SIMPLE l ref …,idx_enrichment_company_source idx_enrichment_company_source 1030 laravel.c.id,const 1
+  ```
 - Compteur et identifiants (dev) : compteur 2610659, plus grand id 2610658, 447837 lignes ; 2162821
   numéros manquent sous le plus grand. 2113526 sont antérieurs à la copie (ids jusqu'à 2478953,
   dernière ligne copiée du 2026-08-16 23:42:01 UTC), 39994 postérieurs (ids 2488255 à 2610658, dès
@@ -194,7 +203,9 @@ depuis (Q5).
 
   Les deux crons de l'Annuaire ne sont planifiés que si `SCHEDULE_ENABLE_ANNUAIRE_TASKS` vaut vrai
   (défaut vrai ; valeur de prod non lue : JL1 le dira). `bodacc:fix-naf` (06:00 Paris, même condition)
-  appelle aussi l'API Annuaire, mais n'écrit pas le journal.
+  appelle aussi l'API Annuaire, mais n'écrit pas le journal. (Corrigé par la prod : `enrich:annuaire`
+  a terminé 17 passages en prod depuis le 2026-08-17, JL1b : les crons de l'Annuaire y sont
+  planifiés.)
   `grep -n -E "command\('(enrich:(geocode|annuaire|boamp|legifrance)[^']*|logs:purge[^']*|companies:purge[^']*)'\)|dailyAt|weeklyOn|monthlyOn" bootstrap/app.php | grep -A1 -E "enrich:|purge"` ;
   `grep -n -E "whereDoesntHave\('enrichmentLogs'|source_type', '(annuaire|boamp|legifrance)'|where\('status', 'success'\)|whereHas\('bodaccAnnouncements'\)|where\('siren', '!=', ''\)" app/Console/Commands/EnrichFrom{Annuaire,Boamp,Legifrance}Command.php` ;
   `grep -n -E "whereNull\('latitude'\)|limit\(\\\$limit\)->chunk" app/Console/Commands/EnrichGeocodeCommand.php` ;
@@ -443,7 +454,9 @@ depuis (Q5).
   (2 `ban`) et du 2026-03-31 (1 `ban`) : des journaux devenus non derniers après la dernière purge
   de dev, le 2026-10-04. Ce chiffre dit peu de la prod : le planificateur de dev ne tourne pas tous
   les jours. Mesures attendues en prod : EN8 (effet de la purge) et EN7 (âge des lignes), de
-  `database/audit/complement-entreprises.sql`.
+  `database/audit/complement-entreprises.sql`. (Corrigé par la prod : mesurées le 2026-10-24,
+  dernière section ; six jours après le dernier passage, 216429 journaux sont supprimables et
+  371364 restent comme derniers de leur couple.)
   `grep -E '^EN8\s' $DEV` ;
   `echo "SELECT el.source_type, el.status, DATE(el.created_at), COUNT(*) FROM enrichment_logs el JOIN (SELECT source_type, company_id, MAX(id) max_id FROM enrichment_logs GROUP BY source_type, company_id) latest ON el.source_type = latest.source_type AND el.company_id = latest.company_id AND el.id < latest.max_id WHERE el.created_at < DATE_SUB(NOW(), INTERVAL 30 DAY) GROUP BY 1, 2, 3 ORDER BY 3;" | $DB` (17:25 UTC)
   ```
@@ -459,7 +472,9 @@ depuis (Q5).
   ```
 - Passages de la purge. En prod, chaque dimanche du 2026-06-07 au 2026-08-16 : 11 passages, tous
   `success`, de 17 à 54 s, à 02:30 UTC (04:30 Paris). En dev depuis la copie : le 2026-08-23 et le
-  2026-10-04 seulement. Passages de prod après le 2026-08-16 non lus : JL1.
+  2026-10-04 seulement. Passages de prod après le 2026-08-16 non lus : JL1. (Corrigé par la prod :
+  JL1a donne un passage chaque dimanche jusqu'au 2026-10-18, 20 en tout depuis le 2026-06-07, tous
+  `success`, de 17 à 54 s.)
   Écart A/B tranché : A (« 13 passages … de `logs:purge` », lus en dev) et B (« dev : la purge a
   tourné chaque dimanche du 2026-06-07 au 2026-08-23, puis le 2026-10-04 ») prenaient tous ces
   passages pour ceux de dev. Ceux d'avant le 2026-08-17 viennent de la copie de la prod : la table
@@ -467,7 +482,8 @@ depuis (Q5).
   2026-08-17 14:40:07 UTC ; les suivants commencent à 16:08:09 UTC ; son plus ancien passage
   (2026-06-02 07:28:07 UTC) est celui du relevé de prod, à la seconde. Supposé (mêmes extrêmes ;
   même restauration que `bodacc_scan_jobs`, dont les lignes copiées sont identiques à la prod) :
-  ces 11 passages sont ceux de la prod.
+  ces 11 passages sont ceux de la prod. (Corrigé par la prod : confirmé, JL1a donne les 11 mêmes
+  lignes, mêmes heures et mêmes durées.)
   `echo "SELECT command, IF(id <= 43515, 'copie_prod', 'dev'), COUNT(*), SUM(status='success'), MIN(ran_at), MAX(ran_at), MIN(runtime_ms), MAX(runtime_ms) FROM cron_runs WHERE command IN ('logs:purge','companies:purge') GROUP BY 1, 2;" | $DB` ;
   `echo "SET SESSION information_schema_stats_expiry = 0; SELECT create_time FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'cron_runs'; SELECT MIN(ran_at), MAX(IF(ran_at < '2026-08-17 15:00:00', ran_at, NULL)), MIN(IF(ran_at >= '2026-08-17 15:00:00', ran_at, NULL)), MAX(IF(ran_at < '2026-08-17 15:00:00', id, NULL)), MIN(IF(ran_at >= '2026-08-17 15:00:00', id, NULL)) FROM cron_runs;" | $DB` ;
   `grep -E '^cron_runs\s' database/audit/mesures-prod-2026-10-20.txt | grep -o -E '"ran_at":\[[^]]*\]'`
@@ -482,7 +498,9 @@ depuis (Q5).
 - Indice pour la prod après le 2026-08-16 (supposé) : le plus ancien des 66 échecs `legifrance`
   gardés date du 2026-09-18 12:00:04 UTC (PM8b), juste après la limite de 30 jours d'un passage le
   dimanche 2026-10-18 à 02:30 UTC. Cela s'accorde avec un passage ce jour-là, mais le début de ces
-  échecs reste inconnu (fiche `difficulty_reasons`, défaut (2)).
+  échecs reste inconnu (fiche `difficulty_reasons`, défaut (2)). (Corrigé par la prod : JL1a montre
+  ce passage, le 2026-10-18 à 02:30:32 UTC ; la limite de conservation que lit la fiche
+  `difficulty_reasons` est donc juste ; le début des échecs reste inconnu.)
   `grep -E '^PM8b\s' $PA`
   ```
   PM8b	66	2	2026-09-18 12:00:04	2026-10-20 12:00:04
@@ -546,7 +564,8 @@ depuis (Q5).
 - `logs:purge` n'existe que depuis le 2026-04-01 (`b4be543`, Q3 W3) : avant, aucune purge.
 - Cron Annuaire réactivé le 2026-06-06, après le blocage de l'IP de prod par l'API
   (`e6893f9`). Les 186932 `success` `annuaire` de juin 2026 viennent de la copie de la prod (EN7) ;
-  premier passage copié : 2026-06-07 18:43:08 UTC.
+  premier passage copié : 2026-06-07 18:43:08 UTC. (Corrigé par la prod : 186689 en prod le
+  2026-10-24, 243 de moins, supprimés depuis la copie : Q8 (4).)
   `sed -n 372p bootstrap/app.php` ; `git log --format='%h %ad' --date=short -S'RÉACTIVÉ le 2026-06-06' -- bootstrap/app.php` ;
   `grep -E '^EN7\s2026-06\sannuaire' $DEV` ;
   `echo "SELECT MIN(ran_at) FROM cron_runs WHERE command = 'enrich:annuaire';" | $DB`
@@ -660,7 +679,8 @@ depuis (Q5).
   annuaire	failed	2025-12-07 19:47:41
   ```
 - Non mesuré en prod : partage par mois, source et statut (EN7), effet de la purge (EN8), passages
-  des crons après le 2026-08-16 (JL1), reprises de `annuaire` et `ban` (JL2).
+  des crons après le 2026-08-16 (JL1), reprises de `annuaire` et `ban` (JL2). (Corrigé par la
+  prod : mesurés le 2026-10-24, dernière section.)
 
 ## Q8 — Fiabilité
 
@@ -673,8 +693,10 @@ depuis (Q5).
   `failed` du 2025-12-11 19:10:05 UTC. Supposé (par le code, un message accompagne tout statut
   autre que `success`, Q3 ; vérifié en dev, Q7 ; versions anciennes des écrivains non relues ligne
   à ligne) : les 844615 lignes à message de prod sont toutes `failed` ou `partial` ; leur partage
-  par source et par statut attend EN7. Déjà relevé en D1c pour les échecs `legifrance` (fiche
-  `difficulty_reasons`, défaut (2), réparation R16).
+  par source et par statut attend EN7. (Corrigé par la prod : EN7 le confirme, mois par mois ; le
+  2026-10-24, 882129 des 1430861 journaux, soit 61,6 %, portent un message : 653616 `failed` et
+  228513 `partial`, dont 634748 échecs de l'Annuaire.) Déjà relevé en D1c pour les échecs
+  `legifrance` (fiche `difficulty_reasons`, défaut (2), réparation R16).
   `echo "SELECT l.source_type, l.status, l.created_at FROM enrichment_logs l JOIN (SELECT source_type, MAX(id) last_id FROM enrichment_logs GROUP BY source_type) m ON m.last_id = l.id ORDER BY l.source_type;" | $DB` ;
   `sed -n 112p audit-base.md | grep -o -E "la page Admin ne compte pas.{0,90}|compte de la page Admin : R16"`
   ```
@@ -691,7 +713,10 @@ depuis (Q5).
   fait » n'excluent que les `success` (Q4 L2), et le géocodage choisit les `latitude` nulles, que
   l'échec laisse nulles (Q3). Chiffre : en prod, 190368 `partial` `boamp` en 30 jours pour 6346
   entreprises, soit 14,1 % de la table, et 120 journaux `legifrance` pour 2 entreprises (PM8a) ;
-  `annuaire` et `ban` non mesurés en prod (EN7, JL2). En dev, environ 380 des 500 entreprises de
+  `annuaire` et `ban` non mesurés en prod (EN7, JL2). (Corrigé par la prod : JL2, 30 jours avant le
+  2026-10-24 : 458889 échecs `annuaire` pour 63395 entreprises, dont 32715 au moins 5 jours ; 14439
+  échecs `ban` pour 639 entreprises, soit 481 des 500 entreprises de chaque passage ; 190365
+  `partial` `boamp` pour 6346 ; en tout 663813 reprises, 46,4 % de la table.) En dev, environ 380 des 500 entreprises de
   chaque passage de géocodage sont des reprises en échec, et l'Annuaire échoue 5 à 11 fois par
   passage (Q3). En dev, 6345 des 6346 entreprises reprises par `boamp` n'ont que des annonces
   `other` ou sans catégorie, et une seule est une cible : `enrich:boamp` retraite chaque jour des
@@ -706,12 +731,19 @@ depuis (Q5).
   prod, les reprises des 30 derniers jours restent, au moins 190368 `partial` `boamp` (PM8a).
   Supposé (calcul depuis PM8a, si `enrich:boamp` passe chaque jour) : chaque dimanche, la purge
   retire environ 44000 `partial` `boamp` (7 jours de 6346), autant qu'en arrivent. Effet réel en
-  prod non mesuré : EN8, et JL1 pour les passages.
+  prod non mesuré : EN8, et JL1 pour les passages. (Corrigé par la prod : EN8, six jours après le
+  passage du 2026-10-18, compte 38076 `partial` `boamp` supprimables, soit 6 jours de 6346 : la
+  purge retire bien chaque semaine les reprises qui passent les 30 jours. En tout, 216429 journaux
+  supprimables et 371364 gardés ; JL1a montre un passage chaque dimanche.)
 - (4) Un `success` effaçable. Cause : si un journal plus récent suit le `success` d'un couple, par
   exemple un échec du bouton Annuaire ou du passage du dimanche, la purge supprime ce `success`
   après 30 jours ; l'entreprise redevient éligible au cron quotidien de sa source. Chiffre : aucun
   couple en dev. Sans effet visible : l'entreprise est seulement réenrichie. Non mesuré en prod,
-  et pas nécessaire. Fait de B seul (J3), vérifié.
+  et pas nécessaire. Fait de B seul (J3), vérifié. (Corrigé par la prod : en prod, au moins 665
+  `success` `annuaire` de décembre 2025 à juillet 2026 ont disparu depuis la copie du 2026-08-17,
+  EN7 de prod comparée à celle de dev, dernière section ; supposé : par la purge, la cascade
+  n'ayant rien à supprimer ; combien d'entreprises ont ainsi perdu leur seul succès n'est pas
+  mesuré.)
   J3 de B, relancée sur dev à 15:50 UTC :
   `echo "SELECT s.source_type, COUNT(*) FROM (SELECT company_id, source_type, MAX(id) AS max_id, MAX(IF(status = 'success', id, NULL)) AS max_success_id, MAX(IF(status = 'success' AND created_at >= NOW() - INTERVAL 30 DAY, id, NULL)) AS success_recent FROM enrichment_logs GROUP BY company_id, source_type) s WHERE s.max_success_id IS NOT NULL AND s.max_success_id < s.max_id AND s.success_recent IS NULL GROUP BY s.source_type;" | $DB`
   ```
@@ -731,10 +763,14 @@ depuis (Q5).
   « Dernier appel » de chaque service est vert et sans message même quand c'est un échec (Q8 (1)).
   L'administrateur ne voit ni les 190368 `partial` de `boamp`, ni les échecs de l'Annuaire, de
   Pappers ou de Légifrance. Il ne voit jamais le géocodage ni Infogreffe : aucun service n'en lit le
-  journal (en dev, Infogreffe n'a jamais réussi : 1427 échecs).
+  journal (en dev, Infogreffe n'a jamais réussi : 1427 échecs). (Corrigé par la prod : il ne voit
+  pas non plus les 458889 échecs de l'Annuaire des 30 jours avant le 2026-10-24, ni les 14439 du
+  géocodage, JL2 ; Infogreffe n'a aucun succès en prod non plus, 1003 échecs, EN7.)
 - Volume : 531,64 Mo en prod, dont au moins 14,1 % de reprises `boamp` (Q8 (2)), que la purge ne
   retire qu'après 30 jours (Q8 (3)). Chaque dimanche, la purge fait deux passes sur toute la table
-  (Q3 W3) : de 17 à 54 s en prod de juin à août (Q5).
+  (Q3 W3) : de 17 à 54 s en prod de juin à août (Q5). (Corrigé par la prod : le 2026-10-24, 1430861
+  journaux, dont 663813 reprises des 30 derniers jours, 46,4 % de la table ; la purge a pris de 17 à
+  54 s chaque dimanche jusqu'au 2026-10-18.)
 - Données figées au premier succès : la chronologie des procédures et les raisons de difficulté ne
   lisent pas les annonces arrivées ensuite (AJ3, Q5 ; fiches `procedure_timeline` et
   `difficulty_reasons`, R8) ; adresse, effectifs, NAF et dirigeants de l'Annuaire ne sont plus
@@ -749,7 +785,8 @@ depuis (Q5).
 ## Mesures de prod manquantes
 
 Toutes regroupées le 2026-10-22 dans `database/audit/complement-entreprises.sql`, lancée en prod
-en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
+en une fois (sortie : `database/audit/complement-entreprises-prod.txt`). (Corrigé par la prod : EN7,
+EN8, JL1 et JL2 ont tourné en prod le 2026-10-24 : dernière section.)
 
 - EN7 (lignes par mois de création, source et statut) et EN8 (effet de `logs:purge --days=30`
   aujourd'hui) : `database/audit/complement-entreprises.sql`, déjà écrite et testée sur dev
@@ -832,3 +869,172 @@ en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
   Q8 (4)), J4 de B (statut `error` et journaux orphelins impossibles par l'ENUM et la clé
   étrangère) ; MQ-boucle de A (taille des files de travail des crons, qui relève de `companies`) ;
   le compteur du journal (cumul des suppressions, qui ne dirait pas leur cause, Q1).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-entreprises.sql`, en lecture seule, lancée en prod le 2026-10-24 de
+11:52:55 à 11:54:47 Paris, soit de 09:52:55 à 09:54:47 UTC (heures données par l'utilisateur) ;
+sortie `database/audit/complement-entreprises-prod.txt` (`$P2`), versionnée à 11:55:04 Paris
+(`4f14114`). Les heures de la base de prod sont en UTC : les journaux `boamp` du cron de 13:00 Paris
+s'y lisent à 11:00 (PM8a, Q7), et le plus ancien journal y porte la même heure qu'en dev (EN8
+ci-dessous). Mesures du journal : EN7, EN8, JL1a, JL1b, JL2 ; les autres portent sur d'autres tables.
+`git log -1 --format='%h %ad' --date=iso 4f14114`
+```
+4f14114 2026-10-24 11:55:04 +0200
+```
+
+- EN7, lignes par mois de création, source et statut. 1430861 journaux le 2026-10-24, soit 83474 de
+  plus qu'au relevé du 2026-10-20 (1347387), sans purge entre les deux. 548732 `success`, 653616
+  `failed`, 228513 `partial`. Le message accompagne exactement les `failed` et les `partial`, chaque
+  mois : 882129 lignes, 61,6 %.
+  `grep -E '^EN7\s' $P2 | grep -E '\s2026-(09|10)\s'` ;
+  `awk -F'\t' '$1=="EN7"{t+=$5; e+=$6; s[$4]+=$5; if($4!="success" && $5!=$6) d++; if($4=="success" && $6!=0) d++} END{print t, e, s["success"], s["failed"], s["partial"], d+0}' $P2` ;
+  `awk -F'\t' '$1=="EN7"{k=$3" "$4; n[k]+=$5; if($2>="2026-09") r[k]+=$5} END{for(k in n) print k, n[k], r[k]+0}' $P2 | sort`
+  ```
+  EN7	2026-09	annuaire	success	287	0
+  EN7	2026-09	annuaire	failed	322936	322936
+  EN7	2026-09	ban	failed	6290	6290
+  EN7	2026-09	boamp	success	3080	0
+  EN7	2026-09	boamp	partial	82498	82498
+  EN7	2026-09	legifrance	success	3082	0
+  EN7	2026-09	legifrance	failed	26	26
+  EN7	2026-09	legifrance	partial	26	26
+  EN7	2026-10	annuaire	success	173382	0
+  EN7	2026-10	annuaire	failed	311811	311811
+  EN7	2026-10	ban	success	561	0
+  EN7	2026-10	ban	failed	11439	11439
+  EN7	2026-10	boamp	success	1796	0
+  EN7	2026-10	boamp	partial	145943	145943
+  EN7	2026-10	legifrance	success	1796	0
+  EN7	2026-10	legifrance	failed	46	46
+  EN7	2026-10	legifrance	partial	46	46
+  1430861 882129 548732 653616 228513 0
+  annuaire failed 634748 634747 · annuaire success 408441 173669
+  ban failed 17775 17729 · ban success 36842 561
+  boamp partial 228441 228441 · boamp success 48300 4876
+  infogreffe failed 1003 0
+  legifrance failed 72 72 · legifrance partial 72 72 · legifrance success 54665 4878
+  pappers failed 18 0 · pappers success 484 0
+  ```
+  Lecture :
+  - `annuaire` fait 1043189 lignes (72,9 % de la table), dont 634748 échecs (44,4 % de la table) :
+    322936 en septembre, 311811 du 1er au 24 octobre, 1 de décembre 2025. Les échecs plus anciens
+    ont été purgés, sauf le dernier de chaque couple : EN7 ne date pas le début de la vague (en dev,
+    copie de la prod, 127 connexions refusées le 2026-08-16, Q7). En octobre aussi, 173382 succès,
+    contre 287 en septembre.
+  - `ban` : aucun succès en septembre, 561 en octobre ; 17729 des 17775 échecs datent de ces deux
+    mois.
+  - `boamp` : les 228441 `partial` datent tous de septembre et d'octobre ; `legifrance` : 72 `failed`
+    et 72 `partial` sur les mêmes mois.
+  - `infogreffe` : 1003 lignes, toutes des échecs (avril, juin, août) : aucun succès en prod non
+    plus. `pappers` : 502 lignes, toutes du 2025-12-11.
+- EN7 de prod comparée à EN7 de dev (sortie du 2026-10-22, `$DEV`) : pour les mois antérieurs à la
+  copie du 2026-08-17, les deux bases sont égales pour `boamp`, `legifrance`, `pappers`, `infogreffe`
+  et les succès `ban`. Il manque en prod 665 `success` `annuaire` : 4 de décembre 2025, 349 d'avril,
+  243 de juin, 69 de juillet. Une ligne ne disparaît que par la purge ou par la cascade, qui n'a rien
+  à supprimer (Q3 W4) : supposé, ce sont des `success` que la purge a retirés, devenus non derniers
+  de leur couple (Q8 (4)). Les 5 échecs `ban` de plus en prod (2 de mars, 2 d'avril, 1 de juillet)
+  sont des lignes que la purge de dev a retirées (supposé). Les mois postérieurs à la copie
+  diffèrent, chaque base ayant ses propres passages.
+  `join -t$'\t' <(awk -F'\t' '$1=="EN7"{print $2"|"$3"|"$4"\t"$5}' $DEV | sort) <(awk -F'\t' '$1=="EN7"{print $2"|"$3"|"$4"\t"$5}' $P2 | sort) -a2 -e NA -o 0,1.2,2.2 | awk -F'\t' '$2!=$3' | grep -E '^(2025-12|2026-0[3-7])'`
+  ```
+  2025-12|annuaire|success	383	379
+  2026-03|ban|failed	9	11
+  2026-04|annuaire|success	44119	43770
+  2026-04|ban|failed	31	33
+  2026-06|annuaire|success	186932	186689
+  2026-07|annuaire|success	3185	3116
+  2026-07|ban|failed	NA	1
+  ```
+- EN8, effet de `logs:purge --days=30` le 2026-10-24. Sur 587793 journaux de plus de 30 jours,
+  371364 (63,2 %) sont les derniers de leur couple et restent ; 216429 seraient supprimés :
+  175036 `annuaire`, 38076 `boamp`, 3293 `ban`, 24 `legifrance`.
+  `grep -E '^EN8\s' $P2` ;
+  `awk -F'\t' '$1=="EN8"{a+=$3; b+=$4; c+=$5} END{print a, b, c}' $P2`
+  ```
+  EN8	annuaire	410672	175036	235636	2025-12-07 18:26:51
+  EN8	ban	39617	3293	36324	2026-03-17 11:42:23
+  EN8	boamp	83833	38076	45757	2025-12-07 19:21:27
+  EN8	infogreffe	1003	0	1003	2026-04-10 07:41:14
+  EN8	legifrance	52166	24	52142	2025-12-08 21:12:17
+  EN8	pappers	502	0	502	2025-12-11 18:57:01
+  587793 216429 371364
+  ```
+  Lecture :
+  - La mesure a été prise 6 jours et 7 heures après le passage du dimanche 2026-10-18 à 02:30:32
+    UTC (JL1a). Les supprimables sont les reprises qui ont passé leurs 30 jours depuis : 38076
+    `boamp`, soit exactement 6 passages de 6346 (du 2026-09-18 au 2026-09-23), et 24 `legifrance`,
+    soit 6 passages de 4. La purge fait donc ce qu'elle dit, chaque semaine.
+  - Ce qu'elle laisse : les 371364 derniers journaux de couple de plus de 30 jours, gardés sans
+    limite, et les 843068 journaux de moins de 30 jours (1430861 moins 587793), dont 663813 reprises
+    (JL2).
+  - Le plus ancien journal `annuaire` gardé est du 2025-12-07 18:26:51, comme en dev (Q6).
+  - Supposé : le passage du dimanche 2026-10-25 à 04:30 Paris (03:30 UTC, jour du passage à l'heure
+    d'hiver) supprimera ces 216429 lignes, et celles qui passeront leurs 30 jours d'ici là.
+- JL1a, passages des deux purges. `logs:purge` a tourné chaque dimanche du 2026-06-07 au
+  2026-10-18 : 20 passages, tous `success`, de 17430 à 54180 ms. `companies:purge` a tourné le 1er de
+  chaque mois, du 2026-07-01 au 2026-10-01, en 400 à 460 ms (supposé : rien à supprimer, aucune
+  entreprise n'étant retirée le 2026-10-20, Q3 W4). Les 11 premiers passages de `logs:purge` et les
+  2 premiers de `companies:purge` sont identiques aux lignes copiées en dev (Q5) : la copie de prod
+  est confirmée ; le 2026-08-23, la prod (18990 ms) et dev (11350 ms) divergent.
+  `grep -E '^JL1a\s' $P2 | sed -n '14,24p'`
+  ```
+  JL1a	logs:purge	success	2026-08-23 02:30:19	18990
+  JL1a	logs:purge	success	2026-08-30 02:30:20	19920
+  JL1a	companies:purge	success	2026-09-01 01:30:00	460
+  JL1a	logs:purge	success	2026-09-06 02:30:25	24700
+  JL1a	logs:purge	success	2026-09-13 02:30:25	25600
+  JL1a	logs:purge	success	2026-09-20 02:30:32	32440
+  JL1a	logs:purge	success	2026-09-27 02:30:37	37590
+  JL1a	companies:purge	success	2026-10-01 01:30:00	430
+  JL1a	logs:purge	success	2026-10-04 02:30:48	47690
+  JL1a	logs:purge	success	2026-10-11 02:30:51	50670
+  JL1a	logs:purge	success	2026-10-18 02:30:32	31860
+  ```
+  (les lignes 1 à 13 sont celles de la sortie de dev, Q5 et « Mesures de prod manquantes »)
+- JL1b, passages des crons qui écrivent le journal, depuis le 2026-08-17. `enrich:boamp` et
+  `enrich:legifrance` ont tourné chaque jour jusqu'au 2026-10-23 (68 passages sur 68 jours),
+  `enrich:geocode` chaque jour jusqu'au 2026-10-24 (69 sur 69). `enrich:annuaire` n'a terminé que 17
+  passages, sur 14 jours, pour 77 départs planifiés (68 quotidiens et 9 dimanches) : ses crons sont
+  planifiés en prod, mais leurs passages finissent rarement. Une tâche de fond n'est enregistrée qu'à
+  sa fin, sans durée : cause inconnue (supposé : des passages de plus d'un jour, ou interrompus).
+  `grep -E '^JL1b\s' $P2` ; `sed -n '36,37p;51p' app/Listeners/RecordCronRun.php` ;
+  `sed -n 377,381p bootstrap/app.php | grep -E "withoutOverlapping|runInBackground"`
+  ```
+  JL1b	enrich:annuaire	success	17	14	2026-08-17 00:21:57	2026-10-23 10:33:15
+  JL1b	enrich:boamp	success	68	68	2026-08-17 11:00:46	2026-10-23 11:00:53
+  JL1b	enrich:geocode	success	69	69	2026-08-17 02:16:37	2026-10-24 02:51:31
+  JL1b	enrich:legifrance	success	68	68	2026-08-17 12:00:03	2026-10-23 12:00:04
+              // Tâche background : on attend ScheduledBackgroundTaskFinished (fin réelle).
+              if ($event instanceof ScheduledTaskFinished && ($task->runInBackground ?? false)) {
+                  $runtimeMs = isset($event->runtime) ? (int) round(((float) $event->runtime) * 1000) : null;
+                  ->withoutOverlapping(960)
+                  ->runInBackground()
+  ```
+- JL2, reprises sur les 30 jours avant le 2026-10-24. 663813 journaux en échec ou `partial`, soit
+  46,4 % de la table : c'est la boucle de Q8 (2).
+  `grep -E '^JL2\s' $P2` ;
+  `awk -F'\t' '$1=="JL2" && $3!="success"{s+=$4} END{print s}' $P2`
+  ```
+  JL2	annuaire	success	173620	173617	0	2
+  JL2	annuaire	failed	458889	63395	32715	27
+  JL2	ban	success	561	561	0	1
+  JL2	ban	failed	14439	639	509	30
+  JL2	boamp	success	2543	2543	0	1
+  JL2	boamp	partial	190365	6346	6346	30
+  JL2	legifrance	success	2523	2523	0	1
+  JL2	legifrance	failed	60	2	2	30
+  JL2	legifrance	partial	60	2	2	30
+  663813
+  ```
+  Lecture :
+  - `annuaire` : 458889 échecs pour 63395 entreprises, dont 32715 au moins 5 jours, jusqu'à 27 jours.
+    C'est la plus grosse boucle. La cause de ces échecs est inconnue en prod : le motif n'y est pas
+    mesuré (en dev : « No results found » et connexions refusées, Q7).
+  - `annuaire` `success` : 173620 pour 173617 entreprises. Ce sont surtout des premiers succès, le
+    cron quotidien ne reprenant pas une entreprise déjà en succès (Q4 L2) ; la part du passage du
+    dimanche et des boutons n'est pas mesurée.
+  - `ban` : 14439 échecs pour 639 entreprises (509 au moins 5 jours, jusqu'à 30) et 561 succès. Sur
+    30 passages quotidiens de 500 (JL1b), chaque passage compte en moyenne 481 échecs et 19 succès.
+  - `boamp` : 190365 `partial` pour 6346 entreprises, chaque jour ; `legifrance` : 60 `failed` et
+    60 `partial` pour 2 entreprises, chaque jour. Comme PM8a au 2026-10-20 (Q7).

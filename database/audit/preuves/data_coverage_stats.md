@@ -105,7 +105,9 @@ Table vide en dev comme en prod : les faits portent sur le schéma, le code et l
 - Aucun code ne parcourt les tables de façon générique (`information_schema`, `SHOW TABLES`,
   `Schema::getTables`) : rien ne peut l'écrire ni la lire sans la nommer. `deploy.sh` ne la nomme
   pas (lu en entier) : il lance les migrations, vide le cache et lance les `*:warm`. Faits de A,
-  vérifiés.
+  vérifiés. Il arrête tous les conteneurs (l. 73), relance `app` et `db` seuls (l. 96), migre
+  (l. 132), puis rouvre le site et relance `scheduler` et `queue` (l. 168) : aucun ancien code ne
+  tourne pendant une migration (ajouté le 2026-10-24, pour le chantier de la fiche).
   `git grep -n -i -E 'information_schema|SHOW TABLES|SHOW TABLE STATUS|getTables\(|getAllTables|getTableListing|Schema::getTable' -- app routes bootstrap config database/seeders database/factories resources/js; echo "rc=$?"`
   ```
   rc=1
@@ -223,7 +225,8 @@ Table vide en dev comme en prod : les faits portent sur le schéma, le code et l
   "dates":{"calculated_at":[null,null],"created_at":[null,null]}}
   ```
 - Dev, 2026-10-22 15:54 UTC : 0 ligne, compteur 1 (Q1).
-- Compteur de prod non mesuré : TV2.
+- Compteur de prod non mesuré : TV2. (Corrigé par la prod : 0 ligne et compteur à 1 le 2026-10-24,
+  dernière section.)
 
 ## Q8 — Fiabilité
 
@@ -232,6 +235,10 @@ Table vide en dev comme en prod : les faits portent sur le schéma, le code et l
   donnée.
 - Supposé (compteur de prod non lu ; aucun écrivain dans l'historique) : aucune ligne n'a jamais
   existé en prod ; seule une écriture à la main, sans trace, resterait possible. TV2 le dira.
+  (Corrigé par la prod : compteur à 1 le 2026-10-24, TV2 : aucune ligne n'a été écrite en prod
+  depuis la création de la table de prod, le 2026-03-12 ; seule une écriture suivie d'un `TRUNCATE`
+  à la main ne laisserait pas de trace. Avant le 2026-03-12, le supposé demeure : aucun écrivain
+  dans le code, et T21 la disait « jamais alimentée » le 2026-03-07.)
 
 ## Q9 — Conséquences
 
@@ -245,7 +252,8 @@ Table vide en dev comme en prod : les faits portent sur le schéma, le code et l
 ## Mesures de prod manquantes
 
 Toutes regroupées le 2026-10-22 dans `database/audit/complement-entreprises.sql`, lancée en prod
-en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
+en une fois (sortie : `database/audit/complement-entreprises-prod.txt`). (Corrigé par la prod : TV
+a tourné en prod le 2026-10-24 : dernière section.)
 
 - TV — Compteurs `AUTO_INCREMENT` des deux tables vides de la famille : même requête que
   `company_documents.md` (« Mesures de prod manquantes », TV1 et TV2), qui lit les deux tables en un
@@ -255,3 +263,33 @@ en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
   TV1	0	0
   TV2	data_coverage_stats	2026-08-17 15:07:47	1
   ```
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-entreprises.sql` (mesures TV1 et TV2), en lecture seule, lancée en prod
+le 2026-10-24 de 11:52:55 à 11:54:47 Paris, soit de 09:52:55 à 09:54:47 UTC (heures données par
+l'utilisateur) ; sortie `database/audit/complement-entreprises-prod.txt` (`$P2`), versionnée à
+11:55:04 Paris (`4f14114`).
+`grep -E '^TV[12]\s' $P2` ; `git log -1 --format='%h %ad' --date=iso 4f14114` ;
+`git log -1 --format='%h %ad %s' --date=iso cc71b16`
+```
+TV1	0	0
+TV2	company_documents	2026-03-12 22:40:44	1
+TV2	data_coverage_stats	2026-03-12 22:40:35	1
+4f14114 2026-10-24 11:55:04 +0200
+cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en production
+```
+
+- TV1 : 0 ligne dans `data_coverage_stats` le 2026-10-24, comme au relevé du 2026-10-20 (Q7). Ce
+  `COUNT(*)` ouvre aussi la table, ce qui rend le compteur de TV2 lisible.
+- TV2 : compteur `AUTO_INCREMENT` à 1. Sous MySQL 8, ce compteur survit au redémarrage et aux
+  suppressions ; seul un `TRUNCATE` le remet à 1 (`rcs_changes_2025.md`, dernière section). Aucune
+  ligne n'a donc été insérée en prod depuis la création de la table, sauf écriture suivie d'un
+  `TRUNCATE` à la main.
+- La table de prod n'est pas celle du 2025-12-07 : elle date du 2026-03-12 à 22:40:35, heure du
+  serveur de prod (fuseau de `information_schema` non établi : UTC, comme les journaux, ou Paris,
+  l'heure tombant alors 14 s avant le commit `cc71b16` de 22:40:49 Paris). Supposé : la base de prod
+  a été remise en place ce soir-là sous Docker, avec ses données, le journal de prod gardant des
+  lignes du 2025-12-07 (`enrichment_logs.md`, Q7). Avant le 2026-03-12, aucune mesure n'est
+  possible : T21 la disait « jamais alimentée » le 2026-03-07 (Q6), et aucun écrivain n'a jamais
+  existé (Q3).

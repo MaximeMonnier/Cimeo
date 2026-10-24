@@ -14,11 +14,15 @@ du dépôt.
   10:16 Paris par `a7d840b`).
 - `$C` = sortie de dev de `database/audit/complement-entreprises.sql` (EN6), prise le 2026-10-22 à
   14:51 UTC, gardée hors dépôt, recopiée ici. Cette requête n'a pas encore tourné en prod.
-- `OF1` à `OF3` : requête proposée pour la prod, écrite en entier dans la dernière section ; sa
-  sortie de dev du 2026-10-22 à 17:23 UTC sert aussi de preuve plus haut.
+  (Corrigé par la prod : lancée le 2026-10-24, avec OF1 à OF3, dernière section.)
+- `OF1` à `OF3` : requête proposée pour la prod, écrite en entier dans la section « Mesures de
+  prod manquantes » ; sa sortie de dev du 2026-10-22 à 17:23 UTC sert aussi de preuve plus haut.
+- `$PC` = `database/audit/complement-entreprises-prod.txt`, sortie de prod de
+  `complement-entreprises.sql` (EN6, OF1 à OF3 repris tels quels), du 2026-10-24 de 11:52:55 à
+  11:54:47 Paris (dernière section).
 - La base de dev a été restaurée le 2026-08-17 (voir `bodacc_scan_jobs.md`, Q7) ; ses crons
   continuent d'y écrire les dirigeants de l'Annuaire. Ses chiffres ne sont pas ceux de la prod.
-- Écrivains nommés W1 à W6 (Q3), lecteurs L1 à L6 (Q4).
+- Écrivains nommés W1 à W6 (Q3), lecteurs L1 à L7 (Q4).
 
 ## Q1 — Schéma
 
@@ -359,6 +363,13 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
       'code 30' => ['30', 'Président'],
       'code 40' => ['40', 'Directeur Général'],
   ```
+- L7 — `source_url`, qu'aucun écrivain ne pose (Q3), n'a aucun lecteur : seul le `$fillable` du
+  modèle la nomme, avec sa migration (relevé le 2026-10-24).
+  `git grep -n -E "source_url" -- app resources/js database tests ':!database/audit' | grep -i -E "officer|CompanyOfficer|company_officers"`
+  ```
+  app/Models/CompanyOfficer.php:26:        'source_url',
+  database/migrations/2025_12_07_120001_create_company_officers_table.php:37:            $table->text('source_url')->nullable();
+  ```
 
 ## Q5 — Fraîcheur
 
@@ -384,7 +395,9 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   donne `30` « Président » (`1d73b30`) ; table déplacée dans `RoleDirigeant` le 2026-08-14
   (`df650ea`). Le cron `companies:enrich-inpi` tourne du 2026-03-17 au 2026-04-17 (Q3 W2) ; en
   dev, les lignes `inpi` naissent du 2026-04-09, jour où `5d91a12` répare les adresses de l'API
-  INPI, au 2026-04-18, puis au compte-gouttes, et 377 le 2026-09-25.
+  INPI, au 2026-04-18, puis au compte-gouttes, et 377 le 2026-09-25. (Corrigé par la prod : la
+  prod compte 2306 lignes `inpi`, la dernière écrite le 2026-10-16 à 12:55:14 UTC (EN6) ; supposé :
+  les 377 lignes du 2026-09-25 n'existent qu'en dev, 2680 − 377 = 2303.)
   `git log --format='%h %ad %s' --date=iso -S"CompanyOfficer::updateOrCreate" -- app/Services/InpiEnrichmentService.php` ;
   `git log --all --format='%h %ad %s' --date=iso -G"'30'\s*=>\s*'Président'" -- app | tail -3` ;
   `git log -1 --format='%h %ad %s' --date=short 5d91a12` ;
@@ -442,7 +455,10 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   sources sont les mêmes lignes dans les deux bases (la dev vient de la prod, restaurée le
   2026-08-17). `nationality` (Annuaire et Pappers) : 9724 en dev, 10635 en prod ; la prod a 152827
   lignes de plus, supposées de l'Annuaire (elle compte 411143 entreprises, la dev 240136). Prod par
-  source : non mesuré (EN6).
+  source : non mesuré (EN6). (Corrigé par la prod : EN6 donne en prod les comptes de dev pour
+  `inpi_formalites` et `pappers`, dates de naissance et dates de création comprises ; l'identité
+  ligne à ligne reste supposée. Le surplus est l'Annuaire : 586905 lignes en prod le 2026-10-24,
+  376973 en dev ; `inpi` 2306 contre 2680 ; dernière section.)
   `echo "SELECT COUNT(*), COUNT(NULLIF(nationality,'')), COUNT(birth_date), COUNT(appointment_date), COUNT(NULLIF(address,'')), COUNT(removal_date), COUNT(NULLIF(source_url,'')), MIN(birth_date), MAX(birth_date), MIN(appointment_date), MAX(appointment_date), MIN(created_at), MAX(created_at) FROM company_officers; SELECT COUNT(*) FROM companies;" | $DB`
   ```
   423945	9724	43391	676	569	0	0	1900-01-01	2023-11-01	1957-12-31	2025-12-08	2025-12-11 18:57:01	2026-10-21 10:00:31
@@ -471,7 +487,9 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   les débuts de libellé ; mêmes paires, deux définitions, toutes deux justes. Sur 43597 lignes
   `inpi_formalites`, 40487 portent un code brut (Q3). La source `inpi` (API) porte la même erreur,
   déjà traduite : 875 de ses 879 « Président » sont « Gérant » pour l'Annuaire, ses 66 « Directeur
-  Général » recoupés sont tous « Liquidateur ».
+  Général » recoupés sont tous « Liquidateur ». (Corrigé par la prod : mêmes codes et mêmes comptes
+  `inpi_formalites` en prod, OF1 ; la source `inpi` y porte 967 « Président », 80 « Directeur
+  Général » et 1036 « Dirigeant » ; le recoupement avec l'Annuaire n'est mesuré qu'en dev.)
   `echo "SELECT i.role AS code, COUNT(*) AS paires, SUM(a.role = 'Gérant') AS gerant_exact, SUM(a.role LIKE 'G_rant%') AS gerant_motif, SUM(a.role = 'Liquidateur') AS liquidateur_exact, SUM(a.role LIKE '%Liquidateur%') AS liquidateur_motif, SUM(a.role = 'Président de SAS') AS president_sas_exact, SUM(a.role LIKE 'Pr_sident%') AS president_motif, SUM(a.role = 'Directeur Général') AS dg_exact, SUM(a.role LIKE 'Directeur g_n_ral%') AS dg_motif, SUM(a.role = 'Gérant et associé indéfiniment responsable') AS gerant_associe_ir, SUM(a.role = 'Associé indéfiniment responsable') AS associe_ir FROM company_officers i JOIN company_officers a ON a.company_id = i.company_id AND a.source = 'annuaire' AND UPPER(TRIM(a.name)) = UPPER(TRIM(i.name)) WHERE i.source = 'inpi_formalites' AND i.role IN ('29', '30', '40', '53', '73', '75') GROUP BY i.role ORDER BY i.role;" | $DBu` ;
   `echo "SELECT role, COUNT(*) FROM company_officers WHERE source = 'inpi' GROUP BY role ORDER BY 2 DESC; SELECT i.role, COUNT(*), SUM(a.role = 'Gérant'), SUM(a.role = 'Liquidateur') FROM company_officers i JOIN company_officers a ON a.company_id = i.company_id AND a.source = 'annuaire' AND UPPER(TRIM(a.name)) = UPPER(TRIM(i.name)) WHERE i.source = 'inpi' AND i.role IN ('Président', 'Directeur Général') GROUP BY i.role ORDER BY i.role;" | $DBu`
   ```
@@ -494,7 +512,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   et le libellé dépend de l'ordre de lecture. Le filtre « Âge du dirigeant » porte sur son âge.
   Écart A/B tranché : 1697 cibles (A en comptait 1692, sans les 5 à égalité ; B donnait 8897
   lignes, toutes entreprises, et l'effet à l'écran pour supposé). Prod : non mesuré (OF2).
-  OF2 (dernière section), dev, 17:23 UTC ;
+  (Corrigé par la prod : mêmes 1697 cibles en prod, 1692 et 5, OF2.)
+  OF2 (section « Mesures de prod manquantes »), dev, 17:23 UTC ;
   `echo "SELECT COUNT(*) FROM (SELECT o.company_id, COUNT(*) n, SUM(o.source = 'inpi_formalites' AND o.role = '40') code40 FROM company_officers o JOIN companies c ON c.id = o.company_id AND c.is_target = 1 AND c.deleted_at IS NULL WHERE o.is_active = 1 AND o.birth_date IS NOT NULL GROUP BY o.company_id) t WHERE n = code40;" | $DB` (cibles dont le seul dirigeant actif daté est un code 40) ;
   `echo "SELECT o.company_id, GROUP_CONCAT(o.source ORDER BY o.source), COUNT(DISTINCT UPPER(TRIM(o.name))), GROUP_CONCAT(IF(o.role REGEXP '^[0-9]+\$', o.role, 'libelle') ORDER BY o.source) FROM company_officers o JOIN companies c ON c.id = o.company_id AND c.is_target = 1 AND c.deleted_at IS NULL WHERE o.is_active = 1 AND o.birth_date IS NOT NULL AND o.company_id IN (SELECT company_id FROM company_officers WHERE source = 'inpi_formalites' AND role = '40') GROUP BY o.company_id HAVING COUNT(*) > 1;" | $DB` ;
   `echo "SELECT o.company_id, o.role FROM company_officers o WHERE o.source = 'pappers' AND o.company_id IN (146, 541, 687, 1036, 4163) AND o.birth_date IS NOT NULL;" | $DBu`
@@ -507,11 +526,14 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
 - (3) Date de naissance absente hors deux imports ponctuels. Cause : W1 (Annuaire) ne la reçoit
   pas ; W2 (API INPI) la lit sans l'écrire (D3). Dev : 0 date sur 376973 lignes `annuaire` et 2680
   `inpi` (Q3) ; prod : 43391 dates sur 576772 lignes (7,5 %). Couverture (dev, 2026-10-22) : 31407
-  des 44822 cibles (70 %) ont un dirigeant actif daté, contre « 89 % des reprises » écrit dans trois
-  commentaires du code et dans le texte d'aide de la carte (L2). Pour l'API INPI, la date reste dans
+  des 44822 cibles (70 %) ont un dirigeant actif daté, contre « 89 % » écrit dans six commentaires
+  du code (PHP et front) et dans le texte d'aide de la carte (L2). Pour l'API INPI, la date reste dans
   `companies.inpi_raw` : 2645 des 2882 entreprises qui en ont un y portent une date de naissance (de
   n'importe quel pouvoir) ; 388 d'entre elles ont un dirigeant `inpi` et aucun dirigeant daté.
-  OF2 (dernière section) ; `git grep -n '89 %' -- app resources/js` ;
+  (Corrigé par la prod : 31407 des 48506 cibles, soit 65 %, ont un dirigeant actif daté, OF2 ; les
+  dates restent 43391, sur 633503 lignes le 2026-10-24, EN6 ; CO6, mesure de `companies` : 2268
+  des 2468 entreprises non retirées qui ont un `inpi_raw` y portent une date de naissance.)
+  OF2 (section « Mesures de prod manquantes ») ; `git grep -n '89 %' -- app resources/js` ;
   `echo "SELECT COUNT(*), SUM(JSON_SEARCH(inpi_raw, 'one', '%', NULL, '\$**.dateDeNaissance') IS NOT NULL), SUM(EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = companies.id AND o.source = 'inpi')), SUM(JSON_SEARCH(inpi_raw, 'one', '%', NULL, '\$**.dateDeNaissance') IS NOT NULL AND EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = companies.id AND o.source = 'inpi') AND NOT EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = companies.id AND o.birth_date IS NOT NULL)) FROM companies WHERE inpi_raw IS NOT NULL;" | $DB`
   ```
   OF2 cibles 44822 · avec_dirigeant 41700 · avec_dirigeant_actif_date 31407
@@ -532,8 +554,9 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   cibles), jusqu'à 355 lignes pour une entreprise. 29133 lignes de cibles portent un code
   numérique brut, affiché tel quel par la fiche. Écart A/B tranché : deux mesures différentes,
   toutes deux justes ; « 24951 cibles » de A est un nombre de couples (24931 cibles). Prod : non
-  mesuré (OF3).
-  OF3 (dernière section) ;
+  mesuré (OF3). (Corrigé par la prod : 34082 couples dans 34062 entreprises, dont 24927 chez
+  24907 cibles, et 33914 entre sources, OF3.)
+  OF3 (section « Mesures de prod manquantes ») ;
   `echo "SELECT 'multi_sources', COUNT(*), SUM(nsrc > 1), SUM(nsrc > 1 AND cible), MAX(n) FROM (SELECT o.company_id, COUNT(DISTINCT o.source) nsrc, COUNT(*) n, MAX(c.is_target = 1 AND c.deleted_at IS NULL) cible FROM company_officers o JOIN companies c ON c.id = o.company_id GROUP BY o.company_id) t; SELECT COUNT(*) FROM company_officers o JOIN companies c ON c.id = o.company_id AND c.is_target = 1 AND c.deleted_at IS NULL WHERE o.role REGEXP '^[0-9]+\$';" | $DB`
   ```
   OF3	34363	34343	24951	24931	34231
@@ -542,14 +565,16 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   ```
 - (5) `is_active` et `removal_date` ne disent rien : hors Pappers, aucun écrivain ne les pose ;
   toutes les lignes de dev sont actives, aucune fin de mandat en dev ni en prod (Q3, Q7). Un
-  dirigeant parti reste « en fonction » (Q5).
+  dirigeant parti reste « en fonction » (Q5). (Corrigé par la prod : toutes les lignes sont
+  actives en prod aussi, EN6.)
 - (6) Dates de naissance implausibles, recopiées du stock RNE sans contrôle : dev, 14 lignes
   `inpi_formalites` hors des bornes de la carte (3 avant 1916 dont 1 au 1900-01-01, 11 de moins de
   18 ans ; EN6 compte 8 de moins de 16 ans) ; prod de 1900-01-01 à 2023-11-01 (Q7). Toutes les
   dates `inpi_formalites` sont au 1er du mois (complément « -01 », W3). La carte et la fiche
   n'affichent pas ces âges (bornes 18 à 110) ; le filtre de la carte, qui porte sur la colonne, les
   laisse passer (L2). Écart A/B tranché : seuils différents, chiffres justes (A : moins de 18 ans,
-  11 ; B et EN6 : moins de 16 ans, 8).
+  11 ; B et EN6 : moins de 16 ans, 8). (Corrigé par la prod : mêmes comptes en prod, 1 au
+  1900-01-01 et 8 de moins de 16 ans, EN6 ; 14 âges hors des bornes de la carte, OF1.)
   `echo "SELECT source, SUM(birth_date IS NOT NULL), SUM(birth_date < '1916-01-01'), SUM(birth_date = '1900-01-01'), SUM(birth_date > DATE_SUB(CURDATE(), INTERVAL 18 YEAR)), SUM(birth_date > DATE_SUB(CURDATE(), INTERVAL 16 YEAR)), MIN(birth_date), MAX(birth_date), SUM(DAY(birth_date) = 1), SUM(YEAR(CURDATE()) - YEAR(birth_date) - (MONTH(CURDATE()) < MONTH(birth_date)) NOT BETWEEN 18 AND 110) FROM company_officers WHERE birth_date IS NOT NULL GROUP BY source;" | $DB`
   ```
   pappers	540	0	0	0	0	1935-09-01	2003-03-01	69	0
@@ -558,7 +583,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
 - (7) 392 cibles enrichies par l'Annuaire avant le 2026-03-25 n'ont aucun dirigeant `annuaire`
   (dev, Q6). Cause : `syncOfficers` n'existait pas, et le cron ne reprend pas une entreprise réussie.
 - (8) La tuile Admin « Dirigeant connu » compte toute ligne, de toute source, datée ou non :
-  41700 cibles sur 44822 en dev (OF2), alors que 31407 seulement ont un âge (3).
+  41700 cibles sur 44822 en dev (OF2), alors que 31407 seulement ont un âge (3). (Corrigé par la
+  prod : 44684 cibles sur 48506, contre 31407 qui ont un âge, OF2.)
 
 ## Q9 — Conséquences
 
@@ -567,7 +593,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   liquidateurs au code `40` ; elle est vide pour `73`, `53`, `29`, `75`… (Q8 (1), OF1). Pour
   1697 cibles, le dirigeant affiché, son âge et le filtre « Âge du dirigeant » sont ceux du
   liquidateur (Q8 (2)). Le texte d'aide annonce un âge connu sur 89 % des reprises ; la dev en
-  compte 70 % (Q8 (3)).
+  compte 70 % (Q8 (3)). (Corrigé par la prod : 65 %, et les mêmes 12717 gérants et 1697 cibles,
+  OF1 et OF2.)
 - Fiche entreprise (L1) : la même personne listée deux ou trois fois, sous des fonctions en code
   (« 30 », « 40 ») ou fausses (« Président » pour un gérant), les liquidateurs sous le badge
   « Direction », les dirigeants partis toujours comptés « en fonction » (Q8 (1), (4), (5)).
@@ -593,8 +620,9 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
 Toutes regroupées le 2026-10-22 dans `database/audit/complement-entreprises.sql`, lancée en prod
 en une fois (sortie : `database/audit/complement-entreprises-prod.txt`).
 
-Le relevé du 2026-10-20 et EN6 de `complement-entreprises.sql` (pas encore lancée en prod) donnent
-le volume, la couverture et les dates de naissance par source. Il manque, pour la fiche : les
+Le relevé du 2026-10-20 et EN6 de `complement-entreprises.sql` (pas encore lancée en prod ;
+corrigé par la prod : lancée le 2026-10-24 avec OF1 à OF3, section suivante) donnent le volume, la
+couverture et les dates de naissance par source. Il manque, pour la fiche : les
 fonctions stockées par les deux sources INPI et leurs lignes de cibles (OF1) ; la couverture des
 cibles par un dirigeant daté, à opposer aux « 89 % » affichés, et le nombre de cibles dont la carte
 affiche le liquidateur (OF2) ; les doublons de personnes sur la fiche (OF3). Aucune valeur de texte
@@ -705,3 +733,87 @@ OF2	44822	41700	31407	1697	1692	5	0
 mesure	couples	entreprises	couples_de_cibles	cibles	couples_multi_sources
 OF3	34363	34343	24951	24931	34231
 ```
+
+## Mesures de production du 2026-10-24
+
+Requête `database/audit/complement-entreprises.sql` (EN6, et OF1 à OF3 repris tels quels de la
+section précédente), lancée en prod le 2026-10-24 de 11:52:55 à 11:54:47 Paris, en lecture seule,
+avec l'accord de l'utilisateur ; sortie versionnée `database/audit/complement-entreprises-prod.txt`
+(`$PC`, commit `4f14114`). Les dates de la table sont en UTC. Chaque fait de plus haut que la prod
+change porte la mention « (Corrigé par la prod : …) ».
+
+- EN6, lignes et dates de naissance par source. Prod : `annuaire` 586905 lignes pour 353165
+  entreprises, sans date de naissance ; `inpi` 2306 pour 2306, sans date ; `inpi_formalites` 43597
+  pour 43597, dont 42851 datées, 1 au 1900-01-01 et 8 de moins de 16 ans ; `pappers` 695 pour 480,
+  dont 540 datées ; toutes actives. Lecture : `inpi_formalites` et `pappers` ont en prod les comptes
+  de dev, première et dernière dates comprises (Q7) : les deux seules sources datées sont les mêmes
+  imports ponctuels. Le surplus de la prod est l'Annuaire (586905 lignes, dev 376973), qui a écrit
+  jusqu'au 2026-10-23 à 10:33:11 UTC. `inpi` compte 374 lignes de moins qu'en dev (Q6). Au total,
+  633503 lignes le 2026-10-24 (576772 au relevé du 2026-10-20) ; 43391 seulement ont une date de
+  naissance (6.8 %).
+  `sed -n 17,21p $PC`
+  ```
+  mesure	source	lignes	entreprises	naissance_renseignee	naissance_1900_01_01	naissance_moins_de_16_ans	actifs	premiere_creation	derniere_maj
+  EN6	annuaire	586905	353165	0	0	0	586905	2026-03-27 11:00:00	2026-10-23 10:33:11
+  EN6	inpi	2306	2306	0	0	0	2306	2026-04-09 21:05:01	2026-10-16 12:55:14
+  EN6	inpi_formalites	43597	43597	42851	1	8	43597	2026-04-29 16:04:24	2026-04-29 17:41:14
+  EN6	pappers	695	480	540	0	0	695	2025-12-11 18:57:01	2025-12-11 19:09:58
+  ```
+- OF1, fonctions des deux sources INPI. Prod : `inpi_formalites` a les comptes de dev, code par
+  code (`30` 14054 lignes, dont 12717 datées actives de cibles ; `73` 13008 ; `40` 8897, dont 1697
+  de cibles ; 14 âges hors des bornes de la carte). `inpi` : 1036 « Dirigeant », 967 « Président »,
+  221 « Entrepreneur individuel », 80 « Directeur Général », 2 autres. Lecture : Q8 (1), (2) et (6)
+  valent pour la prod ; les 967 « Président » et 80 « Directeur Général » de l'API sont, par le
+  recoupement de dev, presque tous des gérants et des liquidateurs (supposé pour la prod : le
+  recoupement avec l'Annuaire n'y est pas mesuré).
+  `grep -E '^OF1\s' $PC`
+  ```
+  OF1	inpi	Dirigeant	1036	0	1030	0	NULL
+  OF1	inpi	President	967	0	966	0	NULL
+  OF1	inpi	Entrepreneur individuel	221	0	221	0	NULL
+  OF1	inpi	Directeur General	80	0	79	0	NULL
+  OF1	inpi	autre libelle	2	0	2	0	NULL
+  OF1	inpi_formalites	code 30	14054	14048	12723	12717	0
+  OF1	inpi_formalites	code 73	13008	12999	11666	11658	4
+  OF1	inpi_formalites	code 40	8897	8897	1697	1697	0
+  OF1	inpi_formalites	Entrepreneur individuel	3050	2426	2972	2374	0
+  OF1	inpi_formalites	code 29	1140	1140	817	817	0
+  OF1	inpi_formalites	code 53	1111	1111	935	935	0
+  OF1	inpi_formalites	code 75	1081	1081	298	298	6
+  OF1	inpi_formalites	code 99	375	374	301	300	3
+  OF1	inpi_formalites	autre code	294	293	224	223	0
+  OF1	inpi_formalites	code 72	268	198	241	177	0
+  OF1	inpi_formalites	code 71	153	118	139	105	1
+  OF1	inpi_formalites	code 65	106	106	92	92	0
+  OF1	inpi_formalites	Dirigeant	60	60	10	10	0
+  ```
+- OF2, couverture des cibles et liquidateur affiché. Prod : 48506 cibles ; 44684 ont un dirigeant
+  (tuile Admin « Dirigeant connu ») ; 31407 ont un dirigeant actif daté, soit 65 %, contre « 89 %
+  des reprises » affiché par la carte ; 1697 ont un code `40`, que la carte affiche pour 1692 et à
+  égalité d'âge pour 5 ; aucune sans âge plausible. Lecture : la couverture de l'âge ne bouge pas
+  depuis l'import du 2026-04-29 : les cibles venues depuis n'ont aucun dirigeant daté (31407, comme
+  en dev, pour 3684 cibles de plus ; déduit). Q8 (2), (3) et (8) valent pour la prod.
+  `sed -n 138,139p $PC`
+  ```
+  mesure	cibles	avec_dirigeant	avec_dirigeant_actif_date	avec_un_code_40	affiche_code_40	code_40_a_egalite	code_40_sans_age_plausible
+  OF2	48506	44684	31407	1697	1692	5	0
+  ```
+- OF3, même personne listée plusieurs fois sur la fiche. Prod : 34082 couples (entreprise, nom) à
+  plusieurs lignes, dans 34062 entreprises ; 24927 couples chez 24907 cibles ; 33914 couples mêlent
+  plusieurs sources. Lecture : à peine moins qu'en dev (34363), l'Annuaire des deux bases différant ;
+  Q8 (4) vaut pour la prod.
+  `sed -n 140,141p $PC`
+  ```
+  mesure	couples	entreprises	couples_de_cibles	cibles	couples_multi_sources
+  OF3	34082	34062	24927	24907	33914
+  ```
+- CO6 (mesure de `companies`), pour Q8 (3) : 2468 entreprises non retirées ont un `inpi_raw`, dont
+  2458 cibles ; 2268 y portent au moins une date de naissance, au format mois et année (CO6b : 3118
+  dates de 7 caractères). Lecture : la date de naissance que W2 n'écrit pas reste lisible là ; son
+  rattachement au dirigeant retenu n'est pas mesuré.
+  `sed -n 103,105p $PC`
+  ```
+  CO6	2468	2458	12913	6802591	4	1	2268	2319	2257
+  mesure	longueur_date	dates	entreprises
+  CO6b	7	3118	2268
+  ```
