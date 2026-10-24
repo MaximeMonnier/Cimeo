@@ -8,7 +8,9 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 `echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
 14:22 UTC le 2026-10-24) ; `$C` = `database/audit/complement-bodacc-scan-prod.txt` (D1c, mesures
-P4 et P7) ; `$V` = `database/audit/verification-urgents-prod.txt` (D1c, mesures V4). Dev : `$D` =
+P4 et P7) ; `$V` = `database/audit/verification-urgents-prod.txt` (D1c, mesures V4) ; `$Q` =
+`database/audit/complement-scores-fusion-prod.txt` (M7 à M15, 2026-10-24 de 16:38:31 à 16:42:45
+UTC ; lecture : dernière section). Dev : `$D` =
 sortie de dev de `complement-scores.sql` (2026-10-24, 14:17 UTC) et `$F` = sortie de dev de
 `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24 de 15:49:19 à 15:49:44 UTC),
 gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application tourne en UTC (`config/app.php`) ;
@@ -39,7 +41,8 @@ celle de prod date du 2026-09-03 (Q5). Commandes lancées depuis la racine du d�
   ```
 - Prod (M1) : `rebuilt_at` et `dernier_signal` sont ses seules colonnes de date, nullables, sans
   `ON UPDATE` ; `raison_sociale` limitée à 255 caractères (message d'erreur de prod, Q5) ; le reste
-  du schéma de prod non mesuré (M7).
+  du schéma de prod non mesuré (M7). (Corrigé par la prod : 16 index et empreinte des 32 colonnes
+  identiques à la dev ; `$Q` l. 18-33 et 47 ; dernière section.)
   `sed -n '12,13p' $P`
   ```
   vendeur_potentiels	dernier_signal	date	1	NULL	0
@@ -76,7 +79,12 @@ celle de prod date du 2026-09-03 (Q5). Commandes lancées depuis la racine du d�
   ```
 - Table de dev créée par la reconstruction du 2026-10-22 22:45:00 ; compteur à 252085 pour 252084
   lignes ; `vendeur_potentiels_new` absente en dev (supprimée à chaque réussite), présente en prod,
-  vide (0,25 Mo, relevé du 2026-10-20 ; fiche D1f, #291).
+  vide (0,25 Mo, relevé du 2026-10-20 ; fiche D1f, #291). (Précisé par la prod : table de prod
+  créée le 2026-09-03 à 22:45:00, compteur 236759 pour 236758 lignes ; `vendeur_potentiels_new`
+  recréée le 2026-10-23 à 22:45:00 par la reconstruction de la nuit, compteur à 16384 : l'insertion
+  a réservé des identifiants avant d'échouer, puis ses lignes ont été annulées (supposé : allocation
+  par lots d'InnoDB ; l'erreur de prod cite la ligne 11652, Q5 ; M7d ne relit pas les lignes de
+  cette table, 0 au relevé du 2026-10-20) ; `$Q` l. 54-55.)
   `sed -n '/^M7d/p' $F` ; `grep '^vendeur_potentiels_new' $R | cut -c1-60`
   ```
   M7d	vendeur_potentiels	252085	2026-10-22 22:45:00	252084   (aucune ligne vendeur_potentiels_new en dev)
@@ -308,7 +316,10 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   totaux, pas des comptes d'absents. Retenu : au moins 54400 au 2026-10-18 (la passe complète ne
   note que des SIREN de la population, et la table figée n'en contient au plus que 236758 ; supposé :
   les lignes datées des 18 et 19 octobre sont toutes de cette passe ou de celle de 00:30, Q5 de
-  `vendeur_scores`) ; le chiffre exact et les lignes sorties de la population : M11a.
+  `vendeur_scores`) ; le chiffre exact et les lignes sorties de la population : M11a. (Corrigé par
+  la prod : population de 300645 SIREN le 2026-10-24, dont 71839 absents de la table figée ; 7952
+  lignes de la table sont sorties de la population ; 236758 − 7952 = 228806 vendeurs communs ; la
+  borne basse de A tient, l'estimation de B était trop basse ; M11a, `$Q` l. 106.)
   `sed -n '82,87p' $P`
   ```
   vendeur_scores 2026-10-18 208500 · 10-19 82658 · 10-20 2365 · 10-21 1500 · 10-22 1832 · 10-23 2000
@@ -316,6 +327,8 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
 - Dev (table du 2026-10-22) : 252084 lignes ; âges de 0 à 126 ans, 103 sous 18 ans (nés de 2008-12 à
   2025-12) et 2 au-dessus de 110 (nés en 1900 et 1901) ; fonction du dirigeant en code INPI sur 97495
   noms, code `40` (liquidateur) sur 12067, dont 12064 avec un âge (M13b sur dev ; relevé A, 14:49).
+  Prod, table figée : fonction en code sur 103568 des 123850 noms, code `40` sur 12749 dont 12746
+  avec un âge, 119 âges sous 18 ans et 2 au-dessus de 110 (M13b, `$Q` l. 181).
   `sed -n '/^M13b/p' $F`
   ```
   M13b	252084	116499	97495	12067	12064	103	2
@@ -336,27 +349,34 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   de `complement-scores.sql`, regroupées dans `database/audit/complement-scores-fusion.sql`, sortie
   de dev `$F`) :
   - **M7** — index, colonnes, compteurs et date de création de la table et de `vendeur_potentiels_new`
-    en prod. Dev : Q1.
+    en prod. Dev : Q1. Faite (dernière section).
   - **M10c** — valeurs copiées dans la table face aux tables du jour : valorisations de non-cibles,
     valorisations et scores reprise différents de ceux d'aujourd'hui. Dev : 715 valorisations de
-    non-cibles, 0 et 0 (table reconstruite la veille).
+    non-cibles, 0 et 0 (table reconstruite la veille). Faite : 715, 111 et 0 (dernière section).
   - **M11a** — vendeurs de la population absents de la table figée, lignes sorties de la
     population, score et niveau de la liste différents de ceux de la fiche. Dev : 0, 0, 0, 0.
+    Faite : 71839, 7952, 31006, 6754 (dernière section).
   - **M13** — dirigeant recomposé par trois `MAX()` sur la population d'aujourd'hui (M13a), et code
     `40`, âges hors 18 à 110 ans dans la table figée (M13b) : #194 touche-t-il la prod ? Dev : 0
-    recomposé ; 12067 codes `40`, 105 âges.
+    recomposé ; 12067 codes `40`, 105 âges. Faite : 0 recomposé ; 12749 codes `40`, 121 âges
+    (dernière section).
   - **M14** — drapeau patrimonial rejoué sur la population d'aujourd'hui : vendeurs gardés par le plus
     grand CA alors que le dernier est nul, et par des seules lignes `inpi` (#193). Dev : 45, 10, 36.
-  - **M12b** — passages et échecs de `vendeur:rebuild-potentiels` sur 35 jours, après V4.
+    Faite : 1195, 187, 53 (dernière section).
+  - **M12b** — passages et échecs de `vendeur:rebuild-potentiels` sur 35 jours, après V4. Faite :
+    35 échecs sur 35 jours, le dernier le 2026-10-23 (dernière section).
 
 ## Q8 — Fiabilité
 
 - (1) **Table figée en prod depuis le 2026-09-03.** Échec chaque nuit depuis le 2026-09-04 (Q5) ;
   population, signaux, âges, scores, valorisations, annonces et familles de cette date ; au moins
   54400 vendeurs entrés depuis manquent (Q7, déduit ; M11a), des vendeurs sortis de la fenêtre y
-  restent. Cause : un nom de plus de 255 caractères copié sans coupe dans `raison_sociale`, mode
-  strict (Q1, Q5) ; aucune exception attrapée, échec visible du seul journal (Q3). Rattachement :
-  #296 ; cause amont R3 ; échec invisible R17.
+  restent. (Corrigé par la prod : 71839 vendeurs de la population manquent à la table, 23,9 % des
+  300645, et 7952 lignes de la table sont sorties de la population ; 35 échecs de la reconstruction
+  sur 35 jours, le dernier le 2026-10-23 à 22:45:55 ; M11a et M12b, `$Q` l. 106 et 136.) Cause : un
+  nom de plus de 255 caractères copié sans coupe dans `raison_sociale`, mode strict (Q1, Q5) ; aucune
+  exception attrapée, échec visible du seul journal (Q3). Rattachement : #296 ; cause amont R3 ;
+  échec invisible R17.
 - (2) **Caches du module Vendeur jamais réchauffés depuis le 2026-09-04** : recalculés dans la
   requête du premier visiteur après chaque purge de 00:30 ou expiration (Q5 ; coût supposé de 0,4 à
   2,7 s selon les commentaires). Rattachement : #296.
@@ -381,19 +401,25 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   ```
   M14	252084	36900	36855	45	10	36
   ```
-  Rattachement : #193.
+  Prod (M14, `$Q` l. 183) : sur 300645 vendeurs, 53102 à objet de détention et sans effectif, 51907
+  patrimoniaux, 1195 gardés vendeurs par leur plus grand CA, dont 187 au dernier CA nul ou absent et
+  53 par les seules lignes `inpi` ; effectifs, forme et NAF lus pendant la mesure (dernière
+  section). Rattachement : #193.
 - (5) **Dirigeant du vendeur.** Trois `MAX()` indépendants (D3) : 0 SIREN de dev au triplet ou au
   couple nom et naissance recomposé, aucun SIREN à deux noms (M13a ; A et B concordent) :
   l'enrichissement INPI écrit le même dirigeant sur toutes les lignes d'un SIREN
   (`ImportInpiFormalitesCommand.php:583-600`, relevé B) ; défaut latent, figé par le test l. 79 ;
   prod : M13a. Code INPI `40` (liquidateur) pris pour la fonction du dirigeant : dev 12067, dont
-  12064 avec un âge (M13b ; trouvaille de D1d, `reparations.md`). Rattachement : #194 ; R31 pour le
-  code `40`.
+  12064 avec un âge (M13b ; trouvaille de D1d, `reparations.md`). (Corrigé par la prod : 0 SIREN
+  recomposé sur les 119348 vendeurs à nom de la population, aucun à deux noms ; dans la table figée,
+  code `40` sur 12749 vendeurs, dont 12746 avec un âge ; M13a et M13b, `$Q` l. 179 et 181.)
+  Rattachement : #194 ; R31 pour le code `40`.
   `sed -n '/^M13a/p' $F`
   ```
   M13a	252084	116522	0	0	0
   ```
-- (6) **Âge du dirigeant non borné.** Dev : 103 vendeurs de 0 à 17 ans, 2 de 125 et 126 ans (Q7).
+- (6) **Âge du dirigeant non borné.** Dev : 103 vendeurs de 0 à 17 ans, 2 de 125 et 126 ans (Q7) ;
+  prod, table figée : 119 sous 18 ans, 2 au-dessus de 110 (M13b, `$Q` l. 181).
   Cause : le rebuild n'applique que l'expression régulière, pas `AgeDirigeant::plausible()` (18 à
   110 ans) ; le tableau de la carte d'accueil affiche cet âge et le filtre d'âge le lit (Q4). Âge
   figé à la date de la reconstruction : en prod, au 2026-09-03 (déduit). Rattachement : R35, à
@@ -406,8 +432,11 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
 - (9) **Valeurs copiées figées** : valorisation de non-cible (dev : 715 des 1693 valorisations de la
   table, `company_valuations.md` (1)), score reprise figé (`opportunity_scores.md` (2)), valorisation
   de la veille, la reconstruction de 00:45 précédant la valorisation de 01:00 (Q5). Prod : M10c.
-  Rattachement : `company_valuations` (1), `opportunity_scores` (2) ; ordre des crons : nouveau
-  (mineur).
+  (Corrigé par la prod : 715 des 1650 valorisations de la table figée viennent de non-cibles,
+  calculées du 2025-12-12 au 2026-06-01 ; 111 des 935 valorisations de cibles diffèrent de celle du
+  jour ; les 1509 scores reprise copiés égalent ceux du jour, le score étant lui-même figé ; M10c,
+  `$Q` l. 101-102.) Rattachement : `company_valuations` (1), `opportunity_scores` (2) ; ordre des
+  crons : nouveau (mineur).
 - (10) **Admin aveugle à la reconstruction** : la liste des crons de la page Admin, écrite en dur,
   ne nomme ni `vendeur:rebuild-potentiels` ni la passe `--force` vendeur, et montre la valorisation
   sans `--force`. Rattachement : R16.
@@ -420,7 +449,8 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
 ## Q9 — Conséquences
 
 - Prod, depuis le 2026-09-04 : liste, recherche, tableau de bord, Analyse, couche Vendeurs de la
-  carte et son export ignorent les vendeurs apparus depuis (au moins 54400) ; leurs chiffres, âges et
+  carte et son export ignorent les vendeurs apparus depuis (au moins 54400 ; corrigé par la prod :
+  71839, M11a) et gardent 7952 vendeurs sortis de la population ; leurs chiffres, âges et
   tris datent du 2026-09-03 ; la date affichée sous le filtre « Fraîcheur » de la carte est le
   2026-09-03 ; la courbe mensuelle de l'Analyse ne compte, pour septembre et octobre, que les signaux
   des SIREN connus au 2026-09-03 (jointure, Q4) ; un vendeur récent n'est ni listé, ni trouvé, ni
@@ -432,4 +462,89 @@ Inventaire de Q3 (lectures : `VendeurRepository.php:34, 57, 100, 142, 841, 870, 
   dirigeant liquidateur et âges « 0 ans » ou « 126 ans » affichés et filtrables (dev) ; vendeurs sans
   cercle ni département sur les cartes, outre-mer confondu dans le filtre (Q8 (5) à (7)).
 - Score et valorisation de la liste différents de ceux de la fiche ; valorisation de non-cible ou
-  de la veille (Q8 (9)).
+  de la veille (Q8 (9)) ; prod : score vendeur différent pour 31006 vendeurs, niveau pour 6754
+  (M11a), valorisation pour 111 (M10c).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-scores-fusion.sql` (M7 à M15), lancée en prod en lecture seule, avec
+l'accord de l'utilisateur, le 2026-10-24 (samedi) de 16:38:31 à 16:42:45 UTC (18:38 à 18:42 Paris) ;
+sortie `$Q` = `database/audit/complement-scores-fusion-prod.txt` (187 lignes, numéros cités).
+Lancée hors du créneau de son en-tête (un jour de semaine, 09:00 à 10:45 Paris) :
+`enrich:annuaire` (12:00 Paris, verrou de 960 min, écrit les effectifs de `companies`) et
+`bodacc:reenrich-cession-naf` (16:00 Paris, environ 3 h 45 à `--limit=3000 --delay=4500`, réécrit
+nom, NAF, forme juridique et date de création de toutes les annonces des SIREN à cession sans NAF ;
+`ReenrichCessionNafCommand.php:77`, `BodaccScanService.php:465-481`) pouvaient tourner pendant la
+mesure (supposé, non vérifié). Chiffres qui en dépendent : M14 (effectifs, forme juridique et NAF
+des modifications de ces SIREN ; au débit de 4,5 s par SIREN, une soixantaine de SIREN réenrichis en
+4 min, effet supposé négligeable). M11 et M13 ne lisent ni le NAF ni la forme : la population ne
+dépend que du type, de l'année, de la date et du SIREN des annonces, et l'enrichissement SIRENE
+n'écrit pas le dirigeant (`BodaccScanService.php:465-481`) ; sans effet. La table elle-même est
+figée (reconstruction en échec). Mesures de cette table : M7, M10c, M11a, M12b, M13, M14.
+
+- **M7, schéma.** 16 index et empreinte des 32 colonnes identiques à la dev (`opportunity_scores.md`,
+  dernière section, pour la comparaison des six tables) ; table de prod créée le 2026-09-03 à
+  22:45:00, compteur 236759 pour 236758 lignes ; `vendeur_potentiels_new` recréée le 2026-10-23 à
+  22:45:00, compteur à 16384 (M7d ne lit pas ses lignes : la colonne `plus_grand_id` n'y a pas de
+  branche et vaut NULL par construction). Ferme la question M7 de Q7.
+  `sed -n '18,33p;47p;54,55p' $Q`
+  ```
+  M7a vendeur_potentiels PRIMARY 1 id | …_age_dirigeant_index | …_code_naf_idx | … | …_nbsig_siren_idx 0 nb_signaux,siren | …_siren_unique 1 siren | … | vp_patrimonial_signaux_idx 0 is_patrimonial,nb_signaux,siren   (16 lignes)
+  M7c	vendeur_potentiels	32	1128914227
+  M7d	vendeur_potentiels	236759	2026-09-03 22:45:00	236758
+  M7d	vendeur_potentiels_new	16384	2026-10-23 22:45:00	NULL
+  ```
+- **M10c, valeurs copiées.** Par entreprise du vendeur : non-cibles 147272 vendeurs, 715 valorisés
+  dans la table, calculés du 2025-12-12 au 2026-06-01, aucun différent du jour ; cibles 1662
+  vendeurs, 935 valorisés, 111 différents de la valorisation du jour, 1509 scores reprise copiés,
+  aucun différent du score du jour. Chiffre Q8 (9) ; ferme la question M10c de Q7.
+  `sed -n '100,102p' $Q`
+  ```
+  mesure	is_target	vendeurs_avec_entreprise	valorises_dans_la_liste	valorisation_differente	calcul_min	calcul_max	score_reprise_dans_la_liste	score_reprise_different
+  M10c	0	147272	715	0	2025-12-12 18:12:33	2026-06-01 10:56:49	0	0
+  M10c	1	1662	935	111	2026-04-24 23:00:00	2026-10-23 23:02:15	1509	0
+  ```
+- **M11a, population face à la table figée.** 300645 SIREN dans la population ; 71839 absents de la
+  table ; 7952 lignes de la table hors de la population ; score de la liste différent de celui de la
+  fiche pour 31006 vendeurs, niveau pour 6754. Lecture vérifiée contre la requête :
+  `population_absente_de_la_liste` = SIREN de la population sans ligne dans `vendeur_potentiels`,
+  `liste_hors_population` = lignes de `vendeur_potentiels` hors de la population, les deux comparaisons
+  de la fiche portant sur les vendeurs présents dans les deux tables. Remplace l'estimation de Q7 et
+  chiffre Q8 (1) ; ferme la question M11a de Q7.
+  `sed -n '106p' $Q`
+  ```
+  M11a	300645	71839	7952	1680	40063	3210	628	2640	2026-05-26 13:35:49	2026-09-27 21:56:11	31006	6754	0	763
+  ```
+- **M12b, reconstruction.** `vendeur:rebuild-potentiels` : 35 échecs sur 35 jours, du 2026-09-19
+  22:45:36 au 2026-10-23 22:45:55, aucun succès. Prolonge V4 (dernier échec relevé le 2026-10-21) ;
+  ferme la question M12b de Q7.
+  `sed -n '131p;136p' $Q`
+  ```
+  mesure	command	status	passages	premier	dernier
+  M12b	vendeur:rebuild-potentiels	failed	35	2026-09-19 22:45:36	2026-10-23 22:45:55
+  ```
+- **M13, dirigeant.** Population : 300645 vendeurs, 119348 à nom, aucun à deux noms, aucun triplet
+  ni couple nom et naissance recomposé (#194 latent en prod aussi). Table figée : 123850 noms,
+  fonction en code INPI pour 103568, code `40` (liquidateur) pour 12749 dont 12746 avec un âge ; 119
+  âges sous 18 ans, 2 au-dessus de 110. Chiffre Q8 (5) et (6) ; ferme la question M13 de Q7.
+  `sed -n '178,181p' $Q`
+  ```
+  mesure	vendeurs	avec_nom	plusieurs_noms	triplet_recompose	nom_naissance_recompose
+  M13a	300645	119348	0	0	0
+  mesure	vendeurs	avec_nom	fonction_en_code	fonction_liquidateur	liquidateur_avec_age	age_sous_18	age_au_dessus_de_110
+  M13b	236758	123850	103568	12749	12746	119	2
+  ```
+- **M14, drapeau patrimonial.** Règle rejouée sur la population d'aujourd'hui : 53102 vendeurs à
+  objet de détention et sans effectif, 51907 patrimoniaux, 1195 gardés vendeurs par leur plus grand
+  CA ; 187 d'entre eux ont un dernier exercice à CA nul ou absent, 53 ne doivent leur CA qu'à des
+  lignes `inpi`. Lecture vérifiée contre la requête : `gardes_par_le_plus_grand_ca` = objet de
+  détention, effectif nul et `MAX(revenue)` non nul ; `dernier_ca_nul_ou_absent` en est la part dont
+  l'exercice le plus récent a un CA nul ou absent. Chiffre Q8 (4) en prod (dev : 45, 10, 36) ; ferme
+  la question M14 de Q7.
+  `sed -n '182,183p' $Q`
+  ```
+  mesure	vendeurs	objet_de_detention_sans_effectif	patrimoniaux	gardes_par_le_plus_grand_ca	dernier_ca_nul_ou_absent	ca_seulement_par_des_lignes_inpi
+  M14	300645	53102	51907	1195	187	53
+  ```
+- Précisé dans le corps : Q1 (schéma, création de la table et de `vendeur_potentiels_new`), Q7
+  (absents, âges, codes `40`, liste des mesures), Q8 (1), (4), (5), (6) et (9), Q9.

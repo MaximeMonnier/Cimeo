@@ -8,7 +8,8 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 `echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
 14:22 UTC le 2026-10-24) ; `$E` = `database/audit/complement-entreprises-prod.txt` (2026-10-24, de
-09:52:55 à 09:54:47 UTC). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+09:52:55 à 09:54:47 UTC) ; `$Q` = `database/audit/complement-scores-fusion-prod.txt` (M7 à M15,
+2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : dernière section). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
 UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
 de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
 tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». La table de dev vient de la
@@ -31,7 +32,9 @@ racine du dépôt.
   ```
 - Index (dev, 15:39) : unique `company_id`, `(company_id, score)` (dont `company_id` unique est déjà
   le préfixe), `score`, `level`, `confidence` ; clé étrangère `company_id` → `companies`
-  `ON DELETE CASCADE`. Index et clés de prod non mesurés (M7).
+  `ON DELETE CASCADE`. Index et clés de prod non mesurés (M7). (Corrigé par la prod : index, clé
+  étrangère et empreinte des colonnes identiques à la dev, `$Q` l. 10-15, 41 et 45 ; dernière
+  section.)
   `echo "SELECT index_name, IF(non_unique = 0, 'unique', ''), GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'opportunity_scores' GROUP BY index_name, non_unique; SELECT constraint_name, referenced_table_name, delete_rule FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() AND table_name = 'opportunity_scores';" | $DB`
   ```
   opportunity_scores_company_id_score_index  company_id,score | opportunity_scores_company_id_unique unique company_id
@@ -79,7 +82,10 @@ racine du dépôt.
   ligne date du 2025-12-10 15:09:30, avant le premier `docker-compose.prod.yml` (2025-12-21,
   `mysql:8.0`). Même cause supposée que `scan_histories.started_at` (`scan_histories.md`, Q1).
   Contre-épreuve : `vendeur_scores`, créée le 2026-05-21 sous 8.0 par la même déclaration de
-  colonne, n'a ni défaut ni `ON UPDATE` (`vendeur_scores.md`, Q1).
+  colonne, n'a ni défaut ni `ON UPDATE` (`vendeur_scores.md`, Q1). (Renforcé par la prod : la table
+  de prod a été créée le 2026-03-17 à 10:04:13, après ses premières lignes du 2025-12-10, donc
+  recréée par un import, supposé ce dump ; `vendeur_scores`, créée en prod par sa migration le
+  2026-05-26 à 13:33:11, n'a pas l'`ON UPDATE` ; `$Q` l. 52 et 56 ; dernière section.)
   `for c in $(git log --format='%h' -G'image: mysql' -- docker-compose.prod.yml docker-compose.yml); do echo "$c $(git log -1 --format=%ad --date=short $c) prod:$(git show $c:docker-compose.prod.yml 2>/dev/null | grep -o -E 'image: mysql:[0-9.]+' | head -1 | cut -d: -f3) dev:$(git show $c:docker-compose.yml 2>/dev/null | grep -o -E 'image: mysql:[0-9.]+' | head -1 | cut -d: -f3)"; done` ;
   `grep -n -i 'dump' DEPLOY.md | head -1` ; `grep '^opportunity_scores' $R | grep -o '"created_at":\[[^]]*\]'`
   ```
@@ -358,7 +364,17 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   journalisée, Q3), qui décalent les pages ; non départagé (M8). Les comptes de prod des 10 au 14
   octobre (200, 333, 200, 200, 200) sont ceux d'une file de 200 à 400 cibles, 533 le 11, traitée un
   lot sur deux, et les suivants (140, 117, 22…) ceux d'une file entièrement traitée (supposé : déduit
-  du mécanisme, M8b le prouve en prod).
+  du mécanisme, M8b le prouve en prod). (Corrigé par la prod : à 16:38 UTC, 344 des 371 cibles sans
+  score ont été créées le 2026-10-24, après la dernière passe, et les 27 autres, créées le
+  2026-05-26 (7) et le 2026-08-20 (20), ont été synchronisées le 2026-10-24 (M8a, `$Q` l. 58-61) ;
+  aucune n'a été sautée : la file de la passe du 2026-10-23, qui a noté 35 cibles, comptait au plus
+  35 + 27 = 62 cibles, une seule page (déduit). Les 27 sont qualifiées par le scan du jour ou en
+  erreur à chaque passe : supposé le scan (synchronisées ce jour-là), le journal des erreurs
+  n'existant pas (Q3). Le saut est prouvé en prod pour la passe du 2026-10-11 : les cibles d'ids
+  627930 à 628129 (193 + 7), prises entre deux blocs notés ce soir-là (627762 à 627929 et 628130 à
+  628262), ont attendu le 12 et le 13 (M8b, `$Q` l. 73-76) ; 200 + 133 = 333, le compte du 11.
+  Prochaine passe, le 2026-10-24 à 22:00 : 371 cibles au moins en file, les 200 premières
+  traitées, les 171 autres laissées à la nuit suivante (déduit du mécanisme). Dernière section.)
   `sed -n '94,96p' $E` ; `sed -n 92p $E` ; `sed -n '68,81p' $P`
   ```
   CO3	collective_procedure	1230 … 0 | CO3	judicial_recovery	16189 … 356 | CO3	liquidation	31087 … 15
@@ -534,19 +550,24 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
 - Mesures de production qui manquent (numérotées à la suite de M1 à M6 de `complement-scores.sql`,
   regroupées dans `database/audit/complement-scores-fusion.sql`, testées sur dev, sortie `$F`) :
   - **M7** — index, clés étrangères, empreinte des colonnes et compteurs des six tables : les index
-    de prod sont-ils ceux de la dev (unique `company_id`, clé `CASCADE`) ? Dev : Q1.
+    de prod sont-ils ceux de la dev (unique `company_id`, clé `CASCADE`) ? Dev : Q1. Faite : oui
+    (dernière section).
   - **M8** — cibles sans score par jour de création, de synchronisation et état (M8a), et blocs d'id
     des cibles créées depuis le 2026-10-01 (M8b) : les 371 cibles sans score de prod sont-elles
     qualifiées après la dernière passe, sautées, ou en erreur chaque nuit ; le saut d'un lot sur
-    deux se voit-il en prod ? Dev : Q5.
+    deux se voit-il en prod ? Dev : Q5. Faite : 344 créées après la dernière passe, aucune sautée,
+    saut prouvé le 2026-10-11 (dernière section) ; reste ouvert, faute de journal des erreurs : les
+    27 plus anciennes sont-elles qualifiées le jour même ou en erreur chaque nuit (supposé : le
+    jour même).
   - **M9** — critères figés rejoués sur la donnée d'aujourd'hui : combien de scores de prod
     porteraient d'autres points de fraîcheur, de santé, de taille ou de gravité, et changeraient de
-    niveau ? Dev : Q8 (2).
+    niveau ? Dev : Q8 (2). Faite (dernière section).
   - **M10a** — scores de non-cibles, niveau hors palier, score différent de la somme de ses
     critères, ex aequo au score maximal, scores 60 à 64 comptés « 60+ » : Q8 (5), (7) et (8) sont-ils
-    vrais en prod ? Dev : 0, 0, 107, 18 à 100, 8211 sur 27663.
+    vrais en prod ? Dev : 0, 0, 107, 18 à 100, 8211 sur 27663. Faite (dernière section) ; reste non
+    mesuré, M10a ne le comptant pas : le nombre de scores ex aequo à la dixième place du top 10.
   - **M12b** — passages et échecs de `scoring:calculate` sur 35 jours (`cron_runs`) : la passe
-    tourne-t-elle chaque nuit en prod ? Dev : Q5.
+    tourne-t-elle chaque nuit en prod ? Dev : Q5. Faite : 35 succès en 35 jours (dernière section).
 
 ## Q8 — Fiabilité
 
@@ -554,7 +575,12 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   sautées par les passes du 20 et du 22 octobre (Q5, prouvé) ; à la passe suivante, elles seront le
   premier lot, et c'est un lot de cibles plus récentes qui sera sauté (déduit du code). Prod : 371
   cibles sans score le 2026-10-24, cause non départagée (Q5, M8) ; comptes de prod des 10 au 14
-  octobre compatibles avec le saut (supposé). Cause : `chunk(200)` par `OFFSET` sur une sélection
+  octobre compatibles avec le saut (supposé). (Corrigé par la prod : les 371 ne sont pas des cibles
+  sautées, 344 ont été créées après la dernière passe (M8a, `$Q` l. 60-61) ; le saut est prouvé en
+  prod le 2026-10-11, 200 cibles reportées au 12 et au 13 (M8b, `$Q` l. 73-76) ; du 12 au 14, 200
+  cibles notées par nuit, la file en comptant davantage (déduit des comptes de M4 et de l'ordre des
+  blocs de M8b) ; il reprendra le 2026-10-24 au soir, 371 cibles au moins attendant (Q5, déduit).)
+  Cause : `chunk(200)` par `OFFSET` sur une sélection
   `doesntHave` que l'écriture rétrécit (Q3 W1, depuis `8ef7bc7`, 2026-03-06) ; une cible en erreur,
   attrapée sans journal, reste dans la sélection. Rattachement : nouveau (même mécanisme que
   `enrich:boamp`, `procedure_timeline.md` Q3, porté par R8 pour la chronologie).
@@ -567,7 +593,14 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   par la seule fraîcheur (8502 en baisse, 195 en hausse), dont 2347 sortiraient de `good` ou
   `excellent`. Santé : 396 ; taille : 3855 ; gravité : 14503, toutes des raisons arrivées après le
   calcul, 6,7 jours après en moyenne ; 6449 niveaux changeraient par ces trois critères, 12071 par
-  les quatre. Âge moyen d'un calcul : 186,3 jours (dev). Prod : M9.
+  les quatre. Âge moyen d'un calcul : 186,3 jours (dev). Prod : M9. (Corrigé par la prod, M9, `$Q`
+  l. 90 : la méthode redonne les points stockés de 48134 scores sur 48135 ; la fraîcheur baisse pour
+  27409 scores (56,9 %), ne monte pour aucun, 49626 points perdus, 9 au plus ; 5200 scores affichent
+  « Très récente » à tort ; santé 291, taille 1877, gravité 1372 (toutes des raisons arrivées après
+  le calcul) ; 4528 niveaux changeraient par la fraîcheur, 1542 par les trois autres critères, 6035
+  (12,5 %) par les quatre, dont 1875 sortiraient de `good` ou `excellent` ; âge moyen d'un calcul :
+  61,0 jours. Les effectifs, lus par la taille, pouvaient changer pendant la mesure si
+  `enrich:annuaire` tournait (supposé, non vérifié).)
   `sed -n '/^M9/p' $F` ; `{ sed -n '1,/^)$/p' S/verif-fraicheur.sql; echo "SELECT COUNT(*), SUM(FIELD(lvl_now,'low','medium','good','excellent') < FIELD(level,'low','medium','good','excellent')), SUM(FIELD(lvl_now,'low','medium','good','excellent') > FIELD(level,'low','medium','good','excellent')), SUM(level IN ('good','excellent') AND lvl_now NOT IN ('good','excellent')) FROM n;"; } | $DB` (15:28 ; `S/verif-fraicheur.sql` : requête de la fusion, hors dépôt, reprise ci-dessous) ;
   `echo "WITH d AS (SELECT company_id, MIN(created_at) AS premiere, COUNT(*) AS n FROM difficulty_reasons WHERE deleted_at IS NULL GROUP BY company_id) SELECT CAST(SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(o.criteria_details, '\$.\"Gravité des difficultés\".details')), ' ', 1) AS SIGNED) AS raisons_au_calcul, COUNT(*), SUM(d.n IS NOT NULL), SUM(d.premiere > LEAST(o.calculated_at, o.updated_at)), ROUND(AVG(IF(d.premiere > LEAST(o.calculated_at, o.updated_at), TIMESTAMPDIFF(HOUR, LEAST(o.calculated_at, o.updated_at), d.premiere) / 24, NULL)), 1), SUM(d.premiere > o.calculated_at) FROM opportunity_scores o JOIN companies c ON c.id = o.company_id AND c.deleted_at IS NULL LEFT JOIN d ON d.company_id = o.company_id GROUP BY 1 ORDER BY 1;" | $DB` (15:35)
   ```
@@ -660,7 +693,8 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   ```
   Rattachement : #195.
 - (5) **Score différent de la somme de ses critères.** Dev : 107 (de −5 à +10), écrits par W3 le
-  2025-12-11 (Q6). Prod : supposé 0 (toutes les lignes recalculées le 2026-08-20), M10a. Cause : W3
+  2025-12-11 (Q6). Prod : supposé 0 (toutes les lignes recalculées le 2026-08-20), M10a. (Corrigé
+  par la prod : 0, aucun score de non-cible ni niveau hors palier, M10a, `$Q` l. 92.) Cause : W3
   modifie `score` sans `criteria_details`, et cumule ses bonus si on la rejoue (Q3). Rattachement :
   nouveau (commande manuelle).
 - (6) **Libellé de fraîcheur à 13 décimales.** Toutes les lignes de dev (« il y a 0.029570765165771
@@ -670,7 +704,9 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
   dev : 18 scores à 100 pour 10 places, l'ordre parmi eux est celui que choisit MySQL (Q4 L3 ;
   `CLAUDE.md`, « Tri paginé : toujours un départage »). Écart A/B tranché : A ajoutait que le top 10
   d'Analytics, caché à part, pouvait différer ; la page Analytics ne l'affiche pas (Q4 L4), seul le
-  tableau de bord le montre. Prod : M10a.
+  tableau de bord le montre. Prod : M10a. (Corrigé par la prod : 9 scores à 100, M10a, `$Q` l. 92 ;
+  leur ordre d'affichage reste arbitraire, et la dixième place se prend parmi les scores de la
+  valeur suivante, dont le nombre n'est pas mesuré.)
   `sed -n '/^M10a/p' $F` (colonnes `score_max`, `ex_aequo_au_score_max`)
   ```
   M10a	44622	0	0	107	100	18	27663	8211
@@ -679,7 +715,8 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
 - (8) **« Score 60+ » écrit en dur dans Analytics.** Les tops secteurs et départements comptent les
   scores ≥ 60, ancienne borne de `good` (avant le 2026-08-18), restée en dur après le passage à
   75/65/55 : ils mêlent aux reprises « qualifiées » des scores `medium`. Dev : 8211 des 27663 scores
-  ≥ 60 (29,7 %) sont `medium`. Le seuil date du 2026-03-06 (`8ef7bc7`). Écart A/B tranché : A en
+  ≥ 60 (29,7 %) sont `medium` ; prod : 7791 des 27626 (28,2 %), M10a, `$Q` l. 92. Le seuil date du
+  2026-03-06 (`8ef7bc7`). Écart A/B tranché : A en
   faisait un défaut, B un point interne ; défaut retenu (faux), la page annonçant « reprises
   qualifiées » (invariant `getLevelRange()` de `CLAUDE.md`).
   `git log --format='%h %ad %s' --date=short -S"opportunity_scores.score', '>=', 60" -- app/Repository/AnalyticsRepository.php app/Http/Controllers` ;
@@ -708,19 +745,119 @@ Tous lisent `score`, `level` ou `confidence` ; `criteria_details`, `recommendati
 
 - Liste Opportunités, son export, tableau de bord, Analytics et Admin : une cible sans score n'y
   figure pas (`whereHas`) ; la carte d'accueil l'affiche à « — ». Dev : 200 cibles depuis au moins
-  11 jours ; prod : 371 le 2026-10-24 (Q8 (1)).
+  11 jours ; prod : 371 le 2026-10-24 (Q8 (1)). (Corrigé par la prod : en prod, une cible attend
+  une nuit de plus quand la file dépasse 200, ce qui est arrivé du 10 au 14 octobre ; les 371 du
+  2026-10-24 n'attendent que la passe du soir, qui en laissera 171 au moins pour la nuit suivante.)
 - Partout où le score s'affiche, trie ou filtre (fiche, Opportunités, carte, tops, filtres de
   niveau, export, Cessions, Vendeur) : un score de procédure ancienne reste noté « Très récente »,
-  une raison arrivée après le calcul ne compte pas ; dev : 12071 niveaux (27 %) changeraient (Q8 (2)).
+  une raison arrivée après le calcul ne compte pas ; dev : 12071 niveaux (27 %) changeraient (Q8 (2)) ;
+  prod : 6035 (12,5 %), dont 1875 sortiraient de `good` ou `excellent`, et 5200 scores notés
+  « Très récente » à tort (M9).
 - Fiche entreprise de dev : « Calculé le 18 août 2026 à 22:27 » sur 15633 scores calculés jusqu'à
   huit mois plus tôt ; en prod, au prochain reclassement des niveaux par W2 (Q8 (3)). Détail du
   critère fraîcheur à 13 décimales (Q8 (6)).
 - Score de taille et niveau de 24812 cibles de prod notés « Aucun employé », dont la plupart ont un
   effectif inconnu (Q8 (4)).
-- Tableau de bord : top 10 arbitraire parmi les ex aequo (Q8 (7)). Analytics : tops « score 60+ »
+- Tableau de bord : top 10 arbitraire parmi les ex aequo (Q8 (7) ; prod : 9 scores à 100). Analytics : tops « score 60+ »
   qui mêlent des `medium` et ne correspondent à aucun niveau affiché, outre-mer sous `97` (Q8 (8),
   (9)) ; le top 10 calculé et réchauffé toutes les 30 min n'est affiché nulle part (Q4 L4).
 - Admin : « Score M&A calculé » 48135 sur 48506 cibles (CO3) ne dit pas que 89 % des scores datent
   du 2026-08-20 (Q6).
 - Module Vendeur : `opportunity_score` copié à la reconstruction, figé en prod avec la table
-  depuis le 2026-09-03 (`vendeur_potentiels.md`, Q8 (1)).
+  depuis le 2026-09-03 (`vendeur_potentiels.md`, Q8 (1)) ; le score du jour est le même, le score
+  étant lui-même figé (`vendeur_potentiels.md`, M10c).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-scores-fusion.sql` (M7 à M15), lancée en prod en lecture seule, avec
+l'accord de l'utilisateur, le 2026-10-24 (samedi) de 16:38:31 à 16:42:45 UTC (18:38 à 18:42 Paris) ;
+sortie `$Q` = `database/audit/complement-scores-fusion-prod.txt` (187 lignes, numéros cités).
+Lancée hors du créneau de son en-tête (un jour de semaine, 09:00 à 10:45 Paris) :
+`enrich:annuaire` (12:00 Paris, verrou de 960 min, écrit les effectifs de `companies`) et
+`bodacc:reenrich-cession-naf` (16:00 Paris, environ 3 h 45 à `--limit=3000 --delay=4500`, réécrit
+NAF et forme juridique des SIREN à cession) pouvaient tourner pendant la mesure (supposé, non
+vérifié). Seul chiffre de cette table qui en dépende : la taille de M9 (effectifs). Les crons qui
+écrivent la table (00:00 Paris) ou qualifient les cibles (`bodacc:scan`, 11:00 Paris, passé à
+09:11:39 UTC) n'ont pas tourné pendant la mesure. Mesures de cette table : M7, M8, M9, M10a, M12b.
+
+- **M7, schéma.** Index, clé étrangère et empreinte des colonnes identiques à la dev, pour les six
+  tables ; la table de prod a été créée le 2026-03-17 à 10:04:13, après ses premières lignes
+  (2025-12-10) : recréée par un import (supposé : le dump de `DEPLOY.md`, d'où l'`ON UPDATE`, Q1) ;
+  compteur 48136 pour un plus grand id de 48135 et 48135 lignes (M2) : aucun identifiant absent,
+  donc aucun score supprimé ni insertion en échec depuis. Ferme la question M7 de Q7.
+  `diff <(sed -n '2,49p' $F) <(sed -n '1,48p' $Q) && echo identiques` ; `sed -n '10,15p;41p;45p;52p' $Q`
+  ```
+  identiques
+  M7a opportunity_scores opportunity_scores_company_id_score_index 0 company_id,score | …_company_id_unique 1 company_id | …_confidence_index 0 | …_level_index 0 | …_score_index 0 | PRIMARY 1 id
+  M7b	opportunity_scores	opportunity_scores_company_id_foreign	companies	CASCADE
+  M7c	opportunity_scores	10	1946496002
+  M7d	opportunity_scores	48136	2026-03-17 10:04:13	48135
+  ```
+- **M8a, cibles sans score.** 371 en tout, comme CO3 à 09:53 : 344 créées le 2026-10-24, toutes
+  après la dernière passe (colonne `creees_apres_la_derniere_passe`), et 27 créées le 2026-05-26
+  (7) et le 2026-08-20 (20) ; toutes synchronisées le 2026-10-24. Aucune n'a pu être sautée : la
+  passe du 2026-10-23 a noté 35 cibles, et une cible en erreur serait encore dans la file, qui
+  comptait donc au plus 35 + 27 = 62 cibles, une page (déduit). Les 27 : qualifiées par le scan du
+  jour, ou en erreur à chaque passe (supposé : le scan, synchronisation du jour ; pas de journal
+  des erreurs, Q3). Tranche le « non départagé » de Q5 et la question M8 de Q7.
+  `sed -n '57,61p' $Q`
+  ```
+  mesure	creee	synchronisee	health_status	cibles_sans_score	id_min	id_max	creees_apres_la_derniere_passe
+  M8a	2026-05-26	2026-10-24	judicial_recovery	7	170760	345505	0
+  M8a	2026-08-20	2026-10-24	judicial_recovery	20	389484	606302	0
+  M8a	2026-10-24	2026-10-24	judicial_recovery	329	630825	631168	329
+  M8a	2026-10-24	2026-10-24	liquidation	15	631035	631160	15
+  ```
+- **M8b, saut d'un lot sur deux en prod.** Parmi les cibles créées depuis le 2026-10-01, en ordre
+  d'id : un bloc noté le 2026-10-11 (627762 à 627929), puis 200 cibles notées les 12 et 13 (627930 à
+  628122, 193 ; 628123 à 628129, 7), puis un second bloc noté le 2026-10-11 (628130 à 628262, 133).
+  `chunk()` lisant par id croissant, une seule passe ne note des ids plus hauts en laissant des ids
+  plus bas que par le saut : la passe du 2026-10-11 a noté sa page 1 (167 de ces cibles et 33 plus
+  anciennes, 333 − 300, déduit), sauté sa page 2 (les 200) et noté sa page 3 (133) ; 200 + 133 =
+  333, son compte (M4).
+  Les nuits du 12 au 14 notent 200 cibles chacune (M4) et les blocs suivent l'ordre des ids, la
+  file dépassant 200 (déduit). Prouve le saut en prod (supposé jusqu'ici, Q8 (1)) ; ferme la
+  question M8 de Q7.
+  `sed -n '62p;72,78p;88p' $Q`
+  ```
+  mesure	jour	cibles	id_min	id_max
+  M8b	2026-10-10	170	627590	627761
+  M8b	2026-10-11	167	627762	627929
+  M8b	2026-10-12	193	627930	628122
+  M8b	2026-10-13	7	628123	628129
+  M8b	2026-10-11	133	628130	628262
+  M8b	2026-10-13	178	628263	628440
+  M8b	2026-10-14	186	628441	628626
+  M8b	sans score	344	630825	631168
+  ```
+- **M9, score figé.** La méthode redonne les points stockés de 48134 scores sur 48135 à la date de
+  leur calcul. Fraîcheur : 27409 baisses (56,9 %), aucune hausse, 49626 points perdus, 9 au plus,
+  5200 « Très récente » à tort ; santé 291, taille 1877 (effectifs lus pendant la mesure, voir plus
+  haut), gravité 1372, toutes des raisons arrivées après le calcul ; niveaux changés : 4528 par la
+  fraîcheur, 1542 par les trois autres critères, 6035 par les quatre, dont 1875 sortiraient de
+  `good` ou `excellent` ; âge moyen d'un calcul 61,0 jours. Chiffre Q8 (2) en prod ; ferme la
+  question M9 de Q7.
+  `sed -n '89,90p' $Q`
+  ```
+  mesure scores methode_reproduit_au_calcul fraicheur_baisse fraicheur_hausse points_de_fraicheur_perdus perte_max tres_recente_a_tort sante_perimee taille_perimee gravite_perimee raisons_arrivees_apres_le_calcul niveau_change_par_la_fraicheur niveau_change_par_sante_taille_gravite niveau_change_par_les_quatre sortiraient_de_good_ou_excellent age_moyen_du_calcul_j
+  M9	48135	48134	27409	0	49626	9	5200	291	1877	1372	1372	4528	1542	6035	1875	61.0
+  ```
+- **M10a, cohérence.** Aucun score de non-cible, aucun niveau hors palier, aucun score différent de
+  la somme de ses critères (Q8 (5) : 0 en prod, les 107 de dev n'y existent pas) ; 9 scores au
+  maximum de 100 (Q8 (7)) ; 27626 scores ≥ 60, dont 7791 `medium` (Q8 (8)). Ferme la question M10a
+  de Q7, sauf le nombre d'ex aequo à la dixième place, que M10a ne compte pas.
+  `sed -n '91,92p' $Q`
+  ```
+  mesure	scores	scores_de_non_cibles	niveau_hors_palier	score_hors_somme_des_criteres	score_max	ex_aequo_au_score_max	score_60_et_plus	dont_niveau_medium
+  M10a	48135	0	0	0	100	9	27626	7791
+  ```
+- **M12b, passages de `scoring:calculate`.** 35 succès sur 35 jours, du 2026-09-19 22:00:03 au
+  2026-10-23 22:00:02, aucun échec inscrit ; une cible en erreur n'en fait pas échouer la tâche
+  (exception attrapée, Q3). Ferme la question M12b de Q7.
+  `sed -n '131p;133p' $Q`
+  ```
+  mesure	command	status	passages	premier	dernier
+  M12b	scoring:calculate	success	35	2026-09-19 22:00:03	2026-10-23 22:00:02
+  ```
+- Précisé dans le corps : Q1 (schéma de prod, date de création), Q5 et Q8 (1) (les 371, saut prouvé
+  le 2026-10-11), Q7 (liste des mesures), Q8 (2), (5), (7) et (8), Q9.

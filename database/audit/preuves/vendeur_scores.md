@@ -7,7 +7,9 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 (base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; une requête s'écrit
 `echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
-14:22 UTC le 2026-10-24) ; `$V` = `database/audit/verification-urgents-prod.txt`. Dev : `$D` = sortie
+14:22 UTC le 2026-10-24) ; `$V` = `database/audit/verification-urgents-prod.txt` ; `$Q` =
+`database/audit/complement-scores-fusion-prod.txt` (M7 à M15, 2026-10-24 de 16:38:31 à 16:42:45
+UTC ; lecture : dernière section). Dev : `$D` = sortie
 de dev de `complement-scores.sql` (2026-10-24, 14:17 UTC) et `$F` = sortie de dev de
 `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24 de 15:49:19 à 15:49:44 UTC),
 gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application tourne en UTC (`config/app.php`) ;
@@ -32,7 +34,10 @@ depuis la racine du dépôt.
   PRIMARY unique id | vendeur_scores_level_index level | vendeur_scores_score_index score | vendeur_scores_siren_unique unique siren
   ```
 - Prod (M1) : `calculated_at` sans défaut ni `ON UPDATE`, comme la dev ; index de prod non mesurés
-  (M7).
+  (M7). (Corrigé par la prod : index et empreinte des colonnes identiques à la dev ; table créée en
+  prod le 2026-05-26 à 13:33:11 par sa migration, deux minutes avant sa première ligne (13:35:49) ;
+  compteur 339029 pour 339028 lignes, ids 1 à 339028 : aucune ligne supprimée en prod ; `$Q` l.
+  34-37, 48 et 56 ; dernière section.)
   `sed -n '14,16p' $P`
   ```
   vendeur_scores	calculated_at	timestamp	0	NULL	0
@@ -247,7 +252,10 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
 - Les passes incrémentales de dev notent des comptes de la forme k × 500 + reste (2793, 5500, 3776,
   6061, 5350, 4096) ; en prod, celles du 2026-10-21 et du 2026-10-23 valent 1500 et 2000, des
   multiples de 500 (supposé : même saut, M11b) ; la table vendeur figée de prod compte 1500 vendeurs
-  sans score (236758 − 235258), autre multiple de 500.
+  sans score (236758 − 235258), autre multiple de 500. (Corrigé par la prod : saut prouvé pour la
+  passe du 2026-10-23, commencée à 22:30:41 : 2000 SIREN notés, tous dans les pages impaires 1, 3,
+  5 et 7, et 1680 sans score, tous dans les pages paires 2, 4, 6 et 8 ; M11b, `$Q` l. 108-109 ; les
+  1680 sont toute la population sans score, M11a.)
   `sed -n '/^M12a/p' $F | tail -8` ; `sed -n '82,87p' $P` ; `grep '^vendeur_potentiels\s' $R | grep -o -E '"(id|vendeur_score)":[0-9]+'`
   ```
   M12a 2026-10-03 22 2793 · 2026-10-04 20 133886 · 2026-10-08 22 5500 · 2026-10-09 22 3776 · 2026-10-19 22 6061 · 2026-10-20 22 5350 · 2026-10-22 22 4096
@@ -261,7 +269,16 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   prévue (20:00 UTC), contre « 1 h 07 » et un verrou de 3 h dans `bootstrap/app.php`, en recouvrant
   la passe de 22:30 et la reconstruction de 22:45 (supposé : heure de début non lue, M12) ; 291158
   lignes à 14,4 par seconde, contre 56 le 2026-08-19. Supposé : chaque page de 500 relance toute
-  l'agrégation de `bodacc_scan` avec un `OFFSET` croissant (Q3 W2).
+  l'agrégation de `bodacc_scan` avec un `OFFSET` croissant (Q3 W2). (Corrigé par la prod : passe
+  du 2026-10-18 prouvée de 20:00:44, première ligne, à 01:37:47, dernière ligne et fin inscrite
+  dans `cron_runs`, soit 5 h 37 min 03 s, de 48500 à 56000 lignes par heure ; la passe de 22:30 a
+  tourné en même temps et fini à 22:31:15 ; les passes des dimanches précédents ont fini à 21:44:16
+  (2026-09-20), 21:59:43 (09-27), 22:07:55 (10-04) et 21:56:20 (10-11), soit 1 h 44 à 2 h 08
+  après 20:00 (départ lu à 20:00:26 les 09-20 et 09-27, supposé à 20:00 les 10-04 et 10-11, leurs
+  lignes ayant été réécrites) : celle du 10-18 a duré 2,6 à 3,2 fois plus ; M12a, `$Q` l. 117-126 ;
+  M12c, l. 139, 147, 155, 163, 171 et 172. Cause de cet allongement inconnue (supposé, sans preuve :
+  première passe après le passage de la prod à MySQL 8.4, commit `ef773c6` du 2026-10-16, date de
+  mise en prod non lue).)
   `sed -n '/^M12c/p' $F` ; `grep '^vendeur_scores' $R | grep -o '"calculated_at":\[[^]]*\]'` ; `sed -n '82,83p' $P`
   ```
   M12c vendeur:calculate-scores success 2026-10-03 22:32:03 · 10-08 22:31:42 · 10-09 22:30:52 · 10-19 22:32:22 · 10-20 22:31:20 · 10-22 22:31:43   (rien le 10-04)
@@ -276,7 +293,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   UTC) et jamais refaits en dev, faute de passe complète achevée ; 625 seulement ont une annonce de
   dissolution insérée ou réécrite après leur score (152 notés après le correctif). Le chiffre de B
   est donc surtout un effet de la dev ; en prod, la passe du 2026-10-18 a refait toute la population
-  (supposé : achevée).
+  (supposé : achevée). (Corrigé par la prod : achevée, fin inscrite le 2026-10-19 à 01:37:47, M12c,
+  `$Q` l. 172.)
   `echo "WITH x AS (SELECT vp.siren, vs.calculated_at FROM vendeur_potentiels vp JOIN vendeur_scores vs ON vs.siren = vp.siren WHERE vp.en_dissolution = 1 AND JSON_EXTRACT(vs.details, '\$.dissolution_amiable.score') = 0), d AS (SELECT x.siren, x.calculated_at, MIN(m.created_at) AS premiere_insertion, MAX(m.updated_at) AS derniere_maj FROM x JOIN bodacc_scan m ON m.siren = x.siren AND m.type_annonce = 'modification' AND m.date_publication >= '2024-10-22' AND LOWER(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(m.bodacc_raw, '\$.fields.modificationsgenerales')), '')) REGEXP 'dissolution|liquidation amiable' GROUP BY x.siren, x.calculated_at) SELECT (calculated_at < '2026-08-18 20:50:18'), (premiere_insertion > calculated_at OR derniere_maj > calculated_at), COUNT(*), MIN(calculated_at), MAX(calculated_at) FROM d GROUP BY 1, 2 ORDER BY 1, 2;" | $DB` (15:32) ;
   `git log -1 --format='%h %ad %s' --date=iso a733bbf`
   ```
@@ -291,6 +309,14 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   16:16:25, dont 568 « très probables » ; la table vendeur de dev a la même population que les scores
   (M11a : 0 absent, 0 en trop). Prod : 40173 scores calculés avant la passe complète du 2026-10-18
   (mai 23927, août 8266, septembre 7980), donc hors population ce jour-là (déduit ; M11a le mesure).
+  (Corrigé par la prod : 40063 scores hors de la population d'aujourd'hui, dont 628 des 3210
+  « très probables », calculés du 2026-05-26 au 2026-09-27 21:56:11 ; M11a, `$Q` l. 106. Les 110
+  autres scores d'avant octobre, 40173 − 40063, sont dans la population d'aujourd'hui avec un score
+  ancien (supposé : SIREN revenus dans la fenêtre après la passe du 2026-10-18 par une nouvelle
+  modification, la passe de 00:30 ne refaisant pas un score existant). Aucun score n'est
+  daté du 1er au 17 octobre : les modifications de 2024 n'étant gardées que pour les derniers jours
+  de chaque mois (`bodacc_scan.md`, Q8-1), aucun SIREN n'a quitté la fenêtre entre les passes du
+  2026-10-04 et du 2026-10-18 (déduit, comme les 0 ligne restante des passes des 09-06 et 09-13).)
   `echo "SELECT (vp.siren IS NOT NULL), COALESCE(vp.is_patrimonial, -1), COUNT(*), SUM(vs.level = 'tres_probable'), MIN(vs.calculated_at), MAX(vs.calculated_at) FROM vendeur_scores vs LEFT JOIN vendeur_potentiels vp ON vp.siren = vs.siren GROUP BY 1, 2;" | $DB` (15:37) ; `sed -n '/^M11a/p' $F` ; `sed -n '50,53p' $P`
   ```
   1	0	212664	622	2026-05-26 13:57:25	2026-10-22 22:31:43
@@ -386,14 +412,19 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
 - Mesures de production qui manquent (numérotation commune aux six fichiers, à la suite de M1 à M6
   de `complement-scores.sql`, regroupées dans `database/audit/complement-scores-fusion.sql`, sortie
   de dev `$F`) :
-  - **M7** — index et compteur de la table : unique `siren` en prod ? Dev : Q1.
+  - **M7** — index et compteur de la table : unique `siren` en prod ? Dev : Q1. Faite : oui
+    (dernière section).
   - **M11a** — population vendeur d'aujourd'hui face à la table : population sans score, scores
     hors population (40173 déduits), très probables de la table, hors population et du module,
-    types de signaux inconnus et anciennetés de 120 ans dans la population. Dev : Q5.
+    types de signaux inconnus et anciennetés de 120 ans dans la population. Dev : Q5. Faite : 1680,
+    40063, 3210, 628, 2640, 0 et 763 (dernière section).
   - **M11b** — pages de 500 SIREN de la dernière passe du soir : le saut d'un lot sur deux se
-    voit-il en prod ? Dev : pages impaires notées, paires sautées.
+    voit-il en prod ? Dev : pages impaires notées, paires sautées. Faite : oui, passe du 2026-10-23
+    (dernière section).
   - **M12** — heures à plus de 1000 lignes (M12a) et passages de `vendeur:calculate-scores` sur 35
-    jours (M12b, M12c) : début, fin et durée de la passe du dimanche, échecs. Dev : Q5.
+    jours (M12b, M12c) : début, fin et durée de la passe du dimanche, échecs. Dev : Q5. Faite :
+    5 h 37 le 2026-10-18, aucun échec (dernière section) ; reste non mesurable : l'heure de début
+    des passes des 10-04 et 10-11, dont les lignes ont été réécrites.
 
 ## Q8 — Fiabilité
 
@@ -401,16 +432,22 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   après la passe du 2026-10-22, toutes les pages paires (Q5, prouvé) ; la passe suivante en notera
   une partie et en sautera d'autres, la passe du dimanche les rattrape tous (déduit du code). Prod :
   1500 vendeurs sans score dans la table figée du 2026-09-03 et passes de 1500 et 2000, des multiples
-  de 500 (supposé : même cause, M11b). Cause : `chunk(500)` par `OFFSET` sur une sélection
+  de 500 (supposé : même cause, M11b). (Corrigé par la prod : prouvé, 1680 SIREN de la population
+  sans score, toutes les pages paires de la passe du 2026-10-23 ; M11b, `$Q` l. 108-109.) Cause :
+  `chunk(500)` par `OFFSET` sur une sélection
   `whereNull('vs.siren')` que l'écriture rétrécit, depuis `7e79f70` (Q3, Q6). Rattachement :
   nouveau, à joindre à `opportunity_scores` (1).
 - (2) **Scores hors population jamais retirés.** Dev : 40714 (14 %), dont 568 des 1228 « très
-  probables » ; prod : 40173 (11,8 %) déduits, M11a. Calculés sous les règles d'avant le 2026-08-18
-  en dev (Q6). Lus par l'Admin, la fiche vendeur ouverte par lien direct, les annonces et les plans
+  probables » ; prod : 40173 (11,8 %) déduits, M11a. (Corrigé par la prod : 40063 sur 339028
+  (11,8 %), dont 628 des 3210 « très probables », calculés du 2026-05-26 au 2026-09-27 ; M11a, `$Q`
+  l. 106.) Calculés sous les règles d'avant le 2026-08-18 en dev (Q6) ; en prod, une partie aussi
+  (23927 scores datent de mai, M3). Lus par l'Admin, la fiche vendeur ouverte par lien direct, les annonces et les plans
   de cession (Q4). Cause : aucun écrivain ne supprime. Rattachement : R16 pour les comptes de
   l'Admin ; suppression : nouveau.
 - (3) **Passe complète du dimanche plus longue que son créneau.** Prod : au moins 5 h 37 le
-  2026-10-18 (supposé : départ à 20:00 non lu), pour 1 h 07 et un verrou de 3 h écrits ; elle
+  2026-10-18 (supposé : départ à 20:00 non lu), pour 1 h 07 et un verrou de 3 h écrits. (Corrigé
+  par la prod : 5 h 37 prouvées, de 20:00:44 à 01:37:47 ; les dimanches précédents, 1 h 44 à 2 h 08,
+  déjà plus que les 1 h 07 écrites ; M12a et M12c, `$Q` l. 117-126 et 139-172.) Elle
   recouvre la passe de 00:30 et la reconstruction de 00:45 Paris, qui copie alors des scores à moitié
   refaits (sans effet en prod tant que la reconstruction échoue, #296). Cause supposée : agrégation
   relancée à chaque page, à `OFFSET` croissant (Q3 W2). Dev : passe interrompue le 2026-10-04.
@@ -421,7 +458,9 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   reste des 3584 de B tient à la dev). Rattachement : #196.
 - (5) **Écrivains sans types de signaux ni exclusion des cédants** (W3, W4) : 0 sur 20 au critère
   « Types de signaux » jusqu'au dimanche ; dev : 46 lignes, toutes hors population (Q6), 0 dans la
-  population (M11a) ; prod : M11a. Rattachement : #196.
+  population (M11a) ; prod : M11a. (Corrigé par la prod : 0 SIREN de la population à « Types de
+  signaux inconnus », la passe du dimanche les ayant refaits ; M11a, `$Q` l. 106.) Rattachement :
+  #196.
 - (6) **Population fausse à la source.** L'exclusion des « déjà cédés » retire des acquéreurs (le
   SIREN d'une annonce de cession est celui de l'acquéreur, R11 ; dev : 7240 SIREN, `bodacc_scan.md`)
   et ignore les cessions de 2026 (années écrites en dur, #196). Rattachement : R11, #196.
@@ -439,7 +478,8 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   le manque de donnée abaisse tous les scores, inégalement selon le critère. Choix de barème, sans
   défaut de code (A seul ; vérifié). Rattachement : nouveau (à trancher).
 - (10) **Données d'entrée** : date de création au 1900-01-01 notée 15 sur 15 en ancienneté (R18 ;
-  dev : 555 scores de la population non patrimoniale, 644 de la population entière) ; dirigeant au
+  dev : 555 scores de la population non patrimoniale, 644 de la population entière ; prod : 763 de
+  la population entière, M11a, `$Q` l. 106) ; dirigeant au
   code INPI `40` (liquidateur) dans l'âge (#194, R31 ; `vendeur_potentiels.md`, Q8 (5)) ; secteur et
   ancienneté « inconnus » où le scan a vidé les champs SIRENE (R3, supposé). Rattachement : R18,
   #194, R31, R3.
@@ -448,9 +488,11 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
 
 - Liste et carte du module Vendeur, carte d'accueil, recherche : vendeur sans score (« — »), rangé
   en fin de tri par score, jusqu'au dimanche (dev : 4000) ; en prod, 1500 dans la table figée depuis
-  le 2026-09-03 (Q8 (1)).
+  le 2026-09-03, et 1680 vendeurs de la population sans score après la passe du 2026-10-23 (M11b)
+  (Q8 (1)).
 - Admin : « Scores vendeur calculés » et « Très probables (cession) » comptent les scores hors
-  population : dev, 1228 très probables contre 622 au tableau de bord du module (Q8 (2)).
+  population : dev, 1228 très probables contre 622 au tableau de bord du module ; prod, 3210
+  contre 2640 (M11a) (Q8 (2)).
 - Fiche vendeur ouverte par un lien direct, annonces et plans de cession : score périmé, sous
   d'anciennes règles, d'un SIREN sorti de la population (dev : 3 des 436 SIREN d'annonces actives,
   relevé A, 14:52) ; bouton « Recalculer » qui donne un autre score que la nuit, ou une erreur (Q8
@@ -459,4 +501,93 @@ Inventaire de Q3 (lectures : `RebuildVendeurPotentielsCommand.php:166`, `Vendeur
   donnée (Q8 (9)), faussée pour les vendeurs touchés par R3, R11, R18 et #196 (Q8 (6), (10)).
 - Prod : la fiche lit le score de la dernière passe, la liste celui du 2026-09-03 ; la carte montre
   deux scores pour un même SIREN selon la couche (Vendeurs : copie ; Annonces : direct)
-  (`vendeur_potentiels.md`, Q9).
+  (`vendeur_potentiels.md`, Q9) ; score différent pour 31006 vendeurs de la liste, niveau différent
+  pour 6754 (M11a).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-scores-fusion.sql` (M7 à M15), lancée en prod en lecture seule, avec
+l'accord de l'utilisateur, le 2026-10-24 (samedi) de 16:38:31 à 16:42:45 UTC (18:38 à 18:42 Paris) ;
+sortie `$Q` = `database/audit/complement-scores-fusion-prod.txt` (187 lignes, numéros cités).
+Lancée hors du créneau de son en-tête (un jour de semaine, 09:00 à 10:45 Paris) :
+`enrich:annuaire` (12:00 Paris, verrou de 960 min, écrit les effectifs de `companies`) et
+`bodacc:reenrich-cession-naf` (16:00 Paris, environ 3 h 45, réécrit NAF, forme juridique, nom et
+date de création des SIREN à cession dans `bodacc_scan`) pouvaient tourner pendant la mesure
+(supposé, non vérifié). M11 et M12 ne lisent aucune de ces colonnes (la population ne dépend que
+du type, de l'année, de la date et du SIREN des annonces) : sans effet. Les écrivains de la table
+(00:30 Paris, 08:00 Paris, dimanche 22:00 Paris) n'ont pas tourné pendant la mesure. Mesures de
+cette table : M7, M11a, M11b, M12a, M12b, M12c.
+
+- **M7, schéma.** Index (unique `siren`) et empreinte des colonnes identiques à la dev
+  (`opportunity_scores.md`, dernière section, pour la comparaison des six tables) ; table créée en
+  prod le 2026-05-26 à 13:33:11, sous MySQL 8.0, par sa migration : la contre-épreuve de l'`ON
+  UPDATE` vaut aussi en prod ; compteur 339029, plus grand id 339028, 339028 lignes : aucune ligne
+  supprimée ni insertion en échec. Ferme la question M7 de Q7.
+  `sed -n '34,37p;48p;56p' $Q`
+  ```
+  M7a vendeur_scores PRIMARY 1 id | vendeur_scores_level_index 0 level | vendeur_scores_score_index 0 score | vendeur_scores_siren_unique 1 siren
+  M7c	vendeur_scores	10	993894452
+  M7d	vendeur_scores	339029	2026-05-26 13:33:11	339028
+  ```
+- **M11a, population.** 300645 SIREN dans la population ; 1680 sans score ; 40063 scores hors
+  population, calculés du 2026-05-26 au 2026-09-27 21:56:11 ; 3210 « très probables » dans la
+  table (le compte de l'Admin), dont 628 hors population, et 2640 au tableau de bord du module
+  (jointure à la liste non patrimoniale) ; score de la liste différent de celui de la fiche pour
+  31006 vendeurs, niveau pour 6754 ; 0 « types de signaux inconnus » et 763 anciennetés de 120 ans
+  et plus dans la population. Lecture vérifiée contre la requête : `population_sans_score` compte
+  les SIREN de la population sans ligne `vendeur_scores`, `scores_hors_population` les lignes
+  `vendeur_scores` hors de la population, `tres_probables_du_module` les « très probables » joints
+  à une ligne non patrimoniale de la liste. Tranche Q5 et Q8 (2), (5) et (10) en prod ; ferme la
+  question M11a de Q7.
+  `sed -n '105,106p' $Q`
+  ```
+  mesure population population_absente_de_la_liste liste_hors_population population_sans_score scores_hors_population tres_probables_de_la_table tres_probables_hors_population tres_probables_du_module hors_population_calcul_min hors_population_calcul_max score_liste_different_fiche niveau_liste_different_fiche population_types_de_signaux_inconnus population_anciennete_120_ans_et_plus
+  M11a	300645	71839	7952	1680	40063	3210	628	2640	2026-05-26 13:35:49	2026-09-27 21:56:11	31006	6754	0	763
+  ```
+- **M11b, saut d'un lot sur deux.** Passe du soir lue : celle commencée le 2026-10-23 à 22:30:41 ;
+  2000 SIREN notés, tous dans les pages impaires 1, 3, 5 et 7 ; 1680 sans score, tous dans les pages
+  paires 2, 4, 6 et 8 (500 + 500 + 500 + 180). Prouve le saut en prod (supposé jusqu'ici, Q5, Q8
+  (1)) ; ferme la question M11b de Q7.
+  `sed -n '107,109p' $Q`
+  ```
+  mesure	debut_de_la_passe	etat	sirens	pages	dans_une_page_impaire	premiere_page	derniere_page
+  M11b	2026-10-23 22:30:41	notes_par_la_passe	2000	4	2000	1	7
+  M11b	2026-10-23 22:30:41	sans_score	1680	4	0	2	8
+  ```
+- **M12a et M12c, passe du dimanche.** Le 2026-10-18, première ligne à 20:00:44, dernière à
+  01:37:47, de 48500 à 56000 lignes par heure, 291158 en tout ; fin inscrite dans `cron_runs` à
+  01:37:47 ; la passe de 22:30 a tourné en même temps (fin à 22:31:15). Fins des passes des
+  dimanches précédents : 21:44:16, 21:59:43, 22:07:55 et 21:56:20 ; départs lus à 20:00:26 les
+  2026-09-20 et 09-27. Les heures à plus de 1000 lignes des passes d'août et de septembre sont les
+  scores des SIREN sortis de la population juste après (Q5). Prouve la durée de Q5 et Q8 (3) ; ferme
+  la question M12 de Q7.
+  `sed -n '117,126p;139p;147p;155p;163p;171,172p' $Q`
+  ```
+  M12a	2026-09-20 20	1958	2026-09-20 20:00:26	2026-09-20 20:59:59
+  M12a	2026-09-20 21	1582	2026-09-20 21:00:00	2026-09-20 21:43:55
+  M12a	2026-09-27 20	1880	2026-09-27 20:00:26	2026-09-27 20:59:59
+  M12a	2026-09-27 21	2560	2026-09-27 21:00:13	2026-09-27 21:56:11
+  M12a	2026-10-18 20	51500	2026-10-18 20:00:44	2026-10-18 20:59:40
+  M12a	2026-10-18 21	56000	2026-10-18 21:00:08	2026-10-18 21:59:36
+  M12a	2026-10-18 22	52500	2026-10-18 22:00:09	2026-10-18 22:59:29
+  M12a	2026-10-18 23	48500	2026-10-18 23:00:04	2026-10-18 23:59:34
+  M12a	2026-10-19 00	51500	2026-10-19 00:00:10	2026-10-19 00:59:56
+  M12a	2026-10-19 01	31158	2026-10-19 01:00:32	2026-10-19 01:37:47
+  M12c	vendeur:calculate-scores	success	2026-09-20 21:44:16
+  M12c	vendeur:calculate-scores	success	2026-09-27 21:59:43
+  M12c	vendeur:calculate-scores	success	2026-10-04 22:07:55
+  M12c	vendeur:calculate-scores	success	2026-10-11 21:56:20
+  M12c	vendeur:calculate-scores	success	2026-10-18 22:31:15
+  M12c	vendeur:calculate-scores	success	2026-10-19 01:37:47
+  ```
+- **M12b, passages.** `vendeur:calculate-scores` : 40 succès en 35 jours (35 passes de 00:30 et 5
+  du dimanche), aucun échec inscrit ; `listings:resolve-sirens` : 35 succès. Ferme la question M12
+  de Q7 pour les échecs.
+  `sed -n '132p;135p' $Q`
+  ```
+  M12b	listings:resolve-sirens	success	35	2026-09-20 06:26:08	2026-10-24 06:03:01
+  M12b	vendeur:calculate-scores	success	40	2026-09-19 22:31:08	2026-10-23 22:33:23
+  ```
+- Précisé dans le corps : Q1 (schéma, création et compteur de prod), Q5 (saut prouvé, durée de la
+  passe du dimanche, scores hors population), Q7 (liste des mesures), Q8 (1), (2), (3), (5) et (10),
+  Q9.

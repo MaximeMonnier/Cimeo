@@ -7,7 +7,9 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 (base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; une requête s'écrit
 `echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
-14:22 UTC le 2026-10-24). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+14:22 UTC le 2026-10-24) ; `$Q` = `database/audit/complement-scores-fusion-prod.txt` (M7 à M15,
+2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : dernière section). Dev : `$D` = sortie de dev de
+`complement-scores.sql` (2026-10-24, 14:17
 UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
 de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
 tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». Table vide en dev, 2 lignes
@@ -40,7 +42,10 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
    * multi-utilisateurs arrivera (ADR-002) — la colonne se remplace, la table reste.
   ```
 - Prod (M1) : `created_at` et `updated_at` nullables, sans défaut ; reste du schéma de prod non
-  mesuré (M7).
+  mesuré (M7). (Corrigé par la prod : index et empreinte des colonnes identiques à la dev ; table
+  créée en prod le 2026-08-17 à 12:52:49, par sa migration ; compteur 4 pour un plus grand id de 3
+  et 2 recherches (M15) : un identifiant absent, une recherche supprimée ou une insertion en échec ;
+  `$Q` l. 16-17, 46 et 53 ; dernière section.)
   `sed -n '10,11p' $P`
   ```
   saved_searches	created_at	timestamp	1	NULL	0
@@ -50,6 +55,10 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
   supprimée, ou une insertion en échec, depuis la restauration ; ou un compteur porté par le dump
   lui-même (supposé dans les trois cas : `CREATE TABLE … AUTO_INCREMENT=n` d'un dump garde le
   compteur de la source). A et B concordent sur le compteur, pas sur sa cause (supposée).
+  (Précisé par la prod : la table de prod existe depuis le 2026-08-17 12:52:49, deux heures avant la
+  restauration de la dev (15:08:12), et la prod a perdu un identifiant sur trois ; un dump de prod
+  pris après la création et la suppression d'une première recherche donnerait exactement la table
+  de dev, vide au compteur 2 ; reste supposé, la source du dump n'étant pas tracée ; `$Q` l. 53.)
   `sed -n '/^M7d.*saved_searches/p' $F`
   ```
   M7d	saved_searches	2	2026-08-17 15:08:12	NULL
@@ -158,10 +167,13 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
   de `complement-scores.sql`, regroupées dans `database/audit/complement-scores-fusion.sql`, sortie
   de dev `$F`) :
   - **M7** — compteur `AUTO_INCREMENT` et index de la table en prod : des recherches ont-elles été
-    supprimées (compteur au-dessus du plus grand id) ? Dev : compteur 2, table vide.
+    supprimées (compteur au-dessus du plus grand id) ? Dev : compteur 2, table vide. Faite : un
+    identifiant absent sur trois (dernière section).
   - **M15** — une ligne par visiteur, sans identifiant (favoris et recherches) : les deux visiteurs
     des recherches ont-ils écrit avant (favori, cookie plus ancien), et leur cookie est-il plus vieux
-    que la première recherche ? Dev : aucune recherche.
+    que la première recherche ? Dev : aucune recherche. Faite : le premier a des favoris d'avril, le
+    second n'a rien écrit d'autre (dernière section) ; reste non mesurable en base : la date de pose
+    du cookie du second.
 
 ## Q8 — Fiabilité
 
@@ -169,8 +181,12 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
   invisibles au plus tard vers le 2026-11-18 et le 2026-11-19, 90 jours après leur création, plus
   tôt si le cookie de leur visiteur a été posé avant (visite de la liste Opportunités, de Mes
   données ou favori, `favorites.md` Q3) ; les lignes restent en base (supposé : date de pose du
-  cookie inconnue ; M15). Cause : identité par cookie sans prolongation ni compte (ADR-002 en
-  attente). Rattachement : nouveau, à joindre à `favorites` (1).
+  cookie inconnue ; M15). (Corrigé par la prod : la recherche du 2026-08-20 est celle du visiteur
+  des deux favoris d'avril, dont le cookie est d'un an (`favorites.md`, Q8 (1)) : visible jusqu'au
+  2027-04-08 au plus tard ; seule celle du 2026-08-21, unique écrit de son visiteur, dépend d'un
+  cookie de 90 jours au plus : invisible au plus tard vers le 2026-11-19 ; M15, `$Q` l. 185-186 ;
+  supposé : cookies gardés par le navigateur.) Cause : identité par cookie sans prolongation ni
+  compte (ADR-002 en attente). Rattachement : nouveau, à joindre à `favorites` (1).
 - (2) **Nom en double à la casse près** : renommer vers un nom déjà pris lève une exception
   (supposé), et enregistrer « test » quand « Test » existe écrase la requête de « Test » sans le
   dire (Q3). Latent : 2 lignes en prod. Rattachement : nouveau.
@@ -178,5 +194,41 @@ ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
 ## Q9 — Conséquences
 
 - Recherches enregistrées qui disparaissent du menu de la carte sans avertissement, propres au
-  navigateur, partagées entre les personnes d'un même navigateur (Q8 (1)).
+  navigateur, partagées entre les personnes d'un même navigateur (Q8 (1)) ; en prod, la première à
+  disparaître sera celle du 2026-08-21, au plus tard vers le 2026-11-19 (M15).
 - Renommage qui échoue en erreur, ou recherche existante remplacée sans avertissement (Q8 (2)).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-scores-fusion.sql` (M7 à M15), lancée en prod en lecture seule, avec
+l'accord de l'utilisateur, le 2026-10-24 (samedi) de 16:38:31 à 16:42:45 UTC (18:38 à 18:42 Paris) ;
+sortie `$Q` = `database/audit/complement-scores-fusion-prod.txt` (187 lignes, numéros cités). Hors
+du créneau de son en-tête ; aucun cron n'écrit cette table, et les crons qui pouvaient tourner
+(`enrich:annuaire`, `bodacc:reenrich-cession-naf`, supposé) ne la lisent pas. Aucune valeur de
+`session_id`, de nom ni de requête ne sort. Mesures de cette table : M7, M15.
+
+- **M7, schéma et compteur.** Index unique `(session_id, name)` et empreinte des colonnes identiques
+  à la dev (`opportunity_scores.md`, dernière section, pour la comparaison des six tables) ; table
+  créée en prod le 2026-08-17 à 12:52:49, par sa migration ; compteur 4, plus grand id 3, et 2
+  recherches (M15) : un identifiant absent, une recherche supprimée ou une insertion en échec.
+  Précise Q1 ; ferme la question M7 de Q7.
+  `sed -n '16,17p;46p;53p' $Q`
+  ```
+  M7a	saved_searches	PRIMARY	1	id
+  M7a	saved_searches	saved_searches_session_id_name_unique	1	session_id,name
+  M7c	saved_searches	6	1286656413
+  M7d	saved_searches	4	2026-08-17 12:52:49	3
+  ```
+- **M15, visiteurs.** La recherche du 2026-08-20 08:29:39 appartient au visiteur des deux favoris
+  d'avril (première écriture le 2026-04-08, cookie d'un an, `favorites.md`, dernière section) ; celle
+  du 2026-08-21 15:50:42 est le seul écrit de son visiteur. Lecture vérifiée contre la requête : une
+  ligne par `session_id` sur l'union des favoris et des recherches. Tranche Q8 (1) ; ferme la
+  question M15 de Q7.
+  `sed -n '184,186p' $Q`
+  ```
+  mesure	favoris	recherches	premiere_ecriture	derniere_ecriture	premiere_ecriture_il_y_a_plus_de_90_jours	notes
+  M15	2	1	2026-04-08 18:40:29	2026-08-20 08:29:39	1	0
+  M15	0	1	2026-08-21 15:50:42	2026-08-21 15:50:42	0	0
+  ```
+- Précisé dans le corps : Q1 (schéma, création et compteur de prod ; compteur de dev), Q7 (liste des
+  mesures), Q8 (1), Q9.

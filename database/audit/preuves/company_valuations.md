@@ -9,7 +9,8 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
 14:22 UTC le 2026-10-24) ; `$E` = `database/audit/complement-entreprises-prod.txt` (2026-10-24, de
 09:52:55 à 09:54:47 UTC) ; `$ER` = `database/audit/complement-entreprises-relecture-prod.txt`
-(2026-10-24, mesure VA1). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+(2026-10-24, mesure VA1) ; `$Q` = `database/audit/complement-scores-fusion-prod.txt` (M7 à M15,
+2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : dernière section). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
 UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
 de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
 tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». La table de dev vient de la
@@ -32,7 +33,10 @@ dépôt.
   company_valuations_company_id_index company_id | company_valuations_confidence_index confidence | company_valuations_valuation_median_index valuation_median | PRIMARY unique id
   company_valuations_company_id_foreign	CASCADE
   ```
-- Prod (M1) : même `calculated_at`, `ON UPDATE` compris ; index de prod non mesurés (M7).
+- Prod (M1) : même `calculated_at`, `ON UPDATE` compris ; index de prod non mesurés (M7). (Corrigé
+  par la prod : index, clé étrangère et empreinte des colonnes identiques à la dev ; table de prod
+  créée le 2026-03-12 à 22:40:44, après ses premières lignes du 2025-12-12, donc recréée par un
+  import, supposé le dump d'`opportunity_scores` Q1 ; `$Q` l. 2-5, 39, 43 et 50 ; dernière section.)
   `sed -n '2,4p' $P`
   ```
   company_valuations	calculated_at	timestamp	0	CURRENT_TIMESTAMP	1
@@ -56,7 +60,9 @@ dépôt.
 - Compteur à 29539 pour 29509 lignes et un plus grand id de 29538 (dev) : 29 identifiants absents,
   tous isolés et du premier jour, le 2025-12-12 entre 17:58:20 et 18:00:22 (A seul ; précisé). Cause
   inconnue (supposé : entreprises supprimées pour de bon, par cascade, ou insertions en échec ce
-  jour-là) ; sans effet.
+  jour-là) ; sans effet. (Précisé par la prod : compteur 31830, plus grand id 31829, 31800 lignes,
+  soit 29 identifiants absents aussi ; supposé les mêmes, la dev étant une copie de la prod, et
+  aucun trou nouveau depuis ; `$Q` l. 50.)
   `echo "SELECT MIN(id), MAX(id), COUNT(*) FROM company_valuations; SELECT auto_increment FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'company_valuations';" | $DB` (15:34) ;
   `echo "SELECT id + 1, next_id - id - 1, created_at FROM (SELECT id, created_at, LEAD(id) OVER (ORDER BY id) AS next_id FROM company_valuations) t WHERE next_id > id + 1;" | $DB` (15:34)
   ```
@@ -211,7 +217,12 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   `par_effectifs_avec_comptes` des non-cibles, pas leur nombre (4465) ; 367 = 27107 calculées en
   octobre − 26740 de la dernière passe, et n'ajoute pas les 228 cibles calculées avant octobre
   (4693 lignes d'avant octobre, dont 4465 de non-cibles). Cause du saut en prod : supposée celle de
-  la dev, M10b.
+  la dev, M10b. (Corrigé par la prod : 595 valorisations de cibles non refaites par la passe du
+  2026-10-23, 393 + 202, et 26740 refaites ; toutes les 595 sont sans effectif connu, 393 sans
+  comptes, 202 avec des comptes que `canCalculate()` refuse (supposé : dernier exercice sans CA ni
+  actif exploitable, non lu) ; la plus récente de ces valorisations date du 2026-10-21, une cible
+  perdant son effectif garde donc la valorisation de sa dernière passe calculable ; M10b, `$Q`
+  l. 94-99 ; effectifs lus pendant la mesure, voir la dernière section.)
 - Ordre des crons : la reconstruction de `vendeur_potentiels` (00:45 Paris) précède la
   valorisation (01:00) : la table vendeur copie la valorisation de la veille.
   `grep -n -E "command\('(vendeur:rebuild-potentiels|valuation:calculate)" -A1 bootstrap/app.php`
@@ -282,17 +293,22 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   de `complement-scores.sql`, regroupées dans `database/audit/complement-scores-fusion.sql`, sortie
   de dev `$F`) :
   - **M7** — index, clés étrangères, empreinte des colonnes et compteur de la table : l'index
-    `company_id` est-il sans unicité en prod, la clé `CASCADE` ? Dev : Q1.
+    `company_id` est-il sans unicité en prod, la clé `CASCADE` ? Dev : Q1. Faite : oui, comme la dev
+    (dernière section).
   - **M10b** — valorisations de cibles non refaites par la dernière passe, rangées par effectif
     connu et comptes présents : les 595 de prod sont-elles celles que `canCalculate()` refuse ?
-    Dev : 23 sans effectif ni comptes, 200 sans effectif avec des comptes.
+    Dev : 23 sans effectif ni comptes, 200 sans effectif avec des comptes. Faite : 595, toutes sans
+    effectif (dernière section) ; reste non mesuré, M10b ne le lisant pas : pourquoi les comptes
+    des 202 sont refusés (supposé : dernier exercice sans CA ni actif exploitable).
   - **M10c** — valorisations copiées dans `vendeur_potentiels` : combien viennent de non-cibles dans
-    la table figée de prod, et diffèrent de la valorisation du jour ? Dev : 715 sur 1693, 0.
+    la table figée de prod, et diffèrent de la valorisation du jour ? Dev : 715 sur 1693, 0. Faite :
+    715 sur 1650, 111 différentes (dernière section).
   - **M10d** — top secteurs de la Synthèse Cessions : combien de valorisations y sont comptées
     plusieurs fois, d'entreprises retirées, et de combien la somme gonfle-t-elle ? Dev : 1643 lignes
-    pour 1420 entreprises, ×1,82.
+    pour 1420 entreprises, ×1,82. Faite : ×1,86 (dernière section).
   - **M12b** — passages et échecs de `valuation:calculate` sur 35 jours (`cron_runs`) : la passe
-    tourne-t-elle chaque nuit ? Dev : 6 succès du 2026-10-03 au 2026-10-22.
+    tourne-t-elle chaque nuit ? Dev : 6 succès du 2026-10-03 au 2026-10-22. Faite : 35 succès en 35
+    jours (dernière section).
 
 ## Q8 — Fiabilité
 
@@ -302,7 +318,8 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   écrivain ne retire une valorisation devenue sans objet ; origine supposée : la commande lancée à la
   main sans `--only-targets` (Q3). Lues par la fiche, Mes données, la recherche, le tableau de bord,
   l'Admin et le module Vendeur (dev : 715 des 1693 valorisations de `vendeur_potentiels`, M10c sur
-  dev). Rattachement : nouveau.
+  dev ; prod : 715 des 1650 de la table figée, les mêmes bornes de dates, M10c, `$Q` l. 101).
+  Rattachement : nouveau.
   `sed -n '/^M10c/p' $F`
   ```
   M10c	0	136803	715	0	2025-12-12 18:12:33	2026-06-01 10:56:49	0	0
@@ -311,7 +328,9 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
 - (2) **Valorisation de cible devenue incalculable conservée.** Prod : 595 (déduit, Q5) ; dev : 223,
   calculées du 2025-12-13 au 2026-10-09, toutes sans effectif, 200 avec des comptes inexploitables
   (M10b sur dev). Cause : `canCalculate()` faux → cible sautée, l'ancienne valorisation reste (Q3).
-  Prod : M10b. Rattachement : nouveau.
+  Prod : M10b. (Corrigé par la prod : 595 prouvées, toutes sans effectif, 393 sans comptes, 202 avec
+  des comptes refusés, calculées du 2025-12-13 au 2026-10-21 ; M10b, `$Q` l. 94-95.) Rattachement :
+  nouveau.
   `sed -n '/^M10b/p' $F`
   ```
   M10b	0	0	0	23	2025-12-13 11:43:24	2026-10-09 23:01:39
@@ -333,7 +352,9 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
   cession : dev, toutes années, 1643 lignes pour 1420 cibles valorisées, 179 cibles à plusieurs
   annonces, somme des médianes multipliée par 1,82 ; aucune entreprise retirée n'y entre en dev, le
   filtre `deleted_at` manquant (R30). Déjà constaté par `bodacc_scan.md` (Q9-17 : 123 lignes pour
-  119 entreprises en 2025), sans réparation listée. Prod : M10d.
+  119 entreprises en 2025), sans réparation listée. Prod : M10d. (Corrigé par la prod : toutes
+  années, 1881 lignes pour 1611 cibles valorisées, 207 à plusieurs annonces, somme des médianes
+  multipliée par 1,86, aucune entreprise retirée ; M10d, `$Q` l. 104.)
   `sed -n '/^M10d/p' $F`
   ```
   M10d	1643	1420	0	179	1.82
@@ -361,11 +382,82 @@ Inventaire de Q3. Aucune page ne montre la date de calcul.
 
 - Fiche entreprise d'une non-cible : valorisation de décembre 2025 à juin 2026 montrée sans date,
   comme à jour ; fiche et liste vendeur, Mes données, recherche : valorisation de non-cible (dev :
-  715 vendeurs) (Q8 (1)).
-- Fiche d'une cible devenue invalorisable : ancienne valorisation affichée (Q8 (2)).
+  715 vendeurs ; prod : 715 vendeurs de la liste figée, M10c) (Q8 (1)).
+- Fiche d'une cible devenue invalorisable : ancienne valorisation affichée (Q8 (2) ; prod : 595
+  cibles, M10b).
 - Admin et tableau de bord Reprise : couverture et total des valorisations gonflés par les
   non-cibles (Q8 (4)).
-- Synthèse Cessions : top 5 des secteurs par valeur trop haut et mal classé (Q8 (5)).
+- Synthèse Cessions : top 5 des secteurs par valeur trop haut et mal classé (Q8 (5) ; prod :
+  somme ×1,86 toutes années, M10d).
 - Valorisations fausses pour 5676 cibles (#193), environ −5 % pour 8304 (R39) (Q8 (6)).
-- Module Vendeur : valorisation de la veille, figée en prod au 2026-09-03 avec la table
-  (`vendeur_potentiels.md`, Q8).
+- Module Vendeur : valorisation de la veille, figée en prod au 2026-09-03 avec la table ; 111 des
+  935 valorisations de cibles de la liste diffèrent de celle du jour (M10c ; `vendeur_potentiels.md`,
+  Q8).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-scores-fusion.sql` (M7 à M15), lancée en prod en lecture seule, avec
+l'accord de l'utilisateur, le 2026-10-24 (samedi) de 16:38:31 à 16:42:45 UTC (18:38 à 18:42 Paris) ;
+sortie `$Q` = `database/audit/complement-scores-fusion-prod.txt` (187 lignes, numéros cités).
+Lancée hors du créneau de son en-tête (un jour de semaine, 09:00 à 10:45 Paris) :
+`enrich:annuaire` (12:00 Paris, verrou de 960 min, écrit les effectifs de `companies`) et
+`bodacc:reenrich-cession-naf` (16:00 Paris, environ 3 h 45, réécrit NAF et forme juridique des
+SIREN à cession) pouvaient tourner pendant la mesure (supposé, non vérifié). Seul chiffre de cette
+table qui en dépende : la colonne `effectif_connu` de M10b. La passe de valorisation (01:00 Paris)
+n'a pas tourné pendant la mesure. Mesures de cette table : M7, M10b, M10c, M10d, M12b.
+
+- **M7, schéma.** Index (`company_id` sans unicité), clé étrangère `CASCADE` et empreinte des
+  colonnes identiques à la dev (`opportunity_scores.md`, dernière section, pour la comparaison des
+  six tables) ; table créée en prod le 2026-03-12 à 22:40:44, après ses premières lignes du
+  2025-12-12 (recréée par un import, supposé) ; compteur 31830, plus grand id 31829, 31800 lignes :
+  29 identifiants absents, comme en dev (Q1). Ferme la question M7 de Q7.
+  `sed -n '2,5p;39p;43p;50p' $Q`
+  ```
+  M7a company_valuations company_valuations_company_id_index 0 company_id | …_confidence_index 0 | …_valuation_median_index 0 | PRIMARY 1 id
+  M7b	company_valuations	company_valuations_company_id_foreign	companies	CASCADE
+  M7c	company_valuations	12	440234184
+  M7d	company_valuations	31830	2026-03-12 22:40:44	31829
+  ```
+- **M10b, cibles non refaites.** 595 valorisations de cibles non refaites par la passe du
+  2026-10-23 (393 + 202), 26740 refaites (1 + 3857 + 14580 + 8302, le compte de M4) ; les 595 sont
+  toutes sans effectif connu (`effectif_connu` = 0), 393 sans aucun compte, 202 avec des comptes ;
+  `canCalculate()` les refuse. Une cible refaite le 2026-10-23 n'a plus ni effectif ni comptes : son
+  effectif a changé depuis la passe (supposé : `enrich:annuaire`). Prouve le 595 déduit en Q5 et la
+  cause de Q8 (2) ; ferme la question M10b de Q7.
+  `sed -n '93,99p' $Q`
+  ```
+  mesure	refaite_derniere_passe	effectif_connu	avec_comptes	valorisations_de_cibles	calcul_min	calcul_max
+  M10b	0	0	0	393	2025-12-13 11:43:24	2026-10-21 23:02:18
+  M10b	0	0	1	202	2026-04-10 20:48:01	2026-10-18 23:02:41
+  M10b	1	0	0	1	2026-10-23 23:02:21	2026-10-23 23:02:21
+  M10b	1	0	1	3857	2026-10-23 23:00:01	2026-10-23 23:02:14
+  M10b	1	1	0	14580	2026-10-23 23:00:00	2026-10-23 23:02:27
+  M10b	1	1	1	8302	2026-10-23 23:00:01	2026-10-23 23:02:14
+  ```
+- **M10c, valorisations copiées dans la table vendeur figée.** 715 des 1650 valorisations de la
+  liste viennent de non-cibles, calculées du 2025-12-12 au 2026-06-01, égales à celles du jour (une
+  valorisation de non-cible n'est jamais refaite) ; parmi les 935 de cibles, 111 diffèrent de la
+  valorisation du jour. Chiffre Q8 (1) et Q9 en prod ; ferme la question M10c de Q7.
+  `sed -n '100,102p' $Q`
+  ```
+  mesure	is_target	vendeurs_avec_entreprise	valorises_dans_la_liste	valorisation_differente	calcul_min	calcul_max	score_reprise_dans_la_liste	score_reprise_different
+  M10c	0	147272	715	0	2025-12-12 18:12:33	2026-06-01 10:56:49	0	0
+  M10c	1	1662	935	111	2026-04-24 23:00:00	2026-10-23 23:02:15	1509	0
+  ```
+- **M10d, top secteurs de la Synthèse Cessions.** 1881 lignes sommées pour 1611 cibles valorisées,
+  207 cibles à plusieurs annonces de cession, aucune entreprise retirée ; somme des médianes
+  multipliée par 1,86, toutes années. Chiffre Q8 (5) en prod ; ferme la question M10d de Q7.
+  `sed -n '103,104p' $Q`
+  ```
+  mesure	lignes_sommees	entreprises	lignes_entreprise_retiree	entreprises_a_plusieurs_annonces	facteur_de_gonflement
+  M10d	1881	1611	0	207	1.86
+  ```
+- **M12b, passages de `valuation:calculate`.** 35 succès sur 35 jours, du 2026-09-19 23:02:04 au
+  2026-10-23 23:02:27, aucun échec inscrit. Ferme la question M12b de Q7.
+  `sed -n '131p;134p' $Q`
+  ```
+  mesure	command	status	passages	premier	dernier
+  M12b	valuation:calculate	success	35	2026-09-19 23:02:04	2026-10-23 23:02:27
+  ```
+- Précisé dans le corps : Q1 (schéma et compteur de prod), Q5 (595 prouvées et leur cause), Q7
+  (liste des mesures), Q8 (1), (2) et (5), Q9.

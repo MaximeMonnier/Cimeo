@@ -7,7 +7,9 @@ donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY;
 (base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; une requête s'écrit
 `echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
 2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
-14:22 UTC le 2026-10-24). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+14:22 UTC le 2026-10-24) ; `$Q` = `database/audit/complement-scores-fusion-prod.txt` (M7 à M15,
+2026-10-24 de 16:38:31 à 16:42:45 UTC ; lecture : dernière section). Dev : `$D` = sortie de dev de
+`complement-scores.sql` (2026-10-24, 14:17
 UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
 de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
 tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». La table de dev vient de la
@@ -35,7 +37,10 @@ valeur de `session_id` ni de `notes` ne sort ici. Commandes lancées depuis la r
   $table->unique(['company_id', 'session_id']); // Un seul favori par entreprise et session
   ```
 - Prod (M1) : `created_at` et `updated_at` nullables, sans défaut ; reste du schéma de prod non
-  mesuré (M7).
+  mesuré (M7). (Corrigé par la prod : index, clé étrangère et empreinte des colonnes identiques à la
+  dev ; table créée en prod le 2026-03-12 à 22:40:48 ; compteur 4 pour un plus grand id de 3 et 3
+  lignes : ids 1 à 3, aucun favori n'a jamais été retiré en prod, aucune insertion n'a échoué ;
+  `$Q` l. 6-9, 40, 44 et 51 ; dernière section.)
   `sed -n '5,6p' $P`
   ```
   favorites	created_at	timestamp	1	NULL	0
@@ -173,10 +178,12 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
   de dev `$F`) :
   - **M7** — index et compteur `AUTO_INCREMENT` de la table en prod : combien de favoris ont été
     retirés (compteur au-dessus du plus grand id), l'unique est-il là ? Dev : compteur 3 pour 2
-    lignes.
+    lignes. Faite : aucun retiré, unique présent (dernière section).
   - **M15** — une ligne par visiteur, sans identifiant : favoris, recherches, première et dernière
     écriture, première écriture vieille de plus de 90 jours, notes. Tranche : les deux favoris
     d'avril sont-ils d'un même visiteur, et ce visiteur a-t-il écrit depuis (cookie encore vivant) ?
+    Faite : oui et oui, le 2026-08-20 (dernière section) ; reste non mesurable en base : la date de
+    pose de chaque cookie et son effacement éventuel par le navigateur.
 
 ## Q8 — Fiabilité
 
@@ -187,7 +194,15 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
   cookie d'un an, posé avant le 2026-03-16 par cette route ou avant le 2026-04-01 par
   `/mes-donnees` (Q6), les garderait visibles. Les lignes restent en base, invisibles. Cause :
   identité par cookie de navigateur, sans prolongation ni compte (ADR-002 en attente). Prod : M15.
-  Rattachement : nouveau (ADR-002, décision en attente, sans issue).
+  (Corrigé par la prod : les deux favoris d'avril sont bien d'un même visiteur, qui a enregistré une
+  recherche le 2026-08-20 sous le même identifiant, 134 jours après le 2026-04-08 (M15, `$Q` l.
+  185) ; son cookie, qui ne se prolonge jamais, est donc un cookie d'un an, posé entre le 2026-03-08
+  et le 2026-04-08 : ses favoris restent visibles jusqu'au 2027-04-08 au plus tard. Le troisième
+  favori (2026-10-16) est le seul écrit de son visiteur (l. 187) : cookie de 90 jours au plus,
+  favori invisible au plus tard vers le 2027-01-14. Supposé dans les deux cas : cookie gardé par le
+  navigateur, date de pose inconnue. Aucun favori de prod n'est donc encore perdu par
+  l'expiration ; le défaut reste pour tout cookie de 90 jours.) Rattachement : nouveau (ADR-002,
+  décision en attente, sans issue).
 - (2) **Cookie posé à la simple lecture** de la liste Opportunités, de son export et de Mes données
   (Q3) : la durée de 90 jours court dès cette visite, si bien qu'un favori créé ensuite expire plus
   tôt que sa date de création ne le laisse croire ; contraire à la règle du trait. Rattachement :
@@ -196,7 +211,50 @@ Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app
 ## Q9 — Conséquences
 
 - L'utilisateur perd ses favoris et leurs notes sans avertissement, 90 jours au plus après sa
-  première visite de la liste Opportunités, de Mes données ou son premier favori (Q8 (1), (2)).
+  première visite de la liste Opportunités, de Mes données ou son premier favori (Q8 (1), (2)) ;
+  en prod, aucun favori n'est encore perdu (supposé) : un cookie d'un an jusqu'en avril 2027, un de
+  90 jours jusqu'en janvier 2027 (M15).
 - Un favori ne suit ni l'utilisateur ni un autre navigateur ou poste ; deux personnes du même
   navigateur partagent la même liste ; le filtre « favoris uniquement », l'étoile et Mes données
   suivent le cookie, pas le compte (ADR-002).
+
+## Mesures de production du 2026-10-24
+
+`database/audit/complement-scores-fusion.sql` (M7 à M15), lancée en prod en lecture seule, avec
+l'accord de l'utilisateur, le 2026-10-24 (samedi) de 16:38:31 à 16:42:45 UTC (18:38 à 18:42 Paris) ;
+sortie `$Q` = `database/audit/complement-scores-fusion-prod.txt` (187 lignes, numéros cités). Hors
+du créneau de son en-tête ; les crons qui pouvaient tourner (`enrich:annuaire`,
+`bodacc:reenrich-cession-naf`, supposé) n'écrivent pas cette table, et aucun cron ne l'écrit ; un
+visiteur pouvait en revanche ajouter ou retirer un favori pendant la mesure (M7d et M15 donnent
+3 favoris, cohérents). Aucune valeur de `session_id` ni de note ne sort. Mesures de cette table :
+M7, M15.
+
+- **M7, schéma et compteur.** Index (unique `(company_id, session_id)`), clé `CASCADE` et empreinte
+  des colonnes identiques à la dev (`opportunity_scores.md`, dernière section, pour la comparaison
+  des six tables) ; table créée en prod le 2026-03-12 à 22:40:48 ; compteur 4, plus grand id 3, et
+  3 favoris (M15) : ids 1 à 3, aucun favori retiré ni insertion en échec en prod. Ferme la question
+  M7 de Q7.
+  `sed -n '6,9p;40p;44p;51p' $Q`
+  ```
+  M7a favorites favorites_company_id_index 0 company_id | favorites_company_id_session_id_unique 1 company_id,session_id | favorites_session_id_index 0 session_id | PRIMARY 1 id
+  M7b	favorites	favorites_company_id_foreign	companies	CASCADE
+  M7c	favorites	6	1327197977
+  M7d	favorites	4	2026-03-12 22:40:48	3
+  ```
+- **M15, visiteurs.** Trois visiteurs pour 3 favoris et 2 recherches : le premier a écrit 2 favoris
+  et 1 recherche, du 2026-04-08 18:40:29 au 2026-08-20 08:29:39, sans note, première écriture vieille
+  de plus de 90 jours ; le deuxième, 1 recherche le 2026-08-21 15:50:42 ; le troisième, 1 favori le
+  2026-10-16 12:55:34. Lecture vérifiée contre la requête : une ligne par `session_id` sur l'union
+  des deux tables, `premiere_ecriture_il_y_a_plus_de_90_jours` compare la première écriture à
+  `NOW()` − 90 jours, sans lire le cookie. Le même identifiant écrit le 2026-04-08 et le 2026-08-20
+  prouve un cookie vivant 134 jours, donc d'un an (Q2 : jamais prolongé). Tranche Q8 (1) ; ferme la
+  question M15 de Q7.
+  `sed -n '184,187p' $Q`
+  ```
+  mesure	favoris	recherches	premiere_ecriture	derniere_ecriture	premiere_ecriture_il_y_a_plus_de_90_jours	notes
+  M15	2	1	2026-04-08 18:40:29	2026-08-20 08:29:39	1	0
+  M15	0	1	2026-08-21 15:50:42	2026-08-21 15:50:42	0	0
+  M15	1	0	2026-10-16 12:55:34	2026-10-16 12:55:34	0	0
+  ```
+- Précisé dans le corps : Q1 (schéma, création et compteur de prod), Q7 (liste des mesures), Q8 (1),
+  Q9.
