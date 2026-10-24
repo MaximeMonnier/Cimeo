@@ -1502,3 +1502,349 @@ resynchronisée à 11:11:39 Paris, CO2). Dev : mesures de la fusion du 2026-10-2
   vide, (2) fausses liquidations, (4) adresses effacées, (8) noms vides, (11) dates de création,
   Q9 (`inpi_raw`) et la section « Mesures de prod manquantes ». Rien n'est infirmé ; les chiffres
   de dev restent ceux de la dev du 2026-10-22.
+
+## Q10 — Suppression des colonnes `inpi_raw` et des cinq `listing_*`
+
+Relecture neutre du 2026-10-24, au commit `15743f0`. `$DB` = base de dev, en
+`SET SESSION TRANSACTION READ ONLY` (`SELECT`, `SHOW`, `EXPLAIN` seulement), heures en UTC.
+`$M` = sortie de dev de la requête de relecture (mesures GE1 à JL3 ; texte de celles de cette
+table au dernier point, IX1 et IX2 dans la relecture d'`enrichment_logs`), lancée le 2026-10-24 de
+10:57:09 à 10:57:19 UTC.
+
+- Écrivain d'`inpi_raw` dans `companies` : une seule ligne, dans `InpiEnrichmentService::enrichCompany()`
+  (`InpiEnrichmentService.php:397`) ; la ligne 317 écrit `bodacc_scan.inpi_raw`, autre table, hors
+  chantier. Appelants : bouton « INPI » de la fiche entreprise (`MesDonneesController.php:139`,
+  `POST /api/companies/{siren}/enrich/inpi`), bouton « INPI » de la fiche vendeur
+  (`VendeurEnrichmentController.php:51`), `companies:enrich-inpi` à la main
+  (`EnrichCompaniesInpiCommand.php:97`), dont le cron est commenté.
+  `grep -n "inpi_raw" app/Services/InpiEnrichmentService.php` ; `sed -n '126p;139p' app/Http/Controllers/MesDonneesController.php` ;
+  `sed -n '49,52p' app/Http/Controllers/ModuleVendeur/VendeurEnrichmentController.php` ;
+  `grep -n "service->enrichCompany" app/Console/Commands/EnrichCompaniesInpiCommand.php` ; `sed -n 188,190p bootstrap/app.php`
+  ```
+  317:                    'inpi_raw'         => json_encode($this->extractContent($raw)),
+  397:            $company->inpi_raw            = $this->extractContent($raw);
+  public function enrichInpi(Request $request, string $siren, InpiEnrichmentService $service): JsonResponse
+      $result  = $service->enrichCompany($company);
+  $company = Company::where('siren', $siren)->whereNull('deleted_at')->first(); if ($company) { $service->enrichCompany($company, force: true); }
+  97:                $result = $service->enrichCompany($company, $force, $dryRun);
+  // DÉSACTIVÉ — Module Reprise INPI (quota basculé sur Module Cessions)
+  // $schedule->command('companies:enrich-inpi --limit=5000')
+  ```
+- Aucun lecteur d'`inpi_raw` de `companies` : la passe C de `bodacc:fix-naf` lit celui de
+  `bodacc_scan`, et la fiche cession aussi (`attachOpportunityData()` ne prend dans `companies` que
+  le SIREN, l'id, le score et le niveau) ; aucun composant du front ne le nomme.
+  `sed -n '180,182p' app/Console/Commands/FixBodaccNafCommand.php` ; `sed -n '1609,1619p' app/Repository/CessionsRepository.php` ;
+  `git grep -n inpi_raw -- resources/js` (vide)
+  ```
+  $base = DB::table('bodacc_scan') ->where(fn ($q) => $q->whereNull('code_naf')->orWhere('code_naf', '')) ->whereNotNull('inpi_raw')
+  $oppMap = DB::table('companies') … ->select([ 'companies.siren', 'companies.id as company_id',
+      'opportunity_scores.score as opportunity_score', 'opportunity_scores.level as opportunity_level', ])
+  ```
+- Seule « lecture » : la sérialisation du modèle entier, que le modèle ne restreint pas (aucun
+  `$hidden`, `$visible` ni `$appends`). Elle passe par quatre réponses, pas trois : la prop `company`
+  de la fiche, `GET /api/companies` (« Toutes les entreprises »), `GET /api/opportunites` (mode
+  « Opportunités » de `/entreprise` et page `/opportunites`, qui listent les cibles :
+  `select('companies.*')` puis `response()->json()`) et `POST /companies/search`. Après la
+  suppression, ces réponses perdent la clé, qu'aucun type du front ne déclare : rien ne casse à
+  l'écran. Les caches qui gardent des entreprises (`dashboard.top_opportunities_v2`,
+  `analytics.top_opportunities_v2`) n'en gardent que des champs choisis (`getDashboardTopOpportunities()`,
+  `getTopOpportunitiesData()`, `->map(fn ($c) => [ 'id' => …`).
+  `sed -n '54p;118,119p;158p' app/Http/Controllers/Company/CompanyController.php` ; `sed -n '56p;65p' app/Http/Controllers/OpportunitiesController.php` ;
+  `grep -n -E "select\('companies\.\*'\)" app/Repository/CompanyRepository.php` ; `grep -n "api/opportunites'" routes/web.php` ;
+  `sed -n 96p resources/js/pages/Entreprises.tsx` ; `grep -c -E 'hidden|appends|visible' app/Models/Company.php`
+  ```
+  54:        return response()->json($companies);                         (index, GET /api/companies)
+  118:       return Inertia::render('EntrepriseDetails', [   119: 'company'    => $company,
+  158:            return $this->apiSuccess(['data' => $company]);         (search, POST /companies/search)
+  56:        $companies = $this->repository->getPaginatedOpportunities(
+  65:        return response()->json($companies);
+  449:                      ->select('companies.*');   454: … ;   466: ->select('companies.*');   (getPaginatedOpportunities)
+  39:        Route::get('/api/opportunites', [OpportunitiesController::class, 'list'])->name('api.opportunites.list');
+      const endpoint = viewMode === 'all' ? '/api/companies' : '/api/opportunites';
+  0
+  ```
+- Donnée perdue sans retour : `inpi_raw` est la seule copie gardée des pouvoirs INPI au-delà du
+  premier (l'API n'écrit qu'un dirigeant par entreprise dans `company_officers`) et de leurs dates
+  de naissance, que #194 (D3) prévoit d'écrire dans `company_officers.birth_date`. Dev : 2882
+  lignes, 2645 avec une date de naissance, dont 402 sans aucun dirigeant daté dans
+  `company_officers`, et 44 cibles dont l'âge n'est connu que là ; 3910 pouvoirs pour 2680
+  dirigeants `inpi` écrits, 710 entreprises à plusieurs pouvoirs. Prod : 2268 entreprises portent
+  3118 dates (CO6, CO6b) ; la part qui n'existe que là n'est pas mesurée (IR1 plus bas).
+  IR1 de `$M`
+  ```
+  mesure	avec_inpi_raw	cibles	avec_date_naissance	date_seulement_dans_inpi_raw	cibles_age_seulement_dans_inpi_raw	pouvoirs	plusieurs_pouvoirs	dirigeants_inpi
+  IR1	2882	2483	2645	402	44	3910	710	2680
+  ```
+- Écrivain des `listing_*` : `ListingRepository::updateCompanyListing()`, privée, appelée par
+  `upsertListingWithSiren()` et `tryResolveSiren()` (l. 72 et 114), elles-mêmes appelées par les
+  trois services de `listings:scrape` (07:00 Paris : `GreffeScraperService`, `JalScraperService`,
+  `RssWatcherService`) et par `listings:resolve-sirens` (08:00 Paris). Une colonne supprimée avant
+  ce code fait échouer chaque `UPDATE`, même quand aucune ligne n'est visée (MySQL résout les
+  colonnes avant de chercher les lignes). Les appels sont dans des `try … catch (\Throwable)` par
+  annonce : les crons ne s'arrêteraient pas, mais chaque annonce rattachée à un SIREN serait
+  comptée en échec, en silence, après l'écriture de `listings`, et `listings:resolve-sirens` ne
+  recalculerait plus le score vendeur de ces SIREN (déduit du code, non rejoué).
+  `git grep -n -e "upsertListingWithSiren" -e "tryResolveSiren" -e "updateCompanyListing" -- app` ; `sed -n '163,172p' app/Repository/ListingRepository.php` ;
+  `grep -n -E "command\('listings:(scrape|resolve-sirens)" -A1 bootstrap/app.php` ; `sed -n '80,95p' app/Console/Commands/ResolveListingSirensCommand.php`
+  ```
+  app/Console/Commands/ResolveListingSirensCommand.php:81:  if ($repository->tryResolveSiren($dto)) {
+  app/Repository/ListingRepository.php:72:  $this->updateCompanyListing($dto, $siren);   :114: $this->updateCompanyListing($dto, $result['siren']);   :161: private function updateCompanyListing(
+  app/Services/GreffeScraperService.php:175, 185 · JalScraperService.php:159, 169 · RssWatcherService.php:98
+  DB::table('companies') ->where('siren', $siren) ->whereNull('deleted_at') ->update([ 'listing_source' => $dto->source, 'listing_url' => $dto->url,
+      'listing_detected_at' => now(), 'listing_prix_demande' => $dto->prixDemande, 'listing_motif' => $dto->motifCession, 'updated_at' => now(), ]);
+  452:        $schedule->command('listings:scrape --source=all')   453-            ->dailyAt('07:00')
+  465:        $schedule->command('listings:resolve-sirens --source=all --limit=200')   466-            ->dailyAt('08:00')
+  try { if ($repository->tryResolveSiren($dto)) { $resolved++; … $resolvedSirens[] = $siren; … } else { $failed++; } } catch (\Throwable $e) { $failed++; }
+  ```
+- Aucun lecteur des `listing_*` : la `listing_url` du tableau de la carte vient de la table
+  `listings`, et le test de vocabulaire qui cite `listing_source` lit la liste des sources de
+  `ScrapeListingsCommand`, pas la colonne.
+  `sed -n 1004p app/Http/Controllers/CarteController.php` ; `sed -n '228,237p' tests/Unit/Services/Scoring/CriteresVocabulaireTest.php`
+  ```
+  'listing_url' => $r->url,                (ligne de getListings, table listings)
+  $code = file_get_contents(base_path('app/Console/Commands/ScrapeListingsCommand.php')); preg_match('/\$validSources\s*=\s*\[(.*?)\]/s', $code, $m);
+  ```
+- Copie vérifiée en dev, supposé de la fiche levé pour la dev : les 18 entreprises de dev qui
+  portent des `listing_*` ont toutes, dans `listings`, une annonce active au même SIREN, de même
+  URL, source, prix et motif. Prod : 28 lignes au relevé du 2026-10-20 ; LI1 à lancer.
+  LI1 de `$M`
+  ```
+  mesure	avec_annonce	siren_dans_listings	memes_valeurs_hors_date	annonce_active	premiere_detection	derniere_detection
+  LI1	18	18	18	18	2026-05-26 21:30:24	2026-10-04 05:02:15
+  ```
+- Tests que le chantier traverse sans nommer les colonnes : `InpiEnrichmentServiceTest` appelle
+  `enrichCompany()`, qui écrit `inpi_raw` ; `VendeurScoresHorsScorerTest` lance
+  `listings:resolve-sirens`, qui écrit les `listing_*`. Ils échoueraient si la migration partait
+  sans le retrait des écritures : le premier sur l'erreur rendue par `enrichCompany()`, le second
+  sur le score vendeur que la commande ne recalculerait plus (déduit du code, non rejoué). Ni
+  fabrique ni seeder n'écrivent ces colonnes.
+  `git grep -n -E "artisan\('listings:resolve-sirens'|service->enrichCompany\(\\\$company\)" -- tests` ;
+  `git grep -n -E "inpi_raw|listing_(source|url|detected_at|prix_demande|motif)" -- database/factories database/seeders tests` (vide)
+  ```
+  tests/Feature/Scoring/VendeurScoresHorsScorerTest.php:81:        $this->artisan('listings:resolve-sirens', ['--source' => 'all'])->assertSuccessful();
+  tests/Unit/Services/InpiEnrichmentServiceTest.php:250:        $result = $this->service->enrichCompany($company);
+  ```
+- Façon de faire et place disque. La prod tourne sous MySQL 8.4 ; en dev, aucune version laissée
+  par un `ALTER … INSTANT` (modification de la seule description de la table, sans réécrire les
+  lignes ; MySQL le refuse au-delà de 64). Supposé (documentation MySQL, non rejoué : il faudrait
+  écrire) : une colonne indexée ne se supprime pas en INSTANT, si bien qu'une seule instruction qui
+  retire aussi `listing_detected_at` et son index `companies_listing_detected_idx` reconstruirait
+  toute la table (dev : 85.59 Mo de données et 61.16 Mo d'index ; prod : 260.28 Mo au relevé),
+  site fermé pendant la reconstruction et autant de place libre sur le disque. Retirer d'abord
+  l'index, puis les colonnes en INSTANT, évite la reconstruction ; mais les « environ 30 Mo »
+  d'`inpi_raw` (longueur du texte JSON, CO6) restent alors dans le fichier de la table jusqu'à un
+  `OPTIMIZE TABLE companies`, qui la reconstruit. Tailles et versions de prod : IX1, IX2 (texte
+  dans la relecture d'`enrichment_logs`).
+  `grep -n "image: mysql" docker-compose.prod.yml` ; IX2 de `$M` (ligne `companies`) ; `grep -n "listing_detected" database/migrations/2026_05_24_000002_add_listing_columns_to_companies.php`
+  ```
+  116:    image: mysql:8.4
+  IX2	companies	238834	85.59	61.16	5.00	2026-08-20 09:01:29	0
+  14:            $table->timestamp('listing_detected_at')->nullable()->after('listing_url');
+  15:            $table->unsignedBigInteger('listing_prix_demande')->nullable()->after('listing_detected_at');
+  18:            $table->index('listing_detected_at', 'companies_listing_detected_idx');
+  25:            $table->dropIndex('companies_listing_detected_idx');      (down() : l'index part avant les colonnes)
+  29:                'listing_detected_at',
+  ```
+- Exécution. La migration part avec le merge vers `main` : la CI puis `deploy.yml` lancent
+  `deploy.sh` sur le serveur, dans la foulée. `deploy.sh` arrête tous les conteneurs, `db`
+  compris, relance `app` et `db`, migre, puis rouvre le site et relance `scheduler` et `queue` :
+  aucune requête ne tourne pendant l'`ALTER`, donc aucune attente de verrou de métadonnées (verrou
+  qu'un `ALTER` prend sur la table et qui attend les requêtes en cours). Mais `down` tue les tâches
+  en cours, et avec `set -e` une migration en échec laisse le site fermé. Créneau du merge : le
+  seul sans tâche planifiée qui écrive ces tables est de 09:00 à 10:45 Paris, un jour de semaine
+  autre que le lundi (celui des requêtes d'audit), à condition qu'aucun passage d'`enrich:annuaire`
+  (12:00 Paris, durée inconnue : 17 fins pour 77 départs depuis le 2026-08-17) ni des
+  enrichissements SIRENE de la nuit (`--limit=10000 --delay=2000`, environ 6 h au débit de 1677
+  SIREN par heure relevé en D1c, déduit) ne tourne encore. « Migrer hors de 07:00 et 08:00 Paris »
+  ne suffit pas.
+  `sed -n '5,9p;53,61p' .github/workflows/deploy.yml` ; `grep -n -E '^set -e|outils down|force-recreate app db|migrate --force|tue les tâches|no-deps --force-recreate' deploy.sh` ;
+  `grep -E '^JL1b\senrich:annuaire' database/audit/complement-entreprises-prod.txt` ; `grep -n -E "limit=10000 --delay=2000" bootstrap/app.php` ; `grep -n "1677" database/audit/brouillons/relecture-fiches-d1c.md`
+  ```
+  on:   workflow_run:     workflows: [CI]     types: [completed]     branches: [main]
+  command_timeout: 60m   script_stop: true   … git reset --hard ${{ github.event.workflow_run.head_sha }}   ./deploy.sh
+  3:set -e
+  73:docker compose -f docker-compose.prod.yml --env-file .env --profile outils down 2>/dev/null || true
+  96:docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db
+  132:docker exec laravel-inertia-app-prod php artisan migrate --force
+  151:# 1. `down` (étape 2) tue les tâches en cours sans qu'elles relâchent leur verrou
+  168:docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler queue
+  JL1b	enrich:annuaire	success	17	14	2026-08-17 00:21:57	2026-10-23 10:33:15
+  130: bodacc:enrich-sirene --year=2025 --limit=10000 --delay=2000 · 141: --year=2024 … · 276: --year='.date('Y').' …   (02:00, 03:00 et 23:30 Paris)
+  329:     des crons (~1677 SIREN par heure, donc des semaines), …
+  ```
+- Aucune sauvegarde de la prod (#125 fermée) : `inpi_raw` ne se relirait qu'à l'API de l'INPI,
+  entreprise par entreprise, sous un quota que le code dit déjà réservé au module Cessions
+  (commentaire du cron désactivé, plus haut) ; les `listing_*` se relisent dans `listings` (LI1).
+  `gh issue view 125 --json state,title --jq .`
+  ```
+  {"state":"CLOSED","title":"C0-1 — Écrire la procédure de sauvegarde et de restauration de la prod"}
+  ```
+- Requêtes d'audit versionnées : CO6 et CO6b de `complement-entreprises.sql` lisent `inpi_raw` et
+  échoueraient à une relance ; `mesures-base.sql` construit sa requête depuis `information_schema` :
+  les colonnes disparaissent seulement de son relevé.
+  `grep -n -E "^SELECT 'CO6" database/audit/complement-entreprises.sql` ; `sed -n '7,8p' database/audit/mesures-base.sql`
+  ```
+  242:SELECT 'CO6' AS mesure, COUNT(*) AS avec_inpi_raw, SUM(is_target) AS cibles,
+  251:SELECT 'CO6b' AS mesure, CHAR_LENGTH(j.d) AS longueur_date, COUNT(*) AS dates, COUNT(DISTINCT c.id) AS entreprises
+  -- Chaque table n'est lue qu'une fois ; la requête est construite depuis information_schema, une
+  -- table présente seulement en prod est donc mesurée aussi.
+  ```
+- Hors du chantier sans raison dite : trois autres colonnes de `companies` sont écrites mais lues
+  par aucun écran ni aucune commande, `nb_etablissements`, `nb_representants` et
+  `inpi_has_bilans_pdf` ; les lecteurs du module Cessions lisent celles de `bodacc_scan`. Les
+  ajouter au chantier, ou les nommer dans « N'en fait pas partie » avec leur raison.
+  `git grep -n -E "inpi_has_bilans_pdf|nb_representants" -- app resources/js | grep -v -E "Models/(Company|BodaccScan2025)|InpiEnrichmentService|ImportInpiFormalites|EnrichCompaniesInpiCommand"`
+  ```
+  app/Http/Controllers/ModuleCessions/CessionsDetailController.php:106: 'inpi_has_bilans_pdf' => (bool) ($primary->inpi_has_bilans_pdf ??   ($primary : ligne de bodacc_scan)
+  app/Http/Controllers/ModuleCessions/EntreprisesController.php:195 · app/Repository/CessionsRepository.php:1490, 1566 · CessionDetail.tsx · Entreprises.tsx (module Cessions)
+  ```
+- Ordre : la réparation du défaut (15) vient avant, sur les quatre réponses ; un `$hidden` sur le
+  modèle les couvre d'un coup (choix, pas une casse). Le retrait d'`inpi_raw` attend la décision de
+  #194 sur les dates de naissance : les extraire d'abord vers `company_officers`, ou décider que
+  #194 relira l'API.
+- Mesures de prod qui manquent (lecture seule, aucune valeur de texte des données en sortie ;
+  fichier complet `scratchpad/mesures-relecture-d1d.sql`, à verser dans `database/audit/` s'il est
+  retenu). Testées sur dev le 2026-10-24 entre 10:51 et 10:57 UTC, 10 s pour l'ensemble, EF1 la
+  plus lourde (trois `EXISTS` par ligne à 0 sur `bodacc_scan`). Créneau en prod : un jour de semaine
+  autre que le lundi, entre 09:00 et 10:45 Paris. Pour cette table : GE1, GE1b (défaut (12)), EF1
+  (défaut (5)), IR1 et LI1 (chantier), IX1 et IX2 (texte dans la relecture d'`enrichment_logs`).
+  ```sql
+  SET SESSION TRANSACTION READ ONLY;
+  SELECT 'GE1' AS mesure, is_target, COUNT(*) AS lignes, SUM(latitude IS NOT NULL) AS geocodees,
+         SUM(latitude IS NULL AND address IS NOT NULL AND address <> ''
+             AND postal_code IS NOT NULL AND postal_code <> '') AS a_geocoder
+  FROM companies WHERE deleted_at IS NULL GROUP BY is_target ORDER BY is_target;
+  SELECT 'GE1b' AS mesure, COUNT(*) AS vendeurs_avec_entreprise, SUM(c.latitude IS NOT NULL) AS geocodes,
+         SUM(c.latitude IS NULL AND c.address IS NOT NULL AND c.address <> ''
+             AND c.postal_code IS NOT NULL AND c.postal_code <> '') AS a_geocoder
+  FROM vendeur_potentiels vp JOIN companies c ON c.siren = vp.siren AND c.deleted_at IS NULL
+  WHERE vp.is_patrimonial = 0;
+  SELECT 'EF1' AS mesure, c.source, c.is_target, COUNT(*) AS effectifs_0,
+         SUM(EXISTS (SELECT 1 FROM bodacc_scan b WHERE b.siren = c.siren AND b.tranche_effectif IN ('NN', '00'))) AS tranche_sirene_nn_ou_00,
+         SUM(EXISTS (SELECT 1 FROM bodacc_scan b WHERE b.siren = c.siren AND b.tranche_effectif REGEXP '^(0[1-3]|[1-5][0-9])$')) AS tranche_sirene_salariee,
+         SUM(NOT EXISTS (SELECT 1 FROM bodacc_scan b WHERE b.siren = c.siren AND b.tranche_effectif IS NOT NULL AND b.tranche_effectif <> '')) AS sans_tranche_sirene,
+         SUM(c.status IN ('O', 'P')) AS ecrit_en_dernier_par_insee
+  FROM companies c WHERE c.deleted_at IS NULL AND c.effectifs = 0
+  GROUP BY c.source, c.is_target ORDER BY c.source, c.is_target;
+  SELECT 'IR1' AS mesure, COUNT(*) AS avec_inpi_raw, SUM(c.is_target) AS cibles,
+         SUM(JSON_SEARCH(c.inpi_raw, 'one', '%', NULL, '$**.dateDeNaissance') IS NOT NULL) AS avec_date_naissance,
+         SUM(JSON_SEARCH(c.inpi_raw, 'one', '%', NULL, '$**.dateDeNaissance') IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = c.id AND o.birth_date IS NOT NULL)) AS date_seulement_dans_inpi_raw,
+         SUM(JSON_SEARCH(c.inpi_raw, 'one', '%', NULL, '$**.dateDeNaissance') IS NOT NULL AND c.is_target = 1
+             AND NOT EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = c.id AND o.birth_date IS NOT NULL AND o.is_active = 1)) AS cibles_age_seulement_dans_inpi_raw,
+         SUM(COALESCE(JSON_LENGTH(c.inpi_raw, '$.personneMorale.composition.pouvoirs'), 0)) AS pouvoirs,
+         SUM(COALESCE(JSON_LENGTH(c.inpi_raw, '$.personneMorale.composition.pouvoirs'), 0) > 1) AS plusieurs_pouvoirs,
+         (SELECT COUNT(*) FROM company_officers o JOIN companies c2 ON c2.id = o.company_id
+           WHERE o.source = 'inpi' AND c2.inpi_raw IS NOT NULL AND c2.deleted_at IS NULL) AS dirigeants_inpi
+  FROM companies c WHERE c.inpi_raw IS NOT NULL AND c.deleted_at IS NULL;
+  SELECT 'LI1' AS mesure, COUNT(*) AS avec_annonce,
+         SUM(EXISTS (SELECT 1 FROM listings l WHERE l.siren = c.siren)) AS siren_dans_listings,
+         SUM(EXISTS (SELECT 1 FROM listings l WHERE l.siren = c.siren AND l.url = c.listing_url
+                       AND l.source = c.listing_source AND l.prix_demande <=> c.listing_prix_demande
+                       AND l.motif_cession <=> c.listing_motif)) AS memes_valeurs_hors_date,
+         SUM(EXISTS (SELECT 1 FROM listings l WHERE l.siren = c.siren AND l.is_active = 1)) AS annonce_active,
+         MIN(c.listing_detected_at) AS premiere_detection, MAX(c.listing_detected_at) AS derniere_detection
+  FROM companies c WHERE c.deleted_at IS NULL AND c.listing_source IS NOT NULL;
+  ```
+  Sortie de dev (`$M`, 2026-10-24 10:57 UTC) :
+  ```
+  GE1	0	195314	11063	184032
+  GE1	1	44822	26602	17510
+  GE1b	106948	2048	104675
+  EF1	bodacc	0	10210	1829	34	8347	46
+  EF1	bodacc	1	23388	2016	48	21324	336
+  EF1	bodacc_sync	0	118780	118701	75	12	14
+  EF1	bodacc_sync	1	77	73	4	0	23
+  IR1	2882	2483	2645	402	44	3910	710	2680
+  LI1	18	18	18	18	2026-05-26 21:30:24	2026-10-04 05:02:15
+  ```
+
+## Relecture neutre du 2026-10-24
+
+Fiche `companies` d'`audit-base.md` (lignes 131 à 141) relue contre `database/audit/preuves/companies.md`,
+`database/audit/complement-entreprises-prod.txt`, `database/audit/mesures-prod-2026-10-20.txt` et le
+code au commit `15743f0`. Aucun chiffre ne contredit sa sortie de prod ; les erreurs sont des
+lectures trop larges, un chemin d'exposition manquant et un chantier incomplet.
+
+1. **Défaut de sécurité (15) : un chemin d'exposition manque, le principal pour les cibles.**
+   - Texte : « la fiche entreprise, la liste « Toutes les entreprises » et `POST /companies/search` envoient le modèle entier, `inpi_raw` compris »
+   - Faux : la liste des Opportunités, `GET /api/opportunites` (mode « Opportunités » de `/entreprise` et page `/opportunites`), renvoie aussi les modèles entiers ; c'est la liste des cibles, et 2458 des 2468 lignes qui portent `inpi_raw` sont des cibles (CO6). Les preuves (Q4, Q9) l'omettent aussi.
+   - Preuve : `sed -n '56p;65p' app/Http/Controllers/OpportunitiesController.php` → `getPaginatedOpportunities(` puis `return response()->json($companies);` ; `grep -n -E "select\('companies\.\*'\)" app/Repository/CompanyRepository.php` → l. 449, 454, 466 ; `sed -n 96p resources/js/pages/Entreprises.tsx` → `'/api/opportunites'` ; `grep -c -E 'hidden|appends|visible' app/Models/Company.php` → `0`.
+   - Correction : « la fiche entreprise, les deux listes de `/entreprise` (« Toutes les entreprises », `GET /api/companies`, et « Opportunités », `GET /api/opportunites`, qui porte les cibles) et `POST /companies/search` envoient le modèle entier, `inpi_raw` compris » ; même ajout en Q4 (Opportunités) et Q9 des preuves, et dans la réparation du défaut.
+2. **Défaut (5) et Couverture : 0 ne veut pas dire seulement « non renseigné ».**
+   - Texte : « (5) Effectif inconnu enregistré 0 : 241127 lignes (58.6 %), dont 25413 cibles, ont `effectifs = 0`, qui veut dire « non renseigné » » ; « Le score reprise donne 5 points sur 20, « Aucun employé », à 24812 scores, la note des effectifs inconnus (10 points) n'étant jamais atteinte » ; en Couverture : « mais vaut 0, « non renseigné », sur 58.6 % des lignes ».
+   - Faux : la fiche dit elle-même que « l'INSEE comme l'Annuaire rendent 0 pour un non-employeur » ; 0 mêle donc « aucun salarié » (tranche INSEE `NN`, unité non employeuse, ou `00`) et « non renseigné » (défaut de la colonne, jamais écrit par `bodacc:sync-vendeurs`, tranche inconnue de l'Annuaire). En dev, 118701 des 118780 zéros `bodacc_sync` ont la tranche `NN` ou `00` dans `bodacc_scan`, et 14985 des 20000 dernières réponses INSEE gardées (75 %) sont `NN`, que W1 convertit en 0. « Aucun employé » est alors juste ; seule la part inconnue, non mesurée, est fausse. Le titre de Q8 (5) des preuves, « ne dit pas « aucun salarié » », contredit ses propres chiffres (120447 des 128990 non-cibles à 0 ont `NN` ou `00`). `CLAUDE.md` (Pièges) porte la même lecture.
+   - Preuve : EF1 de `$M` (Q10 plus haut) ; `echo "SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(sirene_raw, '\$.uniteLegale.trancheEffectifsUniteLegale')), '<absente>') AS tranche, COUNT(*) AS reponses FROM (SELECT sirene_raw FROM bodacc_scan WHERE sirene_raw IS NOT NULL AND JSON_VALID(sirene_raw) AND JSON_EXTRACT(sirene_raw, '\$.uniteLegale') IS NOT NULL ORDER BY id DESC LIMIT 20000) x GROUP BY tranche ORDER BY reponses DESC;" | $DB` (dev, 2026-10-24 11:02:08 UTC) → `NN 14985 · 01 1104 · 02 785 · 12 774 · 11 706 · 03 614 · 21 352 · 22 246 · 00 135 · 32 115 · 41 66 · 31 53 · 42 41 · 51 19 · 53 3 · 52 2` (aucune absente) ; `sed -n 47p app/DTO/Insee/InseeDto.php` → `effectifs: isset($u['trancheEffectifsUniteLegale']) ? (int) $u['trancheEffectifsUniteLegale'] : null,`.
+   - Correction : « (5) Effectif à 0 ambigu : 241127 lignes (58.6 %), dont 25413 cibles, ont `effectifs = 0` (prod, 2026-10-24), valeur qui mêle « aucun salarié » (tranche INSEE `NN`, unité non employeuse, ou `00`) et « non renseigné » (défaut de la colonne, que `bodacc:sync-vendeurs` n'écrit pas ; tranche inconnue de l'Annuaire). Part de chacun non mesurée en prod (EF1) ; en dev, 118701 des 118780 zéros `bodacc_sync` sont des non-employeurs pour SIRENE, et la part des cibles ne se départage pas, la tranche INSEE n'étant pas gardée. La fiche affiche 0 salarié et le score note « Aucun employé » (5 points sur 20, 24812 scores) dans les deux cas : la note des effectifs inconnus (10 points) n'est jamais atteinte … » ; en Couverture : « mais vaut 0, « aucun salarié » ou « non renseigné » sans les distinguer, sur 58.6 % des lignes ». Signaler à l'arrêt la ligne de `CLAUDE.md` (Pièges), que ces mesures nuancent.
+3. **Défaut (2) : « l'annonce retenue » n'est pas ce que mesure CO4.**
+   - Texte : « L'annonce retenue est une modification (2314 entreprises), une radiation (1234) ou un dépôt des comptes (440) ; 95 seulement contiennent « liquidation amiable ». »
+   - Faux : CO4 compte les entreprises qui ont au moins une annonce rangée `liquidation` de chaque famille, pas l'annonce que la qualification a retenue ; elles se recoupent (2314 + 1234 + 440 = 3988 pour 2881 entreprises). Les 95 sont les entreprises qui ont une annonce, de toute catégorie, contenant « liquidation amiable ».
+   - Preuve : `sed -n '212,220p' database/audit/complement-entreprises.sql` (un `SUM(EXISTS (…))` par famille) ; `sed -n 98p database/audit/complement-entreprises-prod.txt` → `CO4	2881	2314	1234	440	95	1963`.
+   - Correction : « Elles ont au moins une annonce rangée `liquidation` de modification (2314 entreprises), de radiation (1234) ou de dépôt des comptes (440), une entreprise pouvant en avoir de plusieurs familles ; 95 seulement ont une annonce qui contient « liquidation amiable ». »
+4. **Défaut (12) : « 91 % des entreprises n'ont pas de point sur les cartes » ne dit pas ce que voit l'utilisateur.**
+   - Texte : « 91 % des entreprises n'ont pas de point sur les cartes, et le retard ne se résorbe pas » ; plus haut « les 500 premières entreprises sans coordonnées, par `id` ».
+   - Faux : la carte d'accueil ne place que les cibles, la page Analytics les entreprises scorées, et la carte du module Vendeur les vendeurs, aux coordonnées de leur entreprise. Les 91 % mêlent ces populations et celle des acquéreurs de fonds, que nulle carte ne montre. En dev, 40.6 % des cibles n'ont pas de point (26602 géocodées sur 44822), mais 98.1 % des vendeurs (2048 sur 106948) ; le géocodage prend les entreprises qui ont adresse et code postal, cibles ou non, par `id`. Prod non mesurée (GE1, GE1b).
+   - Preuve : `sed -n '376,387p' app/Repository/AnalyticsRepository.php` → `$query->where('companies.is_target', true)` (« Carte d'accueil — couche Reprises ») sinon `whereHas('opportunityScore')` (« Page Analytics ») ; `sed -n '1490,1513p' app/Repository/VendeurRepository.php` (`whereNotNull('c.latitude')`) ; GE1 et GE1b de `$M`.
+   - Correction : « 8.9 % des entreprises sont géocodées (prod, 2026-10-20). Les cartes ne placent que les cibles (accueil), les entreprises scorées (Analytics) et les vendeurs (module Vendeur) : en dev, 40.6 % des cibles et 98.1 % des vendeurs n'ont pas de point ; parts de prod non mesurées (GE1, GE1b). Le géocodage prend par `id` les entreprises qui ont adresse et code postal, cibles ou non, et le retard ne se résorbe pas. »
+5. **Lue par : caches dits réchauffés qui ne le sont pas, caches oubliés.**
+   - Texte : « caches `dashboard.*`, `analytics.*`, `carte.*`, `opportunities.stats` et `admin.status.aggregates`, réchauffés toutes les 30 min (toutes les 4 min pour l'Admin), sauf `opportunities.stats` »
+   - Faux : `analytics.companies_map.v2.*` (points des cartes, 3600 s) n'est réchauffé par aucune commande ; la liste oublie les caches du module Cessions (synthèse et analyse sectorielle, 93600 s, réchauffées chaque jour à 11:50 et 11:45 Paris ; vue d'ensemble, 600 s, sans réchauffage) et ceux du module Vendeur qui lisent la table (`vendeur.annonces_base.v2`, 1800 s, et `vendeur.companies_map.v3.*`, 3600 s, sans réchauffage), que les preuves (Q5) citent en partie.
+   - Preuve : `git grep -n -E "analyticsCompaniesMap|vendeurCompaniesMap|VENDEUR_ANNONCES_BASE|cessionsVueEnsemble" -- app` → seulement `AnalyticsController.php:92`, `StatsController.php:165`, `VendeurRepository.php:1556, 1670` et `CacheKeys.php` (aucune commande `*:warm`) ; `sed -n '94p' app/Http/Controllers/AnalyticsController.php` → `Cache::remember($cacheKey, CacheKeys::TTL_MEDIUM, …` ; preuves Q5.
+   - Correction : « caches réchauffés toutes les 30 min (`dashboard.stats`, `dashboard.top_opportunities_v2`, `analytics.index`, `analytics.top_*`, `carte.*`), toutes les 4 min (`admin.status.aggregates`) et chaque jour (synthèse et analyse sectorielle Cessions, 11:50 et 11:45 Paris) ; sans réchauffage : `opportunities.stats` (1800 s), `analytics.companies_map.v2.*` (3600 s), vue d'ensemble Cessions (600 s), `vendeur.annonces_base.v2` (1800 s), `vendeur.companies_map.v3.*` (3600 s) ».
+6. **Chantier B1 : « Touche » et « Préalables » incomplets (détail en Q10).**
+   - Texte : « Touche : l'écriture d'`inpi_raw` par `InpiEnrichmentService::enrichCompany()` … le modèle `Company` … et la mesure CO6 … ; l'écriture des `listing_*` … ; la migration … Préalables : aucune sauvegarde de la prod (#125 fermée, abandonnée), donc `inpi_raw` ne se relirait qu'à l'API de l'INPI, entreprise par entreprise ; … migrer hors de 07:00 Paris et de 08:00 Paris ; adapter la mesure CO6. »
+   - Faux : il manque (a) qu'`inpi_raw` est la seule copie gardée des dates de naissance INPI que #194 doit écrire (dev : 402 entreprises sans autre date, 44 cibles sans autre âge ; prod : 2268 entreprises à dates, part seule non mesurée), (b) la réponse `GET /api/opportunites`, (c) les deux tests qui traversent les écrivains, (d) que les 30 Mo ne reviennent au disque qu'avec une reconstruction de la table, et qu'une colonne indexée l'impose dans la même instruction (supposé, documentation), (e) que la migration part au merge vers `main` et que `deploy.sh` tue les tâches en cours : le créneau est 09:00 à 10:45 Paris en semaine hors lundi, pas seulement « hors de 07:00 et 08:00 ».
+   - Preuve : Q10 plus haut (IR1, `OpportunitiesController.php:56,65`, `VendeurScoresHorsScorerTest.php:81`, `InpiEnrichmentServiceTest.php:250`, `deploy.yml:5-9`, `deploy.sh` l. 3, 73, 151).
+   - Correction : compléter « Touche » par « la réponse `GET /api/opportunites` ; les tests `InpiEnrichmentServiceTest` et `VendeurScoresHorsScorerTest`, qui passent par les deux écritures » ; « Préalables » par « décider avec #194 si les dates de naissance d'`inpi_raw` sont versées dans `company_officers` avant la suppression ; supprimer l'index à part pour éviter la reconstruction, puis `OPTIMIZE TABLE` si l'on veut rendre la place ; merger vers `main` entre 09:00 et 10:45 Paris un jour de semaine autre que le lundi, sans passage d'`enrich:annuaire` en cours » ; remplacer « environ 30 Mo » par « environ 30 Mo de texte JSON, rendus au disque seulement par une reconstruction de la table ».
+7. **Hors défaut et chantier : trois colonnes non lues oubliées.**
+   - Texte : « colonnes lues par aucun écran ni aucune commande, `inpi_raw`, les cinq `listing_*` (28 lignes) et `nb_etablissements`, dont 108 lignes plafonnées à 255 »
+   - Faux : `nb_representants` (que les preuves, Q4, rangent avec `nb_etablissements`) et `inpi_has_bilans_pdf` de `companies` n'ont pas non plus de lecteur ; et le chantier ne dit pas pourquoi `nb_etablissements`, `nb_representants` et `inpi_has_bilans_pdf` n'en font pas partie.
+   - Preuve : `git grep -n -E "inpi_has_bilans_pdf|nb_representants" -- app resources/js` → hors écrivains et modèles, seuls `CessionsDetailController.php:106`, `EntreprisesController.php:195`, `CessionsRepository.php:1490, 1566` et deux pages du module Cessions, qui lisent `bodacc_scan`.
+   - Correction : « colonnes lues par aucun écran ni aucune commande, `inpi_raw`, les cinq `listing_*` (28 lignes), `nb_etablissements` (dont 108 lignes à 255, plafond de l'Annuaire et de l'import RNE), `nb_representants` et `inpi_has_bilans_pdf` » ; et, dans « N'en fait pas partie », ces trois dernières avec leur raison, ou leur ajout au chantier.
+8. **Rôle : la cascade ne joue qu'à la suppression définitive.**
+   - Texte : « table mère de dix tables par clé étrangère en cascade (supprimer une entreprise supprime ses lignes filles) »
+   - Faux : la table est en suppression douce ; un retrait (`MesDonneesController::untrack`) garde les lignes filles, sauf raisons et chronologie que `booted()` retire ; seule la suppression définitive (`companies:purge`) déclenche la cascade.
+   - Preuve : preuves Q2 (`sed -n '16,33p' app/Models/Company.php` → `// Ne pas cascader : financialData, officers, bodaccAnnouncements (garder pour audit)`) et Q3 W13.
+   - Correction : « (supprimer définitivement une entreprise supprime ses lignes filles ; un retrait les garde, sauf raisons et chronologie) ».
+9. **Défaut (6) : « sûrement écrits par l'INSEE » est trop fort.**
+   - Texte : « dont 283 sûrement écrits par l'INSEE »
+   - Faux : le statut INSEE dit que W1 a écrit `status` en dernier ; `datainfogreffe:import-chiffres-cles --update-companies` (W9) écrit ensuite `effectifs` sans toucher `status`. Les preuves (Q7) le disent : « W1 a écrit en dernier, sauf passage de W9 ».
+   - Preuve : preuves Q3 W9 (`DB::table('companies') ->where('id', $companyId) ->whereNull('deleted_at') ->update($fields);`, sans `status`) et Q7.
+   - Correction : « dont 283 au statut INSEE, donc écrits en dernier par l'INSEE, sauf import DataInfogreffe postérieur ».
+10. **Défaut (6), et preuves Q7 et Q8 (6) : la liste des codes.**
+    - Texte : « 3050 lignes portent un code probable (2, 3, 11, 21 à 53) »
+    - Faux : « 21 à 53 » englobe 23 à 30, 33 à 40… qui ne sont pas des codes ; EN1 ne compte que 2, 3, 11, 21, 22, 31, 32, 41, 42, 51, 52 et 53.
+    - Preuve : `sed -n 45p database/audit/complement-entreprises.sql` → `SUM(effectifs IN (2, 3, 11, 21, 22, 31, 32, 41, 42, 51, 52, 53)) AS code_tranche_probable`.
+    - Correction : « (2, 3, 11, 21, 22, 31, 32, 41, 42, 51, 52 et 53) ».
+11. **Défaut (9) : #192 ne couvre pas le pseudo-département `[N`.**
+    - Texte : « — #192 pour le département, réparation nouvelle pour l'affichage. »
+    - Faux : #192 ne décrit que le regroupement des DOM sous « 97 », le SIREN vide et le ré-ajout d'un SIREN retiré ; rien sur les codes postaux non diffusibles. Même cas que la Corse en D1c (relecture D1c, E7).
+    - Preuve : `gh issue view 192 --json body --jq .body | grep -n -i -E 'diffus|\[N|DOM'` → seulement les lignes 2, 9 et 12, sur les DOM.
+    - Correction : « — #192 pour le département, le pseudo-département `[N` étant à ajouter à son cadrage ; réparation nouvelle pour l'affichage ».
+12. **Défaut (14) : les acquéreurs de fonds sont oubliés.**
+    - Texte : « en dev, 181937 lignes `bodacc_sync` n'ont jamais été synchronisées (non mesuré en prod) »
+    - Faux, par omission : la passe des cessions du même `bodacc:sync-vendeurs`, qui n'a tourné qu'en prod, écrit aussi `last_synced_at = NOW()` à l'insertion ; ses 165646 lignes `bodacc_sync_cession` portent le même défaut (déduit du code).
+    - Preuve : preuves Q3 W3 (`… NOW() AS last_synced_at …`, même `INSERT IGNORE` pour `modification` et `cession_fonds`, `SyncVendeursToCompaniesCommand.php:44-45`) ; EN2 de prod (`bodacc_sync_cession	165646`).
+    - Correction : « en dev, 181937 lignes `bodacc_sync` n'ont jamais été synchronisées ; en prod, s'y ajoutent par le même code les 165646 lignes `bodacc_sync_cession` (déduit ; non mesuré en prod) ».
+13. **Défaut (3) : une borne et une exception.**
+    - Texte : « 31448 des 48506 cibles (64.8 %) gardent un état calculé avant l'arrivée sur `main`, le 2026-04-08 à 20:26 Paris, de la règle « annonce la plus récente » » ; « rien ne reprend les autres. »
+    - Faux : la date de mise en prod de la règle n'est pas connue ; les cibles synchronisées entre l'arrivée sur `main` et le déploiement ont aussi l'ancienne règle : 31448 est un minimum (même réserve que le défaut (8) de `company_officers`). Et `POST /companies/{siren}/sync` resynchronise à la demande, sans écran (preuves Q5 : « ou par une action manuelle »).
+    - Preuve : preuves Q6 (`663fb60 arrive sur main avec : 565f676 2026-04-08 20:26:34 +0200`) et Q5.
+    - Correction : « au moins 31448 des 48506 cibles (64.8 %) gardent un état calculé avant l'arrivée sur `main` de la règle … (date de mise en prod inconnue) » ; « rien ne reprend les autres, hors `POST /companies/{siren}/sync`, qu'aucun écran n'appelle ».
+14. **Défaut (4) : la copie des vendeurs est figée.**
+    - Texte : « la copie des vendeurs (`vendeur_potentiels`) perd la ville »
+    - Faux, au présent : cette copie ne se reconstruit plus depuis la nuit du 3 au 4 septembre 2026 (#296) ; elle perdra la ville à sa prochaine reconstruction réussie. Les preuves (Q9) le disent.
+    - Preuve : preuves Q5 (`V4b	2026-09-03 22:45:00	236758`, UTC) ; `gh issue view 296 --json state --jq .state` → `OPEN`.
+    - Correction : « la copie des vendeurs (`vendeur_potentiels`) perdra la ville à sa prochaine reconstruction réussie (figée depuis le 2026-09-04 à 00:45 Paris, #296) ».
+15. **Défaut (7) : une sur-précision et un « jamais ».**
+    - Texte : « `activity` porte le nom de la nomenclature des activités (52103 lignes, « NAFRev2 ») ou un code NAF (12436), jamais une activité »
+    - Faux : 52103 compte les quatre noms de nomenclature (`NAFRev2`, `NAFRev1`, `NAF1993`, `NAP`), pas `NAFRev2` seul ; et « jamais » n'est pas mesuré en prod (en dev, 17 valeurs ne sont ni l'un ni l'autre : 45691 « autre » contre 45674 noms).
+    - Preuve : `sed -n 176p database/audit/complement-entreprises.sql` → `SUM(c.activity IN ('NAFRev2', 'NAFRev1', 'NAF1993', 'NAP'))` ; preuves Q2.
+    - Correction : « (52103 lignes, surtout « NAFRev2 ») ou un code NAF (12436), presque jamais une activité ».
+16. **Preuves, section de prod : « venait de finir » n'est pas établi.**
+    - Texte : « Le scan BODACC de 11:00 Paris venait de finir, et aucun autre cron n'écrivait la table (supposé : durée réelle du scan non vérifiée ; … 11:11:39 Paris, CO2). »
+    - Faux, en partie : un passage dure jusqu'à 61 min depuis le 2026-08-18 (fiche `scan_histories`, M2) ; la mesure a commencé 52 min après le départ, un samedi, hors du créneau de son en-tête (jour de semaine, 09:00 à 10:45 Paris). L'écart possible reste petit : quelques centaines d'entreprises par passage (766 SIREN en moyenne en octobre, M3).
+    - Preuve : `sed -n '3,5p;16p' database/audit/complement-scan-prod.txt` → `0	64	64	60	61` (après la restauration, `ecart_max_min`) et `2026-10	20	20	0	19	1	0	0	766	0` ; `sed -n 28,31p database/audit/complement-entreprises.sql` (créneau de l'en-tête).
+    - Correction : « Le scan BODACC de 11:00 Paris pouvait encore tourner (passages de 61 min au plus, M2 ; la mesure a commencé 52 min après son départ, un samedi, hors du créneau de son en-tête) ; effet borné aux quelques centaines d'entreprises d'un passage (supposé) ».
+
+Points vérifiés justes : volumes et sources (EN1, EN2), 15804 cibles citées chez l'entreprise au SIREN vide, 7966 et 4412, 359 et 331 (AJ1), état et score de l'id 7 (CO2) ; 2881 sur 31087 et la règle de W2 (`CompanyQualifier.php:74-92`) ; 31448 et 33294 (CO3) ; 1427, 729, 949, 762 (CO1) ; 241127, 25413, 24812 et 412 (EN1, CO5) ; 3050 et 283 ; 52103, 12436, 410312, 377, 379 ; 1929 et 1926, 31417 et 49331 (même définition de « vide » dans les deux relevés, `NULLIF(col, '')` contre `= ''`) ; 7619, 7660, 6301, 10844, 1486 ; 1154 et 2 (EN2) ; 561, 11439, 639 et 481 (EN7, JL2) ; 4321 sur 48135 ; 2468, 2458, 6802591, 2268, 3118, 2319, 2257 (CO6) ; route d'export absente et `433f552` ; route `sync` sans validation ni limite (#202 la couvre) ; lignes `CessionsRepository.php:916`, `EntreprisesController.php:65` et `:155` ; écrivains (`git grep` de la rubrique relancé) ; pourcentages de la Couverture ; renvois R1, R9, R18, #192 (SIREN vide, DOM, ré-ajout), #195, #196, #202 ; fuseaux et séparateurs de milliers.

@@ -380,3 +380,94 @@ cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en p
   lignes du 2025-12-07 (`enrichment_logs.md`, Q7). Avant le 2026-03-12, aucune mesure n'est
   possible : T22 la disait vide en prod le 2026-03-07 (Q6), et aucun écrivain n'a jamais existé
   (Q3).
+
+## Q10 — Suppression de la table, du modèle `CompanyDocument`, de la relation `Company::documents()` et de sa lecture
+
+Relecture neutre du 2026-10-24, au commit `15743f0`. `$DB` = base de dev, en
+`SET SESSION TRANSACTION READ ONLY` (`SELECT`, `SHOW`, `EXPLAIN` seulement), heures en UTC.
+
+- Le code qui nomme la table part dans la même livraison, ou la fiche casse : la lecture du
+  contrôleur (l. 92 à 104) et sa clé (l. 147), la relation, le modèle, l'interface du front et son
+  champ. Table supprimée sans le contrôleur : erreur SQL à chaque ouverture de fiche ; modèle retiré
+  sans lui : méthode inconnue. Dans les deux cas, toute la réponse d'enrichissement de la fiche
+  tombe en erreur (comptes, dirigeants, chronologie, raisons, valorisation, marchés publics), pas
+  seulement les documents (déduit du code, non rejoué).
+  `git grep -n -i -e 'company_documents' -e 'CompanyDocument' -e '->documents()' -e "'documents'" -- . ':!database/audit' ':!*.md'`
+  ```
+  app/Http/Controllers/Company/CompanyEnrichmentController.php:92:        $documents = $company->documents()
+  app/Http/Controllers/Company/CompanyEnrichmentController.php:147:            'documents'          => $documents,
+  app/Models/Company.php:118:        return $this->hasMany(CompanyDocument::class);
+  app/Models/CompanyDocument.php:9:class CompanyDocument extends Model
+  database/migrations/2025_12_07_120004_create_company_documents_table.php:14:        Schema::create('company_documents', function (Blueprint $table) {
+  database/migrations/2025_12_07_120004_create_company_documents_table.php:53:        Schema::dropIfExists('company_documents');
+  resources/js/pages/EntrepriseDetails.tsx:64:interface CompanyDocument {
+  resources/js/pages/EntrepriseDetails.tsx:131:    documents: CompanyDocument[];
+  ```
+- La réponse perd la clé `documents` sans effet à l'écran : son seul appelant est la fiche, qui ne
+  la lit jamais (preuves Q4) ; aucun test n'appelle cette API ni ce contrôleur ; aucun cache,
+  cron, seeder ni fabrique ne nomme la table.
+  `` git grep -n -e '/enrichment`' -e "/enrichment'" -- resources/js tests `` ; `git grep -n -E "CompanyEnrichmentController|api/companies/[^ ]*enrichment" -- tests; echo "rc=$?"`
+  ```
+  resources/js/pages/EntrepriseDetails.tsx:160:        fetch(`/api/companies/${company.id}/enrichment`)
+  rc=1
+  ```
+- Clé étrangère `company_documents_company_id_foreign` vers `companies` : elle part avec la table ;
+  aucune clé entrante. `DROP TABLE` prend un verrou exclusif sur la table, que MySQL 8 étend à la
+  table mère d'une clé étrangère (supposé, documentation sur l'extension des verrous de métadonnées
+  aux tables liées, non rejouable en lecture seule) : sans effet ici, `deploy.sh` migrant site
+  fermé, `db` relancée. Table vide : suppression instantanée, aucune place à rendre (0.06 Mo).
+  `echo "SELECT table_name, constraint_name, referenced_table_name FROM information_schema.key_column_usage WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL AND (table_name IN ('data_coverage_stats','company_documents') OR referenced_table_name IN ('data_coverage_stats','company_documents'));" | $DB` (preuves Q1, `data_coverage_stats.md`) ;
+  `grep -n -E 'outils down|force-recreate app db|migrate --force|no-deps --force-recreate' deploy.sh`
+  ```
+  company_documents	company_documents_company_id_foreign	companies
+  73:docker compose -f docker-compose.prod.yml --env-file .env --profile outils down 2>/dev/null || true
+  96:docker compose -f docker-compose.prod.yml --env-file .env up -d --force-recreate app db
+  132:docker exec laravel-inertia-app-prod php artisan migrate --force
+  168:docker compose -f docker-compose.prod.yml --env-file .env up -d --no-deps --force-recreate nginx scheduler queue
+  ```
+- Requêtes d'audit versionnées : TV1 de `complement-entreprises.sql` échouerait à une relance
+  (table inconnue) et, le client `mysql` s'arrêtant à la première erreur sans `--force`, TV2 ne
+  tournerait pas ; seule, TV2 rendrait une ligne de moins, sans erreur. `mesures-base.sql`,
+  construite depuis `information_schema`, omettra seulement la table.
+  `sed -n '417,423p' database/audit/complement-entreprises.sql` ; `docker compose exec -T db mysql --help | grep -E "^\s*-f, --force"`
+  ```
+  SELECT 'TV1' AS mesure, (SELECT COUNT(*) FROM company_documents) AS lignes_documents,
+         (SELECT COUNT(*) FROM data_coverage_stats) AS lignes_couverture;
+  SELECT 'TV2' AS mesure, table_name, create_time, auto_increment FROM information_schema.tables
+  WHERE table_schema = DATABASE() AND table_name IN ('company_documents', 'data_coverage_stats') ORDER BY table_name;
+    -f, --force         Continue even if we get an SQL error.
+  ```
+- Aucune sauvegarde de la prod (#125 fermée) : sans perte, la table étant vide en prod (TV1 : 0
+  ligne ; TV2 : compteur à 1 le 2026-10-24).
+- Exécution : la migration part au merge vers `main` (CI, `deploy.yml`, puis `deploy.sh`) ; avec
+  `set -e`, une migration en échec laisse le site fermé, et `down` tue les tâches en cours :
+  créneau du merge de 09:00 à 10:45 Paris, un jour de semaine autre que le lundi (détail :
+  relecture de `companies`, Q10). Le `down()` de la nouvelle migration recrée la table d'après la
+  migration du 2025-12-07, ou ne fait rien (choix).
+  `sed -n '5,9p' .github/workflows/deploy.yml` ; `grep -n '^set -e' deploy.sh`
+  ```
+  on:   workflow_run:     workflows: [CI]     types: [completed]     branches: [main]
+  3:set -e
+  ```
+- Contrôle : `docker compose exec -T node npm run types` après le retrait de l'interface et du champ
+  (la fiche le dit) ; l'interface couvre les lignes 64 à 73, pas seulement la 64.
+
+## Relecture neutre du 2026-10-24
+
+Fiche `company_documents` d'`audit-base.md` (lignes 167 à 177) relue contre
+`database/audit/preuves/company_documents.md`, `database/audit/complement-entreprises-prod.txt` (TV1,
+TV2), `database/audit/mesures-prod-2026-10-20.txt` et le code au commit `15743f0`. Tous les faits sont
+prouvés ; deux précisions sur le chantier.
+
+1. **Chantier B1 : seule TV1 échouerait.**
+   - Texte : « les mesures d'audit TV1 et TV2 de `database/audit/complement-entreprises.sql`, qui la nomment, échoueraient à une relance »
+   - Faux, en partie : TV1 échouerait (table inconnue) et arrêterait le script avant TV2 ; TV2 seule lit `information_schema` et rendrait une ligne de moins, sans erreur.
+   - Preuve : Q10 (`complement-entreprises.sql:417-423` ; `mysql --help` → `-f, --force  Continue even if we get an SQL error.`).
+   - Correction : « la mesure TV1 de `database/audit/complement-entreprises.sql` échouerait à une relance (table inconnue) et arrêterait le script avant TV2 ».
+2. **Chantier B1 : préalables à compléter.**
+   - Texte : « `deploy.sh` arrête tout, migre, puis rouvre le site et relance les crons : aucun ancien code ne lit la table supprimée. »
+   - Faux, par omission : la migration part au merge vers `main` ; `deploy.sh` tue les tâches en cours et, avec `set -e`, reste site fermé si la migration échoue ; une table et un modèle supprimés sans le contrôleur feraient tomber toute la réponse d'enrichissement de la fiche, pas seulement les documents.
+   - Preuve : Q10 (`deploy.yml` l. 5-9 ; `deploy.sh` l. 3, 73, 132, 168 ; `CompanyEnrichmentController.php:92`, `:147`).
+   - Correction : ajouter « table, modèle, relation, lecture et type dans un seul commit (sans quoi toute la réponse d'enrichissement de la fiche tombe en erreur) ; merger vers `main` entre 09:00 et 10:45 Paris, un jour de semaine autre que le lundi ».
+
+Points vérifiés justes : volume (0 ligne, 0.06 Mo, relevé du 2026-10-20) ; aucun écrivain aujourd'hui ni dans l'historique (`git log --all -S`, preuves Q3 ; plan `.claude/DATA_ENRICHMENT_PLAN.md` retiré le 2026-02-27, `0f7bc54`) ; lecture des 10 derniers documents et clé `documents` (`CompanyEnrichmentController.php:92-104`, `:147`) ; seul appelant `EntrepriseDetails.tsx:160`, qui ne lit pas la clé ; aucun cache ; TV1 à 0 et compteur à 1 au 2026-10-24, table de prod du 2026-03-12 ; cascade de `companies:purge` seule voie de suppression ; lignes `Company.php:116-119`, `EntrepriseDetails.tsx:64` et `:131` ; renvoi #199 ; termes expliqués (cascade, compteur `AUTO_INCREMENT`) ; séparateurs de milliers.

@@ -1046,3 +1046,177 @@ change porte la mention « (Corrigé par la prod : …) ».
   EN7	2026-08	infogreffe	failed	1	1
   JL1a	logs:purge	success	2026-10-18 02:30:32	31860
   ```
+
+## Q10 — Suppression de `liquidity_ratio`, `revenue_trend`, `profit_trend`, `source_url` et de l'index `financial_data_company_id_index`
+
+Relecture neutre du 2026-10-24, au commit `15743f0`. `$DB` = base de dev, en
+`SET SESSION TRANSACTION READ ONLY` (`SELECT`, `SHOW`, `EXPLAIN` seulement), heures en UTC.
+`$M` = sortie de dev de la requête de relecture (texte de VA1 au dernier point ; IX1 et IX2 dans
+la relecture d'`enrichment_logs`), lancée le 2026-10-24 de 10:57:09 à 10:57:19 UTC.
+
+- Aucun écrivain des quatre colonnes dans l'application (preuves Q3 W3, recherche vide). La
+  fabrique (générateur de données d'essai) écrit les trois premières : avec les colonnes supprimées,
+  `FinancialData::factory()->create()` échouerait (colonne inconnue) dans `DevDataSeeder` et dans
+  `RebuildVendeurPotentielsTest`, tant qu'elle n'est pas changée dans la même livraison.
+  `sed -n '39,44p' database/factories/FinancialDataFactory.php` ; `git grep -n -E "FinancialData::factory" -- tests database/seeders`
+  ```
+  'debt_ratio' => …, 'liquidity_ratio' => round($this->faker->randomFloat(2, 0.5, 2.5), 2), 'profitability_ratio' => …, 'solvency_ratio' => …,
+  'revenue_trend' => round($this->faker->randomFloat(2, -30.0, 30.0), 2), 'profit_trend' => round($this->faker->randomFloat(2, -50.0, 50.0), 2),
+  database/seeders/DevDataSeeder.php:174:                    $factory = FinancialData::factory()->for($company)->forYear($year);
+  tests/Feature/RebuildVendeurPotentielsTest.php:63:            FinancialData::factory()->create([
+  ```
+- Lecteurs : la clé de l'API de la fiche (`CompanyEnrichmentController.php:73`, `:75`, `:76`), la carte
+  des comptes (type et badges de tendance) et le type de la page, le malus de la valorisation par
+  les effectifs. Eloquent rend `null` pour une colonne absente, sans erreur (`CLAUDE.md`, Données) :
+  la seule suppression ne casse aucun de ces lecteurs ; c'est leur retrait qui demande de l'ordre
+  (deux points suivants).
+  `sed -n '73,76p' app/Http/Controllers/Company/CompanyEnrichmentController.php` ; preuves Q4 L15
+  ```
+  'liquidity_ratio' => $data->liquidity_ratio,   'profitability_margin' => $data->profitability_ratio,
+  'revenue_trend' => $data->revenue_trend,   'profit_trend' => $data->profit_trend,
+  ```
+- Piège d'ordre sur la fiche entreprise : la carte des comptes affiche un badge quand la tendance
+  vaut autre chose que `null` ; une clé retirée de l'API arrive `undefined`, qui passe ce test. Tant
+  que le front n'est pas changé, chaque fiche qui a des comptes afficherait un badge rouge « N/A »
+  à côté du chiffre d'affaires et du résultat (déduit du code, non rejoué). Retirer badges, type et
+  clé dans la même livraison ; `docker compose exec -T node npm run types` ne le voit qu'une fois le
+  type retiré.
+  `sed -n '35,48p;75,80p' resources/js/components/entreprise-details/FinancialDataCard.tsx`
+  ```
+  35 const formatPercent = (value: string | number | null): string => { if (value === null || value === undefined) return "N/A"; …
+  42 const TrendIcon = ({ value }: { value: string | null }) => { if (value === null) return <Minus …/>; const num = parseFloat(value); … return <Minus …/>;
+  75 {latest.revenue_trend !== null && (   76 <Badge variant={parseFloat(latest.revenue_trend) > 0 ? "default" : "destructive"}>
+  77 <TrendIcon value={latest.revenue_trend} />   78 {formatPercent(latest.revenue_trend)}
+  ```
+- Retirer le malus de liquidité change des valorisations, ce que la fiche ne dit pas. Aujourd'hui
+  `null < 1.0` est vrai : toute valorisation `Multiples d'effectifs` d'une entreprise qui a une
+  ligne de comptes perd 0.05 sur son ajustement financier (borné de 0.7 à 1.3). Sans le malus, ces
+  valeurs montent d'environ 5 %. Dev : 6698 valorisations de cibles, réécrites la nuit suivante par
+  `valuation:calculate --only-targets --force` (01:00 Paris) ; 1266 de non-cibles, que ce cron ne
+  refait pas, garderaient l'ancien calcul. L'effet se voit sur la fiche, la carte, les Opportunités,
+  les exports et les cumuls de valeur de la synthèse Cessions (`CessionsRepository.php:915-924`, cache
+  de 93600 s). C'est un changement de règle, à décider avec la réparation du défaut (8), pas une
+  suite de la suppression. Prod : VA1 à lancer.
+  `sed -n '182,186p' app/Services/Valuation/Strategies/EmployeeMultipleMethod.php` ; `sed -n 112,113p bootstrap/app.php` ; VA1 de `$M`
+  ```
+  // Malus si liquidité faible   if ($latestFinancial->liquidity_ratio < 1.0) {   $adjustment -= 0.05; // -5% si liquidité < 1
+  $schedule->command('valuation:calculate --only-targets --force --no-interaction')   ->dailyAt('01:00')
+  mesure	cible	valorisations	par_effectifs	par_effectifs_avec_comptes	plus_ancienne_maj	plus_recente_maj
+  VA1	0	4465	2685	1266	2025-12-12 18:12:33	2026-06-01 11:03:06
+  VA1	1	25044	21380	6698	2025-12-13 11:43:24	2026-10-22 23:01:40
+  ```
+- Un test dépend du malus sans nommer la colonne : `ValuationGoldenTest` construit des comptes sans
+  `liquidity_ratio`, et ses 204 cas figent `"ajustement_financier": 1` (+0.05 pour un résultat de
+  5 % du CA, −0.05 de liquidité). Sans le malus, les 204 passent à 1.05 : le test échoue jusqu'à ce
+  que son instantané soit refait. « Aucun test ne nomme ces colonnes » est juste à la lettre, pas
+  dans l'effet.
+  `sed -n '235,246p' tests/Unit/Services/Valuation/ValuationGoldenTest.php` ;
+  `grep -o '"ajustement_financier": [0-9.]*' tests/Unit/Services/Valuation/snapshots/valuation_golden.json | sort | uniq -c` ;
+  `sed -n '164,174p' app/Services/Valuation/Strategies/EmployeeMultipleMethod.php`
+  ```
+  return (new FinancialData())->forceFill([ 'fiscal_year' => …, 'fiscal_year_end' => $fiscalYearEnd, 'revenue' => $revenue, 'profit' => $profit,
+      'total_assets' => 800_000, 'total_liabilities' => 300_000, 'equity' => 500_000, 'debt_ratio' => 0.375, 'source' => 'golden', ]);
+      204 "ajustement_financier": 1
+  if ($latestFinancial->profit > 0) { $profitabilityRatio = …; if ($profitabilityRatio > 10) { += 0.15 } elseif ($profitabilityRatio > 5) { += 0.10 } else { $adjustment += 0.05; }
+  ```
+- Index : la clé étrangère peut s'appuyer sur l'index unique `(company_id, fiscal_year_end)`, qui
+  commence par `company_id` (supposé, documentation MySQL, non rejouable en lecture seule). Sans
+  l'index simple, les lectures par entreprise prennent l'index unique, et les deux parcours
+  complets par entreprise (`vendeur:rebuild-potentiels` et `attachFinancialData()` du module Cessions)
+  passent d'un index de 2.52 Mo à l'unique de 3.52 Mo, même type de lecture, mêmes lignes (dev).
+  `echo "EXPLAIN SELECT fiscal_year_end, revenue FROM financial_data IGNORE INDEX (financial_data_company_id_index) WHERE company_id = 30929 ORDER BY fiscal_year_end DESC LIMIT 3; EXPLAIN SELECT fiscal_year, revenue, profit, source FROM financial_data IGNORE INDEX (financial_data_company_id_index) WHERE company_id = 30929 ORDER BY fiscal_year DESC LIMIT 3; EXPLAIN SELECT company_id, MAX(revenue) FROM financial_data GROUP BY company_id; EXPLAIN SELECT company_id, MAX(revenue) FROM financial_data IGNORE INDEX (financial_data_company_id_index) GROUP BY company_id;" | $DB` (dev, 2026-10-24 11:06:53 UTC ; 30929 est l'entreprise qui a le plus de lignes)
+  ```
+  ref    financial_data_company_id_fiscal_year_end_unique  8   const  20     Backward index scan     (fiche entreprise)
+  ref    financial_data_company_id_fiscal_year_end_unique  8   const  20     Using filesort          (fiche vendeur, fiche cession)
+  index  financial_data_company_id_index                   8   NULL   52752  (aujourd'hui)
+  index  financial_data_company_id_fiscal_year_end_unique  12  NULL   52752  (sans l'index simple)
+  ```
+- Façon de faire : aucun cron n'écrit la table, mais trois la lisent la nuit (score vendeur 00:30,
+  population vendeur 00:45, valorisation 01:00 Paris), que le `down` de `deploy.sh` tuerait en
+  cours ; la migration part au merge vers `main`, site fermé et `db` relancée, sans attente de
+  verrou (détail : relecture de `companies`, Q10) ; créneau du merge : 09:00 à 10:45 Paris, un jour
+  de semaine autre que le lundi. Une même instruction qui retire l'index et les colonnes reconstruit
+  la table (supposé, documentation : un `DROP INDEX` n'est pas INSTANT) : 70.19 Mo en prod au
+  relevé, quelques secondes ; en deux instructions, les colonnes partent en INSTANT. Les colonnes
+  étant vides, aucune place notable n'est à rendre.
+  `grep -n -E "command\('(vendeur:calculate-scores|vendeur:rebuild-potentiels|valuation:calculate)" -A1 bootstrap/app.php | grep dailyAt` ; IX2 de `$M` (ligne `financial_data`)
+  ```
+  70-            ->dailyAt('00:30')   93-            ->dailyAt('00:45')   113-            ->dailyAt('01:00')
+  IX2	financial_data	52752	5.52	7.55	4.00	2026-08-17 15:07:58	0
+  ```
+- Aucune sauvegarde de la prod (#125 fermée) : sans perte, les quatre colonnes étant vides (0 sur
+  353037 au relevé du 2026-10-20, aucun écrivain depuis).
+- Requêtes d'audit versionnées : aucune ne lit ces colonnes ; `mesures-base.sql` les retirera
+  seulement de son relevé. Les commandes de dev des preuves qui les nomment (Q3, mesure des
+  colonnes propres à Pappers) échoueraient à une relance : documentation seulement.
+  `grep -n -E "liquidity_ratio|revenue_trend|profit_trend|source_url" database/audit/*.sql; echo "rc=$?"`
+  ```
+  rc=1
+  ```
+- Hors de cause : `analyze:financial-patterns` et `scores:recalculate-with-financials` lisent
+  `ratio_endettement`, colonne qui n'existe pas (preuves Q4 L13), pas `liquidity_ratio`.
+- Mesure de prod qui manque (lecture seule ; comptes et dates). Testée sur dev le 2026-10-24 de
+  10:57:09 à 10:57:19 UTC avec les autres mesures de la relecture (fichier
+  `scratchpad/mesures-relecture-d1d.sql`) ; coût : les valorisations, et pour chacune un `EXISTS`
+  par l'index `company_id` des comptes.
+  ```sql
+  SET SESSION TRANSACTION READ ONLY;
+  SELECT 'VA1' AS mesure, (c.is_target = 1 AND c.deleted_at IS NULL) AS cible, COUNT(*) AS valorisations,
+         SUM(JSON_CONTAINS(v.methods_used, '"Multiples d''effectifs"')) AS par_effectifs,
+         SUM(JSON_CONTAINS(v.methods_used, '"Multiples d''effectifs"')
+             AND EXISTS (SELECT 1 FROM financial_data f WHERE f.company_id = c.id)) AS par_effectifs_avec_comptes,
+         MIN(v.updated_at) AS plus_ancienne_maj, MAX(v.updated_at) AS plus_recente_maj
+  FROM company_valuations v JOIN companies c ON c.id = v.company_id
+  GROUP BY cible ORDER BY cible;
+  ```
+  Sortie de dev : ci-dessus (VA1).
+
+## Relecture neutre du 2026-10-24
+
+Fiche `financial_data` d'`audit-base.md` (lignes 155 à 165) relue contre
+`database/audit/preuves/financial_data.md`, `database/audit/complement-entreprises-prod.txt`,
+`database/audit/mesures-prod-2026-10-20.txt` et le code au commit `15743f0`. Les chiffres de prod
+(EN4, EN5, FD1 à FD3, EN7) sont justes ; les erreurs portent sur le chantier et sur trois détails.
+
+1. **Chantier B1 : un test et des valorisations dépendent du malus retiré.**
+   - Texte : « et le malus d'`EmployeeMultipleMethod.php:183`, à retirer avec la colonne (défaut (8)) ; aucun test ne nomme ces colonnes, aucune requête ne force l'index (preuves Q4 L15) »
+   - Faux, par omission : sans le malus, chaque valorisation par les effectifs d'une entreprise qui a des comptes monte d'environ 5 % (dev : 6698 cibles, recalculées la nuit suivante ; 1266 non-cibles qui gardent l'ancien calcul), et `ValuationGoldenTest` échoue sur ses 204 cas (`"ajustement_financier": 1` devient 1.05).
+   - Preuve : Q10 (VA1 ; `grep -o '"ajustement_financier": [0-9.]*' … | uniq -c` → `204 "ajustement_financier": 1` ; `EmployeeMultipleMethod.php:164-185`).
+   - Correction : ajouter à « Touche » : « le retrait du malus relève d'abord la valeur `Multiples d'effectifs` de toute entreprise qui a des comptes (dev : 6698 cibles, à la valorisation de 01:00 Paris suivante ; 1266 non-cibles inchangées) et fait échouer `ValuationGoldenTest`, dont l'instantané est à refaire ; aucun test ne nomme ces colonnes, aucune requête ne force l'index » ; et à « Préalables » : « décider le retrait du malus avec la réparation du défaut (8) ».
+2. **Chantier B1 : l'ordre de retrait sur la fiche entreprise.**
+   - Texte : « la clé de la fiche entreprise (`CompanyEnrichmentController.php:73-76`), le type et les badges de tendance de `FinancialDataCard.tsx`, le type d'`EntrepriseDetails.tsx` »
+   - Faux, par omission : retirer la clé avant les badges fait afficher un badge rouge « N/A » sur chaque fiche qui a des comptes (`latest.revenue_trend !== null` est vrai pour une clé absente).
+   - Preuve : Q10 (`FinancialDataCard.tsx:35-48`, `:75-80`).
+   - Correction : ajouter « clé, type et badges dans la même livraison, contrôle par `docker compose exec -T node npm run types` ».
+3. **Chantier B1 : la fabrique ne remplit pas « trois ratios ».**
+   - Texte : « la fabrique `FinancialDataFactory` (générateur de données d'essai), qui remplit les trois ratios et tendances »
+   - Faux : elle remplit les quatre ratios et les deux tendances ; parmi les colonnes à supprimer, `liquidity_ratio`, `revenue_trend` et `profit_trend`.
+   - Preuve : `sed -n '39,44p' database/factories/FinancialDataFactory.php`.
+   - Correction : « qui remplit `liquidity_ratio`, `revenue_trend` et `profit_trend` (avec les autres ratios) ».
+4. **Chantier B1 : le créneau ne dépend pas que des écrivains.**
+   - Texte : « un changement de structure sur 70 Mo, hors d'un import de comptes (aucun cron n'écrit la table) »
+   - Faux, par omission : la migration part au merge vers `main`, et `deploy.sh` tue les tâches en cours, dont les trois lecteurs de la nuit (00:30, 00:45 et 01:00 Paris) ; une instruction qui mêle `DROP INDEX` et `DROP COLUMN` reconstruit la table (supposé).
+   - Preuve : Q10 (`bootstrap/app.php:70, 93, 113` ; `deploy.sh` l. 73, 151 ; `deploy.yml` l. 5-9).
+   - Correction : « un changement de structure sur 70 Mo, mergé vers `main` entre 09:00 et 10:45 Paris un jour de semaine autre que le lundi, hors des lecteurs de la nuit (00:30 à 01:00 Paris) ; index retiré à part pour éviter de reconstruire la table ».
+5. **Défaut (3) : la fiche vendeur aussi affiche les deux lignes.**
+   - Texte : « la fiche cession les affiche toutes deux sous la même année »
+   - Faux, par omission : l'historique de la fiche vendeur lit aussi 3 lignes par `fiscal_year` décroissant et les affiche sous la même année ; les preuves (Q8 (3)) disent « (L3, L5) ».
+   - Preuve : preuves Q4 L5 (`VendeurRepository::getFinancialHistory()`, `->orderByDesc('fiscal_year') ->limit(3)`).
+   - Correction : « la fiche cession et l'historique de la fiche vendeur les affichent toutes deux sous la même année ».
+6. **Défaut (5) : « à chaque clic » dépasse la mesure.**
+   - Texte : « Le bouton « Infogreffe » de la fiche vendeur échoue à chaque clic »
+   - Faux, par excès : en prod, le dernier appel date d'août 2026 (1 échec) ; l'échec de tout appel se déduit de l'adresse qui ne répond plus (dev, 2026-09-25 : 343 erreurs 404 et 81 connexions impossibles).
+   - Preuve : `grep -E '^EN7\s.*infogreffe' database/audit/complement-entreprises-prod.txt` → avril 1000, juin 2, août 1 ; preuves Q8 (6).
+   - Correction : « Le bouton « Infogreffe » de la fiche vendeur échoue (dernier essai en prod en août 2026 ; en dev, 424 échecs le 2026-09-25) ».
+7. **Défaut (2) : ce qui est « perdu » est le faux CA.**
+   - Texte : « dont 1183 ont perdu leur CA »
+   - Faux, en partie : ces lignes `inpi` portaient le montant du code `EE`, total du passif (défaut (1)), que le CA vide du CSV a remplacé par `NULL` ; la perte est déduite (12 lignes `inpi` non réécrites sur 28829 sont sans CA).
+   - Preuve : preuves Q8 (2) ; FD1 de prod (`FD1	inpi	1	15880	4708	15876	1183	…`).
+   - Correction : « dont 1183 n'ont plus de CA (un CA vide du CSV a écrit `NULL` sur le montant INPI, déduit) ».
+8. **Écrite par : une route oubliée.**
+   - Texte : « Infogreffe (`InfogreffeService`, par `enrich:infogreffe` ou le bouton de la fiche vendeur), qui n'a jamais écrit une ligne »
+   - Faux, par omission : `POST /api/companies/{siren}/enrich/infogreffe` appelle aussi ce service, sans écran qui l'appelle (preuves Q3 W4).
+   - Preuve : `sed -n 53p routes/web.php` → `Route::post('/api/companies/{siren}/enrich/infogreffe', [MesDonneesController::class, 'enrichInfogreffe'])`.
+   - Correction : « (`InfogreffeService`, par `enrich:infogreffe`, le bouton de la fiche vendeur ou la route `POST /api/companies/{siren}/enrich/infogreffe`, sans écran qui l'appelle) ».
+
+Points vérifiés justes : volume et couverture du relevé (pourcentages recalculés) ; onze colonnes vides ; 308328, 85941, 44709, 11465 (EN4) ; 12689, 12499 et 26 % ; codes `EE`, `DL`, `DI` (`ImportInpiComptesCommand.php:25-28`) et signature 28799 sur 28800, 15078 sur 15246 ; 28829 et 28817 ; 5833 (47 %), 5676 (FD3) ; 43514 et 14697 (= 15880 − 1183) ; `upsert` sur une clé que MySQL ignore (`Import*.php:265`, `:270`) ; 15880, 618 ; 1376, 857 (EN5) ; dernier import du 2026-08-20, 300197 lignes pour 81997 entreprises (FD2) ; 1003 échecs Infogreffe ; `MAX(revenue)` de la population vendeur ; libellés « Pappers » (`AdminStatusService.php:85,90,225`, `CompanyRepository.php:565`) ; `null < 1.0` vrai ; 1369 lignes Pappers disparues, cause inconnue ; renvois #193 et R16 ; lignes citées par le chantier (`CompanyEnrichmentController.php:73-76`, `EmployeeMultipleMethod.php:183`) ; fuseaux et séparateurs de milliers.

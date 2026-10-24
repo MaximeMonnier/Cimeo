@@ -293,3 +293,71 @@ cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en p
   lignes du 2025-12-07 (`enrichment_logs.md`, Q7). Avant le 2026-03-12, aucune mesure n'est
   possible : T21 la disait « jamais alimentée » le 2026-03-07 (Q6), et aucun écrivain n'a jamais
   existé (Q3).
+
+## Q10 — Suppression de la table et du modèle `DataCoverageStat`
+
+Relecture neutre du 2026-10-24, au commit `15743f0`. `$DB` = base de dev, en
+`SET SESSION TRANSACTION READ ONLY` (`SELECT`, `SHOW`, `EXPLAIN` seulement), heures en UTC.
+
+- Rien ne casse dans l'application : dans tout le dépôt hors documents, seuls le modèle et la
+  migration de création la nomment ; aucun code ne parcourt les tables sans les nommer (preuves Q3).
+  `git grep -n -i -e 'data_coverage' -e 'DataCoverage' -- . ':!database/audit' ':!*.md'`
+  ```
+  app/Models/DataCoverageStat.php:8:class DataCoverageStat extends Model
+  database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php:14:        Schema::create('data_coverage_stats', function (Blueprint $table) {
+  database/migrations/2025_12_07_120007_create_data_coverage_stats_table.php:56:        Schema::dropIfExists('data_coverage_stats');
+  ```
+- Aucune clé étrangère, ni sortante ni entrante (dev ; schéma de prod non lu, supposé identique) :
+  `DROP TABLE` ne verrouille qu'elle, et elle est vide (0.03 Mo) : suppression instantanée.
+  `echo "SELECT table_name, constraint_name, referenced_table_name FROM information_schema.key_column_usage WHERE table_schema = DATABASE() AND referenced_table_name IS NOT NULL AND (table_name IN ('data_coverage_stats','company_documents') OR referenced_table_name IN ('data_coverage_stats','company_documents'));" | $DB` (preuves Q1)
+  ```
+  company_documents	company_documents_company_id_foreign	companies
+  ```
+- Requêtes d'audit versionnées : TV1 de `complement-entreprises.sql` échouerait à une relance
+  (table inconnue) et arrêterait le script avant TV2, le client `mysql` s'arrêtant à la première
+  erreur sans `--force` ; TV2 seule rendrait une ligne de moins, sans erreur ; `mesures-base.sql`
+  omettra seulement la table.
+  `sed -n '417,418p' database/audit/complement-entreprises.sql` ; `docker compose exec -T db mysql --help | grep -E "^\s*-f, --force"`
+  ```
+  SELECT 'TV1' AS mesure, (SELECT COUNT(*) FROM company_documents) AS lignes_documents,
+         (SELECT COUNT(*) FROM data_coverage_stats) AS lignes_couverture;
+    -f, --force         Continue even if we get an SQL error.
+  ```
+- Aucune sauvegarde de la prod (#125 fermée) : sans perte, la table étant vide en prod (TV1 : 0
+  ligne ; TV2 : compteur à 1 le 2026-10-24).
+- Exécution : migration au merge vers `main` (CI, `deploy.yml`, `deploy.sh`), site fermé et `db`
+  relancée ; `set -e` laisserait le site fermé sur une erreur ; `down` tue les tâches en cours :
+  créneau du merge de 09:00 à 10:45 Paris, un jour de semaine autre que le lundi (détail :
+  relecture de `companies`, Q10). `down()` de la nouvelle migration : recréer la table d'après la
+  migration du 2025-12-07, ou rien (choix).
+  `grep -n -E '^set -e|migrate --force' deploy.sh`
+  ```
+  3:set -e
+  132:docker exec laravel-inertia-app-prod php artisan migrate --force
+  ```
+- Documents qui la citent, à mettre à jour sans que rien ne casse : `BACKLOG.md` (liste des tables
+  vides à auditer) et cette fiche.
+  `grep -n "data_coverage_stats" BACKLOG.md`
+  ```
+  95:`data_coverage_stats`, `saved_searches`, `sirene_sieges`, `sirene_unites_stage`) : qui l'écrit, qui
+  ```
+
+## Relecture neutre du 2026-10-24
+
+Fiche `data_coverage_stats` d'`audit-base.md` (lignes 191 à 201) relue contre
+`database/audit/preuves/data_coverage_stats.md`, `database/audit/complement-entreprises-prod.txt` (TV1,
+TV2), `database/audit/mesures-prod-2026-10-20.txt` et le code au commit `15743f0`. Tous les faits sont
+prouvés ; une interprétation et une précision.
+
+1. **Fiabilité (1) : le ticket T21 n'a pas été « abandonné ».**
+   - Texte : « un ticket de suppression la disait déjà « zombie » le 2026-03-07, abandonné le 2026-03-10 sans être fait »
+   - Faux, par interprétation : le 2026-03-10, `de0ea84` remplace tout `TICKETS.md`, liste d'audit du code, par une liste sur un autre sujet ; T21 disparaît avec les autres tickets, sans décision écrite à son sujet. Les preuves (Q6) disent « disparaît ».
+   - Preuve : `git show adf92ce:TICKETS.md | sed -n 1p` → `# TICKETS — Audit Codebase M&A Platform` ; `git show de0ea84:TICKETS.md | sed -n 1p` → `# TICKETS — Enrichissement & Nouvelles Sources de Données` ; `git show --stat --format='%h %ad %s' --date=short de0ea84 -- TICKETS.md` → `TICKETS.md | 471 ++++…------`.
+   - Correction : « un ticket de suppression la disait déjà « zombie » le 2026-03-07 ; il disparaît le 2026-03-10, sans avoir été fait, quand `TICKETS.md` est remplacé par une liste sur un autre sujet ».
+2. **Chantier B1 : seule TV1 échouerait.**
+   - Texte : « les mesures d'audit TV1 et TV2 de `database/audit/complement-entreprises.sql`, qui la nomment, échoueraient à une relance »
+   - Faux, en partie : TV1 échouerait et arrêterait le script avant TV2 ; TV2 seule rendrait une ligne de moins, sans erreur.
+   - Preuve : Q10 (`complement-entreprises.sql:417-418` ; `mysql --help`).
+   - Correction : « la mesure TV1 de `database/audit/complement-entreprises.sql` échouerait à une relance et arrêterait le script avant TV2 ».
+
+Points vérifiés justes : volume (0 ligne, 0.03 Mo, relevé du 2026-10-20) ; aucun écrivain ni lecteur dans le code ni dans l'historique (18 commits de documents seulement, preuves Q3) ; aucun parcours générique des tables dans l'application ; couverture de la page Admin calculée sans elle (`AdminStatusService.php:74`, `:173`, `:211`, cache `admin.status.aggregates` de 600 s) ; TV1 à 0 et compteur à 1 au 2026-10-24, table de prod du 2026-03-12 ; aucune clé étrangère ; plan du 2025-12-07 qui la prévoyait (`587bdcc`) ; renvoi #199 ; terme `AUTO_INCREMENT` expliqué ; séparateurs de milliers.
