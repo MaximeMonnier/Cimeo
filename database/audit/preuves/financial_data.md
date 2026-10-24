@@ -807,6 +807,8 @@ Sélections et commandes manuelles :
 - (11) `liquidity_ratio` n'a jamais de valeur (4) ; en PHP, `null < 1.0` vaut vrai : le malus
   « liquidité faible » (−5 %) de `EmployeeMultipleMethod` frappe toute entreprise qui a une ligne
   de comptes. Dev : 6697 valorisations de cibles par les effectifs ont des comptes (dev, 2026-10-22).
+  (Corrigé par la prod : 8304 valorisations de cibles en prod, refaites chaque nuit, et 1267 de
+  non-cibles, figées depuis le 2026-06-01 au plus tard, VA1, section « relecture ».)
   `docker compose exec -T app php -r 'var_dump(null < 1.0, null > 0.7, null > 0);'` ;
   `echo "SELECT SUM(f.id IS NOT NULL AND c.effectifs > 0 AND JSON_CONTAINS(v.methods_used, '\"Multiples d''effectifs\"')) FROM companies c JOIN company_valuations v ON v.company_id = c.id LEFT JOIN financial_data f ON f.id = (SELECT f2.id FROM financial_data f2 WHERE f2.company_id = c.id ORDER BY f2.fiscal_year_end DESC LIMIT 1) WHERE c.is_target = 1 AND c.deleted_at IS NULL;" | $DB`
   ```
@@ -823,7 +825,8 @@ Sélections et commandes manuelles :
   exercice, 5676 dans les bornes de la méthode, et toutes ont « Multiples de chiffre d'affaires »
   parmi leurs méthodes. L'explication stockée affiche ce montant comme « Chiffre d'affaires ».
   La méthode patrimoniale ne s'applique jamais : aucune valorisation de dev ne la cite. Le malus
-  de liquidité frappe 6697 valorisations (Q8 (11)). Écart A/B tranché : 5676 cibles (A), par la
+  de liquidité frappe 6697 valorisations (Q8 (11) ; corrigé par la prod : 8304 de cibles et 1267 de
+  non-cibles, VA1). Écart A/B tranché : 5676 cibles (A), par la
   règle du code (dernier exercice par `fiscal_year_end`). Les 9474 valorisations de B comptent les
   entreprises dont toutes les lignes sont étiquetées `inpi` : 1872 ne sont pas des cibles
   (valorisations anciennes, que le cron des cibles ne recalcule pas), et pour 2814 le dernier
@@ -855,7 +858,9 @@ Sélections et commandes manuelles :
   import (Q5).
 - Fiche entreprise : le bouton « Pappers » porte une coche verte dès qu'il existe une ligne de
   comptes ou un dirigeant, de toute source (L1) ; aucune donnée Pappers n'existe (Q8 (5)).
-- Fiche vendeur : le bouton « Infogreffe » échoue à chaque clic (Q8 (6)).
+- Fiche vendeur : le bouton « Infogreffe » échoue (Q8 (6)) ; dernier essai en prod en août 2026,
+  en échec, l'échec de tout appel se déduisant de l'adresse qui ne répond plus (dev : 424 échecs le
+  2026-09-25). (Corrigé après la relecture : « à chaque clic » dépassait la mesure.)
 
 ## Mesures de prod manquantes
 
@@ -1047,6 +1052,58 @@ change porte la mention « (Corrigé par la prod : …) ».
   JL1a	logs:purge	success	2026-10-18 02:30:32	31860
   ```
 
+## Mesures de production du 2026-10-24 (relecture)
+
+Requête `database/audit/complement-entreprises-relecture.sql` (mesures demandées par la relecture
+neutre ; pour cette table VA1, IX1 et IX2), lancée en prod le 2026-10-24 de 13:17:51 à 13:19:15
+Paris, en lecture seule, avec l'accord de l'utilisateur ; sortie versionnée
+`database/audit/complement-entreprises-relecture-prod.txt` (`$PR`, commit `11c9673`). `$MR` = sortie
+de dev de la même requête, prise le 2026-10-24 à 11:13 UTC, gardée hors dépôt. Aucun cron n'écrit la
+table : le passage d'`enrich:annuaire` qui pouvait tourner ne la touche pas. Chaque fait de plus haut
+que cette mesure change porte la mention « (Corrigé par la prod : …) ».
+
+- VA1, valorisations par les effectifs d'entreprises qui ont des comptes, celles que frappe le
+  malus de liquidité (Q8 (11), Q10). Prod : 27335 valorisations de cibles, dont 23277 par les
+  effectifs, et 8304 de celles-ci pour une entreprise qui a des comptes ; les plus récentes du
+  2026-10-23 à 23:02:27 UTC, passage de 01:00 Paris du 2026-10-24. Non-cibles : 4465 valorisations,
+  2685 par les effectifs, 1267 avec comptes, la plus récente du 2026-06-01 à 11:03:06 UTC : le cron,
+  limité aux cibles, ne les refait pas. Lecture : le malus frappe en prod 8304 valorisations de
+  cibles (dev : 6698), refaites chaque nuit, et 1267 de non-cibles, figées.
+  `sed -n 51,53p $PR` ; `grep -E '^VA1\s' $MR`
+  ```
+  mesure	cible	valorisations	par_effectifs	par_effectifs_avec_comptes	plus_ancienne_maj	plus_recente_maj
+  VA1	0	4465	2685	1267	2025-12-12 18:12:33	2026-06-01 11:03:06
+  VA1	1	27335	23277	8304	2025-12-13 11:43:24	2026-10-23 23:02:27
+  VA1	0	4465	2685	1266	2025-12-12 18:12:33	2026-06-01 11:03:06   (dev)
+  VA1	1	25044	21380	6698	2025-12-13 11:43:24	2026-10-22 23:01:40   (dev)
+  ```
+- IX1, taille de chaque index (pages allouées, statistiques du 2026-08-20 à 11:17:13, heure du
+  serveur). Prod : clé primaire 34.58 Mo, index unique `(company_id, fiscal_year_end)` 14.55 Mo,
+  index `company_id` 12.55 Mo, index `fiscal_year_end` 8.52 Mo. Lecture : retirer l'index
+  `company_id` rend 12.55 Mo ; les lectures par entreprise passent sur l'index unique, plus gros de
+  2 Mo (dev : 2.52 et 3.52 Mo, Q10).
+  `sed -n '17p;40,43p' $PR`
+  ```
+  mesure	table_name	index_name	mo	last_update
+  IX1	financial_data	PRIMARY	34.58	2026-08-20 11:17:13
+  IX1	financial_data	financial_data_company_id_fiscal_year_end_unique	14.55	2026-08-20 11:17:13
+  IX1	financial_data	financial_data_company_id_index	12.55	2026-08-20 11:17:13
+  IX1	financial_data	financial_data_fiscal_year_end_index	8.52	2026-08-20 11:17:13
+  ```
+- IX2, taille de la table et versions de ligne laissées par les `ALTER … INSTANT` (MySQL en admet
+  64). Prod : environ 310967 lignes (estimation du serveur ; 353037 comptées au relevé), 34.58 Mo
+  de données et 35.61 Mo d'index, soit les 70.19 Mo du relevé, 6 Mo libres, aucune version
+  INSTANT ; table créée le 2026-04-24 à 17:36:52 (heure du serveur, fuseau non lu). Lecture : rien
+  ne s'oppose à retirer les colonnes en INSTANT (supposé, documentation MySQL). Si le serveur est à
+  l'heure UTC ou à celle de Paris, la création suit les premières lignes de l'import INPI (14:59:47
+  UTC le même jour) : la table aurait été reconstruite ou rechargée ce jour-là (supposé, cause
+  inconnue) ; cela ne dit rien des ids 1 à 1375 (Q6).
+  `sed -n '44p;50p' $PR`
+  ```
+  mesure	TABLE_NAME	TABLE_ROWS	donnees_mo	index_mo	libre_mo	CREATE_TIME	versions_instant
+  IX2	financial_data	310967	34.58	35.61	6.00	2026-04-24 17:36:52	0
+  ```
+
 ## Q10 — Suppression de `liquidity_ratio`, `revenue_trend`, `profit_trend`, `source_url` et de l'index `financial_data_company_id_index`
 
 Relecture neutre du 2026-10-24, au commit `15743f0`. `$DB` = base de dev, en
@@ -1096,7 +1153,8 @@ la relecture d'`enrichment_logs`), lancée le 2026-10-24 de 10:57:09 à 10:57:19
   refait pas, garderaient l'ancien calcul. L'effet se voit sur la fiche, la carte, les Opportunités,
   les exports et les cumuls de valeur de la synthèse Cessions (`CessionsRepository.php:915-924`, cache
   de 93600 s). C'est un changement de règle, à décider avec la réparation du défaut (8), pas une
-  suite de la suppression. Prod : VA1 à lancer.
+  suite de la suppression. Prod : VA1 à lancer. (Corrigé par la prod : VA1 compte 8304
+  valorisations de cibles concernées et 1267 de non-cibles, § prod relecture.)
   `sed -n '182,186p' app/Services/Valuation/Strategies/EmployeeMultipleMethod.php` ; `sed -n 112,113p bootstrap/app.php` ; VA1 de `$M`
   ```
   // Malus si liquidité faible   if ($latestFinancial->liquidity_ratio < 1.0) {   $adjustment -= 0.05; // -5% si liquidité < 1
@@ -1124,6 +1182,7 @@ la relecture d'`enrichment_logs`), lancée le 2026-10-24 de 10:57:09 à 10:57:19
   l'index simple, les lectures par entreprise prennent l'index unique, et les deux parcours
   complets par entreprise (`vendeur:rebuild-potentiels` et `attachFinancialData()` du module Cessions)
   passent d'un index de 2.52 Mo à l'unique de 3.52 Mo, même type de lecture, mêmes lignes (dev).
+  (Corrigé par la prod : 12.55 Mo et 14.55 Mo en prod, IX1, § prod relecture.)
   `echo "EXPLAIN SELECT fiscal_year_end, revenue FROM financial_data IGNORE INDEX (financial_data_company_id_index) WHERE company_id = 30929 ORDER BY fiscal_year_end DESC LIMIT 3; EXPLAIN SELECT fiscal_year, revenue, profit, source FROM financial_data IGNORE INDEX (financial_data_company_id_index) WHERE company_id = 30929 ORDER BY fiscal_year DESC LIMIT 3; EXPLAIN SELECT company_id, MAX(revenue) FROM financial_data GROUP BY company_id; EXPLAIN SELECT company_id, MAX(revenue) FROM financial_data IGNORE INDEX (financial_data_company_id_index) GROUP BY company_id;" | $DB` (dev, 2026-10-24 11:06:53 UTC ; 30929 est l'entreprise qui a le plus de lignes)
   ```
   ref    financial_data_company_id_fiscal_year_end_unique  8   const  20     Backward index scan     (fiche entreprise)
@@ -1183,40 +1242,48 @@ Fiche `financial_data` d'`audit-base.md` (lignes 155 à 165) relue contre
    - Faux, par omission : sans le malus, chaque valorisation par les effectifs d'une entreprise qui a des comptes monte d'environ 5 % (dev : 6698 cibles, recalculées la nuit suivante ; 1266 non-cibles qui gardent l'ancien calcul), et `ValuationGoldenTest` échoue sur ses 204 cas (`"ajustement_financier": 1` devient 1.05).
    - Preuve : Q10 (VA1 ; `grep -o '"ajustement_financier": [0-9.]*' … | uniq -c` → `204 "ajustement_financier": 1` ; `EmployeeMultipleMethod.php:164-185`).
    - Correction : ajouter à « Touche » : « le retrait du malus relève d'abord la valeur `Multiples d'effectifs` de toute entreprise qui a des comptes (dev : 6698 cibles, à la valorisation de 01:00 Paris suivante ; 1266 non-cibles inchangées) et fait échouer `ValuationGoldenTest`, dont l'instantané est à refaire ; aucun test ne nomme ces colonnes, aucune requête ne force l'index » ; et à « Préalables » : « décider le retrait du malus avec la réparation du défaut (8) ».
+   - → corrigé : « Touche » et « Préalables » du chantier disent l'effet du retrait du malus et l'échec de `ValuationGoldenTest`, chiffrés par la prod (VA1 : 8304 valorisations de cibles, 1267 de non-cibles, § prod relecture) ; Q8 (11) et Q9 corrigés par VA1. Vérifié : `grep -o '"ajustement_financier": [0-9.]*' tests/Unit/Services/Valuation/snapshots/valuation_golden.json | sort | uniq -c` → `204 "ajustement_financier": 1`.
 2. **Chantier B1 : l'ordre de retrait sur la fiche entreprise.**
    - Texte : « la clé de la fiche entreprise (`CompanyEnrichmentController.php:73-76`), le type et les badges de tendance de `FinancialDataCard.tsx`, le type d'`EntrepriseDetails.tsx` »
    - Faux, par omission : retirer la clé avant les badges fait afficher un badge rouge « N/A » sur chaque fiche qui a des comptes (`latest.revenue_trend !== null` est vrai pour une clé absente).
    - Preuve : Q10 (`FinancialDataCard.tsx:35-48`, `:75-80`).
    - Correction : ajouter « clé, type et badges dans la même livraison, contrôle par `docker compose exec -T node npm run types` ».
+   - → corrigé : « Touche » dit l'ordre (badges et type du front d'abord, puis la clé de l'API, ou tout dans la même livraison) et le contrôle par `docker compose exec -T node npm run types`. Vérifié : `sed -n '35,37p;75,80p' resources/js/components/entreprise-details/FinancialDataCard.tsx` → `if (value === null || value === undefined) return "N/A";` et `{latest.revenue_trend !== null && (` (une clé absente arrive `undefined`, qui passe ce test).
 3. **Chantier B1 : la fabrique ne remplit pas « trois ratios ».**
    - Texte : « la fabrique `FinancialDataFactory` (générateur de données d'essai), qui remplit les trois ratios et tendances »
    - Faux : elle remplit les quatre ratios et les deux tendances ; parmi les colonnes à supprimer, `liquidity_ratio`, `revenue_trend` et `profit_trend`.
    - Preuve : `sed -n '39,44p' database/factories/FinancialDataFactory.php`.
    - Correction : « qui remplit `liquidity_ratio`, `revenue_trend` et `profit_trend` (avec les autres ratios) ».
+   - → corrigé : la fiche dit « qui remplit les quatre ratios et les deux tendances, dont `liquidity_ratio`, `revenue_trend` et `profit_trend` ». Vérifié : `sed -n '39,44p' database/factories/FinancialDataFactory.php` (`debt_ratio`, `liquidity_ratio`, `profitability_ratio`, `solvency_ratio`, `revenue_trend`, `profit_trend`). Les preuves (Q4 L15 : « les trois premières » des quatre colonnes) étaient justes.
 4. **Chantier B1 : le créneau ne dépend pas que des écrivains.**
    - Texte : « un changement de structure sur 70 Mo, hors d'un import de comptes (aucun cron n'écrit la table) »
    - Faux, par omission : la migration part au merge vers `main`, et `deploy.sh` tue les tâches en cours, dont les trois lecteurs de la nuit (00:30, 00:45 et 01:00 Paris) ; une instruction qui mêle `DROP INDEX` et `DROP COLUMN` reconstruit la table (supposé).
    - Preuve : Q10 (`bootstrap/app.php:70, 93, 113` ; `deploy.sh` l. 73, 151 ; `deploy.yml` l. 5-9).
    - Correction : « un changement de structure sur 70 Mo, mergé vers `main` entre 09:00 et 10:45 Paris un jour de semaine autre que le lundi, hors des lecteurs de la nuit (00:30 à 01:00 Paris) ; index retiré à part pour éviter de reconstruire la table ».
+   - → corrigé : « Préalables » donne le créneau du merge vers `main`, hors des lecteurs de la nuit, la migration faite site fermé, et l'index retiré à part. Vérifié : `sed -n 5,9p .github/workflows/deploy.yml` (déploiement après la CI de `main`) ; `deploy.sh` lu (l. 73 `down`, l. 132 `migrate --force`, l. 151 « `down` (étape 2) tue les tâches en cours », l. 168 scheduler relancé après les migrations).
 5. **Défaut (3) : la fiche vendeur aussi affiche les deux lignes.**
    - Texte : « la fiche cession les affiche toutes deux sous la même année »
    - Faux, par omission : l'historique de la fiche vendeur lit aussi 3 lignes par `fiscal_year` décroissant et les affiche sous la même année ; les preuves (Q8 (3)) disent « (L3, L5) ».
    - Preuve : preuves Q4 L5 (`VendeurRepository::getFinancialHistory()`, `->orderByDesc('fiscal_year') ->limit(3)`).
    - Correction : « la fiche cession et l'historique de la fiche vendeur les affichent toutes deux sous la même année ».
+   - → corrigé : la fiche dit « la fiche cession et l'historique de la fiche vendeur les affichent toutes deux sous la même année » ; les preuves (Q8 (3) : « (L3, L5) ») le disaient.
 6. **Défaut (5) : « à chaque clic » dépasse la mesure.**
    - Texte : « Le bouton « Infogreffe » de la fiche vendeur échoue à chaque clic »
    - Faux, par excès : en prod, le dernier appel date d'août 2026 (1 échec) ; l'échec de tout appel se déduit de l'adresse qui ne répond plus (dev, 2026-09-25 : 343 erreurs 404 et 81 connexions impossibles).
    - Preuve : `grep -E '^EN7\s.*infogreffe' database/audit/complement-entreprises-prod.txt` → avril 1000, juin 2, août 1 ; preuves Q8 (6).
    - Correction : « Le bouton « Infogreffe » de la fiche vendeur échoue (dernier essai en prod en août 2026 ; en dev, 424 échecs le 2026-09-25) ».
+   - → corrigé : dans la fiche et dans les preuves (Q9), « échoue (dernier essai en prod en août 2026 ; en dev, 424 échecs le 2026-09-25) ».
 7. **Défaut (2) : ce qui est « perdu » est le faux CA.**
    - Texte : « dont 1183 ont perdu leur CA »
    - Faux, en partie : ces lignes `inpi` portaient le montant du code `EE`, total du passif (défaut (1)), que le CA vide du CSV a remplacé par `NULL` ; la perte est déduite (12 lignes `inpi` non réécrites sur 28829 sont sans CA).
    - Preuve : preuves Q8 (2) ; FD1 de prod (`FD1	inpi	1	15880	4708	15876	1183	…`).
    - Correction : « dont 1183 n'ont plus de CA (un CA vide du CSV a écrit `NULL` sur le montant INPI, déduit) ».
+   - → corrigé : la fiche dit « dont 1183 n'ont plus de CA (un CA vide du CSV a écrit `NULL` sur le montant INPI, déduit) » ; les preuves (Q8 (2)) le disaient.
 8. **Écrite par : une route oubliée.**
    - Texte : « Infogreffe (`InfogreffeService`, par `enrich:infogreffe` ou le bouton de la fiche vendeur), qui n'a jamais écrit une ligne »
    - Faux, par omission : `POST /api/companies/{siren}/enrich/infogreffe` appelle aussi ce service, sans écran qui l'appelle (preuves Q3 W4).
    - Preuve : `sed -n 53p routes/web.php` → `Route::post('/api/companies/{siren}/enrich/infogreffe', [MesDonneesController::class, 'enrichInfogreffe'])`.
    - Correction : « (`InfogreffeService`, par `enrich:infogreffe`, le bouton de la fiche vendeur ou la route `POST /api/companies/{siren}/enrich/infogreffe`, sans écran qui l'appelle) ».
+   - → corrigé : la fiche cite la route, sans écran qui l'appelle (preuves Q3 W4). Vérifié : `sed -n 53p routes/web.php` → `Route::post('/api/companies/{siren}/enrich/infogreffe', [MesDonneesController::class, 'enrichInfogreffe'])->name('api.enrich.infogreffe');`.
 
 Points vérifiés justes : volume et couverture du relevé (pourcentages recalculés) ; onze colonnes vides ; 308328, 85941, 44709, 11465 (EN4) ; 12689, 12499 et 26 % ; codes `EE`, `DL`, `DI` (`ImportInpiComptesCommand.php:25-28`) et signature 28799 sur 28800, 15078 sur 15246 ; 28829 et 28817 ; 5833 (47 %), 5676 (FD3) ; 43514 et 14697 (= 15880 − 1183) ; `upsert` sur une clé que MySQL ignore (`Import*.php:265`, `:270`) ; 15880, 618 ; 1376, 857 (EN5) ; dernier import du 2026-08-20, 300197 lignes pour 81997 entreprises (FD2) ; 1003 échecs Infogreffe ; `MAX(revenue)` de la population vendeur ; libellés « Pappers » (`AdminStatusService.php:85,90,225`, `CompanyRepository.php:565`) ; `null < 1.0` vrai ; 1369 lignes Pappers disparues, cause inconnue ; renvois #193 et R16 ; lignes citées par le chantier (`CompanyEnrichmentController.php:73-76`, `EmployeeMultipleMethod.php:183`) ; fuseaux et séparateurs de milliers.

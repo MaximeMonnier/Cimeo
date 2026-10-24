@@ -294,6 +294,27 @@ cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en p
   possible : T21 la disait « jamais alimentée » le 2026-03-07 (Q6), et aucun écrivain n'a jamais
   existé (Q3).
 
+## Mesures de production du 2026-10-24 (relecture)
+
+`database/audit/complement-entreprises-relecture.sql` (mesure IX2 pour cette table), en lecture
+seule, lancée en prod le 2026-10-24 de 13:17:51 à 13:19:15 Paris, soit de 11:17:51 à 11:19:15 UTC
+(heures données par l'utilisateur) ; sortie `database/audit/complement-entreprises-relecture-prod.txt`
+(`$P3`), versionnée à 13:19:22 Paris (`11c9673`). Sortie de dev de la même requête, du 2026-10-24,
+gardée hors dépôt (`$D3`).
+`grep -E '^IX2\sdata_coverage_stats' $P3` ; `grep -E '^IX2\sdata_coverage_stats' $D3` ;
+`git log -1 --format='%h %ad' --date=iso 11c9673`
+```
+IX2	data_coverage_stats	0	0.02	0.02	0.00	2026-03-12 22:40:35	0
+IX2	data_coverage_stats	0	0.02	0.02	0.00	2026-08-17 15:07:47	0   (dev)
+11c9673 2026-10-24 13:19:22 +0200
+```
+
+- IX2, table : 0 ligne estimée par InnoDB, 0,02 Mo de données et 0,02 Mo d'index (0,03 Mo au
+  relevé du 2026-10-20, qui arrondit la somme), aucune place libre dans le fichier, aucune version
+  de ligne laissée par un `ALTER … INSTANT` (ajout de colonne sans réécriture). Même date de
+  création que TV2 (2026-03-12 à 22:40:35, heure du serveur de prod).
+- Lecture : la suppression ne rend rien de mesurable ; aucun fait plus haut n'est changé.
+
 ## Q10 — Suppression de la table et du modèle `DataCoverageStat`
 
 Relecture neutre du 2026-10-24, au commit `15743f0`. `$DB` = base de dev, en
@@ -354,10 +375,12 @@ prouvés ; une interprétation et une précision.
    - Faux, par interprétation : le 2026-03-10, `de0ea84` remplace tout `TICKETS.md`, liste d'audit du code, par une liste sur un autre sujet ; T21 disparaît avec les autres tickets, sans décision écrite à son sujet. Les preuves (Q6) disent « disparaît ».
    - Preuve : `git show adf92ce:TICKETS.md | sed -n 1p` → `# TICKETS — Audit Codebase M&A Platform` ; `git show de0ea84:TICKETS.md | sed -n 1p` → `# TICKETS — Enrichissement & Nouvelles Sources de Données` ; `git show --stat --format='%h %ad %s' --date=short de0ea84 -- TICKETS.md` → `TICKETS.md | 471 ++++…------`.
    - Correction : « un ticket de suppression la disait déjà « zombie » le 2026-03-07 ; il disparaît le 2026-03-10, sans avoir été fait, quand `TICKETS.md` est remplacé par une liste sur un autre sujet ».
+   - → corrigé : fiche (Fiabilité (1)) ; preuves Q6 inchangées (« disparaît »). Rejoué le 2026-10-24 : `git show "adf92ce:TICKETS.md" | sed -n 1p` → `# TICKETS — Audit Codebase M&A Platform` ; `git show "de0ea84:TICKETS.md" | sed -n 1p` → `# TICKETS — Enrichissement & Nouvelles Sources de Données` ; `git show --stat --format= de0ea84 -- TICKETS.md | tail -1` → `1 file changed, 277 insertions(+), 194 deletions(-)`. Même correction faite dans les preuves de `company_documents` (Q9).
 2. **Chantier B1 : seule TV1 échouerait.**
    - Texte : « les mesures d'audit TV1 et TV2 de `database/audit/complement-entreprises.sql`, qui la nomment, échoueraient à une relance »
    - Faux, en partie : TV1 échouerait et arrêterait le script avant TV2 ; TV2 seule rendrait une ligne de moins, sans erreur.
    - Preuve : Q10 (`complement-entreprises.sql:417-418` ; `mysql --help`).
    - Correction : « la mesure TV1 de `database/audit/complement-entreprises.sql` échouerait à une relance et arrêterait le script avant TV2 ».
+   - → corrigé : fiche (Chantier B1, Touche).
 
 Points vérifiés justes : volume (0 ligne, 0.03 Mo, relevé du 2026-10-20) ; aucun écrivain ni lecteur dans le code ni dans l'historique (18 commits de documents seulement, preuves Q3) ; aucun parcours générique des tables dans l'application ; couverture de la page Admin calculée sans elle (`AdminStatusService.php:74`, `:173`, `:211`, cache `admin.status.aggregates` de 600 s) ; TV1 à 0 et compteur à 1 au 2026-10-24, table de prod du 2026-03-12 ; aucune clé étrangère ; plan du 2025-12-07 qui la prévoyait (`587bdcc`) ; renvoi #199 ; terme `AUTO_INCREMENT` expliqué ; séparateurs de milliers.

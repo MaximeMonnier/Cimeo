@@ -312,8 +312,10 @@ Table vide en dev comme en prod : les faits portent sur le schéma, le code et l
 - Aucune visible : la clé `documents` de L1 est toujours vide, et la fiche entreprise ne l'affiche
   pas (Q4).
 - Effet interne : une requête inutile à chaque ouverture de fiche entreprise (L1) ; un modèle, une
-  relation, une migration et un type TypeScript sans usage ; un ticket de suppression écrit puis
-  abandonné en mars 2026 (Q6).
+  relation, une migration et un type TypeScript sans usage ; un ticket de suppression écrit le
+  2026-03-07, disparu le 2026-03-10 sans avoir été fait, quand `TICKETS.md` est remplacé par une
+  liste sur un autre sujet (Q6 ; corrigé le 2026-10-24 d'après la relecture de
+  `data_coverage_stats`, erreur 1 : « abandonné » interprétait).
 - B listait ici ce que toucherait une suppression de la table : cela relève de Q10, qui viendra
   après ; chacun de ces points est prouvé en Q2, Q3 et Q4.
 
@@ -380,6 +382,27 @@ cc71b16 2026-03-12 22:40:49 +0100 maj des fichiers docker pour déploiement en p
   lignes du 2025-12-07 (`enrichment_logs.md`, Q7). Avant le 2026-03-12, aucune mesure n'est
   possible : T22 la disait vide en prod le 2026-03-07 (Q6), et aucun écrivain n'a jamais existé
   (Q3).
+
+## Mesures de production du 2026-10-24 (relecture)
+
+`database/audit/complement-entreprises-relecture.sql` (mesure IX2 pour cette table), en lecture
+seule, lancée en prod le 2026-10-24 de 13:17:51 à 13:19:15 Paris, soit de 11:17:51 à 11:19:15 UTC
+(heures données par l'utilisateur) ; sortie `database/audit/complement-entreprises-relecture-prod.txt`
+(`$P3`), versionnée à 13:19:22 Paris (`11c9673`). Sortie de dev de la même requête, du 2026-10-24,
+gardée hors dépôt (`$D3`).
+`grep -E '^IX2\scompany_documents' $P3` ; `grep -E '^IX2\scompany_documents' $D3` ;
+`git log -1 --format='%h %ad' --date=iso 11c9673`
+```
+IX2	company_documents	0	0.02	0.05	0.00	2026-03-12 22:40:44	0
+IX2	company_documents	0	0.02	0.05	0.00	2026-08-17 15:07:38	0   (dev)
+11c9673 2026-10-24 13:19:22 +0200
+```
+
+- IX2, table : 0 ligne estimée par InnoDB, 0,02 Mo de données et 0,05 Mo d'index (0,06 Mo au
+  relevé du 2026-10-20, qui arrondit la somme), aucune place libre dans le fichier, aucune version
+  de ligne laissée par un `ALTER … INSTANT` (ajout de colonne sans réécriture). Même date de
+  création que TV2 (2026-03-12 à 22:40:44, heure du serveur de prod).
+- Lecture : la suppression ne rend rien de mesurable ; aucun fait plus haut n'est changé.
 
 ## Q10 — Suppression de la table, du modèle `CompanyDocument`, de la relation `Company::documents()` et de sa lecture
 
@@ -464,10 +487,12 @@ prouvés ; deux précisions sur le chantier.
    - Faux, en partie : TV1 échouerait (table inconnue) et arrêterait le script avant TV2 ; TV2 seule lit `information_schema` et rendrait une ligne de moins, sans erreur.
    - Preuve : Q10 (`complement-entreprises.sql:417-423` ; `mysql --help` → `-f, --force  Continue even if we get an SQL error.`).
    - Correction : « la mesure TV1 de `database/audit/complement-entreprises.sql` échouerait à une relance (table inconnue) et arrêterait le script avant TV2 ».
+   - → corrigé : fiche (Chantier B1, Touche).
 2. **Chantier B1 : préalables à compléter.**
    - Texte : « `deploy.sh` arrête tout, migre, puis rouvre le site et relance les crons : aucun ancien code ne lit la table supprimée. »
    - Faux, par omission : la migration part au merge vers `main` ; `deploy.sh` tue les tâches en cours et, avec `set -e`, reste site fermé si la migration échoue ; une table et un modèle supprimés sans le contrôleur feraient tomber toute la réponse d'enrichissement de la fiche, pas seulement les documents.
    - Preuve : Q10 (`deploy.yml` l. 5-9 ; `deploy.sh` l. 3, 73, 132, 168 ; `CompanyEnrichmentController.php:92`, `:147`).
    - Correction : ajouter « table, modèle, relation, lecture et type dans un seul commit (sans quoi toute la réponse d'enrichissement de la fiche tombe en erreur) ; merger vers `main` entre 09:00 et 10:45 Paris, un jour de semaine autre que le lundi ».
+   - → corrigé : fiche (Chantier B1, Préalables), avec le reste de Q10 (verrou étendu à `companies`, `down()` à choisir, contrôle des types).
 
 Points vérifiés justes : volume (0 ligne, 0.06 Mo, relevé du 2026-10-20) ; aucun écrivain aujourd'hui ni dans l'historique (`git log --all -S`, preuves Q3 ; plan `.claude/DATA_ENRICHMENT_PLAN.md` retiré le 2026-02-27, `0f7bc54`) ; lecture des 10 derniers documents et clé `documents` (`CompanyEnrichmentController.php:92-104`, `:147`) ; seul appelant `EntrepriseDetails.tsx:160`, qui ne lit pas la clé ; aucun cache ; TV1 à 0 et compteur à 1 au 2026-10-24, table de prod du 2026-03-12 ; cascade de `companies:purge` seule voie de suppression ; lignes `Company.php:116-119`, `EntrepriseDetails.tsx:64` et `:131` ; renvoi #199 ; termes expliqués (cascade, compteur `AUTO_INCREMENT`) ; séparateurs de milliers.

@@ -22,7 +22,9 @@ depuis (Q5).
   sans ENUM (liste fermée de valeurs) ; `status` ENUM `success`, `failed`, `partial`, défaut
   `success` ; trois compteurs `NOT NULL DEFAULT 0` ; `error_message` texte ; `duration_ms` ;
   `created_at` posé par MySQL, sans `updated_at`. Cinq index secondaires. Schéma de prod non lu
-  (supposé identique : la table de dev vient de la restauration du 2026-08-17).
+  (supposé identique : la table de dev vient de la restauration du 2026-08-17). (Corrigé par la
+  prod : IX1 donne en prod les six mêmes index ; les colonnes n'y sont pas lues, section
+  « Mesures de production du 2026-10-24 (relecture) ».)
   `echo "SHOW CREATE TABLE enrichment_logs\G" | $DB`
   ```
   `company_id` bigint unsigned NOT NULL,
@@ -63,6 +65,8 @@ depuis (Q5).
   ```
 - Index plus lourds que les données (dev) : 96,64 Mo contre 70,61 Mo. L'index `company_id` seul
   (25,53 Mo) double le début de l'index `(company_id, source_type)`. Fait de A seul, vérifié.
+  (Corrigé par la prod : en prod, les index pèsent moins que les données, 205,31 Mo contre
+  326,38 Mo, et l'index `company_id` seul 50,28 Mo, IX1 et IX2.)
   `echo "SELECT ROUND(data_length/1048576,2), ROUND(index_length/1048576,2) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'enrichment_logs'; SELECT index_name, ROUND(stat_value*@@innodb_page_size/1048576,2) FROM mysql.innodb_index_stats WHERE database_name = DATABASE() AND table_name = 'enrichment_logs' AND stat_name = 'size' ORDER BY index_name;" | $DB`
   ```
   70.61	96.64
@@ -444,6 +448,7 @@ depuis (Q5).
   comprises ; en prod, au moins les 190368 `partial` de `boamp` des 30 jours avant le 2026-10-20
   (PM8a, Q7) ; (b) le dernier journal de chaque couple, quels que soient son âge et son statut. La
   table ne descend donc jamais sous son nombre de couples : 382592 en dev, pour 447837 lignes.
+  (Corrigé par la prod : 559551 couples en prod le 2026-10-24, JL3, pour 1430861 lignes le matin.)
   `echo "SELECT COUNT(*) FROM (SELECT DISTINCT company_id, source_type FROM enrichment_logs) t;" | $DB`
   ```
   382592
@@ -716,7 +721,9 @@ depuis (Q5).
   `annuaire` et `ban` non mesurés en prod (EN7, JL2). (Corrigé par la prod : JL2, 30 jours avant le
   2026-10-24 : 458889 échecs `annuaire` pour 63395 entreprises, dont 32715 au moins 5 jours ; 14439
   échecs `ban` pour 639 entreprises, soit 481 des 500 entreprises de chaque passage ; 190365
-  `partial` `boamp` pour 6346 ; en tout 663813 reprises, 46,4 % de la table.) En dev, environ 380 des 500 entreprises de
+  `partial` `boamp` pour 6346 ; en tout 663813 journaux d'échec ou `partial`, 46,4 % de la table,
+  dont au moins 593429 reprises : le premier journal de chaque entreprise dans la fenêtre n'en est
+  pas forcément une.) En dev, environ 380 des 500 entreprises de
   chaque passage de géocodage sont des reprises en échec, et l'Annuaire échoue 5 à 11 fois par
   passage (Q3). En dev, 6345 des 6346 entreprises reprises par `boamp` n'ont que des annonces
   `other` ou sans catégorie, et une seule est une cible : `enrich:boamp` retraite chaque jour des
@@ -727,7 +734,8 @@ depuis (Q5).
   ```
 - (3) Ce que la purge laisse. Cause : elle épargne les 30 derniers jours et le dernier journal de
   chaque couple (Q3 W3). Chiffre : la table ne descend pas sous son nombre de couples (382592 en
-  dev pour 447837 lignes) ; en dev, 99,96 % des journaux de plus de 30 jours sont gardés (EN8) ; en
+  dev pour 447837 lignes) (Corrigé par la prod : 559551 couples en prod le 2026-10-24, JL3.) ; en
+  dev, 99,96 % des journaux de plus de 30 jours sont gardés (EN8) ; en
   prod, les reprises des 30 derniers jours restent, au moins 190368 `partial` `boamp` (PM8a).
   Supposé (calcul depuis PM8a, si `enrich:boamp` passe chaque jour) : chaque dimanche, la purge
   retire environ 44000 `partial` `boamp` (7 jours de 6346), autant qu'en arrivent. Effet réel en
@@ -753,7 +761,7 @@ depuis (Q5).
   en base (Q6). Un lecteur de la table brute se trompe de source ; la page Admin relabellise les
   deux (`AdminStatusService.php:317,329`). Fait de A seul, vérifié.
 - (6) Index `company_id` redondant avec `(company_id, source_type)` : 25,53 Mo en dev (Q1). Place
-  disque seulement. Fait de A seul, vérifié.
+  disque seulement. Fait de A seul, vérifié. (Corrigé par la prod : 50,28 Mo en prod, IX1.)
 - Valeurs vides : seule `error_message` est vide, sur les `success`, par construction (Q3, Q7).
 
 ## Q9 — Conséquences
@@ -769,8 +777,9 @@ depuis (Q5).
 - Volume : 531,64 Mo en prod, dont au moins 14,1 % de reprises `boamp` (Q8 (2)), que la purge ne
   retire qu'après 30 jours (Q8 (3)). Chaque dimanche, la purge fait deux passes sur toute la table
   (Q3 W3) : de 17 à 54 s en prod de juin à août (Q5). (Corrigé par la prod : le 2026-10-24, 1430861
-  journaux, dont 663813 reprises des 30 derniers jours, 46,4 % de la table ; la purge a pris de 17 à
-  54 s chaque dimanche jusqu'au 2026-10-18.)
+  journaux, dont 663813 journaux d'échec ou `partial` des 30 derniers jours, 46,4 % de la table, et
+  parmi eux au moins 593429 reprises ; la purge a pris de 17 à 54 s chaque dimanche jusqu'au
+  2026-10-18.)
 - Données figées au premier succès : la chronologie des procédures et les raisons de difficulté ne
   lisent pas les annonces arrivées ensuite (AJ3, Q5 ; fiches `procedure_timeline` et
   `difficulty_reasons`, R8) ; adresse, effectifs, NAF et dirigeants de l'Annuaire ne sont plus
@@ -927,7 +936,8 @@ ci-dessous). Mesures du journal : EN7, EN8, JL1a, JL1b, JL2 ; les autres portent
   - `boamp` : les 228441 `partial` datent tous de septembre et d'octobre ; `legifrance` : 72 `failed`
     et 72 `partial` sur les mêmes mois.
   - `infogreffe` : 1003 lignes, toutes des échecs (avril, juin, août) : aucun succès en prod non
-    plus. `pappers` : 502 lignes, toutes du 2025-12-11.
+    plus. `pappers` : 502 lignes, toutes de décembre 2025 (EN7), la plus ancienne du 2025-12-11
+    18:57:01 UTC (EN8) ; toutes du 2025-12-11 en dev, aux mêmes comptes (Q7).
 - EN7 de prod comparée à EN7 de dev (sortie du 2026-10-22, `$DEV`) : pour les mois antérieurs à la
   copie du 2026-08-17, les deux bases sont égales pour `boamp`, `legifrance`, `pappers`, `infogreffe`
   et les succès `ban`. Il manque en prod 665 `success` `annuaire` : 4 de décembre 2025, 349 d'avril,
@@ -966,8 +976,8 @@ ci-dessous). Mesures du journal : EN7, EN8, JL1a, JL1b, JL2 ; les autres portent
     `boamp`, soit exactement 6 passages de 6346 (du 2026-09-18 au 2026-09-23), et 24 `legifrance`,
     soit 6 passages de 4. La purge fait donc ce qu'elle dit, chaque semaine.
   - Ce qu'elle laisse : les 371364 derniers journaux de couple de plus de 30 jours, gardés sans
-    limite, et les 843068 journaux de moins de 30 jours (1430861 moins 587793), dont 663813 reprises
-    (JL2).
+    limite, et les 843068 journaux de moins de 30 jours (1430861 moins 587793), dont 663813
+    journaux d'échec ou `partial` (JL2).
   - Le plus ancien journal `annuaire` gardé est du 2025-12-07 18:26:51, comme en dev (Q6).
   - Supposé : le passage du dimanche 2026-10-25 à 04:30 Paris (03:30 UTC, jour du passage à l'heure
     d'hiver) supprimera ces 216429 lignes, et celles qui passeront leurs 30 jours d'ici là.
@@ -1012,7 +1022,13 @@ ci-dessous). Mesures du journal : EN7, EN8, JL1a, JL1b, JL2 ; les autres portent
                   ->runInBackground()
   ```
 - JL2, reprises sur les 30 jours avant le 2026-10-24. 663813 journaux en échec ou `partial`, soit
-  46,4 % de la table : c'est la boucle de Q8 (2).
+  46,4 % de la table : c'est la boucle de Q8 (2). Ils portent sur 70384 groupes (entreprise, source,
+  statut) ; le premier journal de chacun dans la fenêtre n'est pas forcément une reprise : au moins
+  593429 reprises (663813 moins 70384).
+  `awk -F'\t' '$1=="JL2" && $3!="success"{j+=$4; e+=$5} END{print j, e, j-e}' $P2`
+  ```
+  663813 70384 593429
+  ```
   `grep -E '^JL2\s' $P2` ;
   `awk -F'\t' '$1=="JL2" && $3!="success"{s+=$4} END{print s}' $P2`
   ```
@@ -1038,6 +1054,71 @@ ci-dessous). Mesures du journal : EN7, EN8, JL1a, JL1b, JL2 ; les autres portent
     30 passages quotidiens de 500 (JL1b), chaque passage compte en moyenne 481 échecs et 19 succès.
   - `boamp` : 190365 `partial` pour 6346 entreprises, chaque jour ; `legifrance` : 60 `failed` et
     60 `partial` pour 2 entreprises, chaque jour. Comme PM8a au 2026-10-20 (Q7).
+
+## Mesures de production du 2026-10-24 (relecture)
+
+`database/audit/complement-entreprises-relecture.sql` (mesures IX1, IX2 et JL3 pour cette table),
+en lecture seule, lancée en prod le 2026-10-24 de 13:17:51 à 13:19:15 Paris, soit de 11:17:51 à
+11:19:15 UTC (heures données par l'utilisateur), alors que le passage de `enrich:annuaire` de 12:00
+Paris pouvait encore écrire ; sortie `database/audit/complement-entreprises-relecture-prod.txt`
+(`$P3`), versionnée à 13:19:22 Paris (`11c9673`). Sortie de dev de la même requête, du 2026-10-24,
+gardée hors dépôt (`$D3`).
+`git log -1 --format='%h %ad' --date=iso 11c9673`
+```
+11c9673 2026-10-24 13:19:22 +0200
+```
+
+- IX1, taille de chaque index, lue dans les statistiques persistantes de MySQL, mises à jour en prod
+  le 2026-10-20 à 15:58:45 UTC. La prod a les six mêmes index que dev ; l'index `company_id` seul y
+  pèse 50,28 Mo, l'index composé `(company_id, source_type)` 66,36 Mo.
+  `grep -E '^IX1\senrichment_logs' $P3` ; `grep -E '^IX1\senrichment_logs' $D3`
+  ```
+  IX1	enrichment_logs	PRIMARY	326.38	2026-10-20 15:58:45
+  IX1	enrichment_logs	enrichment_logs_company_id_index	50.28	2026-10-20 15:58:45
+  IX1	enrichment_logs	enrichment_logs_created_at_index	28.27	2026-10-20 15:58:45
+  IX1	enrichment_logs	enrichment_logs_source_type_index	36.19	2026-10-20 15:58:45
+  IX1	enrichment_logs	enrichment_logs_status_index	24.22	2026-10-20 15:58:45
+  IX1	enrichment_logs	idx_enrichment_company_source	66.36	2026-10-20 15:58:45
+  IX1	enrichment_logs	PRIMARY	70.61	2026-10-04 02:30:24   (dev)
+  IX1	enrichment_logs	enrichment_logs_company_id_index	25.53	2026-10-04 02:30:24   (dev)
+  ```
+  Lecture : le chantier B1 (Q10) rendrait 50,28 Mo dans le fichier de la table, 9,5 % de ses
+  531,69 Mo de données et d'index (IX2). Taille lue à la dernière mise à jour des statistiques,
+  quatre jours avant la mesure ; la table a grandi depuis (supposé : l'index aussi, à peu près
+  dans la même proportion).
+- IX2, table : 1453266 lignes estimées par InnoDB (le compte exact d'EN7, le matin même, est
+  1430861), 326,38 Mo de données, 205,31 Mo d'index (la somme des cinq index secondaires d'IX1, à
+  l'arrondi près), 26 Mo libres dans le fichier, et aucune version de ligne laissée par un
+  `ALTER … INSTANT` (ajout de colonne sans réécriture, plafonné par MySQL). Date de création en prod : 2026-04-08 à 18:30:41
+  (heure du serveur de prod) ; les lignes remontant au 2025-12-07, c'est une reconstruction de la
+  table (cause non identifiée).
+  `grep -E '^IX2\senrichment_logs' $P3` ; `grep -E '^IX2\senrichment_logs' $D3`
+  ```
+  IX2	enrichment_logs	1453266	326.38	205.31	26.00	2026-04-08 18:30:41	0
+  IX2	enrichment_logs	427008	70.61	96.64	28.00	2026-08-17 15:07:48	0   (dev)
+  ```
+- JL3, couples (entreprise, source) : 559551 en prod, dont 411227 `annuaire`, 54878 `boamp`, 54669
+  `legifrance`, 37272 `ban`, 1003 `infogreffe` et 502 `pappers` ; 382771 en dev le même jour.
+  `grep -E '^JL3\s' $P3` ; `awk -F'\t' '$1=="JL3"{s+=$3} END{print s}' $P3` ;
+  `awk -F'\t' '$1=="JL3"{s+=$3} END{print s}' $D3` ;
+  `awk -F'\t' '$1=="EN1"{s+=$3} END{print s}' $P2`
+  ```
+  JL3	annuaire	411227
+  JL3	ban	37272
+  JL3	boamp	54878
+  JL3	infogreffe	1003
+  JL3	legifrance	54669
+  JL3	pappers	502
+  559551
+  382771
+  411576
+  ```
+  Lecture : c'est le plancher de la table sous la purge actuelle, qui garde sans limite le dernier
+  journal de chaque couple : 559551 lignes, 39,1 % des 1430861 du matin (EN7). Il croît avec les
+  entreprises, presque toutes journalisées par l'Annuaire : 411227 couples `annuaire` pour 411576
+  entreprises non retirées le matin même (EN1). Si les reprises de Q8 (2) cessaient, la table
+  tendrait vers ce plancher plus 30 jours de journaux ordinaires (supposé, déduit du code de la
+  purge, Q3 W3). La mesure a pu compter quelques couples `annuaire` du passage en cours (supposé).
 
 ## Q10 — Suppression de l'index `enrichment_logs_company_id_index`
 
@@ -1097,7 +1178,9 @@ point), lancée le 2026-10-24 de 10:57:09 à 10:57:19 UTC. `$P2` = `database/aud
 - Place disque : supprimer un index ne réécrit pas la table et libère ses pages dans le fichier de
   la table, sans réduire le fichier ; la place sert à la croissance du journal (83474 lignes entre
   les deux relevés de prod, du 2026-10-20 au 2026-10-24). Dev : 25.53 Mo sur 167.25 Mo (données et
-  index), 28 Mo déjà libres dans le fichier. Prod : non mesuré (IX1, IX2 plus bas).
+  index), 28 Mo déjà libres dans le fichier. Prod : non mesuré (IX1, IX2 plus bas). (Corrigé par
+  la prod : 50,28 Mo pour cet index, sur 531,69 Mo de données et d'index, et 26 Mo déjà libres dans
+  le fichier, IX1 et IX2, section « Mesures de production du 2026-10-24 (relecture) ».)
   IX1 et IX2 de `$M` (lignes `enrichment_logs`)
   ```
   IX1	enrichment_logs	PRIMARY	70.61 · enrichment_logs_company_id_index 25.53 · enrichment_logs_created_at_index 11.52 · enrichment_logs_source_type_index 15.55 · enrichment_logs_status_index 11.52 · idx_enrichment_company_source 32.53
@@ -1119,7 +1202,7 @@ point), lancée le 2026-10-24 de 10:57:09 à 10:57:19 UTC. `$P2` = `database/aud
   entreprise a un journal `annuaire` ; la table ne descend donc pas sous son nombre de couples, qui
   croît avec les entreprises (dev : 382730, dont 240136 `annuaire` pour 240136 entreprises). En
   prod : 371364 derniers journaux de couple de plus de 30 jours (EN8), nombre total de couples non
-  mesuré (JL3).
+  mesuré (JL3). (Corrigé par la prod : 559551 couples le 2026-10-24, dont 411227 `annuaire`, JL3.)
   JL3 de `$M` ; `grep -E '^EN8\s' $P2 | awk -F'\t' '{s+=$5} END{print s}'`
   ```
   JL3	annuaire	240136 · ban	38091 · boamp	51260 · infogreffe	1426 · legifrance	51315 · pappers	502
@@ -1178,40 +1261,48 @@ code au commit `15743f0`. Tous les chiffres de prod se retrouvent dans leur sort
    - Faux : JL2 compte tous les journaux `failed` ou `partial` des 30 jours ; le premier de chaque entreprise et statut dans la fenêtre n'est pas une reprise. Les preuves l'écrivent juste (« 663813 journaux en échec ou `partial` »).
    - Preuve : `awk -F'\t' '$1=="JL2" && $3!="success"{j+=$4; e+=$5} END{print j, e, j-e}' $P2` → `663813 70384 593429`.
    - Correction : « soit 663813 journaux d'échec ou partiels (46.4 % de la table), dont au moins 593429 reprises » ; et « dont les 663813 journaux d'échec ou partiels de (2) ».
+   - → corrigé : fiche (défaut (2) et Hors défaut) ; preuves Q8 (2), Q9, § Mesures du 2026-10-24 (EN8 et JL2), où le compte est refait (`663813 70384 593429`).
 2. **Chantier B1 : le plan sans l'index se rejoue en lecture seule.**
    - Texte : « qui passerait sur l'index composé (supposé, non rejoué : il faudrait supprimer l'index) »
    - Faux : `EXPLAIN … IGNORE INDEX (enrichment_logs_company_id_index)` donne le plan sans écrire : en dev, l'index composé, 24 lignes lues, comme aujourd'hui.
    - Preuve : Q10, premier point (dev, 2026-10-24 10:34:59 UTC).
    - Correction : « qui passe sur l'index composé, au même nombre de lignes lues (dev, `EXPLAIN` avec `IGNORE INDEX` ; prod non rejouée) ».
+   - → corrigé : fiche (Chantier B1). Rejoué le 2026-10-24 à 11:22:26 UTC sur dev, les deux plans au même instant : avec l'index, `enrichment_logs_company_id_index`, 25 lignes ; avec `IGNORE INDEX`, `idx_enrichment_company_source`, 25 lignes (l'entreprise a 25 journaux) — `echo "EXPLAIN SELECT created_at FROM enrichment_logs WHERE company_id = 5244 ORDER BY created_at DESC LIMIT 1; EXPLAIN SELECT created_at FROM enrichment_logs IGNORE INDEX (enrichment_logs_company_id_index) WHERE company_id = 5244 ORDER BY created_at DESC LIMIT 1; SELECT COUNT(*) FROM enrichment_logs WHERE company_id = 5244;" | $DB`.
 3. **Chantier B1 : préalables à compléter.**
    - Texte : « Préalables : aucune sauvegarde de la prod (#125 abandonnée), sans perte ici, un index se reconstruisant ; mesurer d'abord la taille de l'index en prod, connue en dev seulement ; migrer par `deploy.sh`, qui arrête les crons pendant la migration »
    - Faux, par omission : une migration en échec laisse le site fermé (`set -e` avant la réouverture) ; le `down()` de `2026_04_01_000000_add_index_to_enrichment_logs` supprime l'index composé dont la clé étrangère dépendra ; la place libérée reste dans le fichier de la table ; le moment est celui du merge vers `main`.
    - Preuve : Q10 (`deploy.sh` l. 3, 132, 168 ; migration l. 13 et 20 ; `deploy.yml` l. 5-9).
    - Correction : ajouter « jouer la migration sur dev d'abord (une erreur arrête `deploy.sh` site fermé) ; `down()` qui recrée l'index simple ; la place libérée reste dans le fichier de la table, réutilisée par sa croissance ; merger vers `main` entre 09:00 et 10:45 Paris, un jour de semaine autre que le lundi ».
+   - → corrigé : fiche (Chantier B1, Préalables), avec la taille de l'index en prod, mesurée depuis (50.28 Mo, IX1) ; `set -e` à la ligne 3 et déclencheur sur `main` (`.github/workflows/deploy.yml`, l. 5 à 9) relus le 2026-10-24.
 4. **Rôle : la marque « déjà fait » ne vaut que pour trois sources.**
    - Texte : « Sert aussi de marque « déjà fait » : un `success` retire l'entreprise des crons quotidiens de sa source. »
    - Faux : seuls `enrich:annuaire`, `enrich:boamp` et `enrich:legifrance` lisent le journal ; le géocodage choisit sur `latitude` et ne le lit pas ; Infogreffe et Pappers n'ont pas de cron. La rubrique Lue par le dit juste.
    - Preuve : preuves Q3 (tableau des déclencheurs : `ban` « ne lit pas le journal ») ; `grep -n -A2 "whereDoesntHave('enrichmentLogs'" app/Console/Commands/EnrichFrom*Command.php` → les trois commandes seulement.
    - Correction : « un `success` retire l'entreprise des crons quotidiens de l'Annuaire, de la chronologie et des raisons de difficulté ».
+   - → corrigé : fiche (Rôle) ; les preuves (Q3, Q4 L2) le disaient déjà.
 5. **Couverture : un chiffre du 2026-10-20 mêlé à ceux du 2026-10-24.**
    - Texte : « Le message d'erreur accompagne exactement les `failed` et `partial` (61.6 %) ; toutes les autres colonnes à 100 %. »
    - Faux : EN7 (2026-10-24) ne mesure que le message ; « toutes les autres colonnes à 100 % » vient du relevé du 2026-10-20.
    - Preuve : `sed -n 127,131p database/audit/complement-entreprises.sql` (EN7 : `COUNT(*)` et `SUM(error_message IS NOT NULL)`) ; preuves Q7 (relevé : `"status":1347387`, `"duration_ms":1347387`).
    - Correction : « … (61.6 %, 2026-10-24) ; toutes les autres colonnes à 100 % au relevé du 2026-10-20 ».
+   - → corrigé : fiche (Couverture) ; les preuves (Q7, § Mesures du 2026-10-24) séparaient déjà les deux dates.
 6. **Couverture : le jour des journaux Pappers vient de la dev.**
    - Texte : « `pappers` 502 (tous du 2025-12-11) »
    - Faux, par excès : la prod donne le mois (EN7 : décembre 2025) et le plus ancien (EN8 : 2025-12-11 18:57:01 UTC) ; que tous soient du 2025-12-11 se lit en dev, aux mêmes comptes (484 et 18).
    - Preuve : `grep -E '^EN7\s2025-12\spappers|^EN8\spappers' $P2` → `EN7	2025-12	pappers	success	484	0`, `EN7	2025-12	pappers	failed	18	18`, `EN8	pappers	502	0	502	2025-12-11 18:57:01` ; preuves Q7 (dev : `2025-12-11 18:57:01` à `2025-12-11 19:10:05`).
    - Correction : « `pappers` 502 (tous de décembre 2025 ; du 2025-12-11 en dev, aux mêmes comptes) ».
+   - → corrigé : fiche (Couverture) et preuves (§ Mesures du 2026-10-24, lecture d'EN7, qui portait la même erreur) ; `grep -E '^EN7\s2025-12\spappers|^EN8\spappers' $P2` relancé le 2026-10-24 : mêmes trois lignes.
 7. **Défaut (1) : la fenêtre du chiffre manque.**
    - Texte : « L'administrateur ne voit donc ni l'Annuaire en échec pour 63395 entreprises »
    - Faux, par omission : 63395 est le nombre d'entreprises en échec sur les 30 jours avant le 2026-10-24 (JL2), pas un total.
    - Preuve : `grep -E '^JL2\sannuaire\sfailed' $P2` → `JL2	annuaire	failed	458889	63395	32715	27`.
    - Correction : « ni l'Annuaire en échec pour 63395 entreprises en 30 jours ».
+   - → corrigé : fiche (défaut (1)).
 8. **Écrite par : un écrivain oublié.**
    - Texte : « boutons Annuaire et Pappers de la fiche entreprise, Annuaire et Infogreffe de la fiche vendeur ; `enrich:infogreffe` et `opportunities:enrich`, jamais planifiés »
    - Faux, par omission : la route `POST /api/companies/{siren}/enrich/infogreffe` (`MesDonneesController::enrichInfogreffe()`) écrit aussi le journal, sans écran qui l'appelle ; les preuves (Q3) la citent.
    - Preuve : `sed -n 53p routes/web.php` → `Route::post('/api/companies/{siren}/enrich/infogreffe', [MesDonneesController::class, 'enrichInfogreffe'])` ; `sed -n 172p app/Http/Controllers/MesDonneesController.php` → `$success = $service->enrichCompany($company);`.
    - Correction : ajouter « et la route `POST /api/companies/{siren}/enrich/infogreffe`, sans écran qui l'appelle ».
+   - → corrigé : fiche (Écrite par) ; les preuves (Q3, boutons) la citaient déjà.
 
 Points vérifiés justes : volume et dates du relevé (1347387 lignes, 531.64 Mo, du 2025-12-07 18:26:51 au 2026-10-20 08:11:32 UTC) ; 1430861 journaux et la répartition par source et statut (EN7, sommes refaites) ; 61.6 % ; ENUM sans `error` et lecteurs Admin (`AdminStatusService.php:41`, `:152`, `Admin.tsx:28`, `:479-482`, `:516`) ; 458889, 63395, 32715, 190365, 6346, 14439, 639, 120, 481 et 19 par passage (JL2) ; 561 succès, aucun en septembre (EN7) ; 17 fins pour 77 départs (68 jours et 9 dimanches du 2026-08-17 au 2026-10-23) ; 665 succès disparus (4 + 349 + 243 + 69) ; 20 passages de `logs:purge`, de 17 à 54 s ; 216429, 587793, 38076, 371364, 843068 (EN8) ; texte de la purge (`PurgeEnrichmentLogsCommand.php:55-66`) ; filtres « déjà fait » (`grep -A2` de la rubrique) ; renvois R16 et R4 (`reparations.md`), défaut (4) de `bodacc_announcements` et #199 ; fuseaux et séparateurs de milliers.

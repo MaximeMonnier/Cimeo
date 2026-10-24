@@ -181,8 +181,9 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   individuel » pour une personne physique), `role_type = 'executive'`, `type = 'pp'`,
   `is_active = true`. Le dirigeant retenu est le premier pouvoir à personne physique, quelle que soit
   sa fonction. La date de naissance est lue (`parseCompanyData()`) mais pas écrite (D3, #194) ; elle
-  reste dans `companies.inpi_raw`. Déclencheurs : `companies:enrich-inpi`, planifié du 2026-03-17
-  (`eccf77e`) au 2026-04-17 (`d2419e0`), commenté depuis ; bouton « INPI » de la fiche entreprise
+  reste dans `companies.inpi_raw`. Déclencheurs : `companies:enrich-inpi`, planifié par un commit du
+  2026-03-17 (`eccf77e`) et commenté par un commit du 2026-04-17 (`d2419e0`), sans date de mise en
+  prod connue (corrigé après la relecture : ce sont des dates de commits) ; bouton « INPI » de la fiche entreprise
   (`POST /api/companies/{siren}/enrich/inpi`, routé vers `MesDonneesController::enrichInpi()`,
   `EntrepriseDetails.tsx:184`) ; bouton « INPI » de la fiche vendeur, qui enrichit aussi
   l'entreprise connue. Le bouton INPI de la fiche cession n'écrit que `bodacc_scan`
@@ -376,7 +377,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
 - `annuaire` : réécrit seulement quand l'Annuaire rend au moins une personne physique (Q3 W1). Le
   cron quotidien ne reprend jamais une entreprise déjà réussie ; celui du dimanche ne reprend que
   les cibles sans adresse. La liste reste donc celle du premier succès, sauf bouton.
-- `inpi` (API) : écrit par le cron du 2026-03-17 au 2026-04-17, puis par les boutons seulement
+- `inpi` (API) : écrit par le cron, planifié par un commit du 2026-03-17 et commenté par un commit
+  du 2026-04-17 (lignes de dev créées du 2026-04-09 au 2026-04-18), puis par les boutons seulement
   (Q6). `inpi_formalites` : un seul import, jamais mis à jour (W3 n'insère que si la ligne manque).
   `pappers` : un seul passage, le 2025-12-11 (Q6).
 - Aucun écrivain ne retire un dirigeant parti, hors Pappers : `is_active` vaut 1 et `removal_date`
@@ -393,7 +395,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   en dev, Q3), avec dates de naissance et de nomination.
 - 2026-03-06 : dirigeant `inpi` par l'API (`7d84cf6`), déjà traduit par la table de codes qui
   donne `30` « Président » (`1d73b30`) ; table déplacée dans `RoleDirigeant` le 2026-08-14
-  (`df650ea`). Le cron `companies:enrich-inpi` tourne du 2026-03-17 au 2026-04-17 (Q3 W2) ; en
+  (`df650ea`). Le cron `companies:enrich-inpi` est planifié par un commit du 2026-03-17 et commenté
+  par un commit du 2026-04-17 (Q3 W2) ; en
   dev, les lignes `inpi` naissent du 2026-04-09, jour où `5d91a12` répare les adresses de l'API
   INPI, au 2026-04-18, puis au compte-gouttes, et 377 le 2026-09-25. (Corrigé par la prod : la
   prod compte 2306 lignes `inpi`, la dernière écrite le 2026-10-16 à 12:55:14 UTC (EN6) ; supposé :
@@ -414,7 +417,10 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   réussi avant n'ont reçu aucun dirigeant `annuaire`, et le cron quotidien ne les reprend pas. Dev :
   392 entreprises, toutes cibles, n'ont que des succès Annuaire antérieurs à `c417ade`, et aucune
   n'a de dirigeant `annuaire` (dev, 2026-10-22). Supposé : la date de mise en production de
-  `c417ade` n'est pas connue ; la borne est l'heure du commit.
+  `c417ade` n'est pas connue ; la borne est l'heure du commit. (Corrigé par la prod : 386 cibles en
+  prod, toutes avec un dirigeant d'une autre source ; la borne est sans effet, aucune entreprise
+  n'ayant son dernier succès entre le commit et le premier dirigeant `annuaire` écrit, le
+  2026-03-27 à 11:00:00 UTC ; OF4, section « relecture ».)
   `echo "SELECT (l.premier_succes < '2026-03-25 20:50:48') AS avant_c417ade, COUNT(*), SUM(o.company_id IS NULL), SUM(o.company_id IS NULL AND c.is_target = 1), SUM(l.dernier_succes >= '2026-03-25 20:50:48'), SUM(c.is_target = 1) FROM (SELECT company_id, MIN(created_at) AS premier_succes, MAX(created_at) AS dernier_succes FROM enrichment_logs WHERE source_type = 'annuaire' AND status = 'success' GROUP BY company_id) l JOIN companies c ON c.id = l.company_id AND c.deleted_at IS NULL LEFT JOIN (SELECT DISTINCT company_id FROM company_officers WHERE source = 'annuaire') o ON o.company_id = l.company_id GROUP BY avant_c417ade;" | $DB`
   ```
   avant_c417ade  entreprises  sans_dirigeant_annuaire  dont_cibles  succes_apres_c417ade  cibles
@@ -422,7 +428,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   1              392          392                      392          0                     392
   ```
 - 2026-04-27 : création de W3 (`e011692`), avec le repli sur le code `roleEntreprise` dès
-  l'origine. 2026-04-29 : import de dev de 16:04:24 à 17:41:14 UTC (Q3) ; la normalisation
+  l'origine. 2026-04-29 : import de 16:04:24 à 17:41:14 UTC, en dev (Q3) comme en prod (EN6,
+  dernière création et dernière mise à jour comprises) ; la normalisation
   « AAAA-MM » → « AAAA-MM-01 » arrive par `ee1e289` à 16:06:18 UTC, deux minutes après les
   premières lignes, qui sont pourtant au 1er du mois (supposé : le code tournait avant d'être
   commité).
@@ -532,7 +539,8 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   n'importe quel pouvoir) ; 388 d'entre elles ont un dirigeant `inpi` et aucun dirigeant daté.
   (Corrigé par la prod : 31407 des 48506 cibles, soit 65 %, ont un dirigeant actif daté, OF2 ; les
   dates restent 43391, sur 633503 lignes le 2026-10-24, EN6 ; CO6, mesure de `companies` : 2268
-  des 2468 entreprises non retirées qui ont un `inpi_raw` y portent une date de naissance.)
+  des 2468 entreprises non retirées qui ont un `inpi_raw` y portent une date de naissance. IR1 :
+  25 seulement n'ont aucun dirigeant daté, dont 20 cibles ; dev 402 et 44, section « relecture ».)
   OF2 (section « Mesures de prod manquantes ») ; `git grep -n '89 %' -- app resources/js` ;
   `echo "SELECT COUNT(*), SUM(JSON_SEARCH(inpi_raw, 'one', '%', NULL, '\$**.dateDeNaissance') IS NOT NULL), SUM(EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = companies.id AND o.source = 'inpi')), SUM(JSON_SEARCH(inpi_raw, 'one', '%', NULL, '\$**.dateDeNaissance') IS NOT NULL AND EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = companies.id AND o.source = 'inpi') AND NOT EXISTS (SELECT 1 FROM company_officers o WHERE o.company_id = companies.id AND o.birth_date IS NOT NULL)) FROM companies WHERE inpi_raw IS NOT NULL;" | $DB`
   ```
@@ -582,6 +590,7 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
   ```
 - (7) 392 cibles enrichies par l'Annuaire avant le 2026-03-25 n'ont aucun dirigeant `annuaire`
   (dev, Q6). Cause : `syncOfficers` n'existait pas, et le cron ne reprend pas une entreprise réussie.
+  (Corrigé par la prod : 386 cibles, toutes avec un dirigeant d'une autre source, OF4.)
 - (8) La tuile Admin « Dirigeant connu » compte toute ligne, de toute source, datée ou non :
   41700 cibles sur 44822 en dev (OF2), alors que 31407 seulement ont un âge (3). (Corrigé par la
   prod : 44684 cibles sur 48506, contre 31407 qui ont un âge, OF2.)
@@ -589,7 +598,9 @@ Recherche : `git grep -n -E "company_officers|CompanyOfficer|->officers\(|'offic
 ## Q9 — Conséquences
 
 - Carte d'accueil, tableau et export (L2), dev : la fonction affichée est « Président » pour les
-  gérants au code `30` (12717 dirigeants actifs datés de cibles) et « Directeur Général » pour les
+  dirigeants au code `30`, au plus 12717 dirigeants actifs datés de cibles, des gérants à 95 %
+  d'après le recoupement de dev (la carte n'en montre qu'un par cible, le plus âgé ; corrigé après
+  la relecture), et « Directeur Général » pour les
   liquidateurs au code `40` ; elle est vide pour `73`, `53`, `29`, `75`… (Q8 (1), OF1). Pour
   1697 cibles, le dirigeant affiché, son âge et le filtre « Âge du dirigeant » sont ceux du
   liquidateur (Q8 (2)). Le texte d'aide annonce un âge connu sur 89 % des reprises ; la dev en
@@ -791,8 +802,10 @@ change porte la mention « (Corrigé par la prod : …) ».
   (tuile Admin « Dirigeant connu ») ; 31407 ont un dirigeant actif daté, soit 65 %, contre « 89 %
   des reprises » affiché par la carte ; 1697 ont un code `40`, que la carte affiche pour 1692 et à
   égalité d'âge pour 5 ; aucune sans âge plausible. Lecture : la couverture de l'âge ne bouge pas
-  depuis l'import du 2026-04-29 : les cibles venues depuis n'ont aucun dirigeant daté (31407, comme
-  en dev, pour 3684 cibles de plus ; déduit). Q8 (2), (3) et (8) valent pour la prod.
+  depuis l'import du 2026-04-29 : les entreprises créées après l'import n'ont aucun dirigeant daté
+  (déduit : l'import ne rattache que les SIREN déjà présents, et 31407 cibles sont datées en prod
+  comme en dev, pour 3684 cibles de plus ; corrigé après la relecture). Q8 (2), (3) et (8) valent
+  pour la prod.
   `sed -n 138,139p $PC`
   ```
   mesure	cibles	avec_dirigeant	avec_dirigeant_actif_date	avec_un_code_40	affiche_code_40	code_40_a_egalite	code_40_sans_age_plausible
@@ -816,6 +829,71 @@ change porte la mention « (Corrigé par la prod : …) ».
   CO6	2468	2458	12913	6802591	4	1	2268	2319	2257
   mesure	longueur_date	dates	entreprises
   CO6b	7	3118	2268
+  ```
+
+## Mesures de production du 2026-10-24 (relecture)
+
+Requête `database/audit/complement-entreprises-relecture.sql` (mesures demandées par la relecture
+neutre ; pour cette table OF4, IR1, IX1 et IX2), lancée en prod le 2026-10-24 de 13:17:51 à 13:19:15
+Paris, en lecture seule, avec l'accord de l'utilisateur, alors que le passage d'`enrich:annuaire` de
+12:00 Paris pouvait encore écrire des dirigeants `annuaire` : les comptes qui les touchent (OF4,
+taille) peuvent avoir bougé pendant la mesure. Sortie versionnée
+`database/audit/complement-entreprises-relecture-prod.txt` (`$PR`, commit `11c9673`). `$MR` = sortie
+de dev de la même requête, prise le 2026-10-24 à 11:13 UTC, gardée hors dépôt. Chaque fait de plus
+haut que cette mesure change porte la mention « (Corrigé par la prod : …) ».
+
+- OF4, entreprises dont le dernier succès Annuaire précède l'écriture des dirigeants (commit
+  `c417ade`, 2026-03-25 à 20:50:48 UTC) ou le premier dirigeant `annuaire` écrit (2026-03-27 à
+  11:00:00 UTC, EN6). Prod : 386 entreprises, toutes cibles, sans dirigeant `annuaire`, et toutes
+  avec un dirigeant d'une autre source (`sans_aucun_dirigeant` 0) ; aucune entre le commit et le
+  premier dirigeant écrit (pas de ligne `avant_premier_dirigeant`). Après : 409589 entreprises, dont
+  55068 sans dirigeant `annuaire` (3559 cibles) et 54879 sans aucun dirigeant, l'Annuaire n'ayant
+  rendu aucune personne physique (Q3 W1). Lecture : Q8 (7) vaut pour la prod, avec 386 cibles (dev :
+  392) ; la borne du commit est sans effet ; ces cibles ont toutes un autre dirigeant, celui de
+  l'import RNE ou de l'API INPI, qui porte un code ou une traduction (Q8 (1)).
+  `sed -n 54,56p $PR` ; `grep -E '^OF4\s' $MR`
+  ```
+  mesure	periode	entreprises	sans_dirigeant_annuaire	dont_cibles	sans_aucun_dirigeant
+  OF4	apres	409589	55068	3559	54879
+  OF4	avant_commit	386	386	386	0
+  OF4	apres	239738	32339	3263	32151   (dev)
+  OF4	avant_commit	392	392	392	0   (dev)
+  ```
+- IR1, ce que `companies.inpi_raw` garde seul. Prod : 2468 entreprises non retirées ont un
+  `inpi_raw` (2458 cibles) ; 2268 y portent une date de naissance, mais 25 seulement n'ont aucun
+  dirigeant daté dans la table, dont 20 cibles sans dirigeant actif daté ; 3384 pouvoirs, 621
+  entreprises à plusieurs pouvoirs ; 2306 dirigeants `inpi`. Lecture : la date de naissance que
+  l'API lit sans l'écrire (Q8 (3), D3) ne donnerait un âge qu'à 20 cibles en prod (dev : 44, sur 402
+  entreprises, le passage de dev du 2026-09-25 compris, supposé) ; les autres ont déjà la date par
+  l'import du stock RNE.
+  `sed -n 13,14p $PR` ; `grep -E '^IR1\s' $MR`
+  ```
+  mesure	avec_inpi_raw	cibles	avec_date_naissance	date_seulement_dans_inpi_raw	cibles_age_seulement_dans_inpi_raw	pouvoirs	plusieurs_pouvoirs	dirigeants_inpi
+  IR1	2468	2458	2268	25	20	3384	621	2306
+  IR1	2882	2483	2645	402	44	3910	710	2680   (dev)
+  ```
+- IX1, taille de chaque index (statistiques du 2026-10-20 à 07:34:33, heure du serveur). Prod : clé
+  primaire 61.20 Mo, `co_company_birth_active_idx` 20.44 Mo, `appointment_date` 8.34 Mo,
+  `company_id` 23.48 Mo, `(company_id, role_type)` 25.52 Mo. Lecture : l'index `company_id` seul,
+  début des deux index composites (Q1), pèse 23.48 Mo ; il n'entre pas dans le chantier (Q10).
+  `sed -n '17p;29,33p' $PR`
+  ```
+  mesure	table_name	index_name	mo	last_update
+  IX1	company_officers	PRIMARY	61.20	2026-10-20 07:34:33
+  IX1	company_officers	co_company_birth_active_idx	20.44	2026-10-20 07:34:33
+  IX1	company_officers	company_officers_appointment_date_index	8.34	2026-10-20 07:34:33
+  IX1	company_officers	company_officers_company_id_index	23.48	2026-10-20 07:34:33
+  IX1	company_officers	company_officers_company_id_role_type_index	25.52	2026-10-20 07:34:33
+  ```
+- IX2, taille de la table et versions INSTANT. Prod : environ 568418 lignes (estimation du
+  serveur ; 633503 comptées par EN6 le matin), 61.20 Mo de données et 77.78 Mo d'index, soit les
+  138.98 Mo du relevé, 4 Mo libres, aucune version de ligne laissée par un `ALTER … INSTANT` (MySQL
+  en admet 64) ; table créée le 2026-08-17 à 12:52:48 (heure du serveur, fuseau non lu). Lecture :
+  rien ne s'oppose à retirer `source_url` en INSTANT (supposé, documentation MySQL).
+  `sed -n '44p;47p' $PR`
+  ```
+  mesure	TABLE_NAME	TABLE_ROWS	donnees_mo	index_mo	libre_mo	CREATE_TIME	versions_instant
+  IX2	company_officers	568418	61.20	77.78	4.00	2026-08-17 12:52:48	0
   ```
 
 ## Q10 — Suppression de la colonne `source_url`
@@ -844,6 +922,7 @@ relecture d'`enrichment_logs`), lancée le 2026-10-24 de 10:57:09 à 10:57:19 UT
   en dev, donc loin de la limite de 64). Aucune place à rendre : la colonne est vide partout (un
   `NULL` ne prend que son bit de nullité). La clé étrangère entrante
   `procedure_timeline.related_officer_id` porte sur `id`, que la migration ne touche pas.
+  (Corrigé par la prod : aucune version INSTANT non plus en prod, IX2, § prod relecture.)
   IX2 de `$M` (ligne `company_officers`) ; preuves Q1 (`SHOW CREATE TABLE company_officers` : `` `source_url` text …, `` sans index)
   ```
   IX2	company_officers	416554	43.58	60.17	6.00	2026-08-17 15:07:38	0
@@ -876,7 +955,8 @@ relecture d'`enrichment_logs`), lancée le 2026-10-24 de 10:57:09 à 10:57:19 UT
   ```
 - La liste de la fiche (« rien d'autre que le `$fillable` … et la migration ») est donc juste ; il
   manque seulement la conduite de la migration (point « Exécution »).
-- Mesure de prod qui manque, pour le défaut (8) (lecture seule ; comptes). Testée sur dev le
+- Mesure de prod qui manque, pour le défaut (8) (lecture seule ; comptes). (Corrigé par la prod :
+  OF4 lancée le 2026-10-24, 386 cibles, toutes avec un autre dirigeant, § prod relecture.) Testée sur dev le
   2026-10-24 de 10:57:09 à 10:57:19 UTC avec les autres mesures de la relecture (fichier
   `scratchpad/mesures-relecture-d1d.sql`) ; coût : les succès Annuaire du journal par l'index
   `(company_id, source_type)`, et les dirigeants `annuaire` (586905 lignes en prod, EN6).
@@ -913,40 +993,48 @@ code au commit `15743f0`. Les chiffres de prod (EN6, OF1 à OF3) sont justes.
    - Faux : #194 traite la traduction des codes, la date de naissance que l'API lit sans l'écrire, les trois `MAX()` de `vendeur_potentiels` et la session INPI ; rien sur les dates implausibles (1900-01-01, moins de 16 ans).
    - Preuve : `gh issue view 194 --json body --jq .body | grep -n -i -E "plausib|vraisembl|1900|aberr|implaus|bornes"; echo "rc=$?"` → `rc=1`.
    - Correction : « — réparation nouvelle, avec le même contrôle que R18 (dates SIRENE aberrantes), ou à ajouter au cadrage de #194 ».
+   - → corrigé : la fiche renvoie le défaut (7) à `réparation nouvelle` (décision de l'utilisateur du 2026-10-24 : aucune issue nouvelle), contrôle voisin de R18. Vérifié : `gh issue view 194 --json body --jq .body | grep -n -i -E "plausib|vraisembl|1900|aberr|implaus|bornes"; echo "rc=$?"` → `rc=1`.
 2. **Rôle : une ligne par personne seulement pour l'Annuaire et Pappers.**
    - Texte : « dirigeants des entreprises, une ligne par personne et par source (`annuaire`, `inpi`, `inpi_formalites`, `pappers`) »
    - Faux : l'API INPI et l'import du stock RNE n'écrivent qu'une ligne par entreprise, le premier pouvoir à personne physique (la fiche le dit en Écrite par et en (2)).
    - Preuve : EN6 de prod → `inpi	2306	2306` et `inpi_formalites	43597	43597` (lignes = entreprises) ; preuves Q3 W2, W3.
    - Correction : « une ligne par personne et par source pour l'Annuaire et Pappers, une seule par entreprise pour les deux sources INPI ».
+   - → corrigé : le Rôle de la fiche dit « une ligne par personne et par source pour l'Annuaire et Pappers, une seule par entreprise pour les deux sources INPI » (EN6 de prod : `inpi	2306	2306`, `inpi_formalites	43597	43597`).
 3. **Écrite par et (3) : l'import RNE du 2026-04-29 est le même en prod.**
    - Texte : « (un dirigeant par entreprise, un seul passage, le 2026-04-29 en dev) » ; « l'import du stock RNE du 2026-04-29 (dev) »
    - Faux, par défaut : EN6 donne en prod la même date, de la première création à la dernière mise à jour.
    - Preuve : `grep -E '^EN6\sinpi_formalites' $PC` → `EN6	inpi_formalites	43597	43597	42851	1	8	43597	2026-04-29 16:04:24	2026-04-29 17:41:14`.
    - Correction : « le 2026-04-29, de 16:04:24 à 17:41:14 UTC, en prod comme en dev ».
+   - → corrigé : la fiche (Écrite par, défaut (3)) et les preuves (Q6) disent « le 2026-04-29, de 16:04:24 à 17:41:14 UTC, en prod comme en dev ».
 4. **Écrite par : les dates du cron INPI sont celles de commits.**
    - Texte : « par le cron `companies:enrich-inpi` du 2026-03-17 au 2026-04-17, commenté depuis »
    - Faux, par excès : ce sont les dates des commits qui le planifient (`eccf77e`) et le commentent (`d2419e0`) ; les lignes `inpi` de dev naissent du 2026-04-09 au 2026-04-18, puis au compte-gouttes.
    - Preuve : preuves Q3 W2 et Q6 (`2026-04-09 248 · … · 04-18 45`).
    - Correction : « par le cron `companies:enrich-inpi`, planifié par un commit du 2026-03-17 et commenté par un commit du 2026-04-17 (lignes de dev créées du 2026-04-09 au 2026-04-18) ».
+   - → corrigé : la fiche et les preuves (Q3 W2, Q5, Q6) disent « planifié par un commit du 2026-03-17 et commenté par un commit du 2026-04-17 (lignes de dev créées du 2026-04-09 au 2026-04-18) ».
 5. **Défaut (3) : ce qui est déduit, ce sont les entreprises créées après l'import.**
    - Texte : « les cibles venues depuis l'import n'en ont aucun (déduit) »
    - Faux, en partie : l'import ne rattache que les SIREN déjà présents ; une entreprise présente le 2026-04-29 et devenue cible ensuite a pu recevoir un dirigeant daté. La déduction des preuves porte sur les 3684 cibles de plus en prod qu'en dev, sans dirigeant daté de plus (31407 dans les deux bases).
    - Preuve : preuves § prod OF2 (« 31407, comme en dev, pour 3684 cibles de plus ; déduit ») ; `CLAUDE.md`, Pièges (« ne rattachent que les SIREN déjà présents »).
    - Correction : « les entreprises créées après l'import n'en ont aucun (déduit : 31407 cibles datées en prod comme en dev, pour 3684 cibles de plus) ».
+   - → corrigé : la fiche et la lecture d'OF2 (§ prod) disent « les entreprises créées après l'import n'en ont aucun (déduit : l'import ne rattache que les SIREN déjà présents ; 31407 cibles datées en prod comme en dev, pour 3684 cibles de plus) ».
 6. **Défaut (1) : 12717 est un nombre de dirigeants, et « gérants » vient du recoupement de dev.**
    - Texte : « La carte et son export affichent donc « Président » pour les 12717 gérants datés des cibles »
    - Faux, par excès : 12717 compte les lignes `30` actives et datées de cibles (OF1) ; la carte n'en affiche qu'un par cible, et le plus âgé quand il y en a plusieurs ; que ce soient des gérants vient du recoupement de dev (10085 paires sur 10604, 95 %).
    - Preuve : `grep -E '^OF1\sinpi_formalites\scode 30' $PC` → `OF1	inpi_formalites	code 30	14054	14048	12723	12717	0` ; preuves Q4 L2 (`attachDirigeants()` retient un dirigeant) et Q8 (1).
    - Correction : « La carte et son export affichent donc « Président » pour au plus 12717 dirigeants datés de cibles au code `30`, des gérants à 95 % d'après le recoupement de dev ».
+   - → corrigé : la fiche et les preuves (Q9) disent « au plus 12717 dirigeants datés de cibles au code `30`, des gérants à 95 % d'après le recoupement de dev ».
 7. **Défaut (8) : la borne du commit est sans effet en dev.**
    - Texte : « non mesuré en prod (supposé : date de mise en prod de `c417ade` inconnue, la borne est l'heure du commit) »
    - Précision : le premier dirigeant `annuaire` écrit date du 2026-03-27 à 11:00:00 UTC, en prod comme en dev (EN6), et aucune entreprise de dev n'a son dernier succès Annuaire entre le commit et cette heure : la borne ne change pas les 392 cibles. La mesure de prod s'écrit (OF4, en Q10).
    - Preuve : `grep -E '^EN6\sannuaire' $PC` → `… 586905	2026-03-27 11:00:00	2026-10-23 10:33:11` ; OF4 de `$M` → `avant_commit 392 392 392 0`, aucune ligne `avant_premier_dirigeant`.
    - Correction : « non mesuré en prod (OF4) ; en dev, la borne est sans effet : aucun dernier succès entre le commit (2026-03-25 20:50:48 UTC) et le premier dirigeant `annuaire` écrit (2026-03-27 11:00:00 UTC) ».
+   - → corrigé, et mesuré en prod : OF4 compte 386 cibles, toutes avec un dirigeant d'une autre source, et aucune entre le commit et le premier dirigeant écrit (§ prod relecture) ; la fiche (défaut (8)) et les preuves (Q6, Q8 (7)) le disent.
 8. **Chantier B1 : un créneau qui ne dit pas quand finit un passage.**
    - Texte : « un changement de structure sur 139 Mo, hors des passages d'`enrich:annuaire` (12:00 Paris, et le dimanche à 23:00 Paris), qui écrit la table. »
    - Faux, par omission : la migration part au merge vers `main`, et la durée d'un passage d'`enrich:annuaire` n'est pas connue (17 fins pour 77 départs) ; `deploy.sh` tuerait un passage en cours. La suppression elle-même est instantanée (INSTANT, supposé) : la taille de 139 Mo ne pèse pas.
    - Preuve : Q10 (JL1b, `deploy.sh` l. 151, `deploy.yml` l. 5-9).
    - Correction : « une suppression sans réécriture de la table (INSTANT, supposé), mergée vers `main` entre 09:00 et 10:45 Paris un jour de semaine autre que le lundi, après avoir vérifié qu'aucun passage d'`enrich:annuaire` ne tourne ».
+   - → corrigé : « Préalables » du chantier donne le merge vers `main` entre 09:00 et 10:45 Paris un jour de semaine autre que le lundi, après avoir vérifié qu'aucun passage d'`enrich:annuaire` ne tourne, et une suppression en INSTANT (supposé ; IX2 de prod : aucune version INSTANT). Vérifié : `sed -n 5,9p .github/workflows/deploy.yml` ; `deploy.sh` lu (l. 73 `down`, l. 132 `migrate --force`, l. 151).
 
 Points vérifiés justes : volume et couverture du relevé (7.5 %, 1.8 %, 676, 569, 0) ; 586905, 353165, 43597, 2306, 695 ; dates seulement chez `inpi_formalites` (42851) et `pappers` (540) (EN6) ; 44684 et 31407 sur 48506, 65 % (OF2) ; traductions `30` et `40` (`RoleDirigeant.php:26-33`) et recoupement de dev (10085 sur 10604, 6958 sur 6997, 9808 sur 10425, 822 sur 839) ; 40487 codes bruts (somme des codes d'OF1) ; 8897 et 1697, 1692 et 5 ; 43391 sur 633503 ; texte « 89 % » de `Carte.tsx:2325` et six commentaires ; 34082, 34062, 24907, 33914 (OF3) ; aucune fin de mandat, toutes lignes actives ; 14 âges hors bornes, 1 au 1900-01-01, 8 de moins de 16 ans ; tuile « Dirigeant connu » (R16) ; coche « Pappers » ; trouvaille pour D1c sur le code `40` de `bodacc_scan` ; `CompanyOfficer.php:26` ; renvois #194 pour (1) et (3) ; fuseaux et séparateurs de milliers.
