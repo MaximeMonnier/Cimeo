@@ -1,0 +1,202 @@
+# favorites
+
+Preuves fusionnées des relevés A et B (#290, étape 3 de `database/audit/METHODE.md`), 2026-10-24.
+Sources : relevé A (mesures de dev de 14:24 à 15:01 UTC) et relevé B (14:25 à 15:15 UTC), gardés
+hors dépôt ; fusion : chaque écart tranché par une commande lancée de 15:24 à 16:15 UTC, heure
+donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY; SET time_zone = "+00:00"; SET SESSION information_schema_stats_expiry = 0;'; cat; } | docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'`
+(base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; une requête s'écrit
+`echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
+2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
+14:22 UTC le 2026-10-24). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
+de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
+tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». La table de dev vient de la
+restauration du 2026-08-17 (Q1), supposée copie de la prod (`bodacc_scan_jobs.md`, Q7). Aucune
+valeur de `session_id` ni de `notes` ne sort ici. Commandes lancées depuis la racine du dépôt.
+
+## Q1 — Schéma
+
+- 6 colonnes (dev, 15:39) : `company_id` obligatoire, `session_id` `varchar(255)` nullable, `notes`
+  text ; index unique `(company_id, session_id)`, index `company_id` (préfixe de l'unique, donc
+  redondant) et `session_id` ; clé étrangère `company_id` → `companies` `ON DELETE CASCADE`. Avec un
+  `session_id` nul, l'unique n'empêcherait pas deux lignes ; aucun écrivain n'en écrit de nul (Q3).
+  `echo "SELECT GROUP_CONCAT(CONCAT(column_name, ' ', column_type, IF(is_nullable = 'NO', ' NN', '')) ORDER BY ordinal_position SEPARATOR ' | ') FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'favorites'; SELECT index_name, IF(non_unique = 0, 'unique', ''), GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'favorites' GROUP BY index_name, non_unique; SELECT constraint_name, delete_rule FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() AND table_name = 'favorites';" | $DB` (15:39)
+  ```
+  id bigint unsigned NN | company_id bigint unsigned NN | session_id varchar(255) | notes text | created_at timestamp | updated_at timestamp
+  favorites_company_id_index company_id | favorites_company_id_session_id_unique unique company_id,session_id | favorites_session_id_index session_id | PRIMARY unique id
+  favorites_company_id_foreign	CASCADE
+  ```
+- Une migration (`0b32e3e`, 2025-12-11, lot 8 en dev), jamais modifiée ; elle annonce une colonne
+  provisoire, « pas d'auth ».
+  `git log --follow --format='%h %ad' --date=short -- database/migrations/2025_12_11_181803_create_favorites_table.php` ; `sed -n 16,23p database/migrations/2025_12_11_181803_create_favorites_table.php`
+  ```
+  0b32e3e 2025-12-11
+  $table->string('session_id')->nullable(); // Pour l'instant, pas d'auth
+  $table->unique(['company_id', 'session_id']); // Un seul favori par entreprise et session
+  ```
+- Prod (M1) : `created_at` et `updated_at` nullables, sans défaut ; reste du schéma de prod non
+  mesuré (M7).
+  `sed -n '5,6p' $P`
+  ```
+  favorites	created_at	timestamp	1	NULL	0
+  favorites	updated_at	timestamp	1	NULL	0
+  ```
+- Dev : ids 1 et 2, compteur à 3, table recréée le 2026-08-17 15:07:58 : aucun favori retiré en dev
+  depuis la restauration.
+  `sed -n '/^M7d.*favorites/p' $F`
+  ```
+  M7d	favorites	3	2026-08-17 15:07:58	2
+  ```
+
+## Q2 — Modèle
+
+- `app/Models/Favorite.php` : `$fillable` = `company_id`, `session_id`, `notes` ; relation
+  `company()` ; ni `$casts`, ni fabrique, ni soft delete. `Company::favorites()` est un `hasMany`.
+  `sed -n '10,22p' app/Models/Favorite.php` ; `sed -n 153,156p app/Models/Company.php`
+- `session_id` ne porte ni une session Laravel ni un utilisateur, mais l'identifiant du cookie
+  `ma_visitor_id` : un UUID posé au premier appel de `getVisitorId()`, pour 90 jours, jamais
+  prolongé (le cookie n'est réécrit qu'à sa création) ; `peekVisitorId()` le lit sans le créer. Le
+  rattachement à l'utilisateur attend ADR-002 (« en attente d'une décision produit »).
+  `sed -n '20,51p' app/Http/Controllers/Concerns/HandlesVisitorCookie.php | grep -E 'function|return|cookie\(\)->queue|VISITOR_COOKIE_TTL'` ;
+  `grep -n 'VISITOR_COOKIE_TTL_MINUTES' app/Support/CacheKeys.php` ; `grep -n -A2 '^## ADR-002' DECISIONS.md | tail -1`
+  ```
+  private function peekVisitorId(): ?string { return request()->cookie(self::VISITOR_COOKIE_NAME); }
+  private function getVisitorId(): string { … if ($visitorId = request()->cookie($cookieName)) { return $visitorId; }
+      $visitorId = Str::uuid()->toString(); cookie()->queue( $cookieName, $visitorId, CacheKeys::VISITOR_COOKIE_TTL_MINUTES, '/', null, …
+  263:    const VISITOR_COOKIE_TTL_MINUTES = 129600; // 60 * 24 * 90 = 90 jours en minutes
+  Date : 2026-04-06 · Statut : ⏳ en attente d'une décision produit
+  ```
+
+## Q3 — Écrivains
+
+Inventaire : `git grep -n -e 'Favorite::' -e 'favorites' -e 'is_favorite' -- app` (écritures :
+`OpportunitiesController.php:86, 89, 114-124`).
+
+- W1 — `POST /api/opportunites/{companyId}/favorite` (`toggleFavorite`, groupe `throttle:60,1`) :
+  entreprise non retirée exigée, note de 1000 caractères au plus ; supprime le favori du visiteur
+  s'il existe, sinon le crée. Appelé par `Entreprises.tsx`, `EntrepriseDetails.tsx`,
+  `Dashboard.tsx` et `MesDonnees.tsx` (`fetch`). Deux clics très rapprochés pourraient heurter
+  l'index unique (A seul ; supposé, non rejoué : il faudrait écrire).
+  `sed -n '71,99p' app/Http/Controllers/OpportunitiesController.php | grep -E "exists:companies|max:1000|getVisitorId|->delete\(\)|Favorite::create"` ;
+  `sed -n 35,40p routes/web.php | grep -E "throttle|favorite'"` ; `git grep -n -F '/favorite' -- resources/js | cut -d: -f1,2`
+  ```
+  'company_id' => 'required|integer|exists:companies,id,deleted_at,NULL',   'notes' => 'nullable|string|max:1000',
+  $sessionId = $this->getVisitorId();   $favorite->delete();   Favorite::create([
+  Route::middleware('throttle:60,1')->group(function () {   Route::post('/api/opportunites/{companyId}/favorite', …
+  resources/js/pages/Dashboard.tsx:37 · EntrepriseDetails.tsx:214 · Entreprises.tsx:181, 210 · MesDonnees.tsx:98
+  ```
+- W2 — `PATCH /api/opportunites/{companyId}/favorite/note` (`updateFavoriteNote`) : `notes`.
+  `sed -n 105,125p app/Http/Controllers/OpportunitiesController.php | grep -E 'getVisitorId|update\('`
+- W3 — cascade de `companies:purge` (`forceDelete()` d'une entreprise retirée depuis 90 jours,
+  `opportunity_scores.md`, Q3 W4). Aucun autre écrivain.
+- Le cookie est posé par la première écriture, mais aussi par la première lecture de la liste
+  Opportunités (`GET /api/opportunites`), de son export et de `/mes-donnees`, qui appellent
+  `getVisitorId()`, contre la règle écrite dans le trait (« À utiliser en LECTURE … `peekVisitorId()` »).
+  `git grep -n -e 'getVisitorId()' -e 'peekVisitorId()' -- app/Http/Controllers | grep -v Concerns | cut -c1-110` ;
+  `grep -n -E 'public function' app/Http/Controllers/OpportunitiesController.php | sed -n '3,7p'` ; `sed -n 15,18p app/Http/Controllers/Concerns/HandlesVisitorCookie.php`
+  ```
+  CarteController.php:264: $visitorId = $this->peekVisitorId();
+  MesDonneesController.php:27: $visitorId = $this->getVisitorId();
+  OpportunitiesController.php:52 (list) · :79 (toggleFavorite) · :112 (updateFavoriteNote) · :133 (exportCsv) : $this->getVisitorId()
+  SavedSearchController.php:38, 82: $this->getVisitorId()
+  * ⚠️ À utiliser en LECTURE (« ce visiteur a-t-il des données à afficher ? »).
+  * `getVisitorId()` pose un cookie : l'appeler au chargement d'une page publique en poserait un à tout le monde, …
+  ```
+
+## Q4 — Lecteurs
+
+- Liste Opportunités et son export (`GET /api/opportunites`, `…/export`) : filtre « favoris
+  uniquement » (`whereHas('favorites')` du visiteur) et colonnes `is_favorite`, `favorite_note`
+  injectées par ligne, hors cache (`CompanyRepository.php:401-404, 516-524`).
+- Tableau de bord : `is_favorite` injecté hors cache dans le top 10 (`DashboardController.php:23-34`).
+  Analytics : même injection (`AnalyticsController.php:43-54`) dans un top 10 que la page n'affiche
+  pas (interne ; B seul pour les favoris, vérifié pour tout le top 10, `opportunity_scores.md`, Q4 L4).
+- Fiche entreprise : prop `isFavorite` (`CompanyController.php:109-111`). Mes données : prop
+  `favoris`, entreprises non retirées seulement, avec la note (`MesDonneesController.php:27-57`).
+- Aucun cache partagé : l'invariant « hors cache » de `CLAUDE.md` est tenu. Aucun test.
+  `git grep -n -e 'Favorite::where' -- app | cut -d: -f1,2` ; `git grep -l -E 'Favorite|favorites' -- tests`
+  ```
+  AnalyticsController.php:47 · CompanyController.php:111 · DashboardController.php:27 · MesDonneesController.php:30 · OpportunitiesController.php:81, 114 · CompanyRepository.php:516
+  (aucun test)
+  ```
+
+## Q5 — Fraîcheur
+
+- Aucun cron, aucun cache. Un favori n'est visible que tant que vit le cookie qui porte son
+  `session_id` : au plus 90 jours après la pose du cookie, sans prolongation (Q2) ; rien ne purge les
+  lignes devenues invisibles. Un favori d'une entreprise retirée est masqué par Mes données, puis
+  supprimé par la purge 90 jours après (0 en dev et en prod, M5).
+
+## Q6 — Historique
+
+- 2025-12-11 (`0b32e3e`) : `session_id` = `session()->getId()`, perdu à chaque nouvelle session.
+  2026-03-08 (`d3c0788`) : cookie `ma_visitor_id` d'un an dans `OpportunitiesController` ;
+  2026-03-10 (`6950d49`) : même cookie d'un an dans `MesDonneesController`. 2026-03-16 (`a61da44`) :
+  90 jours dans `OpportunitiesController`. 2026-04-01 (`b4be543`) : 90 jours dans
+  `MesDonneesController` ; le soir même (`663fb60`), durée dans `CacheKeys` et trait
+  `HandlesVisitorCookie`. Écart A/B tranché : A datait les 90 jours du 2026-04-01, B du 2026-03-16 ;
+  les deux sont justes, chacun pour une route : la route des favoris pose 90 jours depuis le
+  2026-03-16, `/mes-donnees` posait un an jusqu'au 2026-04-01. Dates de mise en prod non lues.
+  `git show 0b32e3e:app/Http/Controllers/OpportunitiesController.php | grep -n 'session()->getId()' | head -1` ;
+  `git log --format='%h %ad %s' --date=iso -S'60 * 24 * 365' -- app | cut -c1-60` ; `git log --format='%h %ad %s' --date=iso -S'60 * 24 * 90' -- app | cut -c1-60` ;
+  `git show a61da44 --format= -- app/Http/Controllers/OpportunitiesController.php | grep -E '^[-+].*cookie\(\)->queue'` ;
+  `git show b4be543 --format= -- app/Http/Controllers/MesDonneesController.php | grep -E '^[-+].*cookie\(\)->queue'`
+  ```
+  112:            $sessionId = session()->getId();
+  b4be543 2026-04-01 22:35:39 +0200 · a61da44 2026-03-16 22:40:39 +0100 · 6950d49 2026-03-10 16:17:14 +0100 · d3c0788 2026-03-08 11:19:39 +0100   (1 an)
+  663fb60 2026-04-01 23:13:18 +0200 · b4be543 2026-04-01 22:35:39 +0200 · a61da44 2026-03-16 22:40:39 +0100   (90 jours)
+  -        cookie()->queue($cookieName, $visitorId, 60 * 24 * 365);   +        cookie()->queue($cookieName, $visitorId, 60 * 24 * 90);   (a61da44, favoris)
+  -        cookie()->queue($cookieName, $visitorId, 60 * 24 * 365);   +        cookie()->queue($cookieName, $visitorId, 60 * 24 * 90);   (b4be543, Mes données)
+  ```
+
+## Q7 — Mesures de prod
+
+- 3 lignes, 2 visiteurs, créées du 2026-04-08 18:40:29 au 2026-10-16 12:55:34, aucune modifiée,
+  aucune note ; aucune entreprise absente ni retirée (M5, M6, relevé du 2026-10-20).
+  `grep '^favorites' $R | cut -c1-130` ; `sed -n '91p;95p' $P`
+  ```
+  18:favorites	{"lignes":3,"taille_mo":0.06,"colonnes":{"id":3,"company_id":3,"session_id":3,"notes":0,…
+  favorites	3	0	0	0
+  favorites	3	2	2026-04-08 18:40:29	2026-10-16 12:55:34	0
+  ```
+- Dev (copie du 2026-08-17, supposée) : 2 lignes d'un seul visiteur, créées le 2026-04-08 18:40:29
+  et le 2026-04-15 08:49:42, sans note, jamais modifiées ; ce visiteur a écrit pour la première fois
+  il y a plus de 90 jours (M15 sur dev).
+  `sed -n '74p;78p' $D` ; `sed -n '/^M15/p' $F`
+  ```
+  favorites	2	0	0	0
+  favorites	2	1	2026-04-08 18:40:29	2026-04-15 08:49:42	0
+  M15	2	0	2026-04-08 18:40:29	2026-04-15 08:49:42	1	0
+  ```
+- Mesures de production qui manquent (numérotation commune aux six fichiers, à la suite de M1 à M6
+  de `complement-scores.sql`, regroupées dans `database/audit/complement-scores-fusion.sql`, sortie
+  de dev `$F`) :
+  - **M7** — index et compteur `AUTO_INCREMENT` de la table en prod : combien de favoris ont été
+    retirés (compteur au-dessus du plus grand id), l'unique est-il là ? Dev : compteur 3 pour 2
+    lignes.
+  - **M15** — une ligne par visiteur, sans identifiant : favoris, recherches, première et dernière
+    écriture, première écriture vieille de plus de 90 jours, notes. Tranche : les deux favoris
+    d'avril sont-ils d'un même visiteur, et ce visiteur a-t-il écrit depuis (cookie encore vivant) ?
+
+## Q8 — Fiabilité
+
+- (1) **Favoris perdus à l'expiration du cookie.** Supposé (déduit : la dev est la copie de la prod
+  au 2026-08-17 et y porte les deux favoris d'avril, d'un seul visiteur ; la prod a 3 lignes pour 2
+  visiteurs) : 2 des 3 favoris de prod sont ceux d'un visiteur dont le cookie, posé au plus tard le
+  2026-04-08 par la route des favoris (90 jours), a expiré au plus tard vers le 2026-07-07 ; seul un
+  cookie d'un an, posé avant le 2026-03-16 par cette route ou avant le 2026-04-01 par
+  `/mes-donnees` (Q6), les garderait visibles. Les lignes restent en base, invisibles. Cause :
+  identité par cookie de navigateur, sans prolongation ni compte (ADR-002 en attente). Prod : M15.
+  Rattachement : nouveau (ADR-002, décision en attente, sans issue).
+- (2) **Cookie posé à la simple lecture** de la liste Opportunités, de son export et de Mes données
+  (Q3) : la durée de 90 jours court dès cette visite, si bien qu'un favori créé ensuite expire plus
+  tôt que sa date de création ne le laisse croire ; contraire à la règle du trait. Rattachement :
+  nouveau (interne).
+
+## Q9 — Conséquences
+
+- L'utilisateur perd ses favoris et leurs notes sans avertissement, 90 jours au plus après sa
+  première visite de la liste Opportunités, de Mes données ou son premier favori (Q8 (1), (2)).
+- Un favori ne suit ni l'utilisateur ni un autre navigateur ou poste ; deux personnes du même
+  navigateur partagent la même liste ; le filtre « favoris uniquement », l'étoile et Mes données
+  suivent le cookie, pas le compte (ADR-002).

@@ -1,0 +1,182 @@
+# saved_searches
+
+Preuves fusionnées des relevés A et B (#290, étape 3 de `database/audit/METHODE.md`), 2026-10-24.
+Sources : relevé A (mesures de dev de 14:24 à 15:01 UTC) et relevé B (14:25 à 15:15 UTC), gardés
+hors dépôt ; fusion : chaque écart tranché par une commande lancée de 15:24 à 16:15 UTC, heure
+donnée avec chaque extrait. `$DB` = `{ echo 'SET SESSION TRANSACTION READ ONLY; SET time_zone = "+00:00"; SET SESSION information_schema_stats_expiry = 0;'; cat; } | docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'`
+(base de dev, `SELECT`, `SHOW` et `information_schema` seulement) ; une requête s'écrit
+`echo "…" | $DB`. Prod : `$R` = `database/audit/mesures-prod-2026-10-20.txt` (commit `a7d840b`, le
+2026-10-20 à 08:16 UTC) ; `$P` = `database/audit/complement-scores-prod.txt` (M1 à M6, lancée vers
+14:22 UTC le 2026-10-24). Dev : `$D` = sortie de dev de `complement-scores.sql` (2026-10-24, 14:17
+UTC) et `$F` = sortie de dev de `database/audit/complement-scores-fusion.sql` (M7 à M15, 2026-10-24
+de 15:49:19 à 15:49:44 UTC), gardées hors dépôt. Heures en UTC, sauf « Paris » ; l'application
+tourne en UTC (`config/app.php`). Un chiffre de dev est marqué « dev ». Table vide en dev, 2 lignes
+en prod : les faits portent surtout sur le schéma et le code. Aucune valeur de `session_id`, `name`
+ni `query` ne sort ici. Commandes lancées depuis la racine du dépôt.
+
+## Q1 — Schéma
+
+- 6 colonnes (dev, 15:39) : `session_id` `varchar(64)` obligatoire, `name` `varchar(60)`
+  obligatoire, `query` text obligatoire ; index unique `(session_id, name)` ; ni clé étrangère ni
+  autre index. Collation `utf8mb4_unicode_ci` : la comparaison de `name` ignore la casse et les
+  accents (A seul ; vérifié).
+  `echo "SELECT GROUP_CONCAT(CONCAT(column_name, ' ', column_type, IF(is_nullable = 'NO', ' NN', '')) ORDER BY ordinal_position SEPARATOR ' | ') FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'saved_searches'; SELECT index_name, IF(non_unique = 0, 'unique', ''), GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'saved_searches' GROUP BY index_name, non_unique;" | $DB` (15:39) ;
+  `echo "SELECT column_name, collation_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'saved_searches' AND column_name IN ('session_id', 'name'); SELECT _utf8mb4'Test' COLLATE utf8mb4_unicode_ci = _utf8mb4'test', _utf8mb4'Énergie' COLLATE utf8mb4_unicode_ci = _utf8mb4'energie';" | $DB` (15:34)
+  ```
+  id bigint unsigned NN | session_id varchar(64) NN | name varchar(60) NN | query text NN | created_at timestamp | updated_at timestamp
+  PRIMARY unique id | saved_searches_session_id_name_unique unique session_id,name
+  name utf8mb4_unicode_ci | session_id utf8mb4_unicode_ci
+  1	1
+  ```
+- Une migration (`ffed7f7`, 2026-08-14, lot 29 en dev) ; seul changement ultérieur : commentaires
+  (`5d996dc`). Elle dit `session_id` = cookie visiteur, « même mécanique que `favorites` ».
+  `git log --follow --format='%h %ad' --date=short -- database/migrations/2026_08_14_000101_create_saved_searches_table.php` ;
+  `sed -n 23,25p database/migrations/2026_08_14_000101_create_saved_searches_table.php`
+  ```
+  5d996dc 2026-09-22
+  ffed7f7 2026-08-14
+   * `session_id` = cookie visiteur `ma_visitor_id` (trait `HandlesVisitorCookie`), même
+   * mécanique que `favorites`. ⚠️ Système temporaire : à migrer vers `user_id` quand l'auth
+   * multi-utilisateurs arrivera (ADR-002) — la colonne se remplace, la table reste.
+  ```
+- Prod (M1) : `created_at` et `updated_at` nullables, sans défaut ; reste du schéma de prod non
+  mesuré (M7).
+  `sed -n '10,11p' $P`
+  ```
+  saved_searches	created_at	timestamp	1	NULL	0
+  saved_searches	updated_at	timestamp	1	NULL	0
+  ```
+- Dev : 0 ligne, compteur à 2, table recréée le 2026-08-17 15:08:12 : une ligne créée puis
+  supprimée, ou une insertion en échec, depuis la restauration ; ou un compteur porté par le dump
+  lui-même (supposé dans les trois cas : `CREATE TABLE … AUTO_INCREMENT=n` d'un dump garde le
+  compteur de la source). A et B concordent sur le compteur, pas sur sa cause (supposée).
+  `sed -n '/^M7d.*saved_searches/p' $F`
+  ```
+  M7d	saved_searches	2	2026-08-17 15:08:12	NULL
+  ```
+
+## Q2 — Modèle
+
+- `app/Models/SavedSearch.php` : `$fillable` = `session_id`, `name`, `query` ; ni relation ni
+  `$casts`. `session_id` = même cookie `ma_visitor_id` que `favorites` (90 jours, jamais prolongé,
+  `favorites.md` Q2). `query` est la query string normalisée par `SavedSearchRequest` (paramètres
+  permis `ALLOWED_PARAMS`, valeurs non vides), jamais une URL.
+  `sed -n 13,20p app/Models/SavedSearch.php` ; `grep -n -E "ALLOWED_PARAMS = |function normalizedQuery|function searchName" app/Http/Requests/SavedSearchRequest.php`
+  ```
+  34:    private const ALLOWED_PARAMS = [   80:    public function searchName(): string   92:    public function normalizedQuery(): string
+  ```
+
+## Q3 — Écrivains
+
+Écrivains et lecteurs : `git grep -n -e 'SavedSearch\b' -e 'SavedSearch::' -e 'saved_searches' -e 'savedSearches' -e 'recherches-sauvegardees' -e 'saved-searches' -- app routes resources/js bootstrap database/migrations`
+: écritures `SavedSearchController.php:53, 65, 74` et
+`ExpandSavedSearchFamillesCommand.php:42-62` ; lectures `CarteController.php:242, 262-274` et
+`SavedSearchController.php:43, 47` ; front `resources/js/components/carte/SavedSearches.tsx:126, 133,
+145, 161` et `resources/js/pages/Carte.tsx:1108, 2225` ; routes `routes/web.php:27-29`.
+
+- W1 — `POST /recherches-sauvegardees` (`SavedSearchController::store`) : plafond de 50 recherches
+  par visiteur (une recherche du même nom ne compte pas), `updateOrCreate` sur `(session_id, name)`
+  de la `query` normalisée. W2 — `PATCH /recherches-sauvegardees/{savedSearch}` (`update`,
+  renommage) ; W3 — `DELETE …/{savedSearch}` (`destroy`) ; propriété vérifiée par `session_id`, 404
+  sinon. Appelés par `SavedSearches.tsx` (`form.post`, `router.patch`, `router.delete`).
+  `sed -n 27,29p routes/web.php | cut -c1-110` ; `sed -n '36,83p' app/Http/Controllers/SavedSearchController.php | grep -E 'MAX_PER_VISITOR|updateOrCreate|->update\(|->delete\(\)|abort_unless'`
+  ```
+  Route::post('/recherches-sauvegardees', [SavedSearchController::class, 'store'])->name('saved-searches.store');
+  Route::patch('/recherches-sauvegardees/{savedSearch}', [SavedSearchController::class, 'update']) …   Route::delete('/recherches-sauvegardees/{savedSearch}', …
+  if (! $existing && SavedSearch::where('session_id', $visitorId)->count() >= self::MAX_PER_VISITOR) {
+  SavedSearch::updateOrCreate( ['session_id' => $visitorId, 'name' => $name], ['query' => $request->normalizedQuery()], );
+  $savedSearch->update(['name' => $request->searchName()]);   $savedSearch->delete();   abort_unless($savedSearch->session_id === $this->getVisitorId(), 404);
+  ```
+- Le renommage n'est soumis à aucune règle d'unicité : renommer vers un nom déjà pris heurte l'index
+  unique (exception, supposé : non rejoué, il faudrait écrire). Enregistrer « test » quand « Test »
+  existe met à jour la requête de « Test » sans changer son nom, la comparaison ignorant la casse
+  (Q1 ; `updateOrCreate` ne remplit les attributs de recherche qu'à la création) (A seul ; code et
+  collation vérifiés, écriture non rejouée).
+  `sed -n '62,67p' app/Http/Requests/SavedSearchRequest.php`
+  ```
+  public function rules(): array { return [ 'name' => ['required', 'string', 'max:60'], 'query' => ['nullable', 'string', 'max:'.self::MAX_QUERY_LENGTH], ];
+  ```
+- W4 — `saved-searches:expand-familles --before=<date>` (manuel, ADR-008) : réécrit par `chunkById`
+  la `query` des recherches créées avant la date dont un slug de famille a éclaté. Sans objet en prod
+  (supposé : recherches créées les 2026-08-20 et 21, après ADR-008, fusionné sur `main` le 2026-08-19
+  à 21:32 Paris ; aucune modifiée, M6). Aucun cron n'écrit la table ; la migration
+  `migrate_famille_labels_to_slugs` ne la traite pas (`TABLES = ['vendeur_potentiels', 'sirene_entreprises']`).
+  `sed -n '42,62p' app/Console/Commands/ExpandSavedSearchFamillesCommand.php | grep -E "where\('created_at'|chunkById|->update\("` ;
+  `git log --format='%h %ad %s' --date=iso -- app/Console/Commands/ExpandSavedSearchFamillesCommand.php | cut -c1-60` ; `git merge-base --is-ancestor 7740c1b c01cef4 && echo contenu` ;
+  `git log -1 --format='%h %ad' --date=iso c01cef4`
+  ```
+  SavedSearch::where('created_at', '<', $before) ->chunkById(200, function ($searches) use (…) {   $search->update(['query' => $rewritten]);
+  5d996dc 2026-09-22 10:00:17 +0200 · 7740c1b 2026-08-19 18:34:17 +0200 fix(naf): un filtre secteur ne s'etend plus …
+  contenu
+  c01cef4 2026-08-19 21:32:19 +0200
+  ```
+
+## Q4 — Lecteurs
+
+- Carte d'accueil `/` : prop `savedSearches` (`CarteController::savedSearches()`, `peekVisitorId()`,
+  donc sans poser de cookie, tri par nom, hors cache) → `SavedSearches.tsx` (appliquer, renommer,
+  supprimer) ; le rejeu passe par `NafService::resolveFamilles()` (ADR-008).
+  `sed -n '262,274p' app/Http/Controllers/CarteController.php | grep -E 'peekVisitorId|SavedSearch::where|orderBy|get\('` ; `sed -n 425p app/Http/Controllers/CarteController.php`
+  ```
+  $visitorId = $this->peekVisitorId();   return SavedSearch::where('session_id', $visitorId) ->orderBy('name') ->get(['id', 'name', 'query', 'updated_at'])
+  $familles = $this->nafService->resolveFamilles($this->cleanArray($request->get('familles', [])));
+  ```
+- `SavedSearchController::store()` relit la table pour le plafond (Q3). Aucun autre lecteur, aucun
+  cache. Test : `tests/Feature/SavedSearchFamillesMigrationTest.php` (W4 seulement).
+  `git grep -l -e 'SavedSearch' -e 'saved_searches' -- tests`
+  ```
+  tests/Feature/SavedSearchFamillesMigrationTest.php
+  ```
+
+## Q5 — Fraîcheur
+
+- Aucun cron, aucun cache. Une recherche n'est visible que tant que vit le cookie de son visiteur :
+  90 jours au plus après sa pose, sans prolongation (`favorites.md`, Q2, Q5).
+
+## Q6 — Historique
+
+- Table et écrivains du 2026-08-14 (`ffed7f7`), W4 du 2026-08-19 (`7740c1b`) ; aucun changement de
+  comportement depuis, seulement des commentaires (`5d996dc`).
+  `git log --format='%h %ad %s' --date=iso -- app/Console/Commands/ExpandSavedSearchFamillesCommand.php app/Http/Controllers/SavedSearchController.php app/Http/Requests/SavedSearchRequest.php app/Models/SavedSearch.php | cut -c1-70`
+  ```
+  5d996dc 2026-09-22 10:00:17 +0200 chore(claude): rendre autonomes les c
+  7740c1b 2026-08-19 18:34:17 +0200 fix(naf): un filtre secteur ne s'eten
+  ffed7f7 2026-08-14 22:58:24 +0200 feat(carte): recherches enregistrées
+  ```
+
+## Q7 — Mesures de prod
+
+- 2 lignes, 2 visiteurs, créées le 2026-08-20 08:29:39 et le 2026-08-21 15:50:42, jamais
+  modifiées. Dev : vide.
+  `grep '^saved_searches' $R | cut -c1-130` ; `sed -n 96p $P` ; `sed -n 79p $D`
+  ```
+  30:saved_searches	{"lignes":2,"taille_mo":0.03,"colonnes":{"id":2,"session_id":2,"name":2,"query":2,…
+  saved_searches	2	2	2026-08-20 08:29:39	2026-08-21 15:50:42	0
+  saved_searches	0	0	NULL	NULL	NULL   (dev)
+  ```
+- Mesures de production qui manquent (numérotation commune aux six fichiers, à la suite de M1 à M6
+  de `complement-scores.sql`, regroupées dans `database/audit/complement-scores-fusion.sql`, sortie
+  de dev `$F`) :
+  - **M7** — compteur `AUTO_INCREMENT` et index de la table en prod : des recherches ont-elles été
+    supprimées (compteur au-dessus du plus grand id) ? Dev : compteur 2, table vide.
+  - **M15** — une ligne par visiteur, sans identifiant (favoris et recherches) : les deux visiteurs
+    des recherches ont-ils écrit avant (favori, cookie plus ancien), et leur cookie est-il plus vieux
+    que la première recherche ? Dev : aucune recherche.
+
+## Q8 — Fiabilité
+
+- (1) **Recherches perdues à l'expiration du cookie.** Les 2 recherches de prod deviendront
+  invisibles au plus tard vers le 2026-11-18 et le 2026-11-19, 90 jours après leur création, plus
+  tôt si le cookie de leur visiteur a été posé avant (visite de la liste Opportunités, de Mes
+  données ou favori, `favorites.md` Q3) ; les lignes restent en base (supposé : date de pose du
+  cookie inconnue ; M15). Cause : identité par cookie sans prolongation ni compte (ADR-002 en
+  attente). Rattachement : nouveau, à joindre à `favorites` (1).
+- (2) **Nom en double à la casse près** : renommer vers un nom déjà pris lève une exception
+  (supposé), et enregistrer « test » quand « Test » existe écrase la requête de « Test » sans le
+  dire (Q3). Latent : 2 lignes en prod. Rattachement : nouveau.
+
+## Q9 — Conséquences
+
+- Recherches enregistrées qui disparaissent du menu de la carte sans avertissement, propres au
+  navigateur, partagées entre les personnes d'un même navigateur (Q8 (1)).
+- Renommage qui échoue en erreur, ou recherche existante remplacée sans avertissement (Q8 (2)).
