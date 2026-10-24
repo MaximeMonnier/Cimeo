@@ -43,7 +43,64 @@ Rattachés à une issue ouverte, sans réparation nouvelle :
 - difficulty_reasons (1), date de détection : #298.
 - bodacc_announcements (5) et (11) : #204 ; de même la vue d'ensemble du module Cessions calculée dans la requête HTTP (hors fiche : `database/audit/preuves/bodacc_scan.md`, Q8-15).
 
-Trouvaille pour D1d (#289) : la qualification des entreprises fait d'une « liquidation amiable »
-une cible en liquidation (dev, 2026-10-22 : 2790 des 44798 cibles sans annonce de la famille
-« Procédures collectives » ; 2660 en `liquidation` à la relecture du 2026-10-20 ; cause à départager avec l'entreprise au SIREN vide) —
-`SELECT COUNT(*), SUM(NOT EXISTS (SELECT 1 FROM bodacc_announcements a WHERE a.company_id = c.id AND a.content LIKE '% | Proc_dures collectives | %')) FROM companies c WHERE c.is_target = 1 AND c.deleted_at IS NULL;` sur dev.
+## D1d — Entreprises (#289)
+
+Chiffres de prod du 2026-10-24 sauf mention ; preuves dans `database/audit/preuves/<table>.md`,
+mesures dans `database/audit/complement-entreprises-prod.txt` et
+`database/audit/complement-entreprises-relecture-prod.txt`. Constat d'ensemble, pour la synthèse
+D1h : plusieurs sources (INSEE, Annuaire, INPI, DataInfogreffe) écrivent les mêmes colonnes sans
+règle de priorité (R21, R22, R37, R38, #193, #195) ; les réponses des services externes ne sont
+pas contrôlées (R1, R31, #193) ; les contrôles disent « tout va bien » à tort (R16, R40).
+
+| R | Réparation | Défauts (fiche) | Gravité | Ordre |
+|---|---|---|---|---|
+| R19 | Qualifier les cibles par la famille d'avis de leurs annonces, et requalifier les 2881 cibles en `liquidation` sans procédure collective (seules 95 viennent d'une « liquidation amiable ») | companies (2) | faux | après R1 et R9 |
+| R20 | Requalifier les cibles calculées avant la règle « annonce la plus récente » (au moins 31448 des 48506) | companies (3) | faux | après R19 |
+| R21 | Ne plus effacer adresse, code postal et ville à la resynchronisation INSEE, et reprendre les 1427 lignes vidées (729 cibles) ; le test INSEE simule une clé absente des vraies réponses | companies (4) | cassé | avant R26 |
+| R22 | Remettre dans leur sens `activity`, `status`, `legal_form` et `ape_label` (52103 `activity` à nom de nomenclature) | companies (7) | faux | — |
+| R23 | Écrire le nom des entreprises insérées par `bodacc:sync-vendeurs` (1929 noms vides) | companies (8) | faux | — |
+| R24 | Afficher proprement les valeurs non diffusibles (7619 codes postaux, 6301 noms) | companies (9) | faux | avec #192 |
+| R25 | Écarter à l'écriture les dates de création aberrantes de `companies` (1154 au 1900-01-01, 2 dans le futur) | companies (11) | faux | avec R18 |
+| R26 | Débloquer le géocodage : 639 entreprises en échec occupent le lot quotidien de 500 ; 22522 des 48506 cibles et 114575 des 116424 vendeurs sans point sur les cartes | companies (12) | cassé | après R21, avec R40 |
+| R27 | Ne plus écrire la date d'insertion comme dernière synchronisation (lignes `bodacc_sync` et `bodacc_sync_cession`) | companies (14) | interne | — |
+| R28 | Ne plus envoyer `inpi_raw` au navigateur (fiche, `GET /api/companies`, `POST /companies/search`, `GET /api/opportunites`) : 2268 entreprises avec des dates de naissance au mois près, des noms et des communes de domicile, visibles de tout compte connecté. Défaut de sécurité ; sans issue immédiate, choix de l'utilisateur du 2026-10-24 | companies (15) | cassé | avant tout chantier sur `inpi_raw` |
+| R29 | Rétablir l'export « Toutes les entreprises » (route `/api/companies/export` inexistante, 404 depuis le 2025-12-13) | companies (17) | cassé | — |
+| R30 | Exclure les lignes retirées de trois lectures de `companies` (`CessionsRepository:916`, `EntreprisesController:65` et `:155`) | companies (18) | interne | — |
+| R31 | Choisir le dirigeant par sa fonction, et non le premier pouvoir : 1692 cibles affichent le liquidateur en « Directeur Général », avec son âge | company_officers (2) | faux | avec #194 |
+| R32 | Calculer la couverture de l'âge affichée sur la carte (« 89 % » écrit en dur, 65 % mesurés) | company_officers (4) | faux | après #194 |
+| R33 | Ne lister qu'une fois la même personne sur la fiche (34082 couples, 24907 cibles) | company_officers (5) | faux | — |
+| R34 | Poser la fin de mandat des dirigeants partis (aucune ligne inactive hors Pappers) | company_officers (6) | faux | avec #194 |
+| R35 | Écarter les dates de naissance implausibles (14 lignes hors 18 à 110 ans) | company_officers (7) | faux | avec R18, R25 |
+| R36 | Réenrichir par l'Annuaire les 386 cibles enrichies avant l'écriture des dirigeants | company_officers (8) | interne | — |
+| R37 | Nommer la vraie source des comptes et des dirigeants (pastille, filtre, coche « Pappers ») | company_officers (10), financial_data (7) | faux | avec R16 |
+| R38 | Ne garder qu'un exercice par année et par entreprise (1376 couples en double) | financial_data (3) | faux | avec #193 |
+| R39 | Ne plus appliquer le malus de liquidité sur un ratio jamais écrit (8304 valorisations de cibles, environ −5 %), et revoir `ValuationGoldenTest` | financial_data (8) | faux | avec #193, avant le chantier B1 de `financial_data` |
+| R40 | Arrêter les reprises sans fin des entreprises en échec (663813 journaux d'échec ou partiels en 30 jours, dont 458889 échecs Annuaire pour 63395 entreprises), et garder le dernier succès à la purge | enrichment_logs (2), (3) | cassé | avant tout changement de `logs:purge` |
+
+Rattachés à une réparation déjà listée, sans numéro nouveau :
+- companies (1), entreprise au SIREN vide, cible `judicial_recovery` au score 70 : R1.
+- company_officers (9), financial_data (7) pour la tuile Admin, enrichment_logs (1), page Admin aveugle aux échecs (882129 journaux `failed` ou `partial`) : R16, à étendre à l'encart « Erreurs récentes » et au « Dernier appel ».
+- enrichment_logs (2), échecs de Légifrance : R4.
+
+Rattachés à une issue ouverte :
+- companies (5) et (6), effectifs : #195 ; 193521 des 240568 effectifs à 0 sont des non-employeurs SIRENE (tranche `NN` ou `00`), et non des effectifs inconnus.
+- companies (9) pour le département et (10), outre-mer : #192, pseudo-département `[N` à ajouter à son cadrage ; companies (18), ré-ajout d'un SIREN retiré : #192.
+- companies (13), score reprise figé : #196.
+- companies (16), `POST /companies/{siren}/sync` sans validation ni limite (défaut de sécurité, procédures rangées chez l'entreprise au SIREN vide) : #202.
+- company_officers (1) et (3), fonctions et âge : #194.
+- financial_data (1), (2), (4), (5), (6), comptes faux, mêlés, figés, Infogreffe et « dernier CA » : #193 ; (9), comptes Pappers disparus : sans réparation, Pappers étant une source payante à décider avec #193.
+- company_documents (1) et data_coverage_stats (1), tables vides : chantier B1 (#199).
+
+Trouvaille pour D1c (#288, fermé) : le dirigeant de `bodacc_scan` porte aussi le code INPI `40`
+(liquidateur), et son âge nourrit le critère d'âge du score vendeur (30 points sur 100) ; dev,
+2026-10-24 : 12067 lignes de `vendeur_potentiels` à dirigeant de code `40`, dont 12064 avec un âge.
+Le défaut (8) de la fiche `bodacc_scan` le sous-estime ; à joindre à #194 avec R31 —
+`database/audit/preuves/company_officers.md`, Q9.
+
+Trouvaille pour D1e (#290) : 4321 des 48135 scores reprise de prod (9 %) sont antérieurs à la
+dernière synchronisation de leur entreprise, contre 36 % en dev ; écart non expliqué, la table des
+scores relevant de D1e — `database/audit/preuves/companies.md`, Q8 (13) et mesure CO5.
+
+Trouvaille pour D1f (#291) : `/admin` et `/api/admin/status` ne sont protégés que par la connexion
+(groupe `auth`), sans contrôle de rôle, et la réponse rend les messages d'erreur des derniers
+journaux d'enrichissement — `sed -n 57,59p routes/web.php` ; `grep -n -i -e role -e can: app/Http/Controllers/AdminController.php` (vide).
