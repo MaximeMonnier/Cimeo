@@ -25,6 +25,8 @@
 -- leur table, FD1 à FD3 toute `financial_data` (70 Mo) plusieurs fois, JL2 toute `enrichment_logs` ;
 -- JL1 lit `cron_runs` par son index `command`, TV est instantanée. Sur dev (240136 entreprises,
 -- 447837 journaux) : 17 s au total, le 2026-10-22 à 17:50 UTC.
+-- Lancée en prod le 2026-10-24 (samedi) de 11:52:55 à 11:54:47 (heure de Paris), hors du créneau
+-- ci-dessous, à la demande de l'utilisateur : effet possible dans `preuves/companies.md`, § production.
 -- La lancer un jour de semaine autre que le lundi, entre 09:00 et 10:45 (heure de Paris) : hors du
 -- scan BODACC (11:00), de `enrich:annuaire` (12:00), `enrich:boamp` (13:00), `enrich:legifrance`
 -- (14:00), de `decp:import` (lundi 07:30) et de `logs:purge` (dimanche 04:30), qui écrivent les
@@ -33,7 +35,8 @@
 SET SESSION TRANSACTION READ ONLY;
 SET SESSION information_schema_stats_expiry = 0;
 
--- EN1 (companies Q7, Q8) Effectifs : `0` veut dire « non renseigné » (colonne NOT NULL DEFAULT 0).
+-- EN1 (companies Q7, Q8) Effectifs : `0` mêle « aucun salarié » et « non renseigné » (colonne NOT
+-- NULL DEFAULT 0 ; part de chacun : EF1, `complement-entreprises-relecture.sql`).
 -- Un code de tranche INSEE converti en entier vaut 1, 2, 3, 11, 12, 21, 22, 31, 32, 41, 42, 51, 52
 -- ou 53 ; les valeurs approchées de `TrancheEffectif::HEADCOUNTS` valent 1, 5, 7, 12, 35, 75, 150,
 -- 300, 375, 750, 1500, 3500, 7500 ou 10000. 1 et 12 sont donc ambigus ; les autres valeurs sont

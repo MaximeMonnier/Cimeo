@@ -19,6 +19,8 @@
 -- La lancer hors des crons qui écrivent `companies`, `bodacc_scan`, `company_officers`,
 -- `financial_data`, `company_valuations` et `enrichment_logs` (`bootstrap/app.php`), par exemple un
 -- jour de semaine autre que le lundi, entre 09:00 et 10:45 (heure de Paris).
+-- Lancée en prod le 2026-10-24 (samedi) de 13:17:51 à 13:19:15 (heure de Paris), hors de ce créneau,
+-- à la demande de l'utilisateur, pendant que `enrich:annuaire` de 12:00 pouvait encore écrire.
 
 SET SESSION TRANSACTION READ ONLY;
 SET SESSION information_schema_stats_expiry = 0;

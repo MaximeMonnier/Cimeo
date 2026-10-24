@@ -1125,8 +1125,8 @@ fonction englobante et débouché lus dans le code. Lecteurs par module, `fichie
 - (16) **Défauts latents, sans effet tant qu'aucune ligne n'est retirée** (prod : 0) : ré-ajouter
   un SIREN retiré donne une erreur 500 (W4, #192) ; `companies:purge` effacerait ensuite, par
   cascade, annonces et comptes ; trois lectures n'excluent pas les lignes retirées (Q4), et le
-  total que `bodacc:sync-vendeurs` affiche en fin de passe les compte (Q4, ligne 12
-  d'`AMELIORATIONS.md`).
+  total que `bodacc:sync-vendeurs` affiche en fin de passe les compte (Q4 ; versé depuis
+  `AMELIORATIONS.md` le 2026-10-24, puis retiré de ce fichier).
 - (17) **Colonnes `listing_*`** : 28 lignes en prod, aucun lecteur (Q4).
 
 ## Q9 — Conséquences
@@ -1334,7 +1334,7 @@ Chaque requête est précédée de `SET SESSION TRANSACTION READ ONLY;`.
 - **CO5 — effets sur le score reprise** (Q8 (13), Q9) : scores à `effectifs = 0`, note de taille
   de 5 points, scores antérieurs à la dernière synchronisation, niveaux `good` et `excellent`.
   Coût : les scores (48044 en prod) joints par clé primaire. `calculated_at` porte peut-être un
-  `ON UPDATE CURRENT_TIMESTAMP` (`AMELIORATIONS.md`, ligne 41) : il daterait alors la dernière
+  `ON UPDATE CURRENT_TIMESTAMP` (`AMELIORATIONS.md`, `grep -n calculated_at AMELIORATIONS.md`) : il daterait alors la dernière
   mise à jour. Dev : 0,39 s.
   ```sql
   SELECT 'CO5' AS mesure, c.effectifs = 0 AS effectifs_0, COUNT(*) AS scores,
