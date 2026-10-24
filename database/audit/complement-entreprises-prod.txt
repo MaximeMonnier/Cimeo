@@ -1,0 +1,186 @@
+mesure	is_target	lignes	effectifs_0	code_tranche_probable	ambigu_1_ou_12	valeur_approchee_seulement	au_dessus_plafond	negatifs
+EN1	0	363070	215714	2376	63109	73669	0	0
+EN1	1	48506	25413	674	10614	10856	0	0
+mesure	source	lignes	sans_date	au_1900_01_01	avant_1900_01_02	dans_le_futur	plus_ancienne_hors_1900	plus_recente
+EN2	bodacc	63663	5	106	106	1	1945-05-28	2026-11-01
+EN2	bodacc_sync	182267	1	737	737	0	1900-07-01	2026-04-06
+EN2	bodacc_sync_cession	165646	450	311	311	1	1900-01-02	2026-12-15
+mesure	health_status	cibles	sans_procedure_collective	dont_siren_cite_chez_siren_vide	siren_cite_chez_siren_vide
+EN3	collective_procedure	1230	145	55	356
+EN3	judicial_recovery	16189	12	3	9419
+EN3	liquidation	31087	2881	993	6029
+mesure	source	lignes	entreprises	sans_exercice	sans_fin_exercice	exercice_min	exercice_max	sans_ca	sans_total_actif	sans_capitaux	sans_resultat	premiere_creation	derniere_maj
+EN4	datainfogreffe	308328	85941	0	0	2018	2024	24105	307710	307713	759	2026-04-27 14:46:23	2026-08-20 11:17:23
+EN4	inpi	44709	11465	0	0	2012	2025	1195	24	396	13606	2026-04-24 14:59:47	2026-08-20 11:17:23
+mesure	exercices_multi_sources	entreprises_multi_sources	exercices_en_double
+EN5	78	1422	1376
+mesure	source	lignes	entreprises	naissance_renseignee	naissance_1900_01_01	naissance_moins_de_16_ans	actifs	premiere_creation	derniere_maj
+EN6	annuaire	586905	353165	0	0	0	586905	2026-03-27 11:00:00	2026-10-23 10:33:11
+EN6	inpi	2306	2306	0	0	0	2306	2026-04-09 21:05:01	2026-10-16 12:55:14
+EN6	inpi_formalites	43597	43597	42851	1	8	43597	2026-04-29 16:04:24	2026-04-29 17:41:14
+EN6	pappers	695	480	540	0	0	695	2025-12-11 18:57:01	2025-12-11 19:09:58
+mesure	mois	source_type	status	lignes	avec_erreur
+EN7	2025-12	annuaire	success	379	0
+EN7	2025-12	annuaire	failed	1	1
+EN7	2025-12	boamp	success	10038	0
+EN7	2025-12	legifrance	success	9949	0
+EN7	2025-12	pappers	success	484	0
+EN7	2025-12	pappers	failed	18	18
+EN7	2026-03	annuaire	success	22	0
+EN7	2026-03	ban	success	16924	0
+EN7	2026-03	ban	failed	11	11
+EN7	2026-03	boamp	success	18138	0
+EN7	2026-03	legifrance	success	6802	0
+EN7	2026-04	annuaire	success	43770	0
+EN7	2026-04	ban	success	10110	0
+EN7	2026-04	ban	failed	33	33
+EN7	2026-04	boamp	success	6349	0
+EN7	2026-04	infogreffe	failed	1000	1000
+EN7	2026-04	legifrance	success	24132	0
+EN7	2026-05	annuaire	success	117	0
+EN7	2026-05	ban	success	4894	0
+EN7	2026-05	boamp	success	2114	0
+EN7	2026-05	legifrance	success	2152	0
+EN7	2026-06	annuaire	success	186689	0
+EN7	2026-06	ban	success	1887	0
+EN7	2026-06	boamp	success	2249	0
+EN7	2026-06	infogreffe	failed	2	2
+EN7	2026-06	legifrance	success	2231	0
+EN7	2026-07	annuaire	success	3116	0
+EN7	2026-07	ban	success	2190	0
+EN7	2026-07	ban	failed	1	1
+EN7	2026-07	boamp	success	2651	0
+EN7	2026-07	legifrance	success	2594	0
+EN7	2026-08	annuaire	success	679	0
+EN7	2026-08	ban	success	276	0
+EN7	2026-08	ban	failed	1	1
+EN7	2026-08	boamp	success	1885	0
+EN7	2026-08	infogreffe	failed	1	1
+EN7	2026-08	legifrance	success	1927	0
+EN7	2026-09	annuaire	success	287	0
+EN7	2026-09	annuaire	failed	322936	322936
+EN7	2026-09	ban	failed	6290	6290
+EN7	2026-09	boamp	success	3080	0
+EN7	2026-09	boamp	partial	82498	82498
+EN7	2026-09	legifrance	success	3082	0
+EN7	2026-09	legifrance	failed	26	26
+EN7	2026-09	legifrance	partial	26	26
+EN7	2026-10	annuaire	success	173382	0
+EN7	2026-10	annuaire	failed	311811	311811
+EN7	2026-10	ban	success	561	0
+EN7	2026-10	ban	failed	11439	11439
+EN7	2026-10	boamp	success	1796	0
+EN7	2026-10	boamp	partial	145943	145943
+EN7	2026-10	legifrance	success	1796	0
+EN7	2026-10	legifrance	failed	46	46
+EN7	2026-10	legifrance	partial	46	46
+mesure	source_type	lignes_plus_30_jours	supprimees_par_purge	gardees_derniere_du_couple	plus_ancienne
+EN8	annuaire	410672	175036	235636	2025-12-07 18:26:51
+EN8	ban	39617	3293	36324	2026-03-17 11:42:23
+EN8	boamp	83833	38076	45757	2025-12-07 19:21:27
+EN8	infogreffe	1003	0	1003	2026-04-10 07:41:14
+EN8	legifrance	52166	24	52142	2025-12-08 21:12:17
+EN8	pappers	502	0	502	2025-12-11 18:57:01
+mesure	source	is_target	lignes	statut_insee	statut_insee_sans_adresse	statut_insee_sans_cp	statut_insee_sans_ville	statut_insee_annuaire_avant_synchro	code_tranche_et_statut_insee	sans_cp	sans_ville	nom_vide	nom_non_diffusible	cp_non_diffusible	cp_prefixe_non_numerique	outre_mer	activite_nomenclature	activite_code_naf	forme_code	forme_libelle	etablissements_255
+CO1	bodacc	0	15870	550	550	550	550	522	30	551	550	0	43	59	60	209	12056	3812	15842	0	2
+CO1	bodacc	1	47793	652	652	652	652	205	201	684	681	0	402	424	453	1469	39153	8624	46968	377	1
+CO1	bodacc_sync	0	181836	135	135	135	135	135	18	290	442	3	4732	5723	5734	7313	135	0	181831	0	39
+CO1	bodacc_sync	1	431	47	47	47	47	47	20	47	47	0	3	3	3	16	431	0	431	0	1
+CO1	bodacc_sync_cession	0	165364	13	13	13	13	12	3	28	2811	1926	1120	1409	1409	1836	46	0	164958	0	65
+CO1	bodacc_sync_cession	1	282	30	30	30	30	28	11	31	31	0	1	1	1	1	282	0	282	0	0
+mesure	id	is_target	health_status	source	last_synced_at	score	level	calculated_at	scores_au_dessus	scores	valorisations	favoris
+CO2	7	1	judicial_recovery	bodacc	2026-10-24 09:11:39	70	good	2026-08-20 13:16:19	11943	48135	0	0
+mesure	health_status	cibles	synchro_avant_regle_du_plus_recent	synchro_plus_de_6_mois	procedure_avant_2024	procedure_avant_2020	sans_score
+CO3	collective_procedure	1230	514	536	36	18	0
+CO3	judicial_recovery	16189	4288	5772	148	77	356
+CO3	liquidation	31087	26646	26986	2329	499	15
+mesure	cibles_sans_procedure_collective	liquidation_par_modification	liquidation_par_radiation	liquidation_par_depot	liquidation_amiable	synchro_avant_regle_du_plus_recent
+CO4	2881	2314	1234	440	95	1963
+mesure	effectifs_0	scores	note_taille_5	calcul_avant_derniere_synchro	bon_ou_excellent
+CO5	0	22883	412	2339	13616
+CO5	1	25252	24812	1982	6219
+mesure	avec_inpi_raw	cibles	octets_moyens	octets_max	plus_100_ko	plus_1_mo	avec_date_naissance	avec_nom_personne	avec_commune_domicile
+CO6	2468	2458	12913	6802591	4	1	2268	2319	2257
+mesure	longueur_date	dates	entreprises
+CO6b	7	3118	2268
+mesure	source	derniere_ecriture_dig	lignes	avec_effectif	avec_bilan_inpi	sans_ca	capitaux_et_resultat	capitaux_egal_resultat	ca_et_total_actif	ca_sup_ou_egal_total_actif
+FD1	datainfogreffe	1	308328	110978	618	24105	615	606	513	435
+FD1	inpi	0	28829	0	28812	12	15246	15078	28800	28799
+FD1	inpi	1	15880	4708	15876	1183	15737	15037	14692	12334
+mesure	source	jour	lignes	entreprises
+FD2	inpi	2026-04-24	43510	11284
+FD2	inpi	2026-04-25	29	6
+FD2	datainfogreffe	2026-04-27	8129	3942
+FD2	datainfogreffe	2026-05-01	2	2
+FD2	inpi	2026-05-01	1170	1007
+FD2	datainfogreffe	2026-08-20	300197	81997
+mesure	cibles	avec_comptes	avec_ca_carte	ca_carte_inpi_ee	ca_carte_inpi_ee_selon_ordre	dernier_exercice_inpi_ee	dernier_exercice_inpi_ee_dans_bornes	dont_valorisees_par_multiple_de_ca
+FD3	48506	12689	12499	5833	21	5790	5676	5676
+mesure	source	fonction	lignes	datees	de_cibles	datees_actives_de_cibles	age_hors_bornes_carte
+OF1	inpi	Dirigeant	1036	0	1030	0	NULL
+OF1	inpi	President	967	0	966	0	NULL
+OF1	inpi	Entrepreneur individuel	221	0	221	0	NULL
+OF1	inpi	Directeur General	80	0	79	0	NULL
+OF1	inpi	autre libelle	2	0	2	0	NULL
+OF1	inpi_formalites	code 30	14054	14048	12723	12717	0
+OF1	inpi_formalites	code 73	13008	12999	11666	11658	4
+OF1	inpi_formalites	code 40	8897	8897	1697	1697	0
+OF1	inpi_formalites	Entrepreneur individuel	3050	2426	2972	2374	0
+OF1	inpi_formalites	code 29	1140	1140	817	817	0
+OF1	inpi_formalites	code 53	1111	1111	935	935	0
+OF1	inpi_formalites	code 75	1081	1081	298	298	6
+OF1	inpi_formalites	code 99	375	374	301	300	3
+OF1	inpi_formalites	autre code	294	293	224	223	0
+OF1	inpi_formalites	code 72	268	198	241	177	0
+OF1	inpi_formalites	code 71	153	118	139	105	1
+OF1	inpi_formalites	code 65	106	106	92	92	0
+OF1	inpi_formalites	Dirigeant	60	60	10	10	0
+mesure	cibles	avec_dirigeant	avec_dirigeant_actif_date	avec_un_code_40	affiche_code_40	code_40_a_egalite	code_40_sans_age_plausible
+OF2	48506	44684	31407	1697	1692	5	0
+mesure	couples	entreprises	couples_de_cibles	cibles	couples_multi_sources
+OF3	34082	34062	24927	24907	33914
+mesure	command	status	ran_at	runtime_ms
+JL1a	logs:purge	success	2026-06-07 02:30:17	17430
+JL1a	logs:purge	success	2026-06-14 02:30:20	20530
+JL1a	logs:purge	success	2026-06-21 02:30:26	25880
+JL1a	logs:purge	success	2026-06-28 02:30:36	36560
+JL1a	companies:purge	success	2026-07-01 01:30:00	420
+JL1a	logs:purge	success	2026-07-05 02:30:40	39830
+JL1a	logs:purge	success	2026-07-12 02:30:34	33970
+JL1a	logs:purge	success	2026-07-19 02:30:54	54180
+JL1a	logs:purge	success	2026-07-26 02:30:50	50310
+JL1a	companies:purge	success	2026-08-01 01:30:00	400
+JL1a	logs:purge	success	2026-08-02 02:30:20	20100
+JL1a	logs:purge	success	2026-08-09 02:30:20	20210
+JL1a	logs:purge	success	2026-08-16 02:30:22	21980
+JL1a	logs:purge	success	2026-08-23 02:30:19	18990
+JL1a	logs:purge	success	2026-08-30 02:30:20	19920
+JL1a	companies:purge	success	2026-09-01 01:30:00	460
+JL1a	logs:purge	success	2026-09-06 02:30:25	24700
+JL1a	logs:purge	success	2026-09-13 02:30:25	25600
+JL1a	logs:purge	success	2026-09-20 02:30:32	32440
+JL1a	logs:purge	success	2026-09-27 02:30:37	37590
+JL1a	companies:purge	success	2026-10-01 01:30:00	430
+JL1a	logs:purge	success	2026-10-04 02:30:48	47690
+JL1a	logs:purge	success	2026-10-11 02:30:51	50670
+JL1a	logs:purge	success	2026-10-18 02:30:32	31860
+mesure	command	status	passages	jours	premier	dernier
+JL1b	enrich:annuaire	success	17	14	2026-08-17 00:21:57	2026-10-23 10:33:15
+JL1b	enrich:boamp	success	68	68	2026-08-17 11:00:46	2026-10-23 11:00:53
+JL1b	enrich:geocode	success	69	69	2026-08-17 02:16:37	2026-10-24 02:51:31
+JL1b	enrich:legifrance	success	68	68	2026-08-17 12:00:03	2026-10-23 12:00:04
+mesure	source_type	status	journaux	entreprises	au_moins_5_jours	max_jours
+JL2	annuaire	success	173620	173617	0	2
+JL2	annuaire	failed	458889	63395	32715	27
+JL2	ban	success	561	561	0	1
+JL2	ban	failed	14439	639	509	30
+JL2	boamp	success	2543	2543	0	1
+JL2	boamp	partial	190365	6346	6346	30
+JL2	legifrance	success	2523	2523	0	1
+JL2	legifrance	failed	60	2	2	30
+JL2	legifrance	partial	60	2	2	30
+mesure	lignes_documents	lignes_couverture
+TV1	0	0
+mesure	TABLE_NAME	CREATE_TIME	AUTO_INCREMENT
+TV2	company_documents	2026-03-12 22:40:44	1
+TV2	data_coverage_stats	2026-03-12 22:40:35	1
