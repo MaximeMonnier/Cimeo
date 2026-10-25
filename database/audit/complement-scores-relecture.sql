@@ -184,4 +184,3 @@ WITH cessed AS (
 SELECT 'M23' AS mesure, COUNT(*) AS sirens_modifies, SUM(c.siren IS NOT NULL) AS retires_comme_cedes,
        SUM(c.acquereur = 1) AS dont_acquereurs
 FROM modif m LEFT JOIN cessed c ON c.siren = m.siren;
-

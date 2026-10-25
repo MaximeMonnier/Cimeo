@@ -775,3 +775,12 @@ sa reconstruction), M23 (type, année, date, SIREN et acheteur des annonces) ni 
   M10c ; `company_valuations.md`, même section).
 - Précisé dans le corps : Q7, Q8 (7) et (8), Q9, Q10, relecture (1) et (7).
 
+## Écarts A/B tranchés par la fusion (2026-10-24)
+
+Liste des écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table : 5 des 34 de la fusion, numérotés comme elle. Chacun a été tranché par une commande, dont la sortie est à la question citée ; seuls certains y portent la mention « Écart A/B tranché ». Ajoutée le 2026-10-25 après la revue. Les mesures de production versées plus haut priment sur ce qu'elles corrigent (« Corrigé par la prod »).
+
+24. vendeur_potentiels Q7 — vendeurs absents de la table figée : 54400 (A) ou 62000 (B) : deux différences de totaux ; retenu « au moins 54400 au 2026-10-18 » (borne déduite), M11a.
+25. vendeur_potentiels Q7 — départements inconnus des cartes : 769 (A) ou 743 + 1 + 6 (B) : A (`99` 18 et `00` 1 ne sont pas des clés de `departmentCoordinates.ts`).
+26. vendeur_potentiels Q8 (4) — drapeau patrimonial : base 399 (A) ou 1300 (B) : bases différentes, 44 et 9 concordants ; les 1256 de plus de B ont une forme juridique inconnue au rebuild du 2026-10-22, enrichie depuis ; M14 (dev 45, 10, 36) retenu.
+27. vendeur_potentiels Q5 — coût des caches à froid : « quelques centaines de ms » (A) ou « ~17 s » (B) : les commentaires du code donnent ~360 ms pour les signaux mensuels (`4ff498c`, 2026-08-18, plus récent que le « ~17 s » de `0e6cd6f`) et ~2,7 s pour l'Analyse ; supposé, non mesuré en prod.
+28. vendeur_potentiels Q8 (3) — familles et SCI faussées par R3 (8583, 4579 en prod) : présent chez B seul ; retenu (P7 de D1c).

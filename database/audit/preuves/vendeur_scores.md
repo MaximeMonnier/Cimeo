@@ -840,3 +840,10 @@ Compteurs de M18 sur 196621 s de service (2 j 6 h 37 min depuis le démarrage du
   `siren` restent la façon de mener.
 - Précisé dans le corps : Q7, Q8 (1), (6) et (9), Q9, Q10, relecture (1) et (6).
 
+## Écarts A/B tranchés par la fusion (2026-10-24)
+
+Liste des écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table : 3 des 34 de la fusion, numérotés comme elle. Chacun a été tranché par une commande, dont la sortie est à la question citée ; seuls certains y portent la mention « Écart A/B tranché ». Ajoutée le 2026-10-25 après la revue. Les mesures de production versées plus haut priment sur ce qu'elles corrigent (« Corrigé par la prod »).
+
+21. vendeur_scores Q5 — 3584 vendeurs « en dissolution » sans bonus, signe du score figé jusqu'au dimanche (B) : 3432 notés avant le correctif de casse `a733bbf` et jamais refaits en dev ; 625 seulement ont une annonce postérieure à leur score ; effet surtout de la dev.
+22. vendeur_scores Q3 — bouton « Recalculer » en échec sur un motif coupé (B seul) : `json_encode` rend `false` (vérifié en PHP) ; écriture et réponse 500 non rejouées (supposé) ; 41 SIREN de dev (supposé).
+23. vendeur_scores Q8 (9) — critères sans donnée notés 0 (A seul) : vérifié (288142 retards à 0 dont 287695 sans donnée, 137838 âges à 0) ; ancienneté inconnue notée 5 sur 15 (106332) : barème incohérent, à trancher.

@@ -19,10 +19,12 @@
 -- Les jointures de M5 passent par la clé primaire de companies et l'index unique de son siren.
 -- Aucune requête ne lit bodacc_scan. Durée attendue : moins d'une minute.
 -- La lancer hors de 21:50-02:00 Paris (scoring:calculate 00:00, vendeur:calculate-scores 00:30,
--- vendeur:rebuild-potentiels 00:45, valuation:calculate 01:00, et le dimanche
--- vendeur:calculate-scores --force 22:00, environ 1 h 07) et de 08:00-08:15 Paris
+-- vendeur:rebuild-potentiels 00:45, valuation:calculate 01:00), hors de la nuit du dimanche au
+-- lundi, de 22:00 à la fin de vendeur:calculate-scores --force (« environ 1 h 07 » d'après le
+-- commentaire de `bootstrap/app.php`, démenti par la mesure : 5 h 37 le 2026-10-18, jusqu'à 03:37
+-- Paris, M12a de `complement-scores-fusion-prod.txt`), et hors de 08:00-08:15 Paris
 -- (listings:resolve-sirens écrit vendeur_scores), pour que les comptes ne bougent pas pendant la
--- mesure (`bootstrap/app.php`).
+-- mesure (`bootstrap/app.php`). Créneau corrigé le 2026-10-25, après la revue.
 
 SET SESSION TRANSACTION READ ONLY;
 SET SESSION information_schema_stats_expiry = 0;

@@ -397,3 +397,11 @@ ni de note ne sort. Mesure de cette table : M18.
   ```
 - Précisé dans le corps : Q10 (« Aucun chantier B1 »).
 
+## Écarts A/B tranchés par la fusion (2026-10-24)
+
+Liste des écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table : 4 des 34 de la fusion, numérotés comme elle. Chacun a été tranché par une commande, dont la sortie est à la question citée ; seuls certains y portent la mention « Écart A/B tranché ». Ajoutée le 2026-10-25 après la revue. Les mesures de production versées plus haut priment sur ce qu'elles corrigent (« Corrigé par la prod »).
+
+29. favorites Q6 — cookie de 90 jours depuis le 2026-04-01 (A) ou le 2026-03-16 (B) : les deux, par route (favoris `a61da44` 2026-03-16, Mes données `b4be543` 2026-04-01).
+30. favorites Q4 — `is_favorite` injecté dans un top 10 qu'Analytics n'affiche pas (B seul) : vérifié (aucun favori ni `topOpportunities` dans `Analytics.tsx`).
+31. favorites Q1 — index `company_id` redondant avec l'unique (A seul) : vérifié (préfixe de `(company_id, session_id)`).
+32. favorites Q3 — deux clics rapprochés contre l'index unique (A seul) : reste supposé (il faudrait écrire).

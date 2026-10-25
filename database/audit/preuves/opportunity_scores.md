@@ -1258,3 +1258,20 @@ M17, M18, M20, M22a, M22b.
 - Précisé dans le corps : Q5, Q6, Q7 (M8, M10a), Q8 (1), (2), (6), (7) et (9), Q9, Q10 (« Retrait
   de l'`ON UPDATE` », « Passe `--force` planifiée », « Index »), relecture (2), (5) et (7).
 
+## Écarts A/B tranchés par la fusion (2026-10-24)
+
+Liste des écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table : 13 des 34 de la fusion, numérotés comme elle. Chacun a été tranché par une commande, dont la sortie est à la question citée ; seuls certains y portent la mention « Écart A/B tranché ». Ajoutée le 2026-10-25 après la revue. Les mesures de production versées plus haut priment sur ce qu'elles corrigent (« Corrigé par la prod »).
+
+1. opportunity_scores Q1 — `add_missing_indexes` réécrite deux fois (A) ou copies suivies par `--follow` (B) : B (`git log --follow --name-status` montre C052 et C057 ; sans `--follow`, un seul commit `a61da44`).
+2. opportunity_scores Q8 (2) — fraîcheur figée : A 38260 / 87980 / 8697, B 24670 / 56807 / 8540 : A retenu, précisé (38260 = 37411 baisses + 849 hausses, 87980 = solde de 92158 perdus) ; B vieillissait depuis `calculated_at`, avancé par l'ON UPDATE sur 15633 lignes (avec la vraie date : 37941 baisses, 92937 points).
+3. opportunity_scores Q8 (2) — taille figée : A 9598, B 3855 : les deux justes (effectif changé / points changés, 5743 restent dans le palier) ; 3855 retenu pour le score.
+4. opportunity_scores Q7 — scores de dev antérieurs au recalcul de prod du 2026-08-20 : B écrivait 15984 sur 16007, sa propre sortie et la commande de la fusion donnent 15882.
+5. opportunity_scores Q8 (2) — raisons arrivées après le calcul : B 9531 (5,4 j) mesurés sur `calculated_at` ; sur la vraie date, 14503 (toutes les gravités figées), 6,7 j.
+6. opportunity_scores Q8 (7) — top 10 d'Analytics « pouvant différer » de celui du tableau de bord (A) : la page Analytics n'affiche aucun top 10 (`git grep topOpportunities -- resources/js` : Dashboard seul).
+7. opportunity_scores Q8 (8) — « score 60+ » : défaut (A) ou interne (B) : défaut (faux) ; 60 est l'ancienne borne de `good` (`44cc49b^`), seuil posé le 2026-03-06, et 8211 des 27663 scores ≥ 60 sont `medium` (dev).
+8. opportunity_scores Q4 — `/api/analytics/companies-map` sous la carte d'accueil (A) ou Analytics (B) : les deux pages l'appellent (`GeographicMap.tsx:189`, `HomeMap.tsx:682`).
+9. opportunity_scores Q6 — entrée du cron : `41ab11d`, `eccf77e`, `3d63a08` (A) ou `eccf77e` (B) : les deux (`Kernel.php` le 2026-03-16, `bootstrap/app.php` le 2026-03-17, `Kernel.php` vidé le même soir).
+10. opportunity_scores Q6 — W2 jamais rejouée en prod depuis le 2026-08-20 « lancée avant, ou jamais » (B) : ajouté « ou après, sans ligne à reclasser » (`$aReclasser === 0`).
+11. opportunity_scores Q8 (6) — libellé de fraîcheur à 13 décimales (B seul) : vérifié (Carbon 3.15.0, `diffInMonths` décimal, 44622 lignes de dev sur 44622).
+12. opportunity_scores Q2 — fabrique aux anciennes bornes (B seul) et portées `byLevel`/`minScore` jamais appelées (A seul) : vérifiés.
+13. opportunity_scores Q3 — `scores:recalculate-with-financials` cumule ses bonus si on la rejoue (A seul) : vérifié (`$newScore = $score + $bonusPoints`, score stocké).

@@ -719,3 +719,14 @@ le 2026-10-22 vers 21:16 UTC, déduit). Mesures de cette table : M18, M19, M22b.
 - Précisé dans le corps : Q10 (« Index unique sur `company_id` », « Sort des 4465 valorisations de
   non-cibles »).
 
+## Écarts A/B tranchés par la fusion (2026-10-24)
+
+Liste des écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table : 7 des 34 de la fusion, numérotés comme elle. Chacun a été tranché par une commande, dont la sortie est à la question citée ; seuls certains y portent la mention « Écart A/B tranché ». Ajoutée le 2026-10-25 après la revue. Les mesures de production versées plus haut priment sur ce qu'elles corrigent (« Corrigé par la prod »).
+
+14. company_valuations Q5 — non-cibles valorisées en prod : « au moins 1267 » (A) ou 4465 (B) : B (dans VA1, 1267 est la colonne `par_effectifs_avec_comptes`).
+15. company_valuations Q8 (2) — cibles non refaites en prod : 367 (A) ou 595 (B) : B (367 = calculées en octobre seulement ; 228 plus anciennes s'y ajoutent).
+16. company_valuations Q1 — 29 identifiants absents (A seul) : vérifié, tous du 2025-12-12 ; cause inconnue, sans effet.
+17. company_valuations Q4 — top secteurs de la Synthèse « cibles seulement » (B) ou « une ligne par annonce, sans `deleted_at` » (A) : les deux ; dev 1643 lignes pour 1420 cibles, ×1,82.
+18. company_valuations Q6 — entrée du cron : `3d63a08` (A) ou `eccf77e` (B) : `eccf77e` l'ajoute à `bootstrap/app.php`, `3d63a08` vide `Kernel.php` (comme 9).
+19. company_valuations Q8 (6) — sources de montants faux : A (R38, R19, R20) et B (#195, R7, R4) : réunies ; effet de R38 non mesuré.
+20. company_valuations Q6 — non-cibles valorisées par une commande lancée à la main sans `--only-targets` (B, supposé) : renforcé par trois consignes du code, reste supposé.

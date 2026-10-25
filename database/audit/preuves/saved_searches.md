@@ -315,3 +315,9 @@ du créneau de son en-tête ; aucun cron n'écrit cette table, et les crons qui 
    `favorites`). Correction : ajouter « ou que la clé de l'application change ».
    Corrigée : fiche (1) et preuves Q8 (1) ; même vérification que la relecture (3) de `favorites`.
 
+## Écarts A/B tranchés par la fusion (2026-10-24)
+
+Liste des écarts entre les relevés indépendants A et B (gardés hors dépôt) qui portent sur cette table : 2 des 34 de la fusion, numérotés comme elle. Chacun a été tranché par une commande, dont la sortie est à la question citée ; seuls certains y portent la mention « Écart A/B tranché ». Ajoutée le 2026-10-25 après la revue. Les mesures de production versées plus haut priment sur ce qu'elles corrigent (« Corrigé par la prod »).
+
+33. saved_searches Q3 — renommage vers un nom pris et « test »/« Test » (A seul) : règles, `updateOrCreate` et collation vérifiés ; l'exception n'est pas rejouée (supposé).
+34. saved_searches Q1 — compteur à 2 « depuis la restauration » (A, B) : précisé, le compteur peut venir du dump (supposé).
