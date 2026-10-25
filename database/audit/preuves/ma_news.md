@@ -469,6 +469,11 @@ app/Services/AdminStatusService.php:159, 160, 161 (comptes)
     jour depuis le 2026-07-03 (04:33:46, puis 04:48:30 le 2026-07-04 et 05:25 à 05:31 ensuite) ; mais
     la dev, qui chevauche aussi, trouve quand même (60 SIREN en 11 jours) : effet propre à la prod.
   La mesure AN8 (SIREN trouvés par jour face à la fin de `bodacc:fix-naf`) départagera en prod.
+  (Corrigé par la prod : AN8 ne départage pas. Du 2026-08-17 au 2026-10-18, 0 SIREN chaque jour,
+  y compris les 5 jours où `bodacc:fix-naf` n'a pas tourné (2026-09-21, 10-04, 10-06, 10-09,
+  10-16), ce qui affaiblit la seconde cause ; 1, 3 et 2 SIREN les 2026-10-19, 10-23 et 10-24, jours
+  où `bodacc:fix-naf` finit entre 04:37 et 04:40 UTC. Cause toujours inconnue ; section « Mesures de
+  production du 2026-10-25 ».)
   `sed -n '903,904p;911,912p' $N` ; `sed -n '198,215p' bootstrap/app.php | grep -E "RÉACTIVÉ|bannie|suspect"` ;
   `echo "SELECT j.periode, j.fix_naf_fini_avant_0430, COUNT(*) jours, SUM((SELECT COUNT(*) FROM ma_news n WHERE n.siren_resolved_at >= j.jour AND n.siren_resolved_at < j.jour + INTERVAL 1 DAY)) sirens_resolus, MIN(j.jour), MAX(j.jour) FROM (SELECT DATE(ran_at) jour, IF(ran_at < '2026-08-17 15:00:00', 'copie_prod', 'dev') periode, COALESCE(MAX(IF(command = 'bodacc:fix-naf', TIME(ran_at), NULL)) < '04:30:00', 1) fix_naf_fini_avant_0430 FROM cron_runs WHERE command IN ('bodacc:fix-naf', 'ma:watch-rss') AND ran_at >= '2026-06-03' AND ran_at < '2026-10-25' GROUP BY DATE(ran_at), periode HAVING SUM(command = 'ma:watch-rss') > 0) j GROUP BY j.periode, j.fix_naf_fini_avant_0430 ORDER BY j.periode, j.fix_naf_fini_avant_0430;" | $DB` (relevé B, rejouée à 15:30) ;
   `echo "SELECT DATE(ran_at) jour, MAX(IF(command = 'bodacc:fix-naf', TIME(ran_at), NULL)) fin_fix_naf, MAX(IF(command = 'ma:watch-rss', TIME(ran_at), NULL)) fin_ma_watch, MAX(IF(command = 'listings:scrape', TIME(ran_at), NULL)) fin_scrape, MAX(IF(command = 'listings:resolve-sirens', TIME(ran_at), NULL)) fin_resolve FROM cron_runs WHERE command IN ('bodacc:fix-naf', 'ma:watch-rss', 'listings:scrape', 'listings:resolve-sirens') AND ran_at BETWEEN '2026-06-24' AND '2026-07-08' GROUP BY jour ORDER BY jour; SELECT siren_resolved_at FROM ma_news WHERE siren_resolved_at BETWEEN '2026-07-01' AND '2026-07-04' ORDER BY siren_resolved_at;" | $DB` (lignes de la copie)
@@ -586,6 +591,28 @@ fusion, hors dépôt, jusqu'à son versement sous `database/audit/`) ; pour cett
 - Hors base (règle 9), questions à l'utilisateur : lignes du journal de prod de l'extracteur
   (lots en échec par jour, Q8 (1)) ; `ma:reprocess-enrichment` lancé à la main en prod (Q8 (1),
   W4) ; la clé d'Anthropic renseignée en prod (Q3).
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-annonces.sql`, sortie
+`database/audit/complement-divers-annonces-prod.txt`, lancée le 2026-10-25 de 19:44:58 à 19:45:33
+UTC (20:44 Paris, un dimanche), en lecture seule. Règle 8 : `ma:watch-rss` tourne à 06:30 Paris
+(Q5) ; rien n'a écrit la table pendant la mesure.
+
+- Volume et schéma (AN1a, AN1b, AN4a, AN4b) : 1590 lignes, plus grand id 25285, compteur à 25424,
+  table créée le 2026-05-26 13:33:12 UTC ; 24 colonnes et 6 index, égaux à la dev.
+- Par mois de création (AN14 ; mois, articles, pertinents, pertinents avec cible, avec SIREN,
+  signature neutre, `is_pme` nul, publiés plus d'un an avant) : mai 266, 117, 108, 0, 15, 15, 131 ;
+  juin 382, 140, 130, 20, 25, 25, 91 ; juillet 315, 106, 103, 6, 2, 14, 36 ; août 128, 43, 42, 0, 0,
+  0, 22 ; septembre 263, 97, 89, 0, 6, 6, 31 ; octobre 236, 90, 81, 6, 0, 0, 45. Total : 1590
+  articles, 593 pertinents, 32 à SIREN, 48 à signature neutre, 60 à `is_pme` nul (le plafond des
+  lots neutres, Q8), 356 publiés plus d'un an avant leur création, 422 avant 2026.
+- SIREN trouvés par jour (AN8, depuis le 2026-08-17) : 0 chaque jour jusqu'au 2026-10-18, y compris
+  les 5 jours sans `bodacc:fix-naf` ; puis 1 le 2026-10-19, 3 le 10-23, 2 le 10-24, jours où
+  `bodacc:fix-naf` finit entre 04:37 et 04:40 UTC, 7 à 10 min après le début de `ma:watch-rss`.
+  Aucune des deux causes de Q8 (3) n'est prouvée (Q8, corrigé).
+- Confiance des SIREN (AN16a) : 30 articles à 70 (21 SIREN), 1 à 83, 1 à 97. Doublons (AN16b) :
+  9 articles sous deux sources, 15 titres en double, `entreprises_raw` jamais renseigné.
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

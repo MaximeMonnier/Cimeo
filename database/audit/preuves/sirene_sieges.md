@@ -171,6 +171,11 @@ commentaires ou des messages ; aucune route, aucun front, aucune tâche planifi�
   une date de création en prod du déploiement du 2026-08-17 vers 12:50 UTC (avant l'import) pointe
   vers (a) ; une date postérieure à 14:08 UTC, vers un vidage après coup, donc (b) (supposé : un
   `TRUNCATE` redate la table). Le reste est à demander à l'utilisateur (règle 9).
+  (Corrigé par la prod : table créée en prod le 2026-08-17 à 12:52:48 UTC, avant l'import, et jamais
+  redatée ; ses statistiques ont été recalculées à 0 ligne le 2026-08-17 à 14:38:34 UTC, après
+  l'`imported_at` de 14:08:05, à la même seconde que `sirene_unites_stage`. Lecture retenue : import
+  en prod, puis les deux tables vidées sans `TRUNCATE` vers 14:38 UTC (supposé : `DELETE` à la main,
+  aucun code ne le fait). Section « Mesures de production du 2026-10-25 ».)
   `grep -n '^sirene_entreprises' $R | grep -o -E '"departement":[0-9]+'` ; `sed -n 318p app/Console/Commands/ImportSireneUnitesLegalesCommand.php`
   ```
   "departement":4317437
@@ -195,6 +200,20 @@ fusion, sortie de dev `$S`) ; celles qui portent sur cette table :
 - **SM2** — date de création et statistiques InnoDB en prod : jamais remplie en prod (date du
   déploiement du 2026-08-17, avant l'import) ou vidée après l'import (date postérieure à 14:08 UTC) ?
 - **SM3** — schéma de prod (empreinte des colonnes, index) identique à la dev ?
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-sirene.sql`, sortie
+`database/audit/complement-divers-sirene-prod.txt`, lancée le 2026-10-25 de 19:43:44 à 19:44:42 UTC
+(20:43 Paris). Règle 8 : aucune tâche ni page n'écrit cette table (Q3).
+
+- Vide (SM1) : 0 ligne.
+- Dates (SM2) : créée le 2026-08-17 à 12:52:48 UTC (dev : 15:12:00, date de la restauration) ;
+  clé primaire `siren`, sans compteur ; statistiques InnoDB recalculées à 0 ligne le 2026-08-17 à
+  14:38:34 UTC, à la même seconde que `sirene_unites_stage` : la table a eu des lignes, retirées
+  vers 14:38 UTC sans `TRUNCATE` (Q8, corrigé).
+- Schéma (SM3a, SM3b) : 8 colonnes, empreinte 238912194, clé primaire `siren` : égal à la dev.
+- Migration (SM4) : inscrite au lot 29 avec la table finale.
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

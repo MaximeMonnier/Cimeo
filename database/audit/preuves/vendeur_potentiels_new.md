@@ -46,7 +46,8 @@ amont : #296. Commandes lancées depuis la racine du dépôt.
   `group_concat_max_len = 65536` comme M7c ; sans ce réglage (1024 octets par défaut), la
   concaténation est coupée et l'empreinte de dev vaut 3525858765. En prod, 16 index (M7a). Le
   schéma propre de `vendeur_potentiels_new` en prod n'est pas mesuré (M7c ne la lit pas) : supposé
-  identique, par construction (AN4a).
+  identique, par construction (AN4a). (Corrigé par la prod : prouvé, 32 colonnes et empreinte
+  1128914227 pour les deux tables, AN4a.)
   `echo "SET SESSION group_concat_max_len = 65536; SELECT table_name, COUNT(*) colonnes, CRC32(GROUP_CONCAT(CONCAT_WS(':', column_name, column_type, is_nullable, IFNULL(column_default, 'NULL'), extra) ORDER BY ordinal_position SEPARATOR ',')) empreinte FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name LIKE 'vendeur_potentiels%' GROUP BY table_name;" | $DB` (15:25) ;
   la même sans le `SET` (16:02) ; `sed -n '/^SELECT .M7c/,/GROUP BY/p' database/audit/complement-scores-fusion.sql | grep -c vendeur_potentiels_new` ;
   `grep -n 'group_concat_max_len' database/audit/complement-scores-fusion.sql` ; `sed -n '18,33p;47p' $Q | cut -f1-3 | sort -u | wc -l`
@@ -275,6 +276,20 @@ fusion, hors dépôt, jusqu'à son versement sous `database/audit/`) ; pour cett
   index, 0.25 Mo ?
 - **AN4a** — empreinte des colonnes de la table de travail et de la table en service : identiques
   en prod, comme le veut `CREATE … LIKE` ?
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-annonces.sql`, sortie
+`database/audit/complement-divers-annonces-prod.txt`, lancée le 2026-10-25 de 19:44:58 à 19:45:33
+UTC (20:44 Paris), en lecture seule. Règle 8 : seule `vendeur:rebuild-potentiels` écrit la table,
+à 00:45 Paris (Q5) ; rien ne l'a écrite pendant la mesure.
+
+- Mode du compteur (AN0) : MySQL 8.4.13, `innodb_autoinc_lock_mode` à 2 (entrelacé).
+- Table de travail (AN1b, AN2) : présente, 0 ligne, recréée le 2026-10-24 à 22:45:00 UTC (la
+  reconstruction de la nuit), compteur à 16384, 16 index, 0.25 Mo. La table en service
+  `vendeur_potentiels` date du 2026-09-03 22:45:00 UTC (236766 lignes estimées, compteur à
+  236759) : dernière reconstruction réussie la nuit du 2026-09-03 (#296, prouvé en prod).
+- Schéma (AN4a) : 32 colonnes et même empreinte, 1128914227, pour les deux tables (Q1, corrigé).
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

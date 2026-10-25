@@ -255,7 +255,10 @@ sur le schéma et le code. Commandes lancées depuis la racine du dépôt.
   et du comportement de MySQL 8.0 et plus, preuves `rcs_changes_2025.md`, dernière section) :
   aucune ligne n'a jamais été insérée en prod, donc aucun import lancé ; seule une remise à zéro à
   la main (`TRUNCATE`), qu'aucun code ne fait, reste possible. La date de création de prod (AN1b)
-  bornerait ce « jamais ». Aucune valeur fausse n'est possible : aucune ligne.
+  bornerait ce « jamais ». Aucune valeur fausse n'est possible : aucune ligne. (Corrigé par la
+  prod : table créée le 2026-03-12 22:40:35 UTC, compteur à 1 le 2026-10-25 : aucune ligne insérée
+  depuis sa création, sauf `TRUNCATE` à la main, qui l'aurait redatée ; section « Mesures de
+  production du 2026-10-25 ».)
 - Fichiers d'import restés sur le disque de prod : supposé aucun (déduit : sans ligne créée, seul un
   échec juste après le rangement du fichier en laisserait un, Q3 ; et avant le 2026-09-21 le dossier
   disparaissait à chaque déploiement). Fait hors base : question à l'utilisateur (règle 9).
@@ -300,6 +303,20 @@ fusion, hors dépôt, jusqu'à son versement sous `database/audit/`) ; pour cett
 - **AN4a, AN4b** — empreinte des colonnes et index de prod : schéma identique à la dev ?
 - Hors base (règle 9) : reste-t-il des fichiers sous `storage/app/private/csv_imports/` dans le
   volume `app_private` de prod ? Question à l'utilisateur.
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-annonces.sql`, sortie
+`database/audit/complement-divers-annonces-prod.txt`, lancée le 2026-10-25 de 19:44:58 à 19:45:33
+UTC (20:44 Paris), en lecture seule. Règle 8 : aucun écrivain (Q3).
+
+- Vide (AN1a) : 0 ligne. Création et compteur (AN1b) : créée le 2026-03-12 22:40:35 UTC, compteur
+  à 1, 3 index : aucune ligne insérée depuis la création (Q8, corrigé).
+- Clé étrangère (AN3a) : `rcs_changes_2025_import_batch_id_foreign`, de `rcs_changes_2025` vers
+  `csv_imports`, `NO ACTION` à la suppression et à la mise à jour : la table ne peut être supprimée
+  qu'après `rcs_changes_2025`, ou avec elle.
+- Statut (AN3b) : ENUM `pending`, `processing`, `done`, `failed`, `rolled_back`. Schéma (AN4a,
+  AN4b) : 12 colonnes, index `source`, `status` et clé primaire, égaux à la dev.
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

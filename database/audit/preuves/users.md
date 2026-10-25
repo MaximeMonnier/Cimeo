@@ -276,6 +276,8 @@ Inventaire : `git grep -n -E "User::|App\\\\Models\\\\User|->user\(\)->(update|s
 - Il ne vient pas du seeder (déduit : le seeder pose toujours `email_verified_at`, vide en prod, et
   la ligne n'a jamais été modifiée) : aucune ligne de prod n'a le mot de passe écrit dans le dépôt.
   Supposé aussi : aucun autre compte créé puis supprimé (compteur de prod non lu, TS3).
+  (Corrigé par la prod : prouvé, compteur à 2 pour un seul id 1 ; section « Mesures de production
+  du 2026-10-25 ».)
 - Code mort et tests sautés des fonctions coupées (Q3, Q4) ; un seul compte, que plusieurs
   personnes peuvent partager (fait hors base, question à l'utilisateur, règle 9).
 
@@ -316,6 +318,21 @@ Regroupées pour les trois tables du groupe dans une seule requête, à verser d
   vérifiées, double authentification, jetons, dates de création et de modification (comptes et
   dates seulement) : un compte a-t-il été créé puis supprimé ; le compte a-t-il été modifié depuis
   le 2026-10-20 ; algorithme et coût du hachage ?
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-technique.sql`, sortie
+`database/audit/complement-divers-technique-prod.txt`, lancée le 2026-10-25 de 19:45:44 à
+19:46:00 UTC (20:45 Paris). Règle 8 : aucune tâche n'écrit `users` (Q3) ; rien n'a pu changer la
+table pendant la mesure, hors un enregistrement du profil depuis la page (aucune modification
+depuis la création, ci-dessous).
+
+- Schéma (TS1, TS2) : 11 colonnes et index (`PRIMARY`, `users_email_unique`) identiques à la dev.
+- Compteur (TS3) : `AUTO_INCREMENT` à 2, table créée le 2026-03-12 22:40:39 UTC : un seul compte
+  a jamais été créé, aucun supprimé (Q8, corrigé).
+- Compte (TU1, comptes et dates seulement) : 1 compte, id 1, hachage bcrypt de coût 12 ; adresse
+  non vérifiée, aucune double authentification, aucun jeton « se souvenir de moi » ; créé le
+  2026-03-13 11:59:43 UTC et jamais modifié depuis (`updated_at` égal à `created_at`).
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

@@ -434,7 +434,8 @@ Inventaire : `git grep -n -E "Cache::[a-zA-Z]+\(|cache\(\)->|RateLimiter::|throt
     (forme `#`) tant qu'il tourne. Ses 77 passages de la copie de prod ont fini entre 09:00:05 et
     09:23:53 pour un départ à 09:00 (heure d'été), et en dev, le 2026-10-25, il a écrit de 10:00 à
     10:14 et fini à 10:14:46 : sans doute fini à 10:36 (supposé) ; la mesure TC2b le dira, minute par
-    minute ;
+    minute (Corrigé par la prod : la dernière réponse Saloon du 2026-10-25 matin est écrite à 10:14
+    UTC et `bodacc:scan` finit à 10:14:36 UTC, TC2b et TR2 : rien de Saloon n'écrivait à 10:36) ;
   - `dashboard:warm`, `analytics:warm`, `carte:warm` de 10:30 : finis 1 à 4 s après leur départ dans
     la copie de prod, donc avant la mesure ;
   - n'écrivent pas le cache, bien que peut-être en cours : `bodacc:fix-naf` (06:00 Paris, jusqu'à
@@ -576,7 +577,9 @@ Inventaire : `git grep -n -E "Cache::[a-zA-Z]+\(|cache\(\)->|RateLimiter::|throt
   dev), et la page masque la carte quand la liste est vide. Depuis le 2026-05-03 (année 0 par
   défaut, `5f876b8`, en prod avec `v0.36.0` à 18:04:27) ; le filtre date de la création de la
   fonction (`2b69423`, 2026-04-24), la carte masquée quand elle est vide aussi. Prod : même code
-  (supposé ; TC3 le mesure). Défaut du module Cessions, non du cache : versé au fichier de travail
+  (supposé ; TC3 le mesure ; Corrigé par la prod : prouvé, la valeur de l'année 0 écrite le
+  2026-10-25 à 10:51:23 UTC est un tableau vide de 6 octets, celles de 2022 à 2026 pèsent 1805 à
+  1865 octets). Défaut du module Cessions, non du cache : versé au fichier de travail
   de la fusion (hors famille, `bodacc_scan`).
   `grep -n -E 'function getTopAcquereursByVolume|function getSyntheseData|function getSyntheseStats|function getSyntheseCarte|scan_year = \?|scan_year|MARCHE_CACHE_TTL|TTL_MEDIUM|cessionsTopAcquereursVolume' app/Repository/CessionsRepository.php | sed -n '1,80p' | cut -c1-200` ;
   `sed -n 690,830p app/Repository/CessionsRepository.php` (extraits) ;
@@ -636,6 +639,39 @@ Regroupées pour les trois tables du groupe dans une seule requête, à verser d
   `bodacc:scan` écrivait-il encore pendant la mesure de 10:36 (règle 8) ?
 - **TC3** — taille et vide de la valeur du top acquéreurs de chaque année : la carte de l'année 0
   est-elle vide en prod aussi ?
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-technique.sql`, sortie
+`database/audit/complement-divers-technique-prod.txt`, lancée le 2026-10-25 de 19:45:44 à
+19:46:00 UTC (20:45 Paris, un dimanche). Règle 8 : hors du créneau de l'en-tête ; pendant ces
+16 s, aucune tâche de `bootstrap/app.php` n'avait d'horaire (`admin:warm-status` passe à 19:44 et
+19:48 UTC ; les réchauffages à 19:30 et 20:00 UTC) ; seules des pages ouvertes ont pu écrire une
+clé.
+
+- Schéma (TS1, TS2) : `key`, `value`, `expiration`, clé primaire sur `key`, comme en dev. TS3 :
+  122159104 octets de données, 7340032 octets libres dans le fichier, table créée le 2026-03-12
+  22:38:32 UTC.
+- Contenu par sorte de clé (TC1), 9084 lignes :
+  - réponses INSEE gardées par Saloon : 8237 lignes, 44175077 octets, 7972 expirées, dont 1819
+    réponses d'entrepreneurs individuels (des personnes physiques) ;
+  - réponses BODACC gardées par Saloon : 788 lignes, 18924199 octets, 210 expirées ;
+  - clés nommées de l'application : 59 lignes, 1439965 octets, 18 expirées ;
+  - aucune clé du limiteur de connexion.
+  La forme `#` de `complement-divers-prod.txt` (9024 lignes, 63096200 octets à 10:36 UTC) est donc
+  faite des réponses Saloon : 97.8 % des octets des valeurs.
+- Dernier vidage et croissance (TC2, réponses Saloon par jour d'écriture, UTC) : la plus ancienne
+  est écrite le 2026-10-22 à 21:30:00, après le déploiement du 2026-10-22 (Q5) ; 1075 réponses le
+  2026-10-22, 4750 le 23, 2369 le 24, 831 le 25 jusqu'à 15:03:54. Toutes celles des 22 et 23 sont
+  expirées, et restent.
+- Mesure du matin (TC2b, règle 8) : le 2026-10-25, les réponses Saloon sont écrites de 10:00 à
+  10:14 UTC, 21 à 63 par minute (`bodacc:scan`, fini à 10:14:36 UTC selon `cron_runs`) ; aucune
+  après 10:14 avant 15:03 : la mesure de 10:36 UTC (`complement-divers-prod.txt`) n'a été écrite
+  par aucune tâche Saloon (Q7, corrigé).
+- Top acquéreurs (TC3) : la valeur de l'année 0 (`module_cessions_top_acquereurs_volume.v2.0_10`)
+  écrite le 2026-10-25 à 10:51:23 UTC pèse 6 octets, un tableau vide, et expire une heure après
+  (11:51:23) ; celles de 2022 à 2026, écrites de 10:51:50 à 10:52:20, pèsent 1805 à 1865 octets.
+  La carte de l'année 0 est vide en prod aussi (Q9, corrigé).
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

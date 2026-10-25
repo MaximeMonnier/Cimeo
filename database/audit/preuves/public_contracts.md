@@ -292,7 +292,8 @@ Inventaire : `git grep -n -E "publicContracts|public_contracts|has_public_contra
   `duree_mois` 788060, `date_notification` 787237, `date_fin_estimee` 782765 (8541 fins nulles),
   `objet` 791306, `acheteur_siret` 791210 ; notification du 0001-01-01 au 2026-10-19, fin estimée du
   0001-08-03 au 4639-09-24 ; créées du 2026-06-29 05:30:22 au 2026-10-19 05:36:59 (un lundi, 07:36
-  Paris : le cron a écrit ce jour-là, supposé un passage réussi, SM8), plus ancienne mise à jour
+  Paris : le cron a écrit ce jour-là, supposé un passage réussi, SM8 ; Corrigé par la prod :
+  prouvé, `success` le 2026-10-19 à 05:36:59 UTC), plus ancienne mise à jour
   égale à la première création (Q5).
   `grep -n '^public_contracts' $R`
   ```
@@ -323,7 +324,8 @@ Inventaire : `git grep -n -E "publicContracts|public_contracts|has_public_contra
   Les 7668 paires de SIREN différents et les anciennes lignes à plusieurs jumeaux suggèrent que le
   nouveau format distingue des titulaires que l'ancien fondait (supposé). Mesure par l'index unique de
   `uid` (3.3 s sur dev). Prod : supposé identique, la plus ancienne mise à jour y étant toujours du
-  2026-06-29 (Q5) ; SM7, SM9.
+  2026-06-29 (Q5) ; SM7, SM9. (Corrigé par la prod : 232671 des 236467 lignes de juin ont un jumeau,
+  dont 223611 du même SIREN, sur 10387 SIREN ; section « Mesures de production du 2026-10-25 ».)
   `sed -n '/^SM9/p' $S` ;
   `echo "SELECT COUNT(*) paires, COUNT(DISTINCT o.id) anciens_distincts, COUNT(DISTINCT n.id) nouveaux_distincts, SUM(o.created_at < '2026-07-01') ancien_de_juin, SUM(n.created_at >= '2026-07-01') nouveau_apres_juin, SUM(o.siren = n.siren) meme_siren, SUM(o.acheteur_siret <=> n.acheteur_siret) meme_acheteur, SUM(o.objet <=> n.objet) meme_objet, SUM(o.montant <=> n.montant) meme_montant, SUM(o.date_notification <=> n.date_notification) meme_notif, SUM(o.modification_id = n.modification_id) meme_modif, SUM(o.siren = n.siren AND o.modification_id = n.modification_id AND o.date_notification <=> n.date_notification AND o.montant <=> n.montant) strict_a, COUNT(DISTINCT IF(o.siren = n.siren, o.id, NULL)) anciens_doubles_meme_siren, COUNT(DISTINCT n.siren) sirens_nouveaux, COUNT(DISTINCT IF(o.siren = n.siren, o.siren, NULL)) sirens_doubles_meme_siren FROM public_contracts n JOIN public_contracts o ON o.uid = LEFT(n.uid, CHAR_LENGTH(n.uid) - 9) WHERE n.uid REGEXP '_[0-9]{8}\$'\G" | $DB` (15:36 UTC, 3.3 s) ;
   `echo "EXPLAIN SELECT COUNT(*) FROM public_contracts n JOIN public_contracts o ON o.uid = LEFT(n.uid, CHAR_LENGTH(n.uid) - 9) WHERE n.uid REGEXP '_[0-9]{8}\$';" | $DB`
@@ -449,6 +451,35 @@ fusion, sortie de dev `$S`) ; celles qui portent sur cette table :
 - **SM11** — valeurs aberrantes, fins nulles, fins incohérentes, lignes de modification en prod.
 - **SM12** — marchés par SIREN (plus de 20, que des modifications) et état des SIREN dans `companies`
   (absents, retirés, cibles).
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-sirene.sql`, sortie
+`database/audit/complement-divers-sirene-prod.txt`, lancée le 2026-10-25 de 19:43:44 à 19:44:42 UTC
+(20:43 Paris, un dimanche). Règle 8 : `decp:import` n'écrit que le lundi à 07:30 Paris (Q5) ; rien
+n'a écrit la table pendant la mesure.
+
+- Volume (SM1, SM2) : 791306 lignes, ids 1 à 1317700, compteur à 1318051 ; table créée le
+  2026-05-26 13:33:11 UTC ; schéma égal à la dev (SM3a : 12 colonnes, empreinte 2232147049).
+- Vagues d'écriture (SM7) : 236467 lignes créées et jamais mises à jour depuis le 2026-06-29
+  (ids 1 à 383548, 28 `uid` au nouveau format) ; 554839 créées le 2026-10-19 (ids 383550 à 1317700,
+  554627 au nouveau format). Aucune autre vague : les passages d'août à octobre n'ont rien écrit.
+- Passages (SM8) : 20 lundis du 2026-06-08 au 2026-10-19, 2 `success` (2026-06-29 et 2026-10-19),
+  18 `failed` ; aucune durée.
+- Doublons (SM9) : 243607 paires, 232671 lignes de juin à jumeau (98.4 %), dont 223611 du même
+  SIREN, sur 10387 SIREN ; 231443 de même montant, 227140 de même notification (dev : 236104 lignes
+  à jumeau, 232667 du même SIREN, 10510 SIREN). Le doublement est prouvé en prod (Q8, corrigé).
+- Bonus des cibles (SM10) : 1855 cibles ont un marché, 788 un bonus selon le code, dont 53 par
+  des fins nulles seules ; 362 au palier ×1.30 ; 170 cibles ont un palier plus haut à cause des
+  doublons, dont 64 au ×1.30, et 2 ne doivent leur bonus qu'aux doublons (dev : 1625, 661, 53, 306,
+  189, 67, 2).
+- Valeurs aberrantes (SM11) : 8541 fins nulles, 8521 attributions sans fin ; notification la plus
+  ancienne 0001-01-01, 98 avant 1990 ; fin estimée jusqu'au 4639-09-24, 365 après 2046 ; durée
+  jusqu'à 31410 mois, 424 au-delà de 240 ; montant jusqu'à 99999999999.99, 502 d'au moins un
+  milliard, 1406 de moins d'un euro ; 12490 lignes de modification.
+- SIREN (SM12) : 19662 SIREN, dont 5215 à plus de 20 marchés (jusqu'à 17158), 143 à modifications
+  seules ; tous présents dans `companies` : 1855 cibles (32354 marchés), 17807 non cibles
+  (758952 marchés), aucun absent.
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

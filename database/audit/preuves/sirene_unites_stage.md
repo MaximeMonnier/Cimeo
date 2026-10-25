@@ -152,6 +152,11 @@ commentaires ; aucune route, aucun front, aucune tâche planifiée, aucun test.
   dirait l'import fait ailleurs ; vers 14:08 UTC, l'import fait en prod et une table vidée sans
   `TRUNCATE` ; après 14:08 UTC, un vidage par `TRUNCATE` après coup (supposé dans les trois cas : un
   `TRUNCATE` redate la table). Le reste est à demander à l'utilisateur (règle 9).
+  (Corrigé par la prod : table créée en prod le 2026-08-17 à 12:52:49 UTC, avant l'import, jamais
+  redatée ; statistiques recalculées à 0 ligne le 2026-08-17 à 14:38:34 UTC, après l'`imported_at`
+  de 14:08:05. Lecture retenue : import en prod, table vidée sans `TRUNCATE` vers 14:38 UTC, à la
+  même seconde que `sirene_sieges` (supposé : `DELETE` à la main ; la passe 2 vide la table avant
+  `imported_at`, pas après). Section « Mesures de production du 2026-10-25 ».)
   `sed -n '/^SM5.TOTAL/p' $S` (colonne 3, lignes de la table finale) ; `sed -n '120p;164p' app/Console/Commands/ImportSireneUnitesLegalesCommand.php`
   ```
   SM5	TOTAL	4318205	…
@@ -180,6 +185,19 @@ fusion, sortie de dev `$S`) ; celles qui portent sur cette table :
 - **SM2** — date de création et statistiques InnoDB en prod : avant l'import (jamais remplie en
   prod), vers 14:08 UTC (vidée sans `TRUNCATE`) ou après (vidée par `TRUNCATE`) ?
 - **SM3** — schéma de prod (empreinte des colonnes, index) identique à la dev ?
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-sirene.sql`, sortie
+`database/audit/complement-divers-sirene-prod.txt`, lancée le 2026-10-25 de 19:43:44 à 19:44:42 UTC
+(20:43 Paris). Règle 8 : aucune tâche ni page n'écrit cette table (Q3).
+
+- Vide (SM1) : 0 ligne.
+- Dates (SM2) : créée le 2026-08-17 à 12:52:49 UTC (dev : 15:12:00, restauration) ; sans compteur ;
+  statistiques InnoDB recalculées à 0 ligne le 2026-08-17 à 14:38:34 UTC, après l'`imported_at` de
+  14:08:05 de `sirene_entreprises` : vidée sans `TRUNCATE` après l'import (Q8, corrigé).
+- Schéma (SM3a, SM3b) : 18 colonnes, empreinte 330055403, clé primaire `siren` : égal à la dev.
+- Migration (SM4) : `2026_08_14_000003_create_sirene_unites_stage_table`, lot 29.
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

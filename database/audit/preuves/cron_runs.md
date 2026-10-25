@@ -59,6 +59,9 @@ depuis la racine du dépôt.
 - Dev : ids 1 à 43515 sans trou (copie, jusqu'au 2026-08-17 14:40:07), puis 43517 pour la première
   ligne de dev (16:08:09) : seul l'id 43516 manque. Supposé (B ; aucun code ne supprime de ligne,
   Q3) : id pris en prod pendant la copie, sans que sa ligne soit copiée ; TR1b le tranche.
+  (Corrigé par la prod : l'id 43516 existe en prod, `admin:warm-status` du 2026-08-17 à 14:44:08
+  UTC ; le trou est propre à la dev, ligne écrite en prod après la copie. Section « Mesures de
+  production du 2026-10-25 ».)
   `echo "SELECT IF(id <= 43515, 'copie_prod', 'dev') origine, COUNT(*) lignes, MIN(id), MAX(id), MAX(id) - MIN(id) + 1 - COUNT(*) trous, MIN(ran_at), MAX(ran_at), SUM(runtime_ms IS NOT NULL) avec_duree, SUM(status = 'failed') echecs, SUM(status NOT IN ('success', 'failed')) autres FROM cron_runs GROUP BY origine; SELECT id, command, status, ran_at FROM cron_runs WHERE id BETWEEN 43513 AND 43518 ORDER BY id;" | $DB` (fusion, 15:30)
   ```
   copie_prod	43515	1	43515	0	2026-06-02 07:28:07	2026-08-17 14:40:07	89	90	0
@@ -568,6 +571,58 @@ Regroupées pour les trois tables du groupe dans une seule requête, à verser d
   minutes sautées par `schedule:work` en prod, à rapprocher des repères de déploiement ?
 - **TR5** — rejeu du récapitulatif des 35 derniers soirs : par nom, soirs sans ligne (« non
   exécutée », ou masquée par un homonyme) et soirs avec un échec, soit ce que l'utilisateur a lu.
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-technique.sql`, sortie
+`database/audit/complement-divers-technique-prod.txt`, lancée le 2026-10-25 de 19:45:44 à
+19:46:00 UTC (20:45 à 20:46 Paris, un dimanche), dans une transaction en lecture seule à
+instantané cohérent. Règle 8 : hors du créneau de l'en-tête (14:06-14:29 Paris) ; pendant ces
+16 s, aucune tâche de `bootstrap/app.php` n'avait d'horaire (la dernière ligne lue,
+`admin:warm-status`, est de 19:44:10 UTC ; le passage suivant tombe à 19:48) : rien n'a écrit
+`cron_runs` pendant la mesure.
+
+- Schéma (TS1, TS2) : colonnes et index identiques à la dev. TS3 : compteur à 82490, table créée
+  le 2026-06-02 07:25:40 UTC.
+- Volume (TR1) : 82489 lignes, ids 1 à 82489 sans trou, aucune ligne modifiée après son écriture,
+  529 lignes dans les dernières 24 h, de 2026-06-02 07:28:07 à 2026-10-25 19:44:10 UTC. La somme
+  de contrôle des ids 1 à 43515 vaut 93946442493100, comme en dev : la copie de dev est identique
+  à la prod jusqu'à l'id 43515. Aucune ligne supprimée, aucune purge.
+- Trou de dev (TR1b) : l'id 43516 existe en prod (`admin:warm-status`, 2026-08-17 14:44:08 UTC) ;
+  la dev n'a pas la ligne parce qu'elle a été écrite après la copie (Q1, corrigé).
+- Passages depuis la copie (TR2, du 2026-08-17 au 2026-10-25) :
+  - `bodacc:enrich-inpi` : 69 passages, 69 `failed` (du 2026-08-18 au 2026-10-25) : la tâche
+    échoue à chaque passage en prod, comme dans la copie (76 sur 76 jusqu'au 2026-08-17).
+  - `decp:import` : 8 `failed` (du 2026-08-24 au 2026-10-12), puis 1 `success` le 2026-10-19
+    05:36:59 UTC.
+  - `vendeur:rebuild-potentiels` : 18 `success` jusqu'au 2026-09-03, puis 51 `failed` du 2026-09-04
+    au 2026-10-24 (#296).
+  - `listings:scrape` : 1 `failed` le 2026-10-04 ; `ma:watch-rss` : 1 `failed` le 2026-10-20.
+  - `vendeur:warm-acquereurs` : dernière ligne le 2026-10-09 08:30:22 UTC.
+  - Durées : seules `companies:purge` (2), `logs:purge` (10) et `monitor:cron-digest` (70) en ont,
+    toutes leurs lignes : les durées ne viennent que des trois tâches au premier plan (Q8, prouvé
+    en prod).
+- Homonymes (TR3, heure de fin en UTC) :
+  - `bodacc:enrich-sirene` : 74 fins à 00:00 et 74 à 01:00 UTC, à la seconde ronde (00:00:00,
+    01:00:01), soit l'heure de départ des passes de 02:00 et 03:00 Paris (heure d'été) ; 36 fins
+    entre 21:00 et 23:59 UTC (passe de 23:30 Paris) et 24 entre 02:00 et 05:59 UTC, sur 70 nuits.
+    Fins à l'heure de départ : cause inconnue (supposé : passe finie aussitôt, rien à faire ou
+    verrou ; à relire par la relecture neutre).
+  - `vendeur:calculate-scores` : 70 fins vers 22:30 UTC (passe quotidienne), 7 vers 21:00-21:56 UTC
+    et 1 à 01:37 UTC (passes `--force` du dimanche) : la passe du dimanche finit en prod 8 fois sur
+    10 dimanches.
+  - `enrich:annuaire` : 18 lignes sur 70 jours, fins dispersées de 00:00 à 22:36 UTC (verrou de
+    960 min, Q8).
+- Passages manquants de `admin:warm-status` (TR4) : 5 trous, 8 passages manquants (2026-08-18
+  14:04, 2026-09-21 13:32, 2026-10-04 09:16, 2026-10-06 07:28, 2026-10-09 10:52 UTC).
+- Récapitulatif rejoué sur les 35 soirs du 2026-09-20 au 2026-10-24 (TR5), ce que l'utilisateur
+  a lu :
+  - « échec » chaque soir pour `bodacc:enrich-inpi` et `vendeur:rebuild-potentiels` (35 sur 35) ;
+  - « non exécutée » pour `enrich:annuaire` 25 soirs sur 35, `vendeur:warm-acquereurs` 15,
+    `bodacc:fix-naf` 5 ; `decp:import` 30 soirs sans ligne et 4 avec un échec ; `companies:purge`,
+    `listings:cleanup`, `logs:purge` (mensuelle ou hebdomadaires) sans ligne les autres soirs ;
+  - aucune autre tâche sans ligne : les homonymes de `bodacc:enrich-sirene` et
+    `vendeur:calculate-scores` masquent toute absence d'une de leurs passes (Q8).
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

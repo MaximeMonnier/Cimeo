@@ -545,7 +545,9 @@ listings:cleanup --source=all --limit=500        weeklyOn(0, '09:00') withoutOve
   447 annonces et 115 SIREN sur ses 13 passages (déduit, sous l'hypothèse de la copie identique).
   Composition de prod supposée d'après `region`, que seul Transentreprise écrit : environ 2048
   Transentreprise et 505 JAL et Greffe, d'où environ 102 JAL et Greffe de plus depuis la copie
-  (AN5 la mesurera).
+  (AN5 la mesurera). (Corrigé par la prod, le 2026-10-25 : 2653 annonces, 2135 Transentreprise
+  dont 878 créées après la copie, 293 JAL dont 82, 225 Greffe dont 33 ; section « Mesures de
+  production du 2026-10-25 ».)
   `echo "SELECT source, SUM(siren_resolved_at >= '2026-08-17 15:00:00') siren_dates_apres, SUM(geocoded_at >= '2026-08-17 15:00:00') geocodees_apres FROM listings WHERE created_at < '2026-08-17 15:00:00' GROUP BY source; …" | $DB` (18:46) ; AN5 (colonne `avec_secteur`)
   ```
   greffe	0	23 · jal	6	52 · transentreprise	3	16
@@ -807,6 +809,40 @@ fusion, hors dépôt, jusqu'à son versement sous `database/audit/`) ; pour cett
 - **AN13** — comptes des écrans : Q8 (10) en prod.
 - Hors base (règle 9), question à l'utilisateur : lignes du journal de prod du scraper JAL (liste
   `dissolution-amiable` illisible ?) et des exceptions du résolveur (Q8 (6), (9)).
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-annonces.sql`, sortie
+`database/audit/complement-divers-annonces-prod.txt`, lancée le 2026-10-25 de 19:44:58 à 19:45:33
+UTC (20:44 à 20:45 Paris, un dimanche), en lecture seule. Règle 8 : les écrivains de `listings`
+tournent de 07:00 à 08:30 Paris et le dimanche à 09:00 (Q5) ; rien n'a écrit la table pendant la
+mesure. Colonnes (AN5) : source, avant ou après la copie du 2026-08-17, lignes, actives, avec
+SIREN, confiance 100, confiance sous 100, actives sans SIREN, avec commune, géocodées, actives à
+géocoder, avec motif, avec secteur, avec CA, CA min égal max, prix à 1 euro, actives non revues.
+
+- Volume et schéma (AN1a, AN1b, AN4a, AN4b) : 2653 lignes, ids 1 à 2653, compteur à 2654, table
+  créée le 2026-06-08 07:30:07 UTC ; 24 colonnes et 6 index, égaux à la dev.
+- Par source (AN5) : Greffe 192 avant la copie et 33 après, toutes actives, 217 à SIREN ; JAL 211
+  et 82, toutes actives, 196 à SIREN, 97 actives sans SIREN ; Transentreprise 1257 et 878, 1854
+  actives, 6 à SIREN, 1849 actives sans SIREN (Q7, corrigé).
+- Motifs (AN6) : « dissolution » sur les 225 annonces Greffe, comme en dev (Q8 (4)).
+- Fenêtres (AN7a à AN7e) : le nettoyage lit les 500 actives de plus petit id (ids 71 à 781) ; 1872
+  des 2372 actives ne sont jamais lues, dont 218 JAL et Greffe ; la résolution différée lit 200
+  lignes (ids 80 à 754) ; 1754 des 1954 actives sans SIREN jamais retentées (dev : 1338 et 1183).
+  Plans : index `listings_active_date_idx` puis `listings_siren_idx` (Q8, prouvé en prod).
+- Cédant ou acquéreur (AN9a, AN9b) : 52 annonces JAL et Greffe à SIREN ne portent que le SIREN de
+  l'acquéreur d'une cession BODACC proche, 9 les deux ; 51 SIREN d'acquéreurs actifs, dont 4 avec
+  un score vendeur à +20 et 3 marqués vendeurs par une annonce officielle (dev : 73 SIREN) (Q8 (1),
+  prouvé en prod).
+- SIREN comparés (AN10) : Transentreprise, 5 annonces à confiance 70 dont le nom SIRENE est le
+  secteur (Q8 (2)) ; JAL à confiance 70, 21 sur 24 résolues plus d'une heure après la création.
+- Âge (AN11) : Greffe 136 sur 225 publiées il y a plus de 180 jours, 46 plus d'un an (depuis le
+  2025-07-12) ; JAL 81 sur 293 ; Transentreprise aucune.
+- Géocodage (AN12) : 15 annonces à plus de 250 km de leur département (Greffe 2, JAL 9 dont 2 en
+  outre-mer jusqu'à 9184 km, Transentreprise 4 jusqu'à 6404 km).
+- Comptes des écrans (AN13) : 2372 actives ; tuile « En vente officiellement » 418, case et Admin
+  400, 395 SIREN JAL et Greffe, mais le filtre vendeurs n'en rend que 25 (dev : 455 et 33) (Q8 (10),
+  prouvé en prod).
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 

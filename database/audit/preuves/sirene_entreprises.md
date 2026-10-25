@@ -528,7 +528,9 @@ appellent les méthodes homonymes de `VendeurRepository` : `grep -n -E 'Reposito
   égales. Effet aujourd'hui : aucun à l'écran ; filtres et regroupements SQL confondent les deux
   formes, `getDistinctFamilles()` normalise, et `familleLabel()` (PHP et TS) rend la valeur brute
   `Immobilier`, qui est le libellé du slug. Défaut latent : invariant « la famille est un slug »
-  violé. Prod : supposé identique (W3 passée sur la même table, mêmes ids) ; SM5.
+  violé. Prod : supposé identique (W3 passée sur la même table, mêmes ids) ; SM5. (Corrigé par la
+  prod : prouvé, 201936 `Immobilier` et 50000 `immobilier` en prod, ids 1164384 à 4318204 contre 8 à
+  1164380 ; W3 inscrite au lot 30 en prod, SM4.)
   `sed -n '/^SM5.Immobilier/p;/^SM5.immobilier/p' $S` ;
   `echo "SELECT SUM(famille <> 'immobilier'), SUM(famille = 'immobilier'), COUNT(*) FROM sirene_entreprises WHERE CAST(famille AS BINARY) = 'Immobilier';" | $DB` ;
   `sed -n 3,395p resources/naf/familles.json | grep -c -E '"slug": "[a-z_0-9]+"'` ; `grep -c -E 'FOUND_ROWS' config/database.php` ;
@@ -658,6 +660,29 @@ fusion, sortie de dev `$S`) ; celles qui portent sur cette table :
   les éclatements si W2 n'a pas tourné en prod, employeurs, codes NAF anciens, dates futures, au
   1900-01-01 et nulles, départements vides et hors carte.
 - **SM6** — part du stock dans `companies` non retirées, dont cibles (commentaire « 5,3 % », Q8 (8)).
+
+## Mesures de production du 2026-10-25
+
+Requête `database/audit/complement-divers-sirene.sql`, sortie
+`database/audit/complement-divers-sirene-prod.txt`, lancée le 2026-10-25 de 19:43:44 à 19:44:42 UTC
+(20:43 à 20:44 Paris, un dimanche), en lecture seule. Règle 8 : aucune tâche n'écrit
+`sirene_entreprises` (Q5) ; `companies`, lue par SM6, n'était écrite par aucune tâche à cette
+heure (prochaine : `bodacc:enrich-sirene`, 23:30 Paris) ; seules des pages ont pu y créer une ligne.
+
+- Schéma (SM3a) : 27 colonnes, empreinte 584862346, égale à la dev.
+- Volume et lot (SM1, SM2, SM5) : 4318205 lignes, ids 1 à 4318205 sans trou, compteur à 4318206 ;
+  toutes importées à la même seconde, `imported_at` 2026-08-17 14:08:05 UTC ; dernière mise à jour
+  INSEE au 2026-07-31. Dernière opération de structure (`create_time`) le 2026-08-18 14:28:12 UTC.
+  Le serveur de prod a démarré le 2026-10-22 à 21:17:24 UTC (déploiement, SM2b).
+- Migrations (SM4) : création de la table et des index au lot 29, format NAF canonique et passage
+  des familles en slugs (`2026_08_17_000002`, W3) au lot 30.
+- Contenu (SM5, totaux) : 0 employeur ; 473548 codes NAF rév. 1 et 29400 NAP (502948 anciens
+  codes) ; 143 créations dans le futur, 8384 au 1900-01-01, 4 sans date ; 768 sans département,
+  12116 départements absents de la carte ; 201936 `Immobilier` (ids 1164384 à 4318204) et 50000
+  `immobilier` (ids 8 à 1164380). Chaque chiffre est celui de la dev : la table de prod et celle de
+  dev viennent du même import (Q7, Q8, corrigé).
+- Présence dans `companies` (SM6, photo) : 411653 entreprises non supprimées, dont 259168 dans le
+  stock ; 48593 cibles, dont 28872 dans le stock (dev : 240363, 125780, 45054, 26071).
 
 ## Écarts A/B tranchés par la fusion (2026-10-25)
 
